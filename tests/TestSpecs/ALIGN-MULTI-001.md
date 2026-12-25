@@ -1363,3 +1363,10 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `Engine_EqualsTheLibrary_AllRows` (same class; F611, F612): `emboss_pcre_oracle.tsv.gz`, 48 841 rows of `pcre_exec` with the 30-integer vector of AJAX.
 - `Program_EqualsTheInstalledProgram_AllRows("preg.r13b" / "dreg.r13b")` (F610): 360 runs each of the installed programs with repeated atomic / possessive groups (`scripts/alignment/generate_emboss_prog_wp113b_oracle.py`); runs that die by a signal or never end must be refused.
 - `EmbossProgramToolsTests.ShowAlign_RangeFiles_AreFilesOfTheCall` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`; F613): `uppercase` / `highlight` as `@name` of `files`; a name that is not there is refused and no file of the machine is read.
+
+## Audit R15-13c (B09 WP113c, F615 - F621): `dbtell -server` of a defined server
+
+- `EmbossPrograms_Oracle_Tests.Program_EqualsTheInstalledProgram_AllRows("dbtell.server" / "dbtell.config" / "showdb.config")` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`; F615 - F618): 600 + 420 + 320 rows of the installed EMBOSS 6.6.0 with own `SERVER` blocks, site files, cache files of the user and of the installation's place, aliases, includes and damaged lines (`scripts/alignment/generate_emboss_prog_wp113c_oracle.py`); standard output, error stream, status and written files; runs that die by a signal or never end must be refused.
+- `EmbossDbtellServer_Tests` (11; F615, F617, F619, F621): the installation files the caller supplies (and the refusal without them), the site file `emboss.default`, an installation without cache files, the output of a configuration or input command the caller supplies (and the refusal without it), the type `<null>` of a database without type.
+- `EmbossDataProgramToolsTests.Dbtell_ReadsTheCacheFileOfAServer`, `DataTools_ReadTheConfigurationFileOfTheUser` (`Seqeron.Mcp.EmbossSequenceFormats.Tests`; F620): the parameters `server`, `files`, `installationFiles` of the MCP tools.
+

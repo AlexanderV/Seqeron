@@ -240,6 +240,10 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_marscan.outfile_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tfscan.outfile_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell.outfile_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP113c, R15-13c): dbtell -server of a defined server and the configuration parser it rests on; scripts/alignment/generate_emboss_prog_wp113c_oracle.py -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell.server_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell.config_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_showdb.config_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_drfinddata.outfile_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tcode.outfile_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showseq.outfile_oracle.jsonl.gz" />

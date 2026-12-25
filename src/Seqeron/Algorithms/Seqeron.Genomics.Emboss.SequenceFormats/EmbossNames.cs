@@ -26,13 +26,24 @@ public sealed class EmbossDatabase(string name)
     public string Defined { get; init; } = "user";
 
     public string? Get(string attribute) => Attributes.GetValueOrDefault(attribute);
+
+    /// <summary>The entry a finished definition is stored as: the attribute table that "[" opened (null when there was none) under the name of the definition.</summary>
+    internal static EmbossDatabase Stored(string name, string defined, EmbossDatabase? table)
+    {
+        var entry = new EmbossDatabase(name) { Defined = defined };
+        foreach (var (key, value) in table?.Attributes ?? [])
+            entry.Attributes[key] = value;
+        foreach (var (key, values) in table?.Lists ?? [])
+            entry.Lists[key] = values;
+        return entry;
+    }
 }
 
 /// <summary>
 /// The EMBOSS configuration (<c>ajnam.c</c>: <c>namProcessFile</c> / <c>namListParse</c> of a file such as <c>.embossrc</c> or <c>emboss.default</c>): the words of the file, the variables of <c>SET</c> / <c>ENV</c> (resolved in the values as <c>$name</c>,
 /// <c>ajNamResolve</c>), the aliases and the <c>DBNAME</c> definitions (<c>ajNamDatabase</c>, <c>ajNamAliasDatabase</c>, <c>ajNamDbData</c>). A5-8c3h, B09 F256.
 /// </summary>
-public sealed class EmbossNames
+public sealed partial class EmbossNames
 {
     /// <summary>The attributes of a database definition (<c>namDbAttrs</c>): name and whether it takes a list of values.</summary>
     private static readonly (string Name, bool List)[] DbAttrs =
@@ -58,9 +69,9 @@ public sealed class EmbossNames
     private readonly Dictionary<string, string> _vars = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _aliases = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EmbossDatabase> _databases = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _servers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, EmbossDatabase> _servers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Dictionary<string, string>> _resources = new(StringComparer.OrdinalIgnoreCase);
-    private Func<string, string?> _files = _ => null;
+    private Func<string, EmbossNamFile?> _open = _ => null;
     private readonly HashSet<string> _included = new(StringComparer.Ordinal);
     private string _fileName = ".embossrc";
     private string _shortName = "user";
@@ -74,13 +85,13 @@ public sealed class EmbossNames
     public int ErrorCount { get; private set; }
 
     /// <summary><c>ajNamServer</c>: a defined server.</summary>
-    public bool IsServerName(string name) => _servers.Contains(name);
+    public bool IsServerName(string name) => _servers.ContainsKey(name);
 
     private int _line = 1;
 
     // namError: ajErr("File %S line %d: %S")
     /// <summary><c>namDoValid</c> (<c>ajNamSetControl("namvalid")</c>: <c>showdb</c>): every definition is validated when it is stored (<c>namValid</c>), its errors are messages and stop the program.</summary>
-    public bool Validate { get; init; }
+    public bool Validate { get; private set; }
 
     private static readonly string[] DbStrAttrs =
     [
@@ -118,7 +129,11 @@ public sealed class EmbossNames
     private void ValidateEntry(ParseType type, string name, IReadOnlyDictionary<string, string>? attrs)
     {
         if (attrs is null)
+        {
+            NamError($"{(type == ParseType.Svr ? "Server" : type == ParseType.Resource ? "Resource" : "Database")} '{name}' has no list of valid attributes");
             return;
+        }
+
         string? dbtype = attrs.GetValueOrDefault("type");
         int iattr = 0;
         bool hasformat = false, hasmethod = false, hastype = false;
@@ -209,7 +224,7 @@ public sealed class EmbossNames
     /// <summary>The definitions in the texts of the files; <paramref name="files"/> gives the files that <c>INCLUDE</c> names (null when there are none), <paramref name="fileName"/> is the name of the files in the messages.</summary>
     public static EmbossNames Parse(Func<string, string?>? files, string? fileName, params string[] texts)
     {
-        var names = new EmbossNames { _files = files ?? (_ => null) };
+        var names = Create(Lookup(files));
         foreach (string text in texts)
         {
             names._fileName = fileName ?? ".embossrc";
@@ -219,14 +234,27 @@ public sealed class EmbossNames
         return names;
     }
 
+    // the INCLUDE files of a parse of texts: found by their names
+    private static Func<string, EmbossNamFile?> Lookup(Func<string, string?>? files) => name => files?.Invoke(name) is { } text ? new EmbossNamFile(name, text) : null;
+
+    // ajNamInit: the variables the library sets itself (the installation was built with MySQL and PostgreSQL and without Axis2C)
+    private static EmbossNames Create(Func<string, EmbossNamFile?> open)
+    {
+        var names = new EmbossNames { _open = open };
+        names._vars["emboss_sql"] = "1";
+        names._vars["emboss_mysql"] = "1";
+        names._vars["emboss_postgresql"] = "1";
+        return names;
+    }
+
     /// <summary>
     /// The configuration the library always has: the definitions of <c>emboss.standard</c> of the installation (the ontologies, the taxonomy and the data resource catalogue as databases, the public servers; <c>$emboss_standard</c> is the installation
     /// directory) read first, then the texts of the user's files (B09 WP67, F309).
     /// </summary>
     public static EmbossNames ParseWithStandard(Func<string, string?>? files, string? fileName, params string[] texts)
     {
-        var names = new EmbossNames { _files = files ?? (_ => null) };
-        names._vars["emboss_standard"] = "/usr/share/EMBOSS";
+        var names = Create(Lookup(files));
+        names._vars["emboss_standard"] = EmbossNamDisk.Installation;
         names._fileName = "emboss.standard";
         names._shortName = "standard";
         names.ProcessFile(EmbossDrcat.ReadResource("emboss.standard.gz"));
@@ -244,18 +272,31 @@ public sealed class EmbossNames
     /// The configuration of a run (<c>ajNamInit</c>): <c>emboss.standard</c> of the installation, then the user's files in the order the library reads them, each with its own name in the messages and its short name (<c>special</c> for the file
     /// of the directory <c>EMBOSSRC</c>, <c>user</c> for <c>$HOME/.embossrc</c>); a later definition of a variable replaces an earlier one (B09 WP110d, F434).
     /// </summary>
-    public static EmbossNames ParseFilesWithStandard(Func<string, string?>? files, IEnumerable<(string FileName, string ShortName, string Text)> texts, bool validate = false)
+    public static EmbossNames ParseFilesWithStandard(Func<string, string?>? files, IEnumerable<(string FileName, string ShortName, string Text)> texts, bool validate = false) =>
+        ParseFiles(Lookup(files), texts, validate);
+
+    // the configuration of a run whose files are opened as the library opens them (EmbossNamDisk)
+    internal static EmbossNames ParseFiles(Func<string, EmbossNamFile?> open, IEnumerable<(string FileName, string ShortName, string Text)> texts, bool validate)
     {
-        var names = new EmbossNames { _files = files ?? (_ => null), Validate = validate };
-        names._vars["emboss_standard"] = "/usr/share/EMBOSS";
+        var names = Create(open);
+        names.Validate = validate;
+        names._vars["emboss_standard"] = EmbossNamDisk.Installation;
         names._fileName = "emboss.standard";
         names._shortName = "standard";
         names.ProcessFile(EmbossDrcat.ReadResource("emboss.standard.gz"));
-        foreach (var (fileName, shortName, text) in texts)
+        try
         {
-            names._fileName = fileName;
-            names._shortName = shortName;
-            names.ProcessFile(text);
+            foreach (var (fileName, shortName, text) in texts)
+            {
+                names._fileName = fileName;
+                names._shortName = shortName;
+                names.ProcessFile(text);
+            }
+        }
+        catch (EmbossProgramFatalException e)
+        {
+            // the messages the library had printed come in front of the fatal error
+            throw new EmbossProgramFatalException(EmbossRunResult.Join(names.Messages) + e.Message);
         }
 
         return names;
@@ -285,9 +326,11 @@ public sealed class EmbossNames
         if (_databases.ContainsKey(name))
             return true;
         string tryname = name;
-        int guard = 0;
-        while (_aliases.TryGetValue(tryname, out string? alias) && guard++ < 100)
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (_aliases.TryGetValue(tryname, out string? alias))
         {
+            if (!seen.Add(tryname))
+                throw new InvalidOperationException($"The reference program never stops on the aliases of '{name}': they lead back to '{tryname}' without reaching a database.");
             if (_databases.ContainsKey(alias))
             {
                 name = alias;
@@ -350,22 +393,30 @@ public sealed class EmbossNames
         return true;
     }
 
-    // namProcessFile: the words of the file (blanks split, a quote opens a part that the parse joins again, "]" is a word of its own) and the parse of the words. Returns false when the file had errors.
-    private bool ProcessFile(string text)
+    // the lines of a file as ajReadlineTrim gives them: without the newline and one carriage return before it
+    private static List<string> Lines(string text)
     {
-        int preverrors = ErrorCount;
-        var words = new List<string>();
-        var counts = new Queue<int>();
         var lines = text.Split('\n').ToList();
         if (lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].EndsWith('\r'))
+                lines[i] = lines[i][..^1];
+        }
+
+        return lines;
+    }
+
+    // the words of the lines (namProcessFile, namSvrCacheParse): blanks split, a quote opens a part that the parse joins again, "]" is a word of its own; the counts are the number of words before each line
+    private static (List<string> Words, Queue<int> Counts) SplitWords(IEnumerable<string> lines)
+    {
+        var words = new List<string>();
+        var counts = new Queue<int>();
         var word = new StringBuilder();
         char quote = '\0';
-        foreach (string raw in lines)
+        foreach (string line in lines)
         {
-            string line = raw;
-            if (line.EndsWith('\r'))
-                line = line[..^1];
             counts.Enqueue(words.Count);                                   // the number of words before the line
             if (line.Length == 0 || line[0] == '#')
                 continue;
@@ -415,6 +466,14 @@ public sealed class EmbossNames
         }
 
         counts.Enqueue(words.Count);
+        return (words, counts);
+    }
+
+    // namProcessFile: the words of the file and their parse. Returns false when the file had errors.
+    private bool ProcessFile(string text)
+    {
+        int preverrors = ErrorCount;
+        var (words, counts) = SplitWords(Lines(text));
         ListParse(words, counts);
         return ErrorCount <= preverrors;
     }
@@ -422,12 +481,41 @@ public sealed class EmbossNames
     private enum ParseType { None, Env, Svr, Db, Resource, IFile, Alias, If, IfDef, Else, EndIf }
 
     private ParseType _parseType = ParseType.None;
-    private string? _name, _value;
+
+    // the static variables of namListParse: the name (emptied when a file starts), the attribute tables "[" opened and the attribute a value is awaited for, which stay from one file to the next
+    private string? _name;
+    private EmbossDatabase? _svrTable, _dbTable;
+    private Dictionary<string, string>? _rsTable;
+    private int _svrInput = -1, _dbInput = -1, _rsInput = -1;
 
     private static string TypeName(ParseType t) => t switch { ParseType.Env => "SET", ParseType.Svr => "SERVER", ParseType.Db => "DBNAME", ParseType.Resource => "RESOURCE", ParseType.IFile => "INCLUDE", ParseType.Alias => "ALIAS", ParseType.If or ParseType.IfDef => "IF", ParseType.Else => "ELSE", ParseType.EndIf => "ENDIF", _ => "unknown" };
 
-    // ajCharPrefixS(text, word): the text starts with the word
-    private static bool PrefixOf(string keyword, string word) => word.Length > 0 && keyword.StartsWith(word, StringComparison.Ordinal);
+    // ajCharPrefixS(text, word): the text starts with the word (with an empty word, too)
+    private static bool PrefixOf(string keyword, string word) => keyword.StartsWith(word, StringComparison.Ordinal);
+
+    // namNoColon: one ':' at the end is dropped
+    private static string NoColon(string word) => word.EndsWith(':') ? word[..^1] : word;
+
+    // ajStrCutEnd of one character
+    private static string CutEnd(string text) => text.Length > 0 ? text[..^1] : text;
+
+    // a value of an attribute that takes one value or a list of them (namDbtablePutAttrS, namSvrtablePutAttrS); a table that "[" never opened takes nothing
+    private void PutAttribute(EmbossDatabase? table, string key, bool list, string value, string kind)
+    {
+        if (table is null)
+            return;
+        if (list)
+        {
+            if (!table.Lists.TryGetValue(key, out var values))
+                table.Lists[key] = values = [];
+            values.Add(value);
+            return;
+        }
+
+        if (table.Attributes.TryGetValue(key, out string? previous))
+            Messages.Add($"Warning: duplicate {kind} keyword value for '{key}' = '{previous}'");
+        table.Attributes[key] = value;
+    }
 
     private static int AttrIndex(string[] attrs, string name)
     {
@@ -503,15 +591,11 @@ public sealed class EmbossNames
     // namListParse
     private void ListParse(List<string> words, Queue<int> counts)
     {
-        var db = (EmbossDatabase?)null;
-        Dictionary<string, List<string>>? svLists = null;
-        Dictionary<string, string>? svAttrs = null, rsAttrs = null;
-        int dbInput = -1, svrInput = -1, rsInput = -1;
-        string? rsName = null;
+        string? value = null, rsName = null;
         char quoteOpen = '\0', quoteClose = '\0';
         bool saveit = false, dbsave = false, svrsave = false, rssave = false, saveifblock = false;
         int wordcount = 0, linecount = 0, lineword = 0;
-        _name = _value = null;
+        _name = null;
         _line = 1;
         string savedFile = _fileName;
         foreach (string curword0 in words)
@@ -527,7 +611,7 @@ public sealed class EmbossNames
             wordcount++;
             if (_parseType == ParseType.None)
             {
-                string lower = curword.TrimEnd(':').ToLowerInvariant();
+                string lower = NoColon(curword).ToLowerInvariant();
                 if (PrefixOf("env", lower) || PrefixOf("setenv", lower))
                 {
                     _parseType = ParseType.Env;
@@ -576,16 +660,16 @@ public sealed class EmbossNames
             }
             else if (quoteOpen != '\0' && curword == "]")
             {
-                NamError($"']' found, unclosed quotes in '{_value}'");
+                NamError($"']' found, unclosed quotes in '{value}'");
                 quoteOpen = '\0';
                 _parseType = ParseType.None;
             }
             else if (quoteOpen != '\0')
             {
-                _value = string.Concat(_value, " ", curword);
+                value = string.Concat(value, " ", curword);
                 if (curword.Length > 0 && curword[^1] == quoteClose)
                 {
-                    _value = _value[..^1];
+                    value = CutEnd(value);
                     quoteOpen = quoteClose = '\0';
                     switch (_parseType)
                     {
@@ -613,11 +697,11 @@ public sealed class EmbossNames
                     quoteOpen = quoteClose = '\'';
                 else if (curword.StartsWith('"'))
                     quoteOpen = quoteClose = '"';
-                _value = curword;
+                value = curword;
                 if (quoteOpen != '\0')
                 {
-                    _value = _value[1..];
-                    if (_value.Length == 0)
+                    value = value[1..];
+                    if (value.Length == 0)
                         Messages.Add($"Error: Bare quote {quoteOpen} found in namListParse");
                 }
                 else
@@ -628,13 +712,13 @@ public sealed class EmbossNames
                 if (curword.Length > 0 && quoteClose != '\0' && curword[^1] == quoteClose)
                 {
                     quoteOpen = quoteClose = '\0';
-                    _value = _value[..^1];
+                    value = CutEnd(value);
                     saveifblock = true;
                 }
             }
             else if (_parseType is ParseType.Env or ParseType.Alias)
             {
-                if (_name is not null && _value is not null)
+                if (_name is not null && value is not null)
                 {
                     saveit = true;
                 }
@@ -644,11 +728,11 @@ public sealed class EmbossNames
                         quoteOpen = quoteClose = '\'';
                     else if (curword.StartsWith('"'))
                         quoteOpen = quoteClose = '"';
-                    _value = curword;
+                    value = curword;
                     if (quoteOpen != '\0')
                     {
-                        _value = _value[1..];
-                        if (_value.Length == 0)
+                        value = value[1..];
+                        if (value.Length == 0)
                             Messages.Add($"Error: Bare quote {quoteOpen} found in namListParse");
                     }
                     else
@@ -660,11 +744,11 @@ public sealed class EmbossNames
                     {
                         quoteOpen = quoteClose = '\0';
                         saveit = true;
-                        _value = _value[..^1];
+                        value = CutEnd(value);
                     }
 
                     if (saveit)
-                        _value = Resolve(_value);
+                        value = Resolve(value);
                 }
                 else
                 {
@@ -675,8 +759,7 @@ public sealed class EmbossNames
             {
                 if (curword == "[")
                 {
-                    svAttrs = [];
-                    svLists = [];
+                    _svrTable = new EmbossDatabase("");
                 }
                 else if (curword == "]")
                 {
@@ -684,17 +767,17 @@ public sealed class EmbossNames
                 }
                 else if (_name is not null)
                 {
-                    if (svrInput >= 0)
+                    if (_svrInput >= 0)
                     {
                         if (curword.StartsWith('\''))
                             quoteOpen = quoteClose = '\'';
                         else if (curword.StartsWith('"'))
                             quoteOpen = quoteClose = '"';
-                        _value = curword;
+                        value = curword;
                         if (quoteOpen != '\0')
                         {
-                            _value = _value[1..];
-                            if (_value.Length == 0)
+                            value = value[1..];
+                            if (value.Length == 0)
                                 Messages.Add($"Error: Bare quote {quoteOpen} found in namListParse");
                         }
                         else
@@ -705,20 +788,20 @@ public sealed class EmbossNames
                         if (curword.Length > 0 && quoteClose != '\0' && curword[^1] == quoteClose)
                         {
                             quoteOpen = quoteClose = '\0';
-                            _value = _value[..^1];
+                            value = CutEnd(value);
                             svrsave = true;
                         }
 
                         if (quoteOpen == '\0')
                             svrsave = true;
                         if (svrsave)
-                            _value = Resolve(_value);
+                            value = Resolve(value);
                     }
                     else if (curword.EndsWith(':'))
                     {
-                        svrInput = AttrIndex(SvrAttrs, curword.TrimEnd(':'));
-                        if (svrInput < 0)
-                            Messages.Add($"Warning: {_fileName}: bad attribute '{curword.TrimEnd(':').ToLowerInvariant()}' for server '{_name}'");
+                        _svrInput = AttrIndex(SvrAttrs, NoColon(curword));
+                        if (_svrInput < 0)
+                            Messages.Add($"Warning: {_fileName}: bad attribute '{NoColon(curword).ToLowerInvariant()}' for server '{_name}'");
                     }
                     else
                     {
@@ -736,7 +819,7 @@ public sealed class EmbossNames
             {
                 if (curword == "[")
                 {
-                    db = new EmbossDatabase(_name ?? "") { Defined = _shortName };
+                    _dbTable = new EmbossDatabase("");
                 }
                 else if (curword == "]")
                 {
@@ -744,17 +827,17 @@ public sealed class EmbossNames
                 }
                 else if (_name is not null)
                 {
-                    if (dbInput >= 0)
+                    if (_dbInput >= 0)
                     {
                         if (curword.StartsWith('\''))
                             quoteOpen = quoteClose = '\'';
                         else if (curword.StartsWith('"'))
                             quoteOpen = quoteClose = '"';
-                        _value = curword;
+                        value = curword;
                         if (quoteOpen != '\0')
                         {
-                            _value = _value[1..];
-                            if (_value.Length == 0)
+                            value = value[1..];
+                            if (value.Length == 0)
                                 Messages.Add($"Error: Bare quote {quoteOpen} found in namListParse");
                         }
                         else
@@ -765,20 +848,20 @@ public sealed class EmbossNames
                         if (curword.Length > 0 && quoteClose != '\0' && curword[^1] == quoteClose)
                         {
                             quoteOpen = quoteClose = '\0';
-                            _value = _value[..^1];
+                            value = CutEnd(value);
                             dbsave = true;
                         }
 
                         if (quoteOpen == '\0')
                             dbsave = true;
                         if (dbsave)
-                            _value = Resolve(_value);
+                            value = Resolve(value);
                     }
                     else if (curword.EndsWith(':'))
                     {
-                        dbInput = DbAttr(curword.TrimEnd(':'));
-                        if (dbInput < 0)
-                            Messages.Add($"Warning: {_fileName}: bad attribute '{curword.TrimEnd(':').ToLowerInvariant()}' for database '{_name}'");
+                        _dbInput = DbAttr(NoColon(curword));
+                        if (_dbInput < 0)
+                            Messages.Add($"Warning: {_fileName}: bad attribute '{NoColon(curword).ToLowerInvariant()}' for database '{_name}'");
                     }
                     else
                     {
@@ -796,7 +879,7 @@ public sealed class EmbossNames
             {
                 if (curword == "[")
                 {
-                    rsAttrs = [];
+                    _rsTable = [];
                 }
                 else if (curword == "]")
                 {
@@ -806,28 +889,28 @@ public sealed class EmbossNames
                 {
                     if (curword.EndsWith(':'))
                     {
-                        string lower = curword.ToLowerInvariant().TrimEnd(':');
-                        rsInput = AttrIndex(RsAttrs, lower);
+                        string lower = NoColon(curword.ToLowerInvariant());
+                        _rsInput = AttrIndex(RsAttrs, lower);
                         rsName = null;
-                        if (rsInput < 0)
+                        if (_rsInput < 0)
                         {
-                            if (RsAttrField(rsAttrs, lower))
+                            if (RsAttrField(_rsTable, lower))
                                 rsName = lower;
                             else
                                 NamError($"Bad attribute '{lower}' for resource '{_name}'");
                         }
                     }
-                    else if (rsName is not null || rsInput >= 0)
+                    else if (rsName is not null || _rsInput >= 0)
                     {
                         if (curword.StartsWith('\''))
                             quoteOpen = quoteClose = '\'';
                         else if (curword.StartsWith('"'))
                             quoteOpen = quoteClose = '"';
-                        _value = curword;
+                        value = curword;
                         if (quoteOpen != '\0')
                         {
-                            _value = _value[1..];
-                            if (_value.Length == 0)
+                            value = value[1..];
+                            if (value.Length == 0)
                                 Messages.Add($"Error: Bare quote {quoteOpen} found in namListParse");
                         }
                         else
@@ -838,7 +921,7 @@ public sealed class EmbossNames
                         if (curword.Length > 0 && quoteClose != '\0' && curword[^1] == quoteClose)
                         {
                             quoteOpen = quoteClose = '\0';
-                            _value = _value[..^1];
+                            value = CutEnd(value);
                             rssave = true;
                         }
 
@@ -847,7 +930,7 @@ public sealed class EmbossNames
                     }
 
                     if (rssave)
-                        _value = Resolve(_value ?? "");
+                        value = Resolve(value ?? "");
                 }
                 else
                 {
@@ -865,76 +948,39 @@ public sealed class EmbossNames
                 }
                 else
                 {
-                    string? incText = _files(includefn);
-                    if (incText is null)
-                    {
+                    var included = _open(includefn);
+                    if (included is null)
                         NamError(includefn == saveword ? $"Failed to open include file '{includefn}'" : $"Failed to open include file '{saveword}' ({includefn})");
-                    }
                     else
-                    {
-                        string parentFile = _fileName;
-                        _fileName = includefn;
-                        bool ok = ProcessFile(incText);
-                        _fileName = parentFile;
-                        _line = linecount - 1;
-                        if (!ok)
-                            NamError(includefn == saveword ? $"Error(s) found in included file {includefn}" : $"Error(s) found in included file {saveword} ({includefn})");
-                    }
+                        Include(included, includefn, saveword, linecount);
                 }
             }
 
             if (svrsave)
             {
-                if (svrInput >= 0)
-                {
-                    string key = SvrAttrs[svrInput];
-                    if (key is "field" or "special" or "edamdat" or "edamfmt" or "edamid" or "edamtpc" or "taxon")
-                    {
-                        if (!svLists!.TryGetValue(key, out var l))
-                            svLists[key] = l = [];
-                        l.Add(_value ?? "");
-                    }
-                    else
-                    {
-                        if (svAttrs!.TryGetValue(key, out string? prev))
-                            Messages.Add($"Warning: duplicate server keyword value for '{key}' = '{prev}'");
-                        svAttrs[key] = _value ?? "";
-                    }
-                }
-
-                svrInput = -1;
+                string key = SvrAttrs[_svrInput];
+                PutAttribute(_svrTable, key, key is "field" or "special" or "edamdat" or "edamfmt" or "edamid" or "edamtpc" or "taxon", value ?? "", "server");
+                value = null;                                                       // the table takes the string
+                _svrInput = -1;
                 svrsave = false;
             }
 
             if (dbsave)
             {
-                if (dbInput >= 0 && db is not null)
-                {
-                    var (attrName, isList) = DbAttrs[dbInput];
-                    if (isList)
-                    {
-                        if (!db.Lists.TryGetValue(attrName, out var list))
-                            db.Lists[attrName] = list = [];
-                        list.Add(_value ?? "");
-                    }
-                    else
-                    {
-                        if (db.Attributes.TryGetValue(attrName, out string? previous))
-                            Messages.Add($"Warning: duplicate db keyword value for '{attrName}' = '{previous}'");
-                        db.Attributes[attrName] = _value ?? "";
-                    }
-                }
-
-                dbInput = -1;
+                var (key, list) = DbAttrs[_dbInput];
+                PutAttribute(_dbTable, key, list, value ?? "", "db");
+                value = null;
+                _dbInput = -1;
                 dbsave = false;
             }
 
             if (rssave)
             {
-                string? key = rsInput >= 0 ? RsAttrs[rsInput] : rsName;
-                if (key is not null && rsAttrs is not null)
-                    rsAttrs[key] = _value ?? "";
-                rsInput = -1;
+                string? key = _rsInput >= 0 ? RsAttrs[_rsInput] : rsName;
+                if (key is not null && _rsTable is not null)
+                    _rsTable[key] = value ?? "";
+                value = null;
+                _rsInput = -1;
                 rsName = null;
                 rssave = false;
             }
@@ -962,7 +1008,7 @@ public sealed class EmbossNames
             {
                 if (_parseType is ParseType.If or ParseType.IfDef)
                 {
-                    string v = Resolve(_value ?? "");
+                    string v = Resolve(value ?? "");
                     _ifStack.Push(_ifNow);
                     if (_parseType == ParseType.If)
                     {
@@ -975,7 +1021,7 @@ public sealed class EmbossNames
                     }
 
                     _parseType = ParseType.None;
-                    _value = null;
+                    value = null;
                 }
 
                 saveifblock = false;
@@ -984,36 +1030,20 @@ public sealed class EmbossNames
             {
                 if (_ifNow)
                 {
-                    if (Validate && _name is not null)
-                        ValidateEntry(_parseType, _name, _parseType == ParseType.Db ? db?.Attributes : _parseType == ParseType.Svr ? svAttrs : rsAttrs);
-                    switch (_parseType)
-                    {
-                        case ParseType.Svr when _name is not null:
-                            _servers.Add(_name);
-                            break;
-                        case ParseType.Db when _name is not null && db is not null:
-                            _databases[_name] = db;
-                            break;
-                        case ParseType.Resource when _name is not null:
-                            _resources[_name] = rsAttrs ?? [];
-                            break;
-                        case ParseType.Env when _name is not null:
-                            _vars[_name] = _value ?? "";
-                            break;
-                        case ParseType.Alias when _name is not null:
-                            _aliases[_name] = _value ?? "";
-                            break;
-                    }
+                    Store(value);
+                }
+                else
+                {
+                    _svrTable = null;
+                    _dbTable = null;
+                    _rsTable = null;
                 }
 
                 _name = null;
                 // namListParse of a definition skipped by IF / IFDEF / ELSE frees the name and the attribute tables but not the value: the next SET / ALIAS finds the old value
                 // with its name, so it is saved with it (the first word after the name is taken as the next definition's value: dropped)
                 if (_ifNow || _parseType is not (ParseType.Env or ParseType.Alias))
-                    _value = null;
-                db = null;
-                svAttrs = null;
-                rsAttrs = null;
+                    value = null;
                 saveit = false;
                 _parseType = ParseType.None;
             }
@@ -1027,6 +1057,55 @@ public sealed class EmbossNames
 
         _included.Clear();
         _fileName = savedFile;
-        _ = svLists;
+    }
+
+    // the definition that is complete goes into its table (a name that was never given is a fault of the reference)
+    private void Store(string? value)
+    {
+        string name = _name ?? throw new InvalidOperationException($"The reference program dies by a fault: a {TypeName(_parseType)} definition ends before it has a name.");
+        switch (_parseType)
+        {
+            case ParseType.Svr:
+                if (Validate)
+                    ValidateEntry(_parseType, name, _svrTable?.Attributes);
+                _servers[name] = EmbossDatabase.Stored(name, _shortName, _svrTable);
+                _svrTable = null;
+                break;
+            case ParseType.Db:
+                if (Validate)
+                    ValidateEntry(_parseType, name, _dbTable?.Attributes);
+                _databases[name] = EmbossDatabase.Stored(name, _shortName, _dbTable);
+                _dbTable = null;
+                break;
+            case ParseType.Resource:
+                if (Validate)
+                    ValidateEntry(_parseType, name, _rsTable);
+                _resources[name] = _rsTable ?? [];
+                _rsTable = null;
+                break;
+            case ParseType.Env:
+                _vars[name] = value ?? "";
+                break;
+            case ParseType.Alias:
+                _aliases.Remove(name);                                               // the new entry gives the alias its spelling
+                _aliases[name] = value ?? "";
+                break;
+        }
+    }
+
+    // the INCLUDE of a file: its definitions are read as those of a file of the short name of the included file
+    private void Include(EmbossNamFile included, string includefn, string saveword, int linecount)
+    {
+        if (included.OpenMessage is { } message)
+            Messages.Add(message);
+        string parentFile = _fileName, parentShort = _shortName;
+        _fileName = included.PrintName;
+        _shortName = includefn[(includefn.LastIndexOf('/') + 1)..];
+        bool ok = ProcessFile(included.Text);
+        _fileName = parentFile;
+        _shortName = parentShort;
+        _line = linecount - 1;
+        if (!ok)
+            NamError(includefn == saveword ? $"Error(s) found in included file {included.PrintName}" : $"Error(s) found in included file {saveword} ({included.PrintName})");
     }
 }

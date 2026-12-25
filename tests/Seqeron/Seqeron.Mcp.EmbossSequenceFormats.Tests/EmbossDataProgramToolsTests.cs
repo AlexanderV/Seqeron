@@ -27,6 +27,37 @@ public class EmbossDataProgramToolsTests
         Assert.That(EmbossSequenceFormatsTools.Dbtell("nosuchdatabase").Text, Is.Empty);
     }
 
+    // B09 WP113c (F615, F620): a server of the user's .embossrc and its cache file, and the cache file of a standard server that the caller supplies
+    [Test]
+    public void Dbtell_ReadsTheCacheFileOfAServer()
+    {
+        var files = new Dictionary<string, string>
+        {
+            [".embossrc"] = "SERVER mysrv [ type: N method: ensembl url: \"http://example.org/mysrv\" ]\n",
+            [".embossdata/server.mysrv"] = "# server.mysrv 2024-05-01\nDBNAME genesdb [ format: fasta ]\n",
+        };
+        Assert.That(EmbossSequenceFormatsTools.Dbtell("genesdb", server: "mysrv", files: files).Text, Is.EqualTo("# genesdb is defined in <WORK>/.embossdata/server.mysrv\n# access levels id: Yes query: Yes all: No\n\nDBNAME genesdb [\n   format:         \"fasta\"\n   method:         \"ensembl\"\n   type:           \"N\"\n   url:            \"http://example.org/mysrv\"\n]\n"));
+
+        var installation = new Dictionary<string, string> { ["server.ensembl"] = "# server.ensembl 2024-05-01\nDBNAME cow_dna [ type: N method: ensembl ]\n" };
+        Assert.That(EmbossSequenceFormatsTools.Dbtell("cow_dna", server: "ensembl", installationFiles: installation).Text, Does.StartWith("# cow_dna is defined in /usr/share/EMBOSS/server.ensembl\n"));
+
+        var none = EmbossSequenceFormatsTools.Dbtell("cow_dna", server: "ensembl", installationFiles: new Dictionary<string, string>());
+        Assert.That(none.Text, Is.Empty);
+        Assert.That(none.Messages, Is.EqualTo(new[] { "Warning: Server 'ensembl' has no databases" }));
+
+        var e = Assert.Throws<ArgumentException>(() => EmbossSequenceFormatsTools.Dbtell("cow_dna", server: "ensembl"));
+        Assert.That(e!.Message, Does.Contain("/usr/share/EMBOSS/server.ensembl"));
+    }
+
+    [Test]
+    public void DataTools_ReadTheConfigurationFileOfTheUser()
+    {
+        var files = new Dictionary<string, string> { [".embossrc"] = "DBNAME mydb [ type: N method: direct format: fasta comment: \"mine\" ]\n" };
+        Assert.That(EmbossSequenceFormatsTools.Dbtell("mydb", files: files).Text, Does.StartWith("# mydb is defined in user\n"));
+        Assert.That(EmbossSequenceFormatsTools.Showdb("mydb", files: files).Text, Does.Contain("mydb           Nucleotide mine"));
+        Assert.That(EmbossSequenceFormatsTools.Drfinddata("microarray", subclasses: false, outputFormat: "list", files: files).Text, Is.EqualTo("drcat:CleanEx\ndrcat:ArrayExpress\n"));
+    }
+
     [Test]
     public void Showdb_WritesTheTableOfTheDatabases()
     {

@@ -14,7 +14,7 @@ EMBOSS 6.6.0 showdb: the table of the databases of the standard EMBOSS configura
 
 ## Description
 
-EMBOSS 6.6.0 showdb: the table of the databases of the standard configuration of the installation (taxon, drcat and the ontologies), grouped by type and sorted by definition file and name, with the columns selected by qualifiers (-full all columns; -only with -type -id -query -all -comment -methods -taxscope -fields -numfields -aliases -numaliases -examples -numexamples -defined -release -heading -access to choose the columns; -noprotein -nonucleic -nosequence -nofeature -notext -notaxonomy -noresource -noobo -noxml and -nostandard -nouser -noinclude to leave databases out; -html for an HTML table); with database only that database (a name the configuration does not define stops the program). The databases of a user configuration file (.embossrc) are not read. Equals the installed program on 301 runs (standard output, error stream, exit status and written files byte for byte). B09 WP67, F309.
+EMBOSS 6.6.0 showdb: the table of the databases of the standard configuration of the installation (taxon, drcat and the ontologies), grouped by type and sorted by definition file and name, with the columns selected by qualifiers (-full all columns; -only with -type -id -query -all -comment -methods -taxscope -fields -numfields -aliases -numaliases -examples -numexamples -defined -release -heading -access to choose the columns; -noprotein -nonucleic -nosequence -nofeature -notext -notaxonomy -noresource -noobo -noxml and -nostandard -nouser -noinclude to leave databases out; -html for an HTML table); with database only that database (a name the configuration does not define stops the program). With files also the databases of the user's .embossrc and of the files it includes (with their checks and messages). Equals the installed program on 951 runs (standard output, error stream, exit status and written files byte for byte). B09 WP67 (F309), WP113 (F490).
 
 ## Core Documentation Reference
 
@@ -28,6 +28,7 @@ EMBOSS 6.6.0 showdb: the table of the databases of the standard configuration of
 |-----------|------|----------|-------------|
 | `database` | string | No | The name of one database to give information on (-database); default: all. |
 | `qualifiers` | string | No | Qualifiers as typed on the command line, e.g. "-full -nodefined" or "-only -type -comment -noheading". |
+| `files` | object | No | Configuration files of the user by name (file name -> text): .embossrc and the files it includes. |
 
 ## Output Schema
 
