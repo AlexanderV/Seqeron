@@ -18,7 +18,7 @@ Binarize per-bin read counts of one mark with ChromHMM's Poisson background (Bin
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L582](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L582)
+- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L543](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L543)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

@@ -160,3 +160,8 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 
 - **Unknown reference bases and shared transcript identifiers (F94, F95):** `harness13.cpp` on four genes with three `N` in the reference and a transcript identifier that two genes use: site, peptide and reading frame of seven fusions (values in `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba`). Details:
   [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP19".
+
+## Executed oracles (B23 WP26, 2026-12)
+
+- **Transcribed strands (F128, F129):** `harness13.cpp` with given strands on 120 600 synthetic fusions (600 stored in `fusion_transcripts_strands_arriba_oracle.tsv.gz`): sites, isoforms, frame and domains identical; lines of the whole program whose strands do not follow from the breakpoints: 16 818 without strand identical; 1 781 with the other strand, isoforms identical in 1 540, the others are the deviation for non-template bases (section 5.3 of the algorithm document). Details:
+  [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP26".

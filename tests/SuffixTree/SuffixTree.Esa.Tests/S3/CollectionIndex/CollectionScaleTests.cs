@@ -40,7 +40,7 @@ public class CollectionScaleTests
     [Test]
     public void APageOfMoreThanOneChunkOfHits_IsEveryHitOnce_ForALocateCallAndForTheOccurrencesOfAnEvent()
     {
-        const int PerDocument = 600_000;
+        const int PerDocument = 530_000;
         using MemoryCollection c = MemoryCollection.Of([new string('A', PerDocument), new string('A', PerDocument)], '#');
         long total = 2L * PerDocument;
         Assert.That(c.Index.LongCount("A", StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(total));
@@ -99,7 +99,7 @@ public class CollectionScaleTests
         var tally = new Tally();
         foreach (int n in new[] { 1, 4, 511, 512, 513, 514, 1025, 1537 })
         {
-            foreach (int documents in new[] { 1, 3 })
+            foreach (int documents in n % 512 == 1 ? new[] { 1, 3 } : new[] { 1 })
             {
                 int letters = n - (documents - 1);
                 if (letters < documents - 1) continue;

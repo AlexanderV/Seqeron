@@ -88,8 +88,9 @@ public static partial class SequenceAssembler
     /// to), filtered by <c>PairInfoWeightChecker</c>, <c>RefinePairedInfo</c> resolves intersecting clusters, <c>PairInfoImprover</c> removes contradictional points of long edges and adds the points implied by the split paths
     /// (<c>SplitPathConstructor</c>), and the scaffolding index is filled for the edge pairs without a connecting path (<c>SmoothingDistanceEstimator</c>: <c>DataDivider</c>, <c>WeightDEWrapper</c>, <c>PeakFinder</c> with FFT smoothing).
     /// Points and weights are 32-bit floats compared with the 4-ULP <c>math::eq</c> of SPAdes.
-    /// <para><b>Declared deviations:</b> edge ids are the ids of the port (SPAdes orders pairs by edge pointer), <c>FillMissing</c> uses the sixteen chunks of one thread (<c>-t 1</c>), the order of incoming
-    /// edges of equal distance and coverage in <c>PathProcessor</c> follows the edge id (visible only when the 3000-call limit triggers).</para>
+    /// <para>Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), <c>FillMissing</c> runs over the sixteen vertex chunks of one
+    /// thread (<c>-t 1</c>) and <c>amb_de</c> is available as an option (off in every shipped configuration). <b>Declared deviation:</b> the order of incoming edges of equal distance and coverage in <c>PathProcessor</c>
+    /// follows the edge id (visible only when the 3000-call limit triggers).</para>
     /// </summary>
     /// <param name="pairInfo">Result of <see cref="AssembleDeBruijnSpadesPairInfo"/>.</param>
     /// <param name="options">Stage options; <c>null</c> = SPAdes defaults.</param>

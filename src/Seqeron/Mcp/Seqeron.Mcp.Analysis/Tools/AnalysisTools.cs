@@ -3437,7 +3437,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_genes", Title = "Comparative — Conserved Genes (Tettelin 2005)", ReadOnly = true)]
-    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins); fasta and tfasty are not run here.")]
+    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins), and the fasta search by giving strain B's genome sequences (otherGenome); tfasty is not run here.")]
     public static FindConservedGenesResult FindConservedGenes(
         [Description("Predicted proteins of strain A (sequence = amino acids).")] GeneInput[] proteins,
         [Description("Predicted ORFs of strain A (sequence = DNA), same ids as their proteins.")] GeneInput[] genes,
@@ -3446,7 +3446,8 @@ public class AnalysisTools
         [Description("-m 8 output of 'tfasty36 -m 8 A.faa B.genome.fna' (default empty).")] string proteinVsGenome = "",
         [Description("Minimum percent identity of an alignment (default 50).")] double minPercentIdentity = 50.0,
         [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5,
-        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null)
+        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null,
+        [Description("DNA sequences of strain B's genome (chromosomes / contigs): runs the fasta36 DNA search of the genes (both strands, +5/-4, gaps 12/4, E() < 2) natively and adds its alignments to geneVsGenome (default null: not run).")] GeneInput[]? otherGenome = null)
     {
         if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
             throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
@@ -3459,7 +3460,8 @@ public class AnalysisTools
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsGenome ?? ""),
             minPercentIdentity,
             minCoverage,
-            otherProteins is null ? null : ToGenes(otherProteins));
+            otherProteins is null ? null : ToGenes(otherProteins),
+            otherGenome: otherGenome is null ? null : ToGenes(otherGenome));
 
         var items = results
             .Select(r => new GeneConservationItem(

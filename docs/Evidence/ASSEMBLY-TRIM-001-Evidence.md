@@ -295,3 +295,19 @@ Not run against a 5.2 binary (no distro package).
 Numbers: ten Q10 bases: four-accumulator sum 1.0 (left-to-right 0.9999999999999999); `--quality-base 64 -q 10` on qualities `hh;;` (`;` = -5) keeps 2 bases.
 
 Defects found and fixed: quality trimming (`-q`, `--nextseq-trim`) refused characters below the quality base (`qualtrim.pyx` accepts negative qualities); `--max-ee` summed with `Math.Pow` left to right instead of the 5.2 table and summation order; `--too-short-output` / `--too-long-output` without `-m` / `-M` were silently ignored (cutadapt refuses); with `--action lowercase` the info file of `--revcomp` pairs did not see the upper-casing when only read 2 had adapters.
+
+## R32b addendum: one cutadapt kernel (F2840-F2842)
+
+Sources: installed apt cutadapt 4.4 (`_kmer_finder.pyx`, `kmer_heuristic.py`, `adapters.py`, run); v5.2 `_kmer_finder.pyx`, `kmer_heuristic.py`, `adapters.py` read as text from raw.githubusercontent.com (not built). `kmer_heuristic.py` is the same in both (one comment differs); `_kmer_finder.pyx` changed from shift-or to shift-and.
+
+Empty k-mers (error rates >= 1). Real 4.4 `KmerFinder([(0, None, [""])]).kmers_present("GGG")` is True; 5.2 shift-and sets the found bit of an empty word to the previous word's last bit (bit 63 when it comes first), so it never adds a match. Real 4.4 `-a AC -e 2 -O 8` writes an empty read for `GTN`, `T`, and `-e 1 -O 5` for `A` (the earlier report "cutadapt keeps GTN" holds for 5.2 only).
+
+Cross-checks (`tools/review/oracles/B10/`):
+- Old private kernel vs canonical kernel through `TrimAdapters` + `RunCutadaptPipeline`, 12,000 random option sets: in 4.4 mode identical for all cases except `;rightmost` (F2842); in 5.x mode differences only at error rates >= 1 (and `;rightmost`).
+- 4.4 mode vs real cutadapt 4.4, 9,703 comparable cases: 42 reads-sets differed before (all `;rightmost`), 0 after.
+- 3' `;rightmost` (not in 4.4) vs real 4.4 `-g reverse(ADAPTER)` on reversed reads, 24,000 reads: 0 differences.
+- `cutadapt_kmer_filter_oracle.py` 1..4 25000: 5.2 mode vs transcription 0 of 100,000 differ; 4.4 mode vs the real finder 0 differ at rates >= 1, 219 differ at 0.34 / 0.9, all with a window ending past the read (out-of-bounds read in the 4.4 C code).
+- `cutadapt44_kernel_real_oracle.py 3201 1500` -> `cutadapt44_kernel_real.jsonl.gz` (all adapter classes, `-e` 0..2000; refusals are rows with `out: null`: both 4.4 and 5.2 `PrefixComparer` reject a rate above 1 on an anchored `--no-indels` adapter, which the port accepted, F2843).
+- `PhredToErrorProbability(q)` equals the `expected_errors.h` table bit for bit for q = 0..93.
+
+Timing: `errorRate: 1e9`, one 13-nt read, was about 10 s (B20 A2-4); with the bounded chunk count the test limit of 5 s covers adapter compilation and matching.

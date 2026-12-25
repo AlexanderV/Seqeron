@@ -142,6 +142,13 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
 - `OncologyAnalyzer.ReconstructCatalog(signatures, exposures)`: S·x.
 - `OncologyAnalyzer.SolveNonNegativeLeastSquares(double[,] A, double[] b, int maxIterations = 0)` (internal):
   the assembly's canonical Lawson-Hanson NNLS solver used by `FitSignatures` (and by `BootstrapExposures`).
+- `OncologyAnalyzer.FitSignaturesGreedy(...)`: the deconstructSigs forward selection of §5.3 (vector, counts and
+  label-keyed overloads) → `GreedySignatureFitResult`.
+- `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the label-keyed overloads of
+  `NormalizeToTrinucleotideFrequencies` / `FitSignaturesGreedy` (`OncologyAnalyzer.SignatureCatalogs.cs`): the same
+  fits on a catalog keyed by channel label, so that catalog → normalisation → fit needs no conversion.
+- `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: the sigminer fits (sum-constrained,
+  likelihood, likelihood-ratio), documented with ONCO-SIG-003.
 
 ### 5.2 Current Behavior
 
@@ -226,6 +233,8 @@ var fit = OncologyAnalyzer.FitSignatures(catalog, signatures);
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_FitSignatures_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FitSignatures_Tests.cs) — covers INV-01..INV-07
+- Tests: [OncologyAnalyzer_GreedyFit_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_GreedyFit_Tests.cs) — the 249 fits of the real deconstructSigs R functions
+- Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — the refit inside the chain, against scipy `nnls` and sigminer `sig_fit`
 - Evidence: [ONCO-SIG-002-Evidence.md](../../../docs/Evidence/ONCO-SIG-002-Evidence.md)
 - Related algorithms: [SBS96 Trinucleotide Context Catalog](./SBS96_Trinucleotide_Context_Catalog.md)
 

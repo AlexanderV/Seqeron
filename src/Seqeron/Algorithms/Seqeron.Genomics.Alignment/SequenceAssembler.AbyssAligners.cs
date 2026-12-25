@@ -26,23 +26,24 @@ public static partial class SequenceAssembler
         return result;
     }
 
-    /// <summary><c>abyss-bwasw</c> pipes the interleaved reads into <c>bwa bwasw</c>, which writes at least one record for every read, under the name without <c>/1</c> and
-    /// <c>/2</c>, and keeps only the first of consecutive records of one name: whatever the alignments are, only the reads whose name differs from the one before survive.
-    /// The pipeline then fails for lack of pairs, unless a name survives twice (unchaste reads discarded from one file only), which would need the alignments.</summary>
-    private static Exception AbyssBwaSwFailure(IReadOnlyList<AbyssFastqRead> interleaved)
+    /// <summary><c>abyss-bwasw</c>: <c>bwa bwasw</c> of the interleaved reads (single-end), then the wrapper's <c>awk</c> filter, which keeps only the first of consecutive
+    /// records of one name (<c>bwa</c> has already removed <c>/1</c> and <c>/2</c>), so both mates of a pair survive only where discarded unchaste reads shifted the interleaving.</summary>
+    private static IReadOnlyList<string> AbyssBwaSw(IReadOnlyList<AbyssFastqRead> reads, string targetFasta)
     {
-        var survivors = new HashSet<string>(StringComparer.Ordinal);
-        string? previous = null;
-        foreach (var read in interleaved)
+        var bwa = new BwaMemIndex(IndexAbyssFasta(targetFasta).Select(t => t.Id).ToList(), ReadAbyssFasta(targetFasta).Select(r => r.Sequence).ToList());
+        var sam = new List<string>(bwa.BwaSwHeader());
+        string previous = "";
+        foreach (var record in bwa.AlignBwaSw(reads.Select(r => new BwaMemRead(r.Name, r.Sequence, r.Quality)).ToList()).SelectMany(r => r))
         {
-            string name = read.Name.EndsWith("/1", StringComparison.Ordinal) || read.Name.EndsWith("/2", StringComparison.Ordinal) ? read.Name[..^2] : read.Name;
-            if (name == previous) continue;
-            previous = name;
-            if (!survivors.Add(name))
-                return new NotSupportedException("aligner=bwasw: both mates of a pair survive the wrapper's name filter here, so the result depends on bwa bwasw alignments, which are not ported.");
+            if (record.ReadName == previous) continue;
+            previous = record.ReadName;
+            var (name, flag) = (record.ReadName, record.Flag);
+            if (name.EndsWith("/1", StringComparison.Ordinal)) (name, flag) = (name[..^2], flag | 0x41);
+            else if (name.EndsWith("/2", StringComparison.Ordinal) || name.EndsWith("/3", StringComparison.Ordinal)) (name, flag) = (name[..^2], flag | 0x81);
+            sam.Add((record with { ReadName = name, Flag = flag }).ToSamLine());
         }
 
-        return new InvalidOperationException("error: the fragment-size histogram is empty (abyss-bwasw drops every second read).");
+        return sam;
     }
 
     /// <summary><c>abyss-bwa</c>: <c>bwa index</c>, <c>bwa aln</c> and <c>bwa samse</c> of the interleaved reads (single-end, no pair flags).</summary>

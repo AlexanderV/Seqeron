@@ -385,7 +385,7 @@ public static partial class OncologyAnalyzer
             SortedList<int, List<int>> regions = _run.Annotation.GeneIndex.Regions(p.Contig);
             bool HasNoGene(int region) => regions.Values[region].Count == 0 || genes[regions.Values[region][0]].IsDummy;
             IEnumerable<ArribaGene> GenesOf(int region) => region < 0 || region >= regions.Count ? [] : regions.Values[region].Select(g => genes[g]).Where(g => !g.IsDummy);
-            int after = ArribaRegionIndex.LowerBound(regions, p.Breakpoint), before = after - 1;
+            int after = SortedSearch.LowerBound(regions, p.Breakpoint), before = after - 1;
             while (before >= 0 && HasNoGene(before))
             {
                 before--;
@@ -451,27 +451,18 @@ public static partial class OncologyAnalyzer
         private TranscriptColumns AssembleTranscript(ArribaFusionEvent f, Partner five, Partner three)
         {
             (string sequence, List<int> positions) = AssembleArribaTranscript(f, _run.Assembly);
-            IEnumerable<FusionTranscript?> Isoforms(Partner p, bool isFivePrimePart) =>
-                SelectArribaTranscripts(sequence, positions, p.Gene, f.PredictedStrandsAmbiguous ? null : p.Forward, isFivePrimePart, _run.Annotation.ExonIndex).DefaultIfEmpty();
+            List<FusionTranscript> Isoforms(Partner p, bool isFivePrimePart) =>
+                SelectArribaTranscripts(sequence, positions, p.Gene, f.PredictedStrandsAmbiguous ? null : p.Forward, isFivePrimePart, _run.Annotation.ExonIndex);
 
-            FusionTranscript?[] isoforms3 = Isoforms(three, false).ToArray();
-            IEnumerable<FusionTranscript?> isoforms5 = Isoforms(five, true).Take(isoforms3[0] is null ? 1 : int.MaxValue); // without a 3' isoform the original tries only one
-            TranscriptColumns row = null!;
-            foreach ((FusionTranscript? isoform5, FusionTranscript? isoform3) in isoforms5.SelectMany(_ => isoforms3, (a, b) => (a, b)))
+            return SelectIsoformPair(Isoforms(five, true), Isoforms(three, false), (isoform5, isoform3) =>
             {
                 (ArribaGene, FusionTranscript?, bool) part5 = (five.Gene, isoform5, five.Forward), part3 = (three.Gene, isoform3, three.Forward);
                 (string filled, List<int> filledPositions) = _run.Options.FillSequenceGaps
                     ? FillArribaTranscriptGaps(sequence, positions, part5, part3, f.IsInternalTandemDuplication(_run.Options.MaxItdLength), _run.Assembly) : (sequence, positions);
                 string peptide = TranslateArribaFusion(filled, filledPositions, part5, part3, _run.Assembly);
                 string frame = ArribaReadingFrameText(peptide);
-                row = new TranscriptColumns(filled, frame == "stop-codon" ? "." : peptide, frame, isoform5, isoform3);
-                if (frame == "in-frame")
-                {
-                    break;
-                }
-            }
-
-            return row;
+                return new TranscriptColumns(filled, frame == "stop-codon" ? "." : peptide, frame, isoform5, isoform3);
+            }, row => row.ReadingFrame == "in-frame");
         }
     }
 

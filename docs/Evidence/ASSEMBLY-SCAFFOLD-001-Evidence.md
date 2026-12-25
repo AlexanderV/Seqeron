@@ -582,3 +582,18 @@ Binaries: apt abyss 2.3.7-2ubuntu3, bowtie 1.3.1-3; the database is read with py
 Defects found by the comparisons: the mirror index of Bowtie 1 reverses every unambiguous stretch in place, not the joined text (27 of 26,439 records differed; debug ftab range 617-632 versus 616-632); with `--SS --kc` the k-mers deleted by `--kc` were counted in `EdgesGenerated` (2 unseen runs; mode `ss-kc` added to the frozen corpus).
 
 Oracle `tools/review/oracles/B10/abyss_bowtie_db_real_oracle.py`, corpus `TestData/Assembly/abyss_bowtie_db_real_oracle.jsonl.gz`.
+
+## R32c: bwa bwasw and abyss-pe aligner=bwasw (F2880-F2882)
+
+Sources opened (read as text only, raw.githubusercontent.com): BWA v0.7.17 `bwtsw2.h bwtsw2_core.c bwtsw2_aux.c bwtsw2_chain.c bwtsw2_main.c bwtsw2_pair.c bwt_lite.{c,h} bntseq.c ksw.c ksort.h khash.h`; the installed `/usr/lib/abyss/abyss-bwasw`.
+
+Binaries: apt bwa 0.7.17-7 (0.7.17-r1188), abyss 2.3.7-2ubuntu3.
+
+| Comparison | Result |
+|------------|--------|
+| `bwa bwasw`, seed 1 (300 cases: random / tandem / duplicated / many contigs, single and paired, all options) | 300 / 300, 7817 lines equal |
+| `bwa bwasw`, seed 2 (250 cases) | 250 / 250, 6456 lines equal |
+| frozen corpus (seed 1, 90 cases, 2536 lines; 12 with the files of `bwa index`) | equal |
+| `abyss-pe aligner=bwasw` with shifted interleaving (40 runs: 33 succeed, 7 fail) | frozen: 6 successful and 2 failing runs, every output file equal |
+
+Oracles `tools/review/oracles/B10/bwa_sw_real_oracle.py`, `abyss_bwasw_real_oracle.py`; corpora `TestData/Assembly/{bwa_sw_real_oracle,abyss_bwasw_real_oracle}.jsonl.gz`.

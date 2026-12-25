@@ -221,27 +221,43 @@ public static partial class SequenceAssembler
         /// </summary>
         internal static Dictionary<string, (int Level, ulong Bit)> MphfPositions(IReadOnlyCollection<string> keys)
         {
-            const int levels = 25;
-            const double gamma = 4.0;
-            var result = new Dictionary<string, (int, ulong)>(keys.Count, StringComparer.Ordinal);
-            long n = keys.Count;
-            if (n == 0) return result;
-            ulong domain = (ulong)Math.Ceiling(n * gamma);
-            double collision = 1.0 - Math.Pow((gamma * n - 1) / (gamma * n), n - 1);
-            var pending = new List<(string Key, ulong S0, ulong S1, ulong Hash)>(keys.Count);
+            var names = new string[keys.Count];
+            var hashes = new (ulong High, ulong Low)[keys.Count];
             var bytes = new byte[32];
+            int n = 0;
             foreach (string key in keys)
             {
                 var words = Words(key);
                 for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(i * 8), words[i]);
-                var (high, low) = Xxh3_128(bytes.AsSpan(0, words.Length * 8));
-                pending.Add((key, high, low, high));
+                names[n] = key;
+                hashes[n++] = Xxh3_128(bytes.AsSpan(0, words.Length * 8));
             }
+
+            var positions = MphfPositions(hashes);
+            var result = new Dictionary<string, (int, ulong)>(keys.Count, StringComparer.Ordinal);
+            for (int i = 0; i < n; i++) result[names[i]] = positions[i];
+            return result;
+        }
+
+        /// <summary><see cref="MphfPositions(IReadOnlyCollection{string})"/> for keys given by their <c>XXH3_128bits</c> value; element <c>i</c> of the result belongs to <paramref name="hashes"/>[i].</summary>
+        internal static (int Level, ulong Bit)[] MphfPositions(ReadOnlySpan<(ulong High, ulong Low)> hashes)
+        {
+            const int levels = 25;
+            const double gamma = 4.0;
+            int n = hashes.Length;
+            var result = new (int, ulong)[n];
+            if (n == 0) return result;
+            ulong domain = (ulong)Math.Ceiling(n * gamma);
+            double collision = 1.0 - Math.Pow((gamma * n - 1) / (gamma * n), n - 1);
+            var pending = new List<(int Key, ulong S0, ulong S1, ulong Hash)>(n);
+            for (int i = 0; i < n; i++) pending.Add((i, hashes[i].High, hashes[i].Low, hashes[i].High));
 
             for (int level = 0; level < levels - 1 && pending.Count > 0; level++)
             {
                 ulong size = ((ulong)(domain * Math.Pow(collision, level)) + 63) / 64 * 64;
                 if (size == 0) size = 64;
+                var seen = new System.Collections.BitArray(checked((int)size));
+                var collided = new System.Collections.BitArray(seen.Length);
                 for (int i = 0; i < pending.Count; i++)
                 {
                     var p = pending[i];
@@ -256,20 +272,16 @@ public static partial class SequenceAssembler
                     }
 
                     pending[i] = p;
+                    int bit = (int)Math.BigMul(p.Hash, size, out _);
+                    if (seen[bit]) collided[bit] = true;
+                    else seen[bit] = true;
                 }
 
-                var hits = new Dictionary<ulong, int>();
+                var next = new List<(int, ulong, ulong, ulong)>();
                 foreach (var p in pending)
                 {
                     ulong bit = Math.BigMul(p.Hash, size, out _);
-                    hits[bit] = hits.GetValueOrDefault(bit) + 1;
-                }
-
-                var next = new List<(string, ulong, ulong, ulong)>();
-                foreach (var p in pending)
-                {
-                    ulong bit = Math.BigMul(p.Hash, size, out _);
-                    if (hits[bit] == 1) result[p.Key] = (level, bit);
+                    if (!collided[(int)bit]) result[p.Key] = (level, bit);
                     else next.Add(p);
                 }
 

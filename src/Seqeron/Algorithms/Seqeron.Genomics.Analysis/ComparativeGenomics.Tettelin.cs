@@ -13,8 +13,9 @@ namespace Seqeron.Genomics.Analysis;
 // with a minimum of 50% sequence conservation over 50% of the protein/gene length."
 //
 // The decision rule is implemented here, exactly, on the alignments the FASTA programs report. Search (i) can be run
-// here (SearchProteinsSsearch, ComparativeGenomics.Ssearch.cs: ssearch36 of FASTA 36.3.8i); searches (ii) and (iii)
-// (FASTA's fasta / tfasty heuristics) are not ported: the caller runs them and passes their tabular (-m 8) output.
+// here (SearchProteinsSsearch, ComparativeGenomics.Ssearch.cs: ssearch36 of FASTA 36.3.8i) and so can search (ii)
+// (SearchDnaFasta, ComparativeGenomics.Fasta.cs: fasta36); search (iii) (FASTA's tfasty) is not ported: the caller runs it
+// and passes its tabular (-m 8) output.
 public static partial class ComparativeGenomics
 {
     /// <summary>The searches of Tettelin et al. (2005) that found a gene conserved.</summary>
@@ -91,7 +92,7 @@ public static partial class ComparativeGenomics
                 || !int.TryParse(f[6], NumberStyles.Integer, inv, out int queryStart)
                 || !int.TryParse(f[7], NumberStyles.Integer, inv, out int queryEnd)
                 || !double.TryParse(f[10], NumberStyles.Float, inv, out double eValue)
-                || !double.TryParse(f[11], NumberStyles.Float, inv, out double bitScore))
+                || !TryParseBitScore(f[11], out double bitScore))
             {
                 throw new FormatException($"Line {number} is not a 12-column tabular (-m 8) alignment.");
             }
@@ -100,6 +101,13 @@ public static partial class ComparativeGenomics
         }
 
         return alignments;
+    }
+
+    // FASTA prints inf / -inf for the bit scores of degenerate statistics.
+    private static bool TryParseBitScore(string text, out double value)
+    {
+        value = text == "inf" ? double.PositiveInfinity : double.NegativeInfinity;
+        return text is "inf" or "-inf" || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>
@@ -113,12 +121,14 @@ public static partial class ComparativeGenomics
     /// </summary>
     /// <remarks>
     /// Search (i) is either supplied in <paramref name="proteinVsProteins"/> or run here by passing
-    /// <paramref name="otherProteins"/> (<see cref="SearchProteinsSsearch"/>, whose alignments are added to any supplied).
+    /// <paramref name="otherProteins"/> (<see cref="SearchProteinsSsearch"/>, whose alignments are added to any supplied);
+    /// search (ii) likewise by passing <paramref name="otherGenome"/> (<see cref="SearchDnaFasta"/>, E() below 2 by
+    /// default, the fasta36 DNA limit).
     /// Externally, the searches are run for one strain pair, A against B (FASTA 36 syntax; the paper used FASTA 3.4 and
     /// states no options):
     /// <c>ssearch36 -m 8 A.faa B.faa</c>, <c>fasta36 -m 8 A.genes.fna B.genome.fna</c>,
     /// <c>tfasty36 -m 8 A.faa B.genome.fna</c>. The programs report alignments up to their E-value limit (default 10); no
-    /// further E-value filter is applied. Subjects must belong to strain B only.
+    /// (2 for the DNA search); no further E-value filter is applied. Subjects must belong to strain B only.
     /// </remarks>
     /// <param name="proteins">Predicted proteins of strain A (<see cref="Gene.Sequence"/> = amino acids; the queries of
     /// searches (i) and (iii)). A trailing <c>*</c> is not counted in the length.</param>
@@ -132,11 +142,16 @@ public static partial class ComparativeGenomics
     /// <param name="otherProteins">Predicted proteins of strain B; when not null, search (i) is run natively with
     /// <paramref name="proteins"/> (without their trailing <c>*</c>) as queries.</param>
     /// <param name="ssearchOptions">Options of the native search (only with <paramref name="otherProteins"/>).</param>
+    /// <param name="otherGenome">DNA sequences of strain B's genome (chromosomes, plasmids or contigs;
+    /// <see cref="Gene.Sequence"/> = DNA); when not null, search (ii) is run natively with <paramref name="genes"/> as
+    /// queries.</param>
+    /// <param name="fastaOptions">Options of the native DNA search (only with <paramref name="otherGenome"/>).</param>
     /// <returns>One result per gene id, in the order of <paramref name="proteins"/> then ids only in <paramref name="genes"/>.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">A repeated or empty-sequence query, an alignment whose query is not in the query
     /// list of its search, or query coordinates outside the query; <paramref name="ssearchOptions"/> without
-    /// <paramref name="otherProteins"/>; or a sequence <see cref="SearchProteinsSsearch"/> rejects.</exception>
+    /// <paramref name="otherProteins"/>, <paramref name="fastaOptions"/> without <paramref name="otherGenome"/>; or a
+    /// sequence <see cref="SearchProteinsSsearch"/> or <see cref="SearchDnaFasta"/> rejects.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold is outside its range.</exception>
     public static IReadOnlyList<GeneConservation> FindConservedGenesFromAlignments(
         IReadOnlyList<Gene> proteins,
@@ -147,7 +162,9 @@ public static partial class ComparativeGenomics
         double minPercentIdentity = TettelinMinPercentIdentity,
         double minCoverage = TettelinMinCoverage,
         IReadOnlyList<Gene>? otherProteins = null,
-        SsearchOptions? ssearchOptions = null)
+        SsearchOptions? ssearchOptions = null,
+        IReadOnlyList<Gene>? otherGenome = null,
+        FastaDnaSearchOptions? fastaOptions = null)
     {
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(genes);
@@ -159,6 +176,8 @@ public static partial class ComparativeGenomics
         ArgumentGuard.ThrowIfNotFraction(minCoverage);
         if (otherProteins is null && ssearchOptions is not null)
             throw new ArgumentException("Search options are used with otherProteins only.", nameof(ssearchOptions));
+        if (otherGenome is null && fastaOptions is not null)
+            throw new ArgumentException("Search options are used with otherGenome only.", nameof(fastaOptions));
 
         var order = new List<string>();
         var found = new Dictionary<string, ConservationSearches>(StringComparer.Ordinal);
@@ -191,6 +210,7 @@ public static partial class ComparativeGenomics
             {
                 if (!lengths.TryGetValue(a.QueryId, out int length))
                     throw new ArgumentException($"Alignment query '{a.QueryId}' is not among the queries.", parameter);
+                if (a.PercentIdentity < 0) continue; // FASTA's empty alignment (-100 % over 0 columns, coordinates 1..0)
                 if (Math.Min(a.QueryStart, a.QueryEnd) < 1 || Math.Max(a.QueryStart, a.QueryEnd) > length)
                     throw new ArgumentException($"Alignment coordinates of '{a.QueryId}' are outside its {length} residues.", parameter);
                 int covered = Math.Abs(a.QueryEnd - a.QueryStart) + 1;
@@ -209,6 +229,13 @@ public static partial class ComparativeGenomics
         }
 
         Apply(geneVsGenome, geneLengths, ConservationSearches.GeneVsGenome, nameof(geneVsGenome));
+        if (otherGenome is not null)
+        {
+            var native = SearchDnaFasta(genes, otherGenome, fastaOptions)
+                .Select(a => a.ToFastaAlignment()).ToList();
+            Apply(native, geneLengths, ConservationSearches.GeneVsGenome, nameof(otherGenome));
+        }
+
         Apply(proteinVsGenome, proteinLengths, ConservationSearches.ProteinVsGenome, nameof(proteinVsGenome));
 
         return order.Select(id => new GeneConservation(id, found[id])).ToList();

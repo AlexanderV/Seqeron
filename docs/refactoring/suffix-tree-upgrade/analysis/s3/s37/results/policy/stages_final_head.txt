@@ -1,0 +1,41 @@
+S3.7 R11, the stages of the final head (machine clock date -u, 2026-12-25). Chain C (python, workflow, build, default, checked; each alone, head 5dffa3eba, the last change of the package's tests is e6bf4ed8b):
+20:06:31 chain start head 5dffa3eb stages python workflow build default checked
+20:06:31 S python
+20:06:32 python rc=0
+20:06:32 S workflow
+20:06:32 workflow rc=0
+20:06:32 S build
+20:08:10 build rc=0
+20:08:10 S default
+20:45:21 default rc=0
+20:45:22 skips default rc=0
+20:45:22 S checked
+20:46:55 build checked rc=0
+21:29:04 checked rc=0
+21:29:04 skips checked rc=0
+21:29:04 ALLDONE
+
+default: Passed!  - Failed:     0, Passed: 15581, Skipped:    39, Total: 15620, Duration: 37 m 3 s - SuffixTree.Esa.Tests.dll (net10.0)
+checked: Passed!  - Failed:     0, Passed: 15600, Skipped:    20, Total: 15620, Duration: 42 m 1 s - SuffixTree.Esa.Tests.dll (net10.0)
+skip accounting (default): ### Skip accounting (default build) - results in the run: 17023 - executed: 15581 - skipped (ignore rows of the list): 39 - explicit, not selected: 1403 - unlisted skips: 0 the skips of the run are exactly the skips of the list: holds (39 skipped, 1403 explicit not selected) 
+skip accounting (checked): ### Skip accounting (checked build) - results in the run: 17023 - executed: 15600 - skipped (ignore rows of the list): 20 - explicit, not selected: 1403 - unlisted skips: 0 the skips of the run are exactly the skips of the list: holds (20 skipped, 1403 explicit not selected) 
+default: the 84 passed tests of SuffixTree.Esa.Tests.S3.CollectionQueries add 58.2 s (the sum of the durations of the .trx; the limit of R11 is 60 s for the default stage)
+checked: the 84 passed tests of SuffixTree.Esa.Tests.S3.CollectionQueries add 65.1 s (the sum of the durations of the .trx; the limit of R11 is 60 s for the default stage)
+
+Chain B (head f062ac326: python, workflow, build, default, persistent, emproto; the default of this chain read 71.7 s for the namespace and led to the trimming of e6bf4ed8b, so its default is not the stage of record; persistent and emproto are, since no file of those projects or of the product changed after it):
+19:05:31 chain start head f062ac32 stages python workflow build default persistent emproto checked
+19:05:31 S python
+19:05:33 python rc=0
+19:05:33 S workflow
+19:05:33 workflow rc=0
+19:05:33 S build
+19:07:42 build rc=0
+19:07:42 S default
+19:47:04 default rc=0
+19:47:05 skips default rc=0
+19:47:05 S persistent
+19:47:30 persistent rc=0
+19:47:30 S emproto
+persistent: Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 15 s - SuffixTree.Persistent.Tests.dll (net10.0)
+emproto: Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 14 m 35 s - SuffixTree.EmProto.Tests.dll (net10.0)
+(the chain script was stopped by hand after emproto so that the checked stage would not run on a head that was about to change)

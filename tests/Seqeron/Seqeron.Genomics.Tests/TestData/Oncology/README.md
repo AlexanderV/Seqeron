@@ -66,6 +66,7 @@ stored file. The seeds are in the script.
 | `frames` | `OncologyAnalyzer_ArribaFrameOracle_Tests.cs` | `gen5.py`, `harness5.cpp`, `select5.py` |
 | `biopython` | `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests.cs` | `bio5.py` (Biopython, not Arriba) |
 | `transcripts` | `fusion_transcripts_arriba_agfusion_oracle.tsv.gz` | `gen13.py`, `harness13.cpp`, `agf13.py`, `select13.py`, `combine13.py` |
+| `strands` | `fusion_transcripts_strands_arriba_oracle.tsv.gz` | `gen13.py` with `STRANDS=1`, `harness13.cpp`, `combine13.py` |
 | `pfam` | `arriba_protein_domains_pfam_oracle.tsv.gz` | `real13.py`, `domreal13.cpp`, `combine13.py` |
 | `eml4_alk` | `eml4_alk_ensembl116_arriba_oracle.tsv.gz` | `real13.py`, `harness13.cpp`, `combine13.py` |
 
@@ -76,6 +77,8 @@ stored file. The seeds are in the script.
 - `output` is the same program with `rows` as last argument: lists of tags (`-t`) and protein domains (`-p`), the options `-X` and `-I`, and the lines of `fusions.tsv` and `fusions.discarded.tsv` (`ROW`, `DROW`). The cases from 2000000 on are made for these files; 3000000 is made by hand (`two_isoforms`: two isoforms of the 5' gene and no 3' isoform). For 28 cases of `pipeline` the stored file holds only
   what `rows` adds; `ArribaPipelineOracle.cs` puts both together. The allocator of the harness leaves a gap between two blocks here, because `get_fusion_transcript_sequence` compares the iterators of two lists.
   Of the cases from 2000000 on only those are offered to `select19.py` in which the variant that is ordered by transcript id (see `transcripts`) writes the same lines as the unmodified program.
+- `strands` holds only cases and results; the genes, the genome and the domains are those of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`. The directions and the strand of the 5' gene are random, the strand of the 3' gene follows as in `predict_fusion_strands`. Where the strand is not
+  that of the side of the breakpoint, the harness puts `...` on both sides of the junction, as `get_fusion_transcript_sequence` does for an event without split reads (the two differ only if no split read passed the filters, see `predict_transcript_start`).
 - `find_fusions` and `pipeline` print the events in the order of Arriba's `unordered_map`, i.e. that of the C++ library of GCC.
 
 ## deconstructSigs
@@ -129,6 +132,29 @@ Two runs write the same bytes. The arguments after the output file are the first
 `<library>` holds the packages nnls (1.6) and quadprog (1.5-8). The script runs `sig_fit()` and `sig_fit_bootstrap()` of the unmodified sources with the methods QP, NNLS, likelihood and lrt; its header lists the replaced helper
 functions and the lines of a case. `round` returns its argument, so the stored exposures have all digits. The cases after the 200 first ones reach rare branches: another round of the stepwise search (1005, 9001), 12 and 13 present signatures (1201, 1089), a set with a member to spare (1190), signatures without weight (1643, 9002, 9003).
 Two kinds of lines come from a changed sigminer: `LOOP` (other similarity limits of `auto_reduce`) and `EXACT` (costs of the stepwise search rounded to 9 decimals).
+
+## The whole chain of the signature units
+
+    R_LIBS=<library> python3 -I signature_chain_oracle.py <SigProfilerMatrixGenerator site> <SigProfilerExtractor site> <MSA>/bin <deconstructSigs> <sigminer> <work>/signature_chain_oracle.jsonl.gz 0 12
+
+The two sites are the ones of the two SigProfiler sections above, `<library>` the one of the sigminer section (the R part runs through `signature_chain_oracle.R`, which needs
+nnls and quadprog). It runs the originals of every step of the chain one after the other on the same input, in this order, and writes one JSON object per case (12 cases take about a minute; two runs write the same content — the gzip header keeps the name of the output file, so the bytes differ when it is written under another name):
+
+1. `convertVCF`, `catalogue_generator_single` and `matrix_generator` of SigProfilerMatrixGenerator 1.6.0 turn the variants of every sample into its SBS96 catalog (through `sigprofiler_sbs96_oracle.py`, which the script imports, so the reference files are made the same way).
+2. `getTriContextFraction(..., "exome2genome")` of deconstructSigs 1.9.0 normalises the catalog of sample 0.
+3. `sigProfilerExtractor()` 1.6.1 extracts the signatures of every candidate rank and selects one (through `sigprofiler_selectrank_oracle.py`, for its stand-ins and its NMF factors).
+4. `cos_sim` of SigProfilerExtractor labels every signature of the selected rank with the closest of five COSMIC v3.4 signatures (SBS1, SBS2, SBS5, SBS13, SBS10a of `../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt`).
+5. scipy `nnls` and `sig_fit(method = "QP")` of sigminer 2.4.1 refit the catalog of sample 0 to those five signatures.
+6. `bootstrap_attributions()` of MSA with `--bootstrap_method binomial` and the seeds of `run_NNLS.py --seed` resamples and refits that catalog; `numpy.percentile` gives the 2.5 % and 97.5 % bounds.
+7. The presence rule of deconstructSigs (`weights / sum`, `weights[weights < 0.06] <- 0`) on the exposures of step 5 names the signatures that are present.
+
+- Keys of a case: `case`, `reference` (contig → bases), `variants` (per sample, `"contig position ref alt"` in input order), `catalog` (per sample, the 96 counts in file order), `analyzed`
+  (`total_analyzed` per sample), `channels`, `norm` (step 2), `names` and the steps `w` (the NMF factors per rank, run and signature), `ranks` (signatures, exposures, stabilities, `L2_Norm_%`,
+  `Stability`, `avgStability`, `Matrix Frobenius%` of every rank), `solution`, `unstable`, `p`, `match`, `nnls`, `qp`, `boot`, `ci`, `present`, plus `min`, `max`, `runs`, `seed`, `replicates`.
+- A sample of a case is a variant list of its own over the contigs of the case; the two mutational processes of a case (a preferred substitution each) are mixed per sample, so that the
+  extraction has something to find. About 5 % of the variants are ones the original rejects (an indel, a two-base allele, a lower-case base).
+- Cases in which the rank walk of `stabVsRError` leaves its list with an `IndexError` are left out (none of the 12 stored ones); a case without a stable rank is marked `unstable`, and the
+  library then returns the smallest candidate rank (declared deviation F39).
 
 ## NumPy and R random numbers
 

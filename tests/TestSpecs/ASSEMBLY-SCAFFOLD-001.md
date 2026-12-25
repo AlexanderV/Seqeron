@@ -442,3 +442,15 @@ MCP (`AssemblyToolsR25aTests`): `AbyssPe_FurtherAndLongLibraries_ReturnTheFilesO
 | `AbyssPe_Db_IsOptInAndAbyssBowtie_ValidatesArguments` | `db` is opt-in and changes no file; argument validation |
 
 MCP: `AssemblyToolsR31aTests` (`abyss_pe` `db` and `aligner=bowtie`), `AssemblyToolsR28aTests` (B=, K=, aligner, cs, contigsOnly parameters reach the pipeline).
+
+## R32c tests (`BwaSw_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AlignBwaSw_EveryLineEqualsRealBwaBwasw` (`random`, `tandem`, `duplicated`, `contigs`) | header and every record line of real `bwa bwasw`, single and paired |
+| `AlignBwaSw_OnAnIndexWrittenByBwaIndex_EqualsRealBwaBwasw` | `Load` of the files of `bwa index` (`XN` from `.amb`) |
+| `Corpus_CoversPairsRescueAmbiguityAndClipping` | the corpus reaches rescue, proper pairs, `XN`, hard / soft clipping, unmapped reads |
+| `AlignBwaSw_Arguments_AreValidatedAndUnalignableReadsAreReportedUnmapped` | quality length, option ranges, empty and unalignable reads |
+| `AbyssPe_BwaSw_WhereBothMatesSurviveTheWrapper_EveryOutputFileEqualsRealAbyssPe` | every output file of real `abyss-pe aligner=bwasw`; real failures fail |
+
+MCP: `BwaSwToolTests` (`bwa_bwasw`: a line of the real binary, pairs and options, errors).
