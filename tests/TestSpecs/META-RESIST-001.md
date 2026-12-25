@@ -2,10 +2,10 @@
 
 **Test Unit ID:** META-RESIST-001
 **Area:** Metagenomics
-**Algorithm:** Antibiotic Resistance Gene Detection (ResFinder-style acquired-gene detection)
+**Algorithm:** Antibiotic Resistance Gene Detection (ResFinder acquired-gene search; CARD RGI models; PointFinder point mutations)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -22,170 +22,98 @@
 | 5 | Li H (2018), On the definition of sequence identity | 3 | https://lh3.github.io/2018/11/25/on-the-definition-of-sequence-identity | 2026-06-13 |
 | 6 | CARD RGI (McMaster) | 5 | https://card.mcmaster.ca/analyze/rgi | 2026-06-13 |
 
-### 1.2 Key Evidence Points
-
-1. ResFinder BLASTs each database gene vs the query and reports the **best-matching gene** — Source 1.
-2. **%identity (BLAST)** = identical positions / alignment columns; gapless ⇒ denominator = aligned length — Source 5; Source 1 defines %ID as fraction of identical nucleotides between best match and genome.
-3. **Coverage** = fraction of the *reference* gene length covered; ResFinder floor ≥ 2/5 (0.60) — Sources 1, 3, 4.
-4. **Default thresholds** (web service): 0.90 identity / 0.60 coverage; GitHub README defaults 0.80/0.60; study uses 0.98 — Sources 2, 3, 4.
-5. Sub-threshold matches are gene **fragments/noise** and must not be reported — Source 1.
-6. 60% coverage floor exists so contig-edge / split genes are still detected — Source 3.
-7. Best-hit ranking corroborated by CARD RGI (best bit-score hit); 100% identity full-length = "Perfect" — Source 6.
-
-### 1.3 Documented Corner Cases
-
-- Sub-threshold-identity hits are gene fragments → rejected (Source 1).
-- Partial hits below the coverage floor → rejected (Source 1).
-- Contig-edge / fragmented genes scored against full reference length, retained if ≥ coverage floor (Source 3).
-
-### 1.4 Known Failure Modes / Pitfalls
-
-1. Treating %identity as motif-length / contig-length is not BLAST identity — Source 5.
-2. Computing coverage against the contig instead of the reference gene length — Sources 1, 3.
+Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`, ResFinder 4.7.3, arpcard/rgi `HomologModel.py`; values from `tools/review/oracles/B17/resistance_oracle.py`. The alignment search is `BlastNucleotideSearch` (NCBI `algo/blast/core`), values from BLAST+ 2.12.0 `blastn` (`blastn_oracle.py`).
 
 ---
 
 ## 2. Canonical Methods Under Test
 
-| Method | Class | Type | Notes |
-|--------|-------|------|-------|
-| `FindAntibioticResistanceGenes(contigs, referenceGenes, identityThreshold, coverageThreshold)` | MetagenomicsAnalyzer | **Canonical** | Best-match detector; deep evidence-based tests |
-| `BestUngappedMatch(contig, reference)` | MetagenomicsAnalyzer (private) | **Internal** | Tested indirectly via the canonical method |
-
----
+| Method | Type |
+|--------|------|
+| `FindAntibioticResistanceGenes` | ResFinder search |
+| `FindResistanceGenesByProteinHomology` | RGI homolog model |
+| `FindResistanceGenes` | exact markers (containment on either strand) |
+| `BlastNucleotideSearch.Database.Search` | `blastn` megablast alignment search |
 
 ## 3. Invariants
 
-| ID | Invariant | Verifiable | Evidence |
-|----|-----------|------------|----------|
-| INV-1 | 0 ≤ PercentIdentity ≤ 1 and 0 ≤ Coverage ≤ 1 | Yes | Source 5 (matches ≤ columns); coverage = window/ref ≤ 1 |
-| INV-2 | A hit is reported only if PercentIdentity ≥ identityThreshold AND Coverage ≥ coverageThreshold | Yes | Source 1 |
-| INV-3 | At most one hit per contig: the best-matching reference gene (max identity, tie → max coverage) | Yes | Source 1 ("best-matching gene"), Source 6 |
-| INV-4 | Exact full-length match ⇒ PercentIdentity = 1.0 and Coverage = 1.0 | Yes | Source 6 (Perfect), Source 5 |
-| INV-5 | Default thresholds = 0.90 identity, 0.60 coverage | Yes | Sources 2,3,4 |
-
----
+| ID | Invariant |
+|----|-----------|
+| INV-1 | identity in [0, 1]; coverage of an unsplit hit in [0, 1] |
+| INV-2 | a hit is reported only if identity and coverage reach the thresholds |
+| INV-3 | hits of one contig overlapping by >= allowedOverlap compete on identity x coverage |
+| INV-4 | exact full-length match: identity 1, coverage 1, on either strand |
+| INV-5 | defaults 0.90 / 0.60 / word 28 / overlap 30 |
 
 ## 4. Test Cases
 
-### 4.1 MUST Tests (Required — every row needs Evidence)
+| ID | Case | Expected |
+|----|------|----------|
+| M1 | two genes on one contig, one reverse strand | both, sourced coordinates |
+| M2 | 3-bp deletion | gapped hit, identity = coverage = 0.975 |
+| M3 | contig edge 70 % / 50 % | reported / rejected by the 0.60 floor |
+| M4 | gene split by an insertion | two pieces, combined coverage 1 |
+| M4b | 300-bp insertion in a gene | the two `blastn` X-drop HSPs, one split gene |
+| M4c | HSPs sharing the cgecore hit key (repeated segment) | one entry; nothing at coverage 0.6, one hit at 0.5 (`Blaster`) |
+| M10 | `blastn` HSPs: mismatches, reverse strand with deletion, insertion split, ambiguous base, E-value / identity cut-offs, repeated segment | score, bit score, E-value, coordinates of `blastn` 2.12.0 |
+| M10b | `blastn` word finder: query N before the only long run, low-complexity gap placement, subject ambiguity codes, N against N | hit set, score, identities, gaps of `blastn` 2.12.0 |
+| M5 | overlapping alleles | best identity only |
+| M6 | identity threshold, lower case | sourced |
+| M7 | gene shorter than the word size | no hit; hit with smaller word |
+| M8 | RGI Perfect / flanked Perfect / Strict / Loose | default `blastp` bit scores (170.244 / 171.4 / 154.451 / 66.6254) |
+| M9 | Loose hidden by default; best category only | RGI `results()` |
+| M9b | Two HSPs of one model are both reported (154.836 and 78.9518 bits, coordinates) | RGI `HomologModel.py`, BLAST+ 2.12 |
+| S1 | invalid arguments, empty / all-N contig | exceptions / empty |
 
-| ID | Test Case | Description | Expected Outcome | Evidence |
-|----|-----------|-------------|------------------|----------|
-| M1 | Exact full-length match | Contig contains reference verbatim | %ID=1.0, coverage=1.0, reported | Source 6; Source 5 |
-| M2 | Single mismatch, full length | One substituted base over 7-base reference | %ID=6/7≈0.857142857, coverage=1.0 | Source 5 (matches/columns) |
-| M3 | Contig-edge partial hit | Only 4 of 7 reference bases present at contig end, default cov=0.6 ⇒ 4/7≈0.571 below floor | not reported | Source 1 (2/5 rule), Source 3 |
-| M4 | Partial hit above coverage floor | 5 of 7 bases, coverage 5/7≈0.714 ≥ 0.6, %ID=1.0 | reported, coverage=5/7 | Source 3 |
-| M5 | Below identity threshold | match identity below threshold | not reported | Source 1 (fragments/noise) |
-| M6 | Best-matching gene only | two reference genes match, one higher identity | only higher-identity gene reported | Source 1; Source 6 |
-| M7 | Default thresholds value | constants equal ResFinder values | 0.90 and 0.60 | Sources 2,3,4 |
+### 4.x RGI variant, overexpression, rRNA models and nudge (B17 WP18b)
 
-### 4.2 SHOULD Tests (Important edge cases)
+`MetagenomicsAnalyzer_RgiModels_Tests`; expected values from arpcard/rgi 6.0.8 model classes + BLAST+ 2.12.0.
 
-| ID | Test Case | Description | Expected Outcome | Notes |
-|----|-----------|-------------|------------------|-------|
-| S1 | Null contigs | contigs=null | ArgumentNullException | contract |
-| S2 | Null referenceGenes | referenceGenes=null | ArgumentNullException | contract |
-| S3 | Identity threshold out of range | identityThreshold=1.5 | ArgumentOutOfRangeException | contract |
-| S4 | Coverage threshold out of range | coverageThreshold=-0.1 | ArgumentOutOfRangeException | contract |
-| S5 | Empty contig sequence / no matches | empty/non-matching input | empty result | contract |
+| ID | Case | Expected |
+|----|------|----------|
+| RGI-M1 | Reference / H20I / 3-substitution proteins against variant, overexpression, homolog models | variant only with the SNP; overexpression Strict (never Perfect); homolog Perfect |
+| RGI-M2 | includeLoose; includeNudge | Loose listed; >= 95 % Loose hits become Strict (nudged) |
+| RGI-M3 | SNP on the first aligned reference residue; `Var` | not reported; any change reported |
+| RGI-M4 | rRNA SNP on forward and reverse contigs, wild type | two Strict hits, position/letters as RGI; wild type none |
+| RGI-M5 | Wrong model type, unreadable SNP, variant model without SNPs | ArgumentException; ignored |
 
-### 4.3 COULD Tests (Nice to have)
+### 4.y PointFinder (B17 WP19)
 
-| ID | Test Case | Description | Expected Outcome | Notes |
-|----|-----------|-------------|------------------|-------|
-| C1 | Tie-break by coverage | two genes equal identity, different coverage | higher-coverage gene reported | INV-3 |
+`MetagenomicsAnalyzer_PointFinder_Tests` (47 cases); expected values are the output of ResFinder 4.7.3 (BLAST+ 2.12.0) on the
+embedded database (geneA 70 codons, RNA gene rnaB, promoter gene geneC-promoter-size-40bp, stop-codon / indel / required rows)
+and the generated contigs: `tools/review/oracles/B17/pointfinder_fixture.py`. Each case checks genes found, variations,
+resistant antibiotics, `PointFinder_results.txt` and `PointFinder_table.txt` (default and `-u`).
 
----
+| ID | Case | Expected |
+|----|------|----------|
+| PF-M1 | Listed substitution S12L and unlisted V17W; reverse strand; split gene on two contigs | S12L known (nalidixic acid, ciprofloxacin, PMID 111); V17W only with unknown report; 98.0952 % identity; two regions for the split gene |
+| PF-M2 | Required mutation (T15I needs D13G) present / missing | resistant ampicillin only when D13G is also found |
+| PF-M3 | In-frame deletion H22del, insertion I19delinsIA, frameshift, premature stop F30* | names, nucleotide changes and stop of the loop as ResFinder; stop-codon drug printed character by character (`R, I, F, ...`) |
+| PF-M4 | RNA gene r.100A>G, r.150delA; promoter n.-12C>T | nucleotide comparison; promoter listed as `geneC-promoter` |
+| PF-M5 | Gene covered 28 % | "Gene found with coverage, 0.285714, below minimum coverage threshold: 0.6" |
+| PF-M6 | Legacy `resistens-overview.txt` | drug and PMID strings joined character by character |
+| PF-M7 | `Genes`; `CorrectReferenceDefects`; invalid thresholds, unknown gene, missing reference, unreadable row, null arguments | text of `-g` run; drug listed by name; exceptions |
 
-## 5. Audit of Existing Tests
+### 4.z AMRFinderPlus (B17 WP20)
 
-### 5.1 Discovery Summary
+`MetagenomicsAnalyzer_AmrFinder_Tests` (13 cases); expected reports and search rows are the output of `amrfinder` 4.2.22 /
+BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracles/B17/amrfinder_fixture.py`).
 
-- Old `MetagenomicsAnalyzerTests.cs` contains `FindResistanceGenes_*` tests for the legacy motif-containment stub (`FindResistanceGenes`), which is a **different** method (out of scope, MCP-wired). No tests exist for the new canonical `FindAntibioticResistanceGenes`.
+| ID | Case | Expected |
+|----|------|----------|
+| AMR-M1 | Proteins, contigs, both with annotation; `--plus` | report identical to `amrfinder --print_node` |
+| AMR-M2 | Core only (no `--plus`); `--ident_min 0.95 --coverage_min 0.8` | report identical |
+| AMR-M3 | Curated rule of aac(3)-IIa (98 %) failed at 95.10 % | named at the parent node aac(3)-II |
+| AMR-M4 | 89.72 % identity (below default 90 %) passing only the parent HMM | method HMM, NF000384.1 |
+| AMR-M5 | Classification of stored BLAST+ / HMMER output | report identical |
+| AMR-M6 | Word-size-5 blastp and tblastn searches | HSP rows identical to BLAST+ |
+| AMR-M7 | Invalid input and options; protein with > 20 X | exceptions; skipped |
 
-### 5.2 Coverage Classification
+## 5. Test Files
 
-| Area / Test Case ID | Status | Notes |
-|---------------------|--------|-------|
-| M1 | ❌ Missing | new unit |
-| M2 | ❌ Missing | new unit |
-| M3 | ❌ Missing | new unit |
-| M4 | ❌ Missing | new unit |
-| M5 | ❌ Missing | new unit |
-| M6 | ❌ Missing | new unit |
-| M7 | ❌ Missing | new unit |
-| S1 | ❌ Missing | new unit |
-| S2 | ❌ Missing | new unit |
-| S3 | ❌ Missing | new unit |
-| S4 | ❌ Missing | new unit |
-| S5 | ❌ Missing | new unit |
-| C1 | ❌ Missing | new unit |
-
-### 5.3 Consolidation Plan
-
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` — all cases for this unit.
-- **Remove:** nothing. Legacy `FindResistanceGenes_*` tests target a separate method and stay.
-
-### 5.4 Final State After Consolidation
-
-| File | Role | Test Count |
-|------|------|------------|
-| `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` | Canonical unit tests | 13 |
-
-### 5.5 Phase 7 Work Queue
-
-| # | Test Case ID | §5.2 Status | Action Taken | Final Status |
-|---|-------------|-------------|--------------|--------------|
-| 1 | M1 | ❌ Missing | Implemented | ✅ Done |
-| 2 | M2 | ❌ Missing | Implemented | ✅ Done |
-| 3 | M3 | ❌ Missing | Implemented | ✅ Done |
-| 4 | M4 | ❌ Missing | Implemented | ✅ Done |
-| 5 | M5 | ❌ Missing | Implemented | ✅ Done |
-| 6 | M6 | ❌ Missing | Implemented | ✅ Done |
-| 7 | M7 | ❌ Missing | Implemented | ✅ Done |
-| 8 | S1 | ❌ Missing | Implemented | ✅ Done |
-| 9 | S2 | ❌ Missing | Implemented | ✅ Done |
-| 10 | S3 | ❌ Missing | Implemented | ✅ Done |
-| 11 | S4 | ❌ Missing | Implemented | ✅ Done |
-| 12 | S5 | ❌ Missing | Implemented | ✅ Done |
-| 13 | C1 | ❌ Missing | Implemented | ✅ Done |
-
-**Total items:** 13
-**✅ Done:** 13 | **⛔ Blocked:** 0 | **Remaining:** 0
-
-### 5.6 Post-Implementation Coverage
-
-| Area / Test Case ID | Status | Resolution |
-|---------------------|--------|------------|
-| M1 | ✅ | Exact match test |
-| M2 | ✅ | Single-mismatch identity test |
-| M3 | ✅ | Edge partial below floor → not reported |
-| M4 | ✅ | Partial above floor reported |
-| M5 | ✅ | Below identity threshold → not reported |
-| M6 | ✅ | Best-match-only test |
-| M7 | ✅ | Default-threshold constants test |
-| S1 | ✅ | Null contigs |
-| S2 | ✅ | Null referenceGenes |
-| S3 | ✅ | Identity out of range |
-| S4 | ✅ | Coverage out of range |
-| S5 | ✅ | Empty / no match |
-| C1 | ✅ | Tie-break by coverage |
-
-**In-scope cases:** 13 | **✅:** 13
-
----
-
-## 6. Assumption Register
-
-**Total assumptions:** 1
-
-| # | Assumption | Used In |
-|---|-----------|---------|
-| 1 | Gapless (ungapped) alignment model (vs full gapped BLAST); identical to BLAST identity formula when no indels | Implementation of `BestUngappedMatch`; M2, M3, M4 |
-
----
-
-## 7. Open Questions / Decisions
-
-1. Gene database is caller-supplied (no hard-coded CARD/ResFinder gene list), per the unit directive that curated tables must not be fabricated. Decision accepted; Implementation Status = Framework.
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
+- `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`, `FindAmrElementsTests.cs`

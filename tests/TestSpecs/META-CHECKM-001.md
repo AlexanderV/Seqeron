@@ -4,7 +4,7 @@
 **Area:** Metagenomics
 **Algorithm:** CheckM Marker-Gene Completeness/Contamination
 **Status:** ☑ Validated — Stage A PASS / Stage B PASS / CLEAN (2026-06-25)
-**Last Updated:** 2026-06-25
+**Last Updated:** 2026-12-23
 
 > Independently re-validated under the two-stage protocol. The CheckM completeness/contamination
 > formula is implemented verbatim from the reference `markerSets.py` (`MarkerSet.genomeCheck`),
@@ -28,10 +28,11 @@
 
 `EstimateBinQualityFromMarkerCounts`, `EstimateBinQualityFromMarkers`, `DetectMarkers`,
 `LoadBundledRibosomalMarkerHmms`, `LoadBundledBacterialMarkerHmms`, `LoadBundledArchaealMarkerHmms`,
-`Bundled{Ribosomal,Bacterial,Archaeal}MarkerSets`, `LoadMarkerHmms`
+`Bundled{Ribosomal,Bacterial,Archaeal}MarkerSets`, `LoadMarkerHmms`, `FindMarkerGeneHits`, `DetectMarkersInGenes`,
+`EstimateBinQualityFromGenes`, `ParsePfamClans`, `AminoAcidIdentity`, `CalculateStrainHeterogeneity`
 
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs`
-- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/MetagenomicsAnalyzer_MarkerGeneQuality_Tests.cs`
+- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_MarkerGeneQuality_Tests.cs`
 
 ## 3. Contract / Invariants
 
@@ -39,12 +40,17 @@
 - 0 ≤ completeness ≤ 100; contamination ≥ 0 (may exceed 100 under heavy duplication).
 - A multi-copy marker counts once toward completeness and N−1 toward contamination.
 - Empty marker set excluded from |M|; |M| = 0 ⇒ 0/0 (no div-by-zero). Deterministic.
-- A marker is "present" when its protein Plan7 Viterbi bit score ≥ the Pfam GA1 gathering threshold.
+- A marker copy is a gene passing CheckM's `vetHit` on an `hmmsearch` (E 0.1, domE 0.1) domain: aligned span ≥ 0.3·M;
+  GA/TC (NC for TIGRFAM) sequence and domain cutoffs at table precision, else E ≤ 1e-10 and span ≥ 0.7·M.
+- One copy per (marker, gene); optional Pfam clan filter; hits on consecutive genes `scaffold_n`, `scaffold_n+1` are one copy.
+- A repeated id within a marker set counts once.
+- Strain heterogeneity = 100 · (copy pairs with AAI > 0.9) / (copy pairs), 0 without pairs.
 
 ## 4. Cross-check / Differential Oracle
 
 - **Formula oracle:** CheckM `markerSets.py` `MarkerSet.genomeCheck`; hand computation gives
   83.3333% / 11.1111% on `M={{A,B},{C,D,E},{F}}`, copies A1 B0 C2 D1 E1 F1.
+- **Pipeline oracle (2026-12-23):** `tools/review/oracles/B17/checkm_oracle.py` (checkm-genome 1.4.0 code + pyhmmer).
 - **Detection oracle:** pyhmmer 0.12.1 hmmsearch on the bundled HMMs vs E. coli uS8 (P0A7W7) and
   GrpE (P09372).
 

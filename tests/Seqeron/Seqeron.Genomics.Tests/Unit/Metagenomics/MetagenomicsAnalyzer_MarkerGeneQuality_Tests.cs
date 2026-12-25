@@ -252,6 +252,44 @@ public class MetagenomicsAnalyzer_MarkerGeneQuality_Tests
         });
     }
 
+    // Reference: pyhmmer (HMMER 3) hmmsearch --cut_ga, tools/review/oracles/B17/marker_oracle.py. PF00410 (M = 125):
+    // uS8[..70] scores 71.35 / domain 71.26, aligned 5-67; uS8[..30] scores 28.23 (above GA1 = 24) but aligns
+    // only 5-30, i.e. 25/125 = 0.2 < CheckM's pseudogene minimum 0.3 (resultsParser.py vetHit).
+    [Test]
+    public void DetectMarkers_TruncatedProteins_FollowHmmsearchAndCheckMPseudogeneRule()
+    {
+        var hmms = MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms();
+        var s8 = hmms.Single(m => m.MarkerId == "PF00410");
+        string fragment70 = EcoliRpsH_uS8[..70], fragment30 = EcoliRpsH_uS8[..30];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s8.Hmm.SearchSequence(EcoliRpsH_uS8)!.BitScore, Is.EqualTo(166.58).Within(0.05));
+            Assert.That(s8.Hmm.SearchSequence(fragment70)!.BitScore, Is.EqualTo(71.35).Within(0.05));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([fragment70], hmms)["PF00410"], Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([fragment30], hmms)["PF00410"], Is.Zero);
+        });
+    }
+
+    [Test]
+    public void DetectMarkers_CallerThresholdAboveScore_NoHit()
+    {
+        var s8 = MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms().Single(m => m.MarkerId == "PF00410");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = 166 }])["PF00410"],
+                Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = 167 }])["PF00410"],
+                Is.Zero);
+            // No cutoff line / NaN threshold: CheckM's E-value <= 1e-10 and coverage >= 0.7 rule.
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = double.NaN }])["PF00410"],
+                Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8[..70]], [s8 with { BitScoreThreshold = double.NaN }])["PF00410"],
+                Is.Zero);
+        });
+    }
+
     [Test]
     public void DetectMarkers_NullArguments_Throw()
     {
@@ -432,6 +470,146 @@ public class MetagenomicsAnalyzer_MarkerGeneQuality_Tests
                 "The original 9-marker ribosomal set is unchanged (additive opt-in expansion).");
             Assert.That(MetagenomicsAnalyzer.BundledRibosomalMarkerSets(), Has.Count.EqualTo(9),
                 "The original 9 ribosomal singleton sets are unchanged.");
+        });
+    }
+
+    #endregion
+
+    #region CheckM hit processing and strain heterogeneity (reference: checkm-genome 1.4.0, tools/review/oracles/B17)
+
+    // uS8 with every 5th residue (from the 4th) replaced by A (S where it was A): AAI to uS8 over the hmmalign model
+    // columns = 0.8048780487804879 (CheckM AminoAcidIdentity on pyhmmer hmmalign).
+    private static readonly string DivergedS8 = new(EcoliRpsH_uS8
+        .Select((c, i) => i >= 3 && (i - 3) % 5 == 0 ? (c == 'A' ? 'S' : 'A') : c).ToArray());
+
+    private static MetagenomicsAnalyzer.MarkerHmm S8()
+        => MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms().Single(m => m.MarkerId == "PF00410");
+
+    private static MetagenomicsAnalyzer.MarkerSet[] S8Set => [Set("PF00410")];
+
+    [Test]
+    public void EstimateBinQualityFromGenes_AdjacentGenesAreOneCopy_SeparatedGenesAreTwo()
+    {
+        var adjacent = MetagenomicsAnalyzer.EstimateBinQualityFromGenes(
+            [("c_1", EcoliRpsH_uS8), ("c_2", DivergedS8)], S8Set, [S8()]);
+        var apart = MetagenomicsAnalyzer.EstimateBinQualityFromGenes(
+            [("c_1", EcoliRpsH_uS8), ("c_3", DivergedS8)], S8Set, [S8()]);
+        var unmerged = MetagenomicsAnalyzer.DetectMarkersInGenes(
+            [("c_1", EcoliRpsH_uS8), ("c_2", DivergedS8)], [S8()],
+            new MetagenomicsAnalyzer.MarkerDetectionOptions(MergeAdjacentGenes: false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(adjacent.Contamination, Is.Zero);
+            Assert.That(adjacent.StrainHeterogeneity, Is.EqualTo(0.0));
+            Assert.That(apart.Contamination, Is.EqualTo(100.0).Within(1e-10));
+            Assert.That(apart.StrainHeterogeneity, Is.EqualTo(0.0), "AAI 0.805 is below 0.9");
+            Assert.That(unmerged["PF00410"], Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void EstimateBinQualityFromGenes_StrainHeterogeneityFollowsTheAaiThreshold()
+    {
+        (string, string)[] genes = [("c_1", EcoliRpsH_uS8), ("c_3", DivergedS8)];
+        var identical = MetagenomicsAnalyzer.EstimateBinQualityFromMarkers(
+            [EcoliRpsH_uS8, EcoliRpsH_uS8], S8Set, [S8()]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(identical.StrainHeterogeneity, Is.EqualTo(100.0));
+            Assert.That(MetagenomicsAnalyzer.EstimateBinQualityFromGenes(genes, S8Set, [S8()], aaiStrainThreshold: 0.8)
+                .StrainHeterogeneity, Is.EqualTo(100.0));
+            Assert.That(MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts(
+                S8Set, new Dictionary<string, int> { ["PF00410"] = 2 }).StrainHeterogeneity, Is.Null);
+        });
+    }
+
+    // hmmsearch: uS8[..70] aligns residues 5-67 (model 1-62, 71.4 bits), uS8[40..] residues 1-89 (model 37-124, 111.2 bits).
+    [Test]
+    public void FindMarkerGeneHits_GeneSplitInTwo_IsOneCombinedCopy()
+    {
+        (string, string)[] genes = [("a_1", EcoliRpsH_uS8[..70]), ("a_2", EcoliRpsH_uS8[40..])];
+
+        var hit = MetagenomicsAnalyzer.FindMarkerGeneHits(genes, [S8()])["PF00410"].Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.GeneIds, Is.EqualTo(new[] { "a_1", "a_2" }));
+            Assert.That((hit.AlignmentStart, hit.AlignmentEnd), Is.EqualTo((1, 89)));
+            Assert.That((hit.HmmFrom, hit.HmmTo), Is.EqualTo((1, 124)));
+            Assert.That(hit.SequenceScore, Is.EqualTo(111.2), "best of the combined hits, table precision");
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8[..70], EcoliRpsH_uS8[40..]], [S8()])["PF00410"],
+                Is.EqualTo(2), "unnamed proteins cannot be tested for adjacency");
+        });
+    }
+
+    // util/pfam.py filterHitsFromSameClan: overlapping hits of one clan on one gene keep the best (ties: first model).
+    [Test]
+    public void FindMarkerGeneHits_PfamClanFilter_KeepsBestOfClanUnlessNested()
+    {
+        var other = S8() with { MarkerId = "PF99999" };
+        (string, string)[] genes = [("g_1", EcoliRpsH_uS8)];
+        const string clanFile = "#=GF ID   A\n#=GF AC   PF00410.25\n#=GF CL   CL0001\n//\n" +
+                                "#=GF ID   B\n#=GF AC   PF99999.1\n#=GF CL   CL0001\n";
+        var clans = MetagenomicsAnalyzer.ParsePfamClans(new System.IO.StringReader(clanFile + "//\n"));
+        var nested = MetagenomicsAnalyzer.ParsePfamClans(new System.IO.StringReader(clanFile + "#=GF NE   A\n//\n"));
+
+        IReadOnlyDictionary<string, int> Run(MetagenomicsAnalyzer.PfamClanInfo? info) =>
+            MetagenomicsAnalyzer.DetectMarkersInGenes(genes, [S8(), other],
+                new MetagenomicsAnalyzer.MarkerDetectionOptions(info));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Run(null)["PF99999"], Is.EqualTo(1));
+            Assert.That(Run(clans)["PF00410"], Is.EqualTo(1));
+            Assert.That(Run(clans)["PF99999"], Is.Zero);
+            Assert.That(Run(nested)["PF99999"], Is.EqualTo(1));
+        });
+    }
+
+    // CheckM compares the scores of the hmmsearch table: 166.58 bits prints as 166.6.
+    [Test]
+    public void DetectMarkers_CutoffIsComparedAtTablePrecision()
+        => Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [S8() with { BitScoreThreshold = 166.6 }])["PF00410"],
+            Is.EqualTo(1));
+
+    // genomeCheck: sets are sets (a repeated id counts once); --individual_markers ignores the set grouping.
+    [Test]
+    public void EstimateBinQualityFromMarkerCounts_RepeatedIdAndIndividualMarkers_MatchGenomeCheck()
+    {
+        var sets = new[] { Set("A", "B"), Set("C", "D", "E"), Set("F") };
+        var counts = new Dictionary<string, int> { ["A"] = 1, ["C"] = 2, ["D"] = 1, ["E"] = 1, ["F"] = 1 };
+
+        var individual = MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts(sets, counts, individualMarkers: true);
+        var repeated = MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts([Set("A", "A", "B")], counts);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(individual.Completeness, Is.EqualTo(500.0 / 6.0).Within(1e-10));
+            Assert.That(individual.Contamination, Is.EqualTo(100.0 / 6.0).Within(1e-10));
+            Assert.That(repeated.Completeness, Is.EqualTo(50.0).Within(1e-10));
+            Assert.That(repeated.MarkerCount, Is.EqualTo(2));
+        });
+    }
+
+    [TestCase("--AC-DEFG-", "AAAC-DQF--", 0.8)]
+    [TestCase("----", "ACDE", 0.0)]
+    [TestCase("ACDEF", "ACDEF", 1.0)]
+    public void AminoAcidIdentity_MatchesCheckM(string a, string b, double expected)
+        => Assert.That(MetagenomicsAnalyzer.AminoAcidIdentity(a, b), Is.EqualTo(expected).Within(1e-12));
+
+    [Test]
+    public void FindMarkerGeneHits_InvalidArguments_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => MetagenomicsAnalyzer.FindMarkerGeneHits([("x", "A"), ("x", "C")], [S8()]),
+                NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => MetagenomicsAnalyzer.FindMarkerGeneHits(null!, [S8()]),
+                NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(() => MetagenomicsAnalyzer.ParsePfamClans(null!), NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(() => MetagenomicsAnalyzer.AminoAcidIdentity("AC", "A"), NUnit.Framework.Throws.ArgumentException);
         });
     }
 

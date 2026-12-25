@@ -5,12 +5,12 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-FUNC-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Reference-checked (alignment search = blastp with BLAST+ default settings) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Functional prediction assigns biological function to predicted genes/proteins in a metagenome and then asks which biological pathways are statistically over-represented among them. This unit implements two specification-driven, deterministic pieces: (1) `PredictFunctions`, which transfers an annotation (function, pathway, KO) from a signature database to a query protein and reports the homology significance as a BLAST bit score and E-value computed from Karlin-Altschul statistics [1][2][3]; and (2) `FindPathwayEnrichment`, which scores each pathway with the hypergeometric over-representation test [4]. The numerical core (bit score, E-value, hypergeometric p-value) is exact with respect to the cited formulas; the matching step is a simplified exact-signature model (see §5.3).
+Functional prediction assigns biological function to predicted genes/proteins in a metagenome and then asks which biological pathways are statistically over-represented among them. This unit implements: (1) `PredictFunctions` (motif containment) and `PredictFunctionsByAlignment` (protein database search), which transfer an annotation (function, pathway, KO, COG category) to a query protein and reports the homology significance as a BLAST bit score and E-value computed from Karlin-Altschul statistics [1][2][3]; and (2) `FindPathwayEnrichment`, which scores each pathway with the hypergeometric over-representation test [4]. The numerical core (bit score, E-value, hypergeometric p-value) is exact with respect to the cited formulas; the motif mode is an exact-signature model and the alignment mode is the `blastp` heuristic search (see §4.A2).
 
 ## 2. Scientific / Formal Basis
 
@@ -46,7 +46,7 @@ Given a background universe of N genes containing M members of a pathway, and a 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-04 | p-value ∈ [0, 1] | It is a probability; result is clamped to [0,1] [4] |
-| INV-05 | p-value = 1 when x = 0, or M = 0, or n = 0 | Empty sum / degenerate margins ⇒ no over-representation [4] |
+| INV-05 | P(X ≥ 0) = 1; with M = 0 or n = 0, P(X ≥ x) = 0 for x ≥ 1 | Empty sum for x = 0; X = 0 surely for empty margins (SciPy `hypergeom.sf`, R `phyper`) |
 
 ## 3. Contract
 
@@ -56,20 +56,23 @@ Given a background universe of N genes containing M members of a pathway, and a 
 |------|------|---------|-------------|-------------|
 | proteins | `IEnumerable<(string GeneId, string ProteinSequence)>` | required | Query genes (single-letter amino acids) | non-null; empty/whitespace sequences are skipped |
 | functionDatabase | `IReadOnlyDictionary<string,(string Function,string Pathway,string Ko)>` | required | signature → annotation | non-null |
+| signatureCogCategories | `IReadOnlyDictionary<string,string>?` | null | signature → COG category | — |
+| database | `IReadOnlyList<FunctionalReference>` | required (alignment mode) | reference proteins | non-null; empty sequences ignored |
+| maxEValue | double | 10 | E-value threshold (alignment mode) | > 0 |
 | queryGenes | `IEnumerable<string>` | required | gene set of interest | non-null |
 | pathwayDatabase | `IReadOnlyDictionary<string, IReadOnlyCollection<string>>` | required | pathway id → member genes | non-null |
-| backgroundGenes | `IEnumerable<string>?` | null | background universe; null/empty ⇒ union of all pathway members | — |
+| backgroundGenes | `IEnumerable<string>?` | null | background universe; null/empty ⇒ union of all pathway members; query genes outside it are discarded | — |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `FunctionalAnnotation` | record struct | Best-hit annotation per matched gene: Function, Pathway, KoNumber, CogCategory, EValue, BitScore |
-| `PathwayEnrichment` | record struct | Per-pathway Overlap, PathwaySize, QuerySize, BackgroundSize, PValue (right-tail) |
+| `PathwayEnrichment` | record struct | Per-pathway Overlap, PathwaySize, QuerySize, BackgroundSize, PValue (right-tail), AdjustedPValue (BH; see [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md)) |
 
 ### 3.3 Preconditions and Validation
 
-Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `ArgumentNullException`. Empty or whitespace protein sequences and empty signatures are skipped (no annotation). Signature matching is case-sensitive ordinal; BLOSUM62 lookup upper-cases residues and treats unknown residues as score 0. Genes that match no signature yield no annotation. The query is always included in the background universe.
+Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `ArgumentNullException`. Empty or whitespace protein sequences and empty signatures are skipped (no annotation). Signature matching and BLOSUM62 lookup are case-insensitive (ASCII); residues are scored by the NCBI matrix (B 4, Z 4, X −1, * 1, other letters as X); a signature with self-score ≤ 0 is never a hit. Genes that match no signature yield no annotation. Query and pathway genes outside the background universe are discarded (see [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md)).
 
 ## 4. Algorithm
 
@@ -80,16 +83,30 @@ Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `Argumen
 #### High-Level Steps
 
 1. For each gene with a non-empty protein sequence, scan every database signature.
-2. If the signature occurs exactly in the protein, compute the raw BLOSUM62 self-score S of the signature, then S' = (λS − ln K)/ln2 and E = K·m·n·e^(−λS) (m = protein length, n = signature length).
+2. If the signature occurs exactly in the protein, compute the raw BLOSUM62 self-score S of the signature, then S' = (λS − ln K)/ln2 and E = K·m·n·e^(−λS) (m = protein length, n = total length of all database signatures — the database search space; no edge-effect correction).
 3. Keep the candidate with the lowest E-value (best hit) and emit one `FunctionalAnnotation` per matched gene.
+
+### 4.A2 Alignment-based transfer
+
+`BlastProteinSearch` (`Seqeron.Genomics.Alignment`), the pipeline of `blastp -db` (NCBI C++ Toolkit
+`blast_aalookup.c`, `aa_ungapped.c`, `blast_gapalign.c`, `blast_kappa.c`, `composition_adjustment/`): neighbourhood
+words of length 3 (T = 11), two-hit window 40, ungapped and gapped X-drop extensions (7 / 15 / 25 bits),
+composition-based statistics (`compositionBasedStatistics`, default 2 as `blastp`), Spouge-corrected E-values over
+the database length, up to 500 subjects. `segFilterQuery` (default false, as `blastp`) is `-seg yes`: SEG-masked
+query segments are not seeded and do not enter the ungapped parameters. The first hit of the report (lowest E-value,
+then highest score, then later database entry) is transferred. Because the search is a heuristic, very short or very
+weak similarities may yield no hit, as with `blastp`.
+
+Oracle: `tools/review/oracles/B17/blastp_oracle.py` (every HSP, modes 0-3, SEG on/off) and
+`functional_prediction_oracle.py` (2431 queries, identical best hits) against BLAST+ 2.12.0.
 
 ### 4.B Pathway enrichment
 
 #### High-Level Steps
 
-1. Build the query set and the background universe (explicit, else union of all pathway members; the query is always added).
+1. Build the query set and the background universe (explicit, else union of all pathway members; query genes outside it are discarded).
 2. For each pathway, intersect its members with the background to get M, and count the overlap x with the query (n = query size, N = background size).
-3. Compute P(X ≥ x) in log-space (log-Gamma); sort pathways ascending by p-value.
+3. Compute P(X ≥ x) with `StatisticsHelper.HypergeometricUpperTail`; adjust the p-values of pathways with x > 0 by Benjamini-Hochberg; sort pathways ascending by p-value.
 
 #### Decision Rules / Reference Tables
 
@@ -101,7 +118,7 @@ Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `Argumen
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `PredictFunctions` | O(g × d × L) | O(1) per hit | g genes × d database signatures × substring scan cost L; matches Registry O(n×g) [META-FUNC-001] |
-| `FindPathwayEnrichment` | O(P·M̄ + Σ_p x_p) | O(N) | P pathways; hypergeometric tail sums up to x_p terms; log-Gamma O(1) per term |
+| `FindPathwayEnrichment` | O(P·M̄ + Σ_p x_p) | O(N) | P pathways; hypergeometric tail by `StatisticsHelper.HypergeometricUpperTail` |
 
 ## 5. Implementation Notes
 
@@ -110,38 +127,34 @@ Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `Argumen
 **Implementation location:** [MetagenomicsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
 
 - `MetagenomicsAnalyzer.PredictFunctions(...)`: best-hit homology annotation transfer with BLAST bit score / E-value.
+- `MetagenomicsAnalyzer.PredictFunctionsByAlignment(...)`: best-hit transfer from a protein database search.
 - `MetagenomicsAnalyzer.FindPathwayEnrichment(...)`: hypergeometric pathway over-representation.
 - `MetagenomicsAnalyzer.FunctionalBitScore(rawScore)`, `ExpectedValue(rawScore, m, n)`, `Blosum62SelfScore(segment)`, `HypergeometricUpperTail(x, N, M, n)`: source-backed numeric helpers.
 
 ### 5.2 Current Behavior
 
-Matching uses an exact, ordinal `string.Contains` of the database signature within the query protein. The repository suffix tree was **evaluated and not used**: each gene is scanned against the database once (a single short search per gene×signature, not many queries against one fixed text), and the operative cost is the per-residue BLOSUM62 scoring and the E-value computation, not occurrence enumeration — so the suffix tree's O(n) build + O(m) query advantage does not apply here. The hypergeometric tail is summed in log-space via a Lanczos log-Gamma to avoid factorial overflow for large backgrounds (validated to N = 8000).
+Motif mode uses ordinal containment on ASCII-upper-cased strings. The suffix tree is not used (one short
+search per gene × signature). The alignment mode indexes the query words once per query and
+scans the database; scores and statistics come from the `Seqeron.Genomics.Alignment` BLAST classes; the hypergeometric tail and Shannon index come from
+`StatisticsHelper`. Functional diversity is the natural-log Shannon index over function-name counts.
 
 ### 5.3 Conformance to Theory / Spec
 
 #### 5.3.A Homology transfer
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented:** bit score / E-value formulas [1][2]; database search space (query length × total database
+length, NCBI `blast_setup.c`); NCBI BLOSUM62 [3]; the `blastp` search (composition-based statistics 0-3, optional SEG) for the alignment
+mode; best-hit transfer; COG category transferred from the database entry only.
 
-- Bit score `S' = (λS − ln K)/ln 2` and E-value `E = K·m·n·e^(−λS) = m·n·2^(−S')` with ungapped BLOSUM62 λ = 0.3176, K = 0.134 [1][2].
-- BLOSUM62 diagonal self-match scoring of the matched segment [3].
-- Best-hit (lowest E-value) annotation transfer [1].
-
-**Intentionally simplified:**
-
-- Matching: exact signature occurrence rather than gapped local alignment; **consequence:** only verbatim sub-sequence hits are found; divergent homologs that a full Smith-Waterman/BLAST search would detect are missed (ASM-01).
-- CogCategory: inferred by keyword from the function string (a labeling convenience, not a scoring input); **consequence:** the COG letter is heuristic and does not affect bit score, E-value, or which hit is selected.
-
-**Not implemented:**
-
-- Gapped alignment, gapped λ/K, composition-based statistics, multiple-testing correction (e.g. Benjamini-Hochberg) of pathway p-values; **users should rely on:** external tools (NCBI BLAST+, DIAMOND, clusterProfiler) for production-scale annotation and FDR control.
+**Not implemented:** multiple reported hits per query; profile/HMM or orthology-group annotation.
 
 #### 5.3.B Pathway enrichment
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - Hypergeometric right-tail p-value `P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M,n−i)/C(N,n)` [4].
-- Degenerate-margin / empty-sum handling (p = 1) [4].
+- Degenerate margins and empty sums (INV-05); query genes outside the background discarded.
+- Benjamini-Hochberg adjusted p-values (`PathwayEnrichment.AdjustedPValue`); details, options and references in [Pathway_Enrichment_ORA](./Pathway_Enrichment_ORA.md).
 
 **Intentionally simplified:**
 
@@ -149,13 +162,13 @@ Matching uses an exact, ordinal `string.Contains` of the database signature with
 
 **Not implemented:**
 
-- Multiple-testing correction across pathways; **users should rely on:** applying BH/Bonferroni to the returned p-values.
+- Gene-length bias correction; **users should rely on:** applying their own procedure to the returned raw p-values.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Exact-signature matching (ASM-01) | Assumption | Affects which hits are found, not the bit-score/E-value formulas | accepted | See §5.3.A; full alignment is out of scope for this unit |
+| 1 | Motif mode uses exact signature containment with standard ungapped λ/K (ASM-01) | Assumption | `blastp -ungapped` would instead derive λ/K from the query composition | accepted | Use `PredictFunctionsByAlignment` for homology search |
 
 ## 6. Edge Cases and Limitations
 
@@ -167,11 +180,12 @@ Matching uses an exact, ordinal `string.Contains` of the database signature with
 | Gene matches no signature | No annotation emitted | Homology transfer needs a hit |
 | Empty or null function database | No annotations | No signatures to match |
 | Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` | `ArgumentNullException` | Input validation |
-| Pathway overlap x = 0, or M = 0, or query n = 0 | p-value = 1.0 | Empty sum / degenerate margins [4] |
+| Pathway overlap x = 0 (includes M = 0 and query n = 0) | p-value = 1.0, adjusted p-value 1 | Empty sum [4] |
 
 ### 6.2 Limitations
 
-Exact-substring matching does not detect divergent homologs; there is no gapped alignment, no composition-adjusted statistics, no FDR control, and no protein-domain (HMM/Pfam) modeling. The bit-score/E-value model assumes the ungapped BLOSUM62 scoring system; using other matrices would require their own λ/K.
+Motif mode finds only verbatim sub-sequences. The alignment mode reports one hit per query and, like `blastp`,
+can miss very short or weak similarities. Pathway p-values are adjusted (Benjamini-Hochberg by default, other `p.adjust` methods and Storey q-values on request); no profile/HMM modelling.
 
 ## 7. Examples and Related Material (Optional)
 

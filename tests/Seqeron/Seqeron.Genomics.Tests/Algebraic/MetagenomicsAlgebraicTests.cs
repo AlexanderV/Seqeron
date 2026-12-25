@@ -177,17 +177,17 @@ public class MetagenomicsAlgebraicTests
     //        of Teeling et al. (2004) used for binning.
     //   — MetagenomicsAnalyzer.CalculateTetranucleotideZScores; TestSpec META-TETRA-001.
     //
-    // Laws (row 249): ID — the analytic strand-symmetric construction gives z(ACGT) = √5
+    // Laws (row 249): ID — the analytic strand-symmetric construction gives z(ACGT) = √6
     //                 exactly (a formula pin, not a self-comparison).  IDEMP — deterministic.
     // ═══════════════════════════════════════════════════════════════════════
 
     [Test]
-    public void Tetra_Identity_AnalyticZScoreIsSqrt5()
+    public void Tetra_Identity_AnalyticZScoreIsSqrt6()
     {
-        // "ACGTACGTGGCC" (folded with its reverse complement inside the estimator) yields, for the
-        // tetramer ACGT: observed 4, expected 3.2, variance 0.128 ⇒ z = 0.8/√0.128 = √5 exactly.
-        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTGGCC");
-        z["ACGT"].Should().BeApproximately(System.Math.Sqrt(5.0), 1e-10);
+        // "ACGTACGTTCGA" (counts summed over it and its reverse complement) yields, for the
+        // tetramer ACGT: observed 4, expected 8/3, variance 8/27 ⇒ z = √6 exactly.
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTTCGA");
+        z["ACGT"].Should().BeApproximately(System.Math.Sqrt(6.0), 1e-10);
     }
 
     [Test]

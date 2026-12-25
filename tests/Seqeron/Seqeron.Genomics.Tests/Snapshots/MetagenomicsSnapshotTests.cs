@@ -128,13 +128,11 @@ public class MetagenomicsSnapshotTests
     [Test]
     public Task BinContigs_KnownContigs_MatchesSnapshot()
     {
-        var contigs = Enumerable.Range(1, 20).Select(i =>
-        {
-            var seq = string.Concat(Enumerable.Repeat(i % 2 == 0 ? "ACGT" : "GCGC", 500));
-            return ($"contig_{i}", seq, (double)(10 + i * 2));
-        });
+        var contigs = Seqeron.Genomics.Tests.Unit.Metagenomics.MetagenomicsAnalyzer_MetaBat2Binning_Tests.Community(
+                13, [30, 30], [[10], [45]], [3000, 5000, 4000, 6000])
+            .Select(c => (c.ContigId, c.Sequence, c.MeanDepths[0]));
 
-        var bins = MetagenomicsAnalyzer.BinContigs(contigs, numBins: 3, minBinSize: 100)
+        var bins = MetagenomicsAnalyzer.BinContigs(contigs, new MetagenomicsAnalyzer.MetaBat2Options { MinClusterSize = 20000 })
             .Select(b => new { b.BinId, ContigCount = b.ContigIds.Count, b.TotalLength, GcContent = Math.Round(b.GcContent, 4) })
             .ToList();
 

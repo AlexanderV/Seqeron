@@ -30,13 +30,15 @@ for a community-ecology / metagenome question and gives a **dual-mode** recipe (
 - **Point, don't duplicate.** Full I/O schemas live in `docs/mcp/tools/metagenomics/*.md`; algorithm
   invariants in `docs/algorithms/Metagenomics/*.md`. This skill links, it does not copy.
 
-## ⚠ Envelope — one guarded unit in scope
+## ⚠ Envelope — one guarded unit, on the C# marker-QC path only
 
-**`bin_contigs` / `MetagenomicsAnalyzer.BinContigs` is guarded by `META-BIN-001`** (domain-level
-CheckM completeness/contamination), minimum access mode **`Moderate`** (the default). Under
-**`Strict`** it throws `SeqeronLimitationException`. **STOP rule:** if a binning call throws, report
-the limitation and do not force output — surface it and (in C#) bootstrap `Moderate`/`Permissive`
-only when the caller accepts the domain-level approximation. All other 18 tools are unguarded.
+**`bin_contigs` is not guarded** (it never throws under `Strict`); its `completeness`/`contamination`
+are **null** (they need marker genes). The guard **`META-BIN-001`** (minimum access mode **`Moderate`**, the
+default) is on the marker-gene completeness/contamination path of the C# API:
+`MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` (bundled
+**domain-level** marker sets). Under **`Strict`** these throw `SeqeronLimitationException`. **STOP rule:**
+report the limitation and do not force output; bootstrap `Moderate`/`Permissive` only when the caller accepts
+the domain-level estimate.
 
 ## Decision guide — which tool for which question
 
@@ -46,12 +48,12 @@ only when the caller accepts the domain-level approximation. All other 18 tools 
 | **Classify reads** to taxa (Kraken k-mer / LCA) | `classify_reads` / `MetagenomicsAnalyzer.ClassifyReads` |
 | Aggregate classifications → **abundance profile** (+ Shannon/Simpson) | `taxonomic_profile` / `MetagenomicsAnalyzer.GenerateTaxonomicProfile` |
 | **Alpha diversity** of one sample (Shannon, Simpson, Chao1, evenness) | `alpha_diversity` / `MetagenomicsAnalyzer.CalculateAlphaDiversity` |
-| **Beta diversity** between two samples (Bray-Curtis, Jaccard) | `beta_diversity` / `MetagenomicsAnalyzer.CalculateBetaDiversity` |
+| **Beta diversity** between two samples (Bray-Curtis, Jaccard; UniFrac with `treeNewick`) | `beta_diversity` / `MetagenomicsAnalyzer.CalculateBetaDiversity` |
 | Per-taxon **differential abundance** between two condition groups | `differential_abundance` / `MetagenomicsAnalyzer.DifferentialAbundance` |
-| **Bin contigs** into MAGs (completeness/contamination) ⚠guarded | `bin_contigs` / `MetagenomicsAnalyzer.BinContigs` |
-| Predict **functions** for proteins | `predict_functions` / `MetagenomicsAnalyzer.PredictFunctions` |
+| **Bin contigs** into MAGs (MetaBAT 2) | `bin_contigs` / `MetagenomicsAnalyzer.BinContigs` |
+| Predict **functions** for proteins (motifs, or `referenceProteins` alignment search) | `predict_functions` / `MetagenomicsAnalyzer.PredictFunctions` |
 | **Functional diversity** (richness + Shannon over functions) | `functional_diversity` / `MetagenomicsAnalyzer.CalculateFunctionalDiversity` |
-| Detect **antibiotic-resistance** genes | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
+| Detect **antibiotic-resistance** genes (motifs, ResFinder `referenceGenes`, RGI `proteinModels`) | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
 | **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, … / `PanGenomeAnalyzer.*` |
 
 Rule of thumb: **classification** needs a database first (`build_kmer_database` → `classify_reads`);
@@ -83,14 +85,15 @@ Envelope: none guarded on this path. Caveat: alpha — validate before decision 
 - **Cross-check:** feed the `speciesAbundance` from pipeline (a) — its `shannonDiversity`/`simpsonDiversity` must equal `alpha_diversity`'s `shannonIndex`/`simpsonIndex`.
 
 ### (c) Two samples → beta diversity (between-sample distance)
-1. **[MCP]** `beta_diversity`(sample1Name, sample1=`[{name,fraction}]`, sample2Name, sample2) → `brayCurtis`, `jaccardDistance`, `sharedSpecies`, `uniqueToSample1/2` (`uniFracDistance`=0, no tree).
-- **[C# API]** `MetagenomicsAnalyzer.CalculateBetaDiversity(name1,s1,name2,s2)`.
-- Bray-Curtis uses abundances; Jaccard uses presence/absence (`>0`). For a per-taxon test across replicates use `differential_abundance` instead.
+1. **[MCP]** `beta_diversity`(sample1Name, sample1=`[{name,fraction}]`, sample2Name, sample2) → `brayCurtis`, `jaccardDistance`, `sharedSpecies`, `uniqueToSample1/2`; with `treeNewick` also `uniFracDistance`, `weightedUniFracDistance`, `normalizedWeightedUniFracDistance` (null without a tree; `brayCurtis` null when both samples are empty).
+- **[C# API]** `MetagenomicsAnalyzer.CalculateBetaDiversity(name1,s1,name2,s2)` (overload with a `PhyloNode tree` for UniFrac).
+- Bray-Curtis uses abundances; Jaccard uses presence/absence (`>0`). For a per-taxon test across replicates use `differential_abundance` instead (Welch t-test; `pValue` and Benjamini-Hochberg `adjustedPValue`; `useAdjustedPValue=true` to judge significance on the latter).
 
-### (d) Assembled contigs → binning into MAGs (⚠ guarded META-BIN-001)
-1. **[MCP]** `bin_contigs`(contigs=`[{contigId,sequence,coverage}]`, numBins?=10, minBinSize?=500000, expectedGenomeSize?=4000000) → `items[]` with `contigIds`, `totalLength`, `gcContent`, `coverage`, `completeness`, `contamination`.
-- **[C# API]** `MetagenomicsAnalyzer.BinContigs(contigs,numBins,minBinSize,expectedGenomeSize)` — requires `LimitationPolicy` ≥ `Moderate`; under `Strict` it throws `SeqeronLimitationException` (STOP rule above).
-- Features: GC, normalised coverage, tetranucleotide (TETRA) frequency; k-means with deterministic seeding. `completeness`/`contamination` are **domain-level CheckM approximations** — report the caveat.
+### (d) Assembled contigs → binning into MAGs
+1. **[MCP]** `bin_contigs`(contigs=`[{contigId,sequence,coverage?,depths?,depthVariances?}]`, minBinSize?=200000, minContig?=2500, seed?=1, depthFile?, depthFileMeanOnly?=false) → `items[]` with `contigIds`, `totalLength`, `gcContent`, `coverage`, `completeness`/`contamination` (null), plus `unbinned`, `tooShort`, `lowDepth`.
+- **[C# API]** `MetagenomicsAnalyzer.BinContigs(contigs,options)` or `.BinContigsMetaBat2WithUnbinned(metaBatContigs,options)`; depth file: `.ParseMetaBatDepthTable` + `.ToMetaBatContigs`.
+- MetaBAT 2.15 port: the number of bins comes from the data (tetranucleotide frequencies and per-sample depths).
+- Marker-based quality (⚠ META-BIN-001): predicted proteins of the bins → `.AssignBinQuality(bins, genes, markerSets, hmms)` (C#) or `estimate_bin_quality` per bin.
 
 ### (e) Multi-genome set → pan-genome (core / accessory / markers)
 1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome.
@@ -125,8 +128,8 @@ Provenance
 2) classify_reads(reads,entries,taxonomy,k=4) → items[{taxonId,rank,confidence=C/Q}]
 3) taxonomic_profile(items) → speciesAbundance, shannon, simpson, classified/total
 4) alpha_diversity(speciesAbundance) → shannonIndex, simpsonIndex (== step 3 — cross-check)
-5) beta_diversity(S1,S2) → brayCurtis, jaccardDistance, sharedSpecies (uniFrac=0, no tree)
-Envelope: none guarded on this path (binning would be META-BIN-001, Moderate).
+5) beta_diversity(S1,S2) → brayCurtis, jaccardDistance, sharedSpecies (uniFrac null, no tree)
+Envelope: none guarded on this path (only C# marker-gene bin QC is META-BIN-001).
 Caveat: alpha software; not for clinical use — validate before relying on any call.
 ```
 
@@ -141,7 +144,7 @@ Caveat: alpha software; not for clinical use — validate before relying on any 
   [`Taxonomic_Profile.md`](../../../docs/algorithms/Metagenomics/Taxonomic_Profile.md) ·
   [`Alpha_Diversity.md`](../../../docs/algorithms/Metagenomics/Alpha_Diversity.md) ·
   [`Beta_Diversity.md`](../../../docs/algorithms/Metagenomics/Beta_Diversity.md) ·
-  [`Genome_Binning.md`](../../../docs/algorithms/Metagenomics/Genome_Binning.md) (⚠ META-BIN-001) ·
+  [`Genome_Binning.md`](../../../docs/algorithms/Metagenomics/Genome_Binning.md) (marker QC ⚠ META-BIN-001) ·
   [`Significant_Taxa_Detection.md`](../../../docs/algorithms/Metagenomics/Significant_Taxa_Detection.md) ·
   [`PanGenome_Core_Accessory.md`](../../../docs/algorithms/Metagenomics/PanGenome_Core_Accessory.md)
 - **Envelope source of truth:** [`docs/Validation/LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md) (META-BIN-001).

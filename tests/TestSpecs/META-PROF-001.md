@@ -161,3 +161,18 @@ None. Algorithm behavior is well-defined by sources.
 | Shannon uses natural log (nats) | Shannon (1948) defines H with log base as unit choice; ln gives nats — standard in ecology | Wikipedia (Diversity index), Shannon (1948) |
 | Simpson is concentration λ = Σpᵢ², not Gini-Simpson (1−λ) or inverse (1/λ) | Original Simpson (1949) definition | Wikipedia (Diversity index), Simpson (1949) |
 | Empty input → Shannon = 0, Simpson = 0 | Empty sum convention: Σ over zero terms = 0; mathematical fact | Standard mathematics |
+
+## Ranks, homonyms and taxon ids (2026-12-23, B17 F44)
+
+| ID | Test | Expected | Source |
+|----|------|----------|--------|
+| R4 | class / order / family maps | reads per name / classified reads | same model as the other ranks |
+| R5 | genus *Bacillus* in two lineages | one name-keyed row, two `Clades` rows (lineage; taxon ids 1386, 55087) | KrakenTools `make_kreport.py` / `kreport2mpa.py` |
+| R6 | homonymous species | Shannon = ln 2 for one read each | per-taxid abundance |
+| R7 | taxon id absent from the supplied taxonomy | `KeyNotFoundException` | contract |
+
+## Bracken re-estimation (2026-12-23, B17 F47)
+
+`MetagenomicsAnalyzer_Bracken_Tests`: distribution of two references (kmer2read_distr values), hand example of the
+Bayesian redistribution (est_abundance.py values 82 / 57), threshold, `--estimate`, kmer_distrib parsing, errors.
+

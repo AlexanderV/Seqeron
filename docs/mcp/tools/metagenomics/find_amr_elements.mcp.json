@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_amr_elements",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindAmrElements",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.AmrSearch.cs",
+  "description": "Detect antimicrobial resistance, stress and virulence genes as NCBI AMRFinderPlus 4.2 does without --organism: blastp and hmmsearch of proteins and/or tblastn of contigs against a caller-supplied AMRFinderPlus database, classified with the curated per-family identity and coverage cut-offs, HMM trusted cut-offs and family hierarchy (methods ALLELE, EXACT, BLAST, PARTIAL, PARTIAL_CONTIG_END, INTERNAL_STOP, FRAMESHIFT, HMM). Point mutations (--organism) are not detected. Returns the report rows and the amrfinder tab-separated report.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "databaseDirectory": {
+        "description": "Local directory of an AMRFinderPlus database with fam.tsv, AMRProt.fa and (for protein input) AMR.LIB.",
+        "type": "string"
+      },
+      "proteins": {
+        "description": "Proteins (id + amino acid sequence), as amrfinder -p.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "geneId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "contigs": {
+        "description": "Assembled contigs (id + nucleotide sequence), as amrfinder -n.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "geneId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "annotation": {
+        "description": "Protein locations on the contigs (GFF coordinates); required when proteins and contigs are both given.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "proteinId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "contigId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "forwardStrand": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "proteinId",
+            "contigId",
+            "start",
+            "end",
+            "forwardStrand"
+          ]
+        },
+        "default": null
+      },
+      "plus": {
+        "description": "Also report the \"plus\" elements (amrfinder --plus).",
+        "type": "boolean",
+        "default": false
+      },
+      "minIdentity": {
+        "description": "Minimum identity 0-1 replacing every curated cut-off (amrfinder --ident_min); omit for curated cut-offs.",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "minPartialCoverage": {
+        "description": "Minimum reference coverage 0-0.9 of a partial hit (amrfinder --coverage_min; default 0.5).",
+        "type": "number",
+        "default": 0.5
+      },
+      "reportAllEqual": {
+        "description": "Report all equally good matches (amrfinder --report_all_equal).",
+        "type": "boolean",
+        "default": false
+      },
+      "translationTable": {
+        "description": "NCBI genetic code of the translated search (amrfinder --translation_table; default 11).",
+        "type": "integer",
+        "default": 11
+      }
+    },
+    "required": [
+      "databaseDirectory"
+    ]
+  },
+  "errors": [
+    "A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but no annotation, or an option out of range is rejected."
+  ],
+  "examples": [
+    {
+      "input": {
+        "databaseDirectory": "/data/amrfinderplus/latest",
+        "proteins": [
+          {
+            "geneId": "p01_allele",
+            "sequence": "MSIQHFRVALIPFFAAFCLPVFAHPETLVKVKDAEDQLGARVGYIELDLNSGKILESFRPEERFPMMSTFKVLLCGAVLSRVDAGQEQLGRRIHYSQNDLVEYSPVTEKHLTDGMTVRELCSAAITMSDNTAANLLLTTIGGPKELTAFLHNMGDHVTRLDRWEPELNEAIPNDERDTTMPAAMATTLRKLLTGELLTLASRQQLIDWMEADKVAGPLLRSALPAGWFIADKSGAGERGSRGIIAALGPDGKPSRIVVIYTTGSQATMDERNRQIAEIGASLIKHW"
+          }
+        ]
+      },
+      "output": {
+        "hits": [
+          {
+            "proteinId": "p01_allele",
+            "elementSymbol": "blaTEM-1",
+            "elementName": "broad-spectrum class A beta-lactamase TEM-1",
+            "scope": "core",
+            "type": "AMR",
+            "subtype": "AMR",
+            "class": "BETA-LACTAM",
+            "subclass": "BETA-LACTAM",
+            "method": "ALLELEP",
+            "targetLength": 286,
+            "referenceLength": 286,
+            "coverage": 100,
+            "identity": 100,
+            "alignmentLength": 286,
+            "referenceAccession": "WP_000027057.1",
+            "referenceName": "broad-spectrum class A beta-lactamase TEM-1",
+            "hmmAccession": "NF000531.2",
+            "hmmDescription": "TEM family class A beta-lactamase",
+            "hierarchyNode": "blaTEM-1"
+          }
+        ],
+        "report": "Protein id\tElement symbol\tElement name\tScope\tType\tSubtype\tClass\tSubclass\tMethod\tTarget length\tReference sequence length\t% Coverage of reference\t% Identity to reference\tAlignment length\tClosest reference accession\tClosest reference name\tHMM accession\tHMM description\np01_allele\tblaTEM-1\tbroad-spectrum class A beta-lactamase TEM-1\tcore\tAMR\tAMR\tBETA-LACTAM\tBETA-LACTAM\tALLELEP\t286\t286\t100.00\t100.00\t286\tWP_000027057.1\tbroad-spectrum class A beta-lactamase TEM-1\tNF000531.2\tTEM family class A beta-lactamase\n"
+      }
+    }
+  ]
+}

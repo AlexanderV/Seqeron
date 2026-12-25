@@ -2,32 +2,138 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L855",
-  "description": "Cluster contigs into metagenome-assembled genomes (MAGs) using k-means over GC content, normalized coverage and tetranucleotide frequency (TETRA, Teeling 2004). Reports completeness and GC-variance contamination (Parks 2014).",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
+  "description": "Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019, metabat2 2.15); also lists unbinned, too-short and low-depth contigs. Completeness and contamination are null (marker genes are needed).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "contigs": {
         "type": "array",
-        "description": "Contigs with sequences and per-contig coverage.",
+        "description": "Contigs with sequences and per-contig coverage. metabat2 also reads depths and depthVariances.",
         "items": {
           "type": "object",
           "properties": {
-            "contigId": { "type": "string" },
-            "sequence": { "type": "string" },
-            "coverage": { "type": "number" }
+            "contigId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "coverage": {
+              "type": "number"
+            },
+            "depths": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "metabat2: mean depth per sample (default [coverage]; [] = composition only)."
+            },
+            "depthVariances": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "metabat2: depth variance per sample (omitted = variance equals mean)."
+            }
           },
-          "required": ["contigId", "sequence", "coverage"]
+          "required": [
+            "contigId",
+            "sequence"
+          ]
         }
       },
-      "numBins": { "type": "integer", "description": "Maximum number of bins / k for k-means (default 10).", "default": 10, "minimum": 1 },
-      "minBinSize": { "type": "number", "description": "Minimum total bin length to be reported, in bp (default 500000).", "default": 500000 },
-      "expectedGenomeSize": { "type": "number", "description": "Expected genome size in bp for completeness estimation (default 4000000).", "default": 4000000 }
+      "minBinSize": {
+        "type": "integer",
+        "description": "Minimum total bin length to be reported, in bp (metabat2 -s).",
+        "default": 200000,
+        "minimum": 0
+      },
+      "minContig": {
+        "type": "integer",
+        "description": "metabat2 only: minimum contig length for binning.",
+        "default": 2500,
+        "minimum": 1500
+      },
+      "seed": {
+        "type": "integer",
+        "description": "metabat2 only: random seed.",
+        "default": 1,
+        "minimum": 0
+      },
+      "depthFile": {
+        "type": "string",
+        "description": "Content of a jgi_summarize_bam_contig_depths table (metabat2 -a); replaces the contig depths."
+      },
+      "depthFileMeanOnly": {
+        "type": "boolean",
+        "description": "depthFile has only contigName and mean depths (--cvExt).",
+        "default": false
+      },
+      "kmerDatabase": {
+        "type": "array",
+        "description": "Canonical-k-mer to taxon-id database for predictedTaxonomy; needs taxonomy.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kmer": {
+              "type": "string"
+            },
+            "taxonId": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kmer",
+            "taxonId"
+          ]
+        }
+      },
+      "taxonomy": {
+        "type": "array",
+        "description": "Taxonomy tree nodes of kmerDatabase; the root is self-parented.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "name": {
+              "type": "string"
+            },
+            "rank": {
+              "type": "string"
+            },
+            "parentId": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "rank",
+            "parentId"
+          ]
+        }
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer length of kmerDatabase.",
+        "default": 31,
+        "minimum": 1
+      },
+      "taxonomySupport": {
+        "type": "number",
+        "description": "BAT f: fraction of the bin's vote weight a taxon must exceed, [0, 1).",
+        "default": 0.3
+      }
     },
-    "required": ["contigs"]
+    "required": [
+      "contigs"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -37,40 +143,97 @@
         "items": {
           "type": "object",
           "properties": {
-            "binId": { "type": "string" },
-            "contigIds": { "type": "array", "items": { "type": "string" } },
-            "totalLength": { "type": "number" },
-            "gcContent": { "type": "number", "description": "Mean within-bin GC fraction [0,1]." },
-            "coverage": { "type": "number", "description": "Mean within-bin coverage." },
-            "completeness": { "type": "number", "description": "min(totalLength / expectedGenomeSize * 100, 100)." },
-            "contamination": { "type": "number", "description": "min(stddev(GC)/0.5 * 100, 100)." },
-            "predictedTaxonomy": { "type": "string" }
+            "binId": {
+              "type": "string"
+            },
+            "contigIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "totalLength": {
+              "type": "number"
+            },
+            "gcContent": {
+              "type": "number",
+              "description": "Mean within-bin GC fraction [0,1]."
+            },
+            "coverage": {
+              "type": "number",
+              "description": "Mean within-bin coverage."
+            },
+            "completeness": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Null: needs marker genes."
+            },
+            "contamination": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Null: needs marker genes."
+            },
+            "predictedTaxonomy": {
+              "type": "string",
+              "description": "Lineage from the BAT vote over the contigs' Kraken classifications; empty without kmerDatabase or without hits."
+            }
           },
-          "required": ["binId", "contigIds", "totalLength", "gcContent", "coverage", "completeness", "contamination", "predictedTaxonomy"]
+          "required": [
+            "binId",
+            "contigIds",
+            "totalLength",
+            "gcContent",
+            "coverage",
+            "completeness",
+            "contamination",
+            "predictedTaxonomy"
+          ]
         }
+      },
+      "unbinned": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Contigs in no bin."
+      },
+      "tooShort": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Contigs shorter than 1000 bp."
+      },
+      "lowDepth": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Contigs rejected for their depth."
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
-  "errors": [],
+  "errors": [
+    "Contig without coverage or depths (no depthFile), duplicate ids, unequal sample counts, negative or non-finite depth, malformed depthFile, option out of range."
+  ],
   "examples": [
     {
-      "name": "Single MAG from 10 mid-GC contigs",
       "input": {
-        "contigs": "[10 x 200000-bp GCTA-repeat contigs, coverage 15.0]",
-        "numBins": 1,
-        "minBinSize": 100000
+        "contigs": []
       },
       "output": {
-        "items": [
-          { "binId": "bin.1", "totalLength": 2000000, "gcContent": 0.5, "coverage": 15.0, "completeness": 50.0, "contamination": 0.0, "predictedTaxonomy": "" }
-        ]
+        "items": [],
+        "unbinned": [],
+        "tooShort": [],
+        "lowDepth": []
       }
-    },
-    {
-      "name": "Contig below minimum bin size",
-      "input": { "contigs": [ { "contigId": "c1", "sequence": "GCTA...(1000 bp)", "coverage": 10.0 } ] },
-      "output": { "items": [] }
     }
   ]
 }

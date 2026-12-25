@@ -47,7 +47,7 @@ public static class BlastProteinExtension
     internal const byte OpSub = 0, OpDel = 1, OpIns = 2;
     private const int MinInt = int.MinValue / 2;
     private const byte Sub = 0, Del = 1, Ins = 2; // Del: subject residue against a gap; Ins: query residue against a gap
-    private static readonly int[,] Matrix = BuildMatrix();
+    internal static readonly int[,] Matrix = BuildMatrix();
 
     private static int[,] BuildMatrix()
     {
@@ -56,7 +56,22 @@ public static class BlastProteinExtension
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
                 m[i, j] = ProteinAligner.Score(ProteinAligner.Labels[i], ProteinAligner.Labels[j]);
+
+        // BLAST+ uses the C++ toolkit matrix (util/tables/sm_blosum62.c, NCBISM_Blosum62), which differs from the matrix
+        // file behind ProteinAligner in the ambiguity codes: X scores -1 against every residue, B-N and Z-Q score 4, W-Z -2, B-Z 0.
+        int x = ProteinAligner.Labels.IndexOf('X');
+        for (int i = 0; i < n; i++)
+            if (ProteinAligner.Labels[i] != '*')
+                m[i, x] = m[x, i] = -1;
+        Set('N', 'B', 4);
+        Set('Q', 'Z', 4);
+        Set('W', 'Z', -2);
+        Set('B', 'Z', 0);
         return m;
+
+        void Set(char a, char b, int score)
+            => m[ProteinAligner.Labels.IndexOf(a), ProteinAligner.Labels.IndexOf(b)]
+                = m[ProteinAligner.Labels.IndexOf(b), ProteinAligner.Labels.IndexOf(a)] = score;
     }
 
     /// <summary>Derived cut-offs and X-drop values (raw scores).</summary>
@@ -76,6 +91,14 @@ public static class BlastProteinExtension
     /// </summary>
     public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics,
         BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
+        => ComputeParametersForSubjectLength(queryLength, CutoffSubjectLength, dbLength, expect, sumStatistics, ungapped, cutoffStretch);
+
+    /// <summary>
+    /// <see cref="ComputeParameters"/> with the subject length of the hit-saving cut-off given by the caller: tblastn uses
+    /// <see cref="CutoffSubjectLength"/> (= 3); a blastp database search uses <see cref="BlastSeqSrcMinLength"/> (= 10).
+    /// </summary>
+    public static Parameters ComputeParametersForSubjectLength(int queryLength, long cutoffSubjectLength, long dbLength, double expect,
+        bool sumStatistics, BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
     {
         var u = ungapped ?? new BlastUngappedKarlin.Block(UngappedLambda, UngappedK, 0.401);
         var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
@@ -92,7 +115,7 @@ public static class BlastProteinExtension
         // 10 / 3 = 3. It does not depend on the contigs. (-subject FASTA searches use s_MultiSeqGetMinLength = max(real minimum, 10) and the per-
         // subject statistics of BLAST_OneSubjectUpdateParameters; they are not modelled: 7 of the 110 biased cases differ between -db and -subject.)
         // Measured earlier: E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak HSP appears as -evalue is raised.
-        long n = CutoffSubjectLength;
+        long n = cutoffSubjectLength;
         int cutoffMax = SpougeEtoS(cutoffStretch * expect, spouge, gapped.Lambda, queryLength, n, dbLength);
         int cutoff = cutoffMax;
         if (sumStatistics)
@@ -207,11 +230,11 @@ public static class BlastProteinExtension
         return maxScore;
     }
 
-    private static int ExtendTwoHit(byte[] q, byte[] s, int sLeftOff, int sRightOff, int qRightOff, int dropoff,
+    private static int ExtendTwoHit(byte[] q, byte[] s, int sLeftOff, int sRightOff, int qRightOff, int dropoff, int wordSize,
         out int hspQ, out int hspS, out int hspLen, out bool rightExtend, out int sLastOff)
     {
         int leftScore = 0, rightScore = 0, rightD = 0, score = 0;
-        for (int i = 0; i < WordSize; i++)
+        for (int i = 0; i < wordSize; i++)
         {
             score += Matrix[q[qRightOff + i], s[sRightOff + i]];
             if (score > leftScore) { leftScore = score; rightD = i + 1; }
@@ -235,7 +258,7 @@ public static class BlastProteinExtension
 
     private readonly record struct InitHsp(int QStart, int SStart, int Length, int Score, int QHit, int SHit);
 
-    private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff)
+    private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff, int wordSize)
     {
         int size = 1;
         while (size < q.Length + window) size <<= 1;
@@ -258,12 +281,12 @@ public static class BlastProteinExtension
                 int lastHit = last[d];
                 int diff = sOff - lastHit;
                 if (diff >= window) { last[d] = sOff; continue; }
-                if (diff < WordSize) continue;
-                int score = ExtendTwoHit(q, s, lastHit + WordSize, sOff, qOff, xdrop,
+                if (diff < wordSize) continue;
+                int score = ExtendTwoHit(q, s, lastHit + wordSize, sOff, qOff, xdrop, wordSize,
                     out int hq, out int hs, out int hl, out bool right, out int sLast);
                 if (score >= cutoff)
                     result.Add(new InitHsp(hq, hs, hl, score, qOff, sOff));
-                if (right) { flag[d] = true; last[d] = sLast - (WordSize - 1); }
+                if (right) { flag[d] = true; last[d] = sLast - (wordSize - 1); }
                 else last[d] = sOff;
             }
         }
@@ -462,9 +485,15 @@ public static class BlastProteinExtension
     /// Word hits must be in subject-scan order (subject offset ascending, then query offset ascending).
     /// </summary>
     public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window, Parameters p)
+        => PreliminaryFrame(query, subject, frame, wordHits, window, p, WordSize);
+
+    /// <summary><see cref="PreliminaryFrame(string, string, int, IEnumerable{ValueTuple{int, int}}, int, Parameters)"/> for word hits
+    /// of the given word length (<c>blastp-fast</c> / <c>tblastn-fast</c> use 5).</summary>
+    public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window,
+        Parameters p, int wordSize)
     {
         byte[] q = Codes(query), s = Codes(subject);
-        var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff);
+        var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff, wordSize);
         var list = new List<Hsp>();
         var tree = new HspTree();
         foreach (var ih in init)
@@ -636,7 +665,7 @@ public static class BlastProteinExtension
     private static void PurgeCommonEndpoints(List<Hsp> list)
     {
         if (list.Count == 0) return;
-        list.Sort((x, y) =>
+        StableSort(list, (x, y) =>
         {
             int c = x.QStart.CompareTo(y.QStart);
             if (c != 0) return c;
@@ -652,7 +681,7 @@ public static class BlastProteinExtension
         for (int i = 0; i < list.Count; i++)
             while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart)
                 list.RemoveAt(i + 1);
-        list.Sort((x, y) =>
+        StableSort(list, (x, y) =>
         {
             int c = x.QEnd.CompareTo(y.QEnd);
             if (c != 0) return c;
@@ -666,6 +695,15 @@ public static class BlastProteinExtension
         for (int i = 0; i < list.Count; i++)
             while (i + 1 < list.Count && list[i].QEnd == list[i + 1].QEnd && list[i].SEnd == list[i + 1].SEnd)
                 list.RemoveAt(i + 1);
+    }
+
+    // BLAST sorts with glibc qsort, a merge sort: equal HSPs keep their order (the first one survives the purge).
+    private static void StableSort(List<Hsp> list, Comparison<Hsp> compare)
+    {
+        var array = list.ToArray();
+        GlibcMergeSort.Sort(array, compare);
+        list.Clear();
+        list.AddRange(array);
     }
 
     /// <summary><c>ScoreCompareHSPs</c>: score desc, subject start asc, subject end desc, query start asc, query end desc.</summary>
@@ -690,7 +728,7 @@ public static class BlastProteinExtension
     {
         byte[] q = Codes(query);
         var ordered = preliminary.ToList();
-        ordered.Sort(CompareByScore);
+        StableSort(ordered, CompareByScore);
         var done = new List<Hsp>();
         var tree = new HspTree();
         foreach (var hsp in ordered)
@@ -706,7 +744,7 @@ public static class BlastProteinExtension
         // Blast_HSPReevaluateWithAmbiguitiesGapped runs only for index >= extra_start (the HSPs cut by a non-purging
         // Blast_HSPListPurgeHSPsWithCommonEndpoints); for protein programs purge is forced, extra_start == hspcnt, so no HSP is re-evaluated.
         var kept = new List<Hsp>(done);
-        kept.Sort(CompareByScore);
+        StableSort(kept, CompareByScore);
         var final = new List<Hsp>();
         tree.Reset();
         foreach (var h in kept)

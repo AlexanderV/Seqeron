@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 790 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 807 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 795 | 795 |
-| Schema+Binding tests | 795 | 795 |
-| Docs (.md + .mcp.json) | 795 | 795 |
+| Gold-standard binding | 807 | 807 |
+| Schema+Binding tests | 807 | 807 |
+| Docs (.md + .mcp.json) | 807 | 807 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 163 | 163/163 | 163/163 | 163/163 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 22 | 22/22 | 22/22 | 22/22 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 34 | 34/34 | 34/34 | 34/34 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -689,7 +689,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 22 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 34 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -698,23 +698,35 @@
 | 3 | `beta_diversity` | ☑ | ☑ | ☑ |
 | 4 | `bin_contigs` | ☑ | ☑ | ☑ |
 | 5 | `binomial_mixture_estimate` | ☑ | ☑ | ☑ |
-| 6 | `build_kmer_database` | ☑ | ☑ | ☑ |
-| 7 | `chao_pan_genome_size` | ☑ | ☑ | ☑ |
-| 8 | `classify_reads` | ☑ | ☑ | ☑ |
-| 9 | `cluster_genes` | ☑ | ☑ | ☑ |
-| 10 | `construct_pangenome` | ☑ | ☑ | ☑ |
-| 11 | `core_gene_clusters` | ☑ | ☑ | ☑ |
-| 12 | `core_genome_alignment` | ☑ | ☑ | ☑ |
-| 13 | `differential_abundance` | ☑ | ☑ | ☑ |
-| 14 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
-| 15 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 16 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
-| 17 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 18 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 19 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 20 | `predict_functions` | ☑ | ☑ | ☑ |
-| 21 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 22 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 6 | `build_bracken_distribution` | ☑ | ☑ | ☑ |
+| 7 | `build_kmer_database` | ☑ | ☑ | ☑ |
+| 8 | `chao_pan_genome_size` | ☑ | ☑ | ☑ |
+| 9 | `classify_reads` | ☑ | ☑ | ☑ |
+| 10 | `cluster_genes` | ☑ | ☑ | ☑ |
+| 11 | `construct_pangenome` | ☑ | ☑ | ☑ |
+| 12 | `core_gene_clusters` | ☑ | ☑ | ☑ |
+| 13 | `core_genome_alignment` | ☑ | ☑ | ☑ |
+| 14 | `differential_abundance` | ☑ | ☑ | ☑ |
+| 15 | `differential_abundance_aldex2` | ☑ | ☑ | ☑ |
+| 16 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
+| 17 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
+| 18 | `find_amr_elements` | ☑ | ☑ | ☑ |
+| 19 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
+| 20 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 21 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 22 | `find_point_mutations` | ☑ | ☑ | ☑ |
+| 23 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 24 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 25 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
+| 26 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 27 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 28 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 29 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 30 | `predict_functions` | ☑ | ☑ | ☑ |
+| 31 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 32 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 33 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 34 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 
