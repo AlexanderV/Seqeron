@@ -42,10 +42,10 @@ public class CollectionAllocationTests
         return [.. Enumerable.Range(0, documents).Select(k => text.Substring(k * size, size))];
     }
 
-    private static void AssertZero(CollectionIndex index, string text, string cell, int calls, int windows, bool count, bool allModes)
+    private static void AssertZero(CollectionIndex index, string text, string cell, int calls, int windows, bool count, bool allModes, params string[] extraPatterns)
     {
         var rng = new SplitMix64(0x5337_2001UL);
-        string[] patterns = [.. (allModes ? Lengths : LongLengths).Select(m => text.AsSpan(rng.NextInt(text.Length - m), m).ToString()).Where(p => !p.Contains('#'))];
+        string[] patterns = [.. (allModes ? Lengths : LongLengths).Select(m => text.AsSpan(rng.NextInt(text.Length - m), m).ToString()).Where(p => !p.Contains('#')), .. extraPatterns];
         var hits = new CollectionHit[40];
         var documents = new long[index.Documents.Count + 1];
         if (count) index.PrepareCounting();
@@ -76,10 +76,15 @@ public class CollectionAllocationTests
         using var dir = new TempDir();
         using ContainerCollection container = ContainerCollection.Of(dir, docs, '#', 3, "alloc-sep");
         using ContainerCollection legacyContainer = ContainerCollection.Of(dir, docs, null, 4, "alloc-leg");
+        using MemoryCollection letterSeparated = MemoryCollection.Of(docs, 'R');
+        using ContainerCollection letterContainer = ContainerCollection.Of(dir, docs, 'Y', 5, "alloc-letter");
         AssertZero(separated.Index, text, "separated, in memory", calls, windows, count: true, allModes);
         AssertZero(legacy.Index, text, "legacy, in memory", calls, windows, count: false, allModes);
         AssertZero(container.Index, text, "separated container", calls, windows, count: true, allModes);
         AssertZero(legacyContainer.Index, text, "legacy container", calls, windows, count: false, allModes);
+        // the separator is a letter of the complement table: the patterns whose reverse complement holds it (Y for R, R for Y) are not searched on the reverse strand, and that costs no allocation
+        AssertZero(letterSeparated.Index, text, "separated by R, in memory", calls, windows, count: true, allModes, "Y", "AY", "YC", "GYT");
+        AssertZero(letterContainer.Index, text, "separated by Y, container", calls, windows, count: true, allModes, "R", "AR", "RC", "GRT");
     }
 
     [Test]

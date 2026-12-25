@@ -126,8 +126,18 @@ the last piece (fixed seed, `FastaDnaSearchOptions.ShuffleSeed`; `fasta36` seeds
 statistics; with several threads `fasta36` itself can differ. Not offered: other matrices, gap costs or ktup, `-S`,
 protein search, queries above 40,000 nt, more than 30,000 library pieces.
 
-Search (iii) is external: FASTA's `tfasty` heuristic and frameshift translation alignment are not ported
-(`tfasty36 -m 8 A.faa B.genome.fna`, FASTA 36.3.8i; the paper used 3.4, whose results can differ).
+Search (iii) can be run in the library as well: `SearchTranslatedDnaTfasty` (`ComparativeGenomics.Tfasty.cs`,
+`.FastaTfastyAligner.cs`; also run by `otherGenome`) is a port of `tfasty36` 36.3.8i (Apache-2.0): the library
+translated in the three frames of both strands (standard code), ktup 2 word heuristic (1 for queries of at most 40
+residues), joined initial regions, banded optimization and linear-space alignment with frameshifts and single-nucleotide
+changes within codons (BLOSUM50, gap cost 12 + 2k, frameshift 20, changed nucleotide 24), library sequences above 149,988
+nt read in pieces overlapping by 450 nt, further non-overlapping alignments, E() < 2. E() comes from the statistics of the
+optimized library scores, or, when the library has fewer than 250 pieces, from 500 codon shuffles of the last piece (fixed
+seed, `TfastySearchOptions.ShuffleSeed`). The port reproduces the `-m 8` lines of `tfasty36 -T 1`, FASTA's column
+conventions included: the library end coordinate is that of the first nucleotide of the last codon, and a frameshift counts
+both in the alignment length and in the gap column. Not offered: `tfastx`, other matrices, gap, frameshift costs, genetic
+codes or ktup, `-S`, queries above 40,000 residues, more than 30,000 library pieces. The paper used FASTA 3.4, whose
+results can differ from those of 36.3.8i.
 
 ## 5. Implementation Notes
 
@@ -139,6 +149,7 @@ Search (iii) is external: FASTA's `tfasty` heuristic and frameshift translation 
 - MCP `compare_genomes`: `orthologMethod` `kmer` (default) or `alignment` (proteins); `circularChromosomes`.
 - `ComparativeGenomics.FindConservedGenesFromAlignments` / `ParseFastaTabularAlignments` (§4.4, `ComparativeGenomics.Tettelin.cs`); MCP `find_conserved_genes`.
 - `ComparativeGenomics.SearchProteinsSsearch` (`ComparativeGenomics.Ssearch.cs`, `.FastaLocalAlignment.cs`, `.FastaStatistics.cs`).
+- `ComparativeGenomics.SearchDnaFasta` (`.Fasta.cs`, `.FastaDnaAligner.cs`) and `SearchTranslatedDnaTfasty` (`.Tfasty.cs`, `.FastaTfastyAligner.cs`).
 - Delegates to `FindReciprocalBestHits`, `FindSyntenicBlocks`, `DetectRearrangements`.
 
 ### 5.2 Current Behavior

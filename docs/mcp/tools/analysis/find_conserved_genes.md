@@ -21,7 +21,9 @@ The `ssearch` search can also be run by the tool itself (`otherProteins`, a port
 10 + 2k, E() <= 10; for fewer than 500 library proteins E() and bit scores come from shuffles with a fixed seed, while
 `ssearch36` seeds them from the clock). The `fasta` search can be run by the tool too (`otherGenome`, a port of the
 DNA search of fasta36 36.3.8i: both strands, +5/-4, gap cost 12 + 4k, E() < 2; fewer than 250 library pieces take E()
-from shuffles with a fixed seed). `tfasty` is not run here. For one strain pair:
+from shuffles with a fixed seed). With `otherGenome` the `tfasty` search of the proteins is run as well (a port of
+tfasty36 36.3.8i: both strands translated, BLOSUM50, gap cost 12 + 2k, frameshift 20, changed nucleotide 24, E() < 2;
+shuffles with a fixed seed for fewer than 250 library pieces). For one strain pair:
 
 ```
 ssearch36 -m 8 A.faa B.faa          > proteinVsProteins
@@ -48,7 +50,7 @@ The genome searches find genes that are present in strain B's DNA but were not p
 | `minPercentIdentity` | number | No | Default 50 |
 | `minCoverage` | number | No | Default 0.5 (aligned query span / query length) |
 | `otherProteins` | array of Gene | No | Proteins of strain B: run search (i) here and add its alignments |
-| `otherGenome` | array of Gene | No | Genome sequences of strain B (`sequence` = DNA, IUPAC letters): run search (ii) here and add its alignments |
+| `otherGenome` | array of Gene | No | Genome sequences of strain B (`sequence` = DNA, IUPAC letters): run searches (ii) and (iii) here and add their alignments |
 
 ## Output Schema
 
