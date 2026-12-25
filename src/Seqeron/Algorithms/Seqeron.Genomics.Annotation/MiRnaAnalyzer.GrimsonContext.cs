@@ -170,17 +170,24 @@ public static partial class MiRnaAnalyzer
     /// <see cref="FindThreePrimeCompensatorySites"/> (Friedman et al. 2009 thresholds) is not reported as
     /// centered. Pass <c>false</c> for the bare 11-contiguous-pair rule.
     /// </param>
+    /// <param name="allowSingleMismatch">
+    /// When <c>true</c> also reports the "near-perfect" 11-mer class analysed by Shin et al. 2010 (Fig. S1D/F legend):
+    /// 10 of the 11 positions of a window (nt 4–14 or nt 5–15) are Watson–Crick pairs and the remaining position is a
+    /// mismatch or G:U wobble. A defect at the first or the last position of the window is excluded, as in the paper
+    /// (those sites are perfect 10-mers). Default <c>false</c>: only perfect runs.
+    /// </param>
     /// <remarks>
     /// <see cref="TargetSite.Start"/>/<see cref="TargetSite.End"/> span the contiguous paired run (11 or 12 nt,
     /// <see cref="TargetSite.SeedMatchLength"/>); the duplex fields are built like those of
     /// <see cref="FindTargetSites"/>. TargetScan has no coefficients for centered sites, so
     /// <see cref="TargetSite.Score"/> is 0 and <see cref="TargetSite.ContextScore"/> is <c>null</c>.
     /// The miRNA must be at least 15 nt long (nt 4–15 are examined); a shorter miRNA yields no sites.
+    /// The near-perfect class (<paramref name="allowSingleMismatch"/>) follows the Shin et al. supplement (Fig. S1D/F legend).
     /// Shin's wording "without substantial pairing to either the 5' or the 3' ends" has no published
     /// number and is not tested (see docs/Validation/review-2026-09/B13.md F61).
     /// </remarks>
     public static IEnumerable<TargetSite> FindCenteredSites(
-        string mRnaSequence, MiRna miRna, bool excludeThreePrimeCompensatory = true)
+        string mRnaSequence, MiRna miRna, bool excludeThreePrimeCompensatory = true, bool allowSingleMismatch = false)
     {
         if (string.IsNullOrEmpty(mRnaSequence) || string.IsNullOrEmpty(miRna.Sequence))
             yield break;
@@ -200,9 +207,8 @@ public static partial class MiRnaAnalyzer
                 seed = i + lastNt - nt < mrna.Length && Paired(nt);
             if (seed) continue;   // a canonical seed site, not a centered one
 
-            bool run4to14 = true, run5to15 = true;
-            for (int nt = 4; nt <= 14; nt++) run4to14 &= Paired(nt);
-            for (int nt = 5; nt <= 15; nt++) run5to15 &= Paired(nt);
+            bool run4to14 = CenteredWindowPairs(4, 14, Paired, allowSingleMismatch);
+            bool run5to15 = CenteredWindowPairs(5, 15, Paired, allowSingleMismatch);
             if (!run4to14 && !run5to15) continue;
 
             if (excludeThreePrimeCompensatory
@@ -216,6 +222,20 @@ public static partial class MiRnaAnalyzer
             int length = ntTo - ntFrom + 1;
             yield return CreateTargetSite(mrna, start, length, i + lastNt - 1, mirna, miRna.Name, TargetSiteType.Centered, length);
         }
+    }
+
+    // True when nt from..to are all Watson–Crick pairs, or (allowSingleMismatch) exactly one interior position
+    // (not the first or last of the window) is a mismatch / wobble and the rest are Watson–Crick pairs.
+    private static bool CenteredWindowPairs(int from, int to, Func<int, bool> paired, bool allowSingleMismatch)
+    {
+        int defects = 0, defectNt = 0;
+        for (int nt = from; nt <= to; nt++)
+        {
+            if (paired(nt)) continue;
+            if (!allowSingleMismatch || ++defects > 1) return false;
+            defectNt = nt;
+        }
+        return defects == 0 || (defectNt != from && defectNt != to);
     }
 
     #endregion
