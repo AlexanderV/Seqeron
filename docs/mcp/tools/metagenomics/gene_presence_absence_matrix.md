@@ -20,7 +20,7 @@ flattened `(clusterId → present)` entries plus the total column count and the 
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L352)
+- Source: [PanGenomeAnalyzer.cs#L1223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1223)
 
 ## Input Schema
 

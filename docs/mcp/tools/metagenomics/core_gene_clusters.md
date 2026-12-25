@@ -22,7 +22,7 @@ is not.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L810](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L810)
+- Source: [PanGenomeAnalyzer.cs#L1655](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1655)
 
 ## Input Schema
 

@@ -263,16 +263,30 @@ public class MetagenomicsTools
     /// <summary>
     /// Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy
     /// incremental model and CD-HIT's global identity (identities in its band alignment /
-    /// shorter length); delegates to <see cref="PanGenomeAnalyzer.ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>.
+    /// shorter length); delegates to
+    /// <see cref="PanGenomeAnalyzer.ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, PanGenomeAnalyzer.GeneSequenceType, bool, bool)"/>.
     /// </summary>
     [McpServerTool(Name = "cluster_genes", Title = "Pan-genome — Cluster Genes", ReadOnly = true)]
-    [Description("Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy incremental model (longest gene first; a gene joins the first representative whose CD-HIT global identity, identical residues in CD-HIT's band alignment / shorter length, reaches the threshold). Nucleotide or protein alphabet is detected. Returns clusters with member gene/genome ids, average identity, and the representative (longest) sequence.")]
+    [Description("Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy incremental model (longest gene first; a gene joins the first representative whose CD-HIT global identity, identical residues in CD-HIT's band alignment / shorter length, reaches the threshold). Nucleotide genes are compared on both strands (cd-hit-est -r 1) unless compareBothStrands is false. Returns clusters with member gene/genome ids, matched strand per gene (geneStrands), average identity, and the representative (longest) sequence.")]
     public static ClusterGenesResult ClusterGenes(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
-        [Description("Sequence-identity threshold for cluster membership (default 0.9).")] double identityThreshold = 0.9)
+        [Description("Sequence-identity threshold for cluster membership (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Gene alphabet: 'auto' (default; nucleotide when every letter is A/C/G/T/U/N), 'nucleotide' (cd-hit-est scoring) or 'protein' (cd-hit scoring).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false: every representative is aligned).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true); false = given strand only (-r 0).")] bool compareBothStrands = true)
     {
+        var type = sequenceType?.ToLowerInvariant() switch
+        {
+            "auto" => PanGenomeAnalyzer.GeneSequenceType.Auto,
+            "nucleotide" => PanGenomeAnalyzer.GeneSequenceType.Nucleotide,
+            "protein" => PanGenomeAnalyzer.GeneSequenceType.Protein,
+            _ => throw new ArgumentException(
+                $"Unknown sequenceType '{sequenceType}'; expected 'auto', 'nucleotide' or 'protein'.", nameof(sequenceType)),
+        };
         var dict = ToGenomesDict(genomes);
-        var clusters = PanGenomeAnalyzer.ClusterGenes(dict, identityThreshold).ToList();
+        var clusters = PanGenomeAnalyzer
+            .ClusterGenes(dict, identityThreshold, type, emulateCdHitWordFilter, compareBothStrands)
+            .ToList();
         return new ClusterGenesResult(clusters);
     }
 

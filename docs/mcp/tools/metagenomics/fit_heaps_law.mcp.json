@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.FitHeapsLaw",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L588",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398",
   "description": "Fit Heaps' law n(N) = Intercept * N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).",
   "inputSchema": {
     "type": "object",

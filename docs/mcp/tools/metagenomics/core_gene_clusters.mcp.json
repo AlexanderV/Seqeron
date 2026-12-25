@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.GetCoreGeneClusters",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L810",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1655",
   "description": "Filter gene clusters down to the core set: those present in at least threshold * totalGenomes genomes (Roary fractional rule, Page 2015).",
   "inputSchema": {
     "type": "object",
@@ -21,6 +21,7 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number" },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene: '+' or '-' strand matched to the representative (optional)." },
             "consensusSequence": { "type": "string" }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]
@@ -44,6 +45,7 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number" },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene: '+' or '-' strand matched to the representative (optional)." },
             "consensusSequence": { "type": "string" }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]
