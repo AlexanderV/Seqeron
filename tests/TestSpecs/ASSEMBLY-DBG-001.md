@@ -962,3 +962,22 @@ Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by defaul
 | `SpadesAssemblyTests.EstimateSpadesPairInfo_*` (MCP) | the five library types are delegated and named back; `weight`; unknown type rejected |
 
 Changed expectations: `SequenceAssembler_DeBruijnSpadesR19a_Tests.ContigLibraries_UntrustedAndSingleCell_AreAccepted_UnknownTypeIsRejected` (was `..._Untrusted_AreRejected_...`: `NotSupportedException` removed). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R26a).
+
+## R27a tests (2026-12-25): mismatch corrector, mate-pair-only datasets, single-read libraries, vertex order (F2500-F2519)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR27a_Tests.Corrector_RealSpadesCorrectorCoreRows_CorrectedContigsEqual` | 90 real `spades-corrector-core` rows |
+| `...Careful_RealSpadesRows_FinalContigsAndScaffoldsEqual` | real `spades.py --careful` final files |
+| `...MatePairOnlyDatasets_AndSeveralSingleReadLibraries_RealSpadesRows_ContigsAndScaffoldsEqual` | `--hqmp` only, two `--hqmp`, `--mp` + `--hqmp`, `--s1 --s2`, `-1 -2 --s1` |
+| `...MismatchCorrection_ScansTheStrandTheReferenceMeetsFirst_TwoCloseSnps` | seed 1197 |
+| `...Corrector_SubstitutionInsertionAndDeletionInAContig_AreRepairedFromTheReads`, `...Corrector_WithoutAlignedReads_KeepsTheContig_AndValidatesArguments`, `...Insertions_IterationOrder_IsTheLibstdcxxUnorderedMapOrder`, `...SingleReadLibrary_Validation` | hand cases, arguments, `unordered_map` order printed by g++ |
+| `R27aSpadesToolsTests.*` (MCP) | single libraries without `pairedInsertSize`, `careful`, missing `readIndices` |
+
+Changed expectations: spades-core oracle tests of R5, R6, R7, R9, R16 and `SequenceAssembler_DeBruijnSpades_Tests` pass `mismatchCorrection: false` for their `careful` rows; R15c / R24b mate-pair-only tests assert results instead of `NotSupportedException`; R24b single-read corpus has no miss; MCP `EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore` likewise.
+
+## R28a tests (`SequenceAssembler_AbyssPeBloom_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AssembleAbyssBloomDbg_MatchesRealAbyssBloomDbg` | 14 real `abyss-bloom-dbg` runs, FASTA byte for byte |

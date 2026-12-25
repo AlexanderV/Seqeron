@@ -1225,3 +1225,31 @@ Oracles: `tools/review/oracles/B10/spades_longlib_real.py SEED N OUT MODE untrus
 `--careful` rows (seed 9302) are not comparable: `spades.py --careful` runs the separate BWA-based mismatch corrector after `spades-core`, which also changes runs without any long library (3 of 5 such rows differ); that post-processing tool is outside this unit.
 
 Defects found during the port by these rows (each then locked by a corpus row): vertex processing order of the hybrid `CompressAllVertices` (ordinal k-mers gave reversed merged edges; holes rows), split / tip vertices taking free vertex ids with the allocation cursor, and `check_sink` of the long-read scaffolding extender (untrusted conflict rows: 13 of 40 wrong with the value the trusted-contig port used; the trusted-contig rows, 136 of 136 equal with either value, do not distinguish it: that part of F2404 rests on the source).
+
+## R27a (2026-12-25): SPAdes mismatch corrector, mate-pair-only datasets, several single-read libraries, vertex order (F2500-F2519; real spades 3.15.5 as oracle)
+
+Sources opened as text (curl, `User-Agent: Seqeron-review/1.0`; nothing downloaded was built or run), ablab/spades tag v3.15.5 `assembler/src`: `projects/corrector/{main.cpp, dataset_processor.{cpp,hpp}, contig_processor.{cpp,hpp}, interesting_pos_processor.{cpp,hpp}, positional_read.hpp, variants_table.hpp, config_struct.cpp}`, `common/io/sam/{sam_reader.{cpp,hpp}, read.hpp}`, `common/io/reads/osequencestream.hpp`, `projects/spades/{pair_info_count.cpp, repeat_resolving.cpp, mismatch_correction.cpp}`, `common/modules/path_extend/pipeline/{launch_support.cpp, launcher.cpp, extenders_logic.{cpp,hpp}}`, `common/assembly_graph/{core/graph_iterators.hpp, core/graph_core.hpp, construction/debruijn_graph_constructor.hpp}`, `common/sequence/rtseq.hpp`, `common/modules/alignment/bwa_index.cpp`, `common/pipeline/library.hpp`; the installed `spades_pipeline/stages/correction_stage.py`, `scripts/correction_iteration_script.py`, `configs/corrector/corrector.info` (`strategy: mapped_squared`).
+
+Oracles (apt `spades 3.15.5`, `bwa 0.7.17`): `tools/review/oracles/B10/spades_careful_real.py`, `spades_libs_r27a_real.py`.
+
+| Check | Result |
+|---|---|
+| `spades-corrector-core` on generated contigs with injected errors (paired, paired + single, single; two haplotypes, chimeric reads, N) | 1,660 of 1,660 equal (60 + 1,600 runs; reference changes the contigs in 1,585 of the 1,600); frozen: 90 rows `spades_r27a_corrector_real` |
+| `spades.py --careful` (`-s`, `-1 -2 -s`, with and without `--only-assembler`), final `contigs.fasta` / `scaffolds.fasta` | 160 runs generated, 18 changed by the corrector; frozen 25 rows `spades_r27a_careful_real`, all equal |
+| mate-pair-only datasets (`--hqmp1-*`, two `--hqmp`, `--mp` + `--hqmp`) and `--s1 --s2 [--s3]` with and without `-1 -2` | 101 of 101 runs equal (`contigs.fasta`, `scaffolds.fasta`); frozen rows `spades_r27a_libs_real` |
+
+Findings:
+- **F2500 (missing).** `--careful` ran only the graph configuration; `spades.py` also runs the mismatch corrector. Ported (`SequenceAssembler.SpadesCorrector.cs`); default of `careful: true`.
+- **F2501** reproduced reference behaviour: variant table order A C G T N D I (not the enum names of `variants_table.hpp`); the unpaired file of a paired library is split two SAM lines at a time; hard-clipped supplementary records are placed shifted by the clipped length; the insertion tie takes the first entry of a libstdc++ `unordered_map` (order modelled, checked against g++ for 30 keys).
+- **F2510 (missing).** `--hqmp`-only datasets threw `NotSupportedException`; `HasOnlyMP` single-read paths and extenders ported.
+- **F2511 (defect).** Two single-read libraries were merged into one; `SpadesPairedLibrary.Unpaired` keeps them apart (MCP `libraries[].type = single`, `pairedSeparateSingleReads`, `separateSingleReads`). `AssembleDeBruijnSpadesCorrectedLibraries`: a library whose `Library` is `Unpaired(...)` stays separate through BayesHammer.
+- **F2515 (defect; closes the seed-1197 miss of R24b).** The difference was not a bulge tie: with `correct_mismatches false` both `before_rr.fasta` were equal. `MismatchShallNotPass::CorrectAllEdges` processes the strand of an edge pair that `ConstEdgeBegin` meets first (lower vertex id); the port took the lower edge id. With two SNPs closer than k the strand decides which is corrected. Single-read corpus now 253/253.
+- **F2516** the same vertex order is used for the BWA reference (`canonical_edges`) and the PathExtend vertex ties (bounded Dijkstra, loop traverser). No frozen real row changes; source only for these two.
+
+Not reproduced: reference ids of vertices made by the simplification (they follow in ordinal order). Not ported (all off in every shipped config, no contig or scaffold effect except `amb_de`): scaffold-graph output (F1288), `amb_de`.
+
+## R28a: abyss-bloom-dbg (F2621)
+
+Sources opened (read as text only): ABySS tag 2.3.7 `BloomDBG/{bloom-dbg.cc,bloom-dbg.h,RollingHash.h,RollingHashIterator.h,RollingBloomDBG.h,BloomIO.h}`, `Graph/ExtendPath.h`, `vendor/nthash/nthash.hpp`, `vendor/btl_bloomfilter/{CountingBloomFilter,BloomFilter}.hpp`, `Common/StringUtil.h`, `DataLayer/FastaReader.cpp`.
+
+Reference: apt `abyss-bloom-dbg` 2.3.7, `-j1`; 420 random runs (FASTA / FASTQ, N and masked reads, unchaste reads, `-b` 50k..10M so that false positives occur, `-H` 1-7, `--kc` 1-4, `-t`, `-K`, `-q`) without a difference. Oracle `tools/review/oracles/B10/abyss_r28a_real_oracle.py`, corpus `abyss_r28a_real_oracle.jsonl.gz`.
