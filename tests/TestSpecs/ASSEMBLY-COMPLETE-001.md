@@ -386,3 +386,10 @@ Open: F1389 (X/B/Z/J expected-score degeneracies; the real-run test allows 5 bit
 ## R24c tests (F2275)
 
 MCP `BuscoProteinsToolTests`: `AssessBuscoProteinsCompleteness_Busco5_EqualsRealBuscoFullTable`, `AssessBuscoProteinsCompleteness_InvalidArguments_Throw`; `ToolRegistrationContractTests` (Chromosome) lists the tool.
+
+## R32d additions
+
+| Test | Asserts |
+|------|---------|
+| `FindProteinMarkerHits_Default_EqualsTblastn_NoneDiffers` | 200 real tblastn cases equal with the default SEG variant; the old variant differs on more than a quarter |
+| `ProteinMarkerTools_SegFilter_IsValidated` (MCP) | `segFilter` values |
