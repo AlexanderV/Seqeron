@@ -772,6 +772,28 @@ public record DroshaDicerCleavageDto(
 /// <summary>Result of find_centered_sites.</summary>
 public record FindCenteredSitesResult(IReadOnlyList<TargetSiteDto> Sites);
 
+/// <summary>Result of find_three_prime_compensatory_sites. <c>BranchLengthScores</c> (parallel to <c>Sites</c>) is null when no conservation filter was requested.</summary>
+public record FindThreePrimeCompensatorySitesResult(IReadOnlyList<TargetSiteDto> Sites, IReadOnlyList<double>? BranchLengthScores);
+
+/// <summary>One HairpIndex hairpin (0-based indices into the analysed sequence).</summary>
+public record HairpIndexHairpinDto(
+    int ApicalLoopStart,
+    int ApicalLoopEnd,
+    int LoopSize,
+    int Stem5Length,
+    int Stem3Length,
+    int StemLength,
+    int BasalJunction5,
+    int BasalJunction3,
+    bool HasApicalUgug,
+    bool HasApicalUgu,
+    int BasalUgStart,
+    bool HasBasalUg,
+    IReadOnlyList<int> CnncDistances);
+
+/// <summary>Result of analyze_hairpindex.</summary>
+public record AnalyzeHairpIndexResult(int HairpinCount, IReadOnlyList<HairpIndexHairpinDto> Hairpins);
+
 /// <summary>TargetScan 5.0 / Grimson 2007 context score with its contributions (log2 units).</summary>
 public record GrimsonContextScoreDto(
     string Type,

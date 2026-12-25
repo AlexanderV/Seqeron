@@ -116,7 +116,7 @@ Do not raise `LimitationPolicy` to force output (bio-rigor rule 2) — STOP and 
   TargetScan — do not present the partial score as context++.
 - **MIRNA-CLEAVAGE-001** — **no longer guarded.** `predict_drosha_dicer_cleavage` folds the hairpin, measures ~11 bp
   from the (caller-supplied) basal junction (Han 2006) and takes the 3p product on the opposite arm (miRDeep2
-  2-nt-overhang rule); offsets vs miRBase on 5 pri-miRNAs are a few nt (B13.md F27). Basal junction is a caller input (the Roden 2017 HairpIndex stem-base detector is C# API only: `MiRnaAnalyzer.AnalyzeHairpIndex`; F62); the apical UGU/GUG flag is the Auyeung P22-P24 window.
+  2-nt-overhang rule); offsets vs miRBase on 5 pri-miRNAs are a few nt (B13.md F27). Basal junction is a caller input (the Roden 2017 HairpIndex stem-base annotator is `analyze_hairpindex` / `MiRnaAnalyzer.AnalyzeHairpIndex`, an annotator not a Drosha locator; F62 / F63); the apical UGU/GUG flag is the Auyeung P22-P24 window.
 - **MIRNA-PRECURSOR-001** — **documented-only, no runtime guard** (nothing throws; the shortfall is
   undetectable per call). **Scope limit:** the **read-stacking / read-support score** of miRDeep2 is
   **not implemented** (the closed-form log-odds is only in a gated 2008 supplement + GPL source).

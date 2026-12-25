@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindCpGIslands",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L510",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L504",
   "description": "Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.",
   "inputSchema": {
     "type": "object",

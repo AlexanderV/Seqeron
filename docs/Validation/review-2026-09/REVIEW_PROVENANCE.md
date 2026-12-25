@@ -9,7 +9,7 @@
 > The reviewing agent and its session are recorded *per commit* on the campaign branch:
 > `git log --format='%h %s %(trailers:key=Co-Authored-By,valueonly) %(trailers:key=Claude-Session,valueonly)'`.
 
-Campaign start: `da0e92146`. Commits scanned: 6133. Units: 329.
+Campaign start: `da0e92146`. Commits scanned: 6150. Units: 329.
 
 | Unit | Batch | Stage A | Stage B | State | Review commits | Re-review |
 |---|---|---|---|---|---|---|
