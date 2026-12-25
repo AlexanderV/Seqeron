@@ -22,6 +22,18 @@ public abstract class StdioServerContractTestsBase
     /// <summary>Folder under <c>docs/mcp/tools</c> holding the server's <c>*.mcp.json</c> files.</summary>
     protected abstract string DocsFolder { get; }
 
+    /// <summary>
+    /// Whether a documented tool takes part in the list / example checks of this fixture (default: all). A server shared by
+    /// several batches can restrict the fixture to the tools its owner is responsible for.
+    /// </summary>
+    protected virtual bool IncludesTool(string name) => true;
+
+    /// <summary>
+    /// The arguments sent for a documented example (default: the example input unchanged). A fixture may substitute
+    /// machine-specific values, e.g. the placeholder directory of a licensed parameter set.
+    /// </summary>
+    protected virtual object PrepareInput(string tool, JsonElement input) => input;
+
     [OneTimeSetUp]
     public async Task StartServer()
     {
@@ -77,29 +89,41 @@ public abstract class StdioServerContractTestsBase
         var docs = LoadDocs();
         var tools = await _client.ListToolsAsync();
 
-        Assert.That(tools.Select(t => t.Name), Is.EquivalentTo(docs.Keys));
-        foreach (var tool in tools)
+        var served = tools.Where(t => IncludesTool(t.Name)).ToList();
+
+        Assert.That(served.Select(t => t.Name), Is.EquivalentTo(docs.Keys));
+        foreach (var tool in served)
         {
-            var served = tool.ProtocolTool.InputSchema;
+            var schema = tool.ProtocolTool.InputSchema;
             var documented = docs[tool.Name].GetProperty("inputSchema");
-            Assert.That(Names(served, "properties"), Is.EquivalentTo(Names(documented, "properties")), $"{tool.Name} inputs");
-            Assert.That(Strings(served, "required"), Is.EquivalentTo(Strings(documented, "required")), $"{tool.Name} required inputs");
+            Assert.That(Names(schema, "properties"), Is.EquivalentTo(Names(documented, "properties")), $"{tool.Name} inputs");
+            Assert.That(Strings(schema, "required"), Is.EquivalentTo(Strings(documented, "required")), $"{tool.Name} required inputs");
         }
     }
 
     [Test]
     public async Task EveryDocumentedExampleReturnsAResultMatchingTheOutputSchema()
     {
+        var failures = new List<string>();
         foreach (var (name, doc) in LoadDocs())
         {
             var examples = doc.GetProperty("examples").EnumerateArray().ToList();
             Assert.That(examples, Is.Not.Empty, $"{name} has no example");
             foreach (var example in examples)
             {
-                var output = await CallAsync(name, example.GetProperty("input"));
-                AssertConforms(output, doc.GetProperty("outputSchema"), name);
+                try
+                {
+                    var output = await CallAsync(name, PrepareInput(name, example.GetProperty("input")));
+                    AssertConforms(output, doc.GetProperty("outputSchema"), name);
+                }
+                catch (AssertionException e)
+                {
+                    failures.Add($"{name} / {example.GetProperty("name").GetString()}: {e.Message.Split('\n')[0]}");
+                }
             }
         }
+
+        Assert.That(failures, Is.Empty, string.Join("\n", failures));
     }
 
     private SortedDictionary<string, JsonElement> LoadDocs()
@@ -113,7 +137,9 @@ public abstract class StdioServerContractTestsBase
         foreach (var file in Directory.GetFiles(Path.Combine(dir!.FullName, "docs", "mcp", "tools", DocsFolder), "*.mcp.json"))
         {
             using var json = JsonDocument.Parse(File.ReadAllText(file));
-            docs.Add(json.RootElement.GetProperty("toolName").GetString()!, json.RootElement.Clone());
+            var name = json.RootElement.GetProperty("toolName").GetString()!;
+            if (IncludesTool(name))
+                docs.Add(name, json.RootElement.Clone());
         }
         return docs;
     }
