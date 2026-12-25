@@ -1295,7 +1295,7 @@ public partial class AnnotationTools
 
     /// <summary>Identify differentially methylated regions between two groups of samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
+    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context); p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
     public static FindDmrsResult FindDmrs(
         [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
@@ -1314,7 +1314,8 @@ public partial class AnnotationTools
         [Description("Replicates: 'F' (default; F test when overdispersion > 1) or 'Chisq'")] string test = "F",
         [Description("Replicates: definition of the difference, 'wmean' (default), 'mean' or 'predicted'")] string effect = "wmean",
         [Description("Replicates: minimum samples per group covering a window (methylKit min.per.group); omit to require all")] int? minSamplesPerGroup = null,
-        [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null)
+        [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null,
+        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
@@ -1359,7 +1360,12 @@ public partial class AnnotationTools
                 ("mean", EpigeneticsAnalyzer.DmrEffect.Mean),
                 ("predicted", EpigeneticsAnalyzer.DmrEffect.Predicted)),
             MinSamplesPerGroup = minSamplesPerGroup,
-            Covariates = covariates
+            Covariates = covariates,
+            Context = ParseDmrChoice<EpigeneticsAnalyzer.MethylationType?>(context, nameof(context),
+                ("none", null),
+                ("CpG", EpigeneticsAnalyzer.MethylationType.CpG),
+                ("CHG", EpigeneticsAnalyzer.MethylationType.CHG),
+                ("CHH", EpigeneticsAnalyzer.MethylationType.CHH))
         };
 
         var controls = new[] { sample1 }.Concat(additionalControlSamples ?? []).Select(s => s?.Select(FromDto)!).ToList();

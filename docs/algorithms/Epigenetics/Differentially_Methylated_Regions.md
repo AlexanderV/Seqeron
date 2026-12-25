@@ -152,7 +152,9 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 **Not implemented:**
 
-- CpG/CHG/CHH context stratification of DMRs; **users should rely on:** `GetMethylationContext` upstream to pre-filter sites by context.
+- None. (CpG/CHG/CHH stratification, formerly listed here, is `DmrOptions.Context`, below.)
+
+**Context stratification (audit R2-A9):** methylKit selects the cytosine context when the data are read (`methRead(context = "CpG"/"CHG"/"CHH")`, which keeps only the rows of that context; `processBismarkAln(read.context = "none")` keeps all); the whole pipeline then runs on that single-context object. `DmrOptions.Context` (`MethylationType?`, default `null` = `"none"`, every site) does the same: sites whose `Type` differs are dropped before de-duplication, strand pooling and tiling, so DMRs of the three contexts are obtained by three calls. Verified against the methylKit functions on a mixed-context dataset (`methylkit_dmr_context_*.tsv`, generator `methylkit_dmr_context_simulate.R`; p, q, meth.diff ≤ 1e-9 relative).
 
 ### 5.4 Deviations and Assumptions
 

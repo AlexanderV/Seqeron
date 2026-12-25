@@ -55,6 +55,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `effect` | string | No | Replicates: `wmean` (default), `mean`, `predicted` |
 | `minSamplesPerGroup` | integer | No | Replicates: `min.per.group` (default all samples) |
 | `covariates` | array of arrays | No | Replicates: numeric covariates, one row per sample, controls first |
+| `context` | string | No | `none` (default, all sites), `CpG`, `CHG` or `CHH`: keep only sites of that type (methylKit `methRead(context=)`) before de-duplication, strand pooling and tiling |
 
 ## Output Schema
 
