@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 813 | 813 |
-| Schema+Binding tests | 813 | 813 |
-| Docs (.md + .mcp.json) | 813 | 813 |
+| Gold-standard binding | 815 | 815 |
+| Schema+Binding tests | 815 | 815 |
+| Docs (.md + .mcp.json) | 815 | 815 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 166 | 166/166 | 166/166 | 166/166 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 183 | 183/183 | 183/183 | 183/183 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -694,7 +694,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 35 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -733,6 +733,8 @@
 | 33 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
 | 34 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 | 35 | `align_gene_sequences` | ☑ | ☑ | ☑ |
+| 36 | `genome_fluidity` | ☑ | ☑ | ☑ |
+| 37 | `fit_pan_genome_power_law` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

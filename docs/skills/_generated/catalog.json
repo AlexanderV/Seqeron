@@ -3896,7 +3896,7 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.EstimateBinomialMixture",
     "docPath": "docs/mcp/tools/metagenomics/binomial_mixture_estimate.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L331"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L655"
   },
   {
     "tool": "build_bracken_distribution",
@@ -3917,7 +3917,7 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.EstimatePanGenomeSizeChao",
     "docPath": "docs/mcp/tools/metagenomics/chao_pan_genome_size.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L254"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L578"
   },
   {
     "tool": "classify_reads",
@@ -4036,7 +4036,7 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.FitExponentialDecay",
     "docPath": "docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L77"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L80"
   },
   {
     "tool": "fit_heaps_law",
@@ -4044,6 +4044,13 @@
     "methodId": "PanGenomeAnalyzer.FitHeapsLaw",
     "docPath": "docs/mcp/tools/metagenomics/fit_heaps_law.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398"
+  },
+  {
+    "tool": "fit_pan_genome_power_law",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.FitPanGenomePowerLaw",
+    "docPath": "docs/mcp/tools/metagenomics/fit_pan_genome_power_law.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L353"
   },
   {
     "tool": "functional_diversity",
@@ -4058,6 +4065,13 @@
     "methodId": "PanGenomeAnalyzer.CreatePresenceAbsenceMatrix",
     "docPath": "docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1223"
+  },
+  {
+    "tool": "genome_fluidity",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.EstimateGenomeFluidity",
+    "docPath": "docs/mcp/tools/metagenomics/genome_fluidity.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L231"
   },
   {
     "tool": "mann_whitney_u",

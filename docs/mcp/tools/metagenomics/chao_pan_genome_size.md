@@ -24,7 +24,7 @@ presence/absence matrix. Definitions and reference checks:
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.SizeEstimators.cs#L254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L254)
+- Source: [PanGenomeAnalyzer.SizeEstimators.cs#L578](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L578)
 
 ## Input Schema
 
