@@ -70,30 +70,105 @@ public static class BlastUngappedKarlin
                 int s = BlastProteinExtension.Matrix[a, b];
                 sprob[s - lo] += comp[a] / total * Background[b];
             }
+        return ComputeFromScoreProbabilities(sprob, lo) ?? Standard;
+    }
+
+    /// <summary>
+    /// <c>Blast_KarlinBlkUngappedCalc</c> on a score distribution: λ, K, H of the scores <paramref name="lowestScore"/> + i with
+    /// the (unnormalised) probabilities <paramref name="probabilities"/>[i], normalised over the observed score range as
+    /// <c>BlastScoreFreqCalc</c> does. Null when the parameters cannot be computed (no positive or no negative score, or a
+    /// non-negative expected score).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">If <paramref name="probabilities"/> is null.</exception>
+    /// <exception cref="ArgumentException">If a probability is negative or not finite.</exception>
+    public static Block? ComputeFromScoreProbabilities(IReadOnlyList<double> probabilities, int lowestScore)
+    {
+        ArgumentNullException.ThrowIfNull(probabilities);
         double scoreSum = 0;
-        int obsMin = int.MinValue, obsMax = int.MinValue;
-        for (int s = lo; s <= hi; s++)
-            if (sprob[s - lo] > 0)
+        int first = -1, last = -1;
+        for (int i = 0; i < probabilities.Count; i++)
+        {
+            double probability = probabilities[i];
+            if (!(probability >= 0) || double.IsInfinity(probability))
+                throw new ArgumentException("Probabilities must be finite and not negative.", nameof(probabilities));
+            if (probability > 0)
             {
-                scoreSum += sprob[s - lo];
-                obsMax = s;
-                if (obsMin == int.MinValue) obsMin = s;
+                scoreSum += probability;
+                last = i;
+                if (first < 0) first = i;
             }
+        }
+
+        if (first < 0) return null;
+        int obsMin = lowestScore + first, obsMax = lowestScore + last;
+        var sprob = new double[last - first + 1];
         double avg = 0;
         for (int s = obsMin; s <= obsMax; s++)
         {
-            sprob[s - lo] /= scoreSum;
-            avg += s * sprob[s - lo];
+            sprob[s - obsMin] = probabilities[s - lowestScore] / scoreSum;
+            avg += s * sprob[s - obsMin];
         }
-        if (avg >= 0 || obsMin >= 0 || obsMax <= 0) return Standard;
+        if (avg >= 0 || obsMin >= 0 || obsMax <= 0) return null;
 
-        double P(int s) => sprob[s - lo];
+        double P(int s) => sprob[s - obsMin];
         double lambda = LambdaNR(P, obsMin, obsMax);
-        if (lambda < 0) return Standard;
+        if (lambda < 0) return null;
         double h = LtoH(P, obsMin, obsMax, lambda);
-        if (h < 0) return Standard;
+        if (h < 0) return null;
         double k = LHtoK(P, obsMin, obsMax, avg, lambda, h);
-        return k < 0 ? Standard : new Block(lambda, k, h);
+        return k < 0 ? null : new Block(lambda, k, h);
+    }
+
+    /// <summary>
+    /// The ungapped block of a <b>nucleotide</b> query under <c>blastn</c> match/mismatch scoring
+    /// (<c>Blast_ScoreBlkKbpUngappedCalc</c>): the query composition (A, C, G, T and the IUPAC ambiguity codes other than N;
+    /// N, gaps and other characters are not counted, U reads as T) against 25 % of each base, with the ambiguity rows of
+    /// <c>BlastScoreBlkNuclMatrixCreate</c> (a code of d bases scores the rounded ((d−1)·penalty + reward)/d against each of
+    /// them). Null when the parameters cannot be computed (no counted letter, or a non-negative expected score).
+    /// </summary>
+    /// <param name="query">Query nucleotide sequence (case-insensitive).</param>
+    /// <param name="reward">Match reward (positive).</param>
+    /// <param name="penalty">Mismatch penalty (negative).</param>
+    /// <exception cref="ArgumentNullException">If <paramref name="query"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">If the reward is not positive or the penalty not negative.</exception>
+    public static Block? ComputeNucleotide(string query, int reward, int penalty)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(reward);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(penalty, 0);
+
+        // Base sets A=1, C=2, G=4, T=8 of the letters counted (all IUPAC codes but N).
+        var composition = new double[16];
+        double total = 0;
+        foreach (char ch in query)
+        {
+            int set = SequenceCase.ToUpperAscii(ch) switch
+            {
+                'A' => 1, 'C' => 2, 'G' => 4, 'T' or 'U' => 8, 'R' => 5, 'Y' => 10, 'M' => 3, 'K' => 12, 'S' => 6,
+                'W' => 9, 'B' => 14, 'D' => 13, 'H' => 11, 'V' => 7, _ => 0,
+            };
+            if (set == 0) continue;
+            composition[set]++;
+            total++;
+        }
+
+        if (total == 0) return null;
+
+        var probabilities = new double[reward - penalty + 1];
+        for (int set = 1; set < 16; set++)
+        {
+            if (composition[set] == 0) continue;
+            int degeneracy = System.Numerics.BitOperations.PopCount((uint)set);
+            // BLAST_Nint rounds halves away from zero
+            int shared = (int)Math.Round(((degeneracy - 1) * (double)penalty + reward) / degeneracy, MidpointRounding.AwayFromZero);
+            for (int b = 0; b < 4; b++)
+            {
+                int score = (set & (1 << b)) != 0 ? shared : penalty;
+                probabilities[score - penalty] += composition[set] / total * 0.25;
+            }
+        }
+
+        return ComputeFromScoreProbabilities(probabilities, penalty);
     }
 
     /// <summary>Greatest common divisor (non-negative; Gcd(0, 0) = 0) via the BCL <see cref="System.Numerics.BigInteger.GreatestCommonDivisor"/>.</summary>
