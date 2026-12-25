@@ -136,6 +136,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_corrector_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_careful_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r30a_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_libs_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_smart.jsonl.gz" />

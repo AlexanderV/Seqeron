@@ -133,6 +133,25 @@ public class BayesHammerTests
             additionalLibraries: [new SpadesLibraryInput(150, 15, "FR", first)]), "a read in two libraries");
     }
 
+    /// <summary>R32a (F2800, F2802): kmerOrder selects the k-mer numbering; includeFastq returns the corrected FASTQ records (N-padded reads and quality lines) of the core.</summary>
+    [Test]
+    public void CorrectReadsBayesHammer_Binding_KmerOrderAndFastq()
+    {
+        var (reads, quals) = Library(3, true);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.CorrectReadsBayesHammer(reads, quals,
+            new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = 33, KmerOrder = global::Seqeron.Genomics.Alignment.BayesHammerKmerOrder.Ascending });
+        var tool = AlignmentTools.CorrectReadsBayesHammer(reads, quals, qualityOffset: 33, kmerOrder: "Ascending", includeFastq: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tool.SingleReads, Is.EqualTo(core.SingleReads));
+            Assert.That(tool.Fastq!.SingleReads, Is.EqualTo(core.PaddedSingleReads));
+            Assert.That(tool.Fastq!.SingleQualities, Is.EqualTo(core.PaddedSingleQualities));
+            Assert.That(tool.Fastq!.LeftReads, Is.Empty);
+            Assert.That(AlignmentTools.CorrectReadsBayesHammer(reads, quals, qualityOffset: 33).Fastq, Is.Null);
+            Assert.Throws<ArgumentException>(() => AlignmentTools.CorrectReadsBayesHammer(reads, quals, kmerOrder: "sorted"));
+        });
+    }
+
     [Test]
     public void InvalidInput_Throws()
     {

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L133",
-  "description": "BayesHammer (Nikolenko et al. 2013; ablab/spades v3.15.5 projects/hammer main.cpp, kmer_data.cpp, hamcluster.cpp, kmer_cluster.cpp, expander.cpp, read_corrector.cpp, hammer_tools.cpp, configs/hammer/config.info): k = 21 k-mer statistics from the Phred qualities (reads trimmed of N and Phred <= 4 ends), components of the Hamming-distance-1 graph, Bayesian subclustering (l-means with consensus centres, BIC, centre quality > 0.995 and cluster quality > 0.9, or > 0.98), solid k-mer expansion over fully covered reads (<= 25 rounds), best-first correction of the longest solid stretch to the right and left (substitution penalties 5/1, extension 1/2, size cap 100 log2(len)). Reads without a solid k-mer or shorter than 21 are dropped; of a pair a surviving mate whose partner is dropped becomes a single read. Give reads (+ qualities) for single reads, or leftReads/rightReads (+ singleReads) for a paired library. spades.py runs this stage by default before the assembler. Single thread; k-mer index order = ascending 2-bit order (reference: perfect-hash order, only ties of equal-count k-mers); Several libraries (spades.py --pe1-* --pe2-* -s): give `libraries` instead of the read arrays; one k-mer index, Hamming components, subclusters and expansion are built over the reads of every library (a k-mer of one library supports the correction of another), correction and pair bookkeeping run per library; the quality offset is detected from the first library with reads; results are in `libraries` (the top-level read arrays stay empty, the counters are those of the whole run). Verified against real spades.py 3.15.5 runs with 2-3 libraries. tau > 1 not ported (never set by SPAdes).",
+  "description": "BayesHammer (Nikolenko et al. 2013; ablab/spades v3.15.5 projects/hammer main.cpp, kmer_data.cpp, hamcluster.cpp, kmer_cluster.cpp, expander.cpp, read_corrector.cpp, hammer_tools.cpp, configs/hammer/config.info): k = 21 k-mer statistics from the Phred qualities (reads trimmed of N and Phred <= 4 ends), components of the Hamming-distance-1 graph, Bayesian subclustering (l-means with consensus centres, BIC, centre quality > 0.995 and cluster quality > 0.9, or > 0.98), solid k-mer expansion over fully covered reads (<= 25 rounds), best-first correction of the longest solid stretch to the right and left (substitution penalties 5/1, extension 1/2, size cap 100 log2(len)). Reads without a solid k-mer or shorter than 21 are dropped; of a pair a surviving mate whose partner is dropped becomes a single read. Give reads (+ qualities) for single reads, or leftReads/rightReads (+ singleReads) for a paired library. spades.py runs this stage by default before the assembler. Single thread; k-mers are numbered by the reference perfect-hash index (kmerOrder = spades, default; ascending = the earlier 2-bit order). The ends are trimmed as Read::trimLeftRight does it: after a left trim of L bases a bad right tail of at most 2L bases is kept, so returned reads may keep such a tail. Several libraries (spades.py --pe1-* --pe2-* -s): give `libraries` instead of the read arrays; one k-mer index, Hamming components, subclusters and expansion are built over the reads of every library (a k-mer of one library supports the correction of another), correction and pair bookkeeping run per library; the quality offset is detected from the first library with reads; results are in `libraries` (the top-level read arrays stay empty, the counters are those of the whole run). Verified against real spades.py 3.15.5 runs with 2-3 libraries. tau > 1 not ported (never set by SPAdes).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -101,6 +101,15 @@
       "libraries": {
         "type": "array",
         "description": "Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads)."
+      },
+      "kmerOrder": {
+        "type": "string",
+        "description": "k-mer numbering: spades (default; the minimal perfect hash index of spades-hammer, so corrected reads equal the real ones) or ascending (the earlier 2-bit order)."
+      },
+      "includeFastq": {
+        "type": "boolean",
+        "description": "corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries).",
+        "default": false
       }
     },
     "required": []
@@ -150,6 +159,13 @@
       "libraries": {
         "type": "array",
         "description": "Per-library corrected reads (with the libraries input): {leftReads, rightReads, singleReads, pairIndices}."
+      },
+      "fastq": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "With includeFastq: the corrected FASTQ records {leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities} (N-padded, quality lines in the input offset)."
       }
     }
   }
