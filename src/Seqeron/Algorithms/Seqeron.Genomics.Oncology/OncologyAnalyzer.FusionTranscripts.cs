@@ -874,7 +874,14 @@ public static partial class OncologyAnalyzer
 
     /// <summary>A 5' partner retains its transcript start, a 3' partner its transcript end, when it is transcribed in sense orientation.</summary>
     private static bool IsSenseOrientation(FusionGene gene, FusionGenomicBreakpoint breakpoint, bool fivePrimeEnd) =>
-        (breakpoint.Direction == BreakpointDirection.Downstream) == (gene.OnForwardStrand == fivePrimeEnd);
+        IsSenseOrientation(gene, TranscribedStrandAt(breakpoint, fivePrimeEnd));
+
+    private static bool IsSenseOrientation(FusionGene gene, FusionTranscribedStrand strand) =>
+        strand == (gene.OnForwardStrand ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse);
+
+    /// <summary>The 5' part of a transcript ends at its breakpoint, the 3' part starts there.</summary>
+    private static FusionTranscribedStrand TranscribedStrandAt(FusionGenomicBreakpoint breakpoint, bool isFivePrimePartner) =>
+        (breakpoint.Direction == BreakpointDirection.Downstream) == isFivePrimePartner ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse;
 
     /// <summary>Arriba <c>sort_best_transcripts_by_size</c>.</summary>
     private static IEnumerable<FusionTranscript> SortByArribaSize(IEnumerable<FusionTranscript> transcripts) =>
