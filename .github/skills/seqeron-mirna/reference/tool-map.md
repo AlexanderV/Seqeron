@@ -74,7 +74,9 @@ Authoritative: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LI
 |---|---|---|
 | `fold_mirna_duplex` | `MiRnaAnalyzer.FoldMiRnaDuplex` | Gapped miRNA·target duplex MFE (RNAduplex model, Turner 2004) |
 | `predict_drosha_dicer_cleavage` | `MiRnaAnalyzer.PredictDroshaDicerCleavage` | Fold-based Drosha/Dicer cut (11 bp basal / 22 bp apical ruler), 3p on the opposite arm; flags CNNC, basal UG and apical UGU/GUG (P22-P24 from the 5p cut) |
+| `analyze_hairpindex` | `MiRnaAnalyzer.AnalyzeHairpIndex` | HairpIndex hairpin annotation (Roden 2017): stem base / basal junction, apical UGUG/UGU, basal UG, CNNC |
 | `find_centered_sites` | `MiRnaAnalyzer.FindCenteredSites` | Centered sites (Shin 2010) |
+| `find_three_prime_compensatory_sites` | `MiRnaAnalyzer.FindThreePrimeCompensatorySites` (+ `CreateAlignedSiteBranchLengthScorer`) | 3'-compensatory sites (Friedman 2009 Table 1: one G:U / mismatch opposite nt 2-7, 3'-pairing score >= 6.0 / 7.0); optional conservation filter (alignedUtrs + tree, branch length >= 1.0 is Friedman's tree, other trees differ in scale) |
 | `score_target_site_grimson` | `MiRnaAnalyzer.ScoreTargetSiteGrimson` | TargetScan 5.0 context score of one site |
 | `score_target_site_context_plus_plus`, `compute_ta_3utr` | `ScoreTargetSiteContextPlusPlus`, `ComputeTa3Utr` | TargetScan 7 context++ (TA/SPS table, ORF sequence, RNAplfold SA bundled/computed) |
 | `find_targetscan_site_groups`, `score_targetscan_conservation`, `assign_targetscan_utr_bin`, `compute_branch_length_score`, `pct_from_branch_length`, `is_conserved_by_branch_length`, `get_targetscan_parameters`, `count_targetscan_orf_8mer_sites` | `FindTargetScanSiteGroups`, `ScoreTargetScanConservation`, … | TargetScan 7 BL/PCT from a UTR alignment (kit-exact) |

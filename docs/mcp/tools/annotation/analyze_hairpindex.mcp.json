@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_hairpindex",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.AnalyzeHairpIndex",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.HairpIndex.cs#L101",
+  "description": "HairpIndex hairpin annotation (Roden et al. 2017): apical pair, stem arms, stem base (basal junction), apical UGUG/UGU, basal UG and CNNC of every hairpin of a folded RNA.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "RNA or DNA sequence (A/C/G/U/T, case-insensitive), at most 1000 nt when folded here, 10000 with dotBracket",
+        "minLength": 1
+      },
+      "dotBracket": {
+        "type": "string",
+        "description": "Optional structure in '().' notation (balanced, same length); default = canonical MFE fold"
+      },
+      "largeBubble": {
+        "type": "integer",
+        "description": "lrg_bub (>= 1; default 5)",
+        "minimum": 1
+      },
+      "combinedBubble": {
+        "type": "integer",
+        "description": "cmbnd_bub (>= 1; default 5)",
+        "minimum": 1
+      },
+      "distanceToTop": {
+        "type": "integer",
+        "description": "dtt (>= 1; default 30)",
+        "minimum": 1
+      },
+      "minStemLength": {
+        "type": "integer",
+        "description": "minLength: minimum stem length, shorter arm (>= 1; default 15)",
+        "minimum": 1
+      },
+      "superBubble": {
+        "type": "integer",
+        "description": "super_bub (>= 1; default 12)",
+        "minimum": 1
+      },
+      "closeDistance": {
+        "type": "integer",
+        "description": "close_dist (>= 1; default 6)",
+        "minimum": 1
+      },
+      "cactusBreak": {
+        "type": "integer",
+        "description": "cactus_break (>= 0; default 2)",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "hairpinCount": {
+        "type": "integer"
+      },
+      "hairpins": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "apicalLoopStart": {
+              "type": "integer"
+            },
+            "apicalLoopEnd": {
+              "type": "integer"
+            },
+            "loopSize": {
+              "type": "integer"
+            },
+            "stem5Length": {
+              "type": "integer"
+            },
+            "stem3Length": {
+              "type": "integer"
+            },
+            "stemLength": {
+              "type": "integer"
+            },
+            "basalJunction5": {
+              "type": "integer"
+            },
+            "basalJunction3": {
+              "type": "integer"
+            },
+            "hasApicalUgug": {
+              "type": "boolean"
+            },
+            "hasApicalUgu": {
+              "type": "boolean"
+            },
+            "basalUgStart": {
+              "type": "integer"
+            },
+            "hasBasalUg": {
+              "type": "boolean"
+            },
+            "cnncDistances": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "hairpinCount",
+      "hairpins"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "sequence contains a character other than A/C/G/U/T"
+    },
+    {
+      "code": 1001,
+      "message": "sequence too long (1000 nt when folded here, 10000 with dotBracket)"
+    },
+    {
+      "code": 1001,
+      "message": "Dot-bracket must be balanced, only '(' ')' '.', and as long as the sequence"
+    },
+    {
+      "code": 1001,
+      "message": "HairpIndex parameter out of range"
+    }
+  ],
+  "examples": [
+    {
+      "name": "20-bp stem with single-stranded flanks",
+      "input": {
+        "sequence": "AAAAAAAAAUGCAUCGGCAUGCCGAUCGAUGUGAAAAUCGAUCGGCAUGCCGAUGCAAAACAACAAAAAAAAAAAA",
+        "dotBracket": "..........((((((((((((((((((((......))))))))))))))))))))...................."
+      },
+      "output": {
+        "hairpinCount": 1,
+        "hairpins": [
+          {
+            "apicalLoopStart": 29,
+            "apicalLoopEnd": 36,
+            "loopSize": 6,
+            "stem5Length": 20,
+            "stem3Length": 20,
+            "stemLength": 20,
+            "basalJunction5": 10,
+            "basalJunction3": 55,
+            "hasApicalUgug": true,
+            "hasApicalUgu": true,
+            "basalUgStart": 9,
+            "hasBasalUg": true,
+            "cnncDistances": [
+              5
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

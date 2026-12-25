@@ -178,6 +178,7 @@
 | `align_bisulfite_read_pairs` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReadPairs` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_read_pairs.md) |
 | `align_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | Annotation | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../../../docs/mcp/tools/annotation/align_mirna_to_target.md) |
+| `analyze_hairpindex` | Annotation | `MiRnaAnalyzer.AnalyzeHairpIndex` | [doc](../../../../docs/mcp/tools/annotation/analyze_hairpindex.md) |
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_dmrs` | Annotation | `EpigeneticsAnalyzer.AnnotateDMRs` | [doc](../../../../docs/mcp/tools/annotation/annotate_dmrs.md) |
 | `annotate_histone_modifications` | Annotation | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../../../docs/mcp/tools/annotation/annotate_histone_modifications.md) |
@@ -281,6 +282,7 @@
 | `find_split_read_breakpoints` | Annotation | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | [doc](../../../../docs/mcp/tools/annotation/find_split_read_breakpoints.md) |
 | `find_split_reads` | Annotation | `StructuralVariantAnalyzer.FindSplitReads` | [doc](../../../../docs/mcp/tools/annotation/find_split_reads.md) |
 | `find_targetscan_site_groups` | Annotation | `MiRnaAnalyzer.FindTargetScanSiteGroups` | [doc](../../../../docs/mcp/tools/annotation/find_targetscan_site_groups.md) |
+| `find_three_prime_compensatory_sites` | Annotation | `MiRnaAnalyzer.FindThreePrimeCompensatorySites` | [doc](../../../../docs/mcp/tools/annotation/find_three_prime_compensatory_sites.md) |
 | `fisher_exact_test` | Annotation | `EpigeneticsAnalyzer.FisherExactProbability` | [doc](../../../../docs/mcp/tools/annotation/fisher_exact_test.md) |
 | `fold_mirna_duplex` | Annotation | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../../../docs/mcp/tools/annotation/fold_mirna_duplex.md) |
 | `format_vcf_info` | Annotation | `VariantAnnotator.FormatAsVcfInfo` | [doc](../../../../docs/mcp/tools/annotation/format_vcf_info.md) |
