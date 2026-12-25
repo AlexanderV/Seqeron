@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\SuffixTree\Mcp\SuffixTree.Mcp.Core\SuffixTree.Mcp.Core.csproj" />
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Alignment\Seqeron.Mcp.Alignment.csproj" />
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.AlignmentConsensus\Seqeron.Mcp.AlignmentConsensus.csproj" />
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Analysis\Seqeron.Mcp.Analysis.csproj" />

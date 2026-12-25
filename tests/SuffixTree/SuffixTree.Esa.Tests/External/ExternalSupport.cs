@@ -30,6 +30,20 @@ internal static class HostMemory
 
         return current;
     }
+
+    /// <summary>
+    /// The live bytes of the large and pinned object heaps, as the collector recorded them at a settling collection. Unlike <see cref="SettledHeapBytes"/> it does not
+    /// count what other threads of the test host allocate after that collection (small objects, some kilobytes), so a difference of two readings is exact for arrays.
+    /// </summary>
+    internal static long SettledLargeObjectBytes()
+    {
+        _ = SettledHeapBytes();
+        ReadOnlySpan<GCGenerationInfo> generations = GC.GetGCMemoryInfo(GCKind.FullBlocking).GenerationInfo;
+        long live = 0;
+        for (int g = GC.MaxGeneration + 1; g < generations.Length; g++)
+            live += generations[g].SizeAfterBytes - generations[g].FragmentationAfterBytes;
+        return live;
+    }
 }
 
 /// <summary>A build in a process of its own (the Bench, which builds through <c>EsaIndexBuilder.Build</c>), for a figure that reads the whole process.</summary>
