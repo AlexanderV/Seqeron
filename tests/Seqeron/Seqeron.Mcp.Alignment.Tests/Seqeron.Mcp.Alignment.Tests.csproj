@@ -20,6 +20,9 @@
     <!-- real spades.py 3.15.5 multi-library hammer corpus of the Genomics tests, shared (not duplicated) -->
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_hammer_libs_real.jsonl.gz" LogicalName="spades_hammer_libs_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\abyss_pe_real_oracle.jsonl.gz" LogicalName="abyss_pe_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\abyss_pe_libs_real_oracle.jsonl.gz" LogicalName="abyss_pe_libs_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\abyss_pe_long_real_oracle.jsonl.gz" LogicalName="abyss_pe_long_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\abyss_bowtie_db_real_oracle.jsonl.gz" LogicalName="abyss_bowtie_db_real_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

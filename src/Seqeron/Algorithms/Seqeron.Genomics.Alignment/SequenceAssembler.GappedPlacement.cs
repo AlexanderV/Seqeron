@@ -435,6 +435,20 @@ public static partial class SequenceAssembler
 
         public string Reference { get; }
         public string Upper { get; }
+
+        /// <summary>Start offsets (ascending, the first 0 or larger) and lengths of the sequences when <see cref="Upper"/> joins several reference sequences with <c>N</c>
+        /// (a Bowtie 2 index of several sequences); null for one sequence.</summary>
+        public (int[] Starts, int[] Lengths)? Sequences { get; init; }
+
+        /// <summary>The half-open range of the sequence that holds offset <paramref name="position"/> (the whole text for one sequence), and <c>Key</c>, which is added to a
+        /// diagonal of that sequence so that equal joined offsets of two sequences differ (<c>Coord</c> = sequence and offset).</summary>
+        public (int Start, int End, long Key) SequenceBounds(int position)
+        {
+            if (Sequences is not { } s) return (0, Upper.Length, 0);
+            int i = Array.BinarySearch(s.Starts, position);
+            if (i < 0) i = Math.Max(0, ~i - 1);
+            return (s.Starts[i], s.Starts[i] + s.Lengths[i], (long)i << 40);
+        }
         public bool RefHasNonAcgt { get; }
         public bool UseSeedIndex { get; }
 
