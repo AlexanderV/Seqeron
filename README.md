@@ -777,4 +777,11 @@ full test suite runs on every push/PR, so run `dotnet build` and `dotnet test` b
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+Exception: the Turner 1999 parameter file `rna_turner1999.par` of the [ViennaRNA Package](https://www.tbi.univie.ac.at/RNA/)
+(Ivo Hofacker and co-authors, University of Vienna), bundled unchanged in `Seqeron.Genomics.Analysis`, is **not** MIT: it
+stays under the [ViennaRNA licence](src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/COPYING)
+(no redistribution for a fee beyond media costs, credit to the authors, contact them for commercial products). Citation and
+details: [NOTICE](src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md). Other bundled third-party
+data: [docs/THIRD_PARTY_DATA.md](docs/THIRD_PARTY_DATA.md).
 | `idba_contig_graph_reachability.py <idba-src-dir>` | ASSEMBLY-DBG-001 (R6-WP2, F692) | which `ContigGraph` methods `idba_ud` reaches (transitive closure over the text of `contig_graph.cpp`) and whether each is ported: 20 reachable, 0 unported |

@@ -3,6 +3,9 @@
 ###############################################################################
 * text=auto
 
+# Third-party files kept byte-identical to upstream (checksums in their NOTICE).
+src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/* -text
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #
