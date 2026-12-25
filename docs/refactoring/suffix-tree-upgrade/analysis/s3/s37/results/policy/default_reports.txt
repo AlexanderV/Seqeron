@@ -1,0 +1,21 @@
+# the S37-REPORT lines of the default stage (final head): the counts of every comparison
+S37-REPORT definition=LegacyCountLocate stage=default backing=memory cases=273808 patterns=273808 values=4173372 differences=0
+S37-REPORT definition=LegacyCountLocate stage=default backing=container cases=276 patterns=276 values=1225 differences=0
+S37-REPORT definition=KCommon stage=default backing=memory cases=300 patterns=300 values=4236 differences=0
+S37-REPORT definition=KCommon stage=default backing=container cases=5 patterns=5 values=60 differences=0
+S37-REPORT definition=MaxCountingDocuments n=100000000 largest_r=1048575 bytes_at_largest=271669912 budget=280000000
+S37-REPORT definition=CountLocate stage=default backing=memory cases=8100 patterns=8100 values=126364 differences=0
+S37-REPORT definition=CountLocate stage=default backing=container cases=162 patterns=162 values=1040 differences=0
+S37-REPORT definition=S36Containers separated=1 legacy=2 frozen=1 values=332 differences=0
+S37-REPORT definition=LegacyCountOverASlice slice=3999996 median_ms=0.000 max_ms=0.001
+S37-REPORT definition=Listing stage=default backing=memory cases=8100 patterns=8100 values=67747 differences=0
+S37-REPORT definition=Listing stage=default backing=legacy cases=7200 patterns=7200 values=65947 differences=0
+S37-REPORT definition=Listing stage=default backing=container cases=162 patterns=162 values=579 differences=0
+S37-REPORT definition=WalkAllocation memMember=1640 mem=1640 mumMember=992 mum=992 msMember=48 ms=48 bytesPerCall
+S37-REPORT definition=ContainersOfBothKinds stage=default separated_collections=200 legacy_collections=200
+S37-REPORT definition=ContainersOfBothKinds stage=default backing=separated cases=200 patterns=3760 values=77816 differences=0
+S37-REPORT definition=ContainersOfBothKinds stage=default backing=legacy cases=200 patterns=3750 values=77692 differences=0
+S37-REPORT definition=Walks stage=default backing=memory cases=12971 patterns=12971 values=331479 differences=0
+S37-REPORT definition=Walks stage=default backing=container cases=255 patterns=255 values=6537 differences=0
+S37-REPORT definition=NucoptsAnchors stage=default rows=60 references=121 alignments=224 seeded=224 anchors=602 comparisons=128 differences=0
+S37-REPORT definition=CountEqualsListing cells=3 patterns=360 modes=3 differences=0

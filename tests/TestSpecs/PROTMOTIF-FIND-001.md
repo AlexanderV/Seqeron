@@ -171,7 +171,7 @@ All 12 weak tests were strengthened (exact values, unconditional asserts, assert
 | `PredictTransmembraneHelices_ShortSequence_ReturnsEmpty` | TM-001 | ✅ OK |
 | `PredictDisorderedRegions_EqualsDisorderPredictor` | DISORDER | ✅ Replaces `PredictDisorderedRegions_DisorderProne_FindsRegions`: the method now delegates to `DisorderPredictor` (TOP-IDP) |
 | `PredictDisorderedRegions_Ordered_ReturnsEmpty` | DISORDER | ✅ OK |
-| `PredictDisorderedRegions_ShortSequence_ReturnsEmpty` | DISORDER | ✅ OK |
+| `PredictDisorderedRegions_ShortSequence_IsOneRun` (renamed R3-A7.3: no minimum run length, Campen 2008) | DISORDER | ✅ OK |
 | `PredictCoiledCoils_HeptadPattern_FindsCoil` | CC-001 | ✅ Strengthened — was `≥0` (always passes), now exact count=5, start, score |
 | `PredictCoiledCoils_NoPattern_ReturnsEmpty` | CC-001 | ✅ OK |
 | `PredictCoiledCoils_ShortSequence_ReturnsEmpty` | CC-001 | ✅ OK |

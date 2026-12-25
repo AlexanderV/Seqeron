@@ -66,4 +66,15 @@ public class PredictDisorderTests
         var w = AnalysisTools.PredictDisorder(new string('W', 30), minRegionLength: 5);
         Assert.That(w.DisorderedRegions, Is.Empty);
     }
+
+    [Test]
+    public void PredictDisorder_DefaultMinRegionLength_IsOne()
+    {
+        // Campen 2008 defines no minimum region length (audit R3-A7.3): every maximal run is a region; 5 filters the 3-residue runs out.
+        const string seq = "NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN";
+        Assert.That(AnalysisTools.PredictDisorder(seq, windowSize: 3).DisorderedRegions.Select(r => (r.Start, r.End)),
+            Is.EqualTo(new[] { (7, 9), (14, 18), (25, 27) }));
+        Assert.That(AnalysisTools.PredictDisorder(seq, windowSize: 3, minRegionLength: 5).DisorderedRegions.Select(r => (r.Start, r.End)),
+            Is.EqualTo(new[] { (14, 18) }));
+    }
 }

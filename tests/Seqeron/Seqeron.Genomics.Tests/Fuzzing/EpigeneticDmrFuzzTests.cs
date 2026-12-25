@@ -78,7 +78,14 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 public sealed class EpigeneticDmrFuzzTests
 {
     private const double DefaultMinDifference = 0.25;
+    // These fuzz invariants (INV-05) are stated for "a region of >= 3 adjacent covered sites"; methylKit's own cov.bases default is 0
+    // (R3-A7.4), so the suite passes the value explicitly through this wrapper.
     private const int DefaultMinCpGCount = 3;
+
+    private static IEnumerable<DifferentiallyMethylatedRegion> FindDMRs(
+        IEnumerable<MethylationSite> sample1, IEnumerable<MethylationSite> sample2,
+        int windowSize = 1000, double minDifference = DefaultMinDifference, int minCpGCount = DefaultMinCpGCount)
+        => EpigeneticsAnalyzer.FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount);
 
     // ── Well-formed-result assertion helper ──────────────────────────────────
     // Pins INV-01..INV-06 against an independent re-derivation of the documented

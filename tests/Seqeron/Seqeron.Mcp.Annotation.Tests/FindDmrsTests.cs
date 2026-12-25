@@ -94,7 +94,7 @@ public class FindDmrsTests
     public void FindDmrs_InvalidParameters_Throw()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), windowSize: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minCpGCount: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minCpGCount: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minDifference: 1.5));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), maxQValue: 0.0));
     }
@@ -171,4 +171,15 @@ public class FindDmrsTests
     [Test]
     public void FindDmrs_Context_Unknown_Throws() =>
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), context: "N6A"));
+
+    [Test]
+    public void FindDmrs_DefaultMinCpGCount_IsMethylKitCovBases0()
+    {
+        // One covered cytosine per sample: methylKit cov.bases = 0 keeps the window (audit R3-A7.4); an explicit 3 drops it.
+        var control = new List<MethylationSiteDto> { Cpg(100, 0.0, 40) };
+        var treatment = new List<MethylationSiteDto> { Cpg(100, 1.0, 40) };
+
+        Assert.That(AnnotationTools.FindDmrs(control, treatment).Regions, Has.Count.EqualTo(1));
+        Assert.That(AnnotationTools.FindDmrs(control, treatment, minCpGCount: 3).Regions, Is.Empty);
+    }
 }
