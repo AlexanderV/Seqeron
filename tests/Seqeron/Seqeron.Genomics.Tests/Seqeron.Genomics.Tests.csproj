@@ -584,6 +584,11 @@
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />
+    <!-- ONCO-FUSION-001 (B23 WP29): FusionAnnotator and fusion_to_coding_region_effect.pl, unmodified (gen_starfusion_output.py). -->
+    <EmbeddedResource Include="TestData\Oncology\starfusion_annotator_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_chain_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_eml4_alk_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_coding_effect_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\sigprofiler_selectrank_oracle.jsonl.gz" />
     <!-- ONCO-SIG-003 (B23 WP23): the unmodified bootstrap functions of MSA run_NNLS.py, sig_fit / sig_fit_bootstrap of sigminer 2.4.1, and
          NumPy 2.5.3 / R 4.3.3 random numbers; see the README of the directory. -->

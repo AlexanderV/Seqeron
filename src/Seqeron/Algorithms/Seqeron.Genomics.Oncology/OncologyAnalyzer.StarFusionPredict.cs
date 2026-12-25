@@ -160,12 +160,9 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(annotation);
         var spans = new Dictionary<string, GeneSpan>(StringComparer.Ordinal);
-        foreach (var gene in annotation.Genes.GroupBy(StarGeneKey, StringComparer.Ordinal))
+        foreach (StarGeneSpan gene in GetStarGeneSpans(annotation))
         {
-            // One identifier on several contigs or strands is one gene for the original: all coordinates, contig of the last exon record.
-            var span = new GeneSpan(gene.MaxBy(g => g.LastExonRecord)!.Chromosome, gene.Min(g => g.Start), gene.Max(g => g.End));
-            spans[StarGeneSymbol(gene.First())] = span;
-            spans[gene.First().GeneId] = span;
+            spans[gene.Symbol] = spans[gene.GeneId] = gene.Span;
         }
 
         return spans;
