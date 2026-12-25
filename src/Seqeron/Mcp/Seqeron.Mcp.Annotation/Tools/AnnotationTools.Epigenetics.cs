@@ -148,6 +148,64 @@ public partial class AnnotationTools
         return new BmiqCalibrateResult(result.Beta, Map(result.GoldStandardFit), Map(result.SampleFit));
     }
 
+    /// <summary>Bioconductor impute.knn.</summary>
+    [McpServerTool(Name = "impute_knn", Title = "Epigenetics — k-Nearest-Neighbour Imputation", ReadOnly = true)]
+    [Description("k-nearest-neighbour imputation of a rows × columns matrix as Bioconductor impute::impute.knn (impute 1.76.0; Troyanskaya 2001): a missing entry takes the mean of that column over the k nearest rows (mean squared difference over the columns both rows observe). Rows with more than rowMax of the columns missing are mean-imputed; more than maxP rows are split by two-means clustering on R's RNG. In Horvath's pipeline rows are CpGs and columns samples. Missing = null.")]
+    public static ImputeKnnResult ImputeKnn(
+        [Description("Rows × columns matrix (CpGs × samples); null = missing")] double?[][] matrix,
+        [Description("Number of neighbours (impute.knn default 10)")] int k = 10,
+        [Description("Largest tolerated fraction of missing entries per row, [0, 1] (default 0.5)")] double rowMax = 0.5,
+        [Description("Largest tolerated fraction of missing entries per column, [0, 1] (default 0.8)")] double colMax = 0.8,
+        [Description("Largest block of rows imputed at once (default 1500)")] int maxP = 1500,
+        [Description("Seed of R's generator for the clustering branch (default 362436069)")] int rngSeed = EpigeneticsAnalyzer.ImputeKnnDefaultSeed)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
+        if (matrix.Length == 0 || matrix.Any(r => r is null) || matrix.Any(r => r.Length != matrix[0].Length))
+            throw new ArgumentException("matrix must be a non-empty rectangular array of rows.", nameof(matrix));
+        var data = new double[matrix.Length, matrix[0].Length];
+        for (int i = 0; i < matrix.Length; i++)
+            for (int j = 0; j < matrix[i].Length; j++)
+            {
+                double v = matrix[i][j] ?? double.NaN;
+                if (double.IsInfinity(v)) throw new ArgumentException("matrix values must be finite or null.", nameof(matrix));
+                data[i, j] = v;
+            }
+
+        var imputed = EpigeneticsAnalyzer.ImputeKnn(data, k, rowMax, colMax, maxP, rngSeed);
+        var rows = new double?[matrix.Length][];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new double?[matrix[0].Length];
+            for (int j = 0; j < rows[i].Length; j++)
+                rows[i][j] = double.IsNaN(imputed[i, j]) ? null : imputed[i, j];
+        }
+
+        return new ImputeKnnResult(rows);
+    }
+
+    /// <summary>Horvath calculator for a cohort.</summary>
+    [McpServerTool(Name = "epigenetic_age_cohort", Title = "Epigenetics — Epigenetic Age of a Cohort", ReadOnly = true)]
+    [Description("Horvath (2013) DNAm age of several samples as the multi-sample path of StepwiseAnalysis.R: missing β are imputed by cohort impute.knn (CpGs × samples, k = 10) when there is more than one sample and fewer than 3000 missing per sample, otherwise by the gold standard (single sample) or left missing (3000 or more; then no BMIQ); optional BMIQ calibration of every sample to the 21,368-probe gold standard; 353-CpG clock + anti.trafo. Probes of the gold standard that no row supplies take their gold-standard value. Missing = null; an age is null when a clock CpG stays missing.")]
+    public static EpigeneticAgeCohortToolResult EpigeneticAgeCohort(
+        [Description("Illumina CpG identifier of every row (the row order matters for ties and for the clustering branch of impute.knn)")] string[] probes,
+        [Description("β-values, one row per probe, one column per sample; null = missing")] double?[][] beta,
+        [Description("BMIQ-calibrate every sample to the gold standard (script default TRUE)")] bool normalizeBmiq = true)
+    {
+        ArgumentNullException.ThrowIfNull(probes);
+        ArgumentNullException.ThrowIfNull(beta);
+        if (beta.Length != probes.Length || beta.Length == 0 || beta.Any(r => r is null) || beta.Any(r => r.Length != beta[0].Length))
+            throw new ArgumentException("beta must be a rectangular array with one row per probe.", nameof(beta));
+        var data = new double[beta.Length, beta[0].Length];
+        for (int i = 0; i < beta.Length; i++)
+            for (int j = 0; j < beta[i].Length; j++)
+                data[i, j] = beta[i][j] ?? double.NaN;
+
+        var result = EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort(probes, data, normalizeBmiq);
+        return new EpigeneticAgeCohortToolResult(
+            result.Ages.Select(a => double.IsNaN(a) ? (double?)null : a).ToList(),
+            result.MissingPerSample, result.KnnImputed, result.Normalized);
+    }
+
     /// <summary>Single-locus decoding with a ChromHMM model.</summary>
     [McpServerTool(Name = "predict_roadmap_chromatin_state", Title = "Epigenetics — Roadmap Chromatin State", ReadOnly = true)]
     [Description("Decode one locus without genomic context with a ChromHMM model: P(state | marks) ∝ prior · Π P(mark | state). Models: the embedded Roadmap 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) or 'Roadmap15' (H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3), or any ChromHMM model file text. Returns the maximum-posterior state (1-based), its Roadmap mnemonic, posterior, the nine-class summary (Roadmap models only) and all posteriors.")]
