@@ -40,6 +40,8 @@
 | `gene_presence_absence_matrix` | Metagenomics | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../../../docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
 | `mann_whitney_u` | Metagenomics | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../../../docs/mcp/tools/metagenomics/mann_whitney_u.md) |
 | `predict_functions` | Metagenomics | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../../../docs/mcp/tools/metagenomics/predict_functions.md) |
+| `run_resfinder` | Metagenomics | `MetagenomicsAnalyzer.RunResFinder` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder.md) |
+| `run_resfinder_on_reads` | Metagenomics | `MetagenomicsAnalyzer.RunResFinderOnReads` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder_on_reads.md) |
 | `select_phylogenetic_markers` | Metagenomics | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../../../docs/mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | Metagenomics | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../../../docs/mcp/tools/metagenomics/taxonomic_profile.md) |
 | `tetranucleotide_correlation` | Metagenomics | `MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation` | [doc](../../../../docs/mcp/tools/metagenomics/tetranucleotide_correlation.md) |

@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 816 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 818 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 816 | 816 |
-| Schema+Binding tests | 816 | 816 |
-| Docs (.md + .mcp.json) | 816 | 816 |
+| Gold-standard binding | 818 | 818 |
+| Schema+Binding tests | 818 | 818 |
+| Docs (.md + .mcp.json) | 818 | 818 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 166 | 166/166 | 166/166 | 166/166 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 183 | 183/183 | 183/183 | 183/183 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 38 | 38/38 | 38/38 | 38/38 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 40 | 40/40 | 40/40 | 40/40 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -694,7 +694,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 38 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 40 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -732,10 +732,12 @@
 | 32 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
 | 33 | `mann_whitney_u` | ☑ | ☑ | ☑ |
 | 34 | `predict_functions` | ☑ | ☑ | ☑ |
-| 35 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 36 | `taxonomic_profile` | ☑ | ☑ | ☑ |
-| 37 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
-| 38 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 35 | `run_resfinder` | ☑ | ☑ | ☑ |
+| 36 | `run_resfinder_on_reads` | ☑ | ☑ | ☑ |
+| 37 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 38 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 39 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 40 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

@@ -16,7 +16,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-metagenomics — taxonomic classification, community profiling, diversity, binning
 
-Routing + orchestration skill for the **Metagenomics** server (38 tools). It picks the right tool
+Routing + orchestration skill for the **Metagenomics** server (40 tools). It picks the right tool
 for a community-ecology / metagenome question and gives a **dual-mode** recipe (MCP tool calls
 **and** the equivalent `Seqeron.Genomics` C# `Method ID`s). Two method families back the server:
 `MetagenomicsAnalyzer` (classification, profiling, diversity, binning, function) and
@@ -60,6 +60,7 @@ the domain-level estimate.
 | **Functional diversity** (richness + Shannon over functions) | `functional_diversity` / `MetagenomicsAnalyzer.CalculateFunctionalDiversity` |
 | Detect **antibiotic-resistance** genes (motifs, ResFinder `referenceGenes`, RGI `proteinModels`) | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
 | Resistance genes in **contigs** (RGI 6.0.8) / in **reads** (ResFinder + KMA) | `find_resistance_genes_in_contigs`, `find_resistance_genes_in_reads` |
+| Predicted **resistance phenotype** (whole ResFinder run, result files) from contigs / reads | `run_resfinder`, `run_resfinder_on_reads` |
 | Chromosomal **point mutations** (PointFinder) in sequences / reads | `find_point_mutations`, `find_point_mutations_in_reads` |
 | **AMRFinderPlus** (proteins / contigs, optional `organism` for point mutations, StxTyper) | `find_amr_elements` / `MetagenomicsAnalyzer.FindAmrElements` |
 | **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, `align_gene_sequences`, … / `PanGenomeAnalyzer.*` |

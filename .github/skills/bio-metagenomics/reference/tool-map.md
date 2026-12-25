@@ -1,7 +1,7 @@
-# bio-metagenomics tool map (38 tools)
+# bio-metagenomics tool map (40 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Server: **Metagenomics** (38).
+per-tool doc for the full I/O schema — do not guess parameters. Server: **Metagenomics** (40).
 Method families: `MetagenomicsAnalyzer` (25) and `PanGenomeAnalyzer` (13).
 
 ## Classification (build a database, then classify)
@@ -50,6 +50,8 @@ Method families: `MetagenomicsAnalyzer` (25) and `PanGenomeAnalyzer` (13).
 | [`find_resistance_genes_in_reads`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md) | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | ResFinder 4.7.3 read input (KMA 1.4.14 `-ifq` / `-ipe`, optional `--nanopore`). |
 | [`find_point_mutations`](../../../../docs/mcp/tools/metagenomics/find_point_mutations.md) | `MetagenomicsAnalyzer.FindPointMutations` | ResFinder PointFinder: known chromosomal point mutations of a species from assembled sequences. |
 | [`find_point_mutations_in_reads`](../../../../docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md) | `MetagenomicsAnalyzer.FindPointMutationsInReads` | PointFinder on reads (KMA mapping of the species point-mutation database). |
+| [`run_resfinder`](../../../../docs/mcp/tools/metagenomics/run_resfinder.md) | `MetagenomicsAnalyzer.RunResFinder` | The whole ResFinder 4.7.3 run on contigs: acquired genes, optional PointFinder, predicted phenotype, JSON and table files. |
+| [`run_resfinder_on_reads`](../../../../docs/mcp/tools/metagenomics/run_resfinder_on_reads.md) | `MetagenomicsAnalyzer.RunResFinderOnReads` | The same ResFinder run directly from reads (KMA). |
 | [`find_amr_elements`](../../../../docs/mcp/tools/metagenomics/find_amr_elements.md) | `MetagenomicsAnalyzer.FindAmrElements` | NCBI AMRFinderPlus 4.2: proteins and/or contigs against an AMRFinderPlus database; with `organism` also point mutations (POINTP / POINTX / POINTN), susceptible alleles, suppression and (Escherichia, `plus`) StxTyper. |
 
 ## Binning

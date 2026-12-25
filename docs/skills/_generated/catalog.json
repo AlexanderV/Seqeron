@@ -4095,6 +4095,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525"
   },
   {
+    "tool": "run_resfinder",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RunResFinder",
+    "docPath": "docs/mcp/tools/metagenomics/run_resfinder.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ResFinderRun.cs"
+  },
+  {
+    "tool": "run_resfinder_on_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RunResFinderOnReads",
+    "docPath": "docs/mcp/tools/metagenomics/run_resfinder_on_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ResFinderRun.cs"
+  },
+  {
     "tool": "select_phylogenetic_markers",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.SelectPhylogeneticMarkers",
