@@ -155,7 +155,7 @@ public static partial class MetagenomicsAnalyzer
         private static string Aa(string codon)
         {
             string upper = SequenceCase.ToUpperAscii(codon);
-            return upper.Length == 3 && upper.All(c => c is 'A' or 'C' or 'G' or 'T')
+            return upper.Length == 3 && upper.AsSpan().IsValidDna()
                 ? GeneticCode.Standard.Translate(upper).ToString()
                 : "?";
         }

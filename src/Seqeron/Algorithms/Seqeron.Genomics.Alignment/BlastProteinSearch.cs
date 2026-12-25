@@ -6,6 +6,9 @@ namespace Seqeron.Genomics.Alignment;
 /// statistics (<see cref="BlastCompositionRedo.RedoOneProteinMatch"/>), optional SEG filtering of the query
 /// (<see cref="BlastSeg"/>) and Spouge E-values over the whole database (<see cref="BlastStatistics.SpougeEValue"/>).
 /// All HSPs of every subject are returned.
+/// As <c>blastp</c>, a search with <c>-evalue</c> at most 10 runs the preliminary gapped stage in its restricted form
+/// (<c>restricted_align</c>), so the HSPs reported for a small <see cref="Options.MaxEValue"/> are not always those of a
+/// larger one filtered by E-value.
 /// </summary>
 /// <remarks>
 /// The defaults are those of the <c>blastp</c> command line: <c>-evalue 10 -threshold 11 -window_size 40 -comp_based_stats 2
