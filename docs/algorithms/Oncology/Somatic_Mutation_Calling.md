@@ -107,6 +107,7 @@ ASM-01 and ASM-02 belong to the VAF rule only; §5.6 computes the Strelka poster
 - `OncologyAnalyzer.CallStrelkaSomaticSnv(site, options)`: Strelka somatic SNV model from per-read bases, qualities and strands (§5.6).
 - `OncologyAnalyzer.CallStrelkaSomaticSnv(variant, baseQuality, options)`: the same from read counts.
 - `OncologyAnalyzer.CallStrelkaSomaticIndel(site, options)`: Strelka somatic indel model from per-read allele likelihoods (§5.7).
+- `OncologyAnalyzer.CallSomaticVarScan(site, options)` / `CallSomaticMutationsVarScan(sites, options)`: VarScan 2 `somatic` comparison from filtered per-allele read counts (§5.8); `CalculateVarScanPValue` is its Fisher test.
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(variants, baseQuality, hasMatchedNormal, τ_TLOD = 3.0, τ_NLOD = 2.2)`: Mutect2 somatic likelihoods model (§5.5).
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(sites, τ_TLOD, τ_NLOD, baseQualityScoreThreshold = 18)`: the same model from per-read qualities (`Mutect2ReadEvidence`, `Mutect2Pileup`, `Mutect2Read`).
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(sites, τ_TLOD, τ_NLOD, minimumAlleleFraction = 0, globalReadMismappingRatePhred = 45)`: the same model on read x allele log-likelihood matrices (`Mutect2LikelihoodSite`), any number of alt alleles (§5.5).
@@ -317,6 +318,21 @@ probabilities, QSI, NT, QSI_NT, tiers, overlap flag and SGT on 10,000 random sit
 alternate alleles, both tiers) and on a further 10,000 including breakpoint alleles. With the slips left in, the
 original differed in 508 (repeat fields, complex alleles) and 18 (call) of the first 10,000.
 
+### 5.8 VarScan 2 somatic comparison (Koboldt et al. 2012)
+
+`CallSomaticVarScan` reproduces `Somatic.comparePositions`, `VarScan.callPosition` (consensus mode) and `VarScan.getSignificance` of VarScan v2.4.6 (dkoboldt/varscan, `VarScan.v2.4.6.source.jar`; defaults of `somatic`) on per-allele read counts.
+
+1. A site needs normal depth >= `MinCoverageNormal` (8) and tumor depth >= `MinCoverageTumor` (6); the depth is the pileup depth (default: the sum of the supplied counts, which are those left after VarScan's base-quality filter).
+2. Consensus of a sample: the most frequent non-reference allele (ties: first in ordinal order) is called when it has >= `MinReads2` (2) reads and a frequency (of all reads) >= the minimum variant frequency (`MinVarFreq` 0.20, times `TumorPurity` for the tumor, divided by `NormalPurity` for the normal); the genotype is homozygous when that frequency is >= `MinFreqForHomozygous` (0.75), else heterozygous. Otherwise the sample is reference when the reference has more than `MinReads2` reads, else the site gets no call.
+3. When the tumor calls a variant allele, the normal consensus sees only the reference and that allele, and its variant reads are those of that allele.
+4. `SomaticPValue` (diff p): Fisher's exact test of [[normal ref, normal variant], [tumor ref, tumor variant]], right-tailed, replaced by the left tail when the right tail is >= 0.999.
+5. Status: equal consensus genotypes with a reference normal, or a not significant difference (diff p > 0.05), are Reference, or Germline when the pooled variant reads against none give p <= 0.05 (`VariantPValue` output). Otherwise, when diff p <= 0.05 or the normal frequency is 0: reference normal with heterozygous tumor of a higher frequency, or homozygous tumor = Somatic; reference tumor with heterozygous normal, or heterozygous normal with homozygous tumor = LOH; the same variant allele in both = Germline (normal frequency > MinVarFreq), Somatic (tumor - normal >= 0.30), LOH (<= -0.30) or Germline (pooled p); two different heterozygous alleles with a higher tumor frequency = Somatic (the normal call is dropped as a false positive); anything else = Unknown. A not significant difference with the same variant allele is Germline when the pooled p <= `VariantPValue` (0.99), else Reference; reference normal or reference tumor = Reference; else Unknown.
+6. `SomaticScore` is the VCF `SSC` (-10 log10 diff p, at most 255); `FailsStrandFilter` is the optional `--strand-filter`.
+
+VarScan's `IndelFilter` status cannot occur in v2.4.6 (step 3 restricts the normal to the tumor allele), so it is not offered. Quality filtering of bases and reads, mpileup parsing and the post-filters (`fpfilter`, `processSomatic`) are the caller's.
+
+**Verification.** The compiled v2.4.6 source (javac 17; pileup lines built from the counts, all bases Q40) and `CallSomaticVarScan` agree on status, variant allele, counts, genotypes, both p-values (relative 1e-9) and strand flag on 300 locked sites out of 2,500 random ones (Somatic 875, Germline 700, Reference 350, LOH 278, Unknown 125, no call 172; SNVs, indels, several alleles, non-default options). `getSignificance` equals scipy `fisher_exact` (greater, then less when >= 0.999) on 50 tables (relative 1e-9).
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -332,7 +348,7 @@ original differed in 508 (repeat fields, complex alleles) and 18 (call) of the f
 ### 6.2 Limitations
 
 The rule of §4 is a single-site allele-fraction rule with deterministic cutoffs, not calibrated posteriors. Neither it nor the Mutect2 forms does haplotype modeling (the Mutect2 matrix form takes allele likelihoods, indels included, computed by the caller), copy-number / LOH correction, panel-of-normals or read-level artifact filtering. The Strelka model (§5.6) is the 2012 count-level SNV posterior on pre-filtered reads; the indel model (§5.7) takes realigned read likelihoods. Both lack contamination
-tolerance and the depth / basecall post-call filters. None is a substitute for a full somatic caller.
+tolerance and the depth / basecall post-call filters. The VarScan model (§5.8) works on counts the caller has already filtered. None is a substitute for a full somatic caller.
 
 ## 7. Examples and Related Material
 
@@ -366,3 +382,4 @@ var calls = OncologyAnalyzer.CallSomaticMutations(variants);
 2. Kim S, Scheffler K, Halpern AL, et al. 2018. Strelka2: fast and accurate calling of germline and somatic variants. Nature Methods 15:591–594. https://doi.org/10.1038/s41592-018-0051-x
 3. Benjamin D, et al. / Broad Institute. 2019. GATK Mutect2 model documentation (mutect.tex). https://raw.githubusercontent.com/broadinstitute/gatk/master/docs/mutect/mutect.tex
 4. Yan YH, Chen SX, Cheng LY, et al. 2021. Confirming putative variants at ≤ 5% allele frequency using allele enrichment and Sanger sequencing. Scientific Reports 11:11640. https://doi.org/10.1038/s41598-021-91142-1
+5. Koboldt DC, Zhang Q, Larson DE, et al. 2012. VarScan 2: somatic mutation and copy number alteration discovery in cancer by exome sequencing. Genome Research 22(3):568-576. https://doi.org/10.1101/gr.129684.111; source: https://raw.githubusercontent.com/dkoboldt/varscan/master/VarScan.v2.4.6.source.jar (net/sf/varscan/Somatic.java, VarScan.java, FishersExact.java)
