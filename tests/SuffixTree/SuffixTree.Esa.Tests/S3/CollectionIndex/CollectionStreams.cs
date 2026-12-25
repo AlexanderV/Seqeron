@@ -18,9 +18,48 @@ internal static class CollectionStreams
         return [pal, "A", first[..Math.Min(first.Length, 4)], "Z", "A#C", kind == 1 ? "GAAUUC" : "GAATTC"];
     }
 
+    /// <summary>The separators that the streams rotate through: <c>#</c> (the letter that the complement table does not know) half of the time, and the letters of the complement table that are in no document (R, Y, N, K, M, S, W, B, V, D, H): the separator of a collection may be a letter that a reverse complement produces.</summary>
+    internal const string Separators = "#R#Y#N#K#M#S#W#B#V#D#H#";
+
+    /// <summary>The letters of the complement table that a separator may be (the Exhaustive streams of the round of the separator letter use only these).</summary>
+    internal const string TableLetters = "RYKMBVDHSWN";
+
+    /// <summary>The separator of the case with the index <paramref name="index"/>, from <paramref name="palette"/> (the default rotation, <see cref="Separators"/>, when null).</summary>
+    internal static char SeparatorOf(long index, string? palette = null)
+    {
+        palette ??= Separators;
+        return palette[(int)(index % palette.Length)];
+    }
+
+    /// <summary>The documents of a case without the separator letter (a document may not hold it): the letter is replaced by A.</summary>
+    internal static string[] Sanitize(string[] documents, char separator) => separator == '#' ? documents : [.. documents.Select(d => d.Replace(separator, 'A'))];
+
+    private static (string Separator, string Complement, string Window) SeparatorParts(IReadOnlyList<string> docs, char separator, int kind)
+    {
+        CollectionAlphabets.ProductOf(kind).TryComplement(separator, out char complement);
+        string first = docs.FirstOrDefault(d => d.Length > 0) ?? "A";
+        return (separator.ToString(), complement.ToString(), first[..Math.Min(first.Length, 3)]);
+    }
+
+    /// <summary>The patterns that hold the separator letter or its complement (the reverse complement of the second holds the separator: no hit, no refusal; the first is refused by name); none for <c>#</c>, which no table knows (<see cref="ExtraPatterns"/> has one with it).</summary>
+    internal static string[] SeparatorPatterns(IReadOnlyList<string> docs, char separator, int kind)
+    {
+        if (separator == '#') return [];
+        (string s, string k, string w) = SeparatorParts(docs, separator, kind);
+        return [s, k, w + k, k + w, w + k + w, w + s, s + w, w + s + w, k + s];
+    }
+
+    /// <summary>The queries that hold the separator letter or its complement, alone and inside a window of a document.</summary>
+    internal static string[] SeparatorQueries(IReadOnlyList<string> docs, char separator, int kind)
+    {
+        if (separator == '#') return [];
+        (string s, string k, string w) = SeparatorParts(docs, separator, kind);
+        return [w + s + w, w + k + w, k, s, w + k, s + w];
+    }
+
     internal static bool HasText(CollectionLayout layout) => layout.Text.Length > 0;
 
-    internal static void CountAndLocate(int cases, ulong seed, string stage, int containerEvery)
+    internal static void CountAndLocate(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -30,16 +69,17 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
-            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind)];
-            using (MemoryCollection mc = MemoryCollection.Of(docs, '#'))
+            char sep = SeparatorOf(c.Index, separators);
+            string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
+            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind), .. SeparatorPatterns(docs, sep, kind)];
+            using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
             {
                 CollectionChecks.CountAndLocate(memory, mc.Index, mc.Layout, patterns, kind, c.ToString());
             }
 
             if (containerEvery > 0 && c.Index % containerEvery == 0 && docs.Any(d => d.Length > 0))
             {
-                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "cl" + c.Index);
+                using ContainerCollection cc = ContainerCollection.Of(dir, docs, sep, (int)c.Index, "cl" + c.Index);
                 CollectionChecks.CountAndLocate(containers, cc.Index, cc.Layout, patterns, kind, c + " [container]");
             }
         }
@@ -50,7 +90,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void Walks(int cases, ulong seed, string stage, int containerEvery)
+    internal static void Walks(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -60,17 +100,19 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
+            char sep = SeparatorOf(c.Index, separators);
+            string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
             SplitMix64 rng = S3Random.For(seed, 37, 1, (ulong)c.Index);
             List<string> queries = CollectionChecks.QueriesOf(docs, CollectionAlphabets.Letters(kind), CollectionAlphabets.OracleOf(kind), rng);
-            using (MemoryCollection mc = MemoryCollection.Of(docs, '#'))
+            queries.AddRange(SeparatorQueries(docs, sep, kind));
+            using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
             {
                 CollectionChecks.Walks(memory, mc.Index, mc.Layout, queries, kind, c.Index, c.ToString());
             }
 
             if (containerEvery > 0 && c.Index % containerEvery == 0 && docs.Any(d => d.Length > 0))
             {
-                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "wk" + c.Index);
+                using ContainerCollection cc = ContainerCollection.Of(dir, docs, sep, (int)c.Index, "wk" + c.Index);
                 CollectionChecks.Walks(containers, cc.Index, cc.Layout, queries, kind, c.Index, c + " [container]");
             }
         }
@@ -81,7 +123,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void Listing(int cases, ulong seed, string stage, int containerEvery)
+    internal static void Listing(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var legacy = new Tally();
@@ -92,9 +134,10 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
-            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind)];
-            using (MemoryCollection mc = MemoryCollection.Of(docs, '#'))
+            char sep = SeparatorOf(c.Index, separators);
+            string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
+            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind), .. SeparatorPatterns(docs, sep, kind)];
+            using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
             {
                 CollectionChecks.ListingAndCounting(memory, mc.Index, mc.Layout, patterns, kind, c.ToString());
             }
@@ -106,7 +149,7 @@ internal static class CollectionStreams
 
             if (containerEvery > 0 && c.Index % containerEvery == 0 && docs.Any(d => d.Length > 0))
             {
-                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "ls" + c.Index);
+                using ContainerCollection cc = ContainerCollection.Of(dir, docs, sep, (int)c.Index, "ls" + c.Index);
                 CollectionChecks.ListingAndCounting(containers, cc.Index, cc.Layout, patterns, kind, c + " [container]");
             }
         }
@@ -118,7 +161,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void KCommon(int cases, ulong seed, string stage, int containerEvery)
+    internal static void KCommon(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -128,15 +171,16 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            string[] docs = CollectionAlphabets.Convert(c.KCommonDocuments, kind, c.Index);
-            using (MemoryCollection mc = MemoryCollection.Of(docs, '#'))
+            char sep = SeparatorOf(c.Index, separators);
+            string[] docs = Sanitize(CollectionAlphabets.Convert(c.KCommonDocuments, kind, c.Index), sep);
+            using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
             {
                 CollectionChecks.KCommon(memory, mc.Index, docs, againstCore: true, c.ToString());
             }
 
             if (containerEvery > 0 && c.Index % containerEvery == 0 && docs.Any(d => d.Length > 0))
             {
-                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "kc" + c.Index);
+                using ContainerCollection cc = ContainerCollection.Of(dir, docs, sep, (int)c.Index, "kc" + c.Index);
                 CollectionChecks.KCommon(containers, cc.Index, docs, againstCore: false, c + " [container]");
             }
         }
@@ -148,45 +192,62 @@ internal static class CollectionStreams
     }
 
     /// <summary>The legacy container: count and locate through the border filter against the oracle (the hits of each document scanned alone, the occurrences of the concatenation that lie inside one document, the twin that scans each document).</summary>
-    /// <summary>Row R17: the containers of both kinds (separated: built with the separator; legacy: no separator) answer like the in-memory form: count, locate, listing and counting of the documents, and for the separated ones the k-common substrings, on <paramref name="cases"/> collections of each kind (small ones: the cost is the build of the container).</summary>
+    /// <summary>Row R17: the containers of both kinds (separated: built with the separator; legacy: no separator) answer like the in-memory form: count, locate, listing and counting of the documents, and for the separated ones the k-common substrings, on <paramref name="cases"/> collections of each kind (small ones: the cost is the build of the container, so the collections are taken by four threads: the clock of the test is what R11 adds up).</summary>
     internal static void ContainersOfBothKinds(int cases, ulong seed, string stage)
     {
-        var separated = new Tally();
-        var legacy = new Tally();
-        using var dir = new TempDir();
-        int separatedBuilt = 0, legacyBuilt = 0;
+        var chosen = new List<(CollectionCase Case, string[] Docs, int Kind, string[] Patterns)>();
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases * 3, 24))
         {
-            if (separatedBuilt >= cases && legacyBuilt >= cases) break;
+            if (chosen.Count >= cases) break;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
+            char sep = SeparatorOf(c.Index);
+            string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
             if (!docs.Any(d => d.Length > 0)) continue;
-            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index).Take(6), .. ExtraPatterns(docs, kind).Take(2)];
-            if (separatedBuilt < cases)
-            {
-                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "ob" + c.Index);
-                CollectionChecks.CountAndLocate(separated, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
-                if (separatedBuilt % 4 == 0) CollectionChecks.ListingAndCounting(separated, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
-                if (separatedBuilt % 20 == 0) CollectionChecks.KCommon(separated, cc.Index, docs, againstCore: true, c + " [separated container]");
-                separatedBuilt++;
-            }
-
-            if (legacyBuilt < cases)
-            {
-                using ContainerCollection lc = ContainerCollection.Of(dir, docs, null, (int)c.Index, "ol" + c.Index);
-                Assert.That(lc.Index.IsLegacy, Is.True);
-                string[] plain = [.. patterns.Where(p => !p.Contains('#'))];
-                CollectionChecks.CountAndLocate(legacy, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
-                if (legacyBuilt % 4 == 0) CollectionChecks.ListingAndCounting(legacy, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
-                legacyBuilt++;
-            }
+            chosen.Add((c, docs, kind, [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index).Take(6), .. ExtraPatterns(docs, kind).Take(2), .. SeparatorPatterns(docs, sep, kind).Take(3)]));
         }
 
-        TestContext.Out.WriteLine($"S37-REPORT definition=ContainersOfBothKinds stage={stage} separated_collections={separatedBuilt} legacy_collections={legacyBuilt}");
+        Assert.That(chosen.Count, Is.EqualTo(cases), "the generator gave enough collections with a letter in them");
+        using var dir = new TempDir();
+        var separated = new Tally();
+        var legacy = new Tally();
+        var gate = new object();
+        Parallel.For(0, chosen.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            (CollectionCase c, string[] docs, int kind, string[] patterns) = chosen[i];
+            var s = new Tally();
+            var l = new Tally();
+            using (ContainerCollection cc = ContainerCollection.Of(dir, docs, SeparatorOf(c.Index), (int)c.Index, "ob" + c.Index))
+            {
+                CollectionChecks.CountAndLocate(s, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
+                if (i % 4 == 0) CollectionChecks.ListingAndCounting(s, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
+                if (i % 20 == 0) CollectionChecks.KCommon(s, cc.Index, docs, againstCore: true, c + " [separated container]");
+            }
+
+            using (ContainerCollection lc = ContainerCollection.Of(dir, docs, null, (int)c.Index, "ol" + c.Index))
+            {
+                if (!lc.Index.IsLegacy) l.Differ(c + ": a container built without the separator is not legacy");
+                string[] plain = [.. patterns.Where(p => !p.Contains('#'))];
+                CollectionChecks.CountAndLocate(l, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
+                if (i % 4 == 0) CollectionChecks.ListingAndCounting(l, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
+            }
+
+            lock (gate)
+            {
+                Merge(separated, s);
+                Merge(legacy, l);
+            }
+        });
+
+        TestContext.Out.WriteLine($"S37-REPORT definition=ContainersOfBothKinds stage={stage} separated_collections={chosen.Count} legacy_collections={chosen.Count}");
         CollectionChecks.Report("ContainersOfBothKinds", stage, "separated", separated);
         CollectionChecks.Report("ContainersOfBothKinds", stage, "legacy", legacy);
         Assert.That(separated.Differences + legacy.Differences, Is.Zero, separated.First ?? legacy.First);
-        Assert.That((separatedBuilt, legacyBuilt), Is.EqualTo((cases, cases)), "the generator gave enough collections with a letter in them");
+    }
+
+    private static void Merge(Tally into, Tally from)
+    {
+        into.Count(from.Texts, from.Queries, from.Positions);
+        for (long k = 0; k < from.Differences; k++) into.Differ(from.First ?? "a difference");
     }
 
     internal static void LegacyCountLocate(int cases, ulong seed, string stage, int containerEvery)

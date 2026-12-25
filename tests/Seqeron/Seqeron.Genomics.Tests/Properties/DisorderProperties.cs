@@ -119,8 +119,8 @@ public class DisorderProperties
         {
             var result = DisorderPredictor.PredictDisorder(seq);
             return result.DisorderedRegions.All(r =>
-                r.Start >= 0 && r.Start < r.End && r.End <= seq.Length)
-                .Label("Disordered region coordinates must satisfy 0 ≤ start < end ≤ seqLen");
+                r.Start >= 0 && r.Start <= r.End && r.End < seq.Length)   // 0-based inclusive; a 1-residue run is a region (no minimum length, R3-A7.3)
+                .Label("Disordered region coordinates must satisfy 0 ≤ start ≤ end < seqLen (0-based inclusive)");
         });
     }
 
@@ -198,8 +198,8 @@ public class DisorderProperties
         {
             var result = DisorderPredictor.PredictDisorder(seq);
             return result.DisorderedRegions.All(r =>
-                r.Start >= 0 && r.Start < r.End && r.End <= seq.Length)
-                .Label("All disordered region coordinates must satisfy 0 ≤ start < end ≤ seqLen");
+                r.Start >= 0 && r.Start <= r.End && r.End < seq.Length)   // 0-based inclusive; a 1-residue run is a region (no minimum length, R3-A7.3)
+                .Label("All disordered region coordinates must satisfy 0 ≤ start ≤ end < seqLen (0-based inclusive)");
         });
     }
 

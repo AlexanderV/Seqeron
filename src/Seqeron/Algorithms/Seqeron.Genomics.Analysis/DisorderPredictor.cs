@@ -127,6 +127,15 @@ public static partial class DisorderPredictor
     /// </summary>
     private const double TopIdpCutoff = 0.542;
 
+    /// <summary>
+    /// Default minimum length of a reported region: 1. Campen et al. 2008 classify single residues (I &lt; 0 ⟹ disordered) and
+    /// define no minimum region length, so a region is every maximal run of disordered residues (audit R3-A7.3; the former default 5
+    /// had no source). Published consumers filter on top of it: MobiDB-lite reports consensus IDRs of at least 20 residues
+    /// (<see cref="MobiDbLiteMinRegionLength"/>; <c>get_regions(min_length=20)</c>); pass it, or any other length, as
+    /// <c>minRegionLength</c>.
+    /// </summary>
+    public const int CampenMinRegionLength = 1;
+
     // SEG low-complexity defaults — Wootton &amp; Federhen (1993) Comput. Chem. 17(2):149-163;
     // reference values from the NCBI BLAST implementation (blast_seg.c:
     // kSegWindow=12, kSegLocut=2.2, kSegHicut=2.5). Complexity is the Shannon entropy
@@ -175,19 +184,16 @@ public static partial class DisorderPredictor
     /// <remarks>
     /// Sourced fields: <see cref="MeanScore"/> and <see cref="ScoreMargin"/> (TOP-IDP, Campen 2008), <see cref="Flavor"/>
     /// (MobiDB-lite 3.0, Necci 2020) and <see cref="RegionType"/>, which by default is the name of <see cref="Flavor"/>.
-    /// The legacy unsourced <see cref="Confidence"/> value and the legacy 0.25-cut-off compositional label are produced only by the
-    /// obsolete <see cref="DisorderPredictor.PredictDisorderLegacyHeuristics"/> (R2-A7.1).
+    /// The unsourced rescaled-margin "Confidence" and the 0.25-cut-off compositional label of earlier versions were deleted (R3-A8.2).
     /// </remarks>
     /// <param name="Start">0-based first residue.</param>
     /// <param name="End">0-based last residue (inclusive).</param>
     /// <param name="MeanScore">Mean normalized TOP-IDP disorder score over the region.</param>
-    /// <param name="Confidence"><b>Obsolete.</b> <see cref="double.NaN"/> in every default result. Only <see cref="DisorderPredictor.PredictDisorderLegacyHeuristics"/> fills it: <see cref="ScoreMargin"/> / (1 − 0.542) clamped to [0,1] — a rescaling of the margin, <b>not</b> a calibrated probability and not published by any source.</param>
-    /// <param name="RegionType">Name of <see cref="Flavor"/> (MobiDB-lite 3.0 disorder flavor, e.g. "ProlineRich", "WeaklyCharged"); the obsolete legacy overload instead returns the library 0.25-cut-off compositional label (Proline-rich/Acidic/Basic/Ser/Thr-rich/Long IDR/Standard IDR).</param>
+    /// <param name="RegionType">Name of <see cref="Flavor"/> (MobiDB-lite 3.0 disorder flavor, e.g. "ProlineRich", "WeaklyCharged").</param>
     public readonly record struct DisorderedRegion(
         int Start,
         int End,
         double MeanScore,
-        [property: Obsolete("Unsourced rescaled margin, NaN by default (R2-A7.1). Use ScoreMargin; the legacy value is available only from PredictDisorderLegacyHeuristics.")] double Confidence,
         string RegionType)
     {
         /// <summary>
@@ -283,16 +289,17 @@ public static partial class DisorderPredictor
     /// with w/2 residues on each side and therefore spans w + 1 residues.
     /// Every region carries only sourced attributes: <see cref="DisorderedRegion.ScoreMargin"/> (Campen 2008) and
     /// <see cref="DisorderedRegion.Flavor"/> (MobiDB-lite 3.0, Necci 2020; <see cref="DisorderedRegion.RegionType"/> is its name).
-    /// No unsourced confidence is computed (<see cref="DisorderedRegion.Confidence"/> is NaN), so the call is valid under every
-    /// <see cref="Seqeron.Genomics.Core.LimitationMode"/> (R2-A7.1; the former DISORDER-REGION-001 guard now applies only to
-    /// <see cref="PredictDisorderLegacyHeuristics"/>).
+    /// No unsourced confidence is computed (none exists on <see cref="DisorderedRegion"/>), so the call is valid under every
+    /// <see cref="Seqeron.Genomics.Core.LimitationMode"/> (R2-A7.1, R3-A8.2).
     /// </remarks>
+    /// <param name="minRegionLength">Minimum length of a reported region (default <see cref="CampenMinRegionLength"/> = 1: Campen 2008
+    /// defines none; MobiDB-lite uses <see cref="MobiDbLiteMinRegionLength"/> = 20).</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static DisorderPredictionResult PredictDisorder(
         string sequence,
         int windowSize = 21,
         double disorderThreshold = TopIdpCutoff,
-        int minRegionLength = 5)
+        int minRegionLength = CampenMinRegionLength)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
         if (string.IsNullOrEmpty(sequence))
@@ -305,47 +312,20 @@ public static partial class DisorderPredictor
     }
 
     /// <summary>
-    /// Identical to <see cref="PredictDisorder(string,int,double,int)"/> (kept as the name introduced for the confidence-free result
-    /// before the legacy confidence was retired, R2-A7.1).
+    /// Identical to <see cref="PredictDisorder(string,int,double,int)"/> (kept as the name introduced for the confidence-free result, R2-A7.1).
     /// </summary>
     public static DisorderPredictionResult PredictDisorderRegions(
         string sequence,
         int windowSize = 21,
         double disorderThreshold = TopIdpCutoff,
-        int minRegionLength = 5) =>
+        int minRegionLength = CampenMinRegionLength) =>
         PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength);
-
-    /// <summary>
-    /// <b>Legacy.</b> The pre-R2-A7.1 result: the same TOP-IDP boundaries as <see cref="PredictDisorder(string,int,double,int)"/>, plus the
-    /// two unsourced library conventions — <see cref="DisorderedRegion.Confidence"/> = ScoreMargin/(1 − 0.542) clamped to [0,1] (a rescaled
-    /// margin, not a calibrated probability) and the 0.25-cut-off compositional <see cref="DisorderedRegion.RegionType"/> label
-    /// (Proline-rich/Acidic/Basic/Ser/Thr-rich/Long IDR/Standard IDR). Guarded by DISORDER-REGION-001 (Permissive only).
-    /// </summary>
-    [Obsolete("Unsourced Confidence and 0.25-cut-off RegionType labels (R2-A7.1). Use PredictDisorder: ScoreMargin and the MobiDB-lite Flavor are the sourced attributes.")]
-    public static DisorderPredictionResult PredictDisorderLegacyHeuristics(
-        string sequence,
-        int windowSize = 21,
-        double disorderThreshold = TopIdpCutoff,
-        int minRegionLength = 5)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
-        if (string.IsNullOrEmpty(sequence))
-        {
-            return new DisorderPredictionResult(
-                "", new List<ResiduePrediction>(), new List<DisorderedRegion>(), 0, 0);
-        }
-
-        Seqeron.Genomics.Core.LimitationPolicy.Enforce("DISORDER-REGION-001");
-
-        return ComputeDisorder(sequence, windowSize, disorderThreshold, minRegionLength, legacy: true);
-    }
 
     private static DisorderPredictionResult ComputeDisorder(
         string sequence,
         int windowSize,
         double disorderThreshold,
-        int minRegionLength,
-        bool legacy = false)
+        int minRegionLength)
     {
         sequence = SequenceCase.ToUpperAscii(sequence);
 
@@ -354,7 +334,7 @@ public static partial class DisorderPredictor
 
         // Identify disordered regions
         var regions = IdentifyDisorderedRegions(
-            residuePredictions, disorderThreshold, minRegionLength, legacy).ToList();
+            residuePredictions, disorderThreshold, minRegionLength).ToList();
 
         // Calculate overall statistics
         int disorderedCount = residuePredictions.Count(r => r.IsDisordered);
@@ -453,8 +433,7 @@ public static partial class DisorderPredictor
     private static IEnumerable<DisorderedRegion> IdentifyDisorderedRegions(
         List<ResiduePrediction> predictions,
         double threshold,
-        int minLength,
-        bool legacy)
+        int minLength)
     {
         int? regionStart = null;
         double scoreSum = 0;
@@ -476,7 +455,7 @@ public static partial class DisorderPredictor
             {
                 int length = i - regionStart.Value;
                 if (length >= minLength)
-                    yield return MakeRegion(predictions, regionStart.Value, length, scoreSum, legacy);
+                    yield return MakeRegion(predictions, regionStart.Value, length, scoreSum);
                 regionStart = null;
             }
         }
@@ -486,21 +465,17 @@ public static partial class DisorderPredictor
         {
             int length = predictions.Count - regionStart.Value;
             if (length >= minLength)
-                yield return MakeRegion(predictions, regionStart.Value, length, scoreSum, legacy);
+                yield return MakeRegion(predictions, regionStart.Value, length, scoreSum);
         }
     }
 
     private static DisorderedRegion MakeRegion(
-        List<ResiduePrediction> predictions, int start, int length, double scoreSum, bool legacy)
+        List<ResiduePrediction> predictions, int start, int length, double scoreSum)
     {
         double meanScore = scoreSum / length;
         var flavor = FlavorOfRegion(predictions, start, length);
-        string regionType = legacy
-            ? ClassifyDisorderedRegion(predictions.Skip(start).Take(length).ToList())
-            : flavor.ToString();
-        double confidence = legacy ? CalculateConfidence(meanScore) : double.NaN;
 
-        return new DisorderedRegion(start, start + length - 1, meanScore, confidence, regionType)
+        return new DisorderedRegion(start, start + length - 1, meanScore, flavor.ToString())
         {
             ScoreMargin = meanScore - TopIdpCutoff,
             Flavor = flavor
@@ -509,65 +484,6 @@ public static partial class DisorderPredictor
 
     private static DisorderFlavor FlavorOfRegion(List<ResiduePrediction> predictions, int start, int length) =>
         ClassifyRegionFlavorMobiDbLite(new string(predictions.Skip(start).Take(length).Select(r => r.Residue).ToArray()));
-
-    /// <summary>
-    /// <b>Legacy label</b> (only <see cref="PredictDisorderLegacyHeuristics"/>). Classifies the type of disordered region by compositional bias; the sourced classification is
-    /// <see cref="DisorderedRegion.Flavor"/> (MobiDB-lite 3.0).
-    /// Priority order (internal design decision, no single authoritative source):
-    /// Proline → Acidic (E+D) → Basic (K+R) → Ser/Thr-rich (S+T) → Long IDR (&gt;30) → Standard IDR.
-    /// Enrichment threshold: fraction &gt; 0.25 = 5× random single-AA frequency (1/20).
-    /// AA groups follow standard biochemical classifications.
-    /// Subtype names inspired by van der Lee et al. (2014) Chem Rev 114:6589–6631.
-    /// Length threshold (&gt;30) from Ward et al. (2004) J Mol Biol 337:635–645.
-    /// </summary>
-    private static string ClassifyDisorderedRegion(List<ResiduePrediction> region)
-    {
-        var sequence = new string(region.Select(r => r.Residue).ToArray());
-
-        int proCount = sequence.Count(c => c == 'P');
-        int gluAspCount = sequence.Count(c => c == 'E' || c == 'D');
-        int serThrCount = sequence.Count(c => c == 'S' || c == 'T');
-        int lysArgCount = sequence.Count(c => c == 'K' || c == 'R');
-
-        double proFraction = proCount / (double)sequence.Length;
-        double acidFraction = gluAspCount / (double)sequence.Length;
-        double serThrFraction = serThrCount / (double)sequence.Length;
-        double basicFraction = lysArgCount / (double)sequence.Length;
-
-        // Enrichment threshold: 0.25 = 5× random single-AA frequency (1/20 = 0.05).
-        // Internal heuristic — no single published source defines this value.
-        const double enrichmentThreshold = 0.25;
-
-        if (proFraction > enrichmentThreshold)
-            return "Proline-rich";
-        if (acidFraction > enrichmentThreshold)
-            return "Acidic";
-        if (basicFraction > enrichmentThreshold)
-            return "Basic";
-        if (serThrFraction > enrichmentThreshold)
-            return "Ser/Thr-rich";
-
-        // Ward et al. (2004): >30 residues defines a "substantial" disordered segment.
-        // Van der Lee et al. (2014): "44% of human protein-coding genes contain
-        // substantial disordered segments of >30 amino acids in length."
-        if (sequence.Length > 30)
-            return "Long IDR";
-
-        return "Standard IDR";
-    }
-
-    /// <summary>
-    /// <b>Legacy.</b> Calculates prediction confidence as the normalized distance from the
-    /// TOP-IDP decision boundary (cutoff 0.542 from Campen et al. 2008).
-    /// Formula: confidence = (meanScore − cutoff) / (1.0 − cutoff), clamped to [0, 1].
-    /// The formula itself is an internal design decision — Campen defines only the cutoff.
-    /// </summary>
-    private static double CalculateConfidence(double meanScore)
-    {
-        // Normalized distance from the TOP-IDP cutoff (0.542).
-        // Score 0.542 → confidence 0.0; score 1.0 → confidence 1.0.
-        return Math.Max(0, Math.Min(1, (meanScore - TopIdpCutoff) / (1.0 - TopIdpCutoff)));
-    }
 
     /// <summary>
     /// Classifies the disorder "flavor" of a region's amino-acid sequence using the
@@ -1062,8 +978,7 @@ public static partial class DisorderPredictor
         sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Per-residue disorder scores (normalized TOP-IDP, higher = more disordered).
-        // Uses the unguarded core: MoRFs need only the per-residue scores, not the uncalibrated
-        // per-region Confidence that PredictDisorder guards (DISORDER-REGION-001).
+        // Uses the unguarded core: MoRFs need only the per-residue scores, not region attributes.
         var prediction = ComputeDisorder(sequence, 21, TopIdpCutoff, 5);
         var residues = prediction.ResiduePredictions;
 

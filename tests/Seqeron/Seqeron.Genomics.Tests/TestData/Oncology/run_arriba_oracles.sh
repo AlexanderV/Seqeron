@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the generators and the executed Arriba v2.5.1 code behind the arriba_*, eml4_alk_* and fusion_transcripts_* files of this directory and compares the result with the stored file (see README.md).
 # Usage: run_arriba_oracles.sh <checkout of suhrig/arriba at v2.5.1> <work directory> <oracle> ...
-# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain pipeline output frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release
+# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain pipeline output frames biopython transcripts strands pfam eml4_alk; the last two take the domain file of the Arriba release
 # from $PFAM_GFF3, pipeline and output take the source directories of htslib 1.22.1 and hat-trie 0.6.0 from $HTSLIB and $HAT_TRIE.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); arriba=$(cd "$1" && pwd); mkdir -p "$2"; work=$(cd "$2" && pwd); shift 2; cd "$work"
@@ -57,8 +57,8 @@ for oracle in "$@"; do case "$oracle" in
 	output) # the output files; the second run visits the isoforms by transcript id
 		: "${HTSLIB:?source directory of htslib 1.22.1}" "${HAT_TRIE:?source directory of hat-trie 0.6.0}"; by_id_source
 		g++ -std=c++11 -O2 -w -I"$HTSLIB/htslib" -I"$HTSLIB" -I"$HAT_TRIE/include/tsl" -I"$arriba/source" -c by_id.cpp -o by_id19.o
-		known="63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 821 907 962 982 994 2944 1000000 2002104 3000000"
-		ranges() { for n in $known; do echo "$n 1"; done; for n in 2000000 2001000 2002000; do echo "$n 400"; done; }
+		known="63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 821 907 962 982 994 2944 1000000 2002104 3000000 +2000142 +2000576 +4000060 +4000085 +4001327 +4001587"
+		ranges() { for n in $known; do echo "${n#+} 1"; done; for n in 2000000 2001000 2002000; do echo "$n 400"; done; }
 		(ranges | while read -r range; do "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib18 $range rows; OUTPUT_FUSIONS="$work/by_id19.o" "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib19 $range rows; done) | py select19.py arriba_output_oracle.txt.gz $known
 		compare arriba_output_oracle.txt.gz ;;
 	frames) # vectors in OncologyAnalyzer_ArribaFrameOracle_Tests.cs
@@ -72,6 +72,9 @@ for oracle in "$@"; do case "$oracle" in
 		py gen13.py 21 9000 random13; LANDMARKS=1 python3 -I "$here/gen13.py" 21 30000 landmarks13
 		for d in random13 landmarks13; do ./harness13 $d > $d/sorted.txt; py agf13.py $d > $d/agf.txt; done
 		py select13.py random13 landmarks13 selected13; py combine13.py transcripts selected13 fusion_transcripts_arriba_agfusion_oracle.tsv.gz; compare fusion_transcripts_arriba_agfusion_oracle.tsv.gz ;;
+	strands) # the genes of "transcripts" with given strands
+		transcript_objects; harness harness13.cpp by_id.o; STRANDS=1 python3 -I "$here/gen13.py" 21 600 strands13; ./harness13 strands13 > strands13/sorted.txt
+		py combine13.py strands strands13 fusion_transcripts_strands_arriba_oracle.tsv.gz; compare fusion_transcripts_strands_arriba_oracle.tsv.gz ;;
 	pfam) # needs rest.ensembl.org
 		transcript_objects; harness domreal13.cpp original.o; real_data; (cd gene_data/real && ../../domreal13 genes.gtf domains.gff3 < cases.tsv > dom_orig.tsv)
 		py combine13.py pfam gene_data/real arriba_protein_domains_pfam_oracle.tsv.gz; compare arriba_protein_domains_pfam_oracle.tsv.gz ;;

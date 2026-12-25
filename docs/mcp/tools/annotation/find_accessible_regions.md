@@ -26,7 +26,7 @@ is `end + 1`). `nearbyGenes` lists the ids of the optional `genes` intervals tha
 feature `[start, end)`, the same rule as DMR annotation: `peak.start < feature.end && feature.start <= peak.end`); it is empty
 when no `genes` are supplied.
 
-Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
+Defaults: `threshold = 5`, `minWidth = 200`, `maxGap = 30`, `binWidth = 1` - the defaults of `macs3 bdgpeakcall` (`-c 5`, `-l 200`, `-g 30`; MACS 3.1.0 `--help`, verified bin-for-bin against a run with no options). The former 0.5 / 100 / 50 had no source (audit R3-A7.1).
 
 ## Core Documentation Reference
 
@@ -37,9 +37,9 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `accessibilitySignal` | array | Yes | Per-position `{ position, signal }` |
-| `threshold` | number | No | Signal threshold for an accessible position (default 0.5) |
-| `minWidth` | integer | No | Minimum region width in bp (default 100) |
-| `maxGap` | integer | No | Maximum gap in bp between accessible bins merged into one region (default 50) |
+| `threshold` | number | No | Signal cutoff for an accessible bin, inclusive (default 5 = `bdgpeakcall -c`) |
+| `minWidth` | integer | No | Minimum region width in bp (default 200 = `-l`) |
+| `maxGap` | integer | No | Maximum gap in bp between accessible bins merged into one region (default 30 = `-g`) |
 | `binWidth` | integer | No | Width in bp of every sample's bin (default 1) |
 | `genes` | array | No | Optional gene/feature intervals `{ id, start, end }` (half-open) in the signal's coordinates, used to populate `nearbyGenes` |
 
@@ -65,11 +65,11 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 
 ### Example 1: Single strong peak
 
-Positions 0, 10, …, 200 at signal 0.9 (1-bp bins, 9-bp gaps ≤ maxGap) form one region wider than `minWidth`; the 21 non-adjacent 1-bp bins tie for the maximum, and the MACS summit is the middle one (the 11th, position 100):
+Positions 0, 10, …, 200 at signal 9 (1-bp bins, 9-bp gaps ≤ maxGap 30) form one region of length 201 ≥ `minWidth` 200; the 21 non-adjacent 1-bp bins tie for the maximum, and the MACS summit is the middle one (the 11th, position 100):
 
 **Response:**
 ```json
-{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 0.9, "peakType": "narrowPeak", "nearbyGenes": [], "summitPosition": 100 } ] }
+{ "regions": [ { "start": 0, "end": 200, "accessibilityScore": 9, "peakType": "narrowPeak", "nearbyGenes": [], "summitPosition": 100 } ] }
 ```
 
 ### Example 2: All below threshold

@@ -51,6 +51,7 @@
 | `PredictFusionProtein(fusion, transcripts)` | OncologyAnalyzer | Canonical | Builds chimeric CDS, translates with the standard genetic code, truncates at first stop. |
 | `BuildFusionGeneAnnotation(records, cdsIncludesStopCodon, referenceSequence)` | OncologyAnalyzer | Canonical | Gene models from `GffParser` records (Arriba `read_annotation_gtf`). |
 | `ResolveFusionTranscripts(annotation, gene5, bp5, gene3, bp3, options)` | OncologyAnalyzer | Canonical | Isoform pairs, reported pair, frame, peptide, protein. |
+| `ResolveFusionTranscripts(annotation, gene5, bp5, strand5, gene3, bp3, strand3, options)` | OncologyAnalyzer | Canonical | The same with given transcribed strands. |
 | `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` | OncologyAnalyzer | Canonical | Arriba `retained_protein_domains`; the last two with the role of the partner or with its transcribed strand. |
 | `IsInFrame(fivePrimeCodingBases, threePrimeStartPhase)` | OncologyAnalyzer | Internal | Reused frame primitive (ONCO-FUSION-001); tested indirectly. |
 
@@ -122,6 +123,9 @@ All expected values are outputs of the executed originals unless noted.
 | T10 | incomplete CDS: no whole codons, `cds_end_NF`/`cds_start_NF` on the CDS or on the transcript record, codons read from the reference | no stop codon / no start codon | Source 6 |
 | T11 | gene > 3 Mb, malformed GENCODE transcript, exon shared by isoforms, override of the CDS convention | as Arriba `read_annotation_gtf` | Source 4 (source read) |
 | T12 | antisense partner; invalid arguments | no pairs, NotPredicted; exceptions | Source 4; contract |
+| T13 | 600 synthetic fusions with random directions and strands (225 with the strand of the side, 117 unknown, 258 with the other strand) | sites, isoforms, `reading_frame`, domain column identical; without strands 347 differ | Source 4 (`fusion_transcripts_strands_arriba_oracle.tsv.gz`) |
+| T14 | the lines of `fusions.tsv` / `fusions.discarded.tsv` whose strands do not follow from the breakpoints | senses, `transcript_id1`, `transcript_id2`; NotPredicted; the two documented deviations counted | Source 4, whole program (ONCO-FUSION-001, F128) |
+| T15 | a 3' gene in sense orientation next to an antisense 5' gene; no isoform fits | `ThreePrimeTranscript` set, `Selected` null; both null | Source 4 |
 | D1 | 900 breakpoint pairs on 170 real Pfam entries of 14 fusion genes | `retained_protein_domains` identical (rows with domains > 850) | Source 4 on `protein_domains_hg38_GRCh38_v2.5.1.gff3` |
 | D2 | EML4-ALK E13;A20 / E6;A20 | `HELP_motif(100%),WD_domain__G-beta_repeat(25%)\|Protein_kinase_domain(100%)` / `\|Protein_kinase_domain(100%)` | Source 4 |
 | D3 | breakpoint on the first / last base of a domain, truncation of the percentage, non-coding gene, antisense, name clean-up, skipped records | as `annotate_retained_protein_domains` / `load_protein_domains` | Source 4 (source read) |
@@ -232,3 +236,12 @@ All expected values are outputs of the executed originals unless noted.
 
 ## Review 2026-12 (B23 WP25)
 - F100: `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` with `FusionTranscribedStrand` (case D4). Tests: `GetRetainedProteinDomains_TranscribedStrand_DecidesTheSense`, `AnnotateRetainedProteinDomains_TranscribedStrands_EqualTheColumn`, `OncologyAnalyzer_ArribaOutput_Tests.GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba`.
+
+## Review 2026-12 (B23 WP26)
+- F128: `ResolveFusionTranscripts` with `FusionTranscribedStrand` (T13, T14). F129: `FusionTranscriptResolution.ThreePrimeTranscript` (T13, T15). Tests: `ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba`, `ResolveFusionTranscripts_StrandAgainstTheSideOfTheBreakpoint_NamesIsoformsWithoutJunction`,
+  `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba`. The overload without strands gives the results of before (T1 to T12 unchanged).
+
+## Review 2026-12 (B23 WP28)
+- F143: `HasPrematureStop` was true for every stop codon, also for the regular one at the end of the chimeric CDS, and was described as Arriba's `stop-codon`. It now means that the first stop codon is not the last whole codon; Arriba's value is `Effect` = StopCodon (a stop codon before the junction). Three expected values of `OncologyAnalyzer_AnalyzeBreakpoint_Tests`,
+  the Biopython comparison and the property test follow the definition; new test `PredictFusionProtein_StopCodon_IsPrematureOnlyBeforeTheLastCodon`. M9 is unchanged: its stop codon is followed by `GGT`.
+- F144: `AnalyzeBreakpoint` refuses a site that is no value of `BreakpointSite` (`AnalyzeBreakpoint_UndefinedSite_Throws`).

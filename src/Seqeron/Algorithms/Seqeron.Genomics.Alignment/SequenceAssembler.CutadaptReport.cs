@@ -424,6 +424,8 @@ public static partial class SequenceAssembler
         }
     }
 
+    private const int MaxReportedErrorLengths = 1_000_000;
+
     private static readonly string[] AdjacentBaseKeys = { "A", "C", "G", "T", "" };
 
     /// <summary>adapters.py <c>EndStatistics</c>: what was removed at one end of one adapter.</summary>
@@ -466,6 +468,10 @@ public static partial class SequenceAssembler
             if (partial)
             {
                 // report.py ErrorRanges
+                // one entry per allowed error: cutadapt runs out of memory on an absurd count (F2840)
+                if (rate * effective > MaxReportedErrorLengths)
+                    throw new ArgumentException(
+                        $"The error rate {rate.ToString(CultureInfo.InvariantCulture)} is too large for the report, which lists one length per allowed error (at most {MaxReportedErrorLengths}).");
                 var l = new List<int>();
                 for (int e = 1; e <= (int)(rate * effective); e++) l.Add((int)(e / rate) - 1);
                 if (l.Count == 0 || l[^1] < effective) l.Add(effective);

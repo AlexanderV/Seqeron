@@ -242,46 +242,19 @@ public class LimitationPolicy_Strict_Tests
         }
     }
 
-    // ── 3) DISORDER-REGION-001: uncalibrated confidence ──────────────────────────────────────
+    // ── 3) DISORDER-REGION-001: the unsourced confidence and its legacy overload were deleted (R3-A8.2) ──
 
     private const string DisorderSeq =
         "MKSPSEEKQDSPSEEKQRSPSEEKQDSPSEEKQGSPSEEKQDSPSEEKQRSPSEEKQDSPSEEKQ";
 
     [Test]
-    [System.Obsolete("exercises the retired legacy overload")]
-    public void Disorder_PredictDisorderLegacyHeuristics_ThrowsStrict()
+    public void Disorder_PredictDisorder_NeverThrows_InAnyMode()
     {
-        using (LimitationPolicy.UseStrict())
+        foreach (var scope in new Func<IDisposable>[] { LimitationPolicy.UseStrict, LimitationPolicy.UsePermissive })
         {
-            var ex = Assert.Throws<SeqeronLimitationException>(
-                () => DisorderPredictor.PredictDisorderLegacyHeuristics(DisorderSeq))!;
-            Assert.That(ex.LimitationId, Is.EqualTo("DISORDER-REGION-001"));
+            using (scope())
+                Assert.DoesNotThrow(() => DisorderPredictor.PredictDisorder(DisorderSeq));
         }
-    }
-
-    [Test]
-    [System.Obsolete("compares with the retired legacy overload")]
-    public void Disorder_PredictDisorder_NeverThrows_NoConfidence_KeepsBoundaries()
-    {
-        DisorderPredictor.DisorderPredictionResult regionsOnly;
-        DisorderPredictor.DisorderPredictionResult full;
-
-        using (LimitationPolicy.UseStrict())
-            regionsOnly = DisorderPredictor.PredictDisorder(DisorderSeq); // must not throw (R2-A7.1)
-
-        using (LimitationPolicy.UsePermissive())
-            full = DisorderPredictor.PredictDisorderLegacyHeuristics(DisorderSeq);
-
-        Assert.Multiple(() =>
-        {
-            // Confidence withheld (NaN) in the boundaries-only result.
-            Assert.That(regionsOnly.DisorderedRegions.All(r => double.IsNaN(r.Confidence)), Is.True,
-                "confidence is NaN in the default PredictDisorder");
-            // Boundaries (the validated TOP-IDP result) are identical.
-            Assert.That(regionsOnly.DisorderedRegions.Select(r => (r.Start, r.End)),
-                Is.EqualTo(full.DisorderedRegions.Select(r => (r.Start, r.End))));
-            Assert.That(regionsOnly.OverallDisorderContent, Is.EqualTo(full.OverallDisorderContent));
-        });
     }
 
     // ── 4) MIRNA-TARGET-001: partial context++ (omitted features) ────────────────────────────

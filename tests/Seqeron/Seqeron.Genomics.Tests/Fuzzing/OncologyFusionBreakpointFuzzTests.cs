@@ -67,7 +67,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Breakpoint OFFSETS: junction5 = FivePrimeCodingBases, junction3 = ThreePrimeStartPhase;
 ///     each must be within [0, CDS.Length] — out of range ⇒ ArgumentOutOfRangeException (§3.3)
 ///   • Out-of-frame chimeric CDS trimmed to whole codons before translation    (INV-05, §4.1)
-///   • Peptide truncated at the first stop codon; HasPrematureStop flags it     (INV-03, §6.1)
+///   • Peptide truncated at the first stop codon; HasPrematureStop: before the last codon (INV-03, §6.1)
 ///   • Null CDS ⇒ ArgumentNullException                                        (§3.3)
 ///
 /// All randomness is LOCALLY seeded (new Random(seed)); no shared static Rng.

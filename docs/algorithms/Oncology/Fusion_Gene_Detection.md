@@ -89,8 +89,8 @@ and discordant mate-pairs (`discordant_mates`):
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| candidates | IEnumerable&lt;FusionCandidate&gt; | required | Candidate breakpoints with per-class read counts (fields below) | non-null; non-negative counts whose sum fits `int` |
-| thresholds | FusionDetectionThresholds? | 1 / 2 / 5 | `MinJunctionReads`, `MinSumFrags`, `MinSpanningFragsOnly` | `default(FusionDetectionThresholds)` is 0 / 0 / 0, "no minimum support" |
+| candidates | IEnumerable&lt;FusionCandidate&gt; | required | Candidate breakpoints with per-class read counts (fields below) | non-null; symbols and read names non-null; non-negative counts whose sum fits `int`; sites defined |
+| thresholds | FusionDetectionThresholds? | 1 / 2 / 5 | `MinJunctionReads`, `MinSumFrags`, `MinSpanningFragsOnly` | not negative; `default(FusionDetectionThresholds)` is 0 / 0 / 0, "no minimum support" |
 | options | FusionFilterOptions? | STAR-Fusion defaults | Parameters and data of the later stages (fields below) | `default(FusionFilterOptions)` (every field zero) counts as "not given" |
 
 Fields of `FusionCandidate` besides the two gene symbols and the three read counts; all are optional:
@@ -151,6 +151,8 @@ The columns of STAR-Fusion's table can be written from the calls alone: `#Fusion
 ### 3.3 Preconditions and Validation
 
 - `DetectFusions(null, …)` throws `ArgumentNullException`. Empty input returns an empty list.
+- Thresholds and options: counts, percentages and FFPM must be finite and not negative, `ArribaMaxHomologIdentity` between 0 and 1, otherwise `ArgumentOutOfRangeException`. STAR-Fusion accepts negative numbers, which act like 0. Percentages above 100 are possible, and `AggregateNovelJunctionDist` may be negative.
+- A candidate with a null symbol or a null read name throws `ArgumentException`, one with an undefined `BreakpointSite` `ArgumentOutOfRangeException`. An empty symbol is accepted.
 - A candidate with a negative supporting-read count, or with counts that add up to more than 2 147 483 647, throws `ArgumentException`. `ComputeTotalSupport` throws `OverflowException` for the latter.
 - When `GeneSpanLookup` is given and a decision needs the span of a gene that has none, `ArgumentException` names the gene. The original stops there too (`confess "Error, no gene span info stored for gene ..."` in `Gene_overlap_check.pm`). Two cases need a span: a partner of a
   gene with more than `MaxPromiscuity` partners, and an alternate partner that is similar to the current one. The original also stops for partners whose span it reads without using it, so a run can finish here where the original does not; the spans cannot change its result.
@@ -276,7 +278,7 @@ or from the caller, who also supplies the alignments, the sequence strings, the 
 | 17 | `relative_support` | e-value, counts | **done** (`FilterArribaRelativeSupport`) |
 | 18 | `internal_tandem_duplication` (recover) | split-read lists with fragment filters, coverage, exon index | **done** (WP10: `RecoverArribaInternalTandemDuplication`; coverage = `IArribaCoverage`) |
 | 19 | `intronic` (`filter_both_intronic.cpp`) | read lists with `exonic` per alignment | **done** (`FilterArribaBothIntronic`; WP15: reads the lists via `ArribaAlignment.IsExonic`; per-event flags for callers without lists) |
-| 20 | `known_fusions` (recover) | known-fusion list lines (caller; Arriba's `known_fusions_*.tsv.gz` is in the release tarball), coverage | **done** (WP10: `RecoverArribaKnownFusions`, `ParseArribaBlacklistItem`; real-file lines parse) |
+| 20 | `known_fusions` (recover) | known-fusion list lines (Arriba's lists for hg19 and hg38 come with the library: `GetBundledArribaKnownFusionLines`), coverage | **done** (WP10: `RecoverArribaKnownFusions`, `ParseArribaBlacklistItem`; real-file lines parse) |
 | 21 | `in_vitro` | per-gene read counts (expression quantile), gene lookup, coverage | **done** (WP10: `FilterArribaInVitro`; gene lookup = `ArribaGenesAt` callback) |
 | 22 | `spliced` (`recover_both_spliced.cpp`) | read lists, exon index, coverage | **done** (WP10: `RecoverArribaBothSpliced`) |
 | 23 | `select_best` | counts, exon flags, coordinates | **done** (`SelectMostSupportedBreakpoints`, run twice as in `main()`) |
@@ -295,8 +297,9 @@ or from the caller, who also supplies the alignments, the sequence strings, the 
 `Filter` set by the filters), `ArribaAlignment` (contig, start, end, strand, `ArribaCigarElement` list with BAM operation codes, read sequence, gene set; `PreClipping`/`PostClipping` as in `alignment_t`; `ToAlignedRead()` feeds `IsLowEntropyFragment`),
 `ArribaExon` + `ArribaExonIndex` (`make_annotation_index` and `is_breakpoint_spliced` ported, so the splice-site tests of `homopolymer` and `multimappers` run on the real index structure, not a callback). Every filter takes the fragments in the iteration order of Arriba's
 `chimeric_alignments_t` (ordered map: sort by ordinal read name), skips fragments already discarded, sets the filter and returns the remaining count. The gene sets of the alignments come from `AnnotateArribaFragments` (WP17); the inputs that stay caller-supplied are
-the contig sequences (`mismatches`, `multimappers`) and the interesting/viral contig masks. Deviations: (1) `filter_mismatches` evaluates `1 - (1 - g/4^(L-m))^C(L,m)` with the Kahan `expm1`/`log1p` identities in double instead of `long double` `pow`; the executed probe
-(3 421 evaluations of that branch, 32 above the 0.01 threshold) has a minimum distance of 0.0027 to the threshold, far beyond double rounding, and C# agrees on every decision; (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and raise `ArgumentException` here.
+the contig sequences (`mismatches`, `multimappers`) and the interesting/viral contig masks. Deviations: (1) `filter_mismatches` evaluates `1 - (1 - g/4^(L-m))^C(L,m) > 0.01` in the 80-bit `long double` of x86. With more than 32 matching bases (`4^(L-m) > 2^64`) the base is rounded to a multiple of 2^-64, and
+from `g/4^(L-m) <= 2^-65` on it is exactly 1, so that the read is kept however large `C(L,m)` is (also when it overflows to infinity). `FilterArribaMismatches` rounds `g/4^(L-m)` to the same multiple and computes the power with `StatisticsHelper.ExpM1`/`Log1P` in double. The smallest genome that
+discards an alignment was compared for all lengths up to 320 and all numbers of mismatches (51 680 pairs). With the default P-value cut-off all are equal except two (L = 32 and 33 with one mismatch), with the cut-off 0, where only this term counts, except three; these differ by one base at genomes above 7.7e12 bases. The form without the rounding differed for 11 143 and 22 583 pairs. In a genome of 3.1e9 bases and with the default cut-off it discarded reads that the original keeps when they have 129 mismatches or more: the product in `calculate_binomial_coefficient` is then infinite, and an infinite or undefined probability is below no cut-off (F139); (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and raise `ArgumentException` here.
 **Coverage and recover stages (A1-35 / A1-36, WP10).** `OncologyAnalyzer.ArribaCoverage.cs`, `ArribaBlacklist.cs`, `ArribaRecover.cs`. Coverage is an interface, `IArribaCoverage`, with the three queries of Arriba's `coverage_t`
 (`fragment_starts_here`, `fragment_ends_here`, `get_coverage`; 20-bp windows, upstream = window - 1, downstream = window + 1, -1 for a contig without coverage), implemented by `ArribaCoverage` (a port of `coverage_t` including `resize` and `add_fragment`
 from BAM-like records) or by any caller callback. Reproduced quirk: `add_fragment` compares `bam_cigar_type(op)` (soft clip -> 1) with `BAM_CSOFT_CLIP` (4), which is never true, so only improper pairs mark a fragment chimeric. Blacklist and known-fusion lists are
@@ -401,7 +404,7 @@ Four settings of `ArribaOptions` belong to the output only: `Tags` (`-t`), `Prot
 | `site1`, `site2` | `intergenic` outside of the gene; `intron` when no exon of the gene has the breakpoint; `CDS` when some isoform is coding there; else `5'UTR` or `3'UTR` by the majority of the isoforms, `UTR` on a tie, `exon` without a coding region. `/splice-site` is added to all but the first two |
 | `type` | From contigs, directions and strands (`GetArribaFusionType`) |
 | `fusion_transcript` | See below |
-| `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts`, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame; without an isoform of the 3' part only the first one of the 5' part is tried |
+| `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts` with the predicted strands, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame; without an isoform of the 3' part only the first one of the 5' part is tried |
 | `reading_frame`, `peptide_sequence` | Translation of the assembled transcript between the gaps next to the junction, from the start codon of the 5' isoform or in its frame; needs `ATG` at the start of the coding region. The peptide is left out when the frame is `stop-codon` |
 | `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains` with `ArribaFusionEvent.TranscribedStrand1/2`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
 | `tags` | Labels of the lines of `Tags` whose first gene or range matches gene 1 and whose second one matches gene 2 (rules of the blacklist, without its keywords); characters outside of `!`-`~` and commas become `_` |
@@ -422,7 +425,7 @@ with less than 10 % of the highest coverage are cut off. The signs: `|` junction
 | Events that differ in their directions only are equal for the sort; `std::sort` leaves their order open when there are more than 16 events | Order of the events |
 
 Check: 1 800 generated inputs (cases 0-599, 2000000-2000399, 2001000-2001399 and 2002000-2002399 of `harness18.cpp`; genomes, GTF, SAM, tags, protein domains and random command lines) were run through the original program, with its isoform maps ordered by transcript id, and through this code. 8.1 million values were compared, among them 97 992 lines and
-line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 47 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
+line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 49 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
 
 **Chained stages (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14, WP15).** The stages share one state, as in `main()`: a stage sees the fragments and events as the stages before it left them. Fill `SplitReadList1`, `SplitReadList2` and
 `DiscordantMateList` of **all** events and set `ArribaAlignment.IsExonic` (Arriba's `alignment_t::exonic`); nothing else has to be carried from stage to stage. The rules:
@@ -436,7 +439,7 @@ line counts of the two files: all equal. In 18 of the inputs both end with an ex
 | Read bases | all stages that read them | `ArribaAlignment.Sequence` holds the letters of a BAM record, where Arriba gets them: lower case becomes upper case, `U` becomes `T`, unknown characters `N` (htslib 1.22.1 `seq_nt16_table`) |
 
 Malformed input is refused with `ArgumentException` (or a subclass): null elements, contigs that a mask, the coverage or the assembly does not have, alignments that reach beyond their read, contig or coverage track. The original has undefined behaviour or terminates there; where it defines a result
-(unknown contig in `coverage_t`, contig missing in `multimappers`), that result is returned. `ArribaAlignment.ParseCigar` raises `FormatException` for what htslib refuses (operation without length, trailing digits, unknown operation, length of 2^28 or more).
+(unknown contig in `coverage_t`, contig missing in `multimappers`), that result is returned. `ArribaAlignment.ParseCigar` reads the string with `Seqeron.Genomics.Core.Cigar.Parse`, which refuses what htslib refuses (`FormatException`: operation without length, trailing digits, unknown operation, length of 2^28 or more); `*` (no CIGAR) is refused here, because Arriba looks only at mapped reads.
 
 Check: 700 random cases (56 269 events, 18 494 of them internal tandem duplications, 165 864 fragments), 14 read-level stages, `find_fusions` and 28 event stages of the unmodified C++ in the order of `main()`; the C# stages start from the initial state only. All 8 627 489 compared values (filters, counts,
 e-values, confidence, genomic breakpoints after every stage, read lists at the end) agree, with the reference as in the soft-masked FastA file, in upper case and in lower case, and with reads in mixed case. Before the correction 244 971 values differed with an upper-case reference (final filter of 789 events) and
@@ -458,7 +461,7 @@ and other database files" and `documentation/04-Input-files.md` says they are in
 (46.6 / 54.8 / 159 / 103 MB), `known_fusions_*_v2.5.1.tsv.gz` (hg38: 12 KB, 1 166 lines, Mitelman Database), `protein_domains_*_v2.5.1.gff3` (hg38: 21.6 MB, Pfam), `cytobands_*`, the viral RefSeq FASTA and a prebuilt `arriba` binary; the
 LICENSE states MIT for "code & executable, documentation, and database files", `database/CREDITS` names the underlying data sources (Mitelman, Pfam, HPA/ENCODE/Roadmap/BodyMap/NCT MASTER, UCSC). Consequences: the blacklist
 data are not embedded (47-159 MB); the filter takes them as lines from the caller (`FilterArribaBlacklistedRanges`, WP10); the earlier
-"BLOCKED: Arriba domain GFF only in release tarball" (A1-31) and "unreachable" (A1-32) premises are obsolete: the files are reachable through the proxy and small enough for the known-fusion list (12 KB) to be embedded after the Mitelman terms of use are checked.
+"BLOCKED: Arriba domain GFF only in release tarball" (A1-31) and "unreachable" (A1-32) premises are obsolete: the files are reachable through the proxy, and the known-fusion lists (12 KB) are embedded (`GetBundledArribaKnownFusionLines`, F57).
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -474,8 +477,10 @@ data are not embedded (47-159 MB); the filter takes them as lines from the calle
 | 8 | `ReadStarChimericJunctions` also reads lines with 20 columns and the older format with 14 or 15 | Extension | STAR-Fusion reads 21 columns only and drops other lines without a message. The missing columns are the read group (absent = `GRPundef`) and scores that no script uses | accepted | STAR omits the last column without `--outSAMattrRGline`; other column counts are skipped and counted (`SkippedLines`) |
 | 9 | A breakpoint whose 15 exonic or 2 intronic bases begin before the first base of a contig | Input | Empty dinucleotide and entropy 0; the original stops with an error (`samtools`: "Coordinates must be > 0") | accepted | Beginning at position 0 the original itself writes these values |
 | 10 | Several genes with one symbol: the gene span of the symbol is that of the last gene of the annotation | Determinism | The original takes the last line of `ref_annot.gtf.gene_spans`, whose order is the random order of a Perl hash | accepted | |
-| 11 | Gene models follow `BuildFusionGeneAnnotation` (Arriba's rules) | Input | Genes above 3 Mb and six erroneous GENCODE transcripts are left out; the original uses every exon line | accepted | One annotation object serves both paths |
+| 11 | STAR-Fusion: gene models follow `BuildFusionGeneAnnotation` (Arriba's rules) | Input | Genes and transcripts above 3 Mb and six erroneous GENCODE transcripts are left out; the original uses every exon line | accepted | One annotation object serves both paths |
 | 12 | Rows with the same score and breakpoints are ordered by gene | Determinism | The original leaves them in the random order of a Perl hash | accepted | |
+| 13 | Several transcripts above 3 Mb with exons in one gene are removed in the order of the file | Determinism | Arriba takes them in the order of a C++ hash table. Only the bounds of a gene that shares such a transcript with another gene can differ, because each removal adapts the gene of the last exon record only | accepted | The named GENCODE transcripts have a fixed order |
+| 14 | A transcript with an exon that occurs twice or overlaps another one | Input | Arriba follows pointers from one exon to the next, which here gives another sequence of exons. Seen in the columns `fusion_transcript` and `peptide_sequence` (7 of 1 750 generated cases; 6 of the 128 cases of the first 800 that repeat an exon) | accepted | None of the 5 087 789 exon lines of Ensembl 116 (human) overlaps another one of its transcript; other sources were not searched |
 
 ### 5.6 STAR-Fusion from `Chimeric.out.junction` to candidates (review 2026-09, B23 WP20, A2-6)
 

@@ -169,6 +169,78 @@ public class OncologyAnalyzer_DetectFusions_Tests
             "Null candidate collection must throw ArgumentNullException.");
     }
 
+    // A3-5: values that no option of STAR-Fusion can have (Getopt::Long refuses nan and inf) or that have no meaning of their own (a negative minimum does the same as 0).
+    private static IEnumerable<OncologyAnalyzer.FusionFilterOptions> InvalidOptions()
+    {
+        var options = new OncologyAnalyzer.FusionFilterOptions();
+        yield return options with { MinFfpm = double.NaN };
+        yield return options with { MinFfpm = double.PositiveInfinity };
+        yield return options with { MinFfpm = -0.1 };
+        yield return options with { MinAltPctJunction = double.NaN };
+        yield return options with { MinAltPctJunction = -1 };
+        yield return options with { MaxPromiscuity = -1 };
+        yield return options with { MinPctDominantPromiscuity = -1 };
+        yield return options with { MinNovelJunctionSupport = -1 };
+        yield return options with { TotalRnaSeqFragments = -1 };
+        yield return options with { ArribaMinSupport = -1 };
+        yield return options with { ArribaMaxHomologIdentity = -0.1f };
+        yield return options with { ArribaMaxHomologIdentity = 1.1f };
+        yield return options with { ArribaMaxHomologIdentity = float.NaN };
+    }
+
+    [TestCaseSource(nameof(InvalidOptions))]
+    public void DetectFusions_OptionOutOfRange_Throws(OncologyAnalyzer.FusionFilterOptions options)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.DetectFusions([], null, options));
+        Assert.That(error!.ParamName, Is.EqualTo("options"));
+    }
+
+    [TestCase(-1, 0, 0)]
+    [TestCase(0, -1, 0)]
+    [TestCase(0, 0, -1)]
+    public void DetectFusions_NegativeThreshold_Throws(int junction, int sum, int spanning)
+    {
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.DetectFusions([], new OncologyAnalyzer.FusionDetectionThresholds(junction, sum, spanning)));
+        Assert.That(error!.ParamName, Is.EqualTo("thresholds"));
+    }
+
+    // Values that STAR-Fusion accepts and that mean something: 0 everywhere, percentages above 100, the numbers of --max_sensitivity and --full_Monty, and a negative distance (documented: no merging).
+    [Test]
+    public void DetectFusions_ValuesOfTheOriginal_AreAccepted()
+    {
+        Candidate[] candidates = [new("EML4", "ALK", 3, 2, 4, LeftBreakpoint: "chr2:42522656:+", RightBreakpoint: "chr2:29446394:-")];
+        var zero = new OncologyAnalyzer.FusionDetectionThresholds(0, 0, 0);
+        var options = new OncologyAnalyzer.FusionFilterOptions();
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, zero, options with { MaxPromiscuity = 1_000_000, MinPctDominantPromiscuity = 1, MinAltPctJunction = 1e-3, MinFfpm = 0, MinNovelJunctionSupport = 1 }), Has.Count.EqualTo(1));
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, zero, options with { MinPctDominantPromiscuity = 0, MinAltPctJunction = 0, MinNovelJunctionSupport = 0, AggregateNovelJunctionDist = -1, ArribaMaxHomologIdentity = 0 }), Has.Count.EqualTo(1));
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, zero, options with { MinPctDominantPromiscuity = 101, MinAltPctJunction = 1000, ArribaMaxHomologIdentity = 1 }), Has.Count.EqualTo(1));
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, zero, options with { MaxPromiscuity = 0 }), Is.Empty, "a gene has at least one partner");
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, default(OncologyAnalyzer.FusionDetectionThresholds), default(OncologyAnalyzer.FusionFilterOptions)), Has.Count.EqualTo(1));
+        });
+    }
+
+    private static IEnumerable<TestCaseData> InvalidCandidates()
+    {
+        var valid = new Candidate("A", "B", 3, 2, 4);
+        yield return new TestCaseData(valid with { Gene5Prime = null! }, typeof(ArgumentException)).SetArgDisplayNames("5' symbol null");
+        yield return new TestCaseData(valid with { Gene3Prime = null! }, typeof(ArgumentException)).SetArgDisplayNames("3' symbol null");
+        yield return new TestCaseData(default(Candidate), typeof(ArgumentException)).SetArgDisplayNames("default");
+        yield return new TestCaseData(valid with { JunctionReadIds = ["r1", null!] }, typeof(ArgumentException)).SetArgDisplayNames("junction read null");
+        yield return new TestCaseData(valid with { SpanningFragmentIds = [null!] }, typeof(ArgumentException)).SetArgDisplayNames("spanning fragment null");
+        yield return new TestCaseData(valid with { Site5Prime = (OncologyAnalyzer.BreakpointSite)99 }, typeof(ArgumentOutOfRangeException)).SetArgDisplayNames("5' site undefined");
+        yield return new TestCaseData(valid with { Site3Prime = (OncologyAnalyzer.BreakpointSite)(-1) }, typeof(ArgumentOutOfRangeException)).SetArgDisplayNames("3' site undefined");
+    }
+
+    // A3-5: NullReferenceException or a result before
+    [TestCaseSource(nameof(InvalidCandidates))]
+    public void DetectFusions_InvalidCandidate_Throws(Candidate candidate, Type expected)
+    {
+        var error = Assert.Throws(expected, () => OncologyAnalyzer.DetectFusions([candidate])) as ArgumentException;
+        Assert.That(error!.ParamName, Is.EqualTo("candidates"));
+    }
+
     // M13 — a negative supporting-read count is invalid → ArgumentException.
     [Test]
     public void DetectFusions_NegativeCount_Throws()

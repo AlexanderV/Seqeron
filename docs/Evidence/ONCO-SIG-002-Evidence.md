@@ -597,3 +597,25 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - `fit_signatures_pool` on ten exposures of 0.6 returns -3 and nine times 1: the largest exposure takes up the rounding difference. In 20 000 random samples of Poisson counts with 3 to 8 signatures no
   exposure was negative.
 - The former library kept samples without mutations and evaluated ranks above the number of samples: ranks 1 to 6 on four samples of which one is empty gave a median L2 error of 57.389 at rank 1 instead of 60.17.
+
+---
+
+## Review 2026-12 (B23, WP27) - exome and stability-drop rules, standard errors, fit of the replicates
+
+- **SigProfilerExtractor 1.6.1** `subroutines.py`: `stabVsRError` (`sequence == "exome"` compares the rank-sum p-value with 1.0 instead of 0.05; `allow_stability_drop=True` keeps the stable ranks with
+  a lower average stability as candidates), `reclustering` (`scipy.stats.sem(..., ddof=1)` of the members of a cluster, for signatures and activities), `denormalize_samples` (H scaled to the sample totals of
+  the replicate, whole numbers), `replicate_diagnostics` and `calculate_similarities` (values rounded per sample, infinite divergence replaced by 1000, pandas `mean` over the samples),
+  `export_information` (`*_Signatures_SEM_Error.txt`, `*_NMF_Activities_SEM_Error.txt`, `*_NMF_Convergence_Information.txt`). All of them are results of the analysis, none only describes the run of the program.
+- `sigProfilerExtractor()` was executed on random matrices as in WP21, now with the factors H and four calls of `stabVsRError` per run (both options off and on). For ten cases the whole program was also run with
+  `exome` and `allow_stability_drop` set: same rank and same p-values as the four calls.
+- Result for 1 200 further cases (2 081 ranks, 232 of them with 8 or more signatures): the replicate matrices are equal to the last bit; samples, ranks, 49 071 exposures, stabilities, 12 667 `L2_Norm_%`, 166 p-values and
+  the selected rank are equal; signatures within 2.3e-16; 114 021 standard errors and 50 323 values of the replicate fits within 1e-15; 2 666 rank choices equal (cases without a stable rank and two choices in which the
+  reference raises are not compared). `exome=True` changes the selected rank in 10 cases, the stability drop in 3. 57 cases are stored.
+- `stabVsRError` alone, executed on random tables of stabilities and sample errors with random thresholds: 19 518 choices over the four settings (6 000 tables), rank and p-values equal to `ChooseRank`.
+- `np.mean` adds eight and more numbers in another order than from left to right. For ranks from 8 on this gives another average stability in 105 of 232 ranks before rounding; after the rounding to two decimals it
+  is rare. Case 10191 is one: 0.29, against 0.30 from left to right.
+- **SciPy 1.18.1** `rectangular_lsap.cpp` (Crouse 2016, https://doi.org/10.1109/TAES.2016.140952): the column loop starts with the last column and prefers a free column among equal path lengths. On 40 000 cost matrices of
+  1 to 8 rows and columns, three quarters of them with ties, the port returns SciPy's assignment every time; the former solver returned another assignment of equal cost for 6 989.
+- **MutationalPatterns** `rename_nmf_signatures`, executed: the first of several references with the same cosine gives the name.
+- **deconstructSigs 1.9.0** `whichSignatures.R`, the lines from `weights <- w/sum(w)` to `unknown <- 1 - sum(weights)`, executed for weights that sum to 0.42 and 0.4: the cutoff of 0.06 applies to the weights divided by
+  their sum, also when the sum is below 1: (0.3, 0.02, 0.1) gives 0.714, 0, 0.238; (0.3, 0.024, 0.076) gives 0.75, 0.06, 0.19.

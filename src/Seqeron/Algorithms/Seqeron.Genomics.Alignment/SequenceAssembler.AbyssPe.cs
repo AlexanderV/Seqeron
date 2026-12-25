@@ -90,9 +90,9 @@ public enum AbyssPeAligner
     BwaMem,
     /// <summary><c>aligner=bwa</c>: <c>bwa aln</c> and <c>bwa samse</c> of the interleaved reads and <c>abyss-fixmate</c>.</summary>
     Bwa,
-    /// <summary><c>aligner=bwasw</c>: the wrapper keeps only the first of consecutive records of one name, and <c>bwa</c> removes <c>/1</c> and <c>/2</c> from the names of
-    /// the interleaved reads, so every second read is lost and the pipeline stops (empty fragment-size histogram), as the real one does; the method throws. The alignment
-    /// itself (<c>bwa bwasw</c>) is not ported: when unchaste reads shift the interleaving so that both mates of a pair could survive, <see cref="NotSupportedException"/>.</summary>
+    /// <summary><c>aligner=bwasw</c>: <c>bwa bwasw</c> of the interleaved reads, the wrapper's <c>awk</c> filter and <c>abyss-fixmate</c>. The filter keeps only the first of consecutive
+    /// records of one name and <c>bwa</c> removes <c>/1</c> and <c>/2</c>, so normally every second read is lost and the pipeline stops (empty fragment-size histogram); only
+    /// reads shifted against their mates by discarded unchaste reads can leave pairs.</summary>
     BwaSw,
     /// <summary><c>aligner=bowtie2</c>: <c>bowtie2 --local</c> of the interleaved FASTQ reads (the wrapper's intended command; as shipped it passes positional arguments that
     /// Bowtie 2 2.5 refuses, so the real pipeline always fails).</summary>
@@ -234,7 +234,6 @@ public static partial class SequenceAssembler
         var aligner = o.StrandSpecific && o.Aligner != AbyssPeAligner.MapSsq ? AbyssPeAligner.Map : o.Aligner; // other aligners do not support ss=1
         if (o.Db && aligner is not (AbyssPeAligner.Map or AbyssPeAligner.MapSsq))
             throw new InvalidOperationException($"db: the {aligner} aligner of abyss-pe does not accept --db, so the pipeline fails as the real one does.");
-        if (aligner == AbyssPeAligner.BwaSw) throw AbyssBwaSwFailure(AbyssToFastq(reads, extra, interleave: true));
         IReadOnlyList<string> output;
         string histogram;
         if (aligner == AbyssPeAligner.KAligner)
@@ -247,6 +246,7 @@ public static partial class SequenceAssembler
             var sam = aligner switch
             {
                 AbyssPeAligner.BwaMem => AbyssBwaMem(AbyssToFastq(reads, extra, interleave: false), targetFasta, distance.MinAlign),
+                AbyssPeAligner.BwaSw => AbyssBwaSw(AbyssToFastq(reads, extra, interleave: true), targetFasta),
                 AbyssPeAligner.Bwa => AbyssBwaAln(AbyssToFastq(reads, extra, interleave: true), targetFasta),
                 AbyssPeAligner.Bowtie2 => AbyssBowtie2(AbyssToFastq(reads, extra, interleave: true), targetFasta),
                 AbyssPeAligner.Bowtie => AbyssBowtieWrapper(AbyssToFastq(reads, extra, interleave: true), targetFasta),

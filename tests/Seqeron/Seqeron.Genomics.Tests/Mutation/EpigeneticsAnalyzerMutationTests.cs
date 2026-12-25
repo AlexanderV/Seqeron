@@ -23,73 +23,50 @@ public class EpigeneticsAnalyzerMutationTests
     public void PredictChromatinState_K4me1ExactlyAtThreshold_IsWeakEnhancer()
     {
         // Signal exactly equal to the default 0.5 presence call must count as PRESENT (>=).
-        var state = PredictChromatinState(0, 0.5, 0, 0, 0, 0);
+        var state = PredictChromatinState(0, 0.5, 0, 0, 0, 0, presenceThreshold: 0.5);
         Assert.That(state, Is.EqualTo(ChromatinState.WeakEnhancer)); // a '>' mutant ⇒ LowSignal
     }
 
     [Test]
     public void PredictChromatinState_K36me3ExactlyAtThreshold_IsTranscribed()
     {
-        Assert.That(PredictChromatinState(0, 0, 0, 0.5, 0, 0), Is.EqualTo(ChromatinState.Transcribed));
+        Assert.That(PredictChromatinState(0, 0, 0, 0.5, 0, 0, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.Transcribed));
     }
 
     [Test]
     public void PredictChromatinState_K27me3ExactlyAtThreshold_IsRepressed()
     {
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0.5, 0), Is.EqualTo(ChromatinState.Repressed));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0.5, 0, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.Repressed));
     }
 
     [Test]
     public void PredictChromatinState_K9me3ExactlyAtThreshold_IsPresent()
     {
         // signal == threshold is present: Roadmap18 (default) → the near-tie ZNF/Rpts. Below the threshold → Quies.
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5), Is.EqualTo(ChromatinState.ZnfRepeats));
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.49), Is.EqualTo(ChromatinState.LowSignal));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.ZnfRepeats));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.49, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.LowSignal));
     }
 
     [Test]
     public void AnnotateHistoneModifications_MarkExactlyAtThreshold_IsPresent()
     {
         // signal == threshold is present (guard is strict 'signal < threshold' ⇒ LowSignal only below).
-        var mods = AnnotateHistoneModifications(new[] { (0, 10, "H3K4me3", 0.5) }).ToList();
+        var mods = AnnotateHistoneModifications(new[] { (0, 10, "H3K4me3", 0.5) }, presenceThreshold: 0.5).ToList();
         Assert.That(mods, Has.Count.EqualTo(1));
         Assert.That(mods[0].PredictedState, Is.EqualTo(ChromatinState.ActivePromoter));
     }
 
     #endregion
 
-    #region PredictImprintedGenesLegacy — retired score formula & inclusive call boundaries (R2-A7.2)
-
-#pragma warning disable CS0618 // the obsolete legacy overload is the subject here
+    #region PredictImprintedGenes — Akbari 2022 Δ criterion: strict boundary (the retired legacy overload was deleted, R3-A8.1)
 
     [Test]
-    public void PredictImprintedGenes_DifferenceExactlyAtCutoff_IsReported()
+    public void PredictImprintedGenes_DifferenceExactlyAtAkbariCutoff_IsNotReported()
     {
-        // |maternal − paternal| == minDifference (0.4): the inclusive '>=' reports it.
-        var genes = PredictImprintedGenesLegacy(new[] { ("g", 0, 10, 0.5, 0.1) }).ToList();
-        Assert.That(genes, Has.Count.EqualTo(1)); // a '>' mutant would drop it
+        // |0.25 − 0.05| == 0.20 exactly (binary-exact): the strict '>' drops it; a '>=' mutant would report it.
+        Assert.That(PredictImprintedGenes(new[] { ("g", 0, 10, 0.25, 0.05) }), Is.Empty);
+        Assert.That(PredictImprintedGenes(new[] { ("g", 0, 10, 0.26, 0.05) }).Count(), Is.EqualTo(1));
     }
-
-    [Test]
-    public void PredictImprintedGenes_ExactImprintingScoreAndOrigin()
-    {
-        // maternal 0.9, paternal 0.1: diff = 0.8; score = diff/(m+p+0.01) = 0.8/1.01.
-        var gene = PredictImprintedGenesLegacy(new[] { ("g", 0, 10, 0.9, 0.1) }).Single();
-        Assert.That(gene.ImprintingScore, Is.EqualTo(0.8 / 1.01).Within(Tol)); // pins the score formula
-        Assert.That(gene.ParentalOrigin, Is.EqualTo("Maternal"));
-        Assert.That(gene.HasDMR, Is.True); // 0.8 > 0.5
-    }
-
-    [Test]
-    public void PredictImprintedGenes_DmrThresholdIsStrict()
-    {
-        // diff exactly 0.5: HasDMR uses strict '> 0.5' ⇒ false. A '>=' mutant flips it to true.
-        var gene = PredictImprintedGenesLegacy(new[] { ("g", 0, 10, 0.6, 0.1) }).Single();
-        Assert.That(gene.HasDMR, Is.False);
-        Assert.That(gene.ParentalOrigin, Is.EqualTo("Maternal"));
-    }
-
-#pragma warning restore CS0618
 
     // Sourced default (Akbari 2022, |Δ| > 0.20): score = |Δ|, HasDMR = criterion passed, origin = more-methylated parent.
     [Test]

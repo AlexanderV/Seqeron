@@ -323,7 +323,7 @@ COSMIC references").
 | INV-KL-1 | KL divergence D(V‖WH) is monotonically non-increasing across iterations | Yes | Source 9 (Theorem 2) |
 | INV-KL-2 | KL extraction recovers separable planted signatures (cosine ~1) | Yes | Source 7/9 |
 | INV-RS-1 | Rank 1 ⇒ cophenetic correlation = 1.0 (all-ones consensus) | Yes | Source 10 |
-| INV-RS-2 | Mean reconstruction error is non-increasing in rank on factorable data | Yes | Source 7/11 |
+| INV-RS-2 | The two error quantities of a solution are those of SigProfilerExtractor: `Matrix Frobenius%` = 100·‖V − W·H‖_F/‖V‖_F over all samples, and `L2_Norm_%` of a sample = 100·‖v − W·h‖₂/‖v‖₂ with the residual norm and the percentage each rounded to 3 decimals (`calculate_similarities`); `MedianSampleRelativeL2Error` is their median. (The former wording — the mean replicate objective does not grow with the rank — had no source: no reference states it, and the reference does not report that quantity. 340 searched configurations of `SelectRank` did not falsify it, so it is not a defect, only unsourced; B23/WP24.) | Yes | Source 11 (`calculate_similarities`, `stabVsRError`) |
 | INV-RS-3 | Selection is deterministic for a fixed base seed (derived seed sequence) | Yes | fixed seed convention |
 | INV-MT-1 | Cosine match of a positively-scaled/exact copy of a reference = that reference, cosine 1.0 | Yes | Source 1/11 (cosine scale-invariance) |
 
@@ -338,11 +338,12 @@ COSMIC references").
 | M-KL5 | Frobenius backward-compat | default overload == explicit Frobenius | equal FinalResidual | this overload routing |
 | M-RS1 | Rank selection true k | planted k0=2, ranks 1..3 | SelectedRank = 2; 3 diagnostic rows ascending | Source 10/11 |
 | M-RS2 | Rank-1 cophenetic | rank 1 row | cophenetic = 1.0 | Source 10 |
-| M-RS3 | Error vs rank | Frobenius, ranks 1..3 | err(2) ≤ err(1) | Source 7/11 |
+| M-RS3 | The error quantities of every rank | Frobenius, ranks 1..3 | `RelativeFrobeniusError`, `SampleRelativeL2Errors` and `MedianSampleRelativeL2Error` of each diagnostic row are recomputed from its own signatures and exposures with the formulas of INV-RS-2 | Source 11 |
 | M-RS4 | Selection determinism | same seed | identical report | fixed seed |
 | S-RS5 | Single candidate | minRank=maxRank=2 | SelectedRank=2; 1 row | range degenerate |
 | M-MT1 | Cosine match scaled/unrelated | 5·ref0, ref1 | ref0 cosine 1.0; ref1 cosine 1.0; cross < 0.5 | Source 1/11 |
 | M-MT2 | One match per extracted | exact copy of ref1 | ReferenceIndex 1, cosine 1.0 | Source 11 |
+| M-CH1 | The whole chain from called variants | 12 stored cases of `signature_chain_oracle.jsonl.gz` | catalog, `total_analyzed`, exome-to-genome normalisation, the solution of every rank, the selected rank, the rank-sum p-value, the COSMIC match, the NNLS and QP refit, the bootstrap replicates, the percentile interval and the signatures called present are those of the reference tools run in the same order | SigProfilerMatrixGenerator 1.6.0, deconstructSigs 1.9.0, SigProfilerExtractor 1.6.1, sigminer 2.4.1, MSA (executed) |
 | V (enh) | Validation | null/minRank<1/maxRank<minRank/maxRank>channels/runs<1/threshold range; match null/mismatch/empty refs | throws | contract |
 
 ### B.6 Coverage (enhancement)
@@ -403,16 +404,37 @@ Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shar
 ## Review 2026-12 (B23, WP21) - the solutions of SelectRank
 
 Class `OncologyAnalyzer_SigProfilerSolutions_Tests`. The oracle is `sigProfilerExtractor()` of SigProfilerExtractor 1.6.1, executed on random matrices by
-`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; what is replaced is listed in the header of the script).
+`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; 57 and 111 since WP27; what is replaced is listed in the header of the script).
 
 | Test | Expected value from |
 |------|---------------------|
-| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (48 cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
-| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (48 cases) | oracle: solution and `P-value`; without a stable rank (5 cases) the smallest rank, a declared deviation |
-| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 16, range lowered 31, both limits lowered 19, manual cutoff 12, no stable rank 5 |
+| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (all stored cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
+| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (all stored cases) | oracle: solution and `P-value`; without a stable rank (6 cases) the smallest rank, a declared deviation |
+| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 20, range lowered 36, both limits lowered 19, manual cutoff 15, no stable rank 6, another rank for exomes 6, another rank with the stability drop 2 |
 | `SelectRank_SampleWithoutMutations_IsLeftOut`, `SelectRank_MinRankAboveTheSamples_EvaluatesTheNumberOfSamples`, `SelectRank_OneReplicate_NeedsAnAnalysisOfRankOneOnly` | `sigpro.py` `check_input_samples`, `startProcess`, `endProcess` |
 | `SelectRank_NoMutationsOrLog2BelowOne_NamesTheMatrix` | contract |
 | `SelectRank_Normalization_IsCheckedAsInSigProfilerExtractor`, `SelectRank_ManualCutoff_IsUsedInsteadOfTheMixtureCutoff` | `check_matrix_normalization`; `100X` = 100 x channels |
 | `SelectRank_ReconstructionErrors_AreTwoQuantities` | by hand: exact two-signature matrix, replicate objectives 1, 2, 6 |
 | `RefitSamples_FewMutationsOnManySignatures_LargestExposureTakesTheDifference_AsInTheReference` | executed `fit_signatures_pool`: -3 and nine times 1 |
 | `GetSelectedSolution_ResultWithoutSolutions_Throws`, `ExtractSignatures_ToleranceNotANumber_Throws`, `ExtractSignatures_LargestIterationLimit_DoesNotReserveMemory` | contract |
+
+## Review 2026-12 (B23, WP27) - exome and stability drop, standard errors, replicate fits, equal costs
+
+The oracle of WP21 now also stores H, the standard errors, the convergence table and the rank choice under the four settings of the two options (57 cases, 111 ranks).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_ExomeAndStabilityDrop_SelectTheRankOfSigProfilerExtractor` (57 cases) | oracle: solution and `P-value` for `exome`, `allow_stability_drop` and both |
+| `SelectRank_ExomeAndStabilityDrop_ArePassedToTheRankChoice` | the public method against `ChooseRank` on a matrix with rank 3 by default, 4 for exomes and 2 with the stability drop |
+| `SelectRank_StandardErrorsAndReplicateFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `reclustering`, `replicate_diagnostics` |
+| `SelectRank_EightSignatures_AverageStabilityIsThatOfNumPy` | oracle, case 10191: `avgStability` 0.29; the plain sum gives 0.30 |
+| `MeasureReplicate_UndefinedAndInfiniteValues_AsInReplicateDiagnostics` | executed `replicate_diagnostics` |
+| `SelectRank_OneReplicate_HasNoStandardErrors` | `scipy.stats.sem` of one value |
+| `SelectRank_ConvergenceIterations_AreZeroWhenTheLimitEndsTheReplicate` | `nmf_cpu.py`: the index is set on convergence only |
+| the matrix given to the NMF is now compared exactly (was 1e-12 percent) | oracle |
+
+| Test (class `OncologyAnalyzer_NmfRankSelectionReference_Tests`) | Expected value from |
+|------|---------------------|
+| `SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy` (8 matrices) | executed `scipy.optimize.linear_sum_assignment` 1.18.1 |
+| `MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference` (7 cases) | executed `cdist(cosine)` and `linear_sum_assignment` |
+| `MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns` | executed `rename_nmf_signatures` |

@@ -230,3 +230,20 @@ removed private `Percentile`; the estimator itself is covered by `StatisticsHelp
 | `OncologyAnalyzer_SignatureBootstrapStatistics_Tests` | `BootstrapExposurePValues`: defaults, unequal totals, recycled totals, fallback to the proportion, zeros | sigminer 2.4.1 `report_bootstrap_p_value`, R 4.3.3 |
 | same | `BootstrapExposureReplicates` / `RefitResamples`: QP and NNLS refits, errors, cosines | sigminer 2.4.1 `sig_fit_bootstrap` with nnls and quadprog |
 | same | `OptimiseSignatureSet`, `SignatureRemovalTrajectory`, `SelectFromTrajectory`, `AutomaticWeakThresholds` | MSA `run_NNLS.py` functions |
+
+## 10. Review B23, WP23 (2026-12-25)
+
+| Test class | Covers | Expected value from |
+|------------|--------|---------------------|
+| `OncologyAnalyzer_SignatureRefitOracle_Tests` | `ResampleCatalogs`, `ResampleResiduals`, `BootstrapExposureReplicates` with all seven `BootstrapResampling` values but `Poisson`, three NumPy streams, signature selection, scaled weights (240 cases) | MSA `run_NNLS.py`, executed (`TestData/Oncology/msa_bootstrap_oracle.py`) |
+| same | `RefitExposures`, `RefitResamples`: `LikelihoodStepwise`, `LikelihoodRatioMinimalSet`, `AutoReduce`, `RelativeThreshold` (208 catalogs, 1791 fits, 144 bootstraps) | sigminer 2.4.1 `sig_fit`, `sig_fit_bootstrap`, executed (`sigminer_fits_oracle.R`) |
+| same | the schemes with `System.Random`: distribution of weights, counts and residuals; option and argument checks | definition of the schemes; sigminer's refusal of `auto_reduce` for the likelihood fits |
+| `NumPyRandom_Tests` | `MersenneTwister19937.FromState`, `NextInteger`, `Choice(n, count)`, `Shuffle`, argument checks of `NumPyDistributions` | NumPy 2.5.3 and R 4.3.3, executed (`numpy_random_oracle.py`) |
+
+In four `likelihood` fits (cases 164 and 9002) sigminer's result depends on rounding errors; there the expected value is that of sigminer with costs rounded to 9 decimals (lines `EXACT`).
+
+## 11. Review B23, WP24 and WP27 (2026-12-25): chain test
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 5 and 6 of the chain, on the catalog that step 1 made from the variants and with five fixed COSMIC references: the NNLS and the sum-constrained refit, the binomial bootstrap replicates with their refits, mean and percentile interval | scipy `nnls`, sigminer 2.4.1 `sig_fit`, MSA `run_NNLS.py`, `numpy.percentile`, executed |

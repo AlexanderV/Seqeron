@@ -168,13 +168,13 @@
 |---|-----------|---------|
 | 1 | Symbol comparison is case-insensitive (ordinal-ignore-case), order-preserving (Evidence Assumption 2) | INV-4, S1 |
 
-(Known-fusion membership being caller-supplied is a scope decision per the unit mandate, not a correctness-affecting assumption about the algorithm's formal behavior — the format/keying rules are fully source-backed.)
+(Known-fusion membership is an argument of `MatchKnownFusions`; `GetBundledMitelmanFusions` is a ready-made set (F57). This is a scope decision, not a correctness-affecting assumption about the algorithm's formal behavior — the format/keying rules are fully source-backed.)
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. None. The designation format and directional keying are fully defined by Bruford et al. (2021); the known-fusion set is intentionally caller-supplied (Framework algorithm).
+1. None. The designation format and directional keying are fully defined by Bruford et al. (2021); the known-fusion set is an argument (Framework algorithm), for which the library has a bundled Mitelman list.
 
 ## Review 2026-12 (B23, F18)
 - `MatchKnownFusions(..., orientationAmbiguous)`: reciprocal key tried only when the 5'/3' orientation is ambiguous (Arriba `known_fusions` spec + `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`.

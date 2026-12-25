@@ -94,7 +94,7 @@ hand-written table is not offered as a decoder.
 | h3k36me3 | double | required | H3K36me3 signal | as above |
 | h3k27me3 | double | required | H3K27me3 signal | as above |
 | h3k9me3 | double | required | H3K9me3 signal | as above |
-| presenceThreshold | double | 0.5 | inclusive present call (`signal >= threshold`) | normalized scale |
+| presenceThreshold | double | required | inclusive present call (`signal >= threshold`; ChromHMM `-g signalthresh` semantics); no default (R3-A7.2) | caller's scale |
 
 ### 3.2 Output / Return Value
 
@@ -151,8 +151,8 @@ when both H3K4me3 and H3K4me1 are present reflects the Roadmap TSS-above-Enh ord
 
 ### 5.2 Current Behavior
 
-`presenceThreshold` defaults to 0.5 on a normalized [0,1] signal and is an inclusive call
-(`signal >= threshold`). `FindAccessibleRegions` follows MACS3 `bdgpeakcall` (`BedGraph.call_peaks`): a sample is a bedGraph bin
+`presenceThreshold` has **no default** (audit R3-A7.2): ChromHMM's own numeric call on a signal track is the caller-chosen `-g signalthresh` ("met or exceeded"; its default 0 means "not used") and its read-count call is the Poisson tail of `BinarizeReadCounts`, so no value is sourced for an arbitrary normalized scale; the former default 0.5 ("midpoint of the normalized scale") was removed and callers state the call. It is an inclusive call
+(`signal >= threshold`). `FindAccessibleRegions` follows MACS3 `bdgpeakcall` (`BedGraph.call_peaks`) including its defaults `threshold = 5` (`-c`), `minWidth = 200` (`-l`), `maxGap = 30` (`-g`) (`macs3 bdgpeakcall --help`; run without options on a 12,382-sample track it equals the default call, audit R3-A7.1; the former 0.5/100/50 had no source): a sample is a bedGraph bin
 `[position, position + binWidth)` (default 1 bp); bins with `signal >= threshold` are merged while the gap
 (next start − previous end) is `<= maxGap`; a peak is kept when `lastEnd − firstStart >= minWidth`; `Start` is the first bin
 start and `End` the last covered base (the MACS bed end is `End + 1`); the score is the maximum signal and
@@ -208,8 +208,8 @@ methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative 
 β between the parental values and within 0.25–0.75; Court et al. 2014, Genome Res 24:554, Methods, PMC3975056 — the Limma
 P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|Δ| > 0.20; the p < 0.001 leg needs read
 counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. `PredictImprintedGenes(genes)` is the `Akbari2022Delta` call
-(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) survives only as the `[Obsolete]`
-`PredictImprintedGenesLegacy`. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) and its `[Obsolete]`
+`PredictImprintedGenesLegacy` were deleted (R3-A8.1). `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
@@ -246,8 +246,8 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Intentionally simplified (declared):**
 
-- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a fixed presence threshold (default 0.5 on a normalized signal): by default the Roadmap model argmax with the stationary prior (no transition context); the hand-written `SignatureTable` was deleted (R2-A7.3). Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
-- The collapse of the 15-/18-state mnemonics to the nine-class `ChromatinState` is a library summary (not part of the Roadmap release); the 15-state model has no H3K27ac, so its enhancers are all `WeakEnhancer`.
+- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a caller-supplied presence threshold (no default, R3-A7.2): by default the Roadmap model argmax with the stationary prior (no transition context); the hand-written `SignatureTable` was deleted (R2-A7.3). Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
+- The collapse of the 15-/18-state mnemonics to the nine-class `ChromatinState` is an API-level summary and **not a result of the model** (audit R3-A7.3): the Roadmap release (`labelmap_/colormap_*.tab`, checked against the Kundaje-lab visualizer copy of the 18-state table) publishes only state number, mnemonic, description and colour per state, no nine-class grouping, so the table cannot be derived from the release files; use `RoadmapStateCall.Mnemonic` for the published states; the 15-state model has no H3K27ac, so its enhancers are all `WeakEnhancer`.
 
 **Also implemented (audit A9/A10), oracle-checked against `ChromHMM.jar` v1.28:**
 
@@ -286,7 +286,7 @@ matrices and intervals. Binary files must be passed in ordinal file-name order t
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | presence-call threshold value (signature table only; `BinarizeReadCounts` is ChromHMM's Poisson rule) | Assumption | controls binarization; state logic itself is sourced | accepted | default 0.5; tests use unambiguous magnitudes |
+| 1 | presence-call threshold value (signature table only; `BinarizeReadCounts` is ChromHMM's Poisson rule) | Assumption | controls binarization; state logic itself is sourced | resolved (R3-A7.2) | no default: the caller supplies `presenceThreshold` (ChromHMM `-g` semantics); tests pass 0.5 explicitly |
 | 2 | H3K4me3 precedence over H3K4me1 at one locus | Assumption | classification when both active marks co-occur | accepted | Roadmap ranks TSS above Enh [3] |
 
 ## 6. Edge Cases and Limitations
