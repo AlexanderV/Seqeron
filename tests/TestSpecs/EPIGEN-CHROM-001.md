@@ -212,7 +212,7 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Presence-call threshold value (default 0.5 on normalized [0,1]); state logic given present/absent pattern is source-backed | PredictChromatinState parameter |
+| 1 | ~~Presence-call threshold value (default 0.5)~~ **Resolved (R3-A7.2):** `presenceThreshold` is a required parameter (ChromHMM `-g signalthresh` semantics, no sourced default); tests pass 0.5 explicitly; state logic given the present/absent pattern is source-backed | PredictChromatinState parameter |
 | 2 | Promoter (H3K4me3) precedence over enhancer (H3K4me1) at one locus | M12 |
 
 ---
@@ -329,3 +329,11 @@ Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAna
 | CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
 
 Not provided: gzip and directory handling (caller), `EvalSubset -many/-scalebeta/-lowmem` (numerical switches of the jar's engine), binary BAM (IO-BAM).
+
+## Audit R3-A7 (B15): unsourced defaults
+
+| # | Case | Expected | Oracle |
+|---|------|----------|--------|
+| D1 | `FindAccessibleRegions(track)` with no options on a 12,382-sample track = `macs3 bdgpeakcall` with no options (`-c 5 -l 200 -g 30`); the former 0.5/100/50 give a different result | 20 peaks, start-end-summit equal; constants 5 / 200 / 30 | macs3 3.1.0, `macs3_bdgpeakcall_defaults_oracle.tsv` (`..._simulate.py`) |
+| D2 | `PredictChromatinState` / `AnnotateHistoneModifications` / `PredictRoadmap(15)ChromatinState` take a required `presenceThreshold` (compile-time; MCP `presenceThreshold` required) | existing Roadmap-model oracle (numpy decode of the model files) unchanged with the explicit 0.5 | model files |
+| D3 | The nine-class collapse of the Roadmap mnemonics is an API-level summary, not a result of the model | documented in the enum/collapse remarks (the release publishes only mnemonic, description and colour) | `labelmap_/colormap_*.tab`, Kundaje-lab visualizer copy of the 18-state table |

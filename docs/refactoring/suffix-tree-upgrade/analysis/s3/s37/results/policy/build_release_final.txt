@@ -1,0 +1,19 @@
+# S3.7 row R10: Release builds with the analyzers, --no-incremental, at the head 688faccde (the last change of code, tests or CI scripts of the package is 04468a3f2; paths of the checkout are relative); started 2026-12-25T16:20:21Z, ended 2026-12-25T16:23:13Z (machine clock, date -u)
+
+dotnet build src/SuffixTree/Algorithms/SuffixTree.Esa -c Release --no-incremental --nologo
+Build succeeded.
+0 Warning(s)
+0 Error(s)
+Time Elapsed 00:01:04.96
+
+dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-incremental --nologo
+Build succeeded.
+0 Warning(s)
+0 Error(s)
+Time Elapsed 00:01:16.72
+
+dotnet build apps/SuffixTree.Esa.Bench -c Release --no-incremental --nologo
+Build succeeded.
+0 Warning(s)
+0 Error(s)
+Time Elapsed 00:00:29.71

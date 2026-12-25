@@ -86,10 +86,11 @@ public class ProteinMotifFinderTests
     }
 
     [Test]
-    public void PredictDisorderedRegions_ShortSequence_ReturnsEmpty()
+    public void PredictDisorderedRegions_ShortSequence_IsOneRun()
     {
+        // Campen 2008 defines no minimum region length (R3-A7.3): 4 prolines (normalised score 1.0) are one disordered run.
         var regions = PredictDisorderedRegions("PPPP").ToList();
-        Assert.That(regions, Is.Empty);
+        Assert.That(regions, Is.EqualTo(new[] { (0, 3, 1.0) }));
     }
 
     #endregion
@@ -156,8 +157,12 @@ public class ProteinMotifFinderTests
             // ps_scan: PS00001 1, PS00004 1, PS00005 5, PS00006 7, PS00008 3, NES1 4, SIM1 2, SIM2 2.
             Assert.That(motifs, Has.Count.EqualTo(25), "Deterministic motif count for seed=42");
             Assert.That(tm, Is.Empty, "No TM helices in random sequence");
-            // TOP-IDP, window 21, cutoff 0.542, at least 5 residues: 44-56, 276-286, 289-320 (recomputed in Python).
-            Assert.That(disorder.Select(d => (d.Start, d.End)), Is.EqualTo(new[] { (44, 56), (276, 286), (289, 320) }));
+            // TOP-IDP, window 21, cutoff 0.542, every maximal run (Campen defines no minimum length, R3-A7.3); recomputed in Python with
+            // a port of System.Random(42) (the runs of at least 5 residues are 44-56, 276-286, 289-320).
+            Assert.That(disorder.Select(d => (d.Start, d.End)), Is.EqualTo(new[]
+            {
+                (41, 42), (44, 56), (59, 61), (140, 141), (153, 154), (276, 286), (289, 320), (480, 482), (496, 499)
+            }));
             Assert.That(domains, Is.Empty, "No domains in random sequence");
         });
     }

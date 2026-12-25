@@ -14,7 +14,7 @@
       "sample2": { "type": "array", "description": "Treatment sample methylation sites", "items": { "type": "object" } },
       "windowSize": { "type": "integer", "description": "Tiling window width (bp)", "default": 1000 },
       "minDifference": { "type": "number", "description": "Minimum absolute methylation difference (0..1), strict", "default": 0.25 },
-      "minCpGCount": { "type": "integer", "description": "Minimum covered CpGs per sample and window", "default": 3 },
+      "minCpGCount": { "type": "integer", "description": "Minimum covered cytosines per sample and window (methylKit tileMethylCounts cov.bases)", "default": 0 },
       "maxQValue": { "type": "number", "description": "q-value cutoff (0..1], strict", "default": 0.01 },
       "qValueMethod": { "type": "string", "description": "Multiple-testing adjustment (methylKit adjust)", "enum": ["SLIM", "BH", "fdr", "holm", "hochberg", "hommel", "bonferroni", "BY", "none", "qvalue"], "default": "SLIM" },
       "stepSize": { "type": ["integer", "null"], "description": "Distance between window starts in bp (step.size); null = windowSize", "default": null },

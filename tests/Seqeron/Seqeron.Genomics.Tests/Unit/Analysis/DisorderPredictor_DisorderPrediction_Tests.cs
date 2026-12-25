@@ -456,7 +456,8 @@ public class DisorderPredictor_DisorderPrediction_Tests
             Assert.That(r.OverallDisorderContent, Is.EqualTo(102.0 / 140.0).Within(1e-12));
             Assert.That(r.MeanDisorderScore, Is.EqualTo(0.5766836603016358).Within(1e-12));
             Assert.That(r.DisorderedRegions.Select(g => (g.Start, g.End)),
-                Is.EqualTo(new[] { (10, 43), (47, 66), (94, 139) }));
+                Is.EqualTo(new[] { (10, 43), (47, 66), (87, 88), (94, 139) }),   // Campen defines no minimum run length (R3-A7.3); 87-88 = IA
+                "independent Python evaluation of the TOP-IDP scale (window 21, cut-off 0.542)");
         });
     }
 

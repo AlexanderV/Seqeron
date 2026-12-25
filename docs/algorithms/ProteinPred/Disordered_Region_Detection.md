@@ -48,7 +48,7 @@ The `0.542` cutoff comes from Campen et al. (2008) ([DisorderPredictor.cs](../..
 | `sequence` | `string` | required | Protein sequence that is first converted into residue-level disorder calls. | `null` or empty input returns no regions because `PredictDisorder(...)` returns an empty result ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
 | `windowSize` | `int` | `21` | Upstream TOP-IDP window width used before region extraction. | Region boundaries depend on the residue-level scores produced with this window size. |
 | `disorderThreshold` | `double` | `0.542` | Upstream residue-level cutoff that determines which positions enter a region run. | The detector consumes `ResiduePrediction.IsDisordered`; default matches the TOP-IDP cutoff from Campen et al. (2008). |
-| `minRegionLength` | `int` | `5` | Minimum contiguous run length required for emission. | Runs shorter than this value are filtered out. |
+| `minRegionLength` | `int` | `1` (`CampenMinRegionLength`) | Minimum contiguous run length required for emission. | Campen 2008 classifies single residues and defines no minimum, so every maximal run is a region (the former default 5 had no source, audit R3-A7.3); MobiDB-lite reports consensus IDRs of at least 20 (`MobiDbLiteMinRegionLength`): pass it explicitly. |
 
 ### 3.2 Output / Return Value
 
@@ -152,9 +152,10 @@ Region detection depends entirely on the upstream TOP-IDP residue calls produced
 
 The region tests include two compact examples that illustrate both boundary detection and label assignment ([DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)):
 
-- `new string('W', 10) + new string('P', 20)` yields one trailing region `[11, 29]` with the default `windowSize = 21` and `minRegionLength = 5`.
+- `new string('W', 10) + new string('P', 20)` yields one trailing region `[11, 29]` with the default `windowSize = 21` (any `minRegionLength` up to 19 keeps it).
+- Default minimum length (R3-A7.3): `NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN` with `windowSize = 3` yields the three runs `[7, 9]`, `[14, 18]`, `[25, 27]` (mean scores 0.6508, 0.7637, 0.6508; independent Python evaluation of the TOP-IDP scale); `minRegionLength: 5` keeps only `[14, 18]`, `minRegionLength: 20` (MobiDB-lite) none.
 - `string.Concat(Enumerable.Repeat("EKQSP", 8))` yields one region of flavor `WeaklyCharged` (no charge or composition class reaches its threshold).
-- Opt-in flavor (sourced): `ClassifyRegionFlavorMobiDbLite("RKDERKDE")` returns `Polyampholyte` (FCR `1.0 > 0.35`, NCPR `0.0 ≤ 0.35`); `ClassifyRegionFlavorMobiDbLite("PPPPAAAAAA")` returns `ProlineRich` (P fraction `0.4 ≥ 0.32`); both leave the validated region boundaries unchanged. Windowed flavors: α-synuclein TOP-IDP regions (10–43, 47–66, 94–139) → sub-regions PA 94–104 and NPE 111–139, whereas the whole-region label of 94–139 is PA ([DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)).
+- Opt-in flavor (sourced): `ClassifyRegionFlavorMobiDbLite("RKDERKDE")` returns `Polyampholyte` (FCR `1.0 > 0.35`, NCPR `0.0 ≤ 0.35`); `ClassifyRegionFlavorMobiDbLite("PPPPAAAAAA")` returns `ProlineRich` (P fraction `0.4 ≥ 0.32`); both leave the validated region boundaries unchanged. Windowed flavors: α-synuclein TOP-IDP regions of at least 20 residues (10–43, 47–66, 94–139; the default call also returns the 2-residue run 87–88 `IA`, mean 0.5479) → sub-regions PA 94–104 and NPE 111–139, whereas the whole-region label of 94–139 is PA ([DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)).
 
 ## 8. References
 

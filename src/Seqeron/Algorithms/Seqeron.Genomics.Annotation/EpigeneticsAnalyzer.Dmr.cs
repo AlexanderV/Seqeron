@@ -91,8 +91,8 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
-    /// Options of the methylKit DMR pipeline; the defaults are methylKit's (except <see cref="MinCpGCount"/>, methylKit
-    /// <c>cov.bases</c> default 0, here 3).
+    /// Options of the methylKit DMR pipeline; every default is methylKit's (<see cref="MinCpGCount"/> = <c>cov.bases</c> = 0;
+    /// the former repository default 3, "a single site is not a region", is now an explicit option value).
     /// </summary>
     public sealed record DmrOptions
     {
@@ -165,10 +165,10 @@ public static partial class EpigeneticsAnalyzer
     // methylation as a fraction in [0,1], so 25 percentage points == 0.25.
     private const double DefaultMinDifference = 0.25;
 
-    // A DMR is a region of *adjacent* CpG sites (Akalin et al. 2012); a single
-    // site is not a region. Minimum number of covered cytosines per sample and window
-    // (methylKit tileMethylCounts cov.bases, there default 0; the repository default is 3).
-    private const int DefaultMinCpGCount = 3;
+    // Minimum number of covered cytosines per sample and window: methylKit tileMethylCounts `cov.bases`, default 0 (a tile
+    // exists only where a site is covered, so 0 and 1 select the same windows). Callers that want "a region needs several
+    // adjacent sites" (Akalin et al. 2012) pass minCpGCount explicitly (audit R3-A7.4; the former default was 3, unsourced).
+    private const int DefaultMinCpGCount = 0;
 
     // methylKit getMethylDiff default q-value cutoff (qvalue = 0.01).
     private const double DefaultMaxQValue = 0.01;
@@ -186,7 +186,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="sample2">Treatment sample methylation sites.</param>
     /// <param name="windowSize">Tiling window width in bp (win.size = step.size). Default 1000.</param>
     /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1], strict. Default 0.25.</param>
-    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window. Default 3.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (methylKit <c>cov.bases</c>, default 0).</param>
     /// <returns>DMRs ordered by window position.</returns>
     /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
@@ -223,7 +223,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="sample2">Treatment sample methylation sites.</param>
     /// <param name="windowSize">Tiling window width in bp (&gt; 0).</param>
     /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1] (methylKit <c>difference</c>/100), strict.</param>
-    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 1; methylKit <c>cov.bases</c>).</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 0; methylKit <c>cov.bases</c>, default 0).</param>
     /// <param name="maxQValue">q-value cutoff in (0,1] (methylKit <c>qvalue</c>, strict <c>&lt;</c>).</param>
     /// <param name="qValueMethod">Adjustment of the Fisher p-values (methylKit <c>adjust</c>; default SLIM).</param>
     /// <returns>
@@ -310,7 +310,7 @@ public static partial class EpigeneticsAnalyzer
         int step = options.StepSize ?? options.WindowSize;
         Require(options.WindowSize >= 1, "Window size must be positive.");
         Require(step >= 1, "Step size must be positive.");
-        Require(options.MinCpGCount >= 1, "Minimum CpG count must be positive.");
+        Require(options.MinCpGCount >= 0, "Minimum CpG count must not be negative.");
         Require(options.MinDifference >= 0.0 && options.MinDifference <= 1.0, "Minimum difference must be in [0, 1].");
         Require(options.MaxQValue > 0.0 && options.MaxQValue <= 1.0, "q-value cutoff must be in (0, 1].");
         Require(options.Context is not { } context || Enum.IsDefined(context), "Unknown context.");
