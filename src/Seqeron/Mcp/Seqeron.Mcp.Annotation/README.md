@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **170 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **172 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,11 +15,12 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (170)
+## Tools (172)
 
 | Tool | Description |
 |------|-------------|
 | `align_mirna_to_target` | Align a miRNA against a target sequence and compute duplex statistics (matches, mismatches, G-U wobbles, gaps, free energy). |
+| `analyze_hairpindex` | HairpIndex hairpin annotation (Roden et al. 2017; literal port of the authors' MATLAB code): apical pair, stem arms, stem base (basal junction), apical UGUG/UGU, basal UG and CNNC of every hairpin of a folded RNA (supplied dotBracket or canonical MFE fold). |
 | `analyze_target_context` | Compute AU content and positional context score around a miRNA target site within an mRNA. |
 | `annotate_histone_modifications` | Annotate intervals with predicted chromatin state from a histone mark and signal level. |
 | `annotate_regulatory_elements` | Find regulatory regions overlapping a variant. |
@@ -92,6 +93,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method). |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |
 | `find_targetscan_site_groups` | Port of targetscan_70.pl: finds 8mer / 7mer-m8 / 7mer-A1 / 6mer seed-match sites of a miRNA family in every species of a multi-species 3'UTR alignment (alignedUtrs: species identifier → aligned UTR with '-' gaps; lower-case letters flag ORF overlap; the first 14 nt of each UTR are masked as TargetScan does) and groups sites that |
+| `find_three_prime_compensatory_sites` | Find 3'-compensatory miRNA target sites (Friedman et al. 2009 Table 1): a 7mer/8mer with exactly one G:U wobble or mismatch opposite miRNA nt 2-7 and 3'-pairing score >= 6.0 / 7.0; optional conservation filter (branch length >= minBranchLength, default 1.0 = Friedman's tree, other trees differ in scale) from alignedUtrs + newick / targetScanBin. |
 | `fold_mirna_duplex` | Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model): one contiguous duplex with internal loops and bulges up to maxLoopSize per side, scored with Turner 2004 nearest-neighbor parameters (kcal/mol, 37 °C). |
 | `format_vcf_info` | Format a variant annotation as a VCF INFO field string (GENE/TRANSCRIPT/CONSEQUENCE/IMPACT/HGVSp/HGVSc/SIFT/POLYPHEN). |
 | `generate_seed_variants` | Enumerate single-nucleotide variants of a seed sequence (the original plus all single-position substitutions over A/C/G/U). |

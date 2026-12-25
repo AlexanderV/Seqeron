@@ -800,6 +800,37 @@ public class ChromosomeAnalyzer_Synteny_Tests
         Assert.That(ChromosomeAnalyzer.FindTandemPairs([("a69", "b00")], OneGenome), Is.Empty, "last and first gene of two chromosomes");
     }
 
+    // Genes a and b share a start; block 0 begins at b, block 1 at a. MCScanX (msa.cc orders by start only) writes block 1
+    // over block 0 at b, c, d and shows depth 1 there; here both blocks keep a column.
+    [Test]
+    public void AlignCollinearBlocks_GenesSharingAStart_KeepsEveryBlock()
+    {
+        (string, int, string)[] genes =
+        [
+            ("aa0", 10, "a"), ("aa0", 10, "b"), ("aa0", 20, "c"), ("aa0", 30, "d"), ("aa0", 40, "e"),
+            ("bb1", 100, "x1"), ("bb1", 200, "x2"), ("bb1", 300, "x3"),
+            ("bb2", 100, "y1"), ("bb2", 200, "y2"), ("bb2", 300, "y3"),
+        ];
+        ChromosomeAnalyzer.CollinearBlock[] blocks =
+        [
+            new(default!, 150, 0.75, [("b", "x1"), ("c", "x2"), ("d", "x3")]),
+            new(default!, 148, 0.67, [("a", "y1"), ("d", "y2"), ("e", "y3")]),
+        ];
+
+        var rows = ChromosomeAnalyzer.AlignCollinearBlocks(blocks, genes).Select(
+            r => $"{r.Gene} {r.Depth} {string.Join(",", r.Columns.Select(c => c is null ? "" : c.Value.Partner ?? "|"))}");
+
+        Assert.That(rows.Take(5), Is.EqualTo(new[] { "a 1 y1", "b 2 |,x1", "c 2 |,x2", "d 2 y2,x3", "e 1 y3" }));
+    }
+
+    // MCScanX keeps one match per pair of genes, so the .tandem file names each pair once.
+    [Test]
+    public void FindTandemPairs_PairInBothOrientations_IsReportedOnce()
+    {
+        Assert.That(ChromosomeAnalyzer.FindTandemPairs([("a01", "a00"), ("a00", "a01"), ("a01", "a00")], OneGenome),
+            Is.EqualTo(new[] { ("a01", "a00") }));
+    }
+
     [Test]
     public void WithinGenomeMethods_InvalidArguments_Throw()
     {

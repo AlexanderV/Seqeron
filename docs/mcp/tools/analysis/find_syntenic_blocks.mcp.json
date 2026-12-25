@@ -5,19 +5,167 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindSyntenicBlocks",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L129",
-  "description": "MCScanX collinear (syntenic) blocks between two genomes from an ortholog map (genome1 gene id -> genome2 gene id): DP chaining, score cutoff 50 x minBlockSize, E-value test. Gene start coordinates are required; genomeId names the chromosome.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192",
+  "description": "MCScanX collinear (syntenic) blocks between two genomes from orthologous gene pairs: DP chaining, score cutoff 50×minBlockSize and E-value test. Anchors: orthologMap (one partner per genome-1 gene) or anchorPairs (many-to-many, as MCScanX reads its homology input). Gene start coordinates are required; genomeId names the chromosome. Block identity is null (the anchors carry no identities). For duplicated segments inside one genome (MCScanX -b 1) use find_collinear_blocks_within_genome of the Chromosome server.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "genome1Genes": { "type": "array", "description": "Genes of genome 1" },
-      "genome2Genes": { "type": "array", "description": "Genes of genome 2" },
-      "orthologMap": { "type": "object", "description": "Mapping from genome1 gene id to genome2 gene id", "additionalProperties": { "type": "string" } },
-      "minBlockSize": { "type": "integer", "description": "MCScanX MATCH_SIZE: score cutoff is 50 x this (default 5)", "default": 5 },
-      "maxGap": { "type": "integer", "description": "MCScanX MAX_GAPS: maximum intervening genes (default 25)", "default": 25 },
-      "maxEValue": { "type": "number", "description": "MCScanX E_VALUE cutoff (default 1e-5)", "default": 1e-5 }
+      "genome1Genes": {
+        "description": "Genes of genome 1.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "genome2Genes": {
+        "description": "Genes of genome 2.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "orthologMap": {
+        "description": "Mapping from genome1 gene id to genome2 gene id (omit when anchorPairs is given).",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "minBlockSize": {
+        "description": "MCScanX MATCH_SIZE: chain-score cutoff is 50 × this (default 5).",
+        "type": "integer",
+        "default": 5
+      },
+      "maxGap": {
+        "description": "MCScanX MAX_GAPS: maximum intervening genes between anchors (default 25).",
+        "type": "integer",
+        "default": 25
+      },
+      "maxEValue": {
+        "description": "MCScanX E_VALUE: keep blocks with E-value below this (default 1e-5).",
+        "type": "number",
+        "default": 1e-05
+      },
+      "anchorPairs": {
+        "description": "Many-to-many anchors (gene1Id, gene2Id); a gene may occur in several pairs, unknown ids are ignored. Give this or orthologMap.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "gene1Id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gene2Id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "gene1Id",
+            "gene2Id"
+          ]
+        },
+        "default": null
+      },
+      "overlapWindow": {
+        "description": "MCScanX OVERLAP_WINDOW: matches sharing a gene within this many genes are collapsed to one anchor (default 5).",
+        "type": "integer",
+        "default": 5
+      },
+      "includeVisualization": {
+        "description": "Also return a one-line-per-block text rendering (default false).",
+        "type": "boolean",
+        "default": false
+      }
     },
-    "required": ["genome1Genes", "genome2Genes", "orthologMap"]
+    "required": [
+      "genome1Genes",
+      "genome2Genes"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -27,30 +175,96 @@
         "items": {
           "type": "object",
           "properties": {
-            "genome1Id": { "type": "string" },
-            "start1": { "type": "integer" },
-            "end1": { "type": "integer" },
-            "genome2Id": { "type": "string" },
-            "start2": { "type": "integer" },
-            "end2": { "type": "integer" },
-            "isInverted": { "type": "boolean" },
-            "geneCount": { "type": "integer" },
-            "identity": { "type": "number" },
-            "score": { "type": "number" },
-            "eValue": { "type": "number" }
+            "genome1Id": {
+              "type": "string"
+            },
+            "start1": {
+              "type": "integer"
+            },
+            "end1": {
+              "type": "integer"
+            },
+            "genome2Id": {
+              "type": "string"
+            },
+            "start2": {
+              "type": "integer"
+            },
+            "end2": {
+              "type": "integer"
+            },
+            "isInverted": {
+              "type": "boolean"
+            },
+            "geneCount": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "score": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            }
           },
-          "required": ["genome1Id", "start1", "end1", "genome2Id", "start2", "end2", "isInverted", "geneCount", "identity", "score", "eValue"]
+          "required": [
+            "genome1Id",
+            "start1",
+            "end1",
+            "genome2Id",
+            "start2",
+            "end2",
+            "isInverted",
+            "geneCount",
+            "identity",
+            "score",
+            "eValue"
+          ]
         }
+      },
+      "visualization": {
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [],
   "examples": [
     {
       "name": "Seven collinear anchors -> one forward block",
-      "input": { "genome1Genes": "g0..g6 (genome1)", "genome2Genes": "h0..h6 (genome2)", "orthologMap": { "g0": "h0", "g1": "h1", "g2": "h2", "g3": "h3", "g4": "h4", "g5": "h5", "g6": "h6" } },
-      "output": { "items": [ { "geneCount": 7, "isInverted": false, "score": 350, "eValue": 4.6e-06 } ] }
+      "input": {
+        "genome1Genes": "g0..g6 (genome1)",
+        "genome2Genes": "h0..h6 (genome2)",
+        "orthologMap": {
+          "g0": "h0",
+          "g1": "h1",
+          "g2": "h2",
+          "g3": "h3",
+          "g4": "h4",
+          "g5": "h5",
+          "g6": "h6"
+        }
+      },
+      "output": {
+        "items": [
+          {
+            "geneCount": 7,
+            "isInverted": false,
+            "score": 350,
+            "eValue": 4.6e-06
+          }
+        ]
+      }
     }
   ]
 }

@@ -5,7 +5,7 @@
 **Algorithm:** Genome Rearrangement Detection by Breakpoints (signed gene-order comparison)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -212,7 +212,53 @@ All in-scope cases ✅. Count of ✅ (14 planned cases) equals total in-scope ca
 | T7 | circular rotation / circular inversion | 0 / 2 Inversion |
 | T8 | many-to-one anchors | `ArgumentException` |
 
-`CalculateBreakpointDistance` is a third canonical method. Assumption 3 now covers only Deletion/Insertion/Duplication.
+`CalculateBreakpointDistance` is a third canonical method. Assumption 3 now covers only Duplication (see 6b).
+
+## 6b. 2026-12-25: fusion / fission and unshared gene segments
+
+| ID | Test case | Expected |
+|----|-----------|----------|
+| F1 | one chromosome split (direct or reversed pieces) | 1 Fission event, distance 1 |
+| F2 | two chromosomes joined (either end) | 2 Fusion events, distance 1 |
+| F3 | paper example `(1 2 3 4 5)` vs five chromosomes (T1) | 4 Fission events |
+| F4 | circularization / linearization | neither Fusion nor Fission |
+| U1 | Braga et al. Fig. 1 genome | 3 Deletion segments (x, y, zw) |
+| U2 | runs at chromosome ends and between markers, both genomes | Deletion and Insertion segments with flanks |
+| U3 | circular chromosome: wrapping run; circle without markers | one segment each |
+| U4 | same gene content | none |
+| U5 | null / many-to-one input | exception |
+
+`FindUnsharedGeneSegments` is a fourth canonical method (Braga, Willing & Stoye 2010). T1 and T5 above expected
+Translocation before this date.
+
+## 6c. 2026-12-25: DCJ distance and sorting scenario (WP10)
+
+Methods: `CalculateDcjDistance`, `SortByDcj` (Bergeron, Mixtacki & Stoye 2006). File:
+`ComparativeGenomics_DcjDistance_Tests.cs`; MCP `dcj_distance`: `DcjDistanceTests.cs`.
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| D1 | Published example, 7 genes, linear and circular | distance 5, 5 operations | Bergeron et al. 2006, Examples 3-4 |
+| D2 | One operation of each of the ten kinds | distance 1, named type | figures 2-4 |
+| D3 | Fusion: cut, joined, resulting genome | two telomeres → one adjacency | Definition 1 |
+| D4 | Transposition | distance 2 | Yancopoulos et al. 2005 |
+| D5 | Same genome read from another end / rotated | 0 | genome = set of adjacencies |
+| D6 | Genes without ortholog; no common gene | ignored; 0 | documented contract |
+| D7 | Null arguments, repeated marker | exceptions | contract |
+| D8 | All pairs on 1-3 genes, all 764 genomes on 4 genes to 8 targets, vs BFS | equal distance, valid scenario | independent oracle |
+
+## 6d. 2026-12-25: DCJ-indel distance and sorting (WP16)
+
+Methods: `CalculateDcjIndelDistance`, `SortByDcjIndel` (Braga, Willing & Stoye 2010/2011). File:
+`ComparativeGenomics_DcjIndelDistance_Tests.cs`; MCP `dcj_distance` (`countIndels`): `DcjDistanceTests.cs`.
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| I1 | Braga thesis Figures 5.2, 5.4, 5.5, 5.6 | distances 4, 4, 2, 5, 5, 6; legal scenario of that length | published scenarios |
+| I2 | Unique segments, no common gene, singletons, circles | 0, 1, 1, 2, 2, 2, 3, 3 | exhaustive search |
+| I3 | Equal gene content | DCJ distance 5 | Bergeron et al. 2006, Example 3 |
+| I4 | Deletion operation: type, segment, cut, joined | one contiguous segment | model definition |
+| I5 | Null arguments, repeated anchor | exceptions | contract |
 
 ## 7. Open Questions / Decisions
 

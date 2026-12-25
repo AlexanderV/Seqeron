@@ -16,7 +16,8 @@ Find conserved gene clusters (common intervals) across genomes.
 
 Finds gene clusters conserved in **every** genome. Genes are mapped to ortholog groups via
 `orthologGroups` (genes without a group are non-members); `genomeId` names the chromosome, and a
-cluster never spans two chromosomes.
+cluster never spans two chromosomes. Chromosomes listed in `circularChromosomes` are circular: a cluster may continue from
+the last gene to the first (Heber & Stoye 2001, WABI; Béal et al. 2004 §5.2).
 
 - `maxGap` = 0 (default): all **common intervals** — sets of groups that are exactly the content of a
   contiguous window in every genome (Uno & Yagiura 2000; Heber & Stoye 2001; Didier et al. 2013).
@@ -37,6 +38,7 @@ Requires at least two genomes (otherwise empty). Results are sorted by size, the
 | `orthologGroups` | object | Yes | Map gene id → ortholog-group id |
 | `minClusterSize` | integer | No | Minimum distinct groups per cluster (default 3, ≥ 2) |
 | `maxGap` | integer | No | Other genes allowed between neighbouring members (default 0; > 0 → gene teams) |
+| `circularChromosomes` | string[] | No | `genomeId` values that are circular chromosomes (default: all linear) |
 
 ## Output Schema
 

@@ -1,0 +1,6 @@
+S37-LIST-INPUT n=100000000 r=100000 fasta_bytes=102505052
+S37-LIST n=100000000 r=100000 target=10 patterns=20 occurrences=206 median_ns_per_occurrence=215.0 min_ns=192.7 max_ns=220.4 scan_only_median_ns=33.5 rounds=5 wrong=0 sink=2884
+S37-LIST n=100000000 r=100000 target=1000 patterns=20 occurrences=30335 median_ns_per_occurrence=39.6 min_ns=38.4 max_ns=42.2 scan_only_median_ns=37.9 rounds=5 wrong=0 sink=421449
+S37-LIST n=100000000 r=100000 target=100000 patterns=20 occurrences=1944771 median_ns_per_occurrence=24.4 min_ns=24.2 max_ns=24.8 scan_only_median_ns=24.3 rounds=5 wrong=0 sink=20516230
+S37-LIST n=100000000 r=100000 target=10000000 patterns=20 occurrences=124874891 median_ns_per_occurrence=19.5 min_ns=19.2 max_ns=19.8 scan_only_median_ns=19.5 rounds=5 wrong=0 sink=887897577
+S37-LIST-VERDICT a size above 120 ns per occurrence

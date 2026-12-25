@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMinimumFreeEnergy",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1108",
-  "description": "Zuker-style minimum free energy of an RNA sequence with Turner 2004 parameters (O(n^3)). Returns kcal/mol; 0 when no structure forms.",
+  "description": "Zuker-style minimum free energy of an RNA sequence with Turner 2004 parameters by default (see model) (O(n^3)). Returns kcal/mol; 0 when no structure forms.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -19,7 +19,7 @@ family share a seed and are predicted to regulate an overlapping set of targets.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3859](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3859)
+- Source: [MiRnaAnalyzer.cs#L3868](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3868)
 
 ## Input Schema
 

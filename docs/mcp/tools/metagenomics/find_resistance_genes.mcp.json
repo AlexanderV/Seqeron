@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1562",
-  "description": "Search nucleotide genes for antibiotic-resistance markers via motif containment against a resistance database; reports the gene id, hit name, antibiotic class, and identity = motifLength / geneLength.",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs",
+  "description": "Detect antibiotic-resistance genes. Supply exactly one of resistanceDatabase (exact marker motifs, either strand), referenceGenes (ResFinder acquired-gene search), proteinModels (CARD RGI protein homolog model) or rgiModels (CARD RGI homolog, protein variant, overexpression and rRNA gene variant models).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,8 +15,18 @@
         "description": "Genes to scan (gene id + nucleotide sequence).",
         "items": {
           "type": "object",
-          "properties": { "geneId": { "type": "string" }, "sequence": { "type": "string" } },
-          "required": ["geneId", "sequence"]
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence"
+          ]
         }
       },
       "resistanceDatabase": {
@@ -25,15 +35,161 @@
         "items": {
           "type": "object",
           "properties": {
-            "motif": { "type": "string" },
-            "name": { "type": "string" },
-            "antibioticClass": { "type": "string" }
+            "motif": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            }
           },
-          "required": ["motif", "name", "antibioticClass"]
+          "required": [
+            "motif",
+            "name",
+            "antibioticClass"
+          ]
         }
+      },
+      "referenceGenes": {
+        "type": "array",
+        "description": "Reference resistance genes (nucleotide).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence",
+            "name",
+            "antibioticClass"
+          ]
+        }
+      },
+      "proteinModels": {
+        "type": "array",
+        "description": "CARD-style protein homolog models.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "proteinSequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            },
+            "bitScoreCutoff": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "proteinSequence",
+            "name",
+            "antibioticClass",
+            "bitScoreCutoff"
+          ]
+        }
+      },
+      "identityThreshold": {
+        "type": "number",
+        "default": 0.9
+      },
+      "coverageThreshold": {
+        "type": "number",
+        "default": 0.6
+      },
+      "wordSize": {
+        "type": "integer",
+        "default": 28
+      },
+      "allowedOverlap": {
+        "type": "integer",
+        "default": 30
+      },
+      "includeLoose": {
+        "type": "boolean",
+        "default": false,
+        "description": "proteinModels and rgiModels: also report Loose hits."
+      },
+      "rgiModels": {
+        "type": "array",
+        "description": "CARD models. rrna_gene_variant cannot be mixed with protein types.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "modelType": {
+              "type": "string",
+              "enum": [
+                "protein_homolog",
+                "protein_variant",
+                "protein_overexpression",
+                "rrna_gene_variant"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            },
+            "bitScoreCutoff": {
+              "type": "number"
+            },
+            "snps": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "modelType",
+            "id",
+            "sequence",
+            "name",
+            "antibioticClass",
+            "bitScoreCutoff"
+          ]
+        }
+      },
+      "includeNudge": {
+        "type": "boolean",
+        "description": "rgiModels: RGI --include_nudge.",
+        "default": false
       }
     },
-    "required": ["genes", "resistanceDatabase"]
+    "required": [
+      "genes"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -43,34 +199,166 @@
         "items": {
           "type": "object",
           "properties": {
-            "geneId": { "type": "string" },
-            "resistanceGene": { "type": "string", "description": "Matched database entry name." },
-            "antibioticClass": { "type": "string" },
-            "identity": { "type": "number", "description": "motifLength / geneLength." }
+            "geneId": {
+              "type": "string"
+            },
+            "resistanceGene": {
+              "type": "string",
+              "description": "Matched database entry name."
+            },
+            "antibioticClass": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number",
+              "description": "BLAST identity: identical columns / alignment columns (0-1)."
+            },
+            "coverage": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "queryEnd": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "referenceStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "referenceEnd": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "reverseStrand": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "referenceId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "eValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "modelType": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mutation": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nudged": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           },
-          "required": ["geneId", "resistanceGene", "antibioticClass", "identity"]
+          "required": [
+            "geneId",
+            "resistanceGene",
+            "antibioticClass",
+            "identity"
+          ]
         }
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
-  "errors": [],
+  "errors": [
+    "Not exactly one of resistanceDatabase / referenceGenes / proteinModels.",
+    "Duplicate motif.",
+    "Threshold outside [0,1], wordSize < 1 or allowedOverlap < 0."
+  ],
   "examples": [
     {
       "name": "Gene contains the resistance motif",
       "input": {
-        "genes": [ { "geneId": "g1", "sequence": "AAACGTACGT" } ],
-        "resistanceDatabase": [ { "motif": "CGTACGT", "name": "blaX-like", "antibioticClass": "beta-lactam" } ]
+        "genes": [
+          {
+            "geneId": "g1",
+            "sequence": "AAACGTACGT"
+          }
+        ],
+        "resistanceDatabase": [
+          {
+            "motif": "CGTACGT",
+            "name": "blaX-like",
+            "antibioticClass": "beta-lactam"
+          }
+        ]
       },
-      "output": { "items": [ { "geneId": "g1", "resistanceGene": "blaX-like", "antibioticClass": "beta-lactam", "identity": 0.7 } ] }
+      "output": {
+        "items": [
+          {
+            "geneId": "g1",
+            "resistanceGene": "blaX-like",
+            "antibioticClass": "beta-lactam",
+            "identity": 1.0
+          }
+        ]
+      }
     },
     {
       "name": "No motif match",
       "input": {
-        "genes": [ { "geneId": "g2", "sequence": "AAAAAAAAAA" } ],
-        "resistanceDatabase": [ { "motif": "CGTACGT", "name": "blaX-like", "antibioticClass": "beta-lactam" } ]
+        "genes": [
+          {
+            "geneId": "g2",
+            "sequence": "AAAAAAAAAA"
+          }
+        ],
+        "resistanceDatabase": [
+          {
+            "motif": "CGTACGT",
+            "name": "blaX-like",
+            "antibioticClass": "beta-lactam"
+          }
+        ]
       },
-      "output": { "items": [] }
+      "output": {
+        "items": []
+      }
     }
   ]
 }

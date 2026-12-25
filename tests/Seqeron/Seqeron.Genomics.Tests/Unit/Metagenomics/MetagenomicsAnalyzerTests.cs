@@ -85,12 +85,12 @@ public class MetagenomicsAnalyzerTests
     {
         var genes = new List<(string GeneId, string Sequence)>
         {
-            ("gene1", "ATGMKDHLXYZRESISTANCEMOTIFXXXXX")
+            ("gene1", "ATGAAACGTACGTTGCAGGATCCATAA")
         };
 
         var database = new Dictionary<string, (string Name, string AntibioticClass)>
         {
-            { "RESISTANCEMOTIF", ("blaKPC", "Carbapenem") }
+            { "CGTACGTTGCAGG", ("blaKPC", "Carbapenem") }
         };
 
         var results = MetagenomicsAnalyzer.FindResistanceGenes(genes, database).ToList();
@@ -105,12 +105,12 @@ public class MetagenomicsAnalyzerTests
     {
         var genes = new List<(string GeneId, string Sequence)>
         {
-            ("gene1", "ATGAAABBBCCC")
+            ("gene1", "ATGAAACCCGGG")
         };
 
         var database = new Dictionary<string, (string Name, string AntibioticClass)>
         {
-            { "RESISTANCEMOTIF", ("blaKPC", "Carbapenem") }
+            { "CGTACGTTGCAGG", ("blaKPC", "Carbapenem") }
         };
 
         var results = MetagenomicsAnalyzer.FindResistanceGenes(genes, database).ToList();

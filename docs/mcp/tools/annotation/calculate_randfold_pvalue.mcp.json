@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.CalculateRandfoldPValue",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3597",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3606",
   "description": "randfold randomisation test (Bonnet et al. 2004): P-value of the MFE of a sequence against dinucleotide-shuffled sequences, deterministic for a fixed seed.",
   "inputSchema": {
     "type": "object",

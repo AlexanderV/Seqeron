@@ -151,3 +151,11 @@ None — all behavior is defined by authoritative sources.
 1. Pielou evenness = 0 when S ≤ 1 — per Pielou (1966): ln(1) = 0 makes J = H/ln(S) undefined; J = 0 is the standard ecological convention
 2. Natural logarithm (ln / nats) for Shannon index — per Shannon (1948), the most common base in ecology per Wikipedia Diversity Index
 3. Chao1 uses the full formula from Chao (1984) for integer count data; returns S_obs for proportional data where singletons/doubletons are undefined
+
+## Bias-corrected Chao1, validation, trace values (2026-12-23, B17 F45)
+
+| ID | Test | Expected | Source |
+|----|------|----------|--------|
+| A1 | `biasCorrectedChao1` on count vectors | e.g. [1,1,2,5]: 4.5 (classic 6) | scikit-bio 0.7.4 `chao1` |
+| A2 | negative / NaN / +Inf abundance | `ArgumentOutOfRangeException` | scikit-bio `_validate_counts`; beta rule |
+| A3 | {1e-12, 1, 1} | observed 3, Chao1 = 3 | scikit-bio `sobs`; not integer counts |

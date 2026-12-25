@@ -60,7 +60,7 @@ public partial class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_tandem_pairs", Title = "Synteny — Tandem gene pairs", ReadOnly = true)]
-    [Description("Tandem duplicates: the homologous gene pairs that are direct neighbours on their chromosome (MCScanX .tandem file).")]
+    [Description("Tandem duplicates: the homologous gene pairs that are direct neighbours on their chromosome, each pair once (MCScanX .tandem file).")]
     public static TandemPairsResult FindTandemPairs(
         [Description("Homologous gene pairs (gene1, gene2).")] IReadOnlyList<GenePair> homologousPairs,
         [Description("All genes of the genomes (chromosome, start, gene); names must be unique.")] IReadOnlyList<GeneLocation> genes)

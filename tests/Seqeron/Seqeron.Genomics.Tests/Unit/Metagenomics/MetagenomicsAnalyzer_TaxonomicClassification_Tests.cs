@@ -640,4 +640,78 @@ public class MetagenomicsAnalyzer_TaxonomicClassification_Tests
     }
 
     #endregion
+
+    #region A1-16: confidence threshold and paired reads
+
+    // Kraken 2 manual "Confidence Scoring": '562:13 561:4 A:31 0:1 562:3' (562 -> 100, 561 -> 20; 1 = root).
+    // "If a user specified a --confidence threshold over 16/21, the classifier would adjust the original label
+    // from #562 to #561; if the threshold was greater than 20/21, the sequence would become unclassified."
+    // The root holds no extra k-mers here. Same results from kraken2 v2.1.3 ResolveTree and kraken-filter
+    // (tools/review/oracles/B17/confidence_oracle.py).
+    [TestCase(0.0, 100, 16)]
+    [TestCase(0.76, 100, 16)]  // ceil(0.76·21) = 16
+    [TestCase(0.77, 20, 20)]   // ceil = 17 > 16
+    [TestCase(0.95, 20, 20)]   // ceil = 20
+    [TestCase(0.96, 1, 0)]     // ceil = 21 > 20: unclassified
+    [TestCase(1.0, 1, 0)]
+    public void ClassifyReads_ConfidenceThreshold_MovesLabelUpTheTree(double threshold, int taxon, int matched)
+    {
+        var (read, db) = ManualConfidenceRead();
+
+        var r = MetagenomicsAnalyzer.ClassifyReads(new[] { ("r", read) }, db, BuildTaxonomy(), 4, threshold).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.TaxonId, Is.EqualTo(taxon));
+            Assert.That(r.MatchedKmers, Is.EqualTo(matched));
+            Assert.That(r.TotalKmers, Is.EqualTo(21));
+            Assert.That(r.Confidence, Is.EqualTo(matched / 21.0).Within(1e-12));
+            Assert.That(r.RtlScore, Is.EqualTo(matched == 0 ? 0 : 20));
+        });
+    }
+
+    [TestCase(-0.01)]
+    [TestCase(1.01)]
+    [TestCase(double.NaN)]
+    public void ClassifyReads_ConfidenceThresholdOutsideUnitInterval_Throws(double threshold) =>
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => MetagenomicsAnalyzer.ClassifyReads(
+            new[] { ("r", "ACGT") }, new Dictionary<string, int>(), BuildTaxonomy(), 4, threshold));
+
+    [Test]
+    public void ClassifyReadPairs_PoolsMates_WithoutJunctionKmers()
+    {
+        var tree = BuildTaxonomy();
+        // AAAA, AAAC -> E.coli; CCAG -> Escherichia. "ACCC" would only arise by joining the mates end to end.
+        var db = new Dictionary<string, int> { ["AAAA"] = 100, ["AAAC"] = 100, ["CCAG"] = 20, ["ACCA"] = 101 };
+
+        var r = MetagenomicsAnalyzer.ClassifyReadPairs(new[] { ("p", "AAAAC", "CAG") }, db, tree, 4).Single();
+        var joined = MetagenomicsAnalyzer.ClassifyReads(new[] { ("p", "AAAACCAG") }, db, tree, 4).Single();
+        var both = MetagenomicsAnalyzer.ClassifyReadPairs(new[] { ("p", "AAAAC", "CCAG") }, db, tree, 4).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.TotalKmers, Is.EqualTo(2), "mate 2 is shorter than k; no k-mer spans the junction");
+            Assert.That(r.TaxonId, Is.EqualTo(100));
+            Assert.That(joined.TotalKmers, Is.EqualTo(5));
+            Assert.That(both.TotalKmers, Is.EqualTo(3), "2 + 1");
+            Assert.That(both.MatchedKmers, Is.EqualTo(2), "C: the two E. coli k-mers of mate 1");
+            Assert.That(both.RtlScore, Is.EqualTo(3), "root -> genus (1) -> species (2)");
+        });
+    }
+
+    private static (string Read, Dictionary<string, int> Database) ManualConfidenceRead()
+    {
+        const string read = "TCAGCACGAAACTTGTTGGC" + "NNNNNNNNNNNNNNNNNNNNNNNNNNNN" + "CCAGTGT";
+        var db = new Dictionary<string, int>();
+        foreach (var (start, count, taxon) in new[] { (0, 13, 100), (13, 4, 20), (49, 3, 100) })
+            for (int i = start; i < start + count; i++)
+            {
+                string kmer = read.Substring(i, 4);
+                string rc = DnaSequence.GetReverseComplementString(kmer);
+                db[string.CompareOrdinal(kmer, rc) <= 0 ? kmer : rc] = taxon;
+            }
+        return (read, db);
+    }
+
+    #endregion
 }

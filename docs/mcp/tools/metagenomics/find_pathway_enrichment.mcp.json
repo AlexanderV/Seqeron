@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_pathway_enrichment",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindPathwayEnrichment",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1724",
+  "description": "Hypergeometric over-representation analysis of a query gene set over pathways: per pathway P(X >= overlap), the adjusted p-value (R p.adjust method, default BH) and the Storey q-value (qvalue). Pathways without a query gene are not tested (adjustedPValue and qValue 1) unless correctOverAllPathways. qValue is null when qvalue cannot estimate pi0.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "queryGenes": {
+        "description": "Query gene ids (compared case-sensitively).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "pathways": {
+        "description": "Pathways (pathway id + member gene ids; unique ids).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pathwayId": {
+              "type": "string"
+            },
+            "genes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pathwayId",
+            "genes"
+          ]
+        }
+      },
+      "backgroundGenes": {
+        "description": "Background gene universe; omitted or empty = the union of all pathway members.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "minPathwaySize": {
+        "description": "Smallest pathway size (within the background) reported (default 0; clusterProfiler uses 10).",
+        "type": "integer",
+        "default": 0
+      },
+      "maxPathwaySize": {
+        "description": "Largest pathway size reported (default unlimited; clusterProfiler uses 500).",
+        "type": "integer",
+        "default": 2147483647
+      },
+      "restrictBackgroundToAnnotated": {
+        "description": "Intersect a supplied background with the annotated genes, as clusterProfiler enricher (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "correctOverAllPathways": {
+        "description": "Correct over every reported pathway, also those without a query gene, as GOATOOLS (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "pAdjustMethod": {
+        "description": "Adjustment, R p.adjust names: \"BH\" (default), \"bonferroni\", \"holm\", \"hochberg\", \"hommel\", \"BY\" or \"none\".",
+        "type": "string",
+        "default": "BH"
+      },
+      "pi0Method": {
+        "description": "pi0 of the q-values: \"fixed\" (lambda = 0.05, clusterProfiler; default), \"smoother\" (qvalue default) or \"bootstrap\".",
+        "type": "string",
+        "default": "fixed"
+      }
+    },
+    "required": [
+      "queryGenes",
+      "pathways"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pathway": {
+              "type": "string"
+            },
+            "overlap": {
+              "type": "integer"
+            },
+            "pathwaySize": {
+              "type": "integer"
+            },
+            "querySize": {
+              "type": "integer"
+            },
+            "backgroundSize": {
+              "type": "integer"
+            },
+            "pValue": {
+              "type": "number"
+            },
+            "adjustedPValue": {
+              "type": "number"
+            },
+            "qValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "pathway",
+            "overlap",
+            "pathwaySize",
+            "querySize",
+            "backgroundSize",
+            "pValue",
+            "adjustedPValue"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    "A pathway id that occurs twice, or an unknown `pAdjustMethod` / `pi0Method`, is rejected."
+  ],
+  "examples": [
+    {
+      "name": "Which pathways are over-represented in genes g0, g1, g2 and g4?",
+      "input": {
+        "queryGenes": [
+          "g0",
+          "g1",
+          "g2",
+          "g4"
+        ],
+        "pathways": [
+          {
+            "pathwayId": "A",
+            "genes": [
+              "g0",
+              "g1",
+              "g2",
+              "g3"
+            ]
+          },
+          {
+            "pathwayId": "B",
+            "genes": [
+              "g4",
+              "g5",
+              "g6",
+              "g7",
+              "g8",
+              "g9",
+              "g10",
+              "g11"
+            ]
+          }
+        ],
+        "backgroundGenes": [
+          "g0",
+          "g1",
+          "g2",
+          "g3",
+          "g4",
+          "g5",
+          "g6",
+          "g7",
+          "g8",
+          "g9",
+          "g10",
+          "g11"
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "pathway": "A",
+            "overlap": 3,
+            "pathwaySize": 4,
+            "querySize": 4,
+            "backgroundSize": 12,
+            "pValue": 0.0666666666666667,
+            "adjustedPValue": 0.1333333333333334,
+            "qValue": 0.1333333333333334
+          },
+          {
+            "pathway": "B",
+            "overlap": 1,
+            "pathwaySize": 8,
+            "querySize": 4,
+            "backgroundSize": 12,
+            "pValue": 0.997979797979798,
+            "adjustedPValue": 0.997979797979798,
+            "qValue": 0.997979797979798
+          }
+        ]
+      }
+    }
+  ]
+}

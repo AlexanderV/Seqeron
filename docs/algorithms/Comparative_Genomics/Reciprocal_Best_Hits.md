@@ -6,7 +6,7 @@
 | Test Unit ID | COMPGEN-RBH-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Simplified |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
@@ -51,7 +51,7 @@ The best hit is chosen by sorting candidates "from highest to lowest bit-score, 
 |------|------|---------|-------------|-------------|
 | `genome1Genes` | `IReadOnlyList<Gene>` | required | genes of genome 1 | non-null; genes need a non-empty `Sequence` to participate |
 | `genome2Genes` | `IReadOnlyList<Gene>` | required | genes of genome 2 | non-null |
-| `minIdentity` | `double` | 0.3 | minimum similarity score for a qualifying hit (significance gate, mapped from the 1×10⁻⁶ E-value gate) [1] | 0–1 |
+| `minIdentity` | `double` | 0.3 | minimum 5-mer Jaccard similarity of a qualifying hit; a library convention, not equivalent to the 1×10⁻⁶ E-value gate of [1] (which is tested separately for nucleotide pairs ≥ 50 nt, §4) | 0–1 |
 | `minCoverage` | `double` | 0.5 | minimum coverage fraction for a qualifying hit (≥ 50% coverage gate) [1] | 0–1 |
 
 ### 3.2 Output / Return Value
@@ -98,8 +98,9 @@ Best-hit selection: maximum similarity score; ties broken by larger coverage, th
 - `ComparativeGenomics.FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage)`: the canonical RBH entry point.
 - `ComparativeGenomics.FindOrthologs(...)`: delegates to `FindReciprocalBestHits` (orthology by RBH is the same criterion).
 - `ComparativeGenomics.FindBestHit(...)` (private): selects the single best qualifying hit with deterministic tie-break.
-- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments (see [Ortholog_Identification](./Ortholog_Identification.md)).
-- MCP `find_reciprocal_best_hits`: `method` = `kmer` (default, this entry point) or `protein_alignment` (`FindOrthologsByAlignment`).
+- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments; by default the word-seeded `blastp` search with Smith-Waterman final alignment (`-use_sw_tback`), `-comp_based_stats 2`; `ProteinSearchAlgorithm.Blastp` / `Exhaustive` as alternatives. [1] also recommends soft masking (`-F "m S"`), which the search does not offer (see [Ortholog_Identification](./Ortholog_Identification.md)).
+- `ComparativeGenomics.SearchNucleotideHits(...)` / `FindOrthologsByNucleotideAlignment(...)`: nucleotide RBH on BLASTN alignments (§5.5).
+- MCP `find_reciprocal_best_hits`: `method` = `kmer` (default, this entry point), `protein_alignment` (`FindOrthologsByAlignment`) or `nucleotide_alignment` (`FindOrthologsByNucleotideAlignment`); `compare_genomes` `orthologMethod` likewise (`alignment`, `nucleotide_alignment`).
 
 Exact ties are broken (coverage, then ordinal id), so of several identical paralogs one is paired; some tools instead drop tied best hits (Cock et al. 2015 `blast_rbh.py`).
 
@@ -123,7 +124,6 @@ The similarity used to rank candidates is an alignment-free 5-mer Jaccard index 
 
 **Not implemented:**
 
-- Nucleotide (BLASTN-style) alignment-based RBH; translate coding sequences and use `FindOrthologsByAlignment`, or pass external hits to `FindOrthologsFromHits`.
 - In-paralog clustering is not part of RBH; see `FindInParanoidGroups` (COMPGEN-ORTHO-001).
 
 ### 5.4 Deviations and Assumptions (Optional)
@@ -131,6 +131,16 @@ The similarity used to rank candidates is an alignment-free 5-mer Jaccard index 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | 5-mer Jaccard ranking instead of bit-score | Assumption | tie ordering for near-identical candidates | accepted | ASM-01; reciprocity/gate/tie-break are source-backed |
+
+### 5.5 Nucleotide alignment RBH
+
+`FindOrthologsByNucleotideAlignment(genome1, genome2, maxEValue = 1e-6, minCoverage = 0.5, dust = true)` applies the rules of the protein method (`FindOrthologsFromHits`: HSPs with E ≤ `maxEValue` covering at least `minCoverage` of one of the two genes; best hit by bit score, then E-value, then ordinal gene id; reciprocity) to `SearchNucleotideHits`. The criterion of [1] was measured on proteins; on nucleotides it finds closely related genes only.
+
+The search follows `blastn -task blastn` (BLAST+): reward 2 / penalty −3, gap 5 + 2·k, 11-mer words, both strands, ungapped X-drop 20 bits, gap trigger 27 bits, gapped X-drop 30 bits, traceback X-drop 100 bits, `min_diag_separation` 50, DUST `20 64 1` as soft mask of the query (`dust`), database = the genes of the other genome. It is the engine of ANIb (`CalculateANI`, which uses 150 bits, no DUST and E ≤ 1e-15), ported from NCBI `blast_nalookup.c`, `blast_nascan.c`, `na_ungapped.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_itree.c`, `blast_hits.c` and `writedb_convert.cpp`.
+
+**Comparison with BLAST+ 2.12.0** (`makeblastdb` + `blastn -task blastn -evalue 1e-6`, random gene sets: 40–2500 nt genes, 0–30 % substitutions, indels, truncations, extensions, paralogs, reverse strand; half of the sets with low-complexity inserts and N runs; DUST on and off). On 4200 sets not used during development: 39 968 reported gene pairs, 2 missed, none extra; best HSP different in 27 (score or extent); 15 501 BLAST RBH pairs, 15 498 reproduced with equal identity, coverage and length, 1 set with a different pair set.
+
+**Alignment-level comparison of the current engine** (word finder and packed preliminary extension ported after the gene-set measurement above, which has not been repeated): one query per `blastn` run, `-evalue 1e-6 -dust "20 64 1" -soft_masking true`, every HSP: 1500 random query/database sets, 18 613 HSPs, 11 queries differ; 150 long queries (3.5-30 kb), 1901 HSPs, 1 differs. Residual differences occur on tandem repeats; their cause is not identified.
 
 ## 6. Edge Cases and Limitations
 
@@ -168,6 +178,7 @@ var rbh = ComparativeGenomics.FindReciprocalBestHits(g1, g2).ToList();
 
 - Tests: [ComparativeGenomics_FindReciprocalBestHits_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_FindReciprocalBestHits_Tests.cs) — covers `INV-01`–`INV-04`
 - Evidence: [COMPGEN-RBH-001-Evidence.md](../../../docs/Evidence/COMPGEN-RBH-001-Evidence.md)
+- Nucleotide RBH tests: [ComparativeGenomics_NucleotideRbh_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_NucleotideRbh_Tests.cs)
 - Related algorithms: [Ortholog_Identification](./Ortholog_Identification.md)
 
 ## 8. References

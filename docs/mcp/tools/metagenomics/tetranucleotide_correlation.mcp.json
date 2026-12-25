@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "tetranucleotide_correlation",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1218",
+  "description": "Pearson correlation of the TETRA (Teeling 2004) tetranucleotide z-score signatures of two DNA sequences (the TETRA genome-relatedness measure).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequenceA": {
+        "description": "First DNA sequence.",
+        "type": "string"
+      },
+      "sequenceB": {
+        "description": "Second DNA sequence.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "sequenceA",
+      "sequenceB"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "correlation": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "correlation"
+    ]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "How similar are the tetranucleotide signatures of these sequences?",
+      "input": {
+        "sequenceA": "ATGGCGTACGCTTGAGGCTAAGCTTGCATGCCGGATCCGTAAACGT",
+        "sequenceB": "TTGACCGGTAAGCCTTAGGCATCGATCGGATCCAAGCTTGCA"
+      },
+      "output": {
+        "correlation": 0.275661075920206
+      }
+    }
+  ]
+}

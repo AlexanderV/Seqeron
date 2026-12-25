@@ -100,13 +100,10 @@ Smith-Waterman as a substitute for BLASTN, a hand-derived dataset with 4 nt frag
 ## Cross-check (BLAST+ 2.12.0, pyani command line and filter)
 
 20 simulated genome pairs: gapped and ungapped ANI equal to 4 decimals (percent) in all 20; 272 qualifying fragments
-with identical identities and columns. 120 random pairs with tandem repeats, IUPAC codes and contigs: gapped 115
-equal, 4 differ by 0.01-0.085 points, 1 by 0.0026; ungapped 119 equal, 1 by 0.59 points.
-
-## Assumptions
-
-None on the definition. The engine is a port; the choice of extension start in repetitive or ambiguity-rich
-regions can differ from NCBI's binary (figures above).
+with identical identities and columns. 120 random pairs with tandem repeats, IUPAC codes and contigs: all gapped and ungapped
+values equal (2026-12-25, after the port of the lookup table, database scan, ungapped and packed preliminary extensions
+and the interval-tree rules; before it 2 gapped and 1 ungapped differed). Alignment-level figures and the remaining
+differences (repeat copies; ungapped hits at the E-value boundary) are in the algorithm document.
 
 ## Test Coverage
 

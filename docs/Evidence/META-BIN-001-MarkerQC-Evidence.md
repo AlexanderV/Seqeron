@@ -6,7 +6,7 @@
 
 > This addendum covers the marker-gene quality metrics added on top of the existing TNF/coverage
 > binning + proxy metrics (documented in `META-BIN-001-Evidence.md`). The proxy completeness
-> (length ratio) and contamination (GC stddev) and the default `BinContigs` path are unchanged.
+> (length ratio) and contamination (GC stddev) and the default `BinContigs` path were unchanged at the time (removed by review B17 WP14: binners leave both fields null).
 
 ---
 
@@ -182,10 +182,26 @@ subunit protein uS8 — the true positive for PF00410 (Ribosomal_S8):
 
 ### From the Plan7 / HMMER scoring model
 
-5. **Glocal full-length score:** this engine computes a glocal (whole-sequence) Viterbi log-odds
-   score; HMMER's GA thresholds were tuned with HMMER's local model + composition (null2)
-   corrections, so absolute bit scores differ from `hmmsearch`. The true-positive separation is
-   nonetheless decisive (uS8 vs PF00410 = +176 bits; vs all 8 other ribosomal families < 0 bits).
+5. **Scoring (updated 2026-12-23, review B17):** markers are scored with `Plan7ProfileHmm.HmmSearch`
+   (`hmmsearch` parity: filter cascade, local multihit Forward, null2), so the GA cutoffs apply to the scores
+   they were set on. The former glocal Viterbi score differed (uS8 vs PF00410: 176.38 instead of HMMER's 166.58)
+   and penalised partial genes.
+
+### From CheckM `resultsParser.py` / `defaultValues.py` (opened 2026-12-23)
+
+`vetHit`: aligned length `ali_to - ali_from` over the model length must be >= 0.3 (pseudogene correction); then
+NC for TIGRFAM models, else GA, TC, NC: full-sequence score >= cutoff1 and domain score >= cutoff2; a model
+without cutoffs needs E-value <= 1e-10 and coverage >= 0.7. `addHit` keeps one hit per (marker, ORF).
+
+Ported 2026-12-23 (META-CHECKM-001) from checkm-genome 1.4.0 (PyPI) / Ecogenomics/CheckM master: `hmmsearch` reporting
+`-E 0.1 --domE 0.1` (`markerGeneFinder.py`), comparison of the table values (`%6.1f`, `%9.2g`), `util/pfam.py`
+`filterHitsFromSameClan`, `identifyAdjacentMarkerGenes`/`_combineHits`, `markerSets.py` `genomeCheck` (sets are Python
+sets; `bIndividualMarkers`), `aminoAcidIdentity.py` (`aai`, `strainHetero`, threshold 0.9 from `bin/checkm`),
+`hmmerAligner.py` (`_alignMarker`, `_maskAlignment`, `_extractSeq`). Oracle
+`tools/review/oracles/B17/checkm_oracle.py` runs CheckM's own classes: 4831 random `genomeCheck` inputs and 250 random
+bins (2094 marker copies, 547 merged) identical; strain heterogeneity identical to CheckM's AAI on hmmsearch domain
+alignments in all 250 bins, and differs from CheckM's `hmmalign` input in 30 of them (bins built with fragments, split
+and fused genes).
 
 ---
 
@@ -213,8 +229,8 @@ Marker sets `M` (3 sets) and per-marker copy counts:
 
 | Marker | Protein | Engine bit score | Threshold | Hit? |
 |--------|---------|------------------|-----------|------|
-| PF00410 (S8, true family) | uS8 | ≈ 176.38 | 24.0 | yes (count 1) |
-| PF00177, PF00318, PF00380, PF00338, PF00411, PF00203, PF00687, PF00297 | uS8 | all < 0 | their GA1 | no |
+| PF00410 (S8, true family) | uS8 | 166.58 (pyhmmer) | 24.0 | yes (count 1) |
+| PF00177, PF00318, PF00380, PF00338, PF00411, PF00203, PF00687, PF00297 | uS8 | not reported | their GA1 | no |
 
 ⇒ `DetectMarkers([uS8], bundled)` gives PF00410 = 1, all others = 0. With each bundled marker as
 its own singleton set (|M|=9), exactly one of nine sets is fully present ⇒ Completeness = 100/9 ≈
@@ -238,13 +254,9 @@ specificity (GrpE matches only PF01025; uS8 matches only PF00410).
 
 ## Assumptions
 
-1. **ASSUMPTION: Marker present iff Viterbi bit score ≥ GA1.** CheckM calls a marker present from
-   `hmmsearch` hits above the model's gathering threshold. We reuse the Pfam GA1 per-sequence
-   threshold as the bit-score gate against this repo's glocal Plan7 Viterbi score. The numeric gate
-   is sourced (GA1 from the HMM file); the *choice of glocal Viterbi vs HMMER local+null2 scoring*
-   is a documented engine difference (not a fabricated value), kept consistent with the existing
-   `ProteinMotifFinder.FindDomainsByHmm`. The exact-formula tests do not depend on this — they feed
-   counts directly.
+1. **Resolved (2026-12-23):** marker presence is CheckM's `vetHit` on `hmmsearch`-parity scores (see above).
+   Reference values: `tools/review/oracles/B17/marker_oracle.py` (pyhmmer, `bit_cutoffs="gathering"`): uS8[..70]
+   71.35 bits (hit), uS8[..30] 28.23 bits but aligned 25/125 < 0.3 (rejected), GrpE 163.42 bits.
 2. **ASSUMPTION: bundled markers as singleton sets.** The bundled universal ribosomal families are
    distinct, non-collocated Pfams, so each is its own marker set |s|=1. CheckM's operon-based
    collocation grouping needs the full lineage DB; left as the residual.
@@ -299,3 +311,4 @@ specificity (GrpE matches only PF01025; uS8 matches only PF00410).
   + `BundledBacterialMarkerSets` / `BundledArchaealMarkerSets`. TIGRFAM-defined members
   (CC BY-SA 4.0) deliberately NOT bundled — caller-supplied. 9-marker ribosomal set + defaults
   unchanged.
+- **2026-12-23**: DetectMarkers switched from glocal Viterbi to `hmmsearch` parity and CheckM hit vetting.

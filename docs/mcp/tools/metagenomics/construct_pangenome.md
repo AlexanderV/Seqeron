@@ -24,17 +24,22 @@ occupancy:
 It also reports **genome fluidity** (Kislyuk 2011) and an **open vs closed** classification
 from the Heaps'-law decay exponent of the new-gene curve (Tettelin 2008; open when α < 1).
 
+`sequenceType`, `emulateCdHitWordFilter` and `compareBothStrands` are the clustering options of [cluster_genes](cluster_genes.md).
+
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L103)
+- Source: [PanGenomeAnalyzer.cs#L121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L121)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genomes` | GenomeInput[] | Yes | Genomes with ordered gene lists. |
-| `identityThreshold` | number | No | Ortholog-clustering identity (default 0.9). |
-| `coreFraction` | number | No | Core occupancy fraction (default 0.99). |
+| `genomes` | object[] | Yes | Genomes (id + ordered list of genes). |
+| `identityThreshold` | number | No | Sequence-identity threshold for ortholog clustering (default 0.9). |
+| `coreFraction` | number | No | Fraction of genomes a cluster must appear in to be 'core' (default 0.99). |
+| `sequenceType` | string | No | Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit). |
+| `emulateCdHitWordFilter` | boolean | No | Reproduce the CD-HIT program's short-word filter and candidate order (default false). |
+| `compareBothStrands` | boolean | No | Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true). |
 
 ## Output Schema
 

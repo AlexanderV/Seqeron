@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mann_whitney_u",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.MannWhitneyU",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2030",
+  "description": "Mann-Whitney U (Wilcoxon rank-sum) test of two independent samples, as scipy.stats.mannwhitneyu: U1, U2, normal score z (|z| for two-sided, signed for one-sided) and p-value.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "group1": {
+        "description": "First sample (non-empty).",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "group2": {
+        "description": "Second sample (non-empty).",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "alternative": {
+        "description": "\"two-sided\" (default), \"greater\" (group1 tends to be larger) or \"less\".",
+        "type": "string",
+        "default": "two-sided"
+      },
+      "method": {
+        "description": "\"auto\" (default: exact when a sample has at most 8 values and there are no ties), \"exact\" or \"asymptotic\".",
+        "type": "string",
+        "default": "auto"
+      },
+      "useContinuityCorrection": {
+        "description": "Continuity correction of the normal approximation (default true).",
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "required": [
+      "group1",
+      "group2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "u1": {
+        "type": "integer"
+      },
+      "u2": {
+        "type": "integer"
+      },
+      "z": {
+        "type": "number"
+      },
+      "pValue": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "u1",
+      "u2",
+      "z",
+      "pValue"
+    ]
+  },
+  "errors": [
+    "Empty samples and unknown `alternative` / `method` values are rejected."
+  ],
+  "examples": [
+    {
+      "name": "Is the first sample larger than the second?",
+      "input": {
+        "group1": [
+          19,
+          22,
+          16,
+          29,
+          24
+        ],
+        "group2": [
+          20,
+          11,
+          17,
+          12
+        ],
+        "alternative": "greater"
+      },
+      "output": {
+        "u1": 17,
+        "u2": 3,
+        "z": 1.5921683328090657,
+        "pValue": 0.05555555555555555
+      }
+    }
+  ]
+}

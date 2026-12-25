@@ -143,6 +143,8 @@ public class MiRnaToolDelegationTests
             Same(AnnotationTools.FindMiRnaTargetSites(mrna, Dto(rec), minScore), new FindMiRnaTargetSitesResult(found.Select(Dto).ToList()), mrna);
             Same(AnnotationTools.FindCenteredSites(mrna, Dto(rec)),
                 new FindCenteredSitesResult(Lib.FindCenteredSites(mrna, rec).Select(Dto).ToList()), mrna);
+            Same(AnnotationTools.FindThreePrimeCompensatorySites(mrna, Dto(rec)),
+                new FindThreePrimeCompensatorySitesResult(Lib.FindThreePrimeCompensatorySites(mrna, rec).Select(Dto).ToList(), null), mrna);
 
             int start = r.Next(mrna.Length - 8), end = start + r.Next(5, 8), window = r.Next(0, 40);
             var ctx = Lib.AnalyzeTargetContext(mrna, start, end, window);
@@ -429,7 +431,7 @@ public class MiRnaToolDelegationTests
                     ? new PredictDroshaDicerCleavageResult(true, new DroshaDicerCleavageDto(v.BasalJunction, v.ApicalJunction,
                         v.DroshaCut5Prime, v.DroshaCut3Prime, v.MatureStart, v.MatureEnd, v.StarStart, v.StarEnd, v.MatureSequence,
                         v.StarSequence, v.Sequence, v.Structure, v.ThreePrimeOverhang, v.HasCnncMotif, v.HasBasalUgMotif,
-                        v.DicerRule.ToString(), v.DroshaRule.ToString()))
+                        v.DicerRule.ToString(), v.DroshaRule.ToString(), v.HasApicalUguGugMotif, v.ApicalUguGugStarts))
                     : new PredictDroshaDicerCleavageResult(false, null), $"{s} @{junction}");
         }
         Assert.That(predicted, Is.GreaterThan(3));
@@ -500,7 +502,7 @@ public class MiRnaToolDelegationTests
     public void EveryMiRnaTool_JunkArguments_ReturnsOrThrowsArgumentException()
     {
         var tools = MiRnaTools().ToList();
-        Assert.That(tools, Has.Count.EqualTo(41), "all miRNA tools are fuzzed");
+        Assert.That(tools, Has.Count.EqualTo(43), "all miRNA tools are fuzzed");
         var failures = new List<string>();
         foreach (var tool in tools)
         {

@@ -204,21 +204,62 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
         });
     }
 
-    [Test]
-    [Description("R14: the longest permitted site (64 x N) on 96 000 nt took 10.3 s")]
-    public void SiteOfTheLongestPermittedLength_96000nt_FinishesQuickly()
+    // The guard here is a SCALING check, not an absolute limit. This case is the most expensive of the group (about 1.7 s
+    // unloaded in a Debug build, against 10.3 s for the former quadratic code), so a fixed ceiling cannot tell "linear on a
+    // loaded 4-core runner" (5.2 s of processor time measured with four busy loops beside it: SMT and cache contention
+    // inflate processor time as well) from "quadratic". The ratio of the processor times at 32 000 and 8 000 codons does:
+    // 4 for linear work and 16 for quadratic work, and load scales both measurements alike. Measured on the current code
+    // after the warm-up below: 3.5-4.2 unloaded and 2.5-4.7 beside four busy loops; the threshold of 8 sits between that
+    // and 16 with a factor of about 1.7 and 2. Without the warm-up the ratio is flattened to about 2, because the process
+    // time also counts the tiered JIT's background compilation, which is a one-off cost charged to whichever run comes first.
+    private const double MaxLinearScalingRatio = 8.0;
+
+    private static TimeSpan MinProcessorTime(string dna, string site, int repeats, out string result)
     {
-        string dna = RandomDna(32_000, 64);
+        var best = TimeSpan.MaxValue;
+        result = "";
+        for (int i = 0; i < repeats; i++)
+        {
+            var start = ProcessorTime();
+            result = CodonOptimizer.RemoveRestrictionSites(dna, [site], CodonOptimizer.EColiK12);
+            var used = ProcessorTime() - start;
+            if (used < best)
+            {
+                best = used;
+            }
+        }
+
+        return best;
+    }
+
+    [Test]
+    [Description("R14: the longest permitted site (64 x N) on 96 000 nt took 10.3 s; guarded by the 4x-size time ratio (linear 4, quadratic 16)")]
+    public void SiteOfTheLongestPermittedLength_96000nt_ScalesLinearly()
+    {
         string site = new('N', RestrictionAnalyzer.MaxRecognitionLength);
 
-        var start = ProcessorTime();
-        string result = CodonOptimizer.RemoveRestrictionSites(dna, [site], CodonOptimizer.EColiK12);
-        var used = ProcessorTime() - start;
+        // Warm-up (see above): let the tiered JIT finish before anything is timed.
+        for (int w = 0; w < 4; w++)
+        {
+            CodonOptimizer.RemoveRestrictionSites(RandomDna(4_000, w), [site], CodonOptimizer.EColiK12);
+        }
+
+        string small = RandomDna(8_000, 64);
+        string large = RandomDna(32_000, 64);
+
+        // The minimum of three runs on each side estimates the noise-free cost and treats both sides alike.
+        var usedSmall = MinProcessorTime(small, site, 3, out string smallResult);
+        var usedLarge = MinProcessorTime(large, site, 3, out string largeResult);
+
+        // A measurement below the clock's resolution would make the ratio meaningless, so floor the divisor.
+        double ratio = usedLarge.TotalMilliseconds / Math.Max(usedSmall.TotalMilliseconds, 20.0);
+        TestContext.Out.WriteLine($"processor time: 24 000 nt {usedSmall.TotalMilliseconds:F0} ms, 96 000 nt {usedLarge.TotalMilliseconds:F0} ms, ratio {ratio:F2}");
 
         Assert.Multiple(() =>
         {
-            Assert.That(used, Is.LessThan(Limit), "processor time");
-            Assert.That(result, Is.EqualTo(dna.Replace('T', 'U')));
+            Assert.That(ratio, Is.LessThan(MaxLinearScalingRatio), "4x the input must cost about 4x, not 16x");
+            Assert.That(smallResult, Is.EqualTo(small.Replace('T', 'U')));
+            Assert.That(largeResult, Is.EqualTo(large.Replace('T', 'U')));
         });
     }
 

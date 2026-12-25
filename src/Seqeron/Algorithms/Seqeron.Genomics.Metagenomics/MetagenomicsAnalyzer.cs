@@ -1,12 +1,14 @@
 using System.Text;
 using Seqeron.Genomics.Phylogenetics;
 
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
 /// Provides algorithms for metagenomic analysis and taxonomic classification.
 /// </summary>
-public static class MetagenomicsAnalyzer
+public static partial class MetagenomicsAnalyzer
 {
     #region Records and Types
 
@@ -77,7 +79,43 @@ public static class MetagenomicsAnalyzer
         double ShannonDiversity,
         double SimpsonDiversity,
         int TotalReads,
-        int ClassifiedReads);
+        int ClassifiedReads)
+    {
+        /// <summary>Reads per class name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> ClassAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>Reads per order name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> OrderAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>Reads per family name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> FamilyAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>
+        /// One entry per distinct taxon at each of the seven standard ranks, keyed by full lineage (and by
+        /// taxon id when the profile was built with a taxonomy), so homonymous taxa stay separate — unlike the
+        /// name-keyed maps, which sum same-named taxa of a rank. Ordered by rank (kingdom first), then by first
+        /// appearance.
+        /// </summary>
+        public IReadOnlyList<CladeAbundance> Clades { get; init; } = Array.Empty<CladeAbundance>();
+    }
+
+    /// <summary>
+    /// Clade-rooted abundance of one taxon (a Kraken report line / MetaPhlAn <c>clade_name</c> row).
+    /// </summary>
+    /// <param name="Rank"><c>kingdom</c>, <c>phylum</c>, <c>class</c>, <c>order</c>, <c>family</c>, <c>genus</c> or <c>species</c>.</param>
+    /// <param name="Name">Taxon name.</param>
+    /// <param name="Lineage">MetaPhlAn-style lineage <c>k__…|p__…|c__…|o__…|f__…|g__…|s__…</c> down to this taxon;
+    /// ranks absent from the lineage are omitted.</param>
+    /// <param name="TaxonId">NCBI-style taxon id when a taxonomy was supplied, otherwise null.</param>
+    /// <param name="ReadCount">Classified reads in the clade rooted at this taxon.</param>
+    /// <param name="Abundance"><paramref name="ReadCount"/> / <c>ClassifiedReads</c>.</param>
+    public readonly record struct CladeAbundance(
+        string Rank,
+        string Name,
+        string Lineage,
+        int? TaxonId,
+        int ReadCount,
+        double Abundance);
 
     /// <summary>
     /// Represents alpha diversity metrics.
@@ -128,7 +166,10 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Represents a binned contig (MAG - Metagenome Assembled Genome).
+    /// Represents a binned contig (MAG - Metagenome Assembled Genome). <c>PredictedTaxonomy</c> is empty as
+    /// returned by the binners; <see cref="AssignBinTaxonomy"/> fills it from a k-mer database.
+    /// <c>Completeness</c> and <c>Contamination</c> (percent) are null as returned by the binners, which have no
+    /// genes to assess; <see cref="AssignBinQuality"/> fills them with the CheckM marker-gene estimates.
     /// </summary>
     public readonly record struct GenomeBin(
         string BinId,
@@ -136,8 +177,8 @@ public static class MetagenomicsAnalyzer
         double TotalLength,
         double GcContent,
         double Coverage,
-        double Completeness,
-        double Contamination,
+        double? Completeness,
+        double? Contamination,
         string PredictedTaxonomy);
 
     /// <summary>
@@ -154,17 +195,73 @@ public static class MetagenomicsAnalyzer
 
     /// <summary>
     /// Result of a pathway over-representation (enrichment) test.
-    /// <paramref name="PValue"/> is the right-tail hypergeometric probability
-    /// P(X ≥ Overlap): the chance of seeing at least this many query genes in the
-    /// pathway by random sampling from the background.
     /// </summary>
+    /// <param name="Pathway">Pathway id.</param>
+    /// <param name="Overlap">Query genes (within the background) that belong to the pathway, x.</param>
+    /// <param name="PathwaySize">Pathway members within the background, M.</param>
+    /// <param name="QuerySize">Distinct query genes within the background, n.</param>
+    /// <param name="BackgroundSize">Genes in the background, N.</param>
+    /// <param name="PValue">Right-tail hypergeometric probability P(X ≥ Overlap).</param>
+    /// <param name="AdjustedPValue">Benjamini-Hochberg adjusted <paramref name="PValue"/>; 1 for a pathway that was not
+    /// tested (no query gene, unless <see cref="PathwayEnrichmentOptions.CorrectOverAllPathways"/>).</param>
     public readonly record struct PathwayEnrichment(
         string Pathway,
         int Overlap,
         int PathwaySize,
         int QuerySize,
         int BackgroundSize,
-        double PValue);
+        double PValue,
+        double AdjustedPValue = 1.0)
+    {
+        /// <summary>Storey q-value over the same tests as <see cref="AdjustedPValue"/> (see
+        /// <see cref="PathwayEnrichmentOptions.Pi0Method"/>); 1 for a pathway that was not tested, NaN when
+        /// <c>qvalue</c> cannot estimate π0 from the p-values.</summary>
+        public double QValue { get; init; } = double.NaN;
+
+        /// <summary>P(X ≤ <see cref="Overlap"/>) (goseq <c>under_represented_pvalue</c>); set only by
+        /// <see cref="FindPathwayEnrichmentLengthBiased"/>, NaN otherwise.</summary>
+        public double UnderRepresentedPValue { get; init; } = double.NaN;
+    }
+
+    /// <summary>How π0 of the pathway q-values is estimated (Bioconductor <c>qvalue::pi0est</c>).</summary>
+    public enum PathwayPi0Method
+    {
+        /// <summary>One λ = 0.05, as clusterProfiler's ORA (<c>qvalue(p, lambda = 0.05)</c>, enrichit
+        /// <c>calculate_qvalue</c>).</summary>
+        FixedLambda,
+
+        /// <summary><c>qvalue</c>'s default smoother (Storey &amp; Tibshirani 2003).</summary>
+        Smoother,
+
+        /// <summary><c>qvalue</c>'s bootstrap (Storey, Taylor &amp; Siegmund 2004).</summary>
+        Bootstrap
+    }
+
+    /// <summary>
+    /// Optional conventions of <see cref="FindPathwayEnrichment(IEnumerable{string}, IReadOnlyDictionary{string, IReadOnlyCollection{string}}, IEnumerable{string}?, PathwayEnrichmentOptions?)"/>.
+    /// </summary>
+    /// <param name="MinPathwaySize">Pathways with fewer members in the background are not reported (clusterProfiler
+    /// <c>minGSSize</c>, default there 10; here 0, so that every pathway of the database is reported).</param>
+    /// <param name="MaxPathwaySize">Pathways with more members in the background are not reported (clusterProfiler
+    /// <c>maxGSSize</c>, default there 500; here unlimited).</param>
+    /// <param name="RestrictBackgroundToAnnotated">Intersect a supplied background with the union of all pathway members,
+    /// as clusterProfiler <c>enricher</c> does unless <c>enrichment_force_universe</c> is set. Off by default: the supplied
+    /// background is used as given (GO::TermFinder, GOATOOLS, GSEApy).</param>
+    /// <param name="CorrectOverAllPathways">Benjamini-Hochberg over every reported pathway, including those without a query
+    /// gene (GOATOOLS). Off by default: only pathways sharing a gene with the query are hypotheses (clusterProfiler).</param>
+    public sealed record PathwayEnrichmentOptions(
+        int MinPathwaySize = 0,
+        int MaxPathwaySize = int.MaxValue,
+        bool RestrictBackgroundToAnnotated = false,
+        bool CorrectOverAllPathways = false)
+    {
+        /// <summary>Method of <see cref="PathwayEnrichment.AdjustedPValue"/> (R <c>p.adjust</c>, clusterProfiler
+        /// <c>pAdjustMethod</c>): Benjamini-Hochberg by default; Bonferroni, Holm and the others on request.</summary>
+        public PAdjustMethod PAdjustMethod { get; init; } = PAdjustMethod.BenjaminiHochberg;
+
+        /// <summary>π0 estimator of <see cref="PathwayEnrichment.QValue"/>.</summary>
+        public PathwayPi0Method Pi0Method { get; init; } = PathwayPi0Method.FixedLambda;
+    }
 
     /// <summary>
     /// K-mer database entry for taxonomic classification.
@@ -200,7 +297,8 @@ public static class MetagenomicsAnalyzer
     // Confidence reuses Kraken 2's C/Q score: C = k-mers mapped to a taxon in the clade rooted at the
     // assigned label, Q = non-ambiguous k-mers queried.
 
-    private const string AcgtAlphabet = "ACGT";
+    /// <summary>Kraken's k-mer view of a sequence: canonical k-mers, windows with a non-ACGT symbol skipped.</summary>
+    private static readonly KmerCountingOptions CanonicalKmers = new(Canonical: true);
 
     /// <summary>
     /// Classifies metagenomic reads with the Kraken k-mer / LCA algorithm: for each read it
@@ -223,20 +321,85 @@ public static class MetagenomicsAnalyzer
         IEnumerable<(string Id, string Sequence)> reads,
         IReadOnlyDictionary<string, int> kmerDatabase,
         TaxonomyTree taxonomy,
-        int k = 31)
+        int k = 31) =>
+        ClassifyReads(reads, kmerDatabase, taxonomy, k, confidenceThreshold: 0);
+
+    /// <summary>
+    /// <see cref="ClassifyReads(IEnumerable{ValueTuple{string, string}}, IReadOnlyDictionary{string, int}, TaxonomyTree, int)"/>
+    /// with a confidence threshold (Kraken 2 <c>--confidence</c>, Kraken 1 <c>kraken-filter --threshold</c>): the label
+    /// assigned by the RTL paths is moved up the tree until the clade rooted at it holds at least
+    /// <c>ceil(confidenceThreshold · Q)</c> k-mers (kraken2 <c>classify.cc</c> <c>ResolveTree</c>); when not even the
+    /// root does, the read is unclassified.
+    /// </summary>
+    /// <remarks>
+    /// Q is the number of k-mers without an ambiguous symbol, as in the Kraken 2 manual ("Confidence Scoring") and in
+    /// <c>kraken-filter</c>. The kraken2 binary also counts ambiguous k-mers in the total it passes to
+    /// <c>ResolveTree</c>, so for reads containing N it can demand more support than this method.
+    /// An unclassified read is reported as the root with <c>RtlScore</c> = <c>MatchedKmers</c> = 0.
+    /// </remarks>
+    /// <param name="reads">Reads to classify (id + nucleotide sequence).</param>
+    /// <param name="kmerDatabase">Canonical-k-mer → taxon-id database.</param>
+    /// <param name="taxonomy">Taxonomy tree.</param>
+    /// <param name="k">K-mer length. Must be positive.</param>
+    /// <param name="confidenceThreshold">Required C/Q in [0, 1]; 0 (the Kraken default) disables the re-walk.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> is not positive or the threshold is outside [0, 1].</exception>
+    public static IEnumerable<TaxonomicClassification> ClassifyReads(
+        IEnumerable<(string Id, string Sequence)> reads,
+        IReadOnlyDictionary<string, int> kmerDatabase,
+        TaxonomyTree taxonomy,
+        int k,
+        double confidenceThreshold)
     {
         ArgumentNullException.ThrowIfNull(reads);
-        ArgumentNullException.ThrowIfNull(kmerDatabase);
-        ArgumentNullException.ThrowIfNull(taxonomy);
-        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k), k, "k must be positive.");
+        ValidateClassification(kmerDatabase, taxonomy, k, confidenceThreshold);
 
         return Iterate();
 
         IEnumerable<TaxonomicClassification> Iterate()
         {
             foreach (var (id, sequence) in reads)
-                yield return ClassifyRead(id, sequence, kmerDatabase, taxonomy, k);
+                yield return ClassifyRead(id, sequence, kmerDatabase, taxonomy, k, confidenceThreshold);
         }
+    }
+
+    /// <summary>
+    /// Classifies read pairs as single fragments (Kraken <c>--paired</c>): the k-mers of both mates are pooled into one
+    /// classification tree and Q, and no k-mer spans the junction between the mates (Kraken 1 <c>read_merger.pl</c>
+    /// joins them with a non-ACGT delimiter; kraken2 <c>classify.cc</c> scans each mate separately). Mates are used as
+    /// given; canonical k-mers make their orientation irrelevant.
+    /// </summary>
+    /// <param name="readPairs">Fragments (id + the two mate sequences; an empty mate contributes nothing).</param>
+    /// <param name="kmerDatabase">Canonical-k-mer → taxon-id database.</param>
+    /// <param name="taxonomy">Taxonomy tree.</param>
+    /// <param name="k">K-mer length (default 31). Must be positive.</param>
+    /// <param name="confidenceThreshold">Required C/Q in [0, 1] (default 0).</param>
+    /// <returns>One classification per pair, in input order.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> is not positive or the threshold is outside [0, 1].</exception>
+    public static IEnumerable<TaxonomicClassification> ClassifyReadPairs(
+        IEnumerable<(string Id, string Mate1, string Mate2)> readPairs,
+        IReadOnlyDictionary<string, int> kmerDatabase,
+        TaxonomyTree taxonomy,
+        int k = 31,
+        double confidenceThreshold = 0)
+    {
+        ArgumentNullException.ThrowIfNull(readPairs);
+        ValidateClassification(kmerDatabase, taxonomy, k, confidenceThreshold);
+
+        return ClassifyReads(
+            readPairs.Select(p => (p.Id, p.Mate1 + "N" + p.Mate2)), kmerDatabase, taxonomy, k, confidenceThreshold);
+    }
+
+    private static void ValidateClassification(
+        IReadOnlyDictionary<string, int> kmerDatabase, TaxonomyTree taxonomy, int k, double confidenceThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(kmerDatabase);
+        ArgumentNullException.ThrowIfNull(taxonomy);
+        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k), k, "k must be positive.");
+        if (!(confidenceThreshold >= 0 && confidenceThreshold <= 1))
+            throw new ArgumentOutOfRangeException(nameof(confidenceThreshold), confidenceThreshold,
+                "The confidence threshold must be in [0, 1].");
     }
 
     private static TaxonomicClassification ClassifyRead(
@@ -244,34 +407,65 @@ public static class MetagenomicsAnalyzer
         string sequence,
         IReadOnlyDictionary<string, int> kmerDatabase,
         TaxonomyTree taxonomy,
-        int k)
+        int k,
+        double confidenceThreshold)
     {
         // Collect per-taxon k-mer hit counts (the leaf weights of the classification tree) and Q.
         var hitCounts = new Dictionary<int, int>();
         int totalKmers = 0; // Q = non-ambiguous k-mers queried
 
-        if (!string.IsNullOrEmpty(sequence) && sequence.Length >= k)
+        // Canonical counting skips windows with an ambiguous symbol (not counted in Q).
+        foreach (var (canonical, count) in KmerAnalyzer.CountKmers(sequence, k, CanonicalKmers))
         {
-            string seq = sequence.ToUpperInvariant();
-            for (int i = 0; i <= seq.Length - k; i++)
+            totalKmers += count;
+            if (kmerDatabase.TryGetValue(canonical, out int taxon) && taxonomy.Contains(taxon))
             {
-                string kmer = seq.Substring(i, k);
-                if (!IsAcgtOnly(kmer))
-                    continue; // skip ambiguous k-mers (not counted in Q)
-
-                totalKmers++;
-                string canonical = GetCanonicalKmer(kmer);
-                if (kmerDatabase.TryGetValue(canonical, out int taxon) && taxonomy.Contains(taxon))
-                {
-                    hitCounts.TryGetValue(taxon, out int c);
-                    hitCounts[taxon] = c + 1;
-                }
+                hitCounts.TryGetValue(taxon, out int c);
+                hitCounts[taxon] = c + count;
             }
         }
 
-        if (hitCounts.Count == 0)
-            return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy);
+        var (assigned, rtlScore, cladeKmers) = ResolveCall(hitCounts, totalKmers, confidenceThreshold, taxonomy);
+        return BuildResult(id, assigned, rtlScore, cladeKmers, totalKmers, taxonomy);
+    }
 
+    /// <summary>
+    /// The call for one fragment from its per-taxon hit counts: RTL-path maximum, then the confidence re-walk
+    /// (kraken2 <c>ResolveTree</c>). An unclassified fragment is returned as (root, 0, 0).
+    /// </summary>
+    private static (int Taxon, int RtlScore, int CladeKmers) ResolveCall(
+        IReadOnlyDictionary<int, int> hitCounts, int totalKmers, double confidenceThreshold, TaxonomyTree taxonomy)
+    {
+        if (hitCounts.Count == 0)
+            return (taxonomy.Root, 0, 0);
+
+        var (assigned, bestScore) = ResolveRtlPaths(hitCounts, taxonomy);
+
+        // C = k-mers mapped to any taxon in the clade rooted at the assigned label.
+        int CladeKmers(int root) =>
+            hitCounts.Where(hit => taxonomy.IsAncestorOf(root, hit.Key)).Sum(hit => hit.Value);
+
+        int cladeKmers = CladeKmers(assigned);
+
+        // Confidence re-walk: climb until the clade holds the required support.
+        double requiredKmers = Math.Ceiling(confidenceThreshold * totalKmers);
+        while (cladeKmers < requiredKmers)
+        {
+            if (assigned == taxonomy.Root)
+                return (taxonomy.Root, 0, 0); // unclassified
+            assigned = taxonomy.GetParent(assigned);
+            cladeKmers = CladeKmers(assigned);
+        }
+
+        return (assigned, bestScore, cladeKmers);
+    }
+
+    /// <summary>
+    /// Kraken 1 <c>resolve_tree</c>: the taxon (and RTL score) chosen from non-empty per-taxon k-mer counts.
+    /// </summary>
+    private static (int Taxon, int Score) ResolveRtlPaths(
+        IReadOnlyDictionary<int, int> hitCounts, TaxonomyTree taxonomy)
+    {
         // Classification tree node weights: weight[node] = k-mers mapped to that exact taxon
         // (= hitCounts). The RTL score of a leaf L is Σ weight over taxa lying on the path Root..L.
         //
@@ -311,15 +505,9 @@ public static class MetagenomicsAnalyzer
         }
 
         // Tie-break: LCA of all maximally-scoring leaves.
-        int assigned = bestLeaves.Count == 1 ? bestLeaves[0] : taxonomy.Lca(bestLeaves);
+        int winner = bestLeaves.Count == 1 ? bestLeaves[0] : taxonomy.Lca(bestLeaves);
 
-        // C = k-mers mapped to any taxon in the clade rooted at the assigned label.
-        int cladeKmers = 0;
-        foreach (var (taxon, weight) in hitCounts)
-            if (taxonomy.IsAncestorOf(assigned, taxon))
-                cladeKmers += weight;
-
-        return BuildResult(id, assigned, bestScore, cladeKmers, totalKmers, taxonomy);
+        return (winner, bestScore);
     }
 
     private static TaxonomicClassification BuildResult(
@@ -350,31 +538,43 @@ public static class MetagenomicsAnalyzer
     /// <summary>
     /// Reads the seven standard ranks off the assigned taxon's lineage (root path), keyed by the
     /// lowercased rank label on each node, for compatibility with the downstream profile.
-    /// The <c>Kingdom</c> slot holds the top-level (Kraken report code "D") taxon: NCBI
-    /// <c>superkingdom</c> and its 2025 rename <c>domain</c> (kraken2 <c>src/reports.cc</c> maps both to
-    /// "D"); a <c>kingdom</c>-ranked node is used only when the lineage has no D-level node. The walk
-    /// is leaf→root and later (root-ward) writes win, so a D-level node always overrides a kingdom node.
     /// </summary>
-    private static Dictionary<string, string> ExtractRankLineage(int taxonId, TaxonomyTree taxonomy)
+    private static Dictionary<string, string> ExtractRankLineage(int taxonId, TaxonomyTree taxonomy) =>
+        ExtractRankNodes(taxonId, taxonomy).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
+
+    /// <summary>
+    /// The nodes of the seven standard ranks on a taxon's root path. The <c>kingdom</c> slot holds the
+    /// top-level (Kraken report code "D") taxon: NCBI <c>superkingdom</c> and its 2025 rename <c>domain</c>
+    /// (kraken2 <c>src/reports.cc</c> maps both to "D"); a <c>kingdom</c>-ranked node is used only when the
+    /// lineage has no D-level node (the walk is leaf→root and root-ward writes win).
+    /// </summary>
+    private static Dictionary<string, TaxonNode> ExtractRankNodes(int taxonId, TaxonomyTree taxonomy)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (int node in taxonomy.GetPathToRoot(taxonId))
+        var result = new Dictionary<string, TaxonNode>(StringComparer.Ordinal);
+        bool topLevelIsDomain = false;
+        foreach (int id in taxonomy.GetPathToRoot(taxonId))
         {
-            var n = taxonomy.GetNode(node);
-            string rank = (n.Rank ?? "").ToLowerInvariant();
+            var node = taxonomy.GetNode(id);
+            string rank = (node.Rank ?? "").ToLowerInvariant();
             switch (rank)
             {
-                case "kingdom":
                 case "domain":
                 case "superkingdom":
-                    result["kingdom"] = n.Name; break;
+                    result["kingdom"] = node;
+                    topLevelIsDomain = true;
+                    break;
+                case "kingdom":
+                    if (!topLevelIsDomain)
+                        result["kingdom"] = node;
+                    break;
                 case "phylum":
                 case "class":
                 case "order":
                 case "family":
                 case "genus":
                 case "species":
-                    result[rank] = n.Name; break;
+                    result[rank] = node;
+                    break;
             }
         }
         return result;
@@ -414,14 +614,9 @@ public static class MetagenomicsAnalyzer
             if (!taxonomy.Contains(taxonId))
                 throw new KeyNotFoundException($"Reference taxon id {taxonId} is not in the taxonomy tree.");
 
-            string seq = sequence.ToUpperInvariant();
-            for (int i = 0; i <= seq.Length - k; i++)
+            // One LCA step per distinct k-mer of the reference (the LCA is idempotent).
+            foreach (string canonical in KmerAnalyzer.CountKmers(sequence, k, CanonicalKmers).Keys)
             {
-                string kmer = seq.Substring(i, k);
-                if (!IsAcgtOnly(kmer))
-                    continue;
-
-                string canonical = GetCanonicalKmer(kmer);
                 if (database.TryGetValue(canonical, out int existing))
                     database[canonical] = taxonomy.Lca(existing, taxonId); // collapse to LCA
                 else
@@ -430,20 +625,6 @@ public static class MetagenomicsAnalyzer
         }
 
         return database;
-    }
-
-    private static bool IsAcgtOnly(string kmer)
-    {
-        foreach (char c in kmer)
-            if (AcgtAlphabet.IndexOf(c) < 0)
-                return false;
-        return true;
-    }
-
-    private static string GetCanonicalKmer(string kmer)
-    {
-        string revComp = DnaSequence.GetReverseComplementString(kmer);
-        return string.Compare(kmer, revComp, StringComparison.Ordinal) <= 0 ? kmer : revComp;
     }
 
     #endregion
@@ -457,60 +638,144 @@ public static class MetagenomicsAnalyzer
     /// <para>Relative abundance of taxon <i>t</i> at a rank = reads whose lineage names <i>t</i> at that
     /// rank ÷ <c>ClassifiedReads</c> (reads with an empty or <c>"Unclassified"</c> kingdom are excluded
     /// from the denominator, as in MetaPhlAn / Bracken relative abundances). Reads resolved only to a
-    /// higher rank (empty value at a lower rank) are not redistributed, so lower-rank maps may sum to
+    /// higher rank (empty value at a lower rank) are not redistributed (see <see cref="EstimateBrackenAbundance"/>), so lower-rank maps may sum to
     /// less than 1 — the same clade-rooted semantics as a Kraken report, but normalised by classified
     /// rather than total reads.</para>
     /// <para>Diversity is computed on the species-level count table only (reads with a species), by the
     /// same helpers as <see cref="CalculateAlphaDiversity"/>; the helpers renormalise, so
     /// pᵢ = cᵢ / Σ<sub>species</sub> c. Values match scikit-bio <c>shannon</c> (natural log) and
     /// <c>dominance</c> on those counts.</para>
-    /// <para>Limitation: taxa are keyed by name within each rank, so homonymous taxa at the same rank
-    /// (e.g. the genus name <i>Bacillus</i>, used for both a bacterial and a stick-insect genus) are merged. The
-    /// class / order / family ranks carried by <see cref="TaxonomicClassification"/> are not profiled.</para>
+    /// <para>The name-keyed maps sum homonymous taxa of a rank (e.g. the genus name <i>Bacillus</i>, used for
+    /// both a bacterial and a stick-insect genus). <see cref="TaxonomicProfile.Clades"/> keeps them apart by
+    /// full lineage (MetaPhlAn <c>clade_name</c>), and the species diversity is computed over those distinct
+    /// clades. Use the overload taking a <see cref="TaxonomyTree"/> to key clades by taxon id, as Kraken /
+    /// Bracken reports do.</para>
     /// </remarks>
     public static TaxonomicProfile GenerateTaxonomicProfile(
-        IEnumerable<TaxonomicClassification> classifications)
+        IEnumerable<TaxonomicClassification> classifications) =>
+        BuildTaxonomicProfile(classifications, taxonomy: null);
+
+    /// <summary>
+    /// Generates a taxonomic profile with <see cref="TaxonomicProfile.Clades"/> keyed by taxon id: each
+    /// classified read counts towards every standard-rank ancestor of its <c>TaxonId</c> (the clade counts of
+    /// a Kraken report). All other fields are those of the overload without a taxonomy.
+    /// </summary>
+    /// <param name="classifications">Per-read classifications made against <paramref name="taxonomy"/>.</param>
+    /// <param name="taxonomy">Taxonomy containing every classified read's taxon id.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="KeyNotFoundException">A classified read's taxon id is not in the taxonomy.</exception>
+    public static TaxonomicProfile GenerateTaxonomicProfile(
+        IEnumerable<TaxonomicClassification> classifications,
+        TaxonomyTree taxonomy)
     {
+        ArgumentNullException.ThrowIfNull(taxonomy);
+        return BuildTaxonomicProfile(classifications, taxonomy);
+    }
+
+    private static readonly (string Rank, char Prefix)[] ProfileRanks =
+    {
+        ("kingdom", 'k'), ("phylum", 'p'), ("class", 'c'), ("order", 'o'),
+        ("family", 'f'), ("genus", 'g'), ("species", 's'),
+    };
+
+    private static TaxonomicProfile BuildTaxonomicProfile(
+        IEnumerable<TaxonomicClassification> classifications,
+        TaxonomyTree? taxonomy)
+    {
+        ArgumentNullException.ThrowIfNull(classifications);
         var classList = classifications.ToList();
         int totalReads = classList.Count;
         var classified = classList.Where(c => c.Kingdom != "Unclassified" && !string.IsNullOrEmpty(c.Kingdom)).ToList();
         int classifiedReads = classified.Count;
 
-        var kingdomCounts = new Dictionary<string, int>();
-        var phylumCounts = new Dictionary<string, int>();
-        var genusCounts = new Dictionary<string, int>();
-        var speciesCounts = new Dictionary<string, int>();
-
-        foreach (var c in classified)
-        {
-            IncrementCount(kingdomCounts, c.Kingdom);
-            IncrementCount(phylumCounts, c.Phylum);
-            IncrementCount(genusCounts, c.Genus);
-            IncrementCount(speciesCounts, c.Species);
-        }
-
         double total = classifiedReads > 0 ? classifiedReads : 1;
 
-        var kingdomAbundance = kingdomCounts.ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var phylumAbundance = phylumCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var genusAbundance = genusCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var speciesAbundance = speciesCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
+        var clades = CountClades(classified, taxonomy, total);
 
-        double shannon = CalculateShannonIndex(speciesAbundance.Values);
-        double simpson = CalculateSimpsonIndex(speciesAbundance.Values);
+        // Name-keyed relative abundances of one rank.
+        Dictionary<string, double> ByName(Func<TaxonomicClassification, string> name)
+        {
+            var counts = new Dictionary<string, int>();
+            foreach (var c in classified)
+                IncrementCount(counts, name(c));
+            return counts.ToDictionary(kv => kv.Key, kv => kv.Value / total);
+        }
+
+        // Diversity over distinct species taxa (homonyms are not merged).
+        var speciesValues = clades.Where(c => c.Rank == "species").Select(c => c.Abundance).ToList();
 
         return new TaxonomicProfile(
-            KingdomAbundance: kingdomAbundance,
-            PhylumAbundance: phylumAbundance,
-            GenusAbundance: genusAbundance,
-            SpeciesAbundance: speciesAbundance,
-            ShannonDiversity: shannon,
-            SimpsonDiversity: simpson,
+            KingdomAbundance: ByName(c => c.Kingdom),
+            PhylumAbundance: ByName(c => c.Phylum),
+            GenusAbundance: ByName(c => c.Genus),
+            SpeciesAbundance: ByName(c => c.Species),
+            ShannonDiversity: CalculateShannonIndex(speciesValues),
+            SimpsonDiversity: CalculateSimpsonIndex(speciesValues),
             TotalReads: totalReads,
-            ClassifiedReads: classifiedReads);
+            ClassifiedReads: classifiedReads)
+        {
+            ClassAbundance = ByName(c => c.Class),
+            OrderAbundance = ByName(c => c.Order),
+            FamilyAbundance = ByName(c => c.Family),
+            Clades = clades,
+        };
+    }
+
+    // Clade counts per rank, keyed by (lineage, taxon id).
+    private static List<CladeAbundance> CountClades(
+        List<TaxonomicClassification> classified, TaxonomyTree? taxonomy, double total)
+    {
+        var perRank = ProfileRanks
+            .Select(_ => (Order: new List<(string Lineage, int? TaxonId, string Name)>(),
+                          Counts: new Dictionary<(string Lineage, int? TaxonId), int>()))
+            .ToArray();
+
+        var lineage = new StringBuilder();
+        foreach (var c in classified)
+        {
+            var nodes = taxonomy is null ? null : ExtractRankNodes(c.TaxonId, taxonomy);
+            string[] names = { c.Kingdom, c.Phylum, c.Class, c.Order, c.Family, c.Genus, c.Species };
+            lineage.Clear();
+            for (int r = 0; r < ProfileRanks.Length; r++)
+            {
+                string name;
+                int? taxonId = null;
+                if (nodes is null)
+                {
+                    name = names[r];
+                }
+                else if (nodes.TryGetValue(ProfileRanks[r].Rank, out var node))
+                {
+                    name = node.Name;
+                    taxonId = node.Id;
+                }
+                else
+                {
+                    continue;
+                }
+                if (string.IsNullOrEmpty(name)) continue;
+
+                if (lineage.Length > 0) lineage.Append('|');
+                lineage.Append(ProfileRanks[r].Prefix).Append("__").Append(name);
+
+                var key = (lineage.ToString(), taxonId);
+                var (order, counts) = perRank[r];
+                if (!counts.TryGetValue(key, out int count))
+                    order.Add((key.Item1, taxonId, name));
+                counts[key] = count + 1;
+            }
+        }
+
+        var clades = new List<CladeAbundance>();
+        for (int r = 0; r < ProfileRanks.Length; r++)
+        {
+            foreach (var (path, taxonId, name) in perRank[r].Order)
+            {
+                int count = perRank[r].Counts[(path, taxonId)];
+                clades.Add(new CladeAbundance(ProfileRanks[r].Rank, name, path, taxonId, count, count / total));
+            }
+        }
+        return clades;
     }
 
     private static void IncrementCount(Dictionary<string, int> counts, string key)
@@ -529,21 +794,39 @@ public static class MetagenomicsAnalyzer
     /// Calculates alpha diversity metrics for a sample.
     /// </summary>
     /// <remarks>
-    /// <para>Non-positive (and NaN) abundances are ignored; the rest are renormalised, so counts or
+    /// <para>Zero abundances are ignored; the rest are renormalised, so counts or
     /// proportions give the same Shannon (natural log), Simpson concentration λ = Σpᵢ² (scikit-bio
     /// <c>dominance</c>, not <c>simpson</c> = 1 − λ), inverse Simpson 1/λ and Pielou J = H/ln S
     /// (0 by convention when S ≤ 1; scikit-bio returns NaN).</para>
     /// <para>Chao1 is the classic estimator of Chao (1984) Eq. 6, S_obs + F₁²/(2F₂), switching to the
     /// bias-corrected S_obs + F₁(F₁−1)/(2(F₂+1)) (Chao 1987; EstimateS) when F₁ = 0 or F₂ = 0 —
     /// identical to scikit-bio <c>chao1(counts, bias_corrected=False)</c> (scikit-bio's default is
-    /// <c>bias_corrected=True</c>). F₁/F₂ require integer counts: when any positive abundance is
-    /// non-integer (e.g. relative abundances), singletons/doubletons are undefined and
-    /// <see cref="AlphaDiversity.Chao1Estimate"/> is reported as S_obs (no unseen-richness correction).</para>
+    /// <c>bias_corrected=True</c>; use the overload to select it). F₁/F₂ require integer counts: when any positive
+    /// abundance is not an exact integer (e.g. relative abundances, or a trace value such as 1e-12),
+    /// singletons/doubletons are undefined and <see cref="AlphaDiversity.Chao1Estimate"/> is reported as S_obs
+    /// (no unseen-richness correction). Every positive abundance counts as observed (scikit-bio <c>sobs</c>:
+    /// <c>counts != 0</c>).</para>
     /// </remarks>
-    public static AlphaDiversity CalculateAlphaDiversity(IReadOnlyDictionary<string, double> abundances)
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static AlphaDiversity CalculateAlphaDiversity(IReadOnlyDictionary<string, double> abundances) =>
+        CalculateAlphaDiversity(abundances, biasCorrectedChao1: false);
+
+    /// <summary>
+    /// <see cref="CalculateAlphaDiversity(IReadOnlyDictionary{string, double})"/> with the choice of Chao1 estimator.
+    /// </summary>
+    /// <param name="abundances">Taxon abundances (finite, non-negative).</param>
+    /// <param name="biasCorrectedChao1">True for the bias-corrected S_obs + F₁(F₁−1)/(2(F₂+1)) whatever F₁ and F₂ are
+    /// (scikit-bio <c>chao1(counts, bias_corrected=True)</c>, its default); false for the classic estimator.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static AlphaDiversity CalculateAlphaDiversity(
+        IReadOnlyDictionary<string, double> abundances,
+        bool biasCorrectedChao1)
     {
         if (abundances == null || abundances.Count == 0)
             return new AlphaDiversity(0, 0, 0, 0, 0, 0);
+
+        foreach (var (name, value) in abundances)
+            ThrowIfInvalidAbundance(name, value, nameof(abundances));
 
         var values = abundances.Values.Where(v => v > 0).ToList();
         int observedSpecies = values.Count;
@@ -555,8 +838,8 @@ public static class MetagenomicsAnalyzer
         double simpson = CalculateSimpsonIndex(values);
         double inverseSimpson = simpson > 0 ? 1 / simpson : 0;
 
-        // Chao1 estimator — Chao (1984)
-        double chao1 = CalculateChao1(values, observedSpecies);
+        // Chao1 estimator — Chao (1984) / Chao (1987)
+        double chao1 = CalculateChao1(values, observedSpecies, biasCorrectedChao1);
 
         // Pielou's evenness
         double evenness = observedSpecies > 1 ? shannon / Math.Log(observedSpecies) : 0;
@@ -570,18 +853,15 @@ public static class MetagenomicsAnalyzer
             PielouEvenness: evenness);
     }
 
+    // Natural-log Shannon index of positive abundances (canonical StatisticsHelper); 0 for no values,
+    // NaN when the total is not finite.
     private static double CalculateShannonIndex(IEnumerable<double> abundances)
     {
-        double sum = abundances.Sum();
-        if (sum == 0) return 0;
-
-        double h = 0;
-        foreach (var p in abundances.Where(a => a > 0))
-        {
-            double pi = p / sum;
-            h -= pi * Math.Log(pi);
-        }
-        return h;
+        var values = abundances.ToList();
+        if (values.Count == 0) return 0;
+        return double.IsFinite(values.Sum())
+            ? StatisticsHelper.ShannonIndexOfWeights(values)
+            : double.NaN;
     }
 
     private static double CalculateSimpsonIndex(IEnumerable<double> abundances)
@@ -599,26 +879,28 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Chao1 richness estimator — Chao (1984) Eq. 6 (scikit-bio <c>chao1(bias_corrected=False)</c>).
-    /// S_Chao1 = S_obs + f1²/(2·f2) when f1 > 0 and f2 > 0;
+    /// Chao1 richness estimator (scikit-bio <c>chao1</c>).
+    /// Classic (Chao 1984 Eq. 6): S_Chao1 = S_obs + f1²/(2·f2) when f1 > 0 and f2 > 0;
     /// S_Chao1 = S_obs + f1·(f1−1)/(2·(f2+1)) otherwise (bias-corrected, Chao 1987), i.e.
     /// S_obs + f1·(f1−1)/2 when f2 = 0 and S_obs when f1 = 0.
     /// Arithmetic is done in double: f1² overflows Int32 for f1 &gt; 46340.
     /// f1 = singletons (species with count = 1), f2 = doubletons (count = 2).
     /// Requires integer count data; for proportional data, returns S_obs.
     /// </summary>
-    private static double CalculateChao1(List<double> values, int observedSpecies)
+    internal static double CalculateChao1(List<double> values, int observedSpecies, bool biasCorrected = false)
     {
-        const double intTolerance = 1e-9;
-        bool isCountData = values.All(v => Math.Abs(v - Math.Round(v)) < intTolerance);
-        if (!isCountData)
+        // Exact comparisons, as scikit-bio's singleton / doubleton counts.
+        if (!values.All(v => v == Math.Floor(v)))
             return observedSpecies;
 
-        int f1 = values.Count(v => Math.Abs(v - 1.0) < intTolerance);
-        int f2 = values.Count(v => Math.Abs(v - 2.0) < intTolerance);
+        int f1 = values.Count(v => v == 1.0);
+        int f2 = values.Count(v => v == 2.0);
 
         if (f1 == 0)
             return observedSpecies;
+
+        if (biasCorrected)
+            return observedSpecies + (double)f1 * (f1 - 1) / (2.0 * (f2 + 1));
 
         if (f2 > 0)
             return observedSpecies + (double)f1 * f1 / (2.0 * f2);
@@ -720,6 +1002,14 @@ public static class MetagenomicsAnalyzer
         };
     }
 
+    // Shared by the alpha and beta diversity entry points.
+    private static void ThrowIfInvalidAbundance(string name, double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(parameterName, value,
+                $"Abundance of '{name}' must be finite and non-negative.");
+    }
+
     // Union of the taxon names (ordinal) with the two abundance vectors aligned to it.
     private static (List<string> Taxa, double[] Abundance1, double[] Abundance2) AlignAbundances(
         IReadOnlyDictionary<string, double> sample1,
@@ -743,9 +1033,7 @@ public static class MetagenomicsAnalyzer
             var vector = new double[taxa.Count];
             foreach (var (name, value) in sample)
             {
-                if (!double.IsFinite(value) || value < 0)
-                    throw new ArgumentOutOfRangeException(parameterName, value,
-                        $"Abundance of '{name}' must be finite and non-negative.");
+                ThrowIfInvalidAbundance(name, value, parameterName);
                 vector[index[name]] = value;
             }
             return vector;
@@ -875,43 +1163,61 @@ public static class MetagenomicsAnalyzer
     /// <item><description>z(n1n2n3n4) = (N(n1n2n3n4) − E) / √var.</description></item>
     /// </list>
     /// <para>
-    /// As in TETRA, the sequence is first extended by its reverse complement so the signature is
-    /// strand-symmetric; counts are taken over overlapping words on the extended strand. A
-    /// tetranucleotide whose denominator N(n2n3)=0 or whose variance ≤0 receives z=0 (no evidence
-    /// of over-/under-representation). The 256-component z-score vectors of two sequences are then
+    /// As in TETRA, the sequence is extended by its reverse complement so the signature is
+    /// strand-symmetric: N(·) is the number of overlapping occurrences on the forward strand plus that on
+    /// the reverse-complement strand. The two strands are counted separately (as pyani's <c>tetra.py</c>
+    /// does), so no word spans the junction between them. All 256 words are scored, including unobserved
+    /// ones (z = −E/√var when E &gt; 0). A tetranucleotide whose denominator N(n2n3)=0 or whose variance ≤0
+    /// receives z=0 (no evidence of over-/under-representation).
+    /// </para>
+    /// <para>
+    /// Differences from pyani 0.2/0.3 <c>calculate_tetra_zscore</c>, which follows neither formula there:
+    /// pyani scores only observed words (others stay 0), replaces a zero-variance z by 1/N(n2n3)², and
+    /// omits the last tetranucleotide window of every strand (its di-/trinucleotide counts include it).
+    /// To pool several contigs of one genome into one signature, join them with <c>N</c>. The 256-component z-score vectors of two sequences are then
     /// compared with <see cref="TetranucleotideZScoreCorrelation"/> (Pearson correlation).
     /// </para>
     /// <para>
-    /// This does <b>not</b> replace the default raw-frequency path used internally by
-    /// <see cref="BinContigs"/>; it is provided for callers who want the full TETRA z-score signature.
+    /// The binner (<see cref="BinContigs"/>, MetaBAT 2) does not use this signature: it has its own
+    /// tetranucleotide-frequency distance.
     /// </para>
     /// </summary>
-    /// <param name="sequence">DNA sequence (case-insensitive; non-ACGT characters are skipped).</param>
+    /// <param name="sequence">
+    /// DNA sequence (case-insensitive). A word containing any non-ACGT symbol is not counted, so words never
+    /// bridge an ambiguous base or gap.
+    /// </param>
     /// <returns>
     /// A 256-entry map keyed by the ACGT tetranucleotide, with the Teeling z-score for each.
-    /// Because of the reverse-complement extension, an input of ≥2 usable ACGT bases already yields
-    /// a ≥4-nt extended strand on which tetranucleotides can be counted; null, empty, or single-base
-    /// input produces an all-zero 256-entry map. (Very short inputs may still be all-zero where every
-    /// count is 1, since the Schbath variance then vanishes — see the z=0 fallback below.)
+    /// Null, empty or input without a run of 4 ACGT bases has no tetranucleotide and no predicted one,
+    /// and produces an all-zero 256-entry map (as may very short inputs, whose Schbath variances vanish).
     /// </returns>
     public static IReadOnlyDictionary<string, double> CalculateTetranucleotideZScores(string sequence)
     {
+        double[] vector = TetranucleotideZScoreVector(sequence);
         var z = new Dictionary<string, double>(TetranucleotideAlphabetSize);
+        for (int i = 0; i < TetranucleotideAlphabetSize; i++)
+            z[Tetranucleotides[i]] = vector[i];
+        return z;
+    }
 
+    /// <summary>
+    /// The TETRA z-scores as a vector in the fixed lexicographic order of <see cref="Tetranucleotides"/>.
+    /// </summary>
+    private static double[] TetranucleotideZScoreVector(string sequence)
+    {
         // TETRA extends the sequence by its reverse complement to make the signature
         // strand-symmetric (compensates leading/lagging-strand tetranucleotide skew).
         string extended = ExtendWithReverseComplement(sequence);
 
-        var n4 = new Dictionary<string, int>();
-        var n3 = new Dictionary<string, int>();
-        var n2 = new Dictionary<string, int>();
-        CountOligonucleotides(extended, n4, n3, n2);
+        // Canonical word counting; a window holding any non-ACGT symbol is not a word.
+        var acgtOnly = new KmerCountingOptions { AcgtOnly = true };
+        var n2 = KmerAnalyzer.CountKmers(extended, 2, acgtOnly);
+        var n3 = KmerAnalyzer.CountKmers(extended, 3, acgtOnly);
+        var n4 = KmerAnalyzer.CountKmers(extended, 4, acgtOnly);
 
-        foreach (string tetra in EnumerateTetranucleotides())
-        {
-            z[tetra] = TetranucleotideZScore(tetra, n4, n3, n2);
-        }
-
+        var z = new double[TetranucleotideAlphabetSize];
+        for (int i = 0; i < TetranucleotideAlphabetSize; i++)
+            z[i] = TetranucleotideZScore(Tetranucleotides[i], n4, n3, n2);
         return z;
     }
 
@@ -927,16 +1233,16 @@ public static class MetagenomicsAnalyzer
     /// has zero variance (no usable signal).
     /// </returns>
     public static double TetranucleotideZScoreCorrelation(string sequenceA, string sequenceB)
+        => CorrelationOrZero(TetranucleotideZScoreVector(sequenceA), TetranucleotideZScoreVector(sequenceB));
+
+    /// <summary>
+    /// <see cref="StatisticsHelper.PearsonCorrelation"/>, with 0 (no linear association evidence) where r is
+    /// undefined because a signature is constant.
+    /// </summary>
+    private static double CorrelationOrZero(double[] a, double[] b)
     {
-        var za = CalculateTetranucleotideZScores(sequenceA);
-        var zb = CalculateTetranucleotideZScores(sequenceB);
-
-        // Both maps share the same fixed 256-key ordering (EnumerateTetranucleotides),
-        // so iterating one key set aligns the vectors component-wise.
-        double[] va = za.Values.ToArray();
-        double[] vb = EnumerateTetranucleotides().Select(t => zb[t]).ToArray();
-
-        return PearsonCorrelation(va, vb);
+        double r = StatisticsHelper.PearsonCorrelation(a, b);
+        return double.IsNaN(r) ? 0.0 : r;
     }
 
     /// <summary>
@@ -975,367 +1281,158 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Appends the reverse complement of the ACGT-filtered, upper-cased sequence (TETRA
-    /// strand-symmetric extension). Non-ACGT characters are dropped before extension.
+    /// The upper-cased sequence, an <c>N</c>, and its reverse complement (TETRA strand-symmetric extension).
+    /// Every non-ACGT symbol becomes <c>N</c>, and words with <c>N</c> are not counted, so no word is formed
+    /// across a gap, an ambiguous base or the junction of the two strands.
     /// </summary>
     private static string ExtendWithReverseComplement(string sequence)
     {
         if (string.IsNullOrEmpty(sequence))
             return string.Empty;
 
-        var forward = new StringBuilder(sequence.Length);
-        foreach (char c in sequence)
+        string forward = string.Create(sequence.Length, sequence, static (dest, src) =>
         {
-            char u = char.ToUpperInvariant(c);
-            if (u is 'A' or 'C' or 'G' or 'T')
-                forward.Append(u);
-        }
-
-        var rc = new StringBuilder(forward.Length);
-        for (int i = forward.Length - 1; i >= 0; i--)
-        {
-            rc.Append(forward[i] switch
+            for (int i = 0; i < src.Length; i++)
             {
-                'A' => 'T',
-                'T' => 'A',
-                'C' => 'G',
-                'G' => 'C',
-                _ => 'N'
-            });
-        }
+                char u = char.ToUpperInvariant(src[i]);
+                dest[i] = u is 'A' or 'C' or 'G' or 'T' ? u : 'N';
+            }
+        });
 
-        return forward.Append(rc).ToString();
+        return forward + "N" + DnaSequence.GetReverseComplementString(forward);
     }
+
+    /// <summary>All 256 ACGT tetranucleotides in lexicographic order.</summary>
+    private static readonly string[] Tetranucleotides =
+        KmerAnalyzer.GenerateAllKmers(4).ToArray();
 
     /// <summary>
-    /// Counts overlapping di-, tri-, and tetranucleotide words over an ACGT-only string in a
-    /// single pass. Words containing any non-ACGT character are skipped.
+    /// Bins contigs with the default binner, MetaBAT 2 (Kang et al. 2019; <see cref="BinContigsMetaBat2"/>), from one
+    /// mean coverage per contig: one sample whose depth variance is taken to equal the mean
+    /// (<c>metabat2 --cvExt</c>). Contigs shorter than <see cref="MetaBat2Options.MinContig"/>, contigs whose
+    /// coverage is below <see cref="MetaBat2Options.MinCVSum"/> (default 1) and bins smaller than
+    /// <see cref="MetaBat2Options.MinClusterSize"/> (default 200 000 bp) are not reported.
     /// </summary>
-    private static void CountOligonucleotides(
-        string s,
-        Dictionary<string, int> n4,
-        Dictionary<string, int> n3,
-        Dictionary<string, int> n2)
-    {
-        for (int i = 0; i + 2 <= s.Length; i++)
-        {
-            if (i + 2 <= s.Length) Increment(n2, s.Substring(i, 2));
-            if (i + 3 <= s.Length) Increment(n3, s.Substring(i, 3));
-            if (i + 4 <= s.Length) Increment(n4, s.Substring(i, 4));
-        }
-    }
-
-    private static void Increment(Dictionary<string, int> map, string key)
-    {
-        if (!key.All(c => c is 'A' or 'C' or 'G' or 'T'))
-            return;
-        map[key] = map.GetValueOrDefault(key, 0) + 1;
-    }
-
-    private static readonly char[] DnaBases = { 'A', 'C', 'G', 'T' };
-
-    /// <summary>Enumerates all 256 ACGT tetranucleotides in a fixed lexicographic order.</summary>
-    private static IEnumerable<string> EnumerateTetranucleotides()
-    {
-        foreach (char a in DnaBases)
-            foreach (char b in DnaBases)
-                foreach (char c in DnaBases)
-                    foreach (char d in DnaBases)
-                        yield return new string(new[] { a, b, c, d });
-    }
-
-    /// <summary>Pearson product-moment correlation of two equal-length vectors; 0 if either is constant.</summary>
-    private static double PearsonCorrelation(double[] a, double[] b)
-    {
-        if (a.Length == 0 || a.Length != b.Length)
-            return 0.0;
-
-        double meanA = a.Average(), meanB = b.Average();
-        double sumAB = 0, sumA2 = 0, sumB2 = 0;
-        for (int i = 0; i < a.Length; i++)
-        {
-            double da = a[i] - meanA, db = b[i] - meanB;
-            sumAB += da * db;
-            sumA2 += da * da;
-            sumB2 += db * db;
-        }
-
-        double denom = Math.Sqrt(sumA2) * Math.Sqrt(sumB2);
-        return denom > 0 ? sumAB / denom : 0.0;
-    }
-
-    /// <summary>
-    /// Bins contigs using k-means clustering on compositional and coverage features.
-    /// Features: GC content, tetranucleotide frequency (per TETRA/Teeling 2004), coverage.
-    /// Quality: completeness from bin length / expected genome size,
-    ///          contamination from within-bin GC standard deviation normalized by theoretical max.
-    /// </summary>
-    /// <param name="contigs">Input contigs with sequences and coverage.</param>
-    /// <param name="numBins">Maximum number of bins (k for k-means).</param>
-    /// <param name="minBinSize">Minimum total length for a bin to be reported.</param>
-    /// <param name="expectedGenomeSize">Expected genome size in bp for completeness estimation.</param>
-    public static IEnumerable<GenomeBin> BinContigs(
+    /// <param name="contigs">Input contigs with sequences and mean coverage (finite, ≥ 0).</param>
+    /// <param name="options">MetaBAT 2 parameters; null = <c>metabat2</c> defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contigs"/>, an id or a sequence is null.</exception>
+    /// <exception cref="ArgumentException">Duplicate contig identifiers.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter or a coverage is out of range.</exception>
+    public static IReadOnlyList<GenomeBin> BinContigs(
         IEnumerable<(string ContigId, string Sequence, double Coverage)> contigs,
-        int numBins = 10,
-        double minBinSize = 500000,
-        double expectedGenomeSize = 4_000_000)
+        MetaBat2Options? options = null)
     {
-        var contigList = contigs.ToList();
-
-        if (contigList.Count == 0)
-            yield break;
-
-        // Calculate features for each contig: GC, coverage, TNF
-        var features = contigList.Select(c => new ContigFeatures(
-            GcContent: CalculateGcContent(c.Sequence),
-            Coverage: c.Coverage,
-            Tnf: CalculateTetraNucleotideFrequency(c.Sequence)
-        )).ToList();
-
-        // Normalize coverage to [0, 1] for distance computation
-        double maxCov = features.Max(f => f.Coverage);
-        if (maxCov <= 0) maxCov = 1;
-        var normalized = features.Select(f => f with { Coverage = f.Coverage / maxCov }).ToList();
-
-        // K-means clustering on [GC, normalized coverage, TNF Pearson distance]
-        int k = Math.Min(numBins, contigList.Count);
-        var assignments = KMeansCluster(normalized, k);
-
-        // Group contigs by cluster
-        var clusters = new Dictionary<int, List<int>>();
-        for (int i = 0; i < assignments.Length; i++)
-        {
-            if (!clusters.ContainsKey(assignments[i]))
-                clusters[assignments[i]] = new List<int>();
-            clusters[assignments[i]].Add(i);
-        }
-
-        int binId = 1;
-        foreach (var cluster in clusters.Values)
-        {
-            double totalLength = cluster.Sum(i => contigList[i].Sequence.Length);
-            if (totalLength < minBinSize)
-                continue;
-
-            double avgGc = cluster.Average(i => features[i].GcContent);
-            double avgCoverage = cluster.Average(i => contigList[i].Coverage);
-            double completeness = Math.Min(totalLength / expectedGenomeSize * 100, 100);
-            double contamination = CalculateContamination(cluster.Select(i => features[i].GcContent));
-
-            yield return new GenomeBin(
-                BinId: $"bin.{binId++}",
-                ContigIds: cluster.Select(i => contigList[i].ContigId).ToList(),
-                TotalLength: totalLength,
-                GcContent: avgGc,
-                Coverage: avgCoverage,
-                Completeness: completeness,
-                Contamination: contamination,
-                PredictedTaxonomy: "");
-        }
+        ArgumentNullException.ThrowIfNull(contigs);
+        return BinContigsMetaBat2(
+            contigs.Select(c => new MetaBatContig(c.ContigId, c.Sequence, new[] { c.Coverage })), options);
     }
 
-    private readonly record struct ContigFeatures(
-        double GcContent,
-        double Coverage,
-        Dictionary<string, double> Tnf);
-
-    private static int[] KMeansCluster(List<ContigFeatures> features, int k, int maxIterations = 50)
+    private static void ThrowIfInvalidDepth(double depth, string contigId)
     {
-        int n = features.Count;
-        if (n == 0 || k <= 0)
-            return Array.Empty<int>();
-
-        k = Math.Min(k, n);
-        var assignments = new int[n];
-
-        // Initialize centroids by spreading across GC-sorted data (deterministic, diverse)
-        var sortedIndices = Enumerable.Range(0, n).OrderBy(i => features[i].GcContent).ToList();
-        var centroids = new ContigFeatures[k];
-        for (int c = 0; c < k; c++)
-        {
-            int idx = sortedIndices[c * n / k];
-            centroids[c] = features[idx];
-        }
-
-        for (int iter = 0; iter < maxIterations; iter++)
-        {
-            bool changed = false;
-
-            // Assignment step: assign each point to nearest centroid
-            for (int i = 0; i < n; i++)
-            {
-                double minDist = double.MaxValue;
-                int best = 0;
-                for (int c = 0; c < k; c++)
-                {
-                    double dist = CompositeDistance(features[i], centroids[c]);
-                    if (dist < minDist)
-                    {
-                        minDist = dist;
-                        best = c;
-                    }
-                }
-                if (assignments[i] != best)
-                {
-                    assignments[i] = best;
-                    changed = true;
-                }
-            }
-
-            if (!changed)
-                break;
-
-            // Update step: recompute centroids
-            for (int c = 0; c < k; c++)
-            {
-                var members = Enumerable.Range(0, n).Where(i => assignments[i] == c).ToList();
-                if (members.Count == 0)
-                    continue;
-
-                double avgGc = members.Average(i => features[i].GcContent);
-                double avgCov = members.Average(i => features[i].Coverage);
-
-                // Average TNF vector across cluster members
-                var avgTnf = new Dictionary<string, double>();
-                var allKeys = members.SelectMany(i => features[i].Tnf.Keys).Distinct().ToList();
-                foreach (var key in allKeys)
-                    avgTnf[key] = members.Average(i => features[i].Tnf.GetValueOrDefault(key, 0));
-
-                centroids[c] = new ContigFeatures(avgGc, avgCov, avgTnf);
-            }
-        }
-
-        return assignments;
+        if (!(depth >= 0) || double.IsPositiveInfinity(depth))
+            throw new ArgumentOutOfRangeException(
+                nameof(depth), depth, $"Contig '{contigId}': coverage must be finite and ≥ 0.");
     }
+
+    /// <summary>Summary record of one bin.</summary>
+    private static GenomeBin CreateGenomeBin(
+        int number,
+        IReadOnlyList<(string ContigId, string Sequence, double Coverage)> members)
+        => new(
+            BinId: $"bin.{number}",
+            ContigIds: members.Select(m => m.ContigId).ToList(),
+            TotalLength: members.Sum(m => (double)m.Sequence.Length),
+            GcContent: members.Average(m => m.Sequence.CalculateGcFractionFast()),
+            Coverage: members.Average(m => m.Coverage),
+            Completeness: null,
+            Contamination: null,
+            PredictedTaxonomy: "");
 
     /// <summary>
-    /// Composite distance: GC difference + coverage difference + TNF Pearson distance.
-    /// Per literature, binning uses GC content, coverage, and tetranucleotide frequencies
-    /// (Wikipedia: Binning metagenomics; Teeling 2004 TETRA).
+    /// Fills <see cref="GenomeBin.Completeness"/> and <see cref="GenomeBin.Contamination"/> of each bin with the CheckM
+    /// marker-gene estimates (Parks et al. 2015; <see cref="AssessBinFromGenes"/>) over the genes of the bin's contigs.
     /// </summary>
-    private static double CompositeDistance(ContigFeatures a, ContigFeatures b)
+    /// <param name="bins">Bins to assess.</param>
+    /// <param name="genes">
+    /// Predicted proteins of the contigs: contig id, gene id (unique; <c>scaffold_number</c> names enable the merging
+    /// of hits on adjacent genes) and amino-acid sequence. Genes of contigs outside every bin are ignored.
+    /// </param>
+    /// <param name="markerSets">The collocated marker sets (e.g. from <see cref="ParseCheckMMarkerSets"/>).</param>
+    /// <param name="markerHmms">The marker HMMs.</param>
+    /// <param name="options">Marker-hit processing; null = CheckM defaults.</param>
+    /// <returns>The bins with both fields set (0 / 0 for a bin without any marker gene).</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static IReadOnlyList<GenomeBin> AssignBinQuality(
+        IEnumerable<GenomeBin> bins,
+        IEnumerable<(string ContigId, string GeneId, string ProteinSequence)> genes,
+        IEnumerable<MarkerSet> markerSets,
+        IEnumerable<MarkerHmm> markerHmms,
+        MarkerDetectionOptions? options = null)
     {
-        double gcDist = Math.Abs(a.GcContent - b.GcContent);
-        double covDist = Math.Abs(a.Coverage - b.Coverage);
-        double tnfDist = TnfPearsonDistance(a.Tnf, b.Tnf);
-        return gcDist + covDist + tnfDist;
-    }
+        ArgumentNullException.ThrowIfNull(bins);
+        ArgumentNullException.ThrowIfNull(genes);
+        ArgumentNullException.ThrowIfNull(markerSets);
+        ArgumentNullException.ThrowIfNull(markerHmms);
 
-    /// <summary>
-    /// TNF distance based on Pearson correlation, per TETRA methodology (Teeling 2004).
-    /// Returns (1 - r) / 2, normalized to [0, 1].
-    /// </summary>
-    private static double TnfPearsonDistance(Dictionary<string, double> a, Dictionary<string, double> b)
-    {
-        var allKeys = a.Keys.Union(b.Keys).ToList();
-        if (allKeys.Count == 0) return 1.0;
+        var sets = markerSets.ToList();
+        var hmms = markerHmms.ToList();
+        var genesByContig = genes.ToLookup(g => g.ContigId, g => (g.GeneId, g.ProteinSequence), StringComparer.Ordinal);
 
-        double[] va = allKeys.Select(k => a.GetValueOrDefault(k, 0)).ToArray();
-        double[] vb = allKeys.Select(k => b.GetValueOrDefault(k, 0)).ToArray();
-
-        double meanA = va.Average(), meanB = vb.Average();
-        double sumAB = 0, sumA2 = 0, sumB2 = 0;
-        for (int i = 0; i < va.Length; i++)
+        return bins.Select(bin =>
         {
-            double da = va[i] - meanA, db = vb[i] - meanB;
-            sumAB += da * db;
-            sumA2 += da * da;
-            sumB2 += db * db;
-        }
-
-        double denom = Math.Sqrt(sumA2) * Math.Sqrt(sumB2);
-        double r = denom > 0 ? sumAB / denom : 0;
-        return (1.0 - r) / 2.0;
-    }
-
-    private static double CalculateGcContent(string sequence) =>
-        string.IsNullOrEmpty(sequence) ? 0 : sequence.CalculateGcFractionFast();
-
-    private static Dictionary<string, double> CalculateTetraNucleotideFrequency(string sequence)
-    {
-        var freq = new Dictionary<string, int>();
-        sequence = sequence.ToUpperInvariant();
-
-        for (int i = 0; i <= sequence.Length - 4; i++)
-        {
-            string tetra = sequence.Substring(i, 4);
-            if (tetra.All(c => "ACGT".Contains(c)))
-            {
-                if (!freq.ContainsKey(tetra))
-                    freq[tetra] = 0;
-                freq[tetra]++;
-            }
-        }
-
-        int total = freq.Values.Sum();
-        return freq.ToDictionary(kv => kv.Key, kv => total > 0 ? (double)kv.Value / total : 0);
-    }
-
-    /// <summary>
-    /// Estimates contamination from within-bin GC standard deviation, normalized by
-    /// the theoretical maximum (0.5) for values in [0, 1].
-    /// Low GC variance indicates a single taxonomic source (Parks et al. 2014).
-    /// </summary>
-    private static double CalculateContamination(IEnumerable<double> gcValues)
-    {
-        var gcList = gcValues.ToList();
-        if (gcList.Count < 2)
-            return 0;
-
-        double mean = gcList.Average();
-        double variance = gcList.Sum(gc => (gc - mean) * (gc - mean)) / gcList.Count;
-        double stdDev = Math.Sqrt(variance);
-
-        // Normalize by theoretical max std dev (0.5) for values in [0, 1]
-        return Math.Min(stdDev / 0.5 * 100, 100);
+            var quality = AssessBinFromGenes(
+                bin.ContigIds.SelectMany(id => genesByContig[id]), sets, hmms, options).Quality;
+            return bin with { Completeness = quality.Completeness, Contamination = quality.Contamination };
+        }).ToList();
     }
 
     #endregion
 
     #region Functional Profiling
 
-    // Ungapped Karlin-Altschul parameters for the BLOSUM62 scoring system, taken from
-    // the first (ungapped) row of `blosum62_values` in NCBI's BLAST core blast_stat.c.
-    // Source: NCBI C BLAST Toolkit, algo/blast/core/blast_stat.c.
-    private const double Blosum62UngappedLambda = 0.3176;
-    private const double Blosum62UngappedK = 0.134;
+    /// <summary>A characterised reference protein searched by <see cref="PredictFunctionsByAlignment"/>.</summary>
+    /// <param name="Id">Reference identifier.</param>
+    /// <param name="Sequence">Amino-acid sequence (single-letter codes).</param>
+    /// <param name="Function">Function transferred to a query whose best hit is this reference.</param>
+    /// <param name="Pathway">Pathway transferred with the function.</param>
+    /// <param name="Ko">KEGG orthology number transferred with the function.</param>
+    /// <param name="CogCategory">COG functional category of the reference (empty when unknown).</param>
+    public readonly record struct FunctionalReference(
+        string Id,
+        string Sequence,
+        string Function,
+        string Pathway,
+        string Ko,
+        string CogCategory = "");
 
-    // ln(2): the bit-score normalization divides by ln 2 so the score is expressed in bits.
-    // Source: Altschul et al., NCBI BLAST tutorial, "The Statistics of Sequence Similarity Scores".
-    private static readonly double Ln2 = Math.Log(2.0);
-
-    // BLOSUM62 diagonal (self-match) substitution scores per amino acid.
-    // An exact (ungapped) self-alignment of a protein segment scores the sum of these
-    // entries over its residues. Source: NCBI BLOSUM62 matrix file (blast/matrices/BLOSUM62).
-    private static readonly IReadOnlyDictionary<char, int> Blosum62Diagonal = new Dictionary<char, int>
-    {
-        ['A'] = 4, ['R'] = 5, ['N'] = 6, ['D'] = 6, ['C'] = 9, ['Q'] = 5, ['E'] = 5,
-        ['G'] = 6, ['H'] = 8, ['I'] = 4, ['L'] = 4, ['K'] = 5, ['M'] = 5, ['F'] = 6,
-        ['P'] = 7, ['S'] = 4, ['T'] = 5, ['W'] = 11, ['Y'] = 7, ['V'] = 4,
-    };
+    /// <summary>BLAST+ <c>-evalue</c> default: hits with a larger E-value are not reported.</summary>
+    public const double DefaultFunctionalMaxEValue = 10.0;
 
     /// <summary>
-    /// Predicts functional annotations by homology-based annotation transfer: each query
-    /// protein is matched against a signature database; for every database signature that
-    /// occurs exactly in the protein, the ungapped BLOSUM62 raw score of the matched
-    /// segment is converted into a bit score and an E-value using Karlin-Altschul
-    /// statistics, and the annotation (function, pathway, KO) of the single best hit
-    /// (lowest E-value) is transferred to the gene.
+    /// Predicts functional annotations by signature (motif) transfer: every database signature that occurs
+    /// exactly (case-insensitively) in the query protein is an ungapped hit, scored with its BLOSUM62
+    /// self-score (a signature whose self-score is not positive is never a hit), and the annotation of the hit
+    /// with the lowest E-value is transferred. For homology search
+    /// against full-length reference proteins use <see cref="PredictFunctionsByAlignment"/>.
     /// </summary>
     /// <remarks>
-    /// Bit score: S' = (λ·S − ln K) / ln 2; E-value: E = K·m·n·e^(−λ·S), equivalently
-    /// E = m·n·2^(−S'), with the ungapped BLOSUM62 λ = 0.3176, K = 0.134 (NCBI blast_stat.c)
-    /// and the matched-segment raw score S summed from BLOSUM62 diagonal scores. m and n are
-    /// the lengths of the query protein and the matched signature. Source: Altschul et al.,
-    /// NCBI BLAST tutorial.
+    /// Bit score S' = (λ·S − ln K) / ln 2; E-value E = K·m·n·e^(−λ·S) = m·n·2^(−S'), with the ungapped
+    /// BLOSUM62 λ = 0.3176, K = 0.134 (<see cref="BlastStatistics.Blosum62Ungapped"/>), m the query length and
+    /// n the total length of all non-empty database signatures (the database search space, Karlin &amp; Altschul
+    /// 1990; NCBI <c>blast_setup.c</c>). No edge-effect length correction is applied: the correction models
+    /// local alignments between long sequences and is meaningless for motif-length subjects. Among hits with
+    /// equal E-value the first in database enumeration order wins.
     /// </remarks>
     /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs (single-letter amino acids).</param>
     /// <param name="functionDatabase">Maps a signature (subsequence) to its (Function, Pathway, KO).</param>
+    /// <param name="signatureCogCategories">Optional COG category per signature; empty where not supplied
+    /// (a COG category cannot be derived from a function name).</param>
     /// <returns>One best-hit <see cref="FunctionalAnnotation"/> per gene that matched at least one signature.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="functionDatabase"/> is null.</exception>
     public static IEnumerable<FunctionalAnnotation> PredictFunctions(
         IEnumerable<(string GeneId, string ProteinSequence)> proteins,
-        IReadOnlyDictionary<string, (string Function, string Pathway, string Ko)> functionDatabase)
+        IReadOnlyDictionary<string, (string Function, string Pathway, string Ko)> functionDatabase,
+        IReadOnlyDictionary<string, string>? signatureCogCategories = null)
     {
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(functionDatabase);
@@ -1344,37 +1441,44 @@ public static class MetagenomicsAnalyzer
 
         IEnumerable<FunctionalAnnotation> Iterate()
         {
+            long databaseLength = functionDatabase.Keys.Sum(k => (long)k.Length);
+
             foreach (var (geneId, sequence) in proteins)
             {
                 if (string.IsNullOrWhiteSpace(sequence))
                     continue;
 
+                string query = SequenceCase.ToUpperAscii(sequence);
                 FunctionalAnnotation? best = null;
 
                 foreach (var entry in functionDatabase)
                 {
                     string signature = entry.Key;
-                    if (string.IsNullOrEmpty(signature) || !sequence.Contains(signature, StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(signature)
+                        || !query.Contains(SequenceCase.ToUpperAscii(signature), StringComparison.Ordinal))
                         continue;
 
                     int rawScore = Blosum62SelfScore(signature);
-                    double bitScore = FunctionalBitScore(rawScore);
-                    // m·n is the search space: query length × matched-signature length.
-                    double eValue = ExpectedValue(rawScore, sequence.Length, signature.Length);
+                    if (rawScore <= 0)
+                        continue; // not a high-scoring segment (e.g. a run of X): BLAST reports positive scores only
+
+                    double eValue = ExpectedValue(rawScore, sequence.Length, databaseLength);
+                    if (best is not null && !(eValue < best.Value.EValue))
+                        continue;
 
                     var (function, pathway, ko) = entry.Value;
-                    var candidate = new FunctionalAnnotation(
+                    string cog = signatureCogCategories is not null
+                        && signatureCogCategories.TryGetValue(signature, out var category)
+                            ? category
+                            : string.Empty;
+                    best = new FunctionalAnnotation(
                         GeneId: geneId,
                         Function: function,
                         Pathway: pathway,
                         KoNumber: ko,
-                        CogCategory: InferCogCategory(function),
+                        CogCategory: cog,
                         EValue: eValue,
-                        BitScore: bitScore);
-
-                    // Best hit = lowest E-value (most significant). Source: BLAST E-value ranks significance.
-                    if (best is null || candidate.EValue < best.Value.EValue)
-                        best = candidate;
+                        BitScore: FunctionalBitScore(rawScore));
                 }
 
                 if (best is not null)
@@ -1384,9 +1488,82 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Ungapped BLOSUM62 raw self-alignment score of a protein segment: the sum of the
-    /// BLOSUM62 diagonal scores over its residues. Unknown residues contribute 0.
-    /// Source: NCBI BLOSUM62 matrix file.
+    /// Homology-based function transfer by protein database search: each query is searched against the reference
+    /// proteins exactly as <c>blastp</c> searches a database (<see cref="BlastProteinSearch"/>: BLOSUM62, gap
+    /// existence 11, extension 1) and the annotation of the best hit is transferred.
+    /// </summary>
+    /// <remarks>
+    /// <para>The defaults are the <c>blastp</c> defaults: composition-based score adjustment
+    /// (<c>-comp_based_stats 2</c>), no SEG filtering (<c>-seg no</c>), word threshold 11, two-hit window 40. The bit
+    /// score, the E-value over the total database length and the order of the hits are those of <c>blastp</c>: the
+    /// best hit has the lowest E-value, then the highest score, then the later database position.</para>
+    /// <para>As a word-seeded heuristic, <c>blastp</c> (and this method) can miss an alignment without a seed, for
+    /// example between peptides of a few residues.</para>
+    /// </remarks>
+    /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs; a trailing stop '*' is ignored.</param>
+    /// <param name="database">Reference proteins; entries with an empty sequence are ignored.</param>
+    /// <param name="maxEValue">Largest E-value reported (BLAST+ default 10).</param>
+    /// <param name="compositionBasedStatistics"><c>-comp_based_stats</c> 0–3 (default 2, conditional matrix
+    /// adjustment).</param>
+    /// <param name="segFilterQuery"><c>-seg yes</c>: mask the low-complexity segments of the query (default no).</param>
+    /// <returns>One annotation per gene with a hit of E-value ≤ <paramref name="maxEValue"/>.</returns>
+    /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="database"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">If <paramref name="maxEValue"/> is not positive or
+    /// <paramref name="compositionBasedStatistics"/> is not a defined mode.</exception>
+    public static IEnumerable<FunctionalAnnotation> PredictFunctionsByAlignment(
+        IEnumerable<(string GeneId, string ProteinSequence)> proteins,
+        IReadOnlyList<FunctionalReference> database,
+        double maxEValue = DefaultFunctionalMaxEValue,
+        BlastCompositionAdjustment.Mode compositionBasedStatistics = BlastCompositionAdjustment.Mode.Conditional,
+        bool segFilterQuery = false)
+    {
+        ArgumentNullException.ThrowIfNull(proteins);
+        ArgumentNullException.ThrowIfNull(database);
+        if (!(maxEValue > 0))
+            throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value threshold must be positive.");
+        if (!Enum.IsDefined(compositionBasedStatistics))
+            throw new ArgumentOutOfRangeException(nameof(compositionBasedStatistics), compositionBasedStatistics,
+                "Unknown composition-based statistics mode.");
+
+        return Iterate();
+
+        IEnumerable<FunctionalAnnotation> Iterate()
+        {
+            var references = database.Where(r => !string.IsNullOrEmpty(r.Sequence)).ToList();
+            var search = new BlastProteinSearch.Database(references.Select(r => r.Sequence).ToList());
+            var options = new BlastProteinSearch.Options
+            {
+                MaxEValue = maxEValue,
+                CompositionBasedStatistics = compositionBasedStatistics,
+                SegFilterQuery = segFilterQuery,
+            };
+
+            foreach (var (geneId, sequence) in proteins)
+            {
+                if (string.IsNullOrWhiteSpace(sequence))
+                    continue;
+
+                var hits = search.Search(sequence.Trim().TrimEnd('*'), options);
+                if (hits.Count == 0)
+                    continue;
+
+                var hit = references[hits[0].SubjectIndex];
+                yield return new FunctionalAnnotation(
+                    GeneId: geneId,
+                    Function: hit.Function,
+                    Pathway: hit.Pathway,
+                    KoNumber: hit.Ko,
+                    CogCategory: hit.CogCategory ?? string.Empty,
+                    EValue: hits[0].EValue,
+                    BitScore: hits[0].BitScore);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ungapped BLOSUM62 raw self-alignment score of a protein segment: Σ s(aᵢ, aᵢ) over the NCBI matrix
+    /// (<see cref="ProteinAligner.Score"/>, case-insensitive; B 4, Z 4, X −1, * 1; letters outside the matrix
+    /// score as X).
     /// </summary>
     public static int Blosum62SelfScore(string segment)
     {
@@ -1395,84 +1572,78 @@ public static class MetagenomicsAnalyzer
 
         int score = 0;
         foreach (char residue in segment)
-        {
-            if (Blosum62Diagonal.TryGetValue(char.ToUpperInvariant(residue), out int s))
-                score += s;
-        }
+            score += ProteinAligner.Score(residue, residue);
 
         return score;
     }
 
     /// <summary>
-    /// Bit (normalized) score from a raw ungapped BLOSUM62 alignment score:
-    /// S' = (λ·S − ln K) / ln 2. Source: Altschul et al., NCBI BLAST tutorial.
+    /// Bit (normalized) score of a raw ungapped BLOSUM62 alignment score: S' = (λ·S − ln K) / ln 2.
     /// </summary>
     public static double FunctionalBitScore(double rawScore)
-        => (Blosum62UngappedLambda * rawScore - Math.Log(Blosum62UngappedK)) / Ln2;
+        => BlastStatistics.BitScore(rawScore, BlastStatistics.Blosum62Ungapped);
 
     /// <summary>
-    /// Karlin-Altschul E-value of an ungapped BLOSUM62 alignment with raw score
-    /// <paramref name="rawScore"/> over a search space of size m·n:
-    /// E = K·m·n·e^(−λ·S). Source: Altschul et al., NCBI BLAST tutorial.
+    /// Karlin-Altschul E-value of an ungapped BLOSUM62 alignment with raw score <paramref name="rawScore"/>
+    /// over a search space of size m·n: E = K·m·n·e^(−λ·S), without edge-effect length correction
+    /// (for the corrected form see <see cref="BlastStatistics.EValue"/>).
     /// </summary>
     /// <param name="rawScore">Raw alignment score S.</param>
     /// <param name="queryLength">Query length m.</param>
-    /// <param name="subjectLength">Matched-subject length n.</param>
+    /// <param name="subjectLength">Subject (or total database) length n.</param>
     public static double ExpectedValue(double rawScore, int queryLength, int subjectLength)
-        => Blosum62UngappedK * queryLength * subjectLength
-           * Math.Exp(-Blosum62UngappedLambda * rawScore);
+        => ExpectedValue(rawScore, queryLength, (long)subjectLength);
 
-    private static string InferCogCategory(string function)
-    {
-        function = function.ToLowerInvariant();
-
-        if (function.Contains("transport")) return "G"; // Carbohydrate transport
-        if (function.Contains("kinase") || function.Contains("phospho")) return "T"; // Signal transduction
-        if (function.Contains("dna") || function.Contains("replica")) return "L"; // DNA replication
-        if (function.Contains("ribosom") || function.Contains("translat")) return "J"; // Translation
-        if (function.Contains("metabol")) return "C"; // Energy metabolism
-        if (function.Contains("membrane")) return "M"; // Cell membrane
-
-        return "S"; // Function unknown
-    }
+    /// <inheritdoc cref="ExpectedValue(double, int, int)"/>
+    public static double ExpectedValue(double rawScore, int queryLength, long subjectLength)
+        => BlastStatistics.Blosum62Ungapped.K * queryLength * subjectLength
+           * Math.Exp(-BlastStatistics.Blosum62Ungapped.Lambda * rawScore);
 
     /// <summary>
-    /// Pathway over-representation (enrichment) analysis using the hypergeometric test.
-    /// For each pathway, computes the right-tail probability of observing at least as many
-    /// query genes in the pathway as were observed, by random sampling from the background:
-    /// P(X ≥ x) = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M, n−i) / C(N, n), where N = background size,
-    /// M = pathway size, n = query size, x = overlap. Source: PNNL Proteomics Data Analysis
-    /// §8.2 Over-Representation Analysis.
+    /// Pathway over-representation analysis (ORA): the one-sided hypergeometric (Fisher exact) test of every pathway,
+    /// with adjusted p-values (Benjamini-Hochberg unless
+    /// <see cref="PathwayEnrichmentOptions.PAdjustMethod"/> says otherwise) and Storey q-values. For each pathway P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n),
+    /// where N = background size, M = pathway members in the background, n = query genes in the background, x = overlap
+    /// (Boyle et al. 2004, Bioinformatics 20:3710).
     /// </summary>
+    /// <remarks>
+    /// Query genes and pathway members outside the background are discarded, as in GO::TermFinder, clusterProfiler
+    /// <c>enricher</c>, GOATOOLS and GSEApy. Gene ids are compared ordinally (case-sensitive).
+    /// </remarks>
     /// <param name="queryGenes">The gene set of interest (e.g. predicted/differential genes).</param>
     /// <param name="pathwayDatabase">Maps pathway id → its member genes.</param>
     /// <param name="backgroundGenes">
-    /// The background gene universe. If null or empty, the union of all pathway members is
-    /// used as the background.
+    /// The background gene universe. If null or empty, the union of all pathway members (the annotated genes) is used.
     /// </param>
-    /// <returns>One <see cref="PathwayEnrichment"/> per pathway, ascending by p-value.</returns>
+    /// <param name="options">Size limits, background restriction and correction family; null for the defaults.</param>
+    /// <returns>One <see cref="PathwayEnrichment"/> per pathway within the size limits, ascending by p-value
+    /// (ties in database order).</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="queryGenes"/> or <paramref name="pathwayDatabase"/> is null.</exception>
     public static IReadOnlyList<PathwayEnrichment> FindPathwayEnrichment(
         IEnumerable<string> queryGenes,
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> pathwayDatabase,
-        IEnumerable<string>? backgroundGenes = null)
+        IEnumerable<string>? backgroundGenes = null,
+        PathwayEnrichmentOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(queryGenes);
         ArgumentNullException.ThrowIfNull(pathwayDatabase);
-
-        var query = new HashSet<string>(queryGenes, StringComparer.Ordinal);
+        options ??= new PathwayEnrichmentOptions();
 
         var background = backgroundGenes is not null
             ? new HashSet<string>(backgroundGenes, StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
-        if (background.Count == 0)
+        bool supplied = background.Count > 0;
+        if (!supplied || options.RestrictBackgroundToAnnotated)
         {
-            foreach (var members in pathwayDatabase.Values)
-                foreach (var gene in members)
-                    background.Add(gene);
+            var annotated = new HashSet<string>(pathwayDatabase.Values.SelectMany(m => m), StringComparer.Ordinal);
+            if (supplied)
+                background.IntersectWith(annotated);
+            else
+                background = annotated;
         }
-        // The query is part of the universe being sampled from.
-        background.UnionWith(query);
+
+        var query = new HashSet<string>(queryGenes, StringComparer.Ordinal);
+        query.IntersectWith(background);
 
         int n = query.Count;            // sample size (interesting genes)
         int bigN = background.Count;    // population size (background)
@@ -1480,93 +1651,75 @@ public static class MetagenomicsAnalyzer
         var results = new List<PathwayEnrichment>(pathwayDatabase.Count);
         foreach (var (pathwayId, rawMembers) in pathwayDatabase)
         {
-            // Count pathway members and overlap relative to the background universe.
             var members = new HashSet<string>(rawMembers, StringComparer.Ordinal);
             members.IntersectWith(background);
 
             int bigM = members.Count;   // successes in population (pathway size)
-            int x = 0;                  // observed successes in sample (overlap)
-            foreach (var gene in query)
-                if (members.Contains(gene)) x++;
+            if (bigM < options.MinPathwaySize || bigM > options.MaxPathwaySize)
+                continue;
+            int x = query.Count(members.Contains);   // observed successes in sample (overlap)
 
-            double pValue = HypergeometricUpperTail(x, bigN, bigM, n);
-            results.Add(new PathwayEnrichment(pathwayId, x, bigM, n, bigN, pValue));
+            results.Add(new PathwayEnrichment(pathwayId, x, bigM, n, bigN, HypergeometricUpperTail(x, bigN, bigM, n)));
         }
 
-        results.Sort((a, b) => a.PValue.CompareTo(b.PValue));
-        return results;
+        var tested = Enumerable.Range(0, results.Count)
+            .Where(i => options.CorrectOverAllPathways || results[i].Overlap > 0)
+            .ToList();
+        var pValues = tested.Select(i => results[i].PValue).ToList();
+        var adjusted = StatisticsHelper.AdjustPValues(pValues, options.PAdjustMethod);
+        var qValues = PathwayQValues(pValues, options.Pi0Method);
+        for (int i = 0; i < results.Count; i++)
+            results[i] = results[i] with { QValue = 1.0 };
+        for (int k = 0; k < tested.Count; k++)
+            results[tested[k]] = results[tested[k]] with { AdjustedPValue = adjusted[k], QValue = qValues[k] };
+
+        return results.OrderBy(r => r.PValue).ToList();
+    }
+
+    // enrichit calculate_qvalue / qvalue::qvalue: all NaN where qvalue stops with an error.
+    private static double[] PathwayQValues(List<double> pValues, PathwayPi0Method method)
+    {
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown pi0 method.");
+        if (pValues.Count == 0 || pValues.All(p => p == 0))
+            return new double[pValues.Count];
+        if (pValues.All(p => p == 1))
+            return pValues.ToArray();
+
+        const double fixedLambda = 0.05, largestLambda = 0.95;
+        if (pValues.Max() < (method == PathwayPi0Method.FixedLambda ? fixedLambda : largestLambda))
+            return Enumerable.Repeat(double.NaN, pValues.Count).ToArray();
+
+        double pi0;
+        switch (method)
+        {
+            case PathwayPi0Method.FixedLambda:
+                pi0 = StatisticsHelper.StoreyPi0AtLambda(pValues, fixedLambda);
+                break;
+            case PathwayPi0Method.Bootstrap:
+                pi0 = StatisticsHelper.StoreyPi0Bootstrap(pValues);
+                break;
+            default:
+                try { pi0 = StatisticsHelper.StoreyPi0(pValues); }
+                catch (InvalidOperationException) { pi0 = 1.0; } // qvalue 2.15: estimate <= 0 is replaced by 1
+                break;
+        }
+        return StatisticsHelper.StoreyQValues(pValues, pi0);
     }
 
     /// <summary>
-    /// Right-tail hypergeometric probability P(X ≥ x) for drawing <paramref name="n"/> items
+    /// Right-tail hypergeometric probability P(X ≥ x) for drawing <paramref name="n"/> items without replacement
     /// from a population of <paramref name="bigN"/> containing <paramref name="bigM"/> successes:
-    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n)
-    ///          = 1 − Σ_{i=0}^{x−1} C(M,i)·C(N−M, n−i) / C(N, n).
-    /// The upper tail is summed directly (i = x … min(n, M)) rather than as 1 − lower-tail, to
-    /// avoid catastrophic cancellation when the tail probability is tiny (e.g. 7.88e-8 for the
-    /// PNNL §8.2 example): subtracting a sum ≈ 1 from 1.0 would destroy the small result.
-    /// Each PMF term is computed in log-space (log-Gamma) for numerical stability.
-    /// Source: PNNL ORA §8.2; Boyle et al. (2004), Bioinformatics 20(18):3710-3715.
+    /// P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n). Equals
+    /// <c>scipy.stats.hypergeom.sf(x−1, M=bigN, n=bigM, N=n)</c> (note that SciPy's <c>M</c> is the population size) and R
+    /// <c>phyper(x−1, bigM, bigN−bigM, n, lower.tail=FALSE)</c>. P is 1 when x is not above the smallest possible count
+    /// (in particular x ≤ 0) and 0 when x exceeds min(n, M) (in particular x ≥ 1 with M = 0 or n = 0).
+    /// Delegates to <see cref="StatisticsHelper.HypergeometricUpperTail"/>.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative, or <paramref name="bigM"/> or
+    /// <paramref name="n"/> exceeds <paramref name="bigN"/>.</exception>
     public static double HypergeometricUpperTail(int x, int bigN, int bigM, int n)
-    {
-        // Degenerate / empty-sum cases: no over-representation possible ⇒ p = 1.
-        if (x <= 0 || bigM <= 0 || n <= 0 || bigN <= 0)
-            return 1.0;
-
-        double logDenom = LogChoose(bigN, n);
-        double tail = 0.0; // Σ_{i=x}^{min(n,M)} P(X = i)
-        int upper = Math.Min(n, bigM); // beyond this, C(M,i) = 0 (cannot draw more successes than exist)
-        for (int i = x; i <= upper; i++)
-        {
-            // P(X = i) is 0 when the partial table is infeasible (LogChoose → −∞).
-            double logTerm = LogChoose(bigM, i) + LogChoose(bigN - bigM, n - i) - logDenom;
-            if (!double.IsNegativeInfinity(logTerm))
-                tail += Math.Exp(logTerm);
-        }
-
-        return Math.Clamp(tail, 0.0, 1.0);
-    }
-
-    /// <summary>Log of the binomial coefficient C(n, k) via log-Gamma; −∞ when k ∉ [0, n].</summary>
-    private static double LogChoose(int n, int k)
-    {
-        if (k < 0 || k > n)
-            return double.NegativeInfinity;
-
-        return LogGamma(n + 1) - LogGamma(k + 1) - LogGamma(n - k + 1);
-    }
-
-    /// <summary>Lanczos approximation of ln Γ(x) for x &gt; 0.</summary>
-    private static double LogGamma(double x)
-    {
-        if (x <= 0)
-            return double.PositiveInfinity;
-
-        // Lanczos approximation coefficients.
-        double[] c =
-        {
-            76.18009172947146,
-            -86.50532032941677,
-            24.01409824083091,
-            -1.231739572450155,
-            0.1208650973866179e-2,
-            -0.5395239384953e-5,
-        };
-
-        double y = x;
-        double tmp = x + 5.5;
-        tmp -= (x + 0.5) * Math.Log(tmp);
-
-        double ser = 1.000000000190015;
-        for (int j = 0; j < 6; j++)
-        {
-            y += 1;
-            ser += c[j] / y;
-        }
-
-        return -tmp + Math.Log(2.5066282746310005 * ser / x);
-    }
+        => StatisticsHelper.HypergeometricUpperTail(x, bigN, bigM, n);
 
     /// <summary>
     /// Calculates functional diversity metrics.
@@ -1588,425 +1741,289 @@ public static class MetagenomicsAnalyzer
 
         double richness = functionCounts.Count;
 
-        // Shannon diversity of functions — canonical helper shared with alpha diversity.
-        double diversity = CalculateShannonIndex(functionCounts.Values.Select(c => (double)c).ToList());
+        // Shannon diversity of functions (natural log).
+        double diversity = functionCounts.Count == 0
+            ? 0
+            : StatisticsHelper.ShannonIndex(functionCounts.Values.ToList());
 
         return (richness, diversity, pathwayCounts);
     }
 
     #endregion
 
-    #region Antibiotic Resistance Gene Detection
-
-    // ResFinder-style acquired-resistance-gene detection thresholds.
-    // ResFinder reports the best-matching database gene found by a sequence search and
-    // applies a percent-identity (%ID) cutoff and a coverage (length) cutoff.
-    // Zankari et al. (2012) JAC 67(11):2640-2644: the web service default %ID is 100% and
-    // is user-selectable; a gene must "cover at least 2/5 of the length of the resistance
-    // gene in the database". The 90% identity / 60% coverage pair is the documented
-    // ResFinder web-service operating point (Zankari et al. 2017, JAC 72(10):2764-2768).
-    // Source URLs recorded in docs/Evidence/META-RESIST-001-Evidence.md.
-
-    /// <summary>Default minimum percent identity (0–1) for calling a resistance gene present.</summary>
-    public const double DefaultResistanceIdentityThreshold = 0.90;   // ResFinder web service default %ID.
-
-    /// <summary>Default minimum coverage (0–1) of the reference gene length.</summary>
-    public const double DefaultResistanceCoverageThreshold = 0.60;   // ResFinder min coverage (Zankari 2012/2017).
-
-    /// <summary>
-    /// A detected antibiotic-resistance gene: the best-matching reference gene for a contig
-    /// that meets the identity and coverage thresholds.
-    /// </summary>
-    /// <param name="ContigId">Identifier of the query contig/gene that was searched.</param>
-    /// <param name="ResistanceGene">Name of the matched reference resistance gene.</param>
-    /// <param name="AntibioticClass">Antibiotic class conferred by the matched gene.</param>
-    /// <param name="PercentIdentity">
-    /// BLAST-style percent identity (0–1): identical positions divided by the gapless
-    /// alignment length of the best ungapped match.
-    /// </param>
-    /// <param name="Coverage">
-    /// Fraction (0–1) of the reference gene length spanned by the best ungapped match.
-    /// </param>
-    public readonly record struct ResistanceHit(
-        string ContigId,
-        string ResistanceGene,
-        string AntibioticClass,
-        double PercentIdentity,
-        double Coverage);
-
-    /// <summary>
-    /// Detects acquired antibiotic-resistance genes in assembled contigs against a
-    /// caller-supplied reference database, following the ResFinder methodology: for each
-    /// reference gene the best ungapped alignment to the contig is located, percent identity
-    /// and reference coverage are computed, and the reference gene is reported only when it
-    /// passes both thresholds. For each contig the single best-matching reference gene is
-    /// reported (highest identity, ties broken by higher coverage), mirroring ResFinder's
-    /// "best-matching gene" output.
-    /// </summary>
-    /// <param name="contigs">Assembled contigs (id + nucleotide sequence) to screen.</param>
-    /// <param name="referenceGenes">
-    /// Reference resistance genes (id, full nucleotide sequence, gene name, antibiotic class).
-    /// The caller supplies the curated database (e.g. ResFinder/CARD); no gene list is hard-coded.
-    /// </param>
-    /// <param name="identityThreshold">Minimum percent identity (0–1). Defaults to the ResFinder web-service value.</param>
-    /// <param name="coverageThreshold">Minimum reference coverage (0–1). Defaults to the ResFinder value.</param>
-    /// <returns>One <see cref="ResistanceHit"/> per contig that has a passing best match.</returns>
-    /// <exception cref="ArgumentNullException">If <paramref name="contigs"/> or <paramref name="referenceGenes"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">If a threshold is outside [0, 1].</exception>
-    public static IEnumerable<ResistanceHit> FindAntibioticResistanceGenes(
-        IEnumerable<(string ContigId, string Sequence)> contigs,
-        IEnumerable<(string GeneId, string Sequence, string Name, string AntibioticClass)> referenceGenes,
-        double identityThreshold = DefaultResistanceIdentityThreshold,
-        double coverageThreshold = DefaultResistanceCoverageThreshold)
-    {
-        ArgumentNullException.ThrowIfNull(contigs);
-        ArgumentNullException.ThrowIfNull(referenceGenes);
-        if (identityThreshold < 0.0 || identityThreshold > 1.0)
-            throw new ArgumentOutOfRangeException(nameof(identityThreshold), identityThreshold, "Identity threshold must be in [0, 1].");
-        if (coverageThreshold < 0.0 || coverageThreshold > 1.0)
-            throw new ArgumentOutOfRangeException(nameof(coverageThreshold), coverageThreshold, "Coverage threshold must be in [0, 1].");
-
-        var refList = referenceGenes
-            .Where(r => !string.IsNullOrEmpty(r.Sequence))
-            .ToList();
-
-        return Iterate();
-
-        IEnumerable<ResistanceHit> Iterate()
-        {
-            foreach (var (contigId, sequence) in contigs)
-            {
-                if (string.IsNullOrEmpty(sequence))
-                    continue;
-
-                ResistanceHit? best = null;
-
-                foreach (var reference in refList)
-                {
-                    var (identity, coverage) = BestUngappedMatch(sequence, reference.Sequence);
-
-                    // ResFinder: report only matches passing both the %ID and coverage cutoffs.
-                    if (identity < identityThreshold || coverage < coverageThreshold)
-                        continue;
-
-                    var candidate = new ResistanceHit(
-                        ContigId: contigId,
-                        ResistanceGene: reference.Name,
-                        AntibioticClass: reference.AntibioticClass,
-                        PercentIdentity: identity,
-                        Coverage: coverage);
-
-                    // Best-matching gene: highest identity, ties broken by greater coverage.
-                    if (best is null
-                        || candidate.PercentIdentity > best.Value.PercentIdentity
-                        || (candidate.PercentIdentity == best.Value.PercentIdentity
-                            && candidate.Coverage > best.Value.Coverage))
-                    {
-                        best = candidate;
-                    }
-                }
-
-                if (best is not null)
-                    yield return best.Value;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Finds the best ungapped (gapless) alignment of <paramref name="reference"/> within
-    /// <paramref name="contig"/> and returns its BLAST-style percent identity and reference
-    /// coverage. The reference is slid across the contig at every offset (including offsets
-    /// where it overhangs an end, so partially assembled genes on a contig edge are scored);
-    /// for each offset identical positions are counted over the overlapping window. The
-    /// returned identity = identical positions / window length (gaps are not introduced, so
-    /// the gapless alignment length equals the overlap length); coverage = window length /
-    /// reference length. The offset maximizing identical positions is chosen; on an equal
-    /// match count the higher-identity (shorter) window is preferred so the alignment is never
-    /// padded with flanking mismatches (a padded window would lower identity and could spuriously
-    /// fail the identity threshold even when a perfect HSP exists).
-    /// </summary>
-    private static (double Identity, double Coverage) BestUngappedMatch(string contig, string reference)
-    {
-        int n = contig.Length;
-        int m = reference.Length;
-        int bestMatches = 0;
-        int bestWindow = 0;
-
-        // Offsets from -(m-1) (reference overhangs the left end) to (n-1) (overhangs the right end).
-        for (int offset = -(m - 1); offset <= n - 1; offset++)
-        {
-            int start = Math.Max(0, offset);
-            int end = Math.Min(n, offset + m);     // exclusive on the contig
-            int window = end - start;
-            if (window <= 0)
-                continue;
-
-            int matches = 0;
-            for (int i = 0; i < window; i++)
-            {
-                // contig[start + i] aligns to reference[(start - offset) + i]
-                if (contig[start + i] == reference[start - offset + i])
-                    matches++;
-            }
-
-            // Prefer the window with the most identical positions; on an equal match count
-            // favour the shorter (higher-identity) window so the chosen alignment is not padded
-            // with mismatching flanks. bestWindow == 0 marks the unset state.
-            if (matches > bestMatches
-                || (matches == bestMatches && bestWindow != 0 && window < bestWindow))
-            {
-                bestMatches = matches;
-                bestWindow = window;
-            }
-        }
-
-        if (bestWindow == 0)
-            return (0.0, 0.0);
-
-        double identity = (double)bestMatches / bestWindow;   // identical positions / gapless alignment length
-        double coverage = (double)bestWindow / m;             // fraction of reference gene length covered
-        return (identity, coverage);
-    }
-
-    /// <summary>
-    /// Searches for antibiotic resistance genes.
-    /// </summary>
-    public static IEnumerable<(string GeneId, string ResistanceGene, string AntibioticClass, double Identity)>
-        FindResistanceGenes(
-            IEnumerable<(string GeneId, string Sequence)> genes,
-            IReadOnlyDictionary<string, (string Name, string AntibioticClass)> resistanceDatabase)
-    {
-        foreach (var (geneId, sequence) in genes)
-        {
-            if (string.IsNullOrEmpty(sequence))
-                continue;
-
-            foreach (var entry in resistanceDatabase)
-            {
-                string targetMotif = entry.Key;
-                var (name, antibioticClass) = entry.Value;
-
-                // Simple containment check (real implementation would use alignment)
-                if (sequence.Contains(targetMotif))
-                {
-                    double identity = (double)targetMotif.Length / sequence.Length;
-                    yield return (geneId, name, antibioticClass, identity);
-                }
-            }
-        }
-    }
-
-    #endregion
-
     #region Sample Comparison
 
+    /// <summary>One taxon of a two-condition differential-abundance analysis.</summary>
+    /// <param name="Taxon">Taxon identifier.</param>
+    /// <param name="Log2FoldChange">
+    /// log2(mean2/mean1): +∞ / −∞ when the taxon is absent from condition 1 / condition 2, 0 when absent from both.
+    /// </param>
+    /// <param name="PValue">Welch t-test two-sided p-value (R <c>t.test</c>).</param>
+    /// <param name="AdjustedPValue">Benjamini–Hochberg adjusted p-value over all taxa (R <c>p.adjust(p, "BH")</c>).</param>
+    /// <param name="Significant">The chosen p-value is below the threshold and |log2FC| &gt; 1.</param>
+    public readonly record struct DifferentialTaxon(
+        string Taxon,
+        double Log2FoldChange,
+        double PValue,
+        double AdjustedPValue,
+        bool Significant);
+
     /// <summary>
-    /// Performs differential abundance analysis between two conditions.
+    /// Performs differential abundance analysis between two conditions: per taxon the log2 ratio of the mean
+    /// abundances and the Welch t-test p-value. Projection of <see cref="AnalyzeDifferentialAbundance"/> with
+    /// significance on the unadjusted p-value; <c>FoldChange</c> is log2(mean2/mean1).
     /// </summary>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
     public static IEnumerable<(string Taxon, double FoldChange, double PValue, bool Significant)>
         DifferentialAbundance(
             IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
             IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
             double pValueThreshold = 0.05)
+        => AnalyzeDifferentialAbundance(condition1Samples, condition2Samples, pValueThreshold)
+            .Select(t => (t.Taxon, t.Log2FoldChange, t.PValue, t.Significant));
+
+    /// <summary>
+    /// Differential abundance between two conditions over the union of taxon names (ordinal; a taxon absent from a
+    /// sample has abundance 0): log2(mean2/mean1), the Welch (1947) t-test p-value of R <c>t.test</c>
+    /// (<see cref="StatisticsHelper.WelchTTestPValueOrLimit"/>: 1 with fewer than two samples in a condition; for
+    /// essentially constant data 1 for equal and 0 for different means) and its Benjamini–Hochberg adjustment over
+    /// all taxa. Abundances are tested as supplied (no normalization); see
+    /// <see cref="DifferentialAbundanceOptions"/> for total-sum scaling and the centred log-ratio, and
+    /// <see cref="AnalyzeDifferentialAbundanceAldex2"/> for ALDEx2.
+    /// </summary>
+    /// <param name="condition1Samples">Taxon abundances of each sample of condition 1.</param>
+    /// <param name="condition2Samples">Taxon abundances of each sample of condition 2.</param>
+    /// <param name="pValueThreshold">A significant taxon has a p-value below this and |log2FC| &gt; 1.</param>
+    /// <param name="useAdjustedPValue">Judge significance on the adjusted p-value (false-discovery-rate control).</param>
+    /// <returns>One entry per taxon; empty when a condition has no sample.</returns>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static IReadOnlyList<DifferentialTaxon> AnalyzeDifferentialAbundance(
+        IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
+        IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
+        double pValueThreshold = 0.05,
+        bool useAdjustedPValue = false)
+        => AnalyzeDifferentialAbundance(condition1Samples, condition2Samples, TestAlternative.TwoSided,
+            pValueThreshold, useAdjustedPValue);
+
+    /// <summary>
+    /// <see cref="AnalyzeDifferentialAbundance(IEnumerable{IReadOnlyDictionary{string, double}}, IEnumerable{IReadOnlyDictionary{string, double}}, double, bool)"/>
+    /// with a chosen alternative of the Welch test (R <c>t.test(condition1, condition2, alternative=…)</c>):
+    /// <see cref="TestAlternative.Greater"/> asks whether the mean is higher in condition 1,
+    /// <see cref="TestAlternative.Less"/> whether it is higher in condition 2 (log2FC is log2(mean2/mean1) in all cases).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is invalid or the alternative undefined.</exception>
+    public static IReadOnlyList<DifferentialTaxon> AnalyzeDifferentialAbundance(
+        IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
+        IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
+        TestAlternative alternative,
+        double pValueThreshold = 0.05,
+        bool useAdjustedPValue = false)
     {
-        var c1List = condition1Samples.ToList();
-        var c2List = condition2Samples.ToList();
+        ArgumentNullException.ThrowIfNull(condition1Samples);
+        ArgumentNullException.ThrowIfNull(condition2Samples);
+        if (!Enum.IsDefined(alternative))
+            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative.");
+        var c1 = condition1Samples.ToList();
+        var c2 = condition2Samples.ToList();
 
-        if (c1List.Count == 0 || c2List.Count == 0)
-            yield break;
+        if (c1.Count == 0 || c2.Count == 0)
+            return Array.Empty<DifferentialTaxon>();
 
-        var allTaxa = c1List.SelectMany(s => s.Keys)
-            .Union(c2List.SelectMany(s => s.Keys))
-            .Distinct();
+        var (taxa, values) = AlignProfiles(c1.Concat(c2).ToList());
 
-        foreach (var taxon in allTaxa)
+        return TestTaxa(taxa, values, c1.Count, (values1, values2) =>
         {
-            var values1 = c1List.Select(s => s.GetValueOrDefault(taxon, 0)).ToList();
-            var values2 = c2List.Select(s => s.GetValueOrDefault(taxon, 0)).ToList();
-
-            double mean1 = values1.Average();
-            double mean2 = values2.Average();
-
-            double foldChangeNoBaseline = mean2 > 0 ? double.PositiveInfinity : 1;
-            double foldChange = mean1 > 0 ? mean2 / mean1 : foldChangeNoBaseline;
-            double logFoldChange = Math.Log2(Math.Max(foldChange, 0.001));
-
-            // Simple t-test (Welch's approximation)
-            double pValue = CalculateTTestPValue(values1, values2);
-            bool significant = pValue < pValueThreshold && Math.Abs(logFoldChange) > 1;
-
-            yield return (taxon, logFoldChange, pValue, significant);
-        }
+            double mean1 = StatisticsHelper.RMean(values1);
+            double mean2 = StatisticsHelper.RMean(values2);
+            return mean1 == 0 && mean2 == 0 ? 0.0 : Math.Log2(mean2) - Math.Log2(mean1);
+        }, alternative, pValueThreshold, useAdjustedPValue);
     }
 
-    private static double CalculateTTestPValue(List<double> group1, List<double> group2)
+    // Welch test and Benjamini-Hochberg adjustment per taxon; the first `first` values of a taxon are condition 1.
+    private static IReadOnlyList<DifferentialTaxon> TestTaxa(
+        List<string> taxa,
+        List<double[]> values,
+        int first,
+        Func<IReadOnlyList<double>, IReadOnlyList<double>, double> log2Difference,
+        TestAlternative alternative,
+        double pValueThreshold,
+        bool useAdjustedPValue)
     {
-        if (group1.Count < 2 || group2.Count < 2)
-            return 1.0;
+        var tests = new List<(double Log2FoldChange, double PValue)>(taxa.Count);
+        foreach (var vector in values)
+        {
+            var values1 = new ArraySegment<double>(vector, 0, first);
+            var values2 = new ArraySegment<double>(vector, first, vector.Length - first);
+            tests.Add((log2Difference(values1, values2),
+                StatisticsHelper.WelchTTestPValueOrLimit(values1, values2, alternative)));
+        }
 
-        double mean1 = group1.Average();
-        double mean2 = group2.Average();
-        double var1 = group1.Sum(x => (x - mean1) * (x - mean1)) / (group1.Count - 1);
-        double var2 = group2.Sum(x => (x - mean2) * (x - mean2)) / (group2.Count - 1);
+        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
 
-        if (var1 == 0 && var2 == 0)
-            return mean1 == mean2 ? 1.0 : 0.0;
+        return taxa.Select((taxon, i) =>
+        {
+            var (log2FoldChange, pValue) = tests[i];
+            double judged = useAdjustedPValue ? adjusted[i] : pValue;
+            bool significant = judged < pValueThreshold && Math.Abs(log2FoldChange) > 1;
+            return new DifferentialTaxon(taxon, log2FoldChange, pValue, adjusted[i], significant);
+        }).ToList();
+    }
 
-        double se = Math.Sqrt(var1 / group1.Count + var2 / group2.Count);
-        if (se == 0) return 1.0;
-
-        double t = Math.Abs(mean1 - mean2) / se;
-
-        // Approximate p-value using normal distribution
-        return 2 * (1 - StatisticsHelper.NormalCDF(t));
+    // Union of the taxon names (ordinal, in order of first appearance) and, per taxon, its abundance in every
+    // profile (0 when absent).
+    private static (List<string> Taxa, List<double[]> Values) AlignProfiles(
+        IReadOnlyList<IReadOnlyDictionary<string, double>> profiles)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var taxa = new List<string>();
+        var values = new List<double[]>();
+        for (int s = 0; s < profiles.Count; s++)
+        {
+            var profile = profiles[s] ?? throw new ArgumentNullException(nameof(profiles), "A profile is null.");
+            foreach (var (name, value) in profile)
+            {
+                if (!double.IsFinite(value) || value < 0)
+                    throw new ArgumentOutOfRangeException(nameof(profiles), value,
+                        $"Abundance of '{name}' must be finite and non-negative.");
+                if (index.TryAdd(name, taxa.Count))
+                {
+                    taxa.Add(name);
+                    values.Add(new double[profiles.Count]);
+                }
+                values[index[name]][s] = value;
+            }
+        }
+        return (taxa, values);
     }
 
     #endregion
 
     #region Significant Taxa Detection (Mann–Whitney U)
 
-    // Normal-approximation constants for the Mann–Whitney U statistic.
-    // Mean m_U = n1*n2/2 and variance n1*n2*(n1+n2+1)/12 per Mann & Whitney (1947),
-    // Ann. Math. Statist. 18(1):50–60 (see docs/Evidence/META-TAXA-001-Evidence.md).
-    private const double MannWhitneyVarianceDivisor = 12.0;
-    // Continuity correction subtracts 0.5 from |U − m_U| (SciPy mannwhitneyu, use_continuity=True default).
-    private const double ContinuityCorrection = 0.5;
-
     /// <summary>
     /// Result of a single taxon's two-group differential-abundance test.
     /// </summary>
     /// <param name="Taxon">Taxon identifier.</param>
-    /// <param name="U">Mann–Whitney U statistic (the larger of U1, U2 used for the z-score).</param>
-    /// <param name="Z">Normal-approximation z-score, <c>(|U − m_U| − cc) / σ_U</c>.</param>
-    /// <param name="PValue">Two-tailed asymptotic p-value, <c>2·SF(|z|)</c>, clamped to [0,1].</param>
-    /// <param name="Significant"><c>PValue &lt; pThreshold</c>.</param>
+    /// <param name="U">The larger of U1 and U2.</param>
+    /// <param name="Z">Normal-approximation score (see <see cref="MannWhitneyResult"/>).</param>
+    /// <param name="PValue">p-value of the requested alternative (two-sided by default), exact or asymptotic.</param>
+    /// <param name="Significant">The judged p-value (raw by default) is below <c>pThreshold</c>.</param>
     public readonly record struct SignificantTaxon(
         string Taxon,
         double U,
         double Z,
         double PValue,
-        bool Significant);
-
-    /// <summary>
-    /// Result of the Mann–Whitney U (Wilcoxon rank-sum) test under the normal approximation.
-    /// </summary>
-    /// <param name="U1">U statistic for <c>group1</c>: <c>R1 − n1(n1+1)/2</c>.</param>
-    /// <param name="U2">U statistic for <c>group2</c>: <c>n1·n2 − U1</c>.</param>
-    /// <param name="Z">z-score from the larger U: <c>(|U − m_U| − cc) / σ_U</c>.</param>
-    /// <param name="PValue">Two-tailed asymptotic p-value <c>2·SF(|z|)</c>, clamped to [0,1].</param>
-    public readonly record struct MannWhitneyResult(double U1, double U2, double Z, double PValue);
-
-    /// <summary>
-    /// Computes the Mann–Whitney U (Wilcoxon rank-sum) test between two independent samples using
-    /// the asymptotic normal approximation with midrank tie handling.
-    /// </summary>
-    /// <remarks>
-    /// U1 = R1 − n1(n1+1)/2 where R1 is the rank sum of <paramref name="group1"/> in the pooled
-    /// midrank ranking; U2 = n1·n2 − U1. The z-score uses m_U = n1·n2/2 and the tie-corrected
-    /// σ_U = sqrt(n1·n2·(n1+n2+1)/12 − n1·n2·Σ(t³−t)/(12·n·(n−1))). Mann &amp; Whitney (1947).
-    /// </remarks>
-    /// <param name="group1">First sample's observations (e.g., abundances). Must be non-empty.</param>
-    /// <param name="group2">Second sample's observations. Must be non-empty.</param>
-    /// <param name="useContinuityCorrection">Subtract 0.5 from |U − m_U| (default true, matching SciPy).</param>
-    /// <returns>U1, U2, z, and the two-tailed asymptotic p-value.</returns>
-    /// <exception cref="ArgumentNullException">A group is null.</exception>
-    /// <exception cref="ArgumentException">A group is empty.</exception>
-    public static MannWhitneyResult MannWhitneyU(
-        IReadOnlyList<double> group1,
-        IReadOnlyList<double> group2,
-        bool useContinuityCorrection = true)
+        bool Significant)
     {
-        ArgumentNullException.ThrowIfNull(group1);
-        ArgumentNullException.ThrowIfNull(group2);
-        if (group1.Count == 0 || group2.Count == 0)
-            throw new ArgumentException("Both groups must contain at least one observation.");
-
-        int n1 = group1.Count;
-        int n2 = group2.Count;
-        int n = n1 + n2;
-
-        // Pool both samples and assign midranks (ties share the average of their positions).
-        var pooled = new (double Value, int Group)[n];
-        for (int i = 0; i < n1; i++) pooled[i] = (group1[i], 1);
-        for (int j = 0; j < n2; j++) pooled[n1 + j] = (group2[j], 2);
-        Array.Sort(pooled, (a, b) => a.Value.CompareTo(b.Value));
-
-        var ranks = new double[n];
-        double tieTermSum = 0; // Σ (t_k³ − t_k) over tie groups
-        int idx = 0;
-        while (idx < n)
-        {
-            int start = idx;
-            while (idx < n && pooled[idx].Value == pooled[start].Value) idx++;
-            int tieCount = idx - start;
-            // Ranks are 1-based; midrank = average of the (start+1 .. idx) positions.
-            double midRank = (start + 1 + idx) / 2.0;
-            for (int k = start; k < idx; k++) ranks[k] = midRank;
-            if (tieCount > 1)
-            {
-                double t = tieCount;
-                tieTermSum += t * t * t - t;
-            }
-        }
-
-        double r1 = 0;
-        for (int k = 0; k < n; k++)
-            if (pooled[k].Group == 1) r1 += ranks[k];
-
-        // U1 = R1 − n1(n1+1)/2 ; U2 = n1·n2 − U1  (Mann & Whitney 1947).
-        double u1 = r1 - (double)n1 * (n1 + 1) / 2.0;
-        double nProduct = (double)n1 * n2;
-        double u2 = nProduct - u1;
-
-        double meanU = nProduct / 2.0;
-        // Tie-corrected variance: n1·n2/12 · [(n+1) − Σ(t³−t)/(n(n−1))].
-        double variance = n > 1
-            ? nProduct / MannWhitneyVarianceDivisor * ((n + 1) - tieTermSum / ((double)n * (n - 1)))
-            : 0.0;
-
-        double z;
-        double pValue;
-        if (variance <= 0)
-        {
-            // Degenerate: all observations tied → σ = 0, no evidence against H0.
-            z = 0.0;
-            pValue = 1.0;
-        }
-        else
-        {
-            double sigma = Math.Sqrt(variance);
-            double uForZ = Math.Max(u1, u2);
-            double distance = Math.Abs(uForZ - meanU);
-            if (useContinuityCorrection)
-                distance = Math.Max(0.0, distance - ContinuityCorrection);
-            z = distance / sigma;
-            // Two-tailed: 2·SF(|z|) = 2·(1 − Φ(|z|)). Clamp to [0,1] for tiny numerical overshoot.
-            pValue = Math.Clamp(2.0 * (1.0 - StatisticsHelper.NormalCDF(z)), 0.0, 1.0);
-        }
-
-        return new MannWhitneyResult(u1, u2, z, pValue);
+        /// <summary>Benjamini–Hochberg adjusted p-value over all tested taxa.</summary>
+        public double AdjustedPValue { get; init; }
     }
 
     /// <summary>
-    /// Identifies taxa whose abundances differ significantly between two sample groups using a
-    /// per-taxon Mann–Whitney U (Wilcoxon rank-sum) test, the standard non-parametric approach for
-    /// differential abundance in metagenomics (Xia &amp; Sun 2017).
+    /// Result of the Mann–Whitney U (Wilcoxon rank-sum) test.
     /// </summary>
-    /// <param name="profiles">Per-sample taxon→abundance maps. A taxon absent in a profile counts as abundance 0.</param>
+    /// <param name="U1">U statistic for <c>group1</c>: <c>R1 − n1(n1+1)/2</c>.</param>
+    /// <param name="U2">U statistic for <c>group2</c>: <c>n1·n2 − U1</c>.</param>
+    /// <param name="Z">Normal-approximation score of the larger U, floored at 0 (informational when exact).</param>
+    /// <param name="PValue">Two-sided p-value in [0,1].</param>
+    public readonly record struct MannWhitneyResult(double U1, double U2, double Z, double PValue);
+
+    /// <summary>
+    /// Two-sided Mann–Whitney U (Wilcoxon rank-sum) test of two independent samples with midranks for ties
+    /// (Mann &amp; Whitney 1947), as <c>scipy.stats.mannwhitneyu</c>. Delegates to
+    /// <see cref="StatisticsHelper.MannWhitneyUTest"/>: by default the exact distribution when the smaller sample
+    /// has at most 8 values and there are no ties, otherwise the tie-corrected normal approximation.
+    /// </summary>
+    /// <param name="group1">First sample's observations (e.g., abundances). Non-empty, no NaN.</param>
+    /// <param name="group2">Second sample's observations. Non-empty, no NaN.</param>
+    /// <param name="useContinuityCorrection">Continuity correction of the normal approximation (default true).</param>
+    /// <param name="method">Exact, asymptotic or SciPy's automatic choice (default).</param>
+    /// <exception cref="ArgumentNullException">A group is null.</exception>
+    /// <exception cref="ArgumentException">A group is empty or holds NaN.</exception>
+    public static MannWhitneyResult MannWhitneyU(
+        IReadOnlyList<double> group1,
+        IReadOnlyList<double> group2,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto)
+    {
+        ArgumentNullException.ThrowIfNull(group1);
+        ArgumentNullException.ThrowIfNull(group2);
+        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, method, useContinuityCorrection);
+        return new MannWhitneyResult(r.U1, r.U2, Math.Abs(r.Z), r.PValue);
+    }
+
+    /// <summary>
+    /// Mann–Whitney U test with a chosen alternative about <paramref name="group1"/> relative to
+    /// <paramref name="group2"/> (<c>scipy.stats.mannwhitneyu(group1, group2, alternative=…)</c>).
+    /// </summary>
+    /// <returns>U1, U2 and the p-value. For a one-sided alternative Z is the signed score of U1 with that
+    /// alternative's continuity correction; for two-sided the result is that of the two-sided overload.</returns>
+    /// <exception cref="ArgumentNullException">A group is null.</exception>
+    /// <exception cref="ArgumentException">A group is empty or holds NaN.</exception>
+    public static MannWhitneyResult MannWhitneyU(
+        IReadOnlyList<double> group1,
+        IReadOnlyList<double> group2,
+        TestAlternative alternative,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto)
+    {
+        ArgumentNullException.ThrowIfNull(group1);
+        ArgumentNullException.ThrowIfNull(group2);
+        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, alternative, method, useContinuityCorrection);
+        double z = alternative == TestAlternative.TwoSided ? Math.Abs(r.Z) : r.Z;
+        return new MannWhitneyResult(r.U1, r.U2, z, r.PValue);
+    }
+
+    /// <summary>
+    /// Identifies taxa whose abundances differ between two sample groups with a per-taxon
+    /// <c>MannWhitneyU</c> test (Xia &amp; Sun 2017) and reports the Benjamini–Hochberg adjusted p-value
+    /// over all taxa, as QIIME <c>group_significance.py</c> reports <c>FDR_P</c> beside <c>P</c>.
+    /// </summary>
+    /// <param name="profiles">Per-sample taxon→abundance maps (names ordinal). A taxon absent in a profile is 0.</param>
     /// <param name="groups">Group label (1 or 2) for each profile, aligned by index with <paramref name="profiles"/>.</param>
-    /// <param name="pThreshold">Significance threshold; a taxon is significant when its p-value is below it.</param>
-    /// <param name="useContinuityCorrection">Passed to <see cref="MannWhitneyU"/> (default true).</param>
+    /// <param name="pThreshold">Significance threshold.</param>
+    /// <param name="useContinuityCorrection">Passed to <c>MannWhitneyU</c> (default true).</param>
+    /// <param name="method">Passed to <c>MannWhitneyU</c>.</param>
+    /// <param name="useAdjustedPValue">Judge significance on the adjusted p-value instead of the raw one.</param>
     /// <returns>One <see cref="SignificantTaxon"/> per taxon observed in any profile, ordered by ascending p-value.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="profiles"/> or <paramref name="groups"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="profiles"/>, a profile or <paramref name="groups"/> is null.</exception>
     /// <exception cref="ArgumentException">Counts mismatch, fewer than two groups present, or a profile lacks a 1/2 label.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
     public static IReadOnlyList<SignificantTaxon> FindSignificantTaxa(
         IReadOnlyList<IReadOnlyDictionary<string, double>> profiles,
         IReadOnlyList<int> groups,
         double pThreshold = 0.05,
-        bool useContinuityCorrection = true)
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto,
+        bool useAdjustedPValue = false)
+        => FindSignificantTaxa(profiles, groups, TestAlternative.TwoSided, pThreshold, useContinuityCorrection,
+            method, useAdjustedPValue);
+
+    /// <summary>
+    /// <see cref="FindSignificantTaxa(IReadOnlyList{IReadOnlyDictionary{string, double}}, IReadOnlyList{int}, double, bool, StatisticsHelper.RankTestMethod, bool)"/>
+    /// with a chosen alternative about group 1 relative to group 2: <see cref="TestAlternative.Greater"/> tests for
+    /// taxa more abundant in group 1, <see cref="TestAlternative.Less"/> for taxa more abundant in group 2.
+    /// <see cref="SignificantTaxon.U"/> stays the larger of U1 and U2; a one-sided Z is the signed score of U1.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="profiles"/>, a profile or <paramref name="groups"/> is null.</exception>
+    /// <exception cref="ArgumentException">Counts mismatch, fewer than two groups present, or a profile lacks a 1/2 label.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is invalid or the alternative undefined.</exception>
+    public static IReadOnlyList<SignificantTaxon> FindSignificantTaxa(
+        IReadOnlyList<IReadOnlyDictionary<string, double>> profiles,
+        IReadOnlyList<int> groups,
+        TestAlternative alternative,
+        double pThreshold = 0.05,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto,
+        bool useAdjustedPValue = false)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(groups);
+        if (!Enum.IsDefined(alternative))
+            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative.");
         if (profiles.Count != groups.Count)
             throw new ArgumentException("profiles and groups must have the same length.");
         if (profiles.Count == 0)
@@ -2024,27 +2041,33 @@ public static class MetagenomicsAnalyzer
         if (group1Indices.Count == 0 || group2Indices.Count == 0)
             throw new ArgumentException("Both group 1 and group 2 must contain at least one profile.");
 
-        var allTaxa = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var profile in profiles)
-            foreach (var taxon in profile.Keys)
-                allTaxa.Add(taxon);
+        var (taxa, values) = AlignProfiles(profiles);
 
-        var results = new List<SignificantTaxon>(allTaxa.Count);
-        foreach (var taxon in allTaxa)
+        var tests = new List<MannWhitneyResult>(taxa.Count);
+        foreach (var vector in values)
         {
-            var g1 = group1Indices.Select(i => profiles[i].GetValueOrDefault(taxon, 0.0)).ToList();
-            var g2 = group2Indices.Select(i => profiles[i].GetValueOrDefault(taxon, 0.0)).ToList();
-
-            var mw = MannWhitneyU(g1, g2, useContinuityCorrection);
-            double u = Math.Max(mw.U1, mw.U2);
-            results.Add(new SignificantTaxon(taxon, u, mw.Z, mw.PValue, mw.PValue < pThreshold));
+            var g1 = group1Indices.Select(i => vector[i]).ToList();
+            var g2 = group2Indices.Select(i => vector[i]).ToList();
+            tests.Add(MannWhitneyU(g1, g2, alternative, useContinuityCorrection, method));
         }
 
-        // Deterministic ordering: ascending p-value, then taxon name for stable ties.
-        results.Sort((a, b) =>
+        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
+
+        var results = taxa.Select((taxon, i) =>
         {
-            int cmp = a.PValue.CompareTo(b.PValue);
-            return cmp != 0 ? cmp : string.CompareOrdinal(a.Taxon, b.Taxon);
+            var mw = tests[i];
+            double judged = useAdjustedPValue ? adjusted[i] : mw.PValue;
+            return new SignificantTaxon(taxon, Math.Max(mw.U1, mw.U2), mw.Z, mw.PValue, judged < pThreshold)
+            {
+                AdjustedPValue = adjusted[i]
+            };
+        }).ToList();
+
+        // Deterministic ordering: ascending p-value, then taxon name for stable ties.
+        results.Sort((x, y) =>
+        {
+            int cmp = x.PValue.CompareTo(y.PValue);
+            return cmp != 0 ? cmp : string.CompareOrdinal(x.Taxon, y.Taxon);
         });
         return results;
     }
@@ -2075,7 +2098,14 @@ public static class MetagenomicsAnalyzer
         double Contamination,
         int MarkerSetCount,
         int MarkerCount,
-        int MarkersPresent);
+        int MarkersPresent)
+    {
+        /// <summary>
+        /// CheckM strain heterogeneity in % (see <see cref="CalculateStrainHeterogeneity"/>): 0 when no marker is multi-copy;
+        /// <c>null</c> when only copy numbers were given (no sequences to compare).
+        /// </summary>
+        public double? StrainHeterogeneity { get; init; }
+    }
 
     /// <summary>
     /// A loaded single-copy marker HMM: a Plan7 profile plus its marker identifier and the
@@ -2083,16 +2113,17 @@ public static class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="MarkerId">Marker identifier (e.g. Pfam accession "PF00318").</param>
     /// <param name="Hmm">The parsed Plan7 profile HMM.</param>
-    /// <param name="BitScoreThreshold">Bit-score gate for a hit (the Pfam GA1 gathering threshold).</param>
+    /// <param name="BitScoreThreshold">
+    /// Per-sequence bit-score cutoff of a hit (the Pfam GA1 gathering threshold); NaN for a profile without
+    /// cutoff lines, which is then judged by E-value and coverage (see <see cref="DetectMarkers"/>).
+    /// </param>
     public readonly record struct MarkerHmm(string MarkerId, Plan7ProfileHmm Hmm, double BitScoreThreshold);
 
-    // ln 2, for converting Plan7 natural-log (nat) log-odds scores to bits.
-    // Source: Eddy (2011) PLoS Comput Biol 7:e1002195 — HMMER reports log-odds in bits = nats / ln 2.
-    private const double LogOddsBitsPerNat = 0.69314718055994530941723212145818;
-
-    // Fallback per-sequence bit-score gate when a profile has no GA1 gathering threshold.
-    // Conservative default mirroring ProteinMotifFinder.FindDomainsByHmm.
-    private const double DefaultMarkerBitScoreThreshold = 10.0;
+    // CheckM hit criteria (checkm/defaultValues.py): E_VAL, LENGTH (profiles without cutoffs) and
+    // PSEUDOGENE_LENGTH (minimum aligned fraction of the model for any hit).
+    private const double MarkerMaxEValue = 1e-10;
+    private const double MarkerMinCoverage = 0.7;
+    private const double MarkerMinPseudogeneCoverage = 0.3;
 
     // The bundled CC0 universal single-copy ribosomal-protein marker HMMs (see Resources/README.md).
     // Each is treated as its own singleton collocated marker set in the default set (ribosomal
@@ -2190,7 +2221,8 @@ public static class MetagenomicsAnalyzer
     /// Contamination = <c>100 · (1/|M|) · Σ_{s∈M} multiCopy_s/|s|</c>.
     /// </para>
     /// </remarks>
-    /// <param name="markerSets">The collocated marker sets <c>M</c>. Empty sets are ignored.</param>
+    /// <param name="markerSets">The collocated marker sets <c>M</c>. Empty sets are ignored; a repeated id within a set
+    /// counts once (CheckM's marker sets are sets).</param>
     /// <param name="markerCounts">
     /// Map from marker id to the number of copies found in the bin. Missing keys (or values ≤ 0)
     /// are treated as absent.
@@ -2200,37 +2232,55 @@ public static class MetagenomicsAnalyzer
     public static BinMarkerQuality EstimateBinQualityFromMarkerCounts(
         IEnumerable<MarkerSet> markerSets,
         IReadOnlyDictionary<string, int> markerCounts)
+        => EstimateBinQualityFromMarkerCounts(markerSets, markerCounts, individualMarkers: false);
+
+    /// <summary>
+    /// <see cref="EstimateBinQualityFromMarkerCounts(IEnumerable{MarkerSet}, IReadOnlyDictionary{string, int})"/> with
+    /// CheckM's <c>--individual_markers</c> option: when <paramref name="individualMarkers"/> is true the collocation sets
+    /// are not averaged; completeness = <c>100 · present / N</c> and contamination = <c>100 · Σ (N_g − 1) / N</c>, where
+    /// the sums run over the distinct markers and <c>N</c> is the total size of the sets
+    /// (<c>markerSets.py</c> <c>genomeCheck</c>).
+    /// </summary>
+    /// <param name="markerSets">The collocated marker sets <c>M</c>.</param>
+    /// <param name="markerCounts">Map from marker id to the number of copies found.</param>
+    /// <param name="individualMarkers">Score markers individually instead of by collocated set.</param>
+    /// <returns>The completeness/contamination percentages and marker tallies.</returns>
+    /// <exception cref="ArgumentNullException">If an argument is null.</exception>
+    public static BinMarkerQuality EstimateBinQualityFromMarkerCounts(
+        IEnumerable<MarkerSet> markerSets,
+        IReadOnlyDictionary<string, int> markerCounts,
+        bool individualMarkers)
     {
         ArgumentNullException.ThrowIfNull(markerSets);
         ArgumentNullException.ThrowIfNull(markerCounts);
 
         // Domain-level CheckM only — no per-lineage refinement / reference genome tree. Strict mode
-        // throws; Moderate/Permissive allow this coarser-but-correct estimate. (EstimateBinQualityFromMarkers
-        // delegates here, so this single guard covers both entry points.)
+        // throws; Moderate/Permissive allow this coarser-but-correct estimate. (The sequence-based entry points
+        // delegate here, so this single guard covers them.)
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("META-BIN-001");
 
         double comp = 0.0;
         double cont = 0.0;
         int usedSets = 0;
         int totalMarkers = 0;
-        var distinctPresent = new HashSet<string>(StringComparer.Ordinal);
+        var markers = new HashSet<string>(StringComparer.Ordinal);
+
+        int Copies(string marker) => markerCounts.TryGetValue(marker, out var c) && c > 0 ? c : 0;
 
         foreach (var set in markerSets)
         {
-            var ids = set.MarkerIds;
-            if (ids is null || ids.Count == 0)
+            if (set.MarkerIds is null || set.MarkerIds.Count == 0)
                 continue; // empty marker set contributes nothing and would divide by zero
 
+            var ids = set.MarkerIds.Distinct(StringComparer.Ordinal).ToList();
             int present = 0;
             int multiCopy = 0;
             foreach (var marker in ids)
             {
-                int count = markerCounts.TryGetValue(marker, out var c) && c > 0 ? c : 0;
+                markers.Add(marker);
+                int count = Copies(marker);
                 if (count >= 1)
-                {
                     present++;                       // C_g counted once toward |s ∩ G_M|
-                    distinctPresent.Add(marker);
-                }
                 if (count > 1)
                     multiCopy += count - 1;           // C_g = N - 1 for a duplicated marker
             }
@@ -2242,27 +2292,39 @@ public static class MetagenomicsAnalyzer
         }
 
         // |M| = 0 ⇒ no information; completeness and contamination are both 0 (avoid div-by-zero).
-        double completeness = usedSets > 0 ? 100.0 * comp / usedSets : 0.0;
-        double contamination = usedSets > 0 ? 100.0 * cont / usedSets : 0.0;
+        double completeness = 0.0, contamination = 0.0;
+        if (usedSets > 0)
+        {
+            if (individualMarkers)
+            {
+                completeness = 100.0 * markers.Count(m => Copies(m) > 0) / totalMarkers;
+                contamination = 100.0 * markers.Sum(m => (long)Math.Max(Copies(m) - 1, 0)) / totalMarkers;
+            }
+            else
+            {
+                completeness = 100.0 * comp / usedSets;
+                contamination = 100.0 * cont / usedSets;
+            }
+        }
 
         return new BinMarkerQuality(
             Completeness: completeness,
             Contamination: contamination,
             MarkerSetCount: usedSets,
             MarkerCount: totalMarkers,
-            MarkersPresent: distinctPresent.Count);
+            MarkersPresent: markers.Count(m => Copies(m) > 0));
     }
 
     /// <summary>
-    /// Counts, for each marker HMM, how many of a bin's predicted proteins it detects — i.e. the
-    /// copy number of that marker in the bin. A protein is a hit for a marker when its Plan7
-    /// Viterbi log-odds bit score against the marker's profile meets the marker's bit-score
-    /// threshold (the Pfam GA1 gathering threshold). Reuses the <see cref="Plan7ProfileHmm"/> engine.
+    /// Counts, for each marker HMM, how many of a bin's predicted proteins it detects — i.e. the copy number of
+    /// that marker in the bin. Hits are those of <see cref="FindMarkerGeneHits"/> without gene names (so hits on
+    /// adjacent genes are not merged; use <see cref="DetectMarkersInGenes"/> for that).
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences (single-letter amino acids).</param>
-    /// <param name="markerHmms">The single-copy marker HMMs to score.</param>
+    /// <param name="markerHmms">The single-copy marker HMMs (calibrated, i.e. with <c>STATS LOCAL</c> lines).</param>
     /// <returns>Map from marker id to the number of proteins detected as that marker.</returns>
     /// <exception cref="ArgumentNullException">If an argument is null.</exception>
+    /// <exception cref="InvalidOperationException">A profile is not calibrated.</exception>
     public static IReadOnlyDictionary<string, int> DetectMarkers(
         IEnumerable<string> proteins,
         IEnumerable<MarkerHmm> markerHmms)
@@ -2270,30 +2332,35 @@ public static class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(markerHmms);
 
-        var hmms = markerHmms.ToList();
-        var proteinList = proteins.Where(p => !string.IsNullOrEmpty(p)).ToList();
-
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var marker in hmms)
-        {
-            int copies = 0;
-            foreach (var protein in proteinList)
-            {
-                double nats = marker.Hmm.ViterbiScore(protein);
-                double bits = double.IsNegativeInfinity(nats) ? double.NegativeInfinity : nats / LogOddsBitsPerNat;
-                if (bits >= marker.BitScoreThreshold)
-                    copies++;
-            }
-            // A marker id may appear once; if duplicated in the input, accumulate.
-            counts[marker.MarkerId] = counts.TryGetValue(marker.MarkerId, out var prev) ? prev + copies : copies;
-        }
-        return counts;
+        return CountHits(SearchMarkers(UnnamedGenes(proteins), markerHmms.ToList(), UnnamedOptions));
     }
 
+    // The domain value of the cutoff line that gave the sequence threshold (CheckM's order first); none for an
+    // overridden threshold.
+    private static double DomainCutoff(Plan7ProfileHmm hmm, double sequenceCutoff)
+    {
+        foreach (var cutoff in new[] { DefaultMarkerCutoff(hmm), hmm.GatheringCutoff, hmm.TrustedCutoff, hmm.NoiseCutoff })
+        {
+            if (cutoff is { } c && c.Sequence == sequenceCutoff)
+                return c.Domain;
+        }
+
+        return double.NegativeInfinity;
+    }
+
+    /// <summary>CheckM's default cutoff of a profile: NC for TIGRFAM models, else GA, TC, NC.</summary>
+    private static Plan7ProfileHmm.BitCutoff? DefaultMarkerCutoff(Plan7ProfileHmm hmm)
+        => hmm.Accession.Contains("TIGR", StringComparison.Ordinal) && hmm.NoiseCutoff is { } tigr
+            ? tigr
+            : hmm.GatheringCutoff ?? hmm.TrustedCutoff ?? hmm.NoiseCutoff;
+
+    private static double DefaultMarkerThreshold(Plan7ProfileHmm hmm)
+        => DefaultMarkerCutoff(hmm)?.Sequence ?? double.NaN;
+
     /// <summary>
-    /// Detects single-copy markers in a bin's proteins with the Plan7 HMM engine and computes
-    /// CheckM-style completeness and contamination (Parks et al. 2015) over the supplied collocated
-    /// marker sets. Opt-in; the TNF/proxy <see cref="BinContigs"/> path and its defaults are unchanged.
+    /// Detects single-copy markers in a bin's proteins with <see cref="DetectMarkers"/> and computes
+    /// CheckM-style completeness, contamination and strain heterogeneity (Parks et al. 2015) over the supplied collocated
+    /// marker sets. <see cref="AssignBinQuality"/> applies the estimate to binned contigs.
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences.</param>
     /// <param name="markerSets">The collocated marker sets <c>M</c> (ids must match the HMM marker ids).</param>
@@ -2309,14 +2376,14 @@ public static class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(markerSets);
         ArgumentNullException.ThrowIfNull(markerHmms);
 
-        var counts = DetectMarkers(proteins, markerHmms);
-        return EstimateBinQualityFromMarkerCounts(markerSets, counts);
+        return EstimateFromSearch(UnnamedGenes(proteins), markerSets.ToList(), markerHmms.ToList(),
+            UnnamedOptions, DefaultAaiStrainThreshold).Quality;
     }
 
     /// <summary>
     /// Loads the bundled CC0 universal single-copy ribosomal-protein marker HMMs (9 Pfam families:
     /// S2, S7, S8, S9, S10, S11, S19, L1, L3). Each marker's bit-score gate is its Pfam GA1
-    /// gathering threshold (falling back to a conservative default if the profile has none).
+    /// gathering threshold.
     /// </summary>
     /// <remarks>
     /// This is a SMALL universal set, not CheckM's full lineage-specific marker DB. For lineage-
@@ -2362,7 +2429,7 @@ public static class MetagenomicsAnalyzer
         => LoadEmbeddedMarkerHmms(BundledArchaealPfamMarkers);
 
     // Shared loader for an embedded-resource marker table: parses each profile with the Plan7
-    // engine and gates on its Pfam GA1 gathering threshold (conservative default if absent).
+    // engine and gates on its Pfam GA1 gathering threshold.
     private static IReadOnlyList<MarkerHmm> LoadEmbeddedMarkerHmms(
         (string Resource, string MarkerId)[] markers)
     {
@@ -2375,7 +2442,7 @@ public static class MetagenomicsAnalyzer
                 ?? throw new InvalidOperationException($"Embedded marker HMM not found: {resourceName}");
             using var reader = new System.IO.StreamReader(stream);
             var hmm = Plan7ProfileHmm.Parse(reader);
-            double threshold = hmm.GatheringThreshold ?? DefaultMarkerBitScoreThreshold;
+            double threshold = DefaultMarkerThreshold(hmm);
             result.Add(new MarkerHmm(markerId, hmm, threshold));
         }
         return result;
@@ -2422,8 +2489,8 @@ public static class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="hmmReaders">Readers over HMMER3/f ASCII <c>.hmm</c> profiles.</param>
     /// <param name="bitScoreThresholds">
-    /// Optional per-marker-id bit-score gates. When absent for a marker, the profile's GA1
-    /// gathering threshold is used, falling back to a conservative default.
+    /// Optional per-marker-id sequence bit-score cutoffs. When absent for a marker, CheckM's choice is used: NC1 for
+    /// a TIGRFAM profile, else GA1, TC1, NC1; NaN (E-value and coverage rule) for a profile without cutoffs.
     /// </param>
     /// <returns>The loaded marker HMMs, in reader order.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="hmmReaders"/> is null.</exception>
@@ -2441,7 +2508,7 @@ public static class MetagenomicsAnalyzer
             double threshold =
                 bitScoreThresholds is not null && bitScoreThresholds.TryGetValue(markerId, out var t)
                     ? t
-                    : hmm.GatheringThreshold ?? DefaultMarkerBitScoreThreshold;
+                    : DefaultMarkerThreshold(hmm);
             result.Add(new MarkerHmm(markerId, hmm, threshold));
         }
         return result;
