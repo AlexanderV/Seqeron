@@ -34,7 +34,7 @@ public class SequenceAssembler_SpadesDriverModes_R16WP10_Tests
     {
         var reads = SequenceAssembler_DeBruijnSpadesR11_Tests.Reads(row);
         var libs = Libs(row);
-        return AssembleDeBruijnSpades(reads, ks, null, null, careful, 0, options, libs.Count > 0 ? libs[0] : null, libs.Skip(1).ToList(), mode, cutoff, disableRepeatResolution: true);
+        return AssembleDeBruijnSpades(reads, ks, null, null, careful, 0, options, libs.Count > 0 ? libs[0] : null, libs.Skip(1).ToList(), mode, cutoff, disableRepeatResolution: true, mismatchCorrection: false);
     }
 
     private static int[]? RowKs(JsonElement row) => row.GetProperty("ks").ValueKind == JsonValueKind.Null ? null : SequenceAssembler_DeBruijnSpadesR11_Tests.Ks(row);

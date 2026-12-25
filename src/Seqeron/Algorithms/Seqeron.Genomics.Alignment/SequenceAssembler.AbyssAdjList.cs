@@ -10,7 +10,11 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="StrandSpecific"><c>--SS</c>.</param>
 /// <param name="Format">Output format.</param>
 /// <param name="CommandLine">The command line printed in the SAM <c>@PG</c> line.</param>
-public sealed record AbyssAdjListOptions(int K, int MinOverlap = 50, bool StrandSpecific = false, AbyssGraphFormat Format = AbyssGraphFormat.Adj, string CommandLine = "AdjList");
+public sealed record AbyssAdjListOptions(int K, int MinOverlap = 50, bool StrandSpecific = false, AbyssGraphFormat Format = AbyssGraphFormat.Adj, string CommandLine = "AdjList")
+{
+    /// <summary><c>-K</c> (contigs of <c>abyss-paired-dbg</c>; 0 = off): only the first and last K − 1 bases of an end of k − 1 bases are compared, the bases between are ignored.</summary>
+    public int SingleKmer { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -30,6 +34,9 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinOverlap);
         if (!Enum.IsDefined(options.Format)) throw new ArgumentException("options: unknown graph format.", nameof(options));
         int overlap = options.K - 1;
+        int pair = options.SingleKmer > 0 ? options.SingleKmer - 1 : 0;
+        if (options.SingleKmer != 0 && (options.SingleKmer < 2 || options.K < 2L * options.SingleKmer))
+            throw new ArgumentOutOfRangeException(nameof(options), "options: -K needs 2 <= K and k >= 2K.");
         int minOverlap = options.MinOverlap == 0 ? overlap : Math.Min(options.MinOverlap, overlap);
         var records = ReadAbyssFasta(fastaText);
         var g = new PoGraph { K = options.K };
@@ -40,9 +47,10 @@ public static partial class SequenceAssembler
             string seq = FlattenAbyssAmbiguity(raw.ToUpperInvariant());
             if (seq.Length <= overlap) throw new ArgumentException($"AdjList asserts that contig '{id}' is longer than k-1.", nameof(fastaText));
             string prefix = seq[..overlap], suffix = seq[^overlap..];
+            if (pair > 0) (prefix, suffix) = (MaskPairGap(prefix, pair), MaskPairGap(suffix, pair));
             prefixes.Add(prefix);
             prefixes.Add(ReverseComplementAbyss(suffix));
-            if (prefix.AsSpan().IndexOfAnyExcept("ACGT") >= 0 || suffix.AsSpan().IndexOfAnyExcept("ACGT") >= 0)
+            if (!IsAcgtEnd(prefix) || !IsAcgtEnd(suffix))
                 throw new InvalidOperationException($"AdjList: error: unexpected character in the first or last k-1 bases of contig '{id}' (baseToCode).");
             var fields = comment.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             uint coverage = fields.Length > 1 && uint.TryParse(fields[0], out _) && uint.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out uint c) ? c : 0;
@@ -64,6 +72,13 @@ public static partial class SequenceAssembler
 
         if (minOverlap < overlap) AddShortOverlaps(g, prefixes, minOverlap, options.StrandSpecific);
         return g.Write(options.Format, "AdjList", options.CommandLine);
+
+        // KmerPair::str(): the gap is N (and is not checked)
+        static string MaskPairGap(string end, int k1) => string.Concat(end.AsSpan(0, k1), new string('N', end.Length - 2 * k1), end.AsSpan(end.Length - k1));
+
+        bool IsAcgtEnd(string end) => pair == 0
+            ? end.AsSpan().IndexOfAnyExcept("ACGT") < 0
+            : end.AsSpan(0, pair).IndexOfAnyExcept("ACGT") < 0 && end.AsSpan(end.Length - pair).IndexOfAnyExcept("ACGT") < 0;
 
         static void Append(Dictionary<string, List<int>> map, string key, int u)
         {

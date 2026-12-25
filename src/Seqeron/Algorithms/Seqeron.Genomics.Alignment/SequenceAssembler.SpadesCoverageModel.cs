@@ -1,5 +1,15 @@
 namespace Seqeron.Genomics.Alignment;
 
+/// <summary>The NLopt x-tolerance test (<c>nlopt_stop_x</c>) of the coverage-model fit. It depends on the NLopt a SPAdes build links, and on a likelihood with flat directions it can change the fitted bound.</summary>
+public enum SpadesNloptStopRule
+{
+    /// <summary>The default: the NLopt bundled with the SPAdes v3.15.5 sources (<c>assembler/ext/src/nlopt</c>): every component of the simplex radius is small relative to the centroid.</summary>
+    Bundled = 0,
+
+    /// <summary>The system NLopt 2.7.1 that distribution builds link (Debian / Ubuntu <c>spades</c> 3.15.5): the L1 norm of the radius is small relative to the L1 norm of the centroid.</summary>
+    System27 = 1,
+}
+
 public static partial class SequenceAssembler
 {
     #region SPAdes k-mer coverage model (GenomicInfoFiller / KMerCoverageModel::Fit)
@@ -66,12 +76,14 @@ public static partial class SequenceAssembler
     /// <param name="averageReadLength">Average read length <c>ds.aRL</c> (used only with <paramref name="useCoverageThreshold"/>).</param>
     /// <param name="maxReadLength">Maximum read length <c>ds.no_merge_RL</c> (used when <c>aRL ≤ k</c>).</param>
     /// <param name="k">Graph k (used with <paramref name="useCoverageThreshold"/>).</param>
+    /// <param name="stopRule">Which NLopt's x-tolerance test ends a Nelder-Mead step.</param>
     public static SpadesCoverageFit FitSpadesKmerCoverageModel(
         IReadOnlyList<long> histogram, double probabilityThreshold = 0.05, double strongProbabilityThreshold = 0.999,
-        bool useCoverageThreshold = false, double coverageThreshold = 10.0, double averageReadLength = 0, int maxReadLength = 0, int k = 0)
+        bool useCoverageThreshold = false, double coverageThreshold = 10.0, double averageReadLength = 0, int maxReadLength = 0, int k = 0,
+        SpadesNloptStopRule stopRule = SpadesNloptStopRule.Bundled)
     {
         ArgumentNullException.ThrowIfNull(histogram);
-        var model = SpadesKmerModel.Fit(histogram.Select(h => (ulong)Math.Max(0, h)).ToArray(), probabilityThreshold, strongProbabilityThreshold);
+        var model = SpadesKmerModel.Fit(histogram.Select(h => (ulong)Math.Max(0, h)).ToArray(), probabilityThreshold, strongProbabilityThreshold, stopRule);
         if (model == null)
             return SpadesCoverageFit.NotFitted;
 
@@ -211,45 +223,33 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ densities
-        private static double Zeta(double s)
-        {
-            // Euler-Maclaurin: sum_{n<N} n^-s + N^(1-s)/(s-1) + N^-s/2 + sum_j B_2j/(2j)! s(s+1)...(s+2j-2) N^(-s-2j+1)
-            const int N = 12;
-            double sum = 0;
-            for (int n = 1; n < N; n++) sum += Math.Pow(n, -s);
-            double nPow = Math.Pow(N, -s);
-            sum += nPow * N / (s - 1) + nPow / 2;
-            double[] b2j = { 1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510, 43867.0 / 798, -174611.0 / 330 };
-            double fact = 1, rising = s, pw = nPow / N;
-            for (int j = 1; j <= 10; j++)
-            {
-                fact *= (2 * j - 1) * (2 * j);
-                if (j > 1) rising *= (s + 2 * j - 3) * (s + 2 * j - 2);
-                sum += b2j[j - 1] / fact * rising * pw;
-                pw /= (double)N * N;
-            }
-
-            return sum;
-        }
-
-        private static double DZeta(double x, double p) => Math.Pow(x, -p - 1) / Zeta(p + 1);
+        private static double DZeta(double x, double p) => Math.Pow(x, -p - 1) / SpadesBoostMath.Zeta(p + 1);
 
         private static double Perr(long i, double scale, double shape)
             => Math.Pow(1 + shape * (double)(i - 1) / scale, -1.0 / shape) - Math.Pow(1 + shape * (double)i / scale, -1.0 / shape);
 
         /// <summary>Boost <c>skew_normal</c> pdf: exp(-z²/2) / (√(2π) ω) · erfc(-α z / √2).</summary>
-        private static double SkewNormalPdf(double x, double location, double scale, double shape)
-        {
-            double z = (x - location) / scale;
-            return Math.Exp(-z * z / 2) / (Math.Sqrt(2 * Math.PI) * scale) * Infrastructure.StatisticsHelper.Erfc(-shape * z / Math.Sqrt(2));
-        }
-
         private static double Pgood(long i, double zp, double u, double sd, double shape, double[] mix)
         {
             double res = 0;
             for (int copy = 0; copy < MaxCopy; copy++)
-                res += mix[copy] * SkewNormalPdf(i, (copy + 1) * u, sd * Math.Sqrt(copy + 1), shape);
+            {
+                double location = (copy + 1) * u, scale = sd * Math.Sqrt(copy + 1), t = (i - location) / scale;
+                // pdf <= 2 · density / scale: a term bounded by less than half an ulp of the sum cannot change it, so its erfc is not evaluated
+                double bound = mix[copy] * (2 * Math.Exp(-t * t / 2) / (Math.Sqrt(2 * Math.PI) * scale));
+                if (bound <= res * 4e-17 && res > 0 && double.IsFinite(shape)) continue;
+                res += mix[copy] * SpadesBoostMath.SkewNormalPdf(i, location, scale, shape);
+            }
             return res;
+        }
+
+        // the bins are independent of each other (their sum is taken afterwards, in order), so the densities are evaluated in parallel
+        private static void ForEachBin(int n, Action<int> bin)
+        {
+            if (n < 12)
+                for (int i = 0; i < n; i++) bin(i);
+            else
+                Parallel.For(0, n, bin);
         }
 
         private static double[] EStep(double[] x, double p, int n)
@@ -258,13 +258,12 @@ public static partial class SequenceAssembler
             var res = new double[n];
             var mix = new double[MaxCopy];
             for (int c = 0; c < MaxCopy; c++) mix[c] = DZeta(c + 1, zp);
-            for (int i = 0; i < n; i++)
+            ForEachBin(n, i =>
             {
                 double pe = p * Perr(i + 1, scale, shape);
                 res[i] = pe / (pe + (1 - p) * Pgood(i + 1, zp, u, sd, shape2, mix));
                 if (!double.IsFinite(res[i])) res[i] = 1.0;
-            }
-
+            });
             return res;
         }
 
@@ -282,13 +281,13 @@ public static partial class SequenceAssembler
                     probs[i] += z[i] * Math.Log(Perr(i + 1, scale, shape));
             var mix = new double[MaxCopy];
             for (int c = 0; c < MaxCopy; c++) mix[c] = DZeta(c + 1, zp);
-            for (int i = 0; i < probs.Length; i++)
+            ForEachBin(probs.Length, i =>
             {
-                if (cov[i] == 0) continue;
+                if (cov[i] == 0) return;
                 double val = Math.Log(Pgood(i + 1, zp, u, sd, shape2, mix));
                 if (!double.IsFinite(val)) val = -1000.0;
                 probs[i] += (1 - z[i]) * val;
-            }
+            });
 
             double res = 0;
             for (int i = 0; i < probs.Length; i++) res += (double)cov[i] * probs[i];
@@ -300,6 +299,26 @@ public static partial class SequenceAssembler
         {
             if (double.IsInfinity(vold)) return false;
             return Math.Abs(vnew - vold) < 0 || Math.Abs(vnew - vold) < reltol * (Math.Abs(vnew) + Math.Abs(vold)) * 0.5 || (reltol > 0 && vnew == vold);
+        }
+
+        // nlopt_stop_x (util/stop.c) of the two NLopt versions
+        private static bool StopX(double[] c, double[] xcur, double tol, SpadesNloptStopRule stopRule)
+        {
+            if (stopRule == SpadesNloptStopRule.System27)
+            {
+                double difference = 0, norm = 0;
+                for (int j = 0; j < c.Length; j++)
+                {
+                    difference += Math.Abs(c[j] - xcur[j]);
+                    norm += Math.Abs(c[j]);
+                }
+
+                return difference < tol * norm;
+            }
+
+            for (int j = 0; j < c.Length; j++)
+                if (!RelStop(xcur[j], c[j], tol)) return false;
+            return true;
         }
 
         private static bool Close(double a, double b) => Math.Abs(a - b) <= 1e-13 * (Math.Abs(a) + Math.Abs(b));
@@ -319,7 +338,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>Minimise <paramref name="f"/> by the NLopt simplex; <paramref name="x"/> in/out; <c>false</c> when NLopt returns <c>NLOPT_FAILURE</c> (the C++ binding throws).</summary>
-        private static bool NelderMead(Func<double[], double> f, double[] x, int maxEval)
+        private static bool NelderMead(Func<double[], double> f, double[] x, int maxEval, SpadesNloptStopRule stopRule)
         {
             const double alpha = 1, beta = 0.5, gamm = 2, delta = 0.5, tol = 1e-8;
             int n = x.Length;
@@ -398,10 +417,7 @@ public static partial class SequenceAssembler
                     }
 
                 for (int j = 0; j < n; j++) xcur[j] += c[j];
-                bool allStop = true;
-                for (int j = 0; j < n && allStop; j++)
-                    if (!RelStop(xcur[j], c[j], tol)) allStop = false;
-                if (allStop) return true;
+                if (StopX(c, xcur, tol, stopRule)) return true;
 
                 var xh = new double[n];
                 Array.Copy(pts[high], 1, xh, 0, n);
@@ -462,7 +478,7 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ KMerCoverageModel::Fit
-        public static SpadesKmerModel? Fit(ulong[] cov, double probThr, double strongThr)
+        public static SpadesKmerModel? Fit(ulong[] cov, double probThr, double strongThr, SpadesNloptStopRule stopRule)
         {
             int n = cov.Length;
             if (n <= 10) return null;
@@ -478,8 +494,10 @@ public static partial class SequenceAssembler
             idx--;
             long valley = idx;
             long maxCov = valley + 1;
-            if (maxCov >= n) return null;
-            ulong maxHist = cov[maxCov];
+            // a valley in the last bin: the reference reads cov_[MaxCov_] one past the end and continues; the value reaches only the running maximum
+            // and tmadcov (madcov > tmadcov / 2 cannot hold for the single term), so 0 stands for it (F2701)
+            ulong AtMaxCov() => maxCov < n ? cov[maxCov] : 0;
+            ulong maxHist = AtMaxCov();
             for (long i = valley + 1; i < n; i++)
                 if (cov[i] > maxHist)
                 {
@@ -503,7 +521,7 @@ public static partial class SequenceAssembler
             }
 
             var mvals = new ulong[1 + maxCov - valley];
-            mvals[0] = cov[maxCov];
+            mvals[0] = AtMaxCov();
             ulong tmad = mvals[0];
             for (long i = 1; i < Math.Min(maxCov - valley, n - maxCov); i++)
             {
@@ -555,7 +573,7 @@ public static partial class SequenceAssembler
                 errorProb /= (double)total;
                 bool lastIter = Math.Abs(prevErrProb - errorProb) <= errProbThr;
                 double[] zz = z;
-                if (!NelderMead(xx => -LogLikeEm(xx, good, zz), x, lastIter ? 0 : 5 * 6 * it))
+                if (!NelderMead(xx => -LogLikeEm(xx, good, zz), x, lastIter ? 0 : 5 * 6 * it, stopRule))
                     return null;
                 it++;
             }
