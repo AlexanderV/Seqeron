@@ -22,6 +22,20 @@ their own provenance and licence notes next to the data (`src/Seqeron/Algorithms
 `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/Resources/*.md`, `src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/*.LICENSE.md`,
 `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/Resources/*_NOTICE.txt`).
 
+## RNA secondary structure (`RnaSecondaryStructure`)
+
+### 0. ViennaRNA Turner 1999 parameter file — `Resources/ViennaRNA/rna_turner1999.par`
+
+| | |
+|---|---|
+| What | The whole parameter file `rna_turner1999.par` of the ViennaRNA Package, unchanged, embedded in `Seqeron.Genomics.Analysis` and loaded by `RnaEnergyParameters.Turner1999` (MCP `model` = `turner1999`). |
+| Authors, citation | ViennaRNA Package authors (Ivo Hofacker, Peter Stadler, Ronny Lorenz and co-authors), University of Vienna; Lorenz et al. (2011) Algorithms Mol Biol 6:26; parameters of Mathews, Sabina, Zuker, Turner (1999) J Mol Biol 288:911. |
+| Origin | https://github.com/ViennaRNA/ViennaRNA, tag v2.7.0, `misc/rna_turner1999.par`; SHA-256 `c01de01f5eed471cadbbf615183b8ffb71dcaa85bae69e87fa3549febd267033`. Retrieved 2026-12-23, re-checked against the tag 2026-12-25. |
+| Licence status as found | ViennaRNA licence (`COPYING`): **not MIT, not OSI-approved**. Use and modification permitted (research, educational, commercial); no redistribution of the package or derived works for any fee other than media costs; credit required; contact the authors for commercial products. Bundled on the repository owner's decision of 2026-12-25. Full notice: `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md`. |
+| What Seqeron added | The file reader and the evaluator (`RnaEnergyParameters.cs`, `TurnerModel.cs`). The test data `turner1999_synthetic.par.gz` is a perturbed derivative of this file (same licence). |
+
+Unlike the items below, this item is a copied file of a package with its own licence, not only numbers.
+
 ## miRNA module (`MiRnaAnalyzer`)
 
 ### 1. microPred model and scaling range — `MiRnaAnalyzer.MicroPredModel.cs`
