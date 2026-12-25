@@ -5,6 +5,8 @@ namespace Seqeron.Genomics.Annotation;
 
 public static partial class MiRnaAnalyzer
 {
+    // Provenance, authors, checksums, licence status and removal path of the algorithm text, the window and the test rows:
+    // docs/THIRD_PARTY_DATA.md section 6 (Roden et al. 2017 Genome Res 27:374; Auyeung et al. 2013 Cell 152:844). Seqeron claims no authorship.
     #region HairpIndex (Roden et al. 2017) — hairpin/stem-base detection, apical UGU/UGUG, basal UG, CNNC (MIRNA-CLEAVAGE-001 / F62)
 
     /// <summary>
@@ -21,7 +23,7 @@ public static partial class MiRnaAnalyzer
     /// <param name="SuperBubble">Combined bulge size that is acted on regardless of its position (<c>super_bub</c>).</param>
     /// <param name="CloseDistance">Maximum number of non-G:U pairs between the apical loop and a bulge that may be broken (<c>close_dist</c>).</param>
     /// <param name="CactusBreak">A side-branch stem of at most this many pairs is dissolved (<c>cactus_break</c>).</param>
-    public readonly record struct HairpIndexParameters(
+    public sealed record HairpIndexParameters(
         int LargeBubble = 5,
         int CombinedBubble = 5,
         int DistanceToTop = 30,
@@ -108,12 +110,10 @@ public static partial class MiRnaAnalyzer
             return [];
 
         string upper = SequenceCase.ToUpperRna(sequence);
-        if (dotBracket is not null)
-        {
-            if (dotBracket.Length != upper.Length || !RnaSecondaryStructure.ValidateDotBracket(dotBracket) ||
-                dotBracket.Any(c => c != '(' && c != ')' && c != '.'))
-                throw new ArgumentException("Dot-bracket must be balanced, only '(' ')' '.', and as long as the sequence.", nameof(dotBracket));
-        }
+        if (dotBracket is not null &&
+            (dotBracket.Length != upper.Length || !RnaSecondaryStructure.ValidateDotBracket(dotBracket) ||
+             dotBracket.Any(c => c != '(' && c != ')' && c != '.')))
+            throw new ArgumentException("Dot-bracket must be balanced, only '(' ')' '.', and as long as the sequence.", nameof(dotBracket));
         if (upper.Length < 8)
             return [];
 
@@ -133,7 +133,6 @@ public static partial class MiRnaAnalyzer
         {
             public int Tlc;
             public List<int> Tll = [], Tlr = [];
-            public List<int> StemLengths = [];
             public List<(int L, int R)> StemL = [];
             public List<(int Bottom, int Top)> LeftStemInd = [], RightStemInd = [];
             public int Lbc, Rbc;
@@ -151,7 +150,10 @@ public static partial class MiRnaAnalyzer
             int n = fold.Length;
             var a = new int[n + 2];
             for (int i = 1; i <= n; i++)
-                a[i] = fold[i - 1] == '(' ? -1 : fold[i - 1] == ')' ? 1 : 0;
+            {
+                if (fold[i - 1] == '(') a[i] = -1;
+                else if (fold[i - 1] == ')') a[i] = 1;
+            }
             var fa = new char[n + 2];
             for (int i = 1; i <= n; i++)
                 fa[i] = seq[i - 1];
@@ -170,15 +172,14 @@ public static partial class MiRnaAnalyzer
             }
             for (int i = 3; i <= n - 2; i++)
             {
-                if (a[i] == -1 || a[i] == 1)
+                bool paired = a[i] == -1 || a[i] == 1;
+                if (paired &&
+                    (a[i - 2] == 0 && a[i - 1] == 0 && a[i + 1] == 0 && a[i + 2] == 0 ||
+                     a[i - 2] == 0 && a[i - 1] == 0 && a[i + 1] == 0 ||
+                     a[i - 1] == 0 && a[i + 1] == 0 && a[i + 2] == 0))
                 {
-                    if (a[i - 2] == 0 && a[i - 1] == 0 && a[i + 1] == 0 && a[i + 2] == 0 ||
-                        a[i - 2] == 0 && a[i - 1] == 0 && a[i + 1] == 0 ||
-                        a[i - 1] == 0 && a[i + 1] == 0 && a[i + 2] == 0)
-                    {
-                        aNew[i] = 0;
-                        toBreak.Add(i);
-                    }
+                    aNew[i] = 0;
+                    toBreak.Add(i);
                 }
             }
             if (a[n - 1] == 1 && a[n - 3] == 0 && a[n - 2] == 0 && a[n] == 0)
@@ -517,11 +518,8 @@ public static partial class MiRnaAnalyzer
                     {
                         if (i == nu)
                         {
-                            if (!Single(unpaired[i]))
-                            {
-                                if (nu == 1 || unpaired[i] - 1 != unpaired[i - 1])
-                                    AddSs(unpaired[i], unpaired[i]);
-                            }
+                            if (!Single(unpaired[i]) && (nu == 1 || unpaired[i] - 1 != unpaired[i - 1]))
+                                AddSs(unpaired[i], unpaired[i]);
                             break;
                         }
                         else if (unpaired[i + 1] == unpaired[i] + 1)
@@ -579,10 +577,7 @@ public static partial class MiRnaAnalyzer
                                 if (a[unpaired[i] + 1] == -1)
                                     AddSs(lTemp + 1, unpaired[i]);
                                 else if (check == 1 && a[unpaired[i] + 1] == 0)
-                                {
                                     AddSs(lTemp + 1, unpaired[i] + 1);
-                                    check = 0;
-                                }
                                 else if (a[unpaired[i] + 1] == 1)
                                 {
                                     rbl.Add(lTemp);
@@ -703,7 +698,6 @@ public static partial class MiRnaAnalyzer
             var pairsGu = pairs.Where(q => fa[q.L] == 'G' && fa[q.R] == 'U' || fa[q.L] == 'U' && fa[q.R] == 'G').ToList();
 
             // Stem examination.
-            var stemLengths = new List<int>();
             var stemL = new List<(int L, int R)>();
             var leftStemInd = new List<(int Bottom, int Top)>();
             var rightStemInd = new List<(int Bottom, int Top)>();
@@ -787,7 +781,7 @@ public static partial class MiRnaAnalyzer
                         }
                     }
                 }
-                stemLengths = [.. likelyOfPair];
+                var stemLengths = likelyOfPair;
                 for (int i = 1; i <= loopNum; i++)
                 {
                     int lBot = 0, rBot = 0;
@@ -818,13 +812,11 @@ public static partial class MiRnaAnalyzer
                 rightStemInd = keep.Select(i => rightStemInd[i]).ToList();
                 allLBot = keep.Select(i => allLBot[i]).ToList();
                 allRBot = keep.Select(i => allRBot[i]).ToList();
-                stemLengths = keep.Select(i => likelyOfPair[i]).ToList();
             }
 
             o.Tlc = tlc;
             o.Tll = tll;
             o.Tlr = tlr;
-            o.StemLengths = stemLengths;
             o.StemL = stemL;
             o.LeftStemInd = leftStemInd;
             o.RightStemInd = rightStemInd;
@@ -845,6 +837,60 @@ public static partial class MiRnaAnalyzer
             o.ANew = aNew;
             return o;
         }
+    }
+
+
+    // Apical UGU/GUG window (Auyeung et al. 2013, Cell 152:844, Supplemental Figure S7F "Human UGU/GUG window"):
+    // "pri-miRNA sequences were aligned on the predicted Drosha cleavage site and occurrences of loop UGU or GUG
+    // trinucleotides tabulated" for positions P20..P31 (P = nucleotide count from the 5' end of the pre-miRNA, P1 = first
+    // nucleotide after the 5p cut); the bar marking the human window spans the P22, P23 and P24 columns. The mir-30a
+    // UGUG of the main text starts at P24; the designed 35-bp-stem library of Fang & Bartel (2015) puts the first U of the
+    // apical UGU at stem position 35 = P22 (stem position 1 = the G of the basal UG at -13, so P = position - 13).
+    private const int ApicalUguGugFirstPosition = 22;
+    private const int ApicalUguGugLastPosition = 24;
+    private const int ApicalUguGugMotifLength = 3;
+
+    /// <summary>First position P (1-based from the 5p Drosha cut) of the human apical UGU/GUG window (Auyeung 2013, Fig. S7F): 22.</summary>
+    public const int ApicalUguGugWindowFirstPosition = ApicalUguGugFirstPosition;
+
+    /// <summary>Last position P of the human apical UGU/GUG window (Auyeung 2013, Fig. S7F): 24.</summary>
+    public const int ApicalUguGugWindowLastPosition = ApicalUguGugLastPosition;
+
+    /// <summary>
+    /// Finds the apical UGU/GUG motifs of a pri-miRNA with the positional definition of Auyeung et al. (2013,
+    /// Cell 152:844, Fig. S7F): a UGU or GUG trinucleotide that STARTS at one of the positions P22, P23 or P24, where
+    /// P is counted from the 5' end of the pre-miRNA (P1 = the nucleotide right after the 5p Drosha cut, i.e.
+    /// <paramref name="droshaCut5Prime"/> is P1). The window is the human one of the figure; the paper tabulates the
+    /// trinucleotide start per position and the empirical enrichment in the window (shuffled cohorts, p &lt; 1e-5 in
+    /// human and zebrafish, absent in C. elegans) — see docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md. The definition is
+    /// purely positional (no fold is consulted): the mir-30a UGUG of the paper starts at P24 and so lies in the window.
+    /// Note: Roden et al. (2017) use a structural definition (UGU/UGUG starting at the 5' base of the apical pair), see
+    /// <see cref="AnalyzeHairpIndex"/>; both coincide for a 35-bp stem (apical pair 5' base = P22, Fang &amp; Bartel 2015).
+    /// </summary>
+    /// <param name="sequence">pri-miRNA nucleotides (RNA or DNA; T read as U; case-insensitive).</param>
+    /// <param name="droshaCut5Prime">0-based index of the 5p Drosha cut = the first nucleotide of the pre-miRNA (P1).</param>
+    /// <returns>0-based start indices (ascending) of every UGU/GUG starting at P22..P24 and fitting in the sequence; empty if none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="droshaCut5Prime"/> is outside the sequence.</exception>
+    public static IReadOnlyList<int> FindApicalUguGugMotifs(string sequence, int droshaCut5Prime)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        if (droshaCut5Prime < 0 || droshaCut5Prime >= sequence.Length)
+            throw new ArgumentOutOfRangeException(nameof(droshaCut5Prime), droshaCut5Prime,
+                $"droshaCut5Prime must lie within the sequence (length {sequence.Length}).");
+
+        string upper = SequenceCase.ToUpperRna(sequence);
+        var starts = new List<int>();
+        for (int position = ApicalUguGugFirstPosition; position <= ApicalUguGugLastPosition; position++)
+        {
+            int start = droshaCut5Prime + position - 1;
+            if (start + ApicalUguGugMotifLength > upper.Length)
+                break;
+            string trinucleotide = upper.Substring(start, ApicalUguGugMotifLength);
+            if (trinucleotide == "UGU" || trinucleotide == "GUG")
+                starts.Add(start);
+        }
+        return starts;
     }
 
     #endregion

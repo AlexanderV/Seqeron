@@ -84,6 +84,44 @@ public class CollectionLimitsTests
     }
 
     [Test]
+    public void TheStackOfAPass_IsWhatTheBudgetLeavesAfterItsArrays_ButAtLeast1024Frames()
+    {
+        // 2,000 documents, one of 4,000 equal letters: its repeats nest about 4,000 levels deep, and the arrays of a pass over 2,000 documents are large beside the stack
+        var deep = new List<string> { new('A', 4000) };
+        for (int i = 0; i < 1999; i++) deep.Add("CGT");
+        CollectionLayout deepLayout = CollectionsByDefinition.Build(deep, '#');
+        long n = deepLayout.Text.Length, r = deep.Count;
+        long countingNeed = CollectionIndex.CountingBytes(n, r);
+        long kCommonNeed = StartsBitVector.BytesFor(n) + (3 * (r + 1) * 8);
+        using (MemoryCollection roomy = MemoryCollection.Of(deep, '#', countingNeed + (4_100L * 32)))
+        {
+            roomy.Index.PrepareCounting();
+            Assert.That(roomy.Index.CountDocuments("AAAA", StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(1));
+        }
+
+        using (MemoryCollection roomy = MemoryCollection.Of(deep, '#', kCommonNeed + (4_100L * 32)))
+        {
+            Assert.That(roomy.Index.KCommon().Length(1), Is.EqualTo(4000));
+        }
+
+        using MemoryCollection cramped = MemoryCollection.Of(deep, '#', countingNeed + (3_000L * 32));
+        NotSupportedException counting = Assert.Throws<NotSupportedException>(() => cramped.Index.PrepareCounting())!;
+        Assert.That(counting.Message, Does.Contain("nest").And.Contain("3000"), "the stack is what the budget leaves after the arrays: 3,000 frames");
+        using MemoryCollection crampedK = MemoryCollection.Of(deep, '#', kCommonNeed + (3_000L * 32));
+        NotSupportedException kCommon = Assert.Throws<NotSupportedException>(() => crampedK.Index.KCommon())!;
+        Assert.That(kCommon.Message, Does.Contain("nest").And.Contain("3000"), kCommon.Message);
+
+        // a budget of exactly the arrays leaves no frame, and 1,024 frames are always there: a text that nests 600 levels is counted
+        var shallow = new List<string> { new('A', 600), "ACGT", "CCAA" };
+        CollectionLayout shallowLayout = CollectionsByDefinition.Build(shallow, '#');
+        using MemoryCollection exact = MemoryCollection.Of(shallow, '#', CollectionIndex.CountingBytes(shallowLayout.Text.Length, shallow.Count));
+        exact.Index.PrepareCounting();
+        Assert.That(exact.Index.CountDocuments("AA", StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(CollectionsByDefinition.CountDocuments(shallowLayout, "AA", OracleStrandMode.Forward, OracleAlphabet.Dna)));
+        using MemoryCollection exactK = MemoryCollection.Of(shallow, '#', StartsBitVector.BytesFor(shallowLayout.Text.Length) + (3 * (shallow.Count + 1) * 8));
+        Assert.That(exactK.Index.KCommon().Length(1), Is.EqualTo(600));
+    }
+
+    [Test]
     public void ListingBeyondTheStatedR_IsRefusedByName_BeforeItTouchesTheText()
     {
         long r = CollectionIndex.MaxListedDocuments + 1;
@@ -94,6 +132,36 @@ public class CollectionLimitsTests
         var documents = new long[4];
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => index.ListDocuments("A", StrandMode.Forward, StrandAlphabet.Dna, 0, documents))!;
         Assert.That(e.Message, Does.Contain(r.ToString(CultureInfo.InvariantCulture)).And.Contain("8388608").And.Contain("CountDocuments"), e.Message);
+    }
+
+    [Test]
+    public void KCommon_IsRefusedByName_BeyondItsBudget_AndWorksAtExactlyIt()
+    {
+        string[] docs = RandomDocuments(50, 30, 0x5337_1003UL);
+        CollectionLayout layout = CollectionsByDefinition.Build(docs, '#');
+        long n = layout.Text.Length, r = docs.Length;
+        long need = StartsBitVector.BytesFor(n) + (3 * (r + 1) * 8);
+        using (MemoryCollection fits = MemoryCollection.Of(docs, '#', need))
+        {
+            Assert.That(fits.Index.KCommon().Documents, Is.EqualTo(r), "a budget of exactly the bytes of the pass is enough");
+        }
+
+        using MemoryCollection tight = MemoryCollection.Of(docs, '#', need - 1);
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => tight.Index.KCommon())!;
+        foreach (long value in new[] { n, r, need, need - 1 }) Assert.That(e.Message, Does.Contain(value.ToString(CultureInfo.InvariantCulture)), $"the message names {value}: {e.Message}");
+        Assert.That(e.Message, Does.Contain("split"), "the way out");
+    }
+
+    [Test]
+    public void ListingAtTheStatedLimit_IsAccepted()
+    {
+        long r = CollectionIndex.MaxListedDocuments;
+        using EsaSuffixTree owner = EsaSuffixTree.Build("ACGT");
+        using var table = new SparseDocumentTable(owner, r);
+        var index = new CollectionIndex(owner, table.Map, CollectionIndex.DefaultCountingBudgetBytes);
+        var documents = new long[4];
+        Assert.That(index.ListDocuments("A", StrandMode.Forward, StrandAlphabet.Dna, 0, documents), Is.EqualTo(1), "a collection of exactly 2^23 documents is listed");
+        Assert.That(documents[0], Is.EqualTo(0));
     }
 
     /// <summary>A record table of <c>r</c> one-letter documents (starts 0, 2, 4, ...) and no names, in native memory: the table that a collection of that many documents has, with no text behind it.</summary>

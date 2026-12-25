@@ -24,7 +24,7 @@ repressed; 0 when near the start). The site-type and 3' pairing terms need the m
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3789](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3789)
+- Source: [MiRnaAnalyzer.cs#L3798](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3798)
 
 ## Input Schema
 

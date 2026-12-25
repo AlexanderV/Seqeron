@@ -14,11 +14,11 @@ Predict the Drosha (basal) and Dicer (apical) cleavage sites and the 5p/3p produ
 
 ## Description
 
-Applies the published measuring rules to the folded stem of a pri-miRNA: Drosha cuts ~11 bp from the basal stem–ssRNA junction (`droshaRule = BasalJunction`, Han 2006) or ~22 bp from the loop–stem junction (`ApicalJunction`, Zeng 2005), leaving a 2-nt 3′ overhang; Dicer then cuts ~22 nt from the 5′ end (`dicerRule = FivePrimeCounting`, default, Park 2011) or from the 3′ end (`ThreePrimeCounting`). Base pairs are counted up the unbranched stem from `basalJunction` (bulged nucleotides do not count). Also reports the CNNC (+16..+18 nt downstream of the 3p cut) and basal UG motifs (Auyeung 2013). `dotBracket` is optional (balanced, same length as the sequence); without it the canonical Turner 2004 MFE fold is used. `predicted = false` when `basalJunction` is not the 5′-arm base of a stem pair or the stem is too short. Coordinates are 0-based, spans inclusive.
+Applies the published measuring rules to the folded stem of a pri-miRNA: Drosha cuts ~11 bp from the basal stem–ssRNA junction (`droshaRule = BasalJunction`, Han 2006) or ~22 bp from the loop–stem junction (`ApicalJunction`, Zeng 2005), leaving a 2-nt 3′ overhang; Dicer then cuts ~22 nt from the 5′ end (`dicerRule = FivePrimeCounting`, default, Park 2011) or from the 3′ end (`ThreePrimeCounting`). Base pairs are counted up the unbranched stem from `basalJunction` (bulged nucleotides do not count). Also reports the CNNC (+16..+18 nt downstream of the 3p cut), basal UG (−14/−13 upstream of the 5p cut) and apical UGU/GUG (a UGU or GUG trinucleotide starting at P22–P24 counted from the 5p cut, P1 = first nucleotide of the pre-miRNA; Fig. S7F) motifs (Auyeung 2013). `dotBracket` is optional (balanced, same length as the sequence); without it the canonical Turner 2004 MFE fold is used. `predicted = false` when `basalJunction` is not the 5′-arm base of a stem pair or the stem is too short. Coordinates are 0-based, spans inclusive.
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3085](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3085)
+- Source: [MiRnaAnalyzer.cs#L3094](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3094)
 
 ## Input Schema
 
@@ -43,6 +43,8 @@ Applies the published measuring rules to the folded stem of a pri-miRNA: Drosha 
 | `cleavage.structure` | string | Dot-bracket the stem was measured on |
 | `cleavage.threePrimeOverhang` | integer | RNase III 3′ overhang (2) |
 | `cleavage.hasCnncMotif / hasBasalUgMotif` | boolean | Auyeung 2013 sequence motifs |
+| `cleavage.hasApicalUguGugMotif` | boolean | UGU/GUG starting at P22–P24 from the 5p Drosha cut (Auyeung 2013, Fig. S7F) |
+| `cleavage.apicalUguGugStarts` | integer[] | 0-based start indices of those UGU/GUG trinucleotides |
 | `cleavage.dicerRule / droshaRule` | string | Rules applied |
 
 ## Errors

@@ -50,7 +50,7 @@ result) are explicitly not limitations and are not listed.
   (no predictor publishes a calibrated per-region disorder **confidence**; the boundaries themselves
   follow the validated TOP-IDP threshold).
 - **Scope.** PROBE-DESIGN-001 (quantitative MGB ΔTm is empirical/proprietary, no closed form; use a
-  chemistry-specific tool); MIRNA-TARGET-001 (a full context++ score needs only the miRNA + 3'UTR plus an `OrfSequence` and, for PCT, a species-with-site alignment: TA/SPS, SA, PCT tables and trees are bundled; see [[targetscan-context-scoring]]); MIRNA-CLEAVAGE-001 (limitation retired in `LimitationPolicy`: fold-based cut, apical UGU/GUG motif and basal-junction auto-detection remain blocked, see [[pre-mirna-hairpin-detection]]); MIRNA-PRECURSOR-001 (miRDeep2 read-stacking log-odds exists only in a
+  chemistry-specific tool); MIRNA-TARGET-001 (a full context++ score needs only the miRNA + 3'UTR plus an `OrfSequence` and, for PCT, a species-with-site alignment: TA/SPS, SA, PCT tables and trees are bundled; see [[targetscan-context-scoring]]); MIRNA-CLEAVAGE-001 (limitation retired in `LimitationPolicy`: fold-based cut, apical UGU/GUG window (P22-P24) and HairpIndex basal-junction detection implemented 2026-12-25, see [[pre-mirna-hairpin-detection]]); MIRNA-PRECURSOR-001 (miRDeep2 read-stacking log-odds exists only in a
   gated supplement + GPL source; use miRDeep2 with the caller's reads).
 
 ## Research vs clinical framing (the disclaimer)

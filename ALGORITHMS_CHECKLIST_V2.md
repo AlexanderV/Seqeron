@@ -275,7 +275,7 @@
 | ☑ | MIRNA-CONTEXT-001 | MiRNA | 2 | Agarwal et al. (2015) TargetScan context++ | [TestSpec](tests/TestSpecs/MIRNA-CONTEXT-001.md) | [TargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests.cs), [ContextPlusPlusKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusKernels_Tests.cs), [ContextScoreAssembly](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextScoreAssembly_Tests.cs), [ThreePrimePairing](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ThreePrimePairing_Tests.cs) |
 | ☑ | MIRNA-PCT-001 | MiRNA | 1 | Friedman et al. (2009) PCT, TargetScan | [TestSpec](tests/TestSpecs/MIRNA-PCT-001.md) | [PctTargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PctTargetScanParity_Tests.cs), [TargetScanAlignment](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TargetScanAlignment_Tests.cs) |
 | ☑ | MIRNA-CLASSIFY-001 | MiRNA | 1 | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI | [TestSpec](tests/TestSpecs/MIRNA-CLASSIFY-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [TripletSvm](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TripletSvm_Tests.cs), [MiPred](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiPred_Tests.cs) |
-| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs) |
+| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs), [HairpIndex](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_HairpIndex_Tests.cs) |
 | ☑ | REP-APPROX-001 | Repeats | 2 | Benson (1999) TRF | [TestSpec](tests/TestSpecs/REP-APPROX-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/RepeatFinder_ApproximateTandemRepeats_Tests.cs) |
 | ☑ | CHROM-ALPHASAT-001 | Chromosome | 2 | Waye & Willard (1987), Henikoff et al. (2001), CENP-B box motif | [TestSpec](tests/TestSpecs/CHROM-ALPHASAT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_AlphaSatellite_Tests.cs) |
 | ☑ | CHROM-HOR-001 | Chromosome | 1 | McNulty & Sullivan (2018), Alkan et al. (2007) | [TestSpec](tests/TestSpecs/CHROM-HOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs) |
@@ -1825,12 +1825,14 @@
 |-------|-------|-----|
 | `FindTargetSites(mRna, miRna, minScore)` | MiRnaAnalyzer | Canonical |
 | `ScoreTargetSiteGrimson(...)` | MiRnaAnalyzer | Scoring (TargetScan 5.0 / Grimson 2007 context score; `TargetSite.Score` = −ContextScore) |
+| `FindThreePrimeCompensatorySites(mRna, miRna, minScoreGu, minScoreMismatch, branchLengthScore, minBranchLength)` | MiRnaAnalyzer | Opt-in 3′-compensatory sites (Friedman 2009 Table 1) + optional conservation filter (F63; MCP `find_three_prime_compensatory_sites`) |
 
 **Site Types:**
 - [x] 8mer, 7mer-m8, 7mer-A1, 6mer
 - [x] Offset 6mer (positions 3-8)
 - [x] 3′-supplementary pairing — a Grimson/TargetScan context term inside the site Score (3P score), not a site class; `TargetSiteType.Supplementary` removed (B13 F37/F45)
 - [x] ~~Centered sites~~ (removed per TargetScan 8.0 / McGeary 2019)
+- [x] 3′-compensatory sites, opt-in (`FindThreePrimeCompensatorySites`, Friedman 2009; conservation filter threshold is a caller parameter, B13 F61 / F63)
 
 ---
 
@@ -5859,12 +5861,12 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Canonical** | `PredictDroshaDicerCleavage` |
 | **Area** | MiRNA |
 | **Status** | ☑ Complete (Stage A ✅ PASS / Stage B 🟡 PASS-WITH-NOTES — CLEAN; B13 review: fold-based cut, 3p on the opposite arm (miRDeep2 find_star), F27–F30) |
-| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) |
-| **Source** | `MiRnaAnalyzer.cs` |
+| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) |
+| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.HairpIndex.cs` |
 
-**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG)
+**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG / apical UGU-GUG at P22–P24), `FindApicalUguGugMotifs`, `AnalyzeHairpIndex` (Roden 2017 HairpIndex: stem base / basal junction, apical UGUG-UGU, basal UG, CNNC; MCP `analyze_hairpindex`, F63)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`, `MiRnaAnalyzer_HairpIndex_Tests.cs`
 
 ---
 

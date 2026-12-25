@@ -5,7 +5,7 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-TARGET-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
-source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
+source_commit: 8971c35adeee762d5332f684245cffa70fcbc147
 ingested: 2026-07-09
 created: 2026-07-09
 updated: 2026-12-22
