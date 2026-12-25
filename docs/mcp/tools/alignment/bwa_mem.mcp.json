@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BwaMemIndex.AlignSingleEnd",
   "docRef": "Seqeron.Genomics.Alignment/BwaMemSam.cs",
-  "description": "Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN). readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora (11,000 single reads, 300 long reads, 3,600 pairs; several option sets). No ALT contigs, no -p smart pairing. The index is built in memory on every call: intended for references up to a few megabases.",
+  "description": "Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,14 +15,14 @@
         "items": {
           "type": "string"
         },
-        "description": "Reference names (SN), one per sequence."
+        "description": "Reference names (SN), one per sequence; [] with indexPrefix."
       },
       "referenceSequences": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Reference sequences."
+        "description": "Reference sequences; [] with indexPrefix."
       },
       "reads": {
         "type": "array",
@@ -118,6 +118,77 @@
       "readGroupLine": {
         "type": "string",
         "description": "-R read group header line, e.g. '@RG\\tID:x'."
+      },
+      "indexPrefix": {
+        "type": "string",
+        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences."
+      },
+      "altContigs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the ALT contigs (in-memory index only)."
+      },
+      "altFile": {
+        "type": "string",
+        "description": "Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only)."
+      },
+      "ignoreAlt": {
+        "type": "boolean",
+        "description": "-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs).",
+        "default": false
+      },
+      "smartPairing": {
+        "type": "boolean",
+        "description": "-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames.",
+        "default": false
+      },
+      "headerLines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index."
+      },
+      "referenceCommentTag": {
+        "type": "boolean",
+        "description": "-V: the reference FASTA header comment in the XR tag.",
+        "default": false
+      },
+      "referenceComments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own)."
+      },
+      "appendComment": {
+        "type": "boolean",
+        "description": "-C: append the read comment to every record.",
+        "default": false
+      },
+      "comments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read comments (text after the read name), for appendComment."
+      },
+      "comments2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Comments of reads2."
+      },
+      "maxXaHits": {
+        "type": "integer",
+        "description": "-h INT: output all near-best hits in XA when there are at most this many (default 5)."
+      },
+      "maxXaHitsAlt": {
+        "type": "integer",
+        "description": "-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given)."
       }
     },
     "required": [

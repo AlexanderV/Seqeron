@@ -149,7 +149,12 @@
       },
       "adapterIndex": {
         "type": "boolean",
-        "description": "cutadapt's index for more than five anchored adapters without wildcards and with at most 2 errors (the tool's default unless --no-index; it changes results: the first adapter whose neighbourhood holds the read affix wins). Default false = --no-index.",
+        "description": "cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last.",
+        "default": true
+      },
+      "cutadapt44Index": {
+        "type": "boolean",
+        "description": "Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.",
         "default": false
       }
     },

@@ -35,6 +35,8 @@ Finds the best-matching adapter in one read without trimming (cutadapt MultipleA
 | `cutadaptAdapters` | array | No | cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'. |
 | `adapterFiles` | array | No | FASTA texts for the 'file:' notation: {path, content}. |
 | `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool: a read in which none of the required adapter k-mers occurs is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner. |
+| `adapterIndex` | boolean | No | cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases and an affix that two adapters claim equally well is not matched. |
+| `cutadapt44Index` | boolean | No | Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. (default: false) |
 
 ## Output Schema
 
