@@ -43,7 +43,7 @@ tool surface loads faster and is easier for the model to reason about. **813 too
 | [`Seqeron.Mcp.Annotation`](../../src/Seqeron/Mcp/Seqeron.Mcp.Annotation) | Genes/ORFs/promoters, variants, epigenetics, miRNA, splicing, SVs, transcriptomics | 183 |
 | [`Seqeron.Mcp.Phylogenetics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Phylogenetics) | Distances, tree building, phylogenetic statistics, rooted and unrooted tree comparison, bootstrap support, consensus trees, node depths | 18 |
 | [`Seqeron.Mcp.Population`](../../src/Seqeron/Mcp/Seqeron.Mcp.Population) | Population genetics (frequencies, Hardy-Weinberg, Fst, diversity, LD, selection scans, ancestry, ROH) | 37 |
-| [`Seqeron.Mcp.Metagenomics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Metagenomics) | Taxonomic classification & community profiling | 35 |
+| [`Seqeron.Mcp.Metagenomics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Metagenomics) | Taxonomic classification & community profiling | 37 |
 | [`Seqeron.Mcp.Chromosome`](../../src/Seqeron/Mcp/Seqeron.Mcp.Chromosome) | Chromosome-scale analysis (karyotype, centromere, satellite repeats, synteny) | 87 |
 | [`Seqeron.Mcp.MolTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.MolTools) | Primer/probe/CRISPR design, codon optimization, restriction | 67 |
 | [`SuffixTree.Mcp.Core`](../../src/SuffixTree/Mcp/SuffixTree.Mcp.Core) | Suffix-tree search, edit/Hamming distance, k-mer similarity | 18 |

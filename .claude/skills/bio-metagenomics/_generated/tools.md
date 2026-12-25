@@ -33,8 +33,10 @@
 | `find_significant_taxa` | Metagenomics | `MetagenomicsAnalyzer.FindSignificantTaxa` | [doc](../../../../docs/mcp/tools/metagenomics/find_significant_taxa.md) |
 | `fit_core_new_gene_decay` | Metagenomics | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../../../docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | Metagenomics | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../../../docs/mcp/tools/metagenomics/fit_heaps_law.md) |
+| `fit_pan_genome_power_law` | Metagenomics | `PanGenomeAnalyzer.FitPanGenomePowerLaw` | [doc](../../../../docs/mcp/tools/metagenomics/fit_pan_genome_power_law.md) |
 | `functional_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/functional_diversity.md) |
 | `gene_presence_absence_matrix` | Metagenomics | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../../../docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
+| `genome_fluidity` | Metagenomics | `PanGenomeAnalyzer.EstimateGenomeFluidity` | [doc](../../../../docs/mcp/tools/metagenomics/genome_fluidity.md) |
 | `mann_whitney_u` | Metagenomics | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../../../docs/mcp/tools/metagenomics/mann_whitney_u.md) |
 | `predict_functions` | Metagenomics | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../../../docs/mcp/tools/metagenomics/predict_functions.md) |
 | `select_phylogenetic_markers` | Metagenomics | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../../../docs/mcp/tools/metagenomics/select_phylogenetic_markers.md) |

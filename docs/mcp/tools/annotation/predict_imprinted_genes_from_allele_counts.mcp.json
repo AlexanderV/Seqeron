@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1524",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1554",
   "description": "Test allele-specific methylation from read counts: two-sided Fisher exact test per gene, Benjamini-Hochberg over all genes; report genes with q < maxQValue and |maternal - paternal fraction| > minDifference (defaults 0.001 and 0.20, Akbari et al. 2022). imprintingScore is |Δ|; parentalOrigin the more methylated allele.",
   "inputSchema": {
     "type": "object",
