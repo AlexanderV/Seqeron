@@ -3642,7 +3642,7 @@ public class AnalysisTools
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
         [Description("Disorder threshold on TOP-IDP normalized score (default 0.542).")] double disorderThreshold = 0.542,
-        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5)
+        [Description("Minimum length for a reported disordered region (default 1: Campen 2008 defines no minimum, every maximal run of disordered residues is a region; MobiDB-lite uses 20).")] int minRegionLength = 1)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3723,10 +3723,10 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
-    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder of at least 20 residues (MobiDB-lite's IDR minimum) are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
     public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
         [Description("Protein sequence.")] string sequence,
-        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
+        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions of at least 20 residues.")] DisorderSpanItem[]? disorderedRegions = null,
         [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
         [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
         [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
@@ -3738,7 +3738,7 @@ public class AnalysisTools
 
         var regions = wholeSequence
             ? new[] { new DisorderSpanItem(0, sequence.Length - 1) }
-            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence).DisorderedRegions
+            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions
                 .Select(r => new DisorderSpanItem(r.Start, r.End))
                 .ToArray();
         var items = DisorderPredictor

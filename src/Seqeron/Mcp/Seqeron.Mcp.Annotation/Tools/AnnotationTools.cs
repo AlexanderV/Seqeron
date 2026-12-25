@@ -1301,7 +1301,7 @@ public partial class AnnotationTools
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
         [Description("Tiling window width (bp)")] int windowSize = 1000,
         [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
-        [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
+        [Description("Minimum covered cytosines per sample and window (methylKit tileMethylCounts cov.bases; default 0)")] int minCpGCount = 0,
         [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
         [Description("Multiple-testing adjustment: 'SLIM' (methylKit default), 'BH', 'fdr', 'holm', 'hochberg', 'hommel', 'bonferroni', 'BY', 'none' or 'qvalue'")] string qValueMethod = "SLIM",
         [Description("Distance between window starts in bp (methylKit step.size); omit for non-overlapping windows")] int? stepSize = null,
@@ -1399,6 +1399,7 @@ public partial class AnnotationTools
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
         [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         var decoder = ParseChromatinMethod(method);
@@ -1410,15 +1411,16 @@ public partial class AnnotationTools
         ValidateSignal(h3k9me3, nameof(h3k9me3));
 
         var state = EpigeneticsAnalyzer.PredictChromatinState(
-            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, method: decoder);
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, decoder);
         return new PredictChromatinStateResult(state.ToString());
     }
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= presenceThreshold, which the caller states). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
         [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
@@ -1426,7 +1428,7 @@ public partial class AnnotationTools
 
         var input = modifications.Select(m => (m.Start, m.End, m.Mark, m.Signal));
         var annotations = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(input, method: decoder)
+            .AnnotateHistoneModifications(input, presenceThreshold, decoder)
             .Select(h => new HistoneModificationAnnotationDto(
                 h.Start, h.End, h.Mark, h.Signal, h.PredictedState.ToString()))
             .ToList();
@@ -1438,9 +1440,9 @@ public partial class AnnotationTools
     [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit; peakType is the constant 'narrowPeak' (MACS output class, not a strength grade). nearbyGenes lists the ids of the optional genes intervals that overlap the region. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
-        [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
-        [Description("Minimum region width (bp)")] int minWidth = 100,
-        [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
+        [Description("Signal cutoff for an accessible bin (inclusive; macs3 bdgpeakcall -c, default 5)")] double threshold = 5,
+        [Description("Minimum region width in bp (macs3 bdgpeakcall -l, default 200)")] int minWidth = 200,
+        [Description("Maximum gap in bp between accessible bins merged into one region (macs3 bdgpeakcall -g, default 30)")] int maxGap = 30,
         [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1,
         [Description("Optional gene/feature intervals (id, start, end; half-open) in the signal's coordinates; overlapping ones populate nearbyGenes")] IReadOnlyList<GeneIntervalInputDto>? genes = null)
     {

@@ -41,7 +41,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `sample2` | array | Yes | Treatment sample methylation sites |
 | `windowSize` | integer | No | Tiling window width in bp (default 1000) |
 | `minDifference` | number | No | Minimum absolute pooled methylation difference (0..1), strict (default 0.25) |
-| `minCpGCount` | integer | No | Minimum covered CpGs per sample and window (default 3) |
+| `minCpGCount` | integer | No | Minimum covered cytosines per sample and window = methylKit `tileMethylCounts` `cov.bases` (default 0; was 3 before audit R3-A7.4) |
 | `maxQValue` | number | No | q-value cutoff in (0,1], strict (default 0.01) |
 | `qValueMethod` | string | No | `SLIM` (default), `BH`, `fdr`, `holm`, `hochberg`, `hommel`, `bonferroni`, `BY`, `none`, `qvalue` |
 | `stepSize` | integer | No | Distance between window starts (default `windowSize`) |
@@ -78,7 +78,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | 1001 | Both samples cannot be empty |
 | 1001 | `<parameter>` must be one of … (unknown choice) |
 | 1001 | Too many covariates/too few replicates; malformed covariate table |
-| 1001 | windowSize / minCpGCount < 1, minDifference outside [0,1], maxQValue outside (0,1], site level outside [0,1] or negative coverage |
+| 1001 | windowSize < 1 or minCpGCount < 0, minDifference outside [0,1], maxQValue outside (0,1], site level outside [0,1] or negative coverage |
 
 ## Examples
 

@@ -272,7 +272,7 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
         double[] post = m.LocusPosterior([0, 0, 0, 0, 0, 1]);
         Assert.That(post[11], Is.EqualTo(0.4412236947197131).Within(1e-9));    // ZNF/Rpts
         Assert.That(post[12], Is.EqualTo(0.41561409366115937).Within(1e-9));   // Het
-        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 model");
+        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 model");
     }
 
     [Test]

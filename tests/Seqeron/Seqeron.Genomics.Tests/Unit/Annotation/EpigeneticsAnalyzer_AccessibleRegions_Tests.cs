@@ -44,6 +44,31 @@ public class EpigeneticsAnalyzer_AccessibleRegions_Tests
         }
     }
 
+    // Audit R3-A7.1: the default arguments are `macs3 bdgpeakcall`'s own (-c 5 -l 200 -g 30; the former 0.5/100/50 had no source).
+    // Oracle: macs3 3.1.0 run WITHOUT -c/-l/-g on a 12,382-sample track (TestData/Epigenetics/macs3_bdgpeakcall_defaults_simulate.py).
+    [Test]
+    public void FindAccessibleRegions_DefaultArguments_EqualMacs3BdgPeakCallDefaults()
+    {
+        using var stream = typeof(EpigeneticsAnalyzer_AccessibleRegions_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Epigenetics.macs3_bdgpeakcall_defaults_oracle.tsv")!;
+        using var reader = new StreamReader(stream);
+        var lines = reader.ReadToEnd().Split('\n').Where(l => l.Length > 0 && !l.StartsWith('#')).Select(l => l.Split('\t')).ToDictionary(f => f[0], f => f[1]);
+        var track = lines["track"].Split(',').Select(t => t.Split(':'))
+            .Select(t => (int.Parse(t[0], CultureInfo.InvariantCulture), double.Parse(t[1], CultureInfo.InvariantCulture))).ToList();
+        Assert.That(track, Has.Count.EqualTo(12382));
+
+        var actual = EpigeneticsAnalyzer.FindAccessibleRegions(track).Select(r => $"{r.Start}-{r.End + 1}-{r.SummitPosition}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((EpigeneticsAnalyzer.MacsBdgPeakCallCutoff, EpigeneticsAnalyzer.MacsBdgPeakCallMinLength, EpigeneticsAnalyzer.MacsBdgPeakCallMaxGap),
+                Is.EqualTo((5.0, 200, 30)));
+            Assert.That(string.Join(';', actual), Is.EqualTo(lines["peaks"]), "20 peaks, as `macs3 bdgpeakcall -i track.bdg` with no options");
+            Assert.That(string.Join(';', EpigeneticsAnalyzer.FindAccessibleRegions(track, 0.5, 100, 50).Select(r => $"{r.Start}-{r.End + 1}-{r.SummitPosition}")),
+                Is.Not.EqualTo(lines["peaks"]), "the former defaults give a different (non-MACS) result on this track");
+        });
+    }
+
     [Test]
     public void FindAccessibleRegions_OracleScoreIsMaximumSignalOfPeak()
     {

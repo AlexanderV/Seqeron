@@ -14,7 +14,7 @@ MobiDB-lite disorder-flavor sub-regions.
 
 ## Description
 
-MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus);; wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).
+MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder of at least 20 residues (MobiDB-lite's IDR minimum) are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus);; wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).
 
 ## Core Documentation Reference
 
@@ -26,7 +26,7 @@ MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 1
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Protein sequence. |
-| `disorderedRegions` | array or null | No | Disordered regions, 0-based inclusive; default: TOP-IDP regions. |
+| `disorderedRegions` | array or null | No | Disordered regions, 0-based inclusive; default: TOP-IDP regions of at least 20 residues. |
 | `lowComplexityMask` | array or null | No | Per-residue low-complexity mask, same length as the sequence; default: SEG. |
 | `wholeSequence` | boolean | No | Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions. (default false) |
 | `release` | string | No | MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0). (default V4) |

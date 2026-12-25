@@ -22,9 +22,9 @@
           "required": ["position", "signal"]
         }
       },
-      "threshold": { "type": "number", "description": "Signal threshold for an accessible position", "default": 0.5 },
-      "minWidth": { "type": "integer", "description": "Minimum region width (bp)", "default": 100 },
-      "maxGap": { "type": "integer", "description": "Maximum gap in bp between accessible bins merged into one region", "default": 50 },
+      "threshold": { "type": "number", "description": "Signal cutoff for an accessible bin (inclusive; macs3 bdgpeakcall -c)", "default": 5 },
+      "minWidth": { "type": "integer", "description": "Minimum region width in bp (macs3 bdgpeakcall -l)", "default": 200 },
+      "maxGap": { "type": "integer", "description": "Maximum gap in bp between accessible bins merged into one region", "default": 30 },
       "binWidth": { "type": "integer", "description": "Width in bp of every sample's bin (>= 1)", "default": 1 },
       "genes": { "type": "array", "description": "Optional gene/feature intervals (half-open) in the signal's coordinates; overlapping ones populate nearbyGenes", "items": { "type": "object", "properties": { "id": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["id", "start", "end"] } }
     },

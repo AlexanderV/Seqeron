@@ -63,7 +63,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 | sample2 | `IEnumerable<MethylationSite>` | required | Treatment profile | non-null |
 | windowSize | `int` | 1000 | Tiling window width in bp [2] | > 0 |
 | minDifference | `double` | 0.25 | Min absolute window methylation difference, fraction [0,1]; strict `>` [3] | [0,1] |
-| minCpGCount | `int` | 3 | Min covered sites per sample and window (`cov.bases`; repository default 3, methylKit 0) [2] | ≥ 1 |
+| minCpGCount | `int` | 0 | Min covered sites per sample and window (`cov.bases`, methylKit default 0; tiles exist only where a base is covered, so 0 and 1 coincide) [2] | ≥ 0 |
 | maxQValue | `double` | 0.01 | q-value cutoff, strict `<` (methylKit `qvalue`) [3] | (0,1] |
 | qValueMethod | `DmrQValueMethod` | Slim | Adjustment of the Fisher p-values: SLIM (methylKit default) or Benjamini–Hochberg [4] | enum |
 
@@ -81,7 +81,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 ### 3.3 Preconditions and Validation
 
-`sample1`/`sample2` must be non-null (`ArgumentNullException`); `windowSize ≥ 1`, `minCpGCount ≥ 1`, `minDifference ∈ [0,1]`, `maxQValue ∈ (0,1]`, a defined `qValueMethod`, every site level in [0,1] and coverage ≥ 0 (`ArgumentOutOfRangeException`, thrown eagerly). Empty input yields no DMRs. Positions are 0-based and in the same coordinate space across both samples and any annotations; one record per position and sample (the last wins). A position with `Coverage == 0` is not a covered base and contributes nothing. A window present in only one sample is **not tested** (methylKit `unite`; no zero-fill).
+`sample1`/`sample2` must be non-null (`ArgumentNullException`); `windowSize ≥ 1`, `minCpGCount ≥ 0`, `minDifference ∈ [0,1]`, `maxQValue ∈ (0,1]`, a defined `qValueMethod`, every site level in [0,1] and coverage ≥ 0 (`ArgumentOutOfRangeException`, thrown eagerly). Empty input yields no DMRs. Positions are 0-based and in the same coordinate space across both samples and any annotations; one record per position and sample (the last wins). A position with `Coverage == 0` is not a covered base and contributes nothing. A window present in only one sample is **not tested** (methylKit `unite`; no zero-fill).
 
 ## 4. Algorithm
 
@@ -162,7 +162,7 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 |---|------|------|--------|--------|-------|
 | 1 | Pooled-window Fisher vs per-base test | Assumption | p-value reflects the window's pooled counts, matching tileMethylCounts→Fisher | accepted | ASM-01; Evidence Assumption 1 |
 | 2 | Count reconstruction from level×coverage | Assumption | exact when the level is C/(C+T) (rounding recovers C); otherwise the nearest integer | accepted | ASM-02; Evidence Assumption 2 |
-| 3 | Default `minCpGCount` = 3 (methylKit `cov.bases` default 0) | Parameter default | windows with < 3 covered CpGs per sample are not tested; pass 1 for methylKit's behaviour | accepted | a region needs adjacent CpGs [1] |
+| 3 | `minCpGCount` default 0 = methylKit `cov.bases` (R3-A7.4; the former repository default 3 had no source) | Resolved | lone-site windows are tested like methylKit does; the "a region needs adjacent CpGs" rule is the explicit option `minCpGCount: 3` | resolved | methylKit `regionalize.R`: `cov.bases=0`, `covered >= cov.bases`; oracle `methylkit_dmr_covbases0_*` |
 | 4 | SLIM q clamped to [0,1] | Numerical guard | reference may return −1e−50 from a −1e−50 slope | accepted | |
 
 ## 6. Edge Cases and Limitations

@@ -127,10 +127,10 @@ public sealed class EpigeneticChromatinFuzzTests
         // "empty" target: zero regions in → zero annotations out, no exception.
         var empty = Array.Empty<(int, int, string, double)>();
 
-        Action act = () => AnnotateHistoneModifications(empty).ToList();
+        Action act = () => AnnotateHistoneModifications(empty, presenceThreshold: 0.5).ToList();
         act.Should().NotThrow();
 
-        AnnotateHistoneModifications(empty).Should().BeEmpty();
+        AnnotateHistoneModifications(empty, presenceThreshold: 0.5).Should().BeEmpty();
     }
 
     [Test]
@@ -141,7 +141,7 @@ public sealed class EpigeneticChromatinFuzzTests
         IEnumerable<(int, int, string, double)> none =
             Enumerable.Empty<(int, int, string, double)>();
 
-        AnnotateHistoneModifications(none).ToList().Should().BeEmpty();
+        AnnotateHistoneModifications(none, presenceThreshold: 0.5).ToList().Should().BeEmpty();
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -155,7 +155,7 @@ public sealed class EpigeneticChromatinFuzzTests
         // annotation carrying that mark's canonical Roadmap state.
         var single = new[] { (100, 300, "H3K4me3", 0.9) };
 
-        var result = AnnotateHistoneModifications(single).ToList();
+        var result = AnnotateHistoneModifications(single, presenceThreshold: 0.5).ToList();
 
         result.Should().HaveCount(1);
         AssertWellFormedAnnotation(result[0], single[0]);
@@ -182,7 +182,7 @@ public sealed class EpigeneticChromatinFuzzTests
         foreach (var (mark, state) in expectations)
         {
             var single = new[] { (0, 200, mark, 0.8) };
-            var result = AnnotateHistoneModifications(single).ToList();
+            var result = AnnotateHistoneModifications(single, presenceThreshold: 0.5).ToList();
 
             result.Should().HaveCount(1);
             AssertWellFormedAnnotation(result[0], single[0]);
@@ -195,8 +195,8 @@ public sealed class EpigeneticChromatinFuzzTests
     public void AnnotateHistoneModifications_MarkNameCaseInsensitive()
     {
         // Source binarizes mark name via ToUpperInvariant — case must not matter.
-        var lower = AnnotateHistoneModifications(new[] { (0, 100, "h3k4me3", 0.9) }).Single();
-        var upper = AnnotateHistoneModifications(new[] { (0, 100, "H3K4ME3", 0.9) }).Single();
+        var lower = AnnotateHistoneModifications(new[] { (0, 100, "h3k4me3", 0.9) }, presenceThreshold: 0.5).Single();
+        var upper = AnnotateHistoneModifications(new[] { (0, 100, "H3K4ME3", 0.9) }, presenceThreshold: 0.5).Single();
 
         lower.PredictedState.Should().Be(ChromatinState.ActivePromoter);
         upper.PredictedState.Should().Be(ChromatinState.ActivePromoter);
@@ -213,7 +213,7 @@ public sealed class EpigeneticChromatinFuzzTests
         // false active/regulatory call.
         var state = PredictChromatinState(
             h3k4me3: 0.0, h3k4me1: 0.0, h3k27ac: 0.0,
-            h3k36me3: 0.0, h3k27me3: 0.0, h3k9me3: 0.0);
+            h3k36me3: 0.0, h3k27me3: 0.0, h3k9me3: 0.0, presenceThreshold: 0.5);
 
         state.Should().Be(ChromatinState.LowSignal);
     }
@@ -225,7 +225,7 @@ public sealed class EpigeneticChromatinFuzzTests
         // ABSENT → no mark present → LowSignal.
         double justBelow = Threshold - 1e-9;
         var state = PredictChromatinState(
-            justBelow, justBelow, justBelow, justBelow, justBelow, justBelow);
+            justBelow, justBelow, justBelow, justBelow, justBelow, justBelow, presenceThreshold: 0.5);
 
         state.Should().Be(ChromatinState.LowSignal);
     }
@@ -235,10 +235,10 @@ public sealed class EpigeneticChromatinFuzzTests
     {
         // Docs §6.1: negative/zero signals are treated as absent (below the call),
         // never as a present mark and never a crash.
-        Action act = () => PredictChromatinState(-1.0, -5.0, double.MinValue, -0.5, -1e9, -2.0);
+        Action act = () => PredictChromatinState(-1.0, -5.0, double.MinValue, -0.5, -1e9, -2.0, presenceThreshold: 0.5);
         act.Should().NotThrow();
 
-        PredictChromatinState(-1.0, -5.0, double.MinValue, -0.5, -1e9, -2.0)
+        PredictChromatinState(-1.0, -5.0, double.MinValue, -0.5, -1e9, -2.0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.LowSignal);
     }
 
@@ -248,7 +248,7 @@ public sealed class EpigeneticChromatinFuzzTests
         // "no marks" at the region level: a region whose mark signal is below the
         // presence call carries NO present mark → LowSignal, not a false active.
         var single = new[] { (0, 500, "H3K4me3", 0.1) };
-        var result = AnnotateHistoneModifications(single).ToList();
+        var result = AnnotateHistoneModifications(single, presenceThreshold: 0.5).ToList();
 
         result.Should().HaveCount(1);
         AssertWellFormedAnnotation(result[0], single[0]);
@@ -263,10 +263,10 @@ public sealed class EpigeneticChromatinFuzzTests
         // must map to LowSignal, never throw.
         var single = new[] { (0, 100, "H4K20me3", 0.99) };
 
-        Action act = () => AnnotateHistoneModifications(single).ToList();
+        Action act = () => AnnotateHistoneModifications(single, presenceThreshold: 0.5).ToList();
         act.Should().NotThrow();
 
-        var result = AnnotateHistoneModifications(single).Single();
+        var result = AnnotateHistoneModifications(single, presenceThreshold: 0.5).Single();
         AssertWellFormedAnnotation(result, single[0]);
         result.PredictedState.Should().Be(ChromatinState.LowSignal,
             "an unknown mark is not in the Roadmap signature table → LowSignal");
@@ -278,10 +278,10 @@ public sealed class EpigeneticChromatinFuzzTests
         // Degenerate mark string (empty) is just an unrecognised name → LowSignal.
         var single = new[] { (0, 100, "", 0.99) };
 
-        Action act = () => AnnotateHistoneModifications(single).ToList();
+        Action act = () => AnnotateHistoneModifications(single, presenceThreshold: 0.5).ToList();
         act.Should().NotThrow();
 
-        AnnotateHistoneModifications(single).Single().PredictedState
+        AnnotateHistoneModifications(single, presenceThreshold: 0.5).Single().PredictedState
             .Should().Be(ChromatinState.LowSignal);
     }
 
@@ -295,35 +295,35 @@ public sealed class EpigeneticChromatinFuzzTests
         // Each row of the §2.2 mark-set → state table, with present marks at a
         // clearly-above-threshold magnitude and absent marks at 0.
         // H3K4me3 alone → ActivePromoter (TssA).
-        PredictChromatinState(0.9, 0, 0, 0, 0, 0)
+        PredictChromatinState(0.9, 0, 0, 0, 0, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.ActivePromoter);
 
         // H3K4me1 + H3K27ac → ActiveEnhancer (active Enh).
-        PredictChromatinState(0, 0.9, 0.9, 0, 0, 0)
+        PredictChromatinState(0, 0.9, 0.9, 0, 0, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.ActiveEnhancer);
 
         // H3K4me1 without H3K27ac → WeakEnhancer (Enh).
-        PredictChromatinState(0, 0.9, 0, 0, 0, 0)
+        PredictChromatinState(0, 0.9, 0, 0, 0, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.WeakEnhancer);
 
         // H3K36me3 → Transcribed (Tx).
-        PredictChromatinState(0, 0, 0, 0.9, 0, 0)
+        PredictChromatinState(0, 0, 0, 0.9, 0, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.Transcribed);
 
         // H3K27me3 alone → Repressed (ReprPC).
-        PredictChromatinState(0, 0, 0, 0, 0.9, 0)
+        PredictChromatinState(0, 0, 0, 0, 0.9, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.Repressed);
 
         // H3K9me3 alone → ZNF/Rpts under the default Roadmap18 model (posterior 0.4412 vs Het 0.4156).
-        PredictChromatinState(0, 0, 0, 0, 0, 0.9)
+        PredictChromatinState(0, 0, 0, 0, 0, 0.9, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.ZnfRepeats);
 
         // H3K4me3 + H3K27me3 → BivalentPromoter (TssBiv) — INV-03 override.
-        PredictChromatinState(0.9, 0, 0, 0, 0.9, 0)
+        PredictChromatinState(0.9, 0, 0, 0, 0.9, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.BivalentPromoter);
 
         // H3K4me1 + H3K27me3 → BivalentEnhancer (EnhBiv).
-        PredictChromatinState(0, 0.9, 0, 0, 0.9, 0)
+        PredictChromatinState(0, 0.9, 0, 0, 0.9, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.BivalentEnhancer);
     }
 
@@ -332,7 +332,7 @@ public sealed class EpigeneticChromatinFuzzTests
     {
         // Docs §6.1: an inclusive `>=` call — a mark exactly at the threshold is
         // PRESENT.
-        PredictChromatinState(Threshold, 0, 0, 0, 0, 0)
+        PredictChromatinState(Threshold, 0, 0, 0, 0, 0, presenceThreshold: 0.5)
             .Should().Be(ChromatinState.ActivePromoter);
     }
 
@@ -363,8 +363,8 @@ public sealed class EpigeneticChromatinFuzzTests
 
             double a = M(), b = M(), c = M(), d = M(), e = M(), f = M();
 
-            var s1 = PredictChromatinState(a, b, c, d, e, f);
-            var s2 = PredictChromatinState(a, b, c, d, e, f);
+            var s1 = PredictChromatinState(a, b, c, d, e, f, presenceThreshold: 0.5);
+            var s2 = PredictChromatinState(a, b, c, d, e, f, presenceThreshold: 0.5);
 
             s2.Should().Be(s1, "same mark vector must yield the same state (INV-01)");
             DefinedStates.Should().Contain(s1, "result must be a defined state (INV-04)");
@@ -397,8 +397,8 @@ public sealed class EpigeneticChromatinFuzzTests
                 input[k] = (start, end, mark, signal);
             }
 
-            var r1 = AnnotateHistoneModifications(input).ToList();
-            var r2 = AnnotateHistoneModifications(input).ToList();
+            var r1 = AnnotateHistoneModifications(input, presenceThreshold: 0.5).ToList();
+            var r2 = AnnotateHistoneModifications(input, presenceThreshold: 0.5).ToList();
 
             r1.Should().HaveCount(n, "annotation is one-to-one with input regions");
             for (int k = 0; k < n; k++)

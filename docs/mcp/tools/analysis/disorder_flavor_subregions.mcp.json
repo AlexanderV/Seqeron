@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictFlavorSubregionsMobiDbLite",
   "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L718",
-  "description": "MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).",
+  "description": "MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder of at least 20 residues (MobiDB-lite's IDR minimum) are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,7 +15,7 @@
         "type": "string"
       },
       "disorderedRegions": {
-        "description": "Disordered regions, 0-based inclusive; default: TOP-IDP regions.",
+        "description": "Disordered regions, 0-based inclusive; default: TOP-IDP regions of at least 20 residues.",
         "type": [
           "array",
           "null"

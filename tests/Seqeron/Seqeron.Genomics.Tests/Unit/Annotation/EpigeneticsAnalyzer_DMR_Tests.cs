@@ -716,7 +716,7 @@ public class EpigeneticsAnalyzer_DMR_Tests
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, minDifference: -0.1), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, minDifference: 1.5), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, minDifference: double.NaN), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, minCpGCount: 0), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, minCpGCount: -1), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, 1000, 0.25, 3, 0.0), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, 1000, 0.25, 3, 1.5), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
             Assert.That(() => EpigeneticsAnalyzer.FindDMRs(s, s, 1000, 0.25, 3, 0.01, (EpigeneticsAnalyzer.DmrQValueMethod)99), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());

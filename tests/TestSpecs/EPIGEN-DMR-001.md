@@ -49,7 +49,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount)` | EpigeneticsAnalyzer | **Canonical** | Tiling + Fisher's exact; deep evidence-based testing |
+| `FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount)` | EpigeneticsAnalyzer | **Canonical** | Tiling + Fisher's exact; deep evidence-based testing; `minCpGCount` default 0 = methylKit `cov.bases` (R3-A7.4) |
 | `FisherExactTwoSided(a, b, c, d)` (private, exercised via FindDMRs and one direct-equivalent check) | EpigeneticsAnalyzer | **Internal** | Hypergeometric p-value; verified through worked example via a public helper test path |
 | `AnnotateDMRs(dmrs, annotations)` | EpigeneticsAnalyzer | **Delegate** | Maps gene/feature annotations onto called DMRs; smoke verification |
 
@@ -212,3 +212,7 @@
 
 1. The repo API expresses `minDifference` and `MeanDifference` as fractions in [−1,1] (consistent with `MethylationLevel`), whereas methylKit uses percentage points (25). Decision: keep fraction units; documented equivalence 0.25 fraction = 25 percentage points = methylKit `difference=25`. No correctness impact (same boundary).
 2. `AnnotateDMRs` has no single canonical specification; it is a thin mapping of region→feature labels and is tested only for delegation behavior.
+
+## Audit R3-A7 (B15): `MinCpGCount` default
+
+`DmrOptions.MinCpGCount` / `FindDMRs(..., minCpGCount)` / MCP `find_dmrs.minCpGCount` default is methylKit's `cov.bases = 0` (`regionalize.R`: `sum.dt[sum.dt$covered >= cov.bases, ]`), valid range >= 0; the former repository default 3 ("a region needs adjacent CpGs") had no source and is now the explicit value `minCpGCount: 3` (the INV-5 / S1 tests and the fuzz fixture pass it). Test `FindDMRs_DefaultMinCpGCount_IsMethylKitCovBases0_AndEqualsOracle`: 35 united windows incl. lone-site ones equal an R computation of the methylKit rules (tile -> unite -> `fisher.test` -> BH) in start/end/CpG count, p (1e-9 rel), q (1e-11), meth.diff (1e-12); 0 and 1 select the same windows, 3 fewer (`methylkit_dmr_covbases0_*`, generator `methylkit_dmr_covbases0_simulate.R`). MCP: `FindDmrs_DefaultMinCpGCount_IsMethylKitCovBases0`.
