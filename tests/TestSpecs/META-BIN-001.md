@@ -307,3 +307,11 @@ GC of `run_MaxBin.pl` 2.2.7 (with one recursion); minimum bin size; no usable ma
 throws; all contigs too short; invalid input; `--domtblout` parsing; `FindMaxBinMarkerHits` equals
 `hmmsearch --cut_tc`. MCP `BinContigs_Concoct_MatchesLibrary`, `BinContigs_MaxBin2_MatchesLibrary`. Oracle:
 `tools/review/oracles/B17/maxbin_oracle.py`.
+
+## Addendum (campaign B17, WP28): CONCOCT cut-up scripts, MCP options
+
+`CutUpContigs` / `ToCutUpBed` / `MergeCutupClustering` (`Unit/Metagenomics/MetagenomicsAnalyzer_CutUp_Tests.cs`): parts,
+BED lines and merged clusters equal to the output of the CONCOCT 1.1.0 scripts; defaults; invalid input. Oracle:
+`tools/review/oracles/B17/concoct_cutup_oracle.py`. `AssignBinTaxonomy` with a minimizer database
+(`MetagenomicsAnalyzer_BinTaxonomy_Tests.cs`). MCP: `CutUpContigsTests`,
+`BinContigs_MinimizerDatabase_MatchesLibraryAndIsNotReadAsExactKmers`, `BinContigs_MaxBin2_SearchesMarkerProfiles`.

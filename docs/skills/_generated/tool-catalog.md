@@ -580,7 +580,7 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Metagenomics (41 tools)
+## Metagenomics (43 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -598,6 +598,7 @@
 | `construct_pangenome` | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../mcp/tools/metagenomics/construct_pangenome.md) |
 | `core_gene_clusters` | `PanGenomeAnalyzer.GetCoreGeneClusters` | [doc](../../mcp/tools/metagenomics/core_gene_clusters.md) |
 | `core_genome_alignment` | `PanGenomeAnalyzer.CreateCoreGenomeAlignment` | [doc](../../mcp/tools/metagenomics/core_genome_alignment.md) |
+| `cut_up_contigs` | `MetagenomicsAnalyzer.CutUpContigs` | [doc](../../mcp/tools/metagenomics/cut_up_contigs.md) |
 | `differential_abundance` | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../mcp/tools/metagenomics/differential_abundance.md) |
 | `differential_abundance_aldex2` | `MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2` | [doc](../../mcp/tools/metagenomics/differential_abundance_aldex2.md) |
 | `estimate_bin_quality` | `MetagenomicsAnalyzer.AssessBinFromGenes` | [doc](../../mcp/tools/metagenomics/estimate_bin_quality.md) |
@@ -618,6 +619,7 @@
 | `functional_diversity` | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | [doc](../../mcp/tools/metagenomics/functional_diversity.md) |
 | `gene_presence_absence_matrix` | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
 | `mann_whitney_u` | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../mcp/tools/metagenomics/mann_whitney_u.md) |
+| `merge_cutup_clustering` | `MetagenomicsAnalyzer.MergeCutupClustering` | [doc](../../mcp/tools/metagenomics/merge_cutup_clustering.md) |
 | `predict_functions` | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../mcp/tools/metagenomics/predict_functions.md) |
 | `run_resfinder` | `MetagenomicsAnalyzer.RunResFinder` | [doc](../../mcp/tools/metagenomics/run_resfinder.md) |
 | `run_resfinder_on_reads` | `MetagenomicsAnalyzer.RunResFinderOnReads` | [doc](../../mcp/tools/metagenomics/run_resfinder_on_reads.md) |

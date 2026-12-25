@@ -16,7 +16,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-metagenomics — taxonomic classification, community profiling, diversity, binning
 
-Routing + orchestration skill for the **Metagenomics** server (41 tools). It picks the right tool
+Routing + orchestration skill for the **Metagenomics** server (43 tools). It picks the right tool
 for a community-ecology / metagenome question and gives a **dual-mode** recipe (MCP tool calls
 **and** the equivalent `Seqeron.Genomics` C# `Method ID`s). Two method families back the server:
 `MetagenomicsAnalyzer` (classification, profiling, diversity, binning, function) and
@@ -53,6 +53,7 @@ the domain-level estimate.
 | Per-taxon **differential abundance** between two condition groups | `differential_abundance` / `MetagenomicsAnalyzer.DifferentialAbundance` |
 | Compositional differential abundance (ALDEx2) / rank test between groups | `differential_abundance_aldex2` / `find_significant_taxa`, `mann_whitney_u` |
 | **Bin contigs** into MAGs (MetaBAT 2 default; `algorithm=concoct` / `maxbin2`) | `bin_contigs` / `MetagenomicsAnalyzer.BinContigs`, `.BinContigsConcoct`, `.BinContigsMaxBin` |
+| **Cut up contigs** before CONCOCT and **merge** the part clustering back | `cut_up_contigs`, `merge_cutup_clustering` |
 | **Completeness / contamination** of a bin from marker genes (⚠ META-BIN-001) | `estimate_bin_quality` / `MetagenomicsAnalyzer.AssessBinFromGenes` |
 | TETRA signature / genome relatedness | `tetranucleotide_zscores`, `tetranucleotide_correlation` |
 | **Pathway** over-representation (optionally length-bias corrected) | `find_pathway_enrichment`, `find_length_biased_pathway_enrichment` |

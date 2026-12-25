@@ -171,7 +171,11 @@ per-sample normalised values, log. PCA (canonical `PrincipalComponents`) keeps t
 more than 90 % of the variance. Clustering: GSL MT19937 (seed 1) random assignment, k-means, variational Bayesian
 Gaussian mixture (Bishop 2006 §10.2; `beta0 = 1e-3`, `nu0 = D`, `W0^-1 = diag(D·var)`; 400 components, responsibilities
 below 1e-6 dropped, components with weight below 0.1 removed) until the lower bound changes by at most 1e-4.
-`cut_up_fasta.py` and `merge_cutup_clustering.py` are separate scripts and are not part of the method.
+CONCOCT's two scripts around the command are separate calls: `CutUpContigs` (`cut_up_fasta.py`: parts
+`<contig>.concoct_part_<n>` of `chunk_size` bases every `chunk_size - overlap` bases, `--merge_last`, defaults 1999 /
+1900) with `ToCutUpBed` (the `--bedfile`, whose start column is `chunk_size * part` whatever the overlap), and
+`MergeCutupClustering` (`merge_cutup_clustering.py`: majority cluster of the parts, ties to the first seen).
+Oracle: `tools/review/oracles/B17/concoct_cutup_oracle.py`.
 
 Reproducibility: with the same seed the labels are those of `concoct`
 (`tools/review/oracles/B17/concoct_oracle.py`). The exceptions are results that rounding noise decides in `concoct`

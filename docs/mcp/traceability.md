@@ -577,6 +577,7 @@
 | construct_pangenome | Metagenomics | PanGenomeAnalyzer.ConstructPanGenome | PanGenomeAnalyzer.cs#L83 | 0/0 | – | – | Build-Ready |
 | core_gene_clusters | Metagenomics | PanGenomeAnalyzer.GetCoreGeneClusters | PanGenomeAnalyzer.cs#L475 | 0/0 | – | – | Build-Ready |
 | core_genome_alignment | Metagenomics | PanGenomeAnalyzer.CreateCoreGenomeAlignment | PanGenomeAnalyzer.cs#L487 | 0/0 | – | – | Build-Ready |
+| cut_up_contigs | Metagenomics | MetagenomicsAnalyzer.CutUpContigs | MetagenomicsAnalyzer.CutUp.cs#L64 | 0/0 | – | – | Build-Ready |
 | differential_abundance | Metagenomics | MetagenomicsAnalyzer.DifferentialAbundance | MetagenomicsAnalyzer.cs#L805 | 0/0 | – | – | Build-Ready |
 | differential_abundance_aldex2 | Metagenomics | MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2 | MetagenomicsAnalyzer.Compositional.cs | 0/0 | – | – | Build-Ready |
 | estimate_bin_quality | Metagenomics | MetagenomicsAnalyzer.AssessBinFromGenes | MetagenomicsAnalyzer.CheckM.cs#L126 | 0/0 | – | – | Build-Ready |
@@ -594,6 +595,7 @@
 | functional_diversity | Metagenomics | MetagenomicsAnalyzer.CalculateFunctionalDiversity | MetagenomicsAnalyzer.cs#L733 | 0/0 | – | – | Build-Ready |
 | gene_presence_absence_matrix | Metagenomics | PanGenomeAnalyzer.CreatePresenceAbsenceMatrix | PanGenomeAnalyzer.cs#L265 | 0/0 | – | – | Build-Ready |
 | mann_whitney_u | Metagenomics | MetagenomicsAnalyzer.MannWhitneyU | MetagenomicsAnalyzer.cs#L2030 | 0/0 | – | – | Build-Ready |
+| merge_cutup_clustering | Metagenomics | MetagenomicsAnalyzer.MergeCutupClustering | MetagenomicsAnalyzer.CutUp.cs#L133 | 0/0 | – | – | Build-Ready |
 | predict_functions | Metagenomics | MetagenomicsAnalyzer.PredictFunctions | MetagenomicsAnalyzer.cs#L687 | 0/0 | – | – | Build-Ready |
 | select_phylogenetic_markers | Metagenomics | PanGenomeAnalyzer.SelectPhylogeneticMarkers | PanGenomeAnalyzer.cs#L567 | 0/0 | – | – | Build-Ready |
 | taxonomic_profile | Metagenomics | MetagenomicsAnalyzer.GenerateTaxonomicProfile | MetagenomicsAnalyzer.cs#L237 | 0/0 | – | – | Build-Ready |

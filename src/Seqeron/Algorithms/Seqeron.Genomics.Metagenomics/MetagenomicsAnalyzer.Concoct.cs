@@ -76,7 +76,8 @@ public static partial class MetagenomicsAnalyzer
     /// <c>read_length / length</c>, normalised per sample and per contig and log-transformed, plus total coverage;
     /// PCA of the joined matrix keeping <see cref="ConcoctOptions.TotalPercentagePca"/> % of the variance; a
     /// variational Bayesian Gaussian mixture (Bishop 2006 §10.2) initialised by k-means with the GSL Mersenne Twister.
-    /// <c>cut_up_fasta.py</c> / <c>merge_cutup_clustering.py</c> are separate scripts and are not applied.
+    /// The scripts run around the command are <see cref="CutUpContigs"/> and <see cref="MergeCutupClustering"/>;
+    /// they are not applied here.
     /// The labels equal those of <c>concoct</c> unless rounding noise decides them there as well: a component without
     /// variance under <c>TotalPercentagePca</c> 100, or exact ties among a handful of contigs.
     /// </summary>

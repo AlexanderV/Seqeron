@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 819 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 821 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 819 | 819 |
-| Schema+Binding tests | 819 | 819 |
-| Docs (.md + .mcp.json) | 819 | 819 |
+| Gold-standard binding | 821 | 821 |
+| Schema+Binding tests | 821 | 821 |
+| Docs (.md + .mcp.json) | 821 | 821 |
 
 ## Per-server summary
 
@@ -694,7 +694,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 41 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 43 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -712,33 +712,35 @@
 | 12 | `construct_pangenome` | ☑ | ☑ | ☑ |
 | 13 | `core_gene_clusters` | ☑ | ☑ | ☑ |
 | 14 | `core_genome_alignment` | ☑ | ☑ | ☑ |
-| 15 | `differential_abundance` | ☑ | ☑ | ☑ |
-| 16 | `differential_abundance_aldex2` | ☑ | ☑ | ☑ |
-| 17 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
-| 18 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
-| 19 | `find_amr_elements` | ☑ | ☑ | ☑ |
-| 20 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
-| 21 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
-| 22 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
-| 23 | `find_point_mutations` | ☑ | ☑ | ☑ |
-| 24 | `find_point_mutations_in_reads` | ☑ | ☑ | ☑ |
-| 25 | `find_resistance_alleles_in_reads` | ☑ | ☑ | ☑ |
-| 26 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 27 | `find_resistance_genes_in_contigs` | ☑ | ☑ | ☑ |
-| 28 | `find_resistance_genes_in_reads` | ☑ | ☑ | ☑ |
-| 29 | `find_significant_taxa` | ☑ | ☑ | ☑ |
-| 30 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
-| 31 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 32 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 33 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 34 | `mann_whitney_u` | ☑ | ☑ | ☑ |
-| 35 | `predict_functions` | ☑ | ☑ | ☑ |
-| 36 | `run_resfinder` | ☑ | ☑ | ☑ |
-| 37 | `run_resfinder_on_reads` | ☑ | ☑ | ☑ |
-| 38 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 39 | `taxonomic_profile` | ☑ | ☑ | ☑ |
-| 40 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
-| 41 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 15 | `cut_up_contigs` | ☑ | ☑ | ☑ |
+| 16 | `differential_abundance` | ☑ | ☑ | ☑ |
+| 17 | `differential_abundance_aldex2` | ☑ | ☑ | ☑ |
+| 18 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
+| 19 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
+| 20 | `find_amr_elements` | ☑ | ☑ | ☑ |
+| 21 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
+| 22 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 23 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 24 | `find_point_mutations` | ☑ | ☑ | ☑ |
+| 25 | `find_point_mutations_in_reads` | ☑ | ☑ | ☑ |
+| 26 | `find_resistance_alleles_in_reads` | ☑ | ☑ | ☑ |
+| 27 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 28 | `find_resistance_genes_in_contigs` | ☑ | ☑ | ☑ |
+| 29 | `find_resistance_genes_in_reads` | ☑ | ☑ | ☑ |
+| 30 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 31 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
+| 32 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 33 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 34 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 35 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 36 | `merge_cutup_clustering` | ☑ | ☑ | ☑ |
+| 37 | `predict_functions` | ☑ | ☑ | ☑ |
+| 38 | `run_resfinder` | ☑ | ☑ | ☑ |
+| 39 | `run_resfinder_on_reads` | ☑ | ☑ | ☑ |
+| 40 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 41 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 42 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 43 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

@@ -25,6 +25,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "build_kmer_database",
         "chao_pan_genome_size",
         "classify_reads",
+        "cut_up_contigs",
+        "merge_cutup_clustering",
         "align_gene_sequences",
         "cluster_genes",
         "construct_pangenome",

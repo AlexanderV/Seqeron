@@ -3955,6 +3955,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672"
   },
   {
+    "tool": "cut_up_contigs",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.CutUpContigs",
+    "docPath": "docs/mcp/tools/metagenomics/cut_up_contigs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs"
+  },
+  {
     "tool": "differential_abundance",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
@@ -4093,6 +4100,13 @@
     "methodId": "MetagenomicsAnalyzer.MannWhitneyU",
     "docPath": "docs/mcp/tools/metagenomics/mann_whitney_u.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2030"
+  },
+  {
+    "tool": "merge_cutup_clustering",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.MergeCutupClustering",
+    "docPath": "docs/mcp/tools/metagenomics/merge_cutup_clustering.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs"
   },
   {
     "tool": "predict_functions",

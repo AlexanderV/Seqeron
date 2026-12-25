@@ -20,6 +20,7 @@
 | `construct_pangenome` | Metagenomics | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../../../docs/mcp/tools/metagenomics/construct_pangenome.md) |
 | `core_gene_clusters` | Metagenomics | `PanGenomeAnalyzer.GetCoreGeneClusters` | [doc](../../../../docs/mcp/tools/metagenomics/core_gene_clusters.md) |
 | `core_genome_alignment` | Metagenomics | `PanGenomeAnalyzer.CreateCoreGenomeAlignment` | [doc](../../../../docs/mcp/tools/metagenomics/core_genome_alignment.md) |
+| `cut_up_contigs` | Metagenomics | `MetagenomicsAnalyzer.CutUpContigs` | [doc](../../../../docs/mcp/tools/metagenomics/cut_up_contigs.md) |
 | `differential_abundance` | Metagenomics | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../../../docs/mcp/tools/metagenomics/differential_abundance.md) |
 | `differential_abundance_aldex2` | Metagenomics | `MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2` | [doc](../../../../docs/mcp/tools/metagenomics/differential_abundance_aldex2.md) |
 | `estimate_bin_quality` | Metagenomics | `MetagenomicsAnalyzer.AssessBinFromGenes` | [doc](../../../../docs/mcp/tools/metagenomics/estimate_bin_quality.md) |
@@ -40,6 +41,7 @@
 | `functional_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/functional_diversity.md) |
 | `gene_presence_absence_matrix` | Metagenomics | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../../../docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
 | `mann_whitney_u` | Metagenomics | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../../../docs/mcp/tools/metagenomics/mann_whitney_u.md) |
+| `merge_cutup_clustering` | Metagenomics | `MetagenomicsAnalyzer.MergeCutupClustering` | [doc](../../../../docs/mcp/tools/metagenomics/merge_cutup_clustering.md) |
 | `predict_functions` | Metagenomics | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../../../docs/mcp/tools/metagenomics/predict_functions.md) |
 | `run_resfinder` | Metagenomics | `MetagenomicsAnalyzer.RunResFinder` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder.md) |
 | `run_resfinder_on_reads` | Metagenomics | `MetagenomicsAnalyzer.RunResFinderOnReads` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder_on_reads.md) |

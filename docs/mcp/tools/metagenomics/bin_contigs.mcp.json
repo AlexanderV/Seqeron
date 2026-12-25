@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
@@ -153,17 +153,19 @@
           ]
         }
       },
-      "k": {
-        "type": "integer",
-        "description": "k-mer length of kmerDatabase.",
-        "default": 31,
-        "minimum": 1
-      },
+      "k": { "type": ["integer", "null"], "description": "k-mer length of kmerDatabase (default 31; 35 with minimizerLength).", "minimum": 1 },
       "taxonomySupport": {
         "type": "number",
         "description": "BAT f: fraction of the bin's vote weight a taxon must exceed, [0, 1).",
         "default": 0.3
-      }
+      },
+      "markerHmm": {"description": "maxbin2 only, instead of markerDomtblout: content of MaxBin's marker.hmm (or bacar_marker.hmm), HMMER3 ASCII; with markerProteins.", "type": ["string", "null"], "default": null},
+      "markerProteins": {"description": "maxbin2 only, with markerHmm: proteins predicted on the contigs (FragGeneScan in MaxBin), geneId <contig>_<start>_<end>_<+|->.", "type": ["array", "null"], "items": {"type": ["object", "null"], "properties": {"geneId": {"type": ["string", "null"]}, "proteinSequence": {"type": ["string", "null"]}}, "required": ["geneId", "proteinSequence"]}, "default": null},
+      "markerTrustedCutoffs": {"description": "markerHmm only: true (default) = hmmsearch --cut_tc (marker.hmm, 107 genes); false = -E 1e-3 (bacar_marker.hmm; set maxbin.markerCount 40).", "type": "boolean", "default": true},
+      "minimizerLength": {"description": "kmerDatabase is a Kraken 2 minimizer database (build_kmer_database with minimizerLength): the minimizer length l.", "type": ["integer", "null"], "default": null},
+      "minimizerSpaces": {"description": "Minimizer database: masked positions of the spaced seed (default 7).", "type": "integer", "default": 7},
+      "spacedSeedTemplate": {"description": "Minimizer database: explicit seed template of minimizerLength characters 1 / 0; overrides minimizerSpaces.", "type": ["string", "null"], "default": null},
+      "minimumHitGroups": {"description": "Minimizer database: kraken2 --minimum-hit-groups (default 2).", "type": "integer", "default": 2}
     },
     "required": [
       "contigs"
@@ -269,7 +271,7 @@
     ]
   },
   "errors": [
-    "Contig without coverage or depths (no depthFile), duplicate ids, unequal sample counts, negative or non-finite depth, malformed depthFile, option out of range, markerDomtblout missing or malformed (maxbin2), markers giving fewer than two seed contigs (maxbin2)."
+    "Contig without coverage or depths (no depthFile), duplicate ids, unequal sample counts, negative or non-finite depth, malformed depthFile, option out of range, neither or both of markerDomtblout and markerHmm + markerProteins, a malformed table or a markerHmm without a profile (maxbin2), a database key whose length is not k (minimizerLength for a minimizer database), markers giving fewer than two seed contigs (maxbin2)."
   ],
   "examples": [
     {

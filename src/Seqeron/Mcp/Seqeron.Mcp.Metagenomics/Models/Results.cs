@@ -32,6 +32,21 @@ public record ContigInput(
     IReadOnlyList<double>? Depths = null,
     IReadOnlyList<double>? DepthVariances = null);
 
+/// <summary>Contig id and sequence (cut_up_contigs).</summary>
+public record ContigSequenceInput(string ContigId, string Sequence);
+
+/// <summary>Result of cut_up_contigs.</summary>
+public record CutUpContigsResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ContigChunk> Items, string Bed);
+
+/// <summary>Cluster of one contig or contig part (a line of CONCOCT's clustering_gt&lt;L&gt;.csv).</summary>
+public record ContigClusterInput(string ContigId, int ClusterId);
+
+/// <summary>Result of merge_cutup_clustering.</summary>
+public record MergeCutupClusteringResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ConcoctAssignment> Items,
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.CutupClusterConflict> Conflicts);
+
 /// <summary>Predicted protein for functional annotation.</summary>
 public record ProteinInput(string GeneId, string ProteinSequence);
 

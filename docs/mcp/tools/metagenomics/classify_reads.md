@@ -58,6 +58,8 @@ ones, and calls supported by fewer than `minimumHitGroups` hit groups are left u
 
 ## Errors
 
+A `kmerDatabase` key whose length is not `k` (`minimizerLength` in minimizer mode) is rejected: it could match nothing.
+
 | Code | Message |
 |------|---------|
 | 1002 | `k` must be positive, `confidenceThreshold` in [0, 1] (`ArgumentOutOfRangeException`). |

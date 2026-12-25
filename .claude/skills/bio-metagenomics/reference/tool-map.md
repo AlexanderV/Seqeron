@@ -1,7 +1,7 @@
-# bio-metagenomics tool map (41 tools)
+# bio-metagenomics tool map (43 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Server: **Metagenomics** (41).
+per-tool doc for the full I/O schema — do not guess parameters. Server: **Metagenomics** (43).
 Method families: `MetagenomicsAnalyzer` (25) and `PanGenomeAnalyzer` (13).
 
 ## Classification (build a database, then classify)
@@ -59,7 +59,9 @@ Method families: `MetagenomicsAnalyzer` (25) and `PanGenomeAnalyzer` (13).
 
 | Tool | Method ID | Purpose |
 |---|---|---|
-| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | Bin contigs into MAGs: `algorithm` = `metabat2` (default), `concoct` or `maxbin2` (needs `markerDomtblout`); lists unbinned contigs; completeness/contamination null. Not guarded. |
+| [`bin_contigs`](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) | `MetagenomicsAnalyzer.BinContigs` | Bin contigs into MAGs: `algorithm` = `metabat2` (default), `concoct` or `maxbin2` (needs `markerDomtblout`, or `markerHmm` + `markerProteins`); lists unbinned contigs; completeness/contamination null. Not guarded. |
+| [`cut_up_contigs`](../../../../docs/mcp/tools/metagenomics/cut_up_contigs.md) | `MetagenomicsAnalyzer.CutUpContigs` | CONCOCT `cut_up_fasta.py`: contig parts and BED file. |
+| [`merge_cutup_clustering`](../../../../docs/mcp/tools/metagenomics/merge_cutup_clustering.md) | `MetagenomicsAnalyzer.MergeCutupClustering` | CONCOCT `merge_cutup_clustering.py`: majority cluster per contig. |
 | [`estimate_bin_quality`](../../../../docs/mcp/tools/metagenomics/estimate_bin_quality.md) | `MetagenomicsAnalyzer.AssessBinFromGenes` | CheckM-style completeness / contamination / strain heterogeneity from marker genes or counts (⚠ META-BIN-001). |
 
 ## Pan-genome (PanGenomeAnalyzer — multi-genome comparative)

@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **41 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **43 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -22,11 +22,13 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `accessory_genes` | Summarise accessory clusters (present in >1 but not all genomes) with their genome membership and frequency = genomeCount / totalGenomes. |
 | `alpha_diversity` | Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector. |
 | `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples; optional rooted Newick tree adds unweighted / weighted / normalized weighted UniFrac. |
-| `bin_contigs` | Cluster contigs into metagenome-assembled genomes with MetaBAT 2, CONCOCT or MaxBin 2 (`algorithm`; MaxBin needs the marker-gene `markerDomtblout`; per-contig depths or a `jgi_summarize_bam_contig_depths` file); lists unbinned / too-short / low-depth contigs; `kmerDatabase` + `taxonomy` fill `predictedTaxonomy` |
+| `bin_contigs` | Cluster contigs into metagenome-assembled genomes with MetaBAT 2, CONCOCT or MaxBin 2 (`algorithm`; MaxBin needs the marker-gene `markerDomtblout`, or `markerHmm` + `markerProteins`; per-contig depths or a `jgi_summarize_bam_contig_depths` file); lists unbinned / too-short / low-depth contigs; `kmerDatabase` + `taxonomy` fill `predictedTaxonomy` |
 | `binomial_mixture_estimate` | Binomial mixture estimates of pan- and core-genome size (micropan binomixEstimate()). |
 | `build_bracken_distribution` | Bracken k-mer distribution of a Kraken database (`bracken-build`). |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
 | `chao_pan_genome_size` | Chao lower-bound estimate of the pan-genome size (micropan chao()). |
+| `cut_up_contigs` | Cut contigs into `<contig>.concoct_part_<n>` parts with a BED file (CONCOCT `cut_up_fasta.py`). |
+| `merge_cutup_clustering` | Merge the clustering of contig parts back to contigs by majority (CONCOCT `merge_cutup_clustering.py`). |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
 | `align_gene_sequences` | Centre-star multiple alignment of gene / protein sequences with the parsimony-informative site count. |
