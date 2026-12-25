@@ -51,7 +51,7 @@ The best hit is chosen by sorting candidates "from highest to lowest bit-score, 
 |------|------|---------|-------------|-------------|
 | `genome1Genes` | `IReadOnlyList<Gene>` | required | genes of genome 1 | non-null; genes need a non-empty `Sequence` to participate |
 | `genome2Genes` | `IReadOnlyList<Gene>` | required | genes of genome 2 | non-null |
-| `minIdentity` | `double` | 0.3 | minimum similarity score for a qualifying hit (significance gate, mapped from the 1×10⁻⁶ E-value gate) [1] | 0–1 |
+| `minIdentity` | `double` | 0.3 | minimum 5-mer Jaccard similarity of a qualifying hit; a library convention, not equivalent to the 1×10⁻⁶ E-value gate of [1] (which is tested separately for nucleotide pairs ≥ 50 nt, §4) | 0–1 |
 | `minCoverage` | `double` | 0.5 | minimum coverage fraction for a qualifying hit (≥ 50% coverage gate) [1] | 0–1 |
 
 ### 3.2 Output / Return Value

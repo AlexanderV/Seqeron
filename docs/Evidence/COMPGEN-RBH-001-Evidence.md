@@ -20,7 +20,7 @@
 1. **RBH definition:** *"two genes residing in two different genomes are deemed orthologs if their protein products find each other as the best hit in the opposite genome."* → orthology = mutual (reciprocal) best hit; a one-directional best hit is not enough.
 2. **Best-hit ranking:** hits are *"sorted the BLASTP hits from highest to lowest bit-score, then, if the bit-scores were identical, from smallest to highest E-values."* → best hit = maximum similarity score, with a deterministic tie-break.
 3. **Coverage threshold:** *"we also required coverage of at least 50% of any of the protein sequences in the alignments."* → qualifying gate of ≥ 50% coverage (the fetched text says 50%, not 60%; a search-engine summary that said "60%" was contradicted by the article body and is rejected).
-4. **E-value threshold:** *"maximum E-value threshold of 1×10−6."* → a significance gate; in an alignment-free implementation it maps to a minimum-similarity gate.
+4. **E-value threshold:** *"maximum E-value threshold of 1×10−6."* → a significance gate. (Corrected 2026-12: a minimum 5-mer similarity does not reproduce it; unrelated DNA exceeds 0.3 by chance at gene lengths. Nucleotide hits are tested for E ≤ 1e-6 separately.)
 
 ### Tatusov, Koonin & Lipman (1997) — COG, symmetrical (reciprocal) best hits
 

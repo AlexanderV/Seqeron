@@ -45,7 +45,7 @@
 1. **RBH definition:** *"two genes residing in two different genomes are deemed orthologs if their protein products find each other as the best hit in the opposite genome."*
 2. **Best-hit ranking:** hits are sorted "from highest to lowest bit-score, then, if the bit-scores were identical, from smallest to highest E-values"; the first hit is the best hit. → best hit = the candidate with the **maximum similarity score** (ties broken deterministically).
 3. **Coverage threshold:** require "coverage of at least 50% of any of the protein sequences in the alignments."
-4. **E-value threshold:** maximum E-value 1×10⁻⁶ (a significance gate; in an alignment-free implementation this maps to a minimum-similarity gate).
+4. **E-value threshold:** maximum E-value 1×10⁻⁶ (a significance gate; a minimum 5-mer similarity does not reproduce it, so nucleotide hits are tested for E ≤ 1e-6 separately).
 
 ### Remm, Storm & Sonnhammer (2001) — InParanoid: seed orthologs by RBH, in-paralog rule
 

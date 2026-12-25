@@ -1027,7 +1027,7 @@ public record FindOrthologsResult(OrthologPairItem[] Items);
 /// <summary>Result of <c>find_reciprocal_best_hits</c>.</summary>
 public record FindReciprocalBestHitsResult(OrthologPairItem[] Items);
 
-/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Deletion, Insertion, Duplication, Transposition).</summary>
+/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Transposition, Fusion, Fission, Deletion, Insertion).</summary>
 public record RearrangementEventItem(
     string Type,
     string GenomeId,

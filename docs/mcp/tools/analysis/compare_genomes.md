@@ -23,7 +23,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L1268](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268)
+- Source: [ComparativeGenomics.cs#L1339](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339)
 - Evidence: `docs/Evidence/COMPGEN-COMPARE-001-Evidence.md`
 
 ## Input Schema

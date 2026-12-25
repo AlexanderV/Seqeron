@@ -159,6 +159,23 @@ Extended α = `(0, +1, −4, −3, −2, +5, +6)`. Adjacencies: `(0,+1)` ok (→
 - Cross-check: independent Python implementation of the definitions on 15,000 random genome pairs
   (1–4 linear/circular chromosomes, 1–9 markers): distance and event count identical in all.
 
+## Addendum 2026-12-25: fusion / fission and unshared gene segments
+
+Opened (pdftotext):
+
+- Bergeron, Mixtacki & Stoye, WABI 2006 "A unifying view of genome rearrangements" (wabi2006final.pdf): genomes as sets of
+  adjacencies and telomeres; DCJ on paths gives path translocations, fusions and fissions; inversions, excisions,
+  integrations, circularizations and linearizations are the other cases.
+- Bergeron, Mixtacki & Stoye, RECOMB-CG 2008 (rcg2008final.pdf): "When there are two telomeres, the operation makes no
+  cut, and it corresponds to a fusion of chromosomes, its inverse operation is a fission that makes one cut in a chromosome."
+- Braga, Willing & Stoye, WABI 2010 (wabi2010final_dcjindel.pdf): G-adjacency labels = unique markers between common
+  extremities; whole linear chromosome `oℓo` and all-unique circle as singletons; consecutive markers inserted/deleted in one
+  event; no duplications in the model. Their Fig. 1 genome `{oaexco, odybo, ozwo}` against G = {a..e} has labels x, y, zw.
+- Cross-check: independent Python implementation of these definitions on 62,816 genome pairs (single fusions, fissions and
+  translocations; random pairs with equal content; random pairs with unequal content; linear and circular): breakpoint
+  types, extremities, distance and segments identical in all; every single fusion gave two Fusion events, every single
+  fission one Fission event, no single translocation gave either.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

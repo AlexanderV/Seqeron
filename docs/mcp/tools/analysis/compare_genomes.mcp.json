@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.CompareGenomes",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339",
   "description": "Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.",
   "inputSchema": {
     "type": "object",

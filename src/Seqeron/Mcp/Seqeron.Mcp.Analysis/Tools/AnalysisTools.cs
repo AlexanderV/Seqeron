@@ -3099,12 +3099,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
-    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). Does not report deletions, insertions or duplications.")]
+    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation, fusion and fission for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). With includeUnsharedGenes it appends deletion / insertion events: runs of consecutive genes without an ortholog. Duplications are not reported.")]
     public static DetectRearrangementsResult DetectRearrangements(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
-        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
+        [Description("Also report runs of genes without an ortholog as Deletion (genome 1 only) / Insertion (genome 2 only) events (default false).")] bool includeUnsharedGenes = false)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -3115,10 +3116,15 @@ public class AnalysisTools
 
         var genes1 = ToGenes(genome1Genes);
         var genes2 = ToGenes(genome2Genes);
-        var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes)
-            .Select(MapRearrangement)
-            .ToArray();
+        var events = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes);
+        if (includeUnsharedGenes)
+        {
+            events = events.Concat(global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindUnsharedGeneSegments(genes1, genes2, orthologMap, circularChromosomes));
+        }
+
+        var items = events.Select(MapRearrangement).ToArray();
         var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .CalculateBreakpointDistance(genes1, genes2, orthologMap, circularChromosomes);
         return new DetectRearrangementsResult(items, distance);

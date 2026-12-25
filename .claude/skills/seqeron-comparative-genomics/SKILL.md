@@ -43,7 +43,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Question | This skill (Analysis, `ComparativeGenomics.*`) | bio-chromosome (Chromosome) |
 |---|---|---|
 | Synteny | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` — chains an **ortholog map** (`gene id → gene id`) over `Gene` records | `find_synteny_blocks` / `ChromosomeAnalyzer.FindSyntenyBlocks` — groups **ortholog pairs by chromosome**, gap in **Mb**; also `find_syntenic_blocks_assemblies` / `GenomeAssemblyAnalyzer.FindSyntenicBlocks` (k-mer, assemblies) |
-| Rearrangements | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` — **breakpoints of the signed gene-order permutation** (Inversion / Transposition), needs genes + `orthologMap` | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` — inv/transloc/**del/dup** from **synteny blocks** |
+| Rearrangements | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` — **gene-order breakpoints** (Inversion / Transposition; Translocation / Fusion / Fission across chromosomes; `includeUnsharedGenes` adds Deletion / Insertion gene segments), needs genes + `orthologMap` | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` — inv/transloc/**del/dup** from **synteny blocks** |
 
 - **Route to bio-chromosome** when the input is chromosomes / assemblies / synteny blocks, when
   you need deletion/duplication/translocation calls, or when gaps are in Mb.
@@ -93,15 +93,15 @@ Caveat: alpha — validate before use.
 ### (c) Synteny → rearrangements → reversal distance (gene-order level)
 1. Build an ortholog map (gene1 id → gene2 id) from pipeline (b)'s RBH pairs.
 2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize?=5, maxGap?=25, maxEValue?=1e-5) → MCScanX blocks `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity,score,eValue}` (needs real gene coordinates; an isolated collinear run needs ≥7 pairs to pass the E-value).
-3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap) → breakpoint events `{type=Inversion|Transposition, genomeId, position, ...}`.
+3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap) → breakpoint events `{type=Inversion|Transposition|Translocation|Fusion|Fission, genomeId, position, ...}`; `includeUnsharedGenes=true` appends `Deletion` / `Insertion` segments of genes without an ortholog.
 4. **[MCP]** quantify: `reversal_distance`(permutation1, permutation2, signed) → exact reversal distance (`signed=true`: Hannenhalli–Pevzner; unsigned is NP-hard and fails with bounds when too large).
 - **[C# API]** `.FindSyntenicBlocks(...)` → `.DetectRearrangements(...)` → `.CalculateReversalDistance(...)`.
-- **Route to [`bio-chromosome`](../bio-chromosome/SKILL.md)** instead if you need del/dup/translocation calls or chromosome-scale blocks (see scope table).
+- **Route to [`bio-chromosome`](../bio-chromosome/SKILL.md)** instead if you need duplication calls or chromosome-scale blocks (see scope table).
 ```
 Provenance
 1) orthologMap from RBH (pipeline b)
 2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=5,maxGap=25) → blocks
-3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → Inversion/Transposition breakpoints
+3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → rearrangement breakpoints
 4) reversal_distance(perm1,perm2,signed) → exact reversal distance
 Caveat: alpha — validate before use.
 ```
@@ -121,8 +121,8 @@ below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envel
 **model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
 **5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; no sorting scenario
 bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
-Transposition** (plus **Translocation** across chromosomes; `genomeId` = chromosome) and does not report
-del/dup (→ `bio-chromosome`).
+Transposition** (plus **Translocation / Fusion / Fission** across chromosomes; `genomeId` = chromosome), reports
+**Deletion / Insertion** gene segments only with `includeUnsharedGenes`, and never **Duplication** (→ `bio-chromosome`).
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
 
@@ -131,14 +131,14 @@ same species and describe how their gene order rearranged.
 1. `calculate_ani`(g1, g2, fragmentSize=1020) → `ani`; is it ≥ ~0.95? (`ComparativeGenomics.CalculateANI`)
 2. `find_reciprocal_best_hits`(g1Genes, g2Genes, minIdentity=0.3) → RBH pairs; build `orthologMap`. (`.FindReciprocalBestHits`)
 3. `find_syntenic_blocks`(g1Genes, g2Genes, orthologMap) → collinear blocks + `isInverted`. (`.FindSyntenicBlocks`)
-4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → Inversion/Transposition breakpoints; then `reversal_distance`(perm1, perm2) → exact reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
+4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → rearrangement breakpoints; then `reversal_distance`(perm1, perm2) → exact reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
 ```
 Provenance
 1) calculate_ani(g1,g2,fragmentSize=1020) → ani (ANIb; ~0.95 species boundary)
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
 3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
-4) detect_rearrangements(...,orthologMap) → Inversion/Transposition; reversal_distance(perm1,perm2) → exact reversal count
-Model floors: ANIb; Jaccard orthology; reversal distance assumes linear genomes; no del/dup/transloc here (→ bio-chromosome).
+4) detect_rearrangements(...,orthologMap) → rearrangement breakpoints; reversal_distance(perm1,perm2) → exact reversal count
+Model floors: ANIb; Jaccard orthology; reversal distance assumes linear genomes; no duplication calls here (→ bio-chromosome).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

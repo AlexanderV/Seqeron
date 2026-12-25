@@ -25,7 +25,7 @@ orthologs ranked by alignment bit score, or InParanoid groups with in-paralogs, 
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L335](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L335)
+- Source: [ComparativeGenomics.cs#L468](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L468)
 
 ## Input Schema
 

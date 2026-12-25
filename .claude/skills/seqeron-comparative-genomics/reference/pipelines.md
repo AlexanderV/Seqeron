@@ -29,7 +29,7 @@ Two tool names live on both Analysis and Chromosome. Pick by `Method ID` + input
 | Two gene sets + `orthologMap` (gene id → gene id), gene-order level | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` | — |
 | Ortholog pairs keyed by chromosome, gaps in **Mb**, chromosome scale | — | `find_synteny_blocks` / `ChromosomeAnalyzer.FindSyntenyBlocks` |
 | Two **assemblies**, no genes, k-mer anchoring | — | `find_syntenic_blocks_assemblies` / `GenomeAssemblyAnalyzer.FindSyntenicBlocks` |
-| Signed gene-order permutation breakpoints (Inversion/Transposition) | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` | — |
+| Gene-order breakpoints (Inversion/Transposition/Translocation/Fusion/Fission; optional Deletion/Insertion segments) | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` | — |
 | SV calls (inv/transloc/**del/dup**) from **synteny blocks** | — | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
 
 If unsure which scale the user means, ask, or route to [`bio-chromosome`](../../bio-chromosome/SKILL.md)
@@ -80,27 +80,28 @@ Caveat: alpha.
 **Goal.** From orthology, describe collinearity and the rearrangements that scramble it.
 
 1. Build `orthologMap` (g1 id → g2 id) from pipeline 2's RBH pairs.
-2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize=3, maxGap=5)
+2. **[MCP]** `find_syntenic_blocks`(genome1Genes, genome2Genes, orthologMap, minBlockSize=5, maxGap=25)
    → blocks with coordinates in both genomes, `isInverted`, `geneCount`, `identity`.
 3. **[MCP]** `detect_rearrangements`(genome1Genes, genome2Genes, orthologMap)
-   → breakpoint events, each `Inversion` (sign flip) or `Transposition` (order-preserving discontinuity).
+   → breakpoint events: `Inversion` (orientation flip) or `Transposition` (order-preserving discontinuity); with
+   several chromosomes also `Translocation`, `Fusion`, `Fission`. `includeUnsharedGenes=true` appends `Deletion` / `Insertion` segments.
    Identical gene order → no events.
 4. **[MCP]** `reversal_distance`(permutation1, permutation2) → exact reversal distance. Derive the permutations by relabelling the shared markers to genome-2 rank.
 5. Cross-check: an all-forward, single-block synteny (step 2) should coincide with zero events
    (step 3) and distance 0 (step 4).
 
 - **[C# API]** `.FindSyntenicBlocks(...)` → `.DetectRearrangements(...)` → `.CalculateReversalDistance(...)`.
-- **STOP-and-route:** need deletion / duplication / translocation calls, or chromosome-scale blocks?
+- **STOP-and-route:** need duplication calls, or chromosome-scale blocks from synteny?
   Those are **[`bio-chromosome`](../../bio-chromosome/SKILL.md)** (`ChromosomeAnalyzer.*`), not this
-  skill — do not force del/dup/transloc out of the signed-permutation model here.
+  skill — the gene-order model here assumes one-to-one orthologs and cannot call duplications.
 
 ```
 Provenance
 1) orthologMap ← RBH (pipeline 2)
-2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=3,maxGap=5) → blocks (isInverted)
-3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → Inversion/Transposition (Bafna & Pevzner 1998)
+2) find_syntenic_blocks(g1Genes,g2Genes,orthologMap,minBlockSize=5,maxGap=25) → blocks (isInverted)
+3) detect_rearrangements(g1Genes,g2Genes,orthologMap) → rearrangement breakpoints (Bafna & Pevzner 1998; Tannier 2009)
 4) reversal_distance(perm1,perm2,signed) → exact reversal distance
-Model floor: only Inversion/Transposition here; del/dup/transloc → bio-chromosome.
+Model floor: per-breakpoint labels, not a scenario; duplications → bio-chromosome.
 Caveat: alpha.
 ```
 
