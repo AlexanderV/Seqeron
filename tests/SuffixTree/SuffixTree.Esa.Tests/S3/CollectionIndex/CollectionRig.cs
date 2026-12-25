@@ -289,10 +289,74 @@ internal static class CollectionChecks
         {
             foreach (StrandMode mode in Modes)
             {
+                string? refusal = WalkRefusal(layout.Separator, query, mode, pa);
+                if (refusal is not null)
+                {
+                    ExpectWalksRefused(tally, index, layout.Separator, query, minLength, mode, pa, refusal, where);
+                    continue;
+                }
+
                 OracleStrandMode om = OracleMode(mode);
                 MatchingStatisticsOfQuery(tally, index, layout, query, mode, om, oa, pa, where);
                 MemsAndMums(tally, index, layout, query, minLength, mode, om, oa, pa, where);
                 Seeds(tally, index, layout, query, minLength, mode, oa, pa, where);
+            }
+        }
+    }
+
+    /// <summary>Why the walks of a collection refuse <paramref name="query"/> on <paramref name="mode"/>: <c>complement</c> (a letter has none, in a mode that needs it), <c>forward</c> or <c>reverse</c> (the query, or its reverse complement, holds the separator letter on a strand that is searched), or null.</summary>
+    internal static string? WalkRefusal(char? separator, string query, StrandMode mode, StrandAlphabet alphabet)
+    {
+        if (mode != StrandMode.Forward && query.Any(c => !alphabet.TryComplement(c, out _))) return "complement";
+        if (separator is not { } s) return null;
+        if (mode != StrandMode.Reverse && query.Contains(s)) return "forward";
+        if (mode != StrandMode.Forward && query.Any(c => alphabet.TryComplement(c, out char x) && x == s)) return "reverse";
+        return null;
+    }
+
+    /// <summary>Every walk of the collection refuses the query by name: <see cref="ArgumentException"/> with the parameter <c>query</c>; for the separator the message names the letter, its index in the query and the strand.</summary>
+    internal static void ExpectWalksRefused(Tally tally, CollectionIndex index, char? separator, string query, int minLength, StrandMode mode, StrandAlphabet pa, string refusal, string where)
+    {
+        var calls = new List<(string Name, Action Call)>
+        {
+            ("StreamMatchingStatistics", () => { var sink = new MsStrandListSink([]); index.StreamMatchingStatistics(query, mode, pa, ref sink); }),
+            ("FindMaximalExactMatches", () => { var sink = new MatchCountSink(); index.FindMaximalExactMatches(query, minLength, mode, pa, ref sink); }),
+            ("FindMaximalUniqueMatches both", () => { var sink = new MatchCountSink(); index.FindMaximalUniqueMatches(query, minLength, mode, pa, MumUniqueness.Both, ref sink); }),
+            ("FindMaximalUniqueMatches reference", () => { var sink = new MatchCountSink(); index.FindMaximalUniqueMatches(query, minLength, mode, pa, MumUniqueness.Reference, ref sink); }),
+            ("seed finder", () => { var sink = new SeedListSink([]); index.CreateSeedFinder(new SeedOptions(minLength)).Find(query, mode, pa, ref sink); }),
+        };
+        if (mode == StrandMode.Forward) calls.Add(("seed finder, forward only", () => { var sink = new SeedListSink([]); index.CreateSeedFinder(new SeedOptions(minLength)).Find(query, ref sink); }));
+        int at = -1;
+        char letter = '\0';
+        if (refusal == "forward")
+        {
+            at = query.IndexOf(separator!.Value);
+            letter = separator.Value;
+        }
+        else if (refusal == "reverse")
+        {
+            at = query.ToCharArray().Select((c, i) => (c, i)).First(x => pa.TryComplement(x.c, out char y) && y == separator!.Value).i;
+            letter = query[at];
+        }
+
+        tally.Count(0, 1, calls.Count);
+        foreach ((string name, Action call) in calls)
+        {
+            try
+            {
+                call();
+                tally.Differ($"{where} query '{query}' {mode}: {name} walked a query that must be refused ({refusal})");
+            }
+            catch (ArgumentException e)
+            {
+                if (e.ParamName != "query") tally.Differ($"{where} query '{query}' {mode}: {name} refused it for the parameter '{e.ParamName}', not 'query'");
+                if (refusal == "complement" && !e.Message.Contains("complement", StringComparison.Ordinal)) tally.Differ($"{where} query '{query}' {mode}: {name} refused it, the message does not speak of the complement: {e.Message}");
+                if (refusal is "forward" or "reverse")
+                {
+                    string strand = refusal == "forward" ? "forward strand" : "reverse strand";
+                    if (!e.Message.Contains($"'{letter}'", StringComparison.Ordinal) || !e.Message.Contains($"index {at}", StringComparison.Ordinal) || !e.Message.Contains(strand, StringComparison.Ordinal))
+                        tally.Differ($"{where} query '{query}' {mode}: {name} refused it, the message does not name the letter '{letter}', the index {at} and the {strand}: {e.Message}");
+                }
             }
         }
     }
@@ -358,7 +422,7 @@ internal static class CollectionChecks
 
     private static void Seeds(Tally tally, CollectionIndex index, CollectionLayout layout, string query, int minLength, StrandMode mode, OracleAlphabet oa, StrandAlphabet pa, string where)
     {
-        SeedFinder finder = index.CreateSeedFinder(new SeedOptions(minLength));
+        var finder = index.CreateSeedFinder(new SeedOptions(minLength));
         var seeds = new List<Seed>();
         var sink = new SeedListSink(seeds);
         finder.Find(query, mode, pa, ref sink);
