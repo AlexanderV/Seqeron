@@ -11,24 +11,45 @@
     "type": "object",
     "properties": {
       "genomes": {
-        "type": "array",
         "description": "Genomes (id + ordered list of genes).",
+        "type": [
+          "array",
+          "null"
+        ],
         "items": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
             "genomeId": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "genes": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
-                "type": "object",
+                "type": [
+                  "object",
+                  "null"
+                ],
                 "properties": {
                   "geneId": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "sequence": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -42,17 +63,83 @@
             "genomeId",
             "genes"
           ]
-        }
+        },
+        "default": null
       },
       "identityThreshold": {
+        "description": "Sequence-identity threshold for ortholog clustering (default 0.9).",
         "type": "number",
-        "description": "Ortholog-clustering identity threshold (default 0.9).",
         "default": 0.9
+      },
+      "sequenceType": {
+        "description": "Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).",
+        "type": "string",
+        "default": "auto"
+      },
+      "emulateCdHitWordFilter": {
+        "description": "Reproduce the CD-HIT program's short-word filter and candidate order (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "compareBothStrands": {
+        "description": "Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "presenceAbsence": {
+        "description": "Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genePresence": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "clusterId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "present": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "clusterId",
+                  "present"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genePresence"
+          ]
+        },
+        "default": null
       }
-    },
-    "required": [
-      "genomes"
-    ]
+    }
   },
   "outputSchema": {
     "type": "object",

@@ -1384,6 +1384,33 @@ public static partial class ComparativeGenomics
         IEnumerable<OrthologPair> orthologs,
         int minSyntenicBlockSize = DefaultCompareMinSyntenicBlockSize,
         IReadOnlyCollection<string>? circularChromosomes = null)
+        => CompareGenomes(
+            genome1Genes, genome2Genes, orthologs, minSyntenicBlockSize, circularChromosomes,
+            DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow);
+
+    /// <summary>
+    /// <see cref="CompareGenomes(IReadOnlyList{Gene}, IReadOnlyList{Gene}, IEnumerable{OrthologPair}, int, IReadOnlyCollection{string})"/>
+    /// with the remaining MCScanX parameters of the synteny step (see <see cref="FindSyntenicBlocks"/>).
+    /// </summary>
+    /// <param name="genome1Genes">Genes of genome 1.</param>
+    /// <param name="genome2Genes">Genes of genome 2.</param>
+    /// <param name="orthologs">Ortholog pairs (genome-1 id, genome-2 id).</param>
+    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c> (≥ 1).</param>
+    /// <param name="circularChromosomes">Chromosome ids that are circular (rearrangement analysis); null: all linear.</param>
+    /// <param name="maxGap">MCScanX <c>MAX_GAPS</c> (MCScanX default 25).</param>
+    /// <param name="maxEValue">MCScanX <c>E_VALUE</c> of a syntenic block (MCScanX default 1e-5).</param>
+    /// <param name="overlapWindow">MCScanX <c>OVERLAP_WINDOW</c> (MCScanX default 5).</param>
+    /// <returns>The comparison result.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An MCScanX parameter is out of range.</exception>
+    public static ComparisonResult CompareGenomes(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IEnumerable<OrthologPair> orthologs,
+        int minSyntenicBlockSize,
+        IReadOnlyCollection<string>? circularChromosomes,
+        int maxGap,
+        double maxEValue,
+        int overlapWindow)
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
@@ -1409,7 +1436,7 @@ public static partial class ComparativeGenomics
         var collinear2 = new HashSet<string>();
         var syntenicBlocks = ChainSyntenicBlocks(
             RankGenes(genome1Genes), RankGenes(genome2Genes), pairs.Select(o => (o.Gene1Id, o.Gene2Id)),
-            ChainingOptions(minSyntenicBlockSize, DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow),
+            ChainingOptions(minSyntenicBlockSize, maxGap, maxEValue, overlapWindow),
             isOneGenome: false,
             identities: pairs.ToDictionary(o => (o.Gene1Id, o.Gene2Id), o => o.Identity),
             onCollinearPair: (id1, id2) =>

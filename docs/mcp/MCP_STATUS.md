@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 807 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 811 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 807 | 807 |
-| Schema+Binding tests | 807 | 807 |
-| Docs (.md + .mcp.json) | 807 | 807 |
+| Gold-standard binding | 811 | 811 |
+| Schema+Binding tests | 811 | 811 |
+| Docs (.md + .mcp.json) | 811 | 811 |
 
 ## Per-server summary
 
@@ -21,10 +21,10 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 163 | 163/163 | 163/163 | 163/163 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 166 | 166/166 | 166/166 | 166/166 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 34 | 34/34 | 34/34 | 34/34 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 163 tools
+### Analysis (Seqeron.Mcp.Analysis) — 166 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -410,6 +410,9 @@
 | 161 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 162 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
 | 163 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
+| 164 | `find_paralogs` | ☑ | ☑ | ☑ |
+| 165 | `search_homology_hits` | ☑ | ☑ | ☑ |
+| 166 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
 
 ### Annotation (Seqeron.Mcp.Annotation) — 181 tools
 
@@ -689,7 +692,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 34 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 35 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -727,6 +730,7 @@
 | 32 | `taxonomic_profile` | ☑ | ☑ | ☑ |
 | 33 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
 | 34 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 35 | `align_gene_sequences` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

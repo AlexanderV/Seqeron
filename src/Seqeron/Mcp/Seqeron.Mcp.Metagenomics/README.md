@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **34 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **35 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (34)
+## Tools (35)
 
 | Tool | Description |
 |------|-------------|
@@ -29,6 +29,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `chao_pan_genome_size` | Chao lower-bound estimate of the pan-genome size (micropan chao()). |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
+| `align_gene_sequences` | Centre-star multiple alignment of gene / protein sequences with the parsimony-informative site count. |
 | `construct_pangenome` | Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification per Tettelin 2005) from a set of… |
 | `core_gene_clusters` | Filter gene clusters down to the core set: those with genomeCount / totalGenomes >= threshold (Roary: present in at least 99% of samples). |
 | `core_genome_alignment` | Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). |

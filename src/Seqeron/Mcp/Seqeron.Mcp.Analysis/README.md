@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **163 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **166 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (163)
+## Tools (166)
 
 | Tool | Description |
 |------|-------------|
@@ -72,6 +72,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_motif_by_prosite` | Convert a PROSITE pattern to regex internally, then scan a protein sequence. |
 | `find_open_reading_frames` | ORFs in all 6 frames (3 forward + 3 reverse-complement) starting ATG and ending TAA/TAG/TGA. |
 | `find_orthologs` | Reciprocal-best-hit ortholog pairs between two genomes by k-mer similarity. |
+| `find_paralogs` | Within-genome paralog pairs (mutual best 5-mer hits). |
+| `search_homology_hits` | All-hit protein (BLASTP-like) or nucleotide (BLASTN-like) search of genes against genes. |
+| `find_inparanoid_groups` | InParanoid ortholog groups with in-paralogs and confidence values (built-in search or precomputed hits). |
 | `find_palindromes` | Sequences identical to their reverse complement (restriction-site candidates). |
 | `find_promoter_elements_by_matrix` | Scan a DNA sequence with the four Bucher (1990) promoter weight matrices (TATA box, cap/Inr, CCAAT box, GC box). cutoff "fpr" (default): JAS… |
 | `find_protein_domains` | Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-bindin… |

@@ -122,6 +122,28 @@ public static partial class PanGenomeAnalyzer
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = 0.9,
         double coreFraction = 0.99)
+        => ConstructPanGenome(
+            genomes, identityThreshold, coreFraction, GeneSequenceType.Auto,
+            emulateCdHitWordFilter: false, compareBothStrands: true);
+
+    /// <summary>
+    /// <see cref="ConstructPanGenome(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, double)"/>
+    /// with the clustering options of
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → empty result.</param>
+    /// <param name="identityThreshold">CD-HIT global identity cutoff for clustering.</param>
+    /// <param name="coreFraction">Minimum occupancy fraction for a core cluster.</param>
+    /// <param name="sequenceType">Alphabet of the genes (CD-HIT vs CD-HIT-EST).</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">Nucleotide genes: cd-hit-est <c>-r 1</c> (<c>false</c>: <c>-r 0</c>).</param>
+    public static PanGenomeResult ConstructPanGenome(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        double coreFraction,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
     {
         if (genomes == null || genomes.Count == 0)
         {
@@ -134,7 +156,8 @@ public static partial class PanGenomeAnalyzer
         }
 
         // Cluster genes into ortholog groups
-        var clusters = ClusterGenes(genomes, identityThreshold).ToList();
+        var clusters = ClusterGenes(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands).ToList();
 
         int totalGenomes = genomes.Count;
 

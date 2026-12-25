@@ -22,6 +22,8 @@ genome (paralogs) or with unresolvable gene ids are left out. All genomes' rows 
 An unknown genome id yields an empty string. A member whose `geneStrands` entry is `-` (from
 `cluster_genes`) is reverse-complemented before alignment.
 
+Without `genomeId`, `result` is empty and `rows` holds `{ genomeId, alignment }` for every genome.
+
 ## Core Documentation Reference
 
 - Source: [PanGenomeAnalyzer.cs#L1672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672)
@@ -30,15 +32,16 @@ An unknown genome id yields an empty string. A member whose `geneStrands` entry 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genomes` | GenomeInput[] | Yes | Genomes with ordered gene lists. |
-| `coreClusters` | GeneCluster[] | Yes | Core clusters (e.g. from `core_gene_clusters`). |
-| `genomeId` | string | Yes | Genome to extract the alignment block for. |
+| `genomes` | object[] | Yes | Genomes (id + ordered list of genes). |
+| `coreClusters` | object[] | Yes | Core gene clusters (e.g. from core_gene_clusters). |
+| `genomeId` | string | No | Genome id to extract the alignment block for; omit for all genomes. |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `result` | string | The genome's row of the concatenated core alignment (`""` if the genome is absent). |
+| `rows` | array or null | All genomes, when `genomeId` is omitted |
 
 ## Errors
 

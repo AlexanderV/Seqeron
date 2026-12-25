@@ -313,8 +313,20 @@ public record BinomialMixtureResultDto(
 public record CoreGeneClustersResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.GeneCluster> Items);
 
-/// <summary>Result of core_genome_alignment (concatenated alignment).</summary>
-public record CoreGenomeAlignmentResult(string Result);
+/// <summary>One genome's row of the core genome alignment.</summary>
+public record GenomeAlignmentRow(string GenomeId, string Alignment);
+
+/// <summary>
+/// Result of core_genome_alignment (concatenated alignment): the row of the requested genome, or (no genome id)
+/// an empty <c>Result</c> and the rows of all genomes.
+/// </summary>
+public record CoreGenomeAlignmentResult(string Result, IReadOnlyList<GenomeAlignmentRow>? Rows = null);
+
+/// <summary>One presence/absence row given to the pan-genome estimators.</summary>
+public record PresenceAbsenceRowInput(string GenomeId, IReadOnlyList<GenePresenceItem> GenePresence);
+
+/// <summary>Result of align_gene_sequences.</summary>
+public record AlignGeneSequencesResult(IReadOnlyList<string> Aligned, int ParsimonyInformativeSites);
 
 /// <summary>One accessory-cluster summary.</summary>
 public record AccessoryGeneItem(

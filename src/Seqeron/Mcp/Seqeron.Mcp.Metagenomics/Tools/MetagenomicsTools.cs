@@ -511,10 +511,14 @@ public partial class MetagenomicsTools
     public static PanGenomeResultDto ConstructPanGenome(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
-        [Description("Fraction of genomes a cluster must appear in to be 'core' (default 0.99).")] double coreFraction = 0.99)
+        [Description("Fraction of genomes a cluster must appear in to be 'core' (default 0.99).")] double coreFraction = 0.99,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true)
     {
         var dict = ToGenomesDict(genomes);
-        var result = PanGenomeAnalyzer.ConstructPanGenome(dict, identityThreshold, coreFraction);
+        var result = PanGenomeAnalyzer.ConstructPanGenome(dict, identityThreshold, coreFraction,
+            ParseSequenceType(sequenceType), emulateCdHitWordFilter, compareBothStrands);
 
         var genomeToGenes = result.GenomeToGenes
             .Select(kv => new GenomeToGenesItem(kv.Key, kv.Value.ToList()))
@@ -553,14 +557,7 @@ public partial class MetagenomicsTools
         [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false: every representative is aligned).")] bool emulateCdHitWordFilter = false,
         [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true); false = given strand only (-r 0).")] bool compareBothStrands = true)
     {
-        var type = sequenceType?.ToLowerInvariant() switch
-        {
-            "auto" => PanGenomeAnalyzer.GeneSequenceType.Auto,
-            "nucleotide" => PanGenomeAnalyzer.GeneSequenceType.Nucleotide,
-            "protein" => PanGenomeAnalyzer.GeneSequenceType.Protein,
-            _ => throw new ArgumentException(
-                $"Unknown sequenceType '{sequenceType}'; expected 'auto', 'nucleotide' or 'protein'.", nameof(sequenceType)),
-        };
+        var type = ParseSequenceType(sequenceType);
         var dict = ToGenomesDict(genomes);
         var clusters = PanGenomeAnalyzer
             .ClusterGenes(dict, identityThreshold, type, emulateCdHitWordFilter, compareBothStrands)
@@ -596,12 +593,18 @@ public partial class MetagenomicsTools
     [McpServerTool(Name = "fit_heaps_law", Title = "Pan-genome — Fit Heaps' Law", ReadOnly = true)]
     [Description("Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).")]
     public static HeapsLawFitDto FitHeapsLaw(
-        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
-        [Description("0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).")] int permutations = 0)
+        [Description("0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).")] int permutations = 0,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
     {
-        var dict = ToGenomesDict(genomes);
-        var fit = PanGenomeAnalyzer.FitHeapsLaw(dict, identityThreshold, permutations);
+        var matrix = PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+            sequenceType, emulateCdHitWordFilter, compareBothStrands);
+        var fit = PanGenomeAnalyzer.FitHeapsLaw(matrix, permutations);
         return new HeapsLawFitDto(fit.Intercept, fit.Alpha, fit.IsOpen);
     }
 
@@ -612,10 +615,16 @@ public partial class MetagenomicsTools
     [McpServerTool(Name = "fit_core_new_gene_decay", Title = "Pan-genome — Fit Core/New Gene Decay", ReadOnly = true)]
     [Description("Extrapolate the core genome and the new genes per added genome (Tettelin et al. 2005): F(n) = Amplitude·exp(−n/DecayConstant) + Asymptote fitted by least squares to the mean counts over all genome combinations (core: n = 1..G, needs >= 3 genomes; new genes: n = 2..G, needs >= 4). Asymptote is the core-genome size, or the new genes per genome tg(θ). Converged is false (parameters null) when the data have no finite exponential fit.")]
     public static ExponentialDecayModelDto FitCoreNewGeneDecay(
-        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
-        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9)
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
     {
-        var model = PanGenomeAnalyzer.FitExponentialDecay(ToGenomesDict(genomes), identityThreshold);
+        var model = PanGenomeAnalyzer.FitExponentialDecay(PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+            sequenceType, emulateCdHitWordFilter, compareBothStrands));
         return new ExponentialDecayModelDto(ToDto(model.CoreGenes), ToDto(model.NewGenes));
 
         static double? Defined(double value) => double.IsFinite(value) ? value : null;
@@ -633,14 +642,15 @@ public partial class MetagenomicsTools
     [McpServerTool(Name = "chao_pan_genome_size", Title = "Pan-genome — Chao Size Estimate", ReadOnly = true)]
     [Description("Chao lower-bound estimate of the pan-genome size, round(S + y1²/(2·y2)) (micropan chao(); S = observed gene clusters, yk = clusters in exactly k genomes). Fails when no cluster is in exactly 2 genomes.")]
     public static ChaoPanGenomeSizeResult ChaoPanGenomeSize(
-        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
-        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9)
-    {
-        var dict = ToGenomesDict(genomes);
-        var clusters = PanGenomeAnalyzer.ClusterGenes(dict, identityThreshold).ToList();
-        return new ChaoPanGenomeSizeResult(PanGenomeAnalyzer.EstimatePanGenomeSizeChao(
-            PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(dict, clusters)));
-    }
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
+        => new(PanGenomeAnalyzer.EstimatePanGenomeSizeChao(PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+            sequenceType, emulateCdHitWordFilter, compareBothStrands)));
 
     /// <summary>
     /// micropan binomixEstimate(); delegates to
@@ -649,13 +659,20 @@ public partial class MetagenomicsTools
     [McpServerTool(Name = "binomial_mixture_estimate", Title = "Pan-genome — Binomial Mixture Estimate", ReadOnly = true)]
     [Description("Binomial mixture estimates of pan- and core-genome size (micropan binomixEstimate(); Hogg 2007, Snipen 2009): one model per component count K with core size, pan size, BIC and components (detection probability, mixing proportion); best = smallest BIC (widen componentCounts if that is the largest K).")]
     public static BinomialMixtureResultDto BinomialMixtureEstimate(
-        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
         [Description("Component counts K to fit, each >= 2 (default 3, 4, 5).")] IReadOnlyList<int>? componentCounts = null,
-        [Description("Detection probability of core genes, in (0, 1] (default 1).")] double coreDetectionProbability = 1.0)
+        [Description("Detection probability of core genes, in (0, 1] (default 1).")] double coreDetectionProbability = 1.0,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
     {
         var result = PanGenomeAnalyzer.EstimateBinomialMixture(
-            ToGenomesDict(genomes), identityThreshold, componentCounts, coreDetectionProbability);
+            PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+                sequenceType, emulateCdHitWordFilter, compareBothStrands),
+            componentCounts, coreDetectionProbability);
         return new BinomialMixtureResultDto(result.Models, result.Best);
     }
 
@@ -681,14 +698,21 @@ public partial class MetagenomicsTools
     /// (per-cluster multiple alignment, concatenated; gaps for absent genes).
     /// </summary>
     [McpServerTool(Name = "core_genome_alignment", Title = "Pan-genome — Core Genome Alignment", ReadOnly = true)]
-    [Description("Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).")]
+    [Description("Core genome alignment: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). Returns the row of genomeId in 'result', or, without genomeId, the rows of all genomes in 'rows'.")]
     public static CoreGenomeAlignmentResult CoreGenomeAlignment(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Core gene clusters (e.g. from core_gene_clusters).")]
         IReadOnlyList<PanGenomeAnalyzer.GeneCluster> coreClusters,
-        [Description("Genome id to extract the alignment block for.")] string genomeId)
+        [Description("Genome id to extract the alignment block for; omit for all genomes.")] string? genomeId = null)
     {
         var dict = ToGenomesDict(genomes);
+        if (genomeId is null)
+        {
+            var rows = PanGenomeAnalyzer.CreateCoreGenomeAlignments(dict, coreClusters);
+            return new CoreGenomeAlignmentResult(
+                "", rows.Select(kv => new GenomeAlignmentRow(kv.Key, kv.Value)).ToList());
+        }
+
         var alignment = PanGenomeAnalyzer.CreateCoreGenomeAlignment(dict, coreClusters, genomeId);
         return new CoreGenomeAlignmentResult(alignment);
     }
@@ -743,16 +767,96 @@ public partial class MetagenomicsTools
         [Description("Core gene clusters to filter (e.g. from core_gene_clusters).")]
         IReadOnlyList<PanGenomeAnalyzer.GeneCluster> coreClusters,
         [Description("Total number of genomes in the analysis.")] int totalGenomes,
-        [Description("Maximum number of markers to return (default 100).")] int maxMarkers = 100)
+        [Description("Maximum number of markers to return (default 100).")] int maxMarkers = 100,
+        [Description("Alphabet that defines the character states of the informative-site count: 'auto' (default; IQ-TREE's detection), 'nucleotide' or 'protein'.")] string sequenceType = "auto")
     {
         var dict = ToGenomesDict(genomes);
-        var markers = PanGenomeAnalyzer.SelectPhylogeneticMarkers(dict, coreClusters, totalGenomes, maxMarkers).ToList();
+        var markers = PanGenomeAnalyzer.SelectPhylogeneticMarkers(
+            dict, coreClusters, totalGenomes, maxMarkers, aligner: null, ParseSequenceType(sequenceType)).ToList();
         return new SelectPhylogeneticMarkersResult(markers);
+    }
+
+    /// <summary>
+    /// Centre-star multiple alignment of gene or protein sequences and its parsimony-informative sites; delegates to
+    /// <see cref="PanGenomeAnalyzer.AlignGeneSequences"/> and
+    /// <see cref="PanGenomeAnalyzer.CountParsimonyInformativeSites(IReadOnlyList{string}, PanGenomeAnalyzer.GeneSequenceType)"/>.
+    /// </summary>
+    [McpServerTool(Name = "align_gene_sequences", Title = "Pan-genome — Align Gene Sequences", ReadOnly = true)]
+    [Description("Centre-star multiple alignment of the members of a gene cluster (the aligner of core_genome_alignment and select_phylogenetic_markers): centre = longest sequence, pairwise global alignment with affine gaps and BLASTN scores (proteins are scored by identity, not BLOSUM). Returns equal-length rows in input order and the number of parsimony-informative columns. With alignedInput=true the sequences are already aligned and only the columns are counted.")]
+    public static AlignGeneSequencesResult AlignGeneSequences(
+        [Description("Sequences (gaps '-' and '.' are removed before aligning).")] IReadOnlyList<string> sequences,
+        [Description("Alphabet of the informative-site count: 'auto' (default; IQ-TREE's detection), 'nucleotide' or 'protein'.")] string sequenceType = "auto",
+        [Description("Sequences are already aligned (equal length): do not realign (default false).")] bool alignedInput = false)
+    {
+        if (sequences is null || sequences.Count == 0)
+            throw new ArgumentException("At least one sequence is required", nameof(sequences));
+        if (sequences.Any(s => s is null))
+            throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+        if (alignedInput && sequences.Any(s => s.Length != sequences[0].Length))
+            throw new ArgumentException("Aligned sequences must have equal length", nameof(sequences));
+
+        var type = ParseSequenceType(sequenceType);
+        var rows = alignedInput ? sequences : PanGenomeAnalyzer.AlignGeneSequences(sequences);
+        return new AlignGeneSequencesResult(rows, PanGenomeAnalyzer.CountParsimonyInformativeSites(rows, type));
     }
 
     #endregion
 
     #region Helpers
+
+    private static PanGenomeAnalyzer.GeneSequenceType ParseSequenceType(string? sequenceType)
+        => sequenceType?.ToLowerInvariant() switch
+        {
+            "auto" => PanGenomeAnalyzer.GeneSequenceType.Auto,
+            "nucleotide" => PanGenomeAnalyzer.GeneSequenceType.Nucleotide,
+            "protein" => PanGenomeAnalyzer.GeneSequenceType.Protein,
+            _ => throw new ArgumentException(
+                $"Unknown sequenceType '{sequenceType}'; expected 'auto', 'nucleotide' or 'protein'.", nameof(sequenceType)),
+        };
+
+    // The presence/absence rows of the pan-genome estimators: supplied, or clustered from the genomes.
+    private static IReadOnlyList<PanGenomeAnalyzer.GenePresenceRow> PresenceMatrix(
+        IReadOnlyList<GenomeInput>? genomes,
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence,
+        double identityThreshold,
+        string sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
+    {
+        var type = ParseSequenceType(sequenceType);
+        if ((genomes is null) == (presenceAbsence is null))
+            throw new ArgumentException("Give either genomes or presenceAbsence", nameof(genomes));
+
+        if (presenceAbsence is not null)
+        {
+            if (presenceAbsence.Select(r => r.GenomeId).Distinct(StringComparer.Ordinal).Count() != presenceAbsence.Count)
+                throw new ArgumentException("Genome ids of presenceAbsence must be unique", nameof(presenceAbsence));
+            var rows = new List<PanGenomeAnalyzer.GenePresenceRow>(presenceAbsence.Count);
+            foreach (var row in presenceAbsence)
+            {
+                var presence = new Dictionary<string, bool>(StringComparer.Ordinal);
+                foreach (var item in row.GenePresence)
+                {
+                    if (!presence.TryAdd(item.ClusterId, item.Present))
+                        throw new ArgumentException(
+                            $"Cluster '{item.ClusterId}' is repeated in genome '{row.GenomeId}'.", nameof(presenceAbsence));
+                }
+
+                rows.Add(new PanGenomeAnalyzer.GenePresenceRow(
+                    row.GenomeId, presence, presence.Count, presence.Count(kv => kv.Value)));
+            }
+
+            return rows;
+        }
+
+        var dict = ToGenomesDict(genomes!);
+        if (dict.Count == 0)
+            return Array.Empty<PanGenomeAnalyzer.GenePresenceRow>();
+        var clusters = PanGenomeAnalyzer
+            .ClusterGenes(dict, identityThreshold, type, emulateCdHitWordFilter, compareBothStrands)
+            .ToList();
+        return PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(dict, clusters).ToList();
+    }
 
     private static Seqeron.Genomics.Metagenomics.TaxonomyTree ToTaxonomyTree(
         IReadOnlyList<TaxonNodeInput> nodes)

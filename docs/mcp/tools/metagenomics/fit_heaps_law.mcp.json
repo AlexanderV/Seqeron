@@ -6,42 +6,167 @@
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.FitHeapsLaw",
   "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398",
-  "description": "Fit Heaps' law n(N) = Intercept * N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).",
+  "description": "Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "genomes": {
-        "type": "array",
         "description": "Genomes (id + ordered list of genes).",
+        "type": [
+          "array",
+          "null"
+        ],
         "items": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
-            "genomeId": { "type": "string" },
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "genes": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
-                "type": "object",
-                "properties": { "geneId": { "type": "string" }, "sequence": { "type": "string" } },
-                "required": ["geneId", "sequence"]
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "geneId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sequence": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "sequence"
+                ]
               }
             }
           },
-          "required": ["genomeId", "genes"]
-        }
+          "required": [
+            "genomeId",
+            "genes"
+          ]
+        },
+        "default": null
       },
-      "identityThreshold": { "type": "number", "description": "Ortholog-clustering identity threshold (default 0.9).", "default": 0.9 },
-      "permutations": { "type": "integer", "description": "0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).", "default": 0, "minimum": 0 }
-    },
-    "required": ["genomes"]
+      "identityThreshold": {
+        "description": "Sequence-identity threshold for ortholog clustering (default 0.9).",
+        "type": "number",
+        "default": 0.9
+      },
+      "permutations": {
+        "description": "0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).",
+        "type": "integer",
+        "default": 0
+      },
+      "sequenceType": {
+        "description": "Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).",
+        "type": "string",
+        "default": "auto"
+      },
+      "emulateCdHitWordFilter": {
+        "description": "Reproduce the CD-HIT program's short-word filter and candidate order (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "compareBothStrands": {
+        "description": "Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "presenceAbsence": {
+        "description": "Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genePresence": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "clusterId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "present": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "clusterId",
+                  "present"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genePresence"
+          ]
+        },
+        "default": null
+      }
+    }
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "intercept": { "type": "number", "description": "Heaps' law intercept K (micropan Intercept, [0,10000])." },
-      "alpha": { "type": "number", "description": "Heaps' law decay exponent alpha (micropan alpha, [0,2])." },
-      "isOpen": { "type": "boolean", "description": "true when alpha < 1 (open pan-genome)." }
+      "intercept": {
+        "type": "number",
+        "description": "Heaps' law intercept K (micropan Intercept, [0,10000])."
+      },
+      "alpha": {
+        "type": "number",
+        "description": "Heaps' law decay exponent alpha (micropan alpha, [0,2])."
+      },
+      "isOpen": {
+        "type": "boolean",
+        "description": "true when alpha < 1 (open pan-genome)."
+      }
     },
-    "required": ["intercept", "alpha", "isOpen"]
+    "required": [
+      "intercept",
+      "alpha",
+      "isOpen"
+    ]
   },
   "errors": [],
   "examples": [
@@ -49,18 +174,60 @@
       "name": "Constant new-gene curve -> open",
       "input": {
         "genomes": [
-          { "genomeId": "g1", "genes": [ { "geneId": "c1", "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA" } ] },
-          { "genomeId": "g2", "genes": [ { "geneId": "c2", "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA" }, { "geneId": "a", "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" } ] },
-          { "genomeId": "g3", "genes": [ { "geneId": "c3", "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA" }, { "geneId": "b", "sequence": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC" } ] }
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "c1",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g2",
+            "genes": [
+              {
+                "geneId": "c2",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "a",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g3",
+            "genes": [
+              {
+                "geneId": "c3",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "b",
+                "sequence": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+              }
+            ]
+          }
         ],
         "permutations": 1
       },
-      "output": { "intercept": 1.0, "alpha": 0.0, "isOpen": true }
+      "output": {
+        "intercept": 1.0,
+        "alpha": 0.0,
+        "isOpen": true
+      }
     },
     {
       "name": "Empty input -> degenerate closed fit",
-      "input": { "genomes": [] },
-      "output": { "intercept": 0.0, "alpha": 0.0, "isOpen": false }
+      "input": {
+        "genomes": []
+      },
+      "output": {
+        "intercept": 0.0,
+        "alpha": 0.0,
+        "isOpen": false
+      }
     }
   ]
 }
