@@ -55,7 +55,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_clumps` | Finds k-mers that occur at least minOccurrences times within any sliding window of size windowSize. |
 | `find_common_regions` | All common regions between two DNA sequences with length >= minLength. |
 | `find_conserved_clusters` | Gene clusters conserved in all genomes: common intervals, or gene teams when maxGap > 0. |
-| `find_conserved_genes` | Tettelin et al. (2005) gene conservation of one strain in another from the caller's ssearch / fasta / tfasty `-m 8` results (>= 50% identity over >= 50% of the gene). |
+| `find_conserved_genes` | Tettelin et al. (2005) gene conservation of one strain in another from ssearch / fasta / tfasty `-m 8` results (>= 50% identity over >= 50% of the gene); ssearch can also be run natively. |
 | `find_degenerate_motif` | Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V). |
 | `find_degenerate_repeats` | Finds **all maximal degenerate repeats** with at most maxDifferences differences (Kurtz et al. 2000 REPuter; Vmatch -e k / -h k, -p, -allma… |
 | `find_direct_repeats` | Identical sequences appearing twice with a spacer between them. |
@@ -131,7 +131,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_chou_fasman` | Propensity profile: per-window mean Chou-Fasman helix/sheet/turn parameters (window 1 = per residue); not an assignment (see `chou_fasman_assign`). |
 | `predict_coiled_coils` | Coiled-coil regions by the COILS method (probability per region). |
 | `predict_disorder` | TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with subtype classification; uncalibrated confidence only with `includeConfidence=true` (Permissive mode). |
-| `predict_low_complexity_seg` | SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2. |
+| `predict_low_complexity_seg` | SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2, probability-minimising trim; `seg` options `-t` (maxTrim), `-o` (mergeOverlaps), `-m` (minHighComplexityLength). |
 | `predict_morfs` | Predicts Molecular Recognition Features as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic, not a trained predictor). |
 | `predict_replication_origin` | Predicts replication origin and terminus from cumulative GC skew extrema (optional `circular`; `windowSize` = Grigoriev windowed diagram; `skewIndexWindow` adds the SkewIT Skew Index). |
 | `predict_rna_structure` | Greedy non-overlapping stem-loop selection — produces dot-bracket notation, base pairs, stems, pseudoknots, and total MFE. |

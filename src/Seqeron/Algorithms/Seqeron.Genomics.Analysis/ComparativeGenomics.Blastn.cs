@@ -204,20 +204,38 @@ public static partial class ComparativeGenomics
         for (int s = 0; s < subjects.Count; s++)
         {
             var record = subjects[s];
-            var words = FindBlastnWords(lookup, record, wordParameters);
+            var candidates = new[] { new List<BlastnCandidate>(), new List<BlastnCandidate>() };
+
+            // A long record is searched up to the traceback in overlapping chunks (s_GetNextSubjectChunk); the HSP
+            // lists of the chunks are merged.
+            foreach (var (chunkOffset, chunk) in record.Chunks())
+            {
+                var words = FindBlastnWords(lookup, chunk, wordParameters);
+                for (int strand = 0; strand < 2; strand++)
+                {
+                    string query = strands[strand];
+                    int offset = strand * (fragment.Length + 1);
+                    var initial = words.Where(h => StrandOf(h) == strand)
+                        .Select(h => (Word: h.QueryOffset - offset, SubjectWord: h.SubjectOffset,
+                            Segment: new BlastnExtent(h.Score, h.QueryStart - offset,
+                                h.QueryStart - offset + h.Length, h.SubjectStart, h.SubjectStart + h.Length)));
+                    var found = gapped
+                        ? PurgePreliminaryBlastnHits(
+                            PreliminaryBlastnHits(query, chunk.Packed, initial, xDrop, ReachesCutoff))
+                        : initial.Select(h => new BlastnCandidate(h.Segment, h.Word, h.SubjectWord)).ToList();
+                    candidates[strand] = MergeBlastnChunk(
+                        candidates[strand], found.ConvertAll(c => c.Shift(chunkOffset)), chunkOffset, gapped);
+                }
+            }
+
             for (int strand = 0; strand < 2; strand++)
             {
                 string query = strands[strand];
-                int offset = strand * (fragment.Length + 1);
-                var initial = words.Where(h => StrandOf(h) == strand)
-                    .Select(h => (Word: h.QueryOffset - offset, SubjectWord: h.SubjectOffset,
-                        Segment: new BlastnExtent(h.Score, h.QueryStart - offset, h.QueryStart - offset + h.Length,
-                            h.SubjectStart, h.SubjectStart + h.Length)));
                 if (!gapped)
                 {
                     // blast_engine.c reaps by E-value on the preliminary score (packed subject) before the segments are
                     // re-evaluated with the ambiguity codes, and again after.
-                    foreach (var (_, _, segment) in initial.Where(h => IsSignificant(h.Segment.Score)))
+                    foreach (var (segment, _, _) in candidates[strand].Where(c => IsSignificant(c.Extent.Score)))
                     {
                         if (ReevaluateBlastnSegment(query, record.Sequence, segment, cutoff) is { } kept
                             && IsSignificant(kept.Score))
@@ -230,45 +248,12 @@ public static partial class ComparativeGenomics
                     continue;
                 }
 
-                // BLAST_GetGappedScore: preliminary gapped extensions over the packed subject, best segment first.
-                var preliminary = new List<(BlastnExtent Extent, int QueryAnchor, int SubjectAnchor)>();
-                var preliminaryTree = new BlastnContainmentTree();
-                foreach (var (word, subjectWord, segment) in initial)
-                {
-                    if (preliminaryTree.Contains(segment))
-                        continue;
-
-                    // The start is 3 letters into the word; the extension splits at the next 4-letter boundary of
-                    // the subject, with X-drop no larger than the segment score (and no smaller than a new gap).
-                    int queryStart = word, subjectStart = subjectWord;
-                    if (segment.SubjectEnd >= subjectStart + 8)
-                    {
-                        queryStart += 3;
-                        subjectStart += 3;
-                    }
-
-                    int split = 4 - subjectStart % 4;
-                    if (queryStart + split > query.Length || subjectStart + split > record.Packed.Length)
-                        split -= 4;
-
-                    // s_BlastAlignPackedNucl walks the subject in the outer loop (it decides which of equally scoring
-                    // ends and which X-drop region are taken), so the sequences swap places; the matrix is symmetric.
-                    var swapped = ExtendGapped(record.Packed, query, subjectStart + split - 1, queryStart + split - 1,
-                        Math.Max(Math.Min(xDrop, segment.Score), -scoring.GapOpen - scoring.GapExtend), null);
-                    var extent = TransposeBlastnExtent(swapped);
-                    if (ReachesCutoff(extent.Score))
-                    {
-                        preliminary.Add((extent, queryStart, subjectStart));
-                        preliminaryTree.Add(extent);
-                    }
-                }
-
                 var alignments = new List<BlastnAlignment>();
                 var operations = new List<byte>();
                 var tracebackTree = new BlastnContainmentTree();
                 // s_Blast_HSPListReapByPrelimEvalue before the traceback.
-                foreach (var (extent, queryStart, subjectStart) in PurgePreliminaryBlastnHits(preliminary)
-                    .Where(h => IsSignificant(h.Extent.Score)))
+                foreach (var (extent, queryStart, subjectStart) in candidates[strand]
+                    .Where(c => IsSignificant(c.Extent.Score)))
                 {
                     // BLAST_ComputeTraceback: a preliminary alignment inside one already traced back is dropped.
                     if (tracebackTree.Contains(extent))
@@ -295,6 +280,50 @@ public static partial class ComparativeGenomics
         return hits;
     }
 
+    /// <summary>
+    /// <c>BLAST_GetGappedScore</c>: preliminary gapped extensions of the initial hits of one query strand over the
+    /// packed subject (chunk), best segment first.
+    /// </summary>
+    private static List<BlastnCandidate> PreliminaryBlastnHits(
+        string query, string packedSubject, IEnumerable<(int Word, int SubjectWord, BlastnExtent Segment)> initial,
+        int xDrop, Func<int, bool> reachesCutoff)
+    {
+        var scoring = SequenceAligner.BlastDna;
+        var preliminary = new List<BlastnCandidate>();
+        var tree = new BlastnContainmentTree();
+        foreach (var (word, subjectWord, segment) in initial)
+        {
+            if (tree.Contains(segment))
+                continue;
+
+            // The start is 3 letters into the word; the extension splits at the next 4-letter boundary of the
+            // subject, with X-drop no larger than the segment score (and no smaller than a new gap).
+            int queryStart = word, subjectStart = subjectWord;
+            if (segment.SubjectEnd >= subjectStart + 8)
+            {
+                queryStart += 3;
+                subjectStart += 3;
+            }
+
+            int split = 4 - subjectStart % 4;
+            if (queryStart + split > query.Length || subjectStart + split > packedSubject.Length)
+                split -= 4;
+
+            // s_BlastAlignPackedNucl walks the subject in the outer loop (it decides which of equally scoring ends
+            // and which X-drop region are taken), so the sequences swap places; the matrix is symmetric.
+            var swapped = ExtendGapped(packedSubject, query, subjectStart + split - 1, queryStart + split - 1,
+                Math.Max(Math.Min(xDrop, segment.Score), -scoring.GapOpen - scoring.GapExtend), null);
+            var extent = TransposeBlastnExtent(swapped);
+            if (reachesCutoff(extent.Score))
+            {
+                preliminary.Add(new BlastnCandidate(extent, queryStart, subjectStart));
+                tree.Add(extent);
+            }
+        }
+
+        return preliminary;
+    }
+
     /// <summary>An extent computed with query and subject exchanged, in query/subject coordinates again.</summary>
     private static BlastnExtent TransposeBlastnExtent(BlastnExtent e)
     {
@@ -306,23 +335,19 @@ public static partial class ComparativeGenomics
     /// <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c> after the preliminary stage (of alignments sharing a start or
     /// an end only the first in the sort order stays) followed by the sort by score (<c>ScoreCompareHSPs</c>).
     /// </summary>
-    private static List<(BlastnExtent Extent, int QueryAnchor, int SubjectAnchor)> PurgePreliminaryBlastnHits(
-        List<(BlastnExtent Extent, int QueryAnchor, int SubjectAnchor)> hits)
+    private static List<BlastnCandidate> PurgePreliminaryBlastnHits(List<BlastnCandidate> hits)
     {
         var byStart = hits
             .OrderBy(h => h.Extent.QueryStart).ThenBy(h => h.Extent.SubjectStart)
             .ThenByDescending(h => h.Extent.Score)
             .ThenByDescending(h => h.Extent.QueryEnd).ThenByDescending(h => h.Extent.SubjectEnd)
             .DistinctBy(h => (h.Extent.QueryStart, h.Extent.SubjectStart));
-        return byStart
+        var byEnd = byStart
             .OrderBy(h => h.Extent.QueryEnd).ThenBy(h => h.Extent.SubjectEnd)
             .ThenByDescending(h => h.Extent.Score)
             .ThenByDescending(h => h.Extent.QueryStart).ThenByDescending(h => h.Extent.SubjectStart)
-            .DistinctBy(h => (h.Extent.QueryEnd, h.Extent.SubjectEnd))
-            .OrderByDescending(h => h.Extent.Score)
-            .ThenBy(h => h.Extent.SubjectStart).ThenByDescending(h => h.Extent.SubjectEnd)
-            .ThenBy(h => h.Extent.QueryStart).ThenByDescending(h => h.Extent.QueryEnd)
-            .ToList();
+            .DistinctBy(h => (h.Extent.QueryEnd, h.Extent.SubjectEnd));
+        return SortBlastnCandidates(byEnd);
     }
 
     /// <summary>

@@ -3437,7 +3437,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_genes", Title = "Comparative — Conserved Genes (Tettelin 2005)", ReadOnly = true)]
-    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs; the searches themselves are not run here.")]
+    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins); fasta and tfasty are not run here.")]
     public static FindConservedGenesResult FindConservedGenes(
         [Description("Predicted proteins of strain A (sequence = amino acids).")] GeneInput[] proteins,
         [Description("Predicted ORFs of strain A (sequence = DNA), same ids as their proteins.")] GeneInput[] genes,
@@ -3445,7 +3445,8 @@ public class AnalysisTools
         [Description("-m 8 output of 'fasta36 -m 8 A.genes.fna B.genome.fna' (default empty).")] string geneVsGenome = "",
         [Description("-m 8 output of 'tfasty36 -m 8 A.faa B.genome.fna' (default empty).")] string proteinVsGenome = "",
         [Description("Minimum percent identity of an alignment (default 50).")] double minPercentIdentity = 50.0,
-        [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5)
+        [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5,
+        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null)
     {
         if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
             throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
@@ -3457,7 +3458,8 @@ public class AnalysisTools
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(geneVsGenome ?? ""),
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsGenome ?? ""),
             minPercentIdentity,
-            minCoverage);
+            minCoverage,
+            otherProteins is null ? null : ToGenes(otherProteins));
 
         var items = results
             .Select(r => new GeneConservationItem(
@@ -3656,19 +3658,37 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Same algorithm as find_protein_low_complexity_regions with the seg defaults and dominant-residue labels.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
         [Description("K1 trigger entropy threshold in bits (default 2.2).")] double triggerThreshold = 2.2,
         [Description("K2 extension entropy threshold in bits (default 2.5).")] double extensionThreshold = 2.5,
-        [Description("Minimum reported region length (default 1).")] int minLength = 1)
+        [Description("Minimum reported region length (default 1).")] int minLength = 1,
+        [Description("Trim limit in residues (seg -t, default 100); 0 or 1 switch the trim off.")] int maxTrim = 100,
+        [Description("False: report overlapping segments one by one (seg -o). Default true: merge them.")] bool mergeOverlaps = true,
+        [Description("Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false.")] int minHighComplexityLength = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (triggerWindow < 1)
+            throw new ArgumentOutOfRangeException(nameof(triggerWindow), "Window size must be at least 1");
+        if (maxTrim < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxTrim), "Trim limit must be at least 0");
+        if (minHighComplexityLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minHighComplexityLength), "Minimum high-complexity length must be at least 0");
 
+        var options = global::Seqeron.Genomics.Alignment.SegOptions.NcbiSeg with
+        {
+            Window = triggerWindow,
+            Locut = triggerThreshold,
+            Hicut = extensionThreshold,
+            MaxTrim = maxTrim,
+            MergeOverlaps = mergeOverlaps,
+            MinHighComplexityLength = minHighComplexityLength,
+        };
         var items = DisorderPredictor
-            .PredictLowComplexityRegions(sequence, triggerWindow, triggerThreshold, extensionThreshold, minLength)
+            .PredictLowComplexityRegions(sequence, options, minLength)
             .Select(t => new SegRegionItem(t.Start, t.End, t.Type))
             .ToArray();
         return new PredictLowComplexitySegResult(items);

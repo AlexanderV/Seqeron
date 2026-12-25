@@ -643,7 +643,7 @@ public class OncologyAnalyzer_BootstrapExposures_Tests
     public void BootstrapExposures_NullCatalog_Throws()
     {
         Assert.Throws<ArgumentNullException>(
-            () => OncologyAnalyzer.BootstrapExposures(null!, SingleUnitSignature),
+            () => OncologyAnalyzer.BootstrapExposures((IReadOnlyList<int>)null!, SingleUnitSignature),
             "Null catalog must throw ArgumentNullException.");
     }
 

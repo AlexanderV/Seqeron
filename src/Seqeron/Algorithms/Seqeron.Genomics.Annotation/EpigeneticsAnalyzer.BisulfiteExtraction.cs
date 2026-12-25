@@ -410,28 +410,17 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
+    // Bismark's gapped-read subset of the SAMv1 CIGAR: the grammar and length limits are Core.Cigar's; only M, I, D and S, every length positive, an M present and the query-consuming
+    // operations covering the read.
     private static List<(int Count, char Op)> ParseCigar(string cigar, int readLength, string parameterName)
     {
-        var ops = new List<(int, char)>();
-        int number = 0, digits = 0, consumed = 0;
-        foreach (char c in cigar)
-        {
-            if (c is >= '0' and <= '9')
-            {
-                number = checked(number * 10 + (c - '0'));
-                digits++;
-                continue;
-            }
-            if (digits == 0 || number == 0 || c is not ('M' or 'I' or 'D' or 'S'))
-                throw new ArgumentException($"The CIGAR '{cigar}' is not a sequence of positive-length M, I, D and S operations.", parameterName);
-            if (c != 'D')
-                consumed += number;
-            ops.Add((number, c));
-            number = digits = 0;
-        }
-        if (digits != 0 || ops.Count == 0 || consumed != readLength || !ops.Exists(o => o.Item2 == 'M'))
+        if (!Cigar.TryParse(cigar, out var parsed, out _)
+            || parsed.Count == 0
+            || parsed.Any(o => o.Length == 0 || o.Operation is not ('M' or 'I' or 'D' or 'S')))
+            throw new ArgumentException($"The CIGAR '{cigar}' is not a sequence of positive-length M, I, D and S operations.", parameterName);
+        if (Cigar.QueryLength(parsed) != readLength || !parsed.Any(o => o.Operation == 'M'))
             throw new ArgumentException($"The CIGAR '{cigar}' must contain an M operation and cover the {readLength} bases of the read.", parameterName);
-        return ops;
+        return parsed.Select(o => (o.Length, o.Operation)).ToList();
     }
 
     /// <summary>

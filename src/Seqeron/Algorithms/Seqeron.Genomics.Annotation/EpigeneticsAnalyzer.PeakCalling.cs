@@ -310,7 +310,7 @@ public static partial class EpigeneticsAnalyzer
                 var key = ((int)track.Treat[i], track.Lambda[i]);
                 if (!pCache.TryGetValue(key, out var p))
                 {
-                    p = (float)(-1.0 * PoissonUpperTailLog10(key.Item1, key.Item2));
+                    p = (float)(-1.0 * StatisticsHelper.Log10PoissonUpperTailMacs3(key.Item1, key.Item2));
                     pCache[key] = p;
                 }
                 scores[i] = p;
@@ -685,48 +685,6 @@ public static partial class EpigeneticsAnalyzer
                 j++;
         }
         return (ends.ToArray(), first.ToArray(), second.ToArray());
-    }
-
-    // MACS3 log10_poisson_cdf_Q_large_lambda: log10 P(X > k), summed in log space until a term changes the sum by < 1e-5,
-    // rounded to 5 decimals like Python round (kept separate from StatisticsHelper for numerical parity with MACS3).
-    private static double PoissonUpperTailLog10(int k, double lambda)
-    {
-        double logLambda = Math.Log(lambda);
-        long m = (long)k + 1;
-        double sumLog = 0;
-        for (long i = 1; i <= m; i++)
-            sumLog += Math.Log(i);
-        double term = m * logLambda - sumLog;
-        double sum = term;
-        while (true)
-        {
-            m++;
-            double next = term + logLambda - Math.Log(m);
-            double previous = sum;
-            sum = previous > next
-                ? previous + double.LogP1(Math.Exp(next - previous))
-                : next + double.LogP1(Math.Exp(previous - next));
-            if (Math.Abs(previous - sum) < 1e-5)
-                break;
-            term = next;
-        }
-        return RoundToFiveDecimals((sum - lambda) / Math.Log(10));
-    }
-
-    private static double RoundToFiveDecimals(double x)
-    {
-        double n = Math.Round(x * 1e5, MidpointRounding.ToEven);
-        // Exact side of the half-way points of x * 10^5 (fused multiply-add rounds once).
-        double above = Math.FusedMultiplyAdd(x, 1e5, -(n + 0.5));
-        if (above > 0 || above == 0 && n % 2 != 0)
-            n += 1;
-        else
-        {
-            double below = Math.FusedMultiplyAdd(x, 1e5, -(n - 0.5));
-            if (below < 0 || below == 0 && n % 2 != 0)
-                n -= 1;
-        }
-        return n / 1e5;
     }
 
     // __cal_pvalue_qvalue_table: q = p + log10(rank) - log10(N) over the length-weighted p-scores, monotone, floored at 0; float32.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Seqeron.Genomics.Tests.Unit.Core;
@@ -81,6 +82,159 @@ public class NumPyRandom_Tests
         Assert.That(word, Is.EqualTo(4123659995u));
     }
 
+    #region Stored numbers of NumPy and R (TestData/Oncology/numpy_random_oracle.py)
+
+    private static IEnumerable<string[]> OracleLines(string kind)
+    {
+        using Stream raw = typeof(NumPyRandom_Tests).Assembly.GetManifestResourceStream(
+            "Seqeron.Genomics.Tests.TestData.Oncology.numpy_random_oracle.txt")!;
+        using var reader = new StreamReader(raw);
+        return reader.ReadToEnd().Split('\n').Select(line => line.Split('\t')).Where(fields => fields[0] == kind).ToArray();
+    }
+
+    private static IEnumerable<TestCaseData> States => OracleLines("STATE").Select(
+        (f, i) => new TestCaseData(f[1], f[2], f[3], f[4]).SetArgDisplayNames(f[1], $"position {f[2]}", $"line {i}"));
+
+    // The state of a running generator: RandomState.get_state() of NumPy, .Random.seed of R. The numbers after it are the
+    // 1st to 5th, 624th, 625th, 699th and 700th, so every state is regenerated once or twice in between.
+    [TestCaseSource(nameof(States))]
+    public void MersenneTwisterFromState_ContinuesNumPyAndR(string program, string position, string state, string next)
+    {
+        uint[] words = [.. state.Split(',').Select(word => uint.Parse(word, CultureInfo.InvariantCulture))];
+        MersenneTwister19937 twister = MersenneTwister19937.FromState(words, int.Parse(position, CultureInfo.InvariantCulture));
+        Array.Clear(words); // the generator keeps its own copy
+        uint[] drawn = [.. Enumerable.Range(0, 700).Select(_ => twister.NextUInt32())];
+        double unit = program == "R" ? 2.3283064365386963e-10 : 1.0; // R MT_genrand
+
+        Assert.That(new[] { 0, 1, 2, 3, 4, 623, 624, 698, 699 }.Select(i => drawn[i] * unit), Is.EqualTo(Numbers(next)));
+    }
+
+    [Test]
+    public void MersenneTwisterFromState_DefaultPosition_RegeneratesFirst()
+    {
+        uint[] state = [.. Enumerable.Range(1, MersenneTwister19937.StateLength).Select(i => (uint)i * 2654435761u)];
+
+        Assert.That(MersenneTwister19937.FromState(state).NextUInt32(),
+            Is.EqualTo(MersenneTwister19937.FromState(state, MersenneTwister19937.StateLength).NextUInt32()));
+    }
+
+    [Test]
+    public void MersenneTwisterFromState_InvalidState_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => MersenneTwister19937.FromState(new uint[623]));
+            Assert.Throws<ArgumentException>(() => MersenneTwister19937.FromState(new uint[625]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => MersenneTwister19937.FromState(new uint[624], -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => MersenneTwister19937.FromState(new uint[624], 625));
+            Assert.DoesNotThrow(() => MersenneTwister19937.FromState(new uint[624], 0));
+        });
+    }
+
+    private static IEnumerable<TestCaseData> Draws => OracleLines("DRAW").Select(
+        f => new TestCaseData(
+            f[1] switch
+            {
+                "PCG64" => RandomStream.NumPyPcg64,
+                "PCG64DXSM" => RandomStream.NumPyPcg64Dxsm,
+                _ => RandomStream.NumPyRandomState,
+            },
+            int.Parse(f[2], CultureInfo.InvariantCulture),
+            f[3..]).SetArgDisplayNames(f[1], f[2]));
+
+    // One generator: integers below 12 bounds (32 and 64 bits, masked for RandomState, multiplied for Generator), choice
+    // with replacement, shuffle, random(). The last number shows that all of them took as many words as in NumPy.
+    [TestCaseSource(nameof(Draws))]
+    public void BoundedIntegersChoiceAndShuffle_OnOneStream_EqualNumPy(RandomStream stream, int seed, string[] expected)
+    {
+        NumPyRandom random = NumPyRandom.Create(stream, seed);
+        long[] bounds =
+        [
+            1, 2, 3, 6, 96, 1000, 1L << 31, 3 * (1L << 30), uint.MaxValue, 1L << 32, (1L << 32) + 1, 3 * (1L << 61), long.MaxValue,
+        ];
+        long[] integers = [.. bounds.SelectMany(bound => Enumerable.Range(0, 3).Select(_ => random.NextInteger(bound)))];
+        int[] choices = [.. new[] { 1, 7, 96 }.SelectMany(n => random.Choice(n, n))];
+        int[] order = [.. Enumerable.Range(0, 100)];
+        random.Shuffle(order);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(string.Join(',', integers), Is.EqualTo(expected[0]));
+            Assert.That(string.Join(',', choices), Is.EqualTo(expected[1]));
+            Assert.That(string.Join(',', order), Is.EqualTo(expected[2]));
+            Assert.That(random.NextDouble(), Is.EqualTo(Numbers(expected[3])[0]));
+        });
+    }
+
+    private static double[] Numbers(string list)
+        => [.. list.Split(',').Select(number => double.Parse(number, CultureInfo.InvariantCulture))];
+
+    #endregion
+
+    // Each rejected argument is one for which RandomState and Generator of NumPy 2.5.3 raise ValueError, and each accepted
+    // one is accepted by both. NumPy's largest Poisson mean is np.iinfo('l').max - np.sqrt(np.iinfo('l').max) * 10.
+    [Test]
+    public void Distributions_ArgumentChecks_AreThoseOfNumPy()
+    {
+        const double largestMean = 9.223372006484771e+18;
+        static double Half() => 0.5;
+
+        Assert.Multiple(() =>
+        {
+            foreach (double lambda in new[] { -1.0, -1e-300, double.NaN, double.PositiveInfinity, 1e19, Math.BitIncrement(largestMean) })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => NumPyDistributions.Poisson(lambda, Half), $"mean {lambda}");
+            }
+
+            Assert.That(NumPyDistributions.Poisson(largestMean, Half), Is.GreaterThan(9_223_372_000_000_000_000L));
+            Assert.Throws<ArgumentOutOfRangeException>(() => NumPyDistributions.Binomial(-1, 0.5, Half));
+            foreach (double p in new[] { -0.1, 1.1, double.NaN })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => NumPyDistributions.Binomial(5, p, Half), $"probability {p}");
+                Assert.Throws<ArgumentException>(() => NumPyDistributions.Multinomial(3, [p, 0.2], new long[2], Half));
+                Assert.Throws<ArgumentException>(() => NumPyDistributions.Multinomial(3, [0.2, p], new long[2], Half));
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => NumPyDistributions.Multinomial(-1, [1.0], new long[1], Half));
+            Assert.Throws<ArgumentException>(() => NumPyDistributions.Multinomial(3, [], [], Half));
+            Assert.Throws<ArgumentException>(() => NumPyDistributions.Multinomial(3, [0.5, 0.5], new long[3], Half));
+            Assert.Throws<ArgumentException>(() => NumPyDistributions.Multinomial(3, [0.5, 0.5 + 2e-12, 0.0], new long[3], Half));
+            Assert.DoesNotThrow(() => NumPyDistributions.Multinomial(3, [0.5, 0.5 + 9e-13, 0.0], new long[3], Half));
+            Assert.DoesNotThrow(() => NumPyDistributions.Multinomial(3, [0.5, 0.9], new long[2], Half), "the last one is not summed");
+            Assert.Throws<ArgumentNullException>(() => NumPyDistributions.Poisson(1.0, null!));
+            Assert.Throws<ArgumentNullException>(() => NumPyDistributions.Binomial(1, 0.5, null!));
+            Assert.Throws<ArgumentNullException>(() => NumPyDistributions.Multinomial(1, [1.0], new long[1], null!));
+        });
+    }
+
+    // Outcomes that need no random number: Generator.binomial takes none, RandomState.binomial does (NumPy 1.16 behaviour).
+    [Test]
+    public void Distributions_CertainOutcomes_ConsumeAsNumPy()
+    {
+        int consumed = 0;
+        double Uniform()
+        {
+            consumed++;
+            return 0.5;
+        }
+
+        int Consumed(Action draw)
+        {
+            consumed = 0;
+            draw();
+            return consumed;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Consumed(() => NumPyDistributions.Poisson(0.0, Uniform)), Is.Zero);
+            Assert.That(Consumed(() => NumPyDistributions.Binomial(0, 0.5, Uniform)), Is.Zero);
+            Assert.That(Consumed(() => NumPyDistributions.Binomial(7, 0.0, Uniform)), Is.Zero);
+            Assert.That(Consumed(() => NumPyDistributions.Binomial(0, 0.5, Uniform, legacy: true)), Is.EqualTo(1));
+            Assert.That(Consumed(() => NumPyDistributions.Binomial(7, 0.0, Uniform, legacy: true)), Is.EqualTo(1));
+        });
+    }
+
     // np.random.RandomState(seed).shuffle(np.arange(n)) (NumPy 2.5.3): Fisher-Yates from the end with random_interval(i).
     [Test]
     public void Shuffle_EqualsRandomStateShuffle()
@@ -117,6 +271,10 @@ public class NumPyRandom_Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => _ = new NumPySeedSequence(-1));
             Assert.Throws<ArgumentException>(() => NumPyRandom.RandomState(1u).Choice([0.5, 0.4]));
             Assert.Throws<ArgumentException>(() => NumPyRandom.RandomState(1u).Choice([1.5, -0.5]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => NumPyRandom.RandomState(1u).NextInteger(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => NumPyRandom.RandomState(1u).Choice(0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => NumPyRandom.RandomState(1u).Choice(3, -1));
+            Assert.That(NumPyRandom.RandomState(1u).Choice(3, 0), Is.Empty);
         });
     }
 
