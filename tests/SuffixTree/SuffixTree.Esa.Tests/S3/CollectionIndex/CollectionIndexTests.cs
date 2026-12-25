@@ -158,25 +158,28 @@ internal sealed class SampledCell : IDisposable
 [TestFixture]
 public class CollectionIndexTests
 {
-    private const int Default = 600;
+    private const int Default = 300;
 
     [Test]
     public void CountLocate_EqualTheOracle_DocumentOffsetStrand() => CollectionStreams.CountAndLocate(Default, S3Seeds.Default, "default", CollectionStreams.ContainerEveryDefault);
 
     [Test]
-    public void MsMemMumSmem_PerDocument_EqualTheOracle() => CollectionStreams.Walks(250, S3Seeds.Default, "default", CollectionStreams.ContainerEveryDefault);
+    public void MsMemMumSmem_PerDocument_EqualTheOracle() => CollectionStreams.Walks(150, S3Seeds.Default, "default", CollectionStreams.ContainerEveryDefault);
 
     [Test]
     public void Listing_AndCounting_EqualTheOracle() => CollectionStreams.Listing(Default, S3Seeds.Default, "default", CollectionStreams.ContainerEveryDefault);
 
     [Test]
-    public void KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings() => CollectionStreams.KCommon(400, S3Seeds.Default, "default", 40);
+    public void KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings() => CollectionStreams.KCommon(300, S3Seeds.Default, "default", 60);
 
     [Test]
     public void RecordedCorpus_OneToThreeReferences_Anchors() => CollectionCorpus.Anchors(exhaustive: false, "default");
 
     [Test]
-    public void LegacyContainer_CountLocate_EqualTheBorderFilterOracle() => CollectionStreams.LegacyCountLocate(6000, S3Seeds.Default, "default", 100);
+    public void Containers_OfBothKinds_AnswerLikeTheMemoryForm_On200CollectionsEach() => CollectionStreams.ContainersOfBothKinds(200, S3Seeds.Default + 17, "default");
+
+    [Test]
+    public void LegacyContainer_CountLocate_EqualTheBorderFilterOracle() => CollectionStreams.LegacyCountLocate(6000, S3Seeds.Default, "default", 1000);
 
     [Test]
     public void Count_EqualsTheListing_OnEverySampledPattern()

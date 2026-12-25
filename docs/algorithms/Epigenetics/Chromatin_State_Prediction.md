@@ -274,7 +274,7 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
 named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
-`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the log-domain posterior used here needs
+`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the posterior used here is the scaled forward-backward of `LearnModel`, `ScaledForwardBackward`, with per-bin emission scaling and both options off, so it needs
 none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.

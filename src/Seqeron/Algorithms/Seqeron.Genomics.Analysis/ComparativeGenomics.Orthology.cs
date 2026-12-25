@@ -316,8 +316,7 @@ public static partial class ComparativeGenomics
     /// ungapped extension, preliminary and traceback gapped extension over the packed record, containment and endpoint
     /// culling. Residual differences from BLAST+ 2.12.0 (docs/algorithms/Comparative_Genomics/Average_Nucleotide_Identity.md):
     /// a query with ambiguity codes other than N keeps the ungapped λ and K of an unambiguous query (BLAST+ computes them
-    /// from the query composition), and records longer than BLAST+'s chunk size (several million letters) are not split
-    /// into chunks (not compared).
+    /// from the query composition).
     /// </summary>
     /// <param name="queries">Genes to search (<see cref="Gene.Sequence"/> = nucleotides; genes without a sequence are skipped).</param>
     /// <param name="database">Genes searched.</param>
