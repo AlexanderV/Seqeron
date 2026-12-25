@@ -167,6 +167,38 @@ public static partial class ComparativeGenomics
     }
 
     /// <summary>
+    /// Reciprocal (two-way) ANI of multi-sequence (draft) genomes: the mean of
+    /// <see cref="CalculateAniForContigs"/> A → B and B → A, as <see cref="CalculateReciprocalAni"/> does for single
+    /// sequences (Goris et al. 2007).
+    /// </summary>
+    /// <param name="contigsA">Contigs / replicons of the first genome.</param>
+    /// <param name="contigsB">Contigs / replicons of the second genome.</param>
+    /// <param name="fragmentLength">See <see cref="CalculateANI"/>.</param>
+    /// <param name="minIdentity">See <see cref="CalculateANI"/>.</param>
+    /// <param name="minAlignableFraction">See <see cref="CalculateANI"/>.</param>
+    /// <param name="gapped">See <see cref="CalculateANI"/>.</param>
+    /// <returns>The mean of the two directional values, or 0 when a genome has no sequence.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive.</exception>
+    public static double CalculateReciprocalAniForContigs(
+        IReadOnlyList<string> contigsA,
+        IReadOnlyList<string> contigsB,
+        int fragmentLength = DefaultAniFragmentLength,
+        double minIdentity = DefaultAniMinIdentity,
+        double minAlignableFraction = DefaultAniMinAlignableFraction,
+        bool gapped = true)
+    {
+        ArgumentNullException.ThrowIfNull(contigsA);
+        ArgumentNullException.ThrowIfNull(contigsB);
+        if (contigsA.All(string.IsNullOrEmpty) || contigsB.All(string.IsNullOrEmpty))
+            return 0;
+
+        double forward = CalculateAniForContigs(contigsA, contigsB, fragmentLength, minIdentity, minAlignableFraction, gapped);
+        double reverse = CalculateAniForContigs(contigsB, contigsA, fragmentLength, minIdentity, minAlignableFraction, gapped);
+        return (forward + reverse) / 2.0;
+    }
+
+    /// <summary>
     /// BLAST identity (identities / columns) of the fragment's best match passing both cut-offs, or null. Only the
     /// reference record holding the highest-scoring alignment is considered (<c>-max_target_seqs 1</c>); within it
     /// the highest-scoring alignment that passes is used (pyani takes the first passing row per query).

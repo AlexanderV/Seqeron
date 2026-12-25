@@ -19,8 +19,11 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_orthologs` | `ComparativeGenomics.FindOrthologs` | One-directional **best-hit** ortholog pairs by **5-mer Jaccard** similarity of gene sequences, kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
+| `find_orthologs` | `ComparativeGenomics.FindOrthologs` | **Reciprocal** best-hit ortholog pairs by **5-mer Jaccard** similarity of gene sequences (`method` selects alignment ranking), kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
 | `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins; `"nucleotide_alignment"` = the same rules on BLASTN alignments of nucleotide genes. | `find_reciprocal_best_hits.md` |
+| `find_paralogs` | `ComparativeGenomics.FindParalogs` | Mutual best 5-mer hits inside one genome. | `find_paralogs.md` |
+| `search_homology_hits` | `ComparativeGenomics.SearchProteinHits` / `SearchNucleotideHits` | All BLASTP-like / BLASTN-like hits of genes against genes. | `search_homology_hits.md` |
+| `find_inparanoid_groups` | `ComparativeGenomics.FindInParanoidGroups` | InParanoid ortholog groups with in-paralogs (built-in search or precomputed hits). | `find_inparanoid_groups.md` |
 
 ## Synteny & rearrangements (gene-order level)
 

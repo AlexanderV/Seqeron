@@ -21,6 +21,8 @@ events, the fraction of collinear genes (MCScanX), the number of conserved (core
 and each genome's specific (dispensable) gene count. The core/dispensable partition
 follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 2008).
 
+`minCoverage`, `maxEValue` and `dust` set the ortholog search; `maxGap`, `syntenyMaxEValue` and `overlapWindow` are MCScanX `MAX_GAPS`, `E_VALUE` and `OVERLAP_WINDOW`. `orthologMethod: pairs` takes `orthologPairs` (`{ gene1Id, gene2Id, identity?, coverage?, alignmentLength? }`, e.g. the co-orthologs of an InParanoid group); when a pair has no identity, block identity is null (the echoed pair shows 0).
+
 ## Core Documentation Reference
 
 - Source: [ComparativeGenomics.cs#L1339](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339)
@@ -30,13 +32,20 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genome1Genes` | Gene[] | Yes | Genes of genome 1 (≥ 1) |
-| `genome2Genes` | Gene[] | Yes | Genes of genome 2 (≥ 1) |
-| `minOrthologIdentity` | number | No | Minimum 5-mer Jaccard similarity of a `kmer` hit (default 0.3) |
-| `minSyntenicBlockSize` | integer | No | MCScanX `MATCH_SIZE` for synteny blocks (default 5); blocks also need E-value < 1e-5 |
-| `orthologMethod` | string | No | `kmer` (default; closely related nucleotide genes) `alignment` (protein sequences, Smith-Waterman bit-score RBH) or `nucleotide_alignment` (BLASTN bit-score RBH, E ≤ 1e-6, DUST) |
-| `circularChromosomes` | string[] | No | `genomeId` values of circular chromosomes (default: all linear) |
-| `compositionBasedStatistics` | integer | No | BLASTP `-comp_based_stats` of the `alignment` search: 0, 1, 2 (default) or 3 |
+| `genome1Genes` | object[] | Yes | Genes of genome 1. |
+| `genome2Genes` | object[] | Yes | Genes of genome 2. |
+| `minOrthologIdentity` | number | No | Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods. |
+| `minSyntenicBlockSize` | integer | No | MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value below syntenyMaxEValue. |
+| `orthologMethod` | string | No | Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH), 'nucleotide_alignment' (nucleotide sequences: BLASTN bit-score RBH, DUST) or 'pairs' (use orthologPairs). |
+| `circularChromosomes` | string[] | No | genomeId values that are circular chromosomes (default: all linear). |
+| `compositionBasedStatistics` | integer | No | BLASTP -comp_based_stats of the protein search, orthologMethod 'alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment. |
+| `minCoverage` | number | No | Minimum coverage of an ortholog pair, computed orthologs only (default 0.5). |
+| `maxEValue` | number | No | Maximum E-value of an ortholog hit, alignment methods only (default 1e-6). |
+| `dust` | boolean | No | BLASTN DUST soft masking, orthologMethod 'nucleotide_alignment' only (default true). |
+| `maxGap` | integer | No | MCScanX MAX_GAPS: maximum intervening genes between synteny anchors (default 25). |
+| `syntenyMaxEValue` | number | No | MCScanX E_VALUE of a syntenic block (default 1e-5). |
+| `overlapWindow` | integer | No | MCScanX OVERLAP_WINDOW for anchor collapsing (default 5). |
+| `orthologPairs` | object[] | No | Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity. |
 
 Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 

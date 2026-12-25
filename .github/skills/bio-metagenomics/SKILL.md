@@ -54,7 +54,7 @@ the domain-level estimate.
 | Predict **functions** for proteins (motifs, or `referenceProteins` alignment search) | `predict_functions` / `MetagenomicsAnalyzer.PredictFunctions` |
 | **Functional diversity** (richness + Shannon over functions) | `functional_diversity` / `MetagenomicsAnalyzer.CalculateFunctionalDiversity` |
 | Detect **antibiotic-resistance** genes (motifs, ResFinder `referenceGenes`, RGI `proteinModels`) | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
-| **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, … / `PanGenomeAnalyzer.*` |
+| **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, `align_gene_sequences`, … / `PanGenomeAnalyzer.*` |
 
 Rule of thumb: **classification** needs a database first (`build_kmer_database` → `classify_reads`);
 **profiling** aggregates those classifications; **alpha** is within-sample, **beta** is between-sample;
@@ -96,7 +96,7 @@ Envelope: none guarded on this path. Caveat: alpha — validate before decision 
 - Marker-based quality (⚠ META-BIN-001): predicted proteins of the bins → `.AssignBinQuality(bins, genes, markerSets, hmms)` (C#) or `estimate_bin_quality` per bin.
 
 ### (e) Multi-genome set → pan-genome (core / accessory / markers)
-1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome.
+1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome. Pan-genome tools take `sequenceType` / `compareBothStrands`; the size estimators also accept a `presenceAbsence` matrix.
 - **[C# API]** `PanGenomeAnalyzer.ConstructPanGenome` → `.GetCoreGeneClusters` / `.AnalyzeAccessoryGenes` / `.SelectPhylogeneticMarkers` / `.FitHeapsLaw`.
 - Full tool list + Method IDs: [`reference/tool-map.md`](reference/tool-map.md).
 

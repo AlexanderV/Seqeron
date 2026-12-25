@@ -1011,7 +1011,45 @@ public record SyntenicBlockItem(
     double EValue = 0);
 
 /// <summary>Result of <c>find_syntenic_blocks</c>.</summary>
-public record FindSyntenicBlocksResult(SyntenicBlockItem[] Items);
+public record FindSyntenicBlocksResult(SyntenicBlockItem[] Items, string? Visualization = null);
+
+/// <summary>A synteny anchor: genome-1 gene id and genome-2 gene id.</summary>
+public record GenePairInput(string Gene1Id, string Gene2Id);
+
+/// <summary>An ortholog pair supplied to <c>compare_genomes</c>.</summary>
+public record OrthologPairInput(
+    string Gene1Id, string Gene2Id, double? Identity = null, double? Coverage = null, int? AlignmentLength = null);
+
+/// <summary>Result of <c>find_paralogs</c>.</summary>
+public record FindParalogsResult(OrthologPairItem[] Items);
+
+/// <summary>A homology hit of one query / subject pair (BLAST-tabular style values).</summary>
+public record HomologyHitItem(
+    string QueryId,
+    string SubjectId,
+    double BitScore,
+    double EValue,
+    int QueryLength,
+    int SubjectLength,
+    int QueryMatchSpan,
+    int SubjectMatchSpan,
+    int QueryMatchLength,
+    int SubjectMatchLength,
+    int Identities,
+    int AlignmentColumns);
+
+/// <summary>Result of <c>search_homology_hits</c>.</summary>
+public record SearchHomologyHitsResult(HomologyHitItem[] Items);
+
+/// <summary>A member of an InParanoid group.</summary>
+public record InParalogItem(string GeneId, double Confidence);
+
+/// <summary>An InParanoid ortholog group: seed pair, its score and the in-paralogs of both species.</summary>
+public record InParanoidGroupItem(
+    int Score, string SeedA, string SeedB, InParalogItem[] MembersA, InParalogItem[] MembersB);
+
+/// <summary>Result of <c>find_inparanoid_groups</c>.</summary>
+public record FindInParanoidGroupsResult(InParanoidGroupItem[] Items);
 
 /// <summary>An ortholog gene pair.</summary>
 public record OrthologPairItem(
@@ -1077,8 +1115,17 @@ public record FindConservedGenesResult(GeneConservationItem[] Items, int Conserv
 /// </summary>
 public record ReversalItem(int Start, int End, int[] Genome);
 
-/// <summary>Result of <c>reversal_distance</c>; <c>Scenario</c> is null unless requested.</summary>
-public record ReversalDistanceResult(int Distance, ReversalItem[]? Scenario = null);
+/// <summary>
+/// Result of <c>reversal_distance</c>; <c>Scenario</c> is null unless requested, the bounds are null unless
+/// <c>boundsOnly</c> (then <c>Distance</c> is the upper bound).
+/// </summary>
+public record ReversalDistanceResult(
+    int Distance,
+    ReversalItem[]? Scenario = null,
+    int? LowerBound = null,
+    int? UpperBound = null,
+    bool? IsExact = null,
+    int? BreakpointLowerBound = null);
 
 /// <summary>Result of <c>find_conserved_clusters</c>: each cluster is a list of ortholog-group IDs.</summary>
 public record FindConservedClustersResult(string[][] Clusters);

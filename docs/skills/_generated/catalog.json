@@ -980,6 +980,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L21"
   },
   {
+    "tool": "find_inparanoid_groups",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits",
+    "docPath": "docs/mcp/tools/analysis/find_inparanoid_groups.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs"
+  },
+  {
     "tool": "find_inverted_repeats",
     "server": "Analysis",
     "methodId": "RepeatFinder.FindInvertedRepeats",
@@ -1069,6 +1076,13 @@
     "methodId": "RepeatFinder.FindPalindromes",
     "docPath": "docs/mcp/tools/analysis/find_palindromes.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RepeatFinder.cs#L5826"
+  },
+  {
+    "tool": "find_paralogs",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.FindParalogs",
+    "docPath": "docs/mcp/tools/analysis/find_paralogs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
     "tool": "find_promoter_elements_by_matrix",
@@ -1741,6 +1755,13 @@
     "methodId": "MotifFinder.ScanWithPwmBothStrands",
     "docPath": "docs/mcp/tools/analysis/scan_with_pwm_both_strands.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172"
+  },
+  {
+    "tool": "search_homology_hits",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.SearchProteinHits / SearchNucleotideHits",
+    "docPath": "docs/mcp/tools/analysis/search_homology_hits.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs"
   },
   {
     "tool": "shared_motifs_significance",
@@ -3827,6 +3848,13 @@
     "methodId": "PanGenomeAnalyzer.AnalyzeAccessoryGenes",
     "docPath": "docs/mcp/tools/metagenomics/accessory_genes.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1747"
+  },
+  {
+    "tool": "align_gene_sequences",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites",
+    "docPath": "docs/mcp/tools/metagenomics/align_gene_sequences.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs"
   },
   {
     "tool": "alpha_diversity",
