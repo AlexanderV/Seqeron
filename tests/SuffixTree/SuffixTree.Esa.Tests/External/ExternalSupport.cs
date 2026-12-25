@@ -32,16 +32,16 @@ internal static class HostMemory
     }
 
     /// <summary>
-    /// The live bytes of the large and pinned object heaps, as the collector recorded them at a settling collection. Unlike <see cref="SettledHeapBytes"/> it does not
-    /// count what other threads of the test host allocate after that collection (small objects, some kilobytes), so a difference of two readings is exact for arrays.
+    /// The live bytes of every heap, as the collector recorded them at a settling collection. <see cref="SettledHeapBytes"/> reads the heap after that collection and so
+    /// also counts what other threads of the test host have allocated since (kilobytes, in either direction between two readings); this record does not, so a
+    /// difference of two readings is good to a few hundred bytes.
     /// </summary>
-    internal static long SettledLargeObjectBytes()
+    internal static long SettledRecordedBytes()
     {
         _ = SettledHeapBytes();
-        ReadOnlySpan<GCGenerationInfo> generations = GC.GetGCMemoryInfo(GCKind.FullBlocking).GenerationInfo;
         long live = 0;
-        for (int g = GC.MaxGeneration + 1; g < generations.Length; g++)
-            live += generations[g].SizeAfterBytes - generations[g].FragmentationAfterBytes;
+        foreach (GCGenerationInfo generation in GC.GetGCMemoryInfo(GCKind.FullBlocking).GenerationInfo)
+            live += generation.SizeAfterBytes - generation.FragmentationAfterBytes;
         return live;
     }
 }
