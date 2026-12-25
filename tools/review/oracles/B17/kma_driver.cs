@@ -21,7 +21,12 @@ var output = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement.Enumerate
         var mates = c.GetProperty("mates");
         var hits = MetagenomicsAnalyzer.KmaMapReads(database, Reads(c.GetProperty("reads")),
             mates.ValueKind == JsonValueKind.Null ? null : Reads(mates),
-            new MetagenomicsAnalyzer.KmaOptions { EValue = c.GetProperty("evalue").GetDouble() });
+            new MetagenomicsAnalyzer.KmaOptions
+            {
+                EValue = c.GetProperty("evalue").GetDouble(),
+                Nanopore = c.GetProperty("nanopore").GetBoolean(),
+                MinimumDepth = c.GetProperty("md").ValueKind == JsonValueKind.Null ? null : c.GetProperty("md").GetDouble(),
+            });
         return (object)hits.Select(h => new
         {
             res = string.Join('\t', h.Template, h.Score.ToString(), h.Expected.ToString(), h.TemplateLength.ToString(),

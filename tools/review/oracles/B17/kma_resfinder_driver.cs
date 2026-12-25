@@ -69,10 +69,12 @@ var output = JsonDocument.Parse(File.ReadAllText(args[2])).RootElement.Enumerate
             IgnoreIndels = c.GetProperty("ignoreIndels").GetBoolean(),
             IgnoreStopCodons = c.GetProperty("ignoreStops").GetBoolean(),
             Species = c.GetProperty("species").GetString()!,
+            Nanopore = c.GetProperty("nanopore").GetBoolean(),
         };
         var r = MetagenomicsAnalyzer.FindPointMutationsInReads(reads, mates, database, options, templates);
         var genes = MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads(reads, mates, acquired,
-            c.GetProperty("acqIdentity").GetDouble(), c.GetProperty("acqCoverage").GetDouble());
+            c.GetProperty("acqIdentity").GetDouble(), c.GetProperty("acqCoverage").GetDouble(),
+            new MetagenomicsAnalyzer.KmaOptions { Nanopore = c.GetProperty("nanopore").GetBoolean() });
         return new
         {
             ok = true,

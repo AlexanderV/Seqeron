@@ -733,7 +733,24 @@ public static partial class MetagenomicsAnalyzer
 
     // KMA_score (columns null, seeds possibly given by the anchor search) and KMA (columns given): seed, chain, and join
     // the chain with leading, inner and trailing alignments.
-    private static KmaStat KmaAlign(KmaTemplateIndex template, byte[] query, List<KmaSeed> seedList, List<KmaColumn>? columns)
+    // trimSeeds (-ts): the front of every chained seed is cut; a chain starting at the read's first base keeps that one.
+    private static void KmaTrimSeeds(KmaSeed[] seeds, int first, int trim)
+    {
+        int i = seeds[first].QueryStart != 0 ? first : seeds[first].Next;
+        bool more = i == first || i != 0;
+        while (more)
+        {
+            int length = seeds[i].QueryEnd - seeds[i].QueryStart;
+            int cut = length < trim ? length - 1 : trim; // at least one base remains
+            seeds[i].TemplateStart += cut;
+            seeds[i].QueryStart += cut;
+            i = seeds[i].Next;
+            more = i != 0;
+        }
+    }
+
+    private static KmaStat KmaAlign(KmaTemplateIndex template, byte[] query, List<KmaSeed> seedList, List<KmaColumn>? columns,
+        int seedTrim = 0)
     {
         if (seedList.Count == 0)
             KmaSeeds(template, query, 0, query.Length, columns is null ? KmaSeeding.Score : KmaSeeding.Align, seedList);
@@ -746,6 +763,8 @@ public static partial class MetagenomicsAnalyzer
         int current = KmaChain(seeds, qLen, tLen);
         if (seeds[current].Score < KmaK)
             return KmaStat.None;
+        if (seedTrim > 0)
+            KmaTrimSeeds(seeds, current, seedTrim);
 
         // Leading tail.
         var stat = new KmaStat { Position = seeds[current].TemplateStart - 1 };

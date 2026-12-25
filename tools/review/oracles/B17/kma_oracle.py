@@ -4,7 +4,9 @@
 Runs `kma -t_db DB -e E (-ipe r1 r2 | -i r) -apm p -cge -1t1 -t 1` (ResFinder's read-input command) on random
 databases and reads and compares every .res line and .aln block with the C# result.
 
-    python3 -I kma_oracle.py [cases] [first-seed]
+    python3 -I kma_oracle.py [cases] [first-seed] [--nanopore]
+
+With --nanopore `-ont -md <0|5>` is appended (ResFinder --nanopore) and reads carry indels and low qualities.
 """
 import json
 import os
@@ -86,7 +88,7 @@ def qualities(rng, n, poor):
     return "".join(q)
 
 
-def make_case(seed):
+def make_case(seed, nanopore=False):
     rng = random.Random(seed)
     database = make_database(rng)
     # the sample: variants of some templates
@@ -145,9 +147,22 @@ def make_case(seed):
                     b = other[at:at + read_length]
                 reads.append(finish(a or "A"))
                 mates.append(finish(b or "A"))
+    md = None
+    if nanopore:
+        md = rng.choice([0, 5, 5, 2.5])
+        mean = rng.choice([8, 10, 11, 14, 30])
+        for r in reads + mates:
+            if fastq and rng.random() < 0.7:
+                r[1] = "".join(chr(33 + max(2, min(60, mean + rng.randint(-8, 16)))) for _ in r[0])
+            if rng.random() < 0.7:
+                r[0] = mutate(rng, r[0], rng.choice([0, 0.01, 0.04]), rng.choice([0.002, 0.01, 0.03])) or "A"
+                if fastq:
+                    r[1] = (r[1] + "5" * len(r[0]))[:len(r[0])]
     order = list(range(len(reads)))
     rng.shuffle(order)
     return {
+        "nanopore": nanopore,
+        "md": md,
         "seed": seed,
         "database": database,
         "reads": [reads[i] for i in order],
@@ -177,7 +192,8 @@ def run_kma(case, work):
         write("r2", case["mates"])
         inputs = ["-ipe", "r1", "r2"]
     run = subprocess.run(["kma", "-t_db", "db", "-o", "out", "-e", str(case["evalue"])] + inputs +
-                         ["-apm", "p", "-cge", "-1t1", "-t", "1"], cwd=d, capture_output=True, text=True, timeout=300)
+                         ["-apm", "p", "-cge", "-1t1", "-t", "1"] +
+                         (["-ont", "-md", str(case["md"])] if case["nanopore"] else []), cwd=d, capture_output=True, text=True, timeout=300)
     if run.returncode != 0:
         return {"error": run.stderr[-2000:]}
     hits = []
@@ -205,10 +221,12 @@ def run_kma(case, work):
 
 
 def main():
-    count = int(sys.argv[1]) if len(sys.argv) > 1 else 300
-    first = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+    nanopore = "--nanopore" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--nanopore"]
+    count = int(args[0]) if args else 300
+    first = int(args[1]) if len(args) > 1 else 0
     work = tempfile.mkdtemp(prefix="kma_oracle_")
-    cases = [make_case(first + i) for i in range(count)]
+    cases = [make_case(first + i, nanopore) for i in range(count)]
     expected = [run_kma(c, work) for c in cases]
     with open(os.path.join(work, "cases.json"), "w") as f:
         json.dump(cases, f)

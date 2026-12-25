@@ -2,7 +2,7 @@
 """End-to-end check of FindPointMutationsInReads / FindAntibioticResistanceGenesInReads against ResFinder 4.7.3 with
 read input and KMA 1.4.14 (B17 WP22).
 
-    python3 -I kma_resfinder_oracle.py resfinder_python pointfinder_db resfinder_db [work_dir] [seed] [cases] [-v]
+    python3 -I kma_resfinder_oracle.py resfinder_python pointfinder_db resfinder_db [work_dir] [seed] [cases] [-v] [--nanopore]
 
 resfinder_python: the interpreter of a virtualenv with ``resfinder==4.7.3``, run unmodified as
 ``python -I -m resfinder -ifq r1.fq [r2.fq] -s <species> -c -acq -db_res .. -db_res_kma .. -db_point ..``; `kma` on
@@ -71,7 +71,32 @@ def reads_of(rng, source, read_length, depth, error, paired):
     return reads, mates
 
 
-def make_case(seed, roots, res_db):
+def long_reads(rng, source, depth, error):
+    """Third-generation style reads: long, with substitutions, insertions, deletions and uneven qualities."""
+    reads = []
+    count = int(depth * len(source) / min(len(source), 700)) + 1
+    for _ in range(min(count, 600)):
+        length = rng.randint(150, 1500)
+        start = rng.randint(-length // 3, max(0, len(source) - 2 * length // 3))
+        out = []
+        for base in source[max(0, start):max(0, start) + length]:
+            r = rng.random()
+            if r < error:
+                out.append(rng.choice("ACGT"))
+            elif r < 2 * error:
+                out.append(base + rng.choice("ACGT"))
+            elif r >= 3 * error:
+                out.append(base)
+        s = "".join(out) or "A"
+        if rng.random() < 0.5:
+            s = pf.rc(s)
+        mean = rng.choice([8, 10, 12, 20, 30])
+        q = "".join(chr(33 + max(2, min(60, mean + rng.randint(-6, 14)))) for _ in s)
+        reads.append([s, q])
+    return reads
+
+
+def make_case(seed, roots, res_db, nanopore=False):
     rng = random.Random(seed)
     random.seed(seed)   # pointfinder_oracle.mutate uses the module generator
     species = rng.choice(list(pf.SPECIES))
@@ -94,19 +119,22 @@ def make_case(seed, roots, res_db):
         if rng.random() < 0.2:
             seq = seq[:rng.randint(len(seq) // 3, len(seq))]
         sources.append(seq)
-    paired = rng.random() < 0.6
+    paired = rng.random() < 0.6 and not (nanopore and rng.random() < 0.9)
     read_length = rng.choice([75, 100, 150, 150, 250])
     depth = rng.choice([2, 5, 10, 25, 40])
     error = rng.choice([0, 0.002, 0.01])
     reads, mates = [], []
     for source in sources:
         flank = "".join(rng.choice("ACGT") for _ in range(rng.choice([0, 100, 250])))
-        r, m = reads_of(rng, flank + source + flank, read_length, depth, error, paired)
+        if nanopore and not paired:
+            r, m = long_reads(rng, flank + source + flank, rng.choice([4, 8, 15, 30]), rng.choice([0, 0.005, 0.02, 0.04])), []
+        else:
+            r, m = reads_of(rng, flank + source + flank, read_length, depth, error, paired)
         reads += r
         mates += m
     order = list(range(len(reads)))
     rng.shuffle(order)
-    return {"seed": seed, "species": species, "reads": [reads[i] for i in order],
+    return {"seed": seed, "nanopore": nanopore, "species": species, "reads": [reads[i] for i in order],
             "mates": [mates[i] for i in order] if paired else None,
             "unknown": rng.random() < 0.5, "ignoreIndels": rng.random() < 0.15, "ignoreStops": rng.random() < 0.15,
             "identity": rng.choice([0.8, 0.8, 0.9, 0.95]), "acqIdentity": rng.choice([0.8, 0.9, 0.98]),
@@ -126,7 +154,7 @@ def run_resfinder(python, point_db, res_db, c, work):
            "-s", pf.SPECIES[c["species"]], "-db_point", str(point_db), "-db_res", str(res_db), "-db_res_kma", str(res_db),
            "-k", shutil.which("kma"), "-j", str(work / "out.json"), "-t", str(c["acqIdentity"]),
            "-l", str(c["acqCoverage"]), "-t_p", str(c["identity"])]
-    for flag, key in (("-u", "unknown"), ("--ignore_indels", "ignoreIndels"), ("--ignore_stop_codons", "ignoreStops")):
+    for flag, key in (("--nanopore", "nanopore"), ("-u", "unknown"), ("--ignore_indels", "ignoreIndels"), ("--ignore_stop_codons", "ignoreStops")):
         if c[key]:
             cmd.append(flag)
     r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "PYTHONWARNINGS": "ignore"}, cwd=work)
@@ -165,7 +193,7 @@ def norm(r):
 
 
 def main():
-    flags = [a for a in sys.argv[1:] if a == "-v"]
+    flags = [a for a in sys.argv[1:] if a in ("-v", "--nanopore")]
     args = [a for a in sys.argv[1:] if a not in flags]
     python, point_db, res_db = args[0], Path(args[1]).resolve(), Path(args[2]).resolve()
     work = Path(args[3]).resolve() if len(args) > 3 else Path(tempfile.mkdtemp())
@@ -174,7 +202,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     index(point_db, res_db)
     roots = {s: pf.Species(point_db, s) for s in pf.SPECIES}
-    cases = [make_case(first + i, roots, res_db) for i in range(count)]
+    cases = [make_case(first + i, roots, res_db, "--nanopore" in flags) for i in range(count)]
     with ThreadPoolExecutor(4) as pool:
         expected = list(pool.map(lambda c: run_resfinder(python, point_db, res_db, c, work / f"case{c['seed']}"), cases))
     (work / "cases.json").write_text(json.dumps(cases))

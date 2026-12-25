@@ -42,6 +42,10 @@ public static partial class MetagenomicsAnalyzer
         public KmaHit? Mapping { get; init; }
     }
 
+    // ResFinder --nanopore passes "-ont -md 5".
+    private static KmaOptions ResFinderKma(KmaOptions options)
+        => options.Nanopore && options.MinimumDepth is null ? options with { MinimumDepth = 5 } : options;
+
     // CGEFinder.kma: the .res values (two decimals) and the alignment without the query's end gaps.
     private sealed record KmaFinderHit(
         string Key, KmaHit Mapping, double Identity, double Coverage, double Depth, int Start, int End, string Subject,
@@ -107,6 +111,7 @@ public static partial class MetagenomicsAnalyzer
 
         var first = reads.ToList();
         var second = mates?.ToList();
+        options = ResFinderKma(options ?? new KmaOptions());
         var found = new List<(ReadResistanceHit Hit, string Key)>();
         var excluded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var database in referenceGenes.Where(r => !string.IsNullOrEmpty(r.Sequence)).GroupBy(r => r.AntibioticClass))
@@ -191,7 +196,7 @@ public static partial class MetagenomicsAnalyzer
                 .OrderBy(g => g + ".fsa", StringComparer.Ordinal)
                 .SelectMany(g => database.References[g]);
         var mapped = KmaMapReads(templates, reads, mates,
-            new KmaOptions { CorrectReferenceDefects = options.CorrectReferenceDefects });
+            ResFinderKma(new KmaOptions { CorrectReferenceDefects = options.CorrectReferenceDefects, Nanopore = options.Nanopore }));
         // ResFinder asks for 1 % coverage here and sorts on coverage no further.
         var hits = KmaFinder(mapped, options.IdentityThreshold, 0.01);
         // rename_promoter_results (KMA): a template named exactly "x-promoter-size-Nbp" is re-keyed and moves last.

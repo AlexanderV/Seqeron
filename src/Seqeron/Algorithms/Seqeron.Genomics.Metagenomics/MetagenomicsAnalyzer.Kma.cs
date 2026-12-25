@@ -6,7 +6,8 @@ namespace Seqeron.Genomics.Metagenomics;
 /// <summary>
 /// Read mapping against a gene database as KMA 1.4.14 does it for ResFinder / PointFinder read input
 /// (<c>kma -t_db DB -e 1.0 (-ipe r1 r2 | -i r) -apm p -cge -1t1 -t 1</c>): read trimming, k-mer mapping with pair
-/// scoring, alignment, ConClave assignment (scheme 1), assembly, consensus and the <c>.res</c> statistics.
+/// scoring, alignment, ConClave assignment (scheme 1), assembly, consensus and the <c>.res</c> statistics; and with
+/// ResFinder's Nanopore arguments <c>-ont -md 5</c>.
 /// </summary>
 public static partial class MetagenomicsAnalyzer
 {
@@ -30,6 +31,18 @@ public static partial class MetagenomicsAnalyzer
         /// reads, and the second mate gets its own candidates.
         /// </summary>
         public bool CorrectReferenceDefects { get; init; }
+
+        /// <summary>
+        /// KMA's preset for third-generation reads (<c>-ont</c>, ResFinder <c>--nanopore</c>): reads of mean quality
+        /// below 10 are dropped; templates within 90 % of the best k-mer and alignment score stay candidates; minimum
+        /// relative score 0.25 and read or template cover 0.7; ConClave ranks by score per template length; seeds are
+        /// trimmed by 2 bp; the consensus uses the nanopore base caller (support 0.7).
+        /// </summary>
+        public bool Nanopore { get; init; }
+
+        /// <summary>Smallest mean depth of a reported template (<c>-md</c>). Null: 0, and 5 in the ResFinder methods
+        /// with <see cref="Nanopore"/> (ResFinder passes <c>-ont -md 5</c>).</summary>
+        public double? MinimumDepth { get; init; }
     }
 
     /// <summary>One line of KMA's <c>.res</c> file together with the template's block of the <c>.aln</c> file.</summary>
@@ -51,6 +64,19 @@ public static partial class MetagenomicsAnalyzer
         public double MinFraction { get; init; } = 1.0;
 
         public bool CorrectReferenceDefects { get; init; }
+
+        // Proximity scoring with a negative -proxi: every candidate adds its own score to its ConClave total.
+        public bool SoftProximity { get; init; }
+
+        public double ReadCover { get; init; }
+
+        public int MinQuality { get; init; }
+
+        public int SeedTrim { get; init; }
+
+        public bool Nanopore { get; init; }
+
+        public double MinDepth { get; init; }
     }
 
     /// <summary>
@@ -72,12 +98,32 @@ public static partial class MetagenomicsAnalyzer
         options ??= new KmaOptions();
 
         var index = KmaIndex.Build(database);
-        var input = KmaReadInput(reads.ToList(), mates?.ToList());
-        return new KmaRun(index, new KmaSettings { EValue = options.EValue, CorrectReferenceDefects = options.CorrectReferenceDefects }).Run(input);
+        var settings = new KmaSettings
+        {
+            EValue = options.EValue,
+            CorrectReferenceDefects = options.CorrectReferenceDefects,
+            MinDepth = options.MinimumDepth ?? 0,
+        };
+        if (options.Nanopore)
+        {
+            settings = settings with
+            {
+                Nanopore = true,
+                MinScore = 0.25,
+                MinFraction = 0.9,
+                SoftProximity = true,
+                ReadCover = 0.7,
+                MinQuality = 10,
+                SeedTrim = 2,
+            };
+        }
+
+        var input = KmaReadInput(reads.ToList(), mates?.ToList(), settings.MinQuality);
+        return new KmaRun(index, settings).Run(input);
     }
 
     // run_input / run_input_PE: quality or N trimming and the length filter.
-    private static List<(byte[] Read, byte[]? Mate)> KmaReadInput(List<KmaRead> reads, List<KmaRead>? mates)
+    private static List<(byte[] Read, byte[]? Mate)> KmaReadInput(List<KmaRead> reads, List<KmaRead>? mates, int minQuality)
     {
         if (mates is not null && mates.Count != reads.Count)
             throw new ArgumentException("Paired-end input needs one second read per first read.", nameof(mates));
@@ -89,18 +135,18 @@ public static partial class MetagenomicsAnalyzer
         var records = new List<(byte[], byte[]?)>();
         for (int i = 0; i < reads.Count; i++)
         {
-            byte[] read = KmaTrim(reads[i], scale);
+            byte[] read = KmaTrim(reads[i], scale, minQuality, out bool passes);
             bool fastq = reads[i].Qualities is not null;
             if (mates is null)
             {
                 // Single-end FASTQ keeps reads of the minimum length, FASTA only longer ones.
-                if (fastq ? read.Length >= KmaMinLength : read.Length > KmaMinLength)
+                if (passes && (fastq ? read.Length >= KmaMinLength : read.Length > KmaMinLength))
                     records.Add((read, null));
                 continue;
             }
 
-            byte[] mate = KmaTrim(mates[i], scale);
-            bool first = read.Length > KmaMinLength, second = mate.Length > KmaMinLength;
+            byte[] mate = KmaTrim(mates[i], scale, minQuality, out bool matePasses);
+            bool first = passes && read.Length > KmaMinLength, second = matePasses && mate.Length > KmaMinLength;
             if (first && second)
                 records.Add((read, mate));
             else if (first)
@@ -136,7 +182,24 @@ public static partial class MetagenomicsAnalyzer
         return longest <= 301 ? scale : 33;
     }
 
-    private static byte[] KmaTrim(KmaRead read, int scale)
+    // nanoCaller's replacement of an insignificant gap: the most frequent base among A, C, G, T and N.
+    private static char KmaMostFrequentBase(ushort[] cell)
+    {
+        int top = 0, symbol = -1;
+        for (int j = 0; j < 5; j++)
+        {
+            if (top < cell[j])
+            {
+                top = cell[j];
+                symbol = j;
+            }
+        }
+
+        return symbol < 0 ? '-' : "acgtn"[symbol];
+    }
+
+    // Trimmed sequence; passes is false when a FASTQ read's mean quality is below -eq.
+    private static byte[] KmaTrim(KmaRead read, int scale, int minQuality, out bool passes)
     {
         ArgumentNullException.ThrowIfNull(read);
         byte[] sequence = KmaEncode(read.Sequence);
@@ -162,7 +225,24 @@ public static partial class MetagenomicsAnalyzer
                 start++;
         }
 
-        return sequence.Length == 0 || end <= start ? [] : sequence[start..end];
+        byte[] trimmed = sequence.Length == 0 || end <= start ? [] : sequence[start..end];
+        passes = minQuality == 0 || read.Qualities is null
+                 || (trimmed.Length > 0 && KmaMeanQuality(read.Qualities.AsSpan(start, trimmed.Length), scale) >= minQuality);
+        return trimmed;
+    }
+
+    // eQual: the Phred value of the mean error probability (KMA's table holds 10^(-q/10) to 16 decimals), rounded up.
+    private static double KmaMeanQuality(ReadOnlySpan<char> qualities, int scale)
+    {
+        double sum = 0;
+        foreach (char c in qualities)
+        {
+            double probability = Math.Pow(10, -Math.Max(c - scale, 0) / 10.0);
+            sum += double.Parse(probability.ToString("F16", System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return Math.Ceiling(-10 * Math.Log10(sum / qualities.Length));
     }
 
     // A read (or read pair) with the templates it aligned to best: the input of ConClave.
@@ -285,6 +365,13 @@ public static partial class MetagenomicsAnalyzer
             return Report(weights, assigned);
         }
 
+        private bool OwnScores => settings.MinFraction == 1.0 || settings.SoftProximity;
+
+        // mrcheck: the alignment covers enough of the read or of the template (-mrc).
+        private bool Covers(KmaStat stat, int readLength, int templateLength)
+            => settings.ReadCover * readLength <= stat.Length - stat.QueryGaps
+               || settings.ReadCover * templateLength <= stat.Length - stat.TemplateGaps;
+
         // Aligns a sequence to a template, choosing the strand by the anchors when both strands are candidates.
         private KmaStat Score(int template, byte[] sequence)
             => KmaAlign(Template(template), sequence, _seeds, null);
@@ -331,7 +418,7 @@ public static partial class MetagenomicsAnalyzer
                     ? stat.Length
                     : Math.Min(length, templateLength);
                 int score = stat.Score;
-                if (KmaMinLength > stat.Length || score <= KmaK)
+                if (KmaMinLength > stat.Length || !Covers(stat, length, templateLength) || score <= KmaK)
                     continue;
                 double ratio = score / denominator;
                 if (settings.MinScore <= ratio)
@@ -351,7 +438,7 @@ public static partial class MetagenomicsAnalyzer
                 : kept.Where(h => h.Length * (settings.MinFraction * bestRatio) <= h.Score
                                   || settings.MinFraction * bestScore <= h.Score).ToList();
             foreach (var hit in best)
-                _alignmentScores[Math.Abs(hit.Template)] += settings.MinFraction == 1.0 ? hit.Score : bestScore;
+                _alignmentScores[Math.Abs(hit.Template)] += OwnScores ? hit.Score : bestScore;
             if (best.Count > 0)
                 _buffer = best[0].Template;
             Keep(sequence, bestScore, best.Select(h => h.Template).ToArray(), null);
@@ -369,8 +456,8 @@ public static partial class MetagenomicsAnalyzer
         {
             double floor = settings.MinFraction == 1.0 ? best : settings.MinFraction * best;
             var kept = candidates.Where(c => settings.MinFraction == 1.0 ? c.Score == best : floor <= c.Score).ToList();
-            foreach (var (template, _) in kept)
-                _alignmentScores[Math.Abs(template)] += best;
+            foreach (var (template, score) in kept)
+                _alignmentScores[Math.Abs(template)] += settings.SoftProximity ? score : best;
             Keep(sequence, best, kept.Select(c => c.Template).ToArray(), null);
         }
 
@@ -415,11 +502,11 @@ public static partial class MetagenomicsAnalyzer
                 }
 
                 // Returns the accepted score (0 when below the thresholds) and, in raw, the score before them.
-                int Read(KmaStat stat, ref int from, ref int to, out int raw)
+                int Read(KmaStat stat, int readLength, ref int from, ref int to, out int raw)
                 {
                     int score = stat.Score;
                     raw = 0;
-                    if (KmaMinLength > stat.Length || score <= 0)
+                    if (KmaMinLength > stat.Length || score <= 0 || !Covers(stat, readLength, templateLength))
                         return 0;
 
                     from = stat.Position;
@@ -440,7 +527,7 @@ public static partial class MetagenomicsAnalyzer
                         templates[i] = -templates[i];
                 }
 
-                int score = Read(Align(first, firstOther), ref start, ref end, out _);
+                int score = Read(Align(first, firstOther), first.Length, ref start, ref end, out _);
                 if (score > 0)
                 {
                     scores[i] = score;
@@ -457,7 +544,7 @@ public static partial class MetagenomicsAnalyzer
                 var stat2 = Align(second, secondOther);
                 if (bothStrands)
                     unflipped = true;
-                int mateScore = Read(stat2, ref start, ref end, out int mateRaw);
+                int mateScore = Read(stat2, second.Length, ref start, ref end, out int mateRaw);
                 if (mateScore > 0)
                 {
                     mateScores[i] = mateScore;
@@ -535,7 +622,7 @@ public static partial class MetagenomicsAnalyzer
             double floor = settings.MinFraction * best;
             var chosen = kept.Where(c => settings.MinFraction == 1.0 ? c.Score == best : floor <= c.Score).ToList();
             foreach (var (template, score) in chosen)
-                _alignmentScores[Math.Abs(template)] += settings.MinFraction == 1.0 ? score : best;
+                _alignmentScores[Math.Abs(template)] += OwnScores ? score : best;
             if (chosen.Count > 0)
                 _buffer = chosen[0].Template;
             Keep(first, best, chosen.Select(c => c.Template).ToArray(), second);
@@ -610,10 +697,11 @@ public static partial class MetagenomicsAnalyzer
                         int t = Math.Abs(candidate);
                         long total = _alignmentScores[t], unique = _uniqueScores[t];
                         double ratio = 1.0 * total / index.Templates[t].Sequence.Length;
-                        if (total > bestScore
-                            || (total == bestScore && (ratio > bestRatio
-                                || (ratio == bestRatio && (unique > bestUnique
-                                    || (unique == bestUnique && t < Math.Abs(chosen)))))))
+                        // Scheme 1 ranks by score then score per length; the nanopore preset (-lc) the reverse.
+                        int order = settings.Nanopore
+                            ? (ratio, total).CompareTo((bestRatio, bestScore))
+                            : (total, ratio).CompareTo((bestScore, bestRatio));
+                        if (order > 0 || (order == 0 && (unique > bestUnique || (unique == bestUnique && t < Math.Abs(chosen)))))
                         {
                             chosen = candidate;
                             bestScore = total;
@@ -687,7 +775,7 @@ public static partial class MetagenomicsAnalyzer
                 if (Assemble(t, assigned[t]) is not { } assembly)
                     continue;
                 var (alignedTemplate, markers, alignedQuery, cover, depth, alignedLength) = assembly;
-                if (cover == 0)
+                if (cover == 0 || (double)depth / length < settings.MinDepth)
                     continue;
                 double identity = 100.0 * cover / length;
                 if (identity < 1.0)
@@ -700,7 +788,8 @@ public static partial class MetagenomicsAnalyzer
             return hits;
         }
 
-        // assemble_KMA with alnToMat and callConsensus (bcd 1, significantNuc).
+        // assemble_KMA with alnToMat and callConsensus (bcd 1 and significantNuc; nanopore: bcd 10, nanoCaller and
+        // significantAndSupport).
         private (string Template, string Markers, string Query, int Cover, long Depth, int AlignedLength)? Assemble(
             int number, List<KmaAssembled> reads)
         {
@@ -728,7 +817,7 @@ public static partial class MetagenomicsAnalyzer
             {
                 columns.Clear();
                 _seeds.Clear();
-                var stat = KmaAlign(template, read.Sequence, _seeds, columns);
+                var stat = KmaAlign(template, read.Sequence, _seeds, columns, settings.SeedTrim);
                 int start = stat.Position;
                 int end = start + stat.Length - stat.TemplateGaps;
                 if (length < end)
@@ -738,7 +827,8 @@ public static partial class MetagenomicsAnalyzer
                     score += KmaLocalOpen;
                 if (end == length)
                     score += KmaLocalOpen;
-                if (KmaMinLength > stat.Length || score <= 0 || (double)score / stat.Length < settings.MinScore)
+                if (KmaMinLength > stat.Length || !Covers(stat, read.Sequence.Length, length) || score <= 0
+                    || (double)score / stat.Length < settings.MinScore)
                     continue;
 
                 total += score;
@@ -852,13 +942,23 @@ public static partial class MetagenomicsAnalyzer
 
                         bestCount = depthHere - cell[5];
                     }
+                    else if (settings.Nanopore && depthHere < 10)
+                    {
+                        call = char.ToLowerInvariant(call); // too low depth (-bcd 10)
+                    }
 
                     // McNemar test of the called base against the rest (-e also bounds this p-value).
                     int other = depthHere - bestCount;
                     bool significant = other < bestCount
+                        && (!settings.Nanopore || 0.7 * (bestCount + other) <= bestCount)
                         && KmaChiSquareP(Math.Pow(bestCount - other, 2) / (bestCount + other)) <= settings.EValue;
                     if (!significant)
-                        call = call == '-' && templateBase != '-' && bestCount != depthHere ? 'n' : char.ToLowerInvariant(call);
+                    {
+                        if (call != '-' || templateBase == '-' || bestCount == depthHere)
+                            call = char.ToLowerInvariant(call);
+                        else
+                            call = settings.Nanopore ? KmaMostFrequentBase(cell) : 'n';
+                    }
                 }
 
                 if (templateBase == '-' && call == '-')

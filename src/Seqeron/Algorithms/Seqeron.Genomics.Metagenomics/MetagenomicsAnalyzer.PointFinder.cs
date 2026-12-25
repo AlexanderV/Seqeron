@@ -54,6 +54,10 @@ public static partial class MetagenomicsAnalyzer
         /// before it, in report order); (3) <see cref="Genes"/> keeps the "excluded" section.
         /// </summary>
         public bool CorrectReferenceDefects { get; init; }
+
+        /// <summary><c>--nanopore</c>, read input only (<see cref="FindPointMutationsInReads"/>):
+        /// see <see cref="KmaOptions.Nanopore"/>.</summary>
+        public bool Nanopore { get; init; }
     }
 
     /// <summary>One alignment of a reference gene on a contig (ResFinder <c>seq_regions</c>).</summary>

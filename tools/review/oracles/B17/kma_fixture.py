@@ -38,6 +38,25 @@ def tile(sources, paired):
     return reads, mates
 
 
+def long_reads(sources):
+    """Nanopore style: 300 bp every 3 bp with one deleted base, one inserted A and every 11th base swapped in a tenth
+    of the reads; quality '5' (Q20), and '*' (Q9, dropped by -ont) for every seventh read."""
+    reads = []
+    for source in sources:
+        for i, start in enumerate(range(0, len(source) - 300 + 1, 3)):
+            read = source[start:start + 300]
+            if i % 10 == 3:
+                read = "".join(pf.rc(c) if j % 11 == 5 else c for j, c in enumerate(read))
+            cut = (i * 53) % 280 + 10
+            read = read[:cut] + read[cut + 1:]
+            at = (i * 91) % 280 + 10
+            read = read[:at] + "A" + read[at:]
+            if i % 2:
+                read = pf.rc(read)
+            reads.append((read, ("*" if i % 7 == 6 else "5") * len(read)))
+    return reads
+
+
 def acquired():
     rng = random.Random(20261225)
     qnr = "ATG" + "".join(rng.choice("ACGT") for _ in range(294)) + "TAA"
@@ -78,19 +97,26 @@ def main():
     out = {}
     for name, paired, unknown in (("substitutions", False, False), ("substitutions", False, True), ("required_present", True, False),
                                   ("frameshift", False, True), ("inframe_deletion", False, False), ("rna", False, True),
-                                  ("promoter", True, True)):
-        label = f"{name}/{'pe' if paired else 'se'}/{'unknown' if unknown else 'default'}"
+                                  ("promoter", True, True), ("substitutions", "ont", True), ("rna", "ont", False)):
+        ont = paired == "ont"
+        paired = paired is True
+        label = f"{name}/{'ont' if ont else 'pe' if paired else 'se'}/{'unknown' if unknown else 'default'}"
         w = work / "runs" / label.replace("/", "_")
+        shutil.rmtree(w, ignore_errors=True)   # ResFinder reuses existing KMA results
         w.mkdir(parents=True, exist_ok=True)
-        reads, mates = tile([s for _, s in contigs[name]] + acquired_contigs, paired)
+        sources = [s for _, s in contigs[name]] + acquired_contigs
+        reads, mates = tile(sources, paired)
+        if ont:
+            reads = long_reads(sources)
         inputs = []
         for file, rs in (("r1.fq", reads), ("r2.fq", mates)):
             if rs:
-                (w / file).write_text("".join(f"@r{i}\n{s}\n+\n{'I' * len(s)}\n" for i, s in enumerate(rs)))
+                rs = [r if isinstance(r, tuple) else (r, "I" * len(r)) for r in rs]
+                (w / file).write_text("".join(f"@r{i}\n{s}\n+\n{q}\n" for i, (s, q) in enumerate(rs)))
                 inputs.append(str(w / file))
         cmd = [python, "-I", "-W", "ignore", "-m", "resfinder", "-ifq", *inputs, "-o", str(w / "out"), "-c", "-acq", "-s",
                "fixture", "-db_point", str(point), "-db_res", str(acq), "-db_res_kma", str(acq), "-k", kma,
-               "-j", str(w / "out.json"), "-t", "0.75", "-l", "0.6", "-t_p", "0.8"] + (["-u"] if unknown else [])
+               "-j", str(w / "out.json"), "-t", "0.75", "-l", "0.6", "-t_p", "0.8"] + (["-u"] if unknown else []) + (["--nanopore"] if ont else [])
         r = subprocess.run(cmd, capture_output=True, text=True, cwd=w, env={**os.environ, "PYTHONWARNINGS": "ignore"})
         if r.returncode:
             raise SystemExit(r.stderr[-2000:])
