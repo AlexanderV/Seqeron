@@ -81,7 +81,12 @@ public record BinContigsResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.GenomeBin> Items,
     IReadOnlyList<string> Unbinned,
     IReadOnlyList<string> TooShort,
-    IReadOnlyList<string> LowDepth);
+    IReadOnlyList<string> LowDepth,
+    IReadOnlyList<MaxBinBinSummary>? MaxBinBins = null);
+
+/// <summary>MaxBin values of one bin of bin_contigs (algorithm maxbin2).</summary>
+public record MaxBinBinSummary(
+    string BinId, IReadOnlyList<double> Abundance, double MarkerCompleteness, long GenomeSize, double GcPercent);
 
 /// <summary>Result of predict_functions.</summary>
 public record PredictFunctionsResult(

@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
-  "description": "Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019, metabat2 2.15; default) or CONCOCT 1.1.0 (Alneberg 2014); also lists unbinned, too-short and low-depth contigs. Completeness and contamination are null (marker genes are needed).",
+  "description": "Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019, metabat2 2.15; default) CONCOCT 1.1.0 (Alneberg 2014) or MaxBin 2.2.7 (Wu 2016); also lists unbinned, too-short and low-depth contigs. Completeness and contamination are null (marker genes are needed).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -66,7 +66,7 @@
       },
       "algorithm": {
         "type": "string",
-        "enum": ["metabat2", "concoct"],
+        "enum": ["metabat2", "concoct", "maxbin2"],
         "default": "metabat2"
       },
       "concoct": {
@@ -81,6 +81,21 @@
           "iterations": { "type": "integer", "default": 500, "minimum": 1 },
           "noCoverageNormalization": { "type": "boolean", "default": false },
           "noTotalCoverage": { "type": "boolean", "default": false }
+        }
+      },
+      "markerDomtblout": {
+        "type": "string",
+        "description": "maxbin2 only, required: hmmsearch --domtblout table of MaxBin's marker genes against FragGeneScan proteins (<contig>_<start>_<end>_<+|->)."
+      },
+      "maxbin": {
+        "type": "object",
+        "description": "maxbin2 only: options of run_MaxBin.pl.",
+        "properties": {
+          "minContigLength": { "type": "integer", "default": 1000, "minimum": 1 },
+          "maxIterations": { "type": "integer", "default": 50, "minimum": 1 },
+          "probabilityThreshold": { "type": "number", "default": 0.5, "minimum": 0, "exclusiveMaximum": 1 },
+          "minBinSize": { "type": "integer", "default": 100000, "minimum": 0 },
+          "markerCount": { "type": "integer", "default": 107, "minimum": 1 }
         }
       },
       "depthFile": {
@@ -233,6 +248,20 @@
           "type": "string"
         },
         "description": "Contigs rejected for their depth."
+      },
+      "maxBinBins": {
+        "type": ["array", "null"],
+        "description": "maxbin2 only: per bin the EM abundance per sample, marker completeness (0-1), A/C/G/T count and GC percent.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "binId": { "type": "string" },
+            "abundance": { "type": "array", "items": { "type": "number" } },
+            "markerCompleteness": { "type": "number" },
+            "genomeSize": { "type": "integer" },
+            "gcPercent": { "type": "number" }
+          }
+        }
       }
     },
     "required": [
@@ -240,7 +269,7 @@
     ]
   },
   "errors": [
-    "Contig without coverage or depths (no depthFile), duplicate ids, unequal sample counts, negative or non-finite depth, malformed depthFile, option out of range."
+    "Contig without coverage or depths (no depthFile), duplicate ids, unequal sample counts, negative or non-finite depth, malformed depthFile, option out of range, markerDomtblout missing or malformed (maxbin2), markers giving fewer than two seed contigs (maxbin2)."
   ],
   "examples": [
     {

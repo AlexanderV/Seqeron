@@ -126,4 +126,30 @@ public class BinContigsTests
         Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, algorithm: "kmeans"));
         Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, concoct: options));
     }
+
+    [Test]
+    public void BinContigs_MaxBin2_MatchesLibrary()
+    {
+        var contigs = RandomCommunity();
+        // Two marker genes, each on one contig of either composition: seeds c0 and c10.
+        string table = string.Concat(new[] { ("m1", "c0"), ("m1", "c10"), ("m2", "c1"), ("m2", "c11") }.Select(h =>
+            $"{h.Item2}_1_300_+ - 100 {h.Item1} - 100 1e-30 100.0 0.0 1 1 1e-30 1e-30 100.0 0.0 1 100 1 100 1 100 0.99 -\n"));
+        var options = new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MaxBinOptions { MinBinSize = 0 };
+
+        var result = MetagenomicsTools.BinContigs(contigs, algorithm: "maxbin2", markerDomtblout: table, maxbin: options);
+        var expected = Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.BinContigsMaxBin(
+            contigs.Select(c => new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MaxBinContig(
+                c.ContigId, c.Sequence, new[] { c.Coverage!.Value })),
+            Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ParseHmmsearchDomtblout(table), options);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Select(b => string.Join(",", b.ContigIds)),
+                Is.EqualTo(expected.Bins.Select(b => string.Join(",", b.Bin.ContigIds))).And.Not.Empty);
+            Assert.That(result.MaxBinBins!.Select(b => b.BinId), Is.EqualTo(result.Items.Select(b => b.BinId)));
+            Assert.That(result.Unbinned, Is.EqualTo(expected.Unbinned));
+        });
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, algorithm: "maxbin2"));
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, markerDomtblout: table));
+    }
 }

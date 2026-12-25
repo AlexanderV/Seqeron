@@ -9,12 +9,19 @@ Cluster contigs into metagenome-assembled genomes (MAGs).
 | **Server** | Metagenomics |
 | **Tool Name** | `bin_contigs` |
 | **Method ID** | `MetagenomicsAnalyzer.BinContigs` |
-| **Version** | 2.1.0 |
+| **Version** | 2.2.0 |
 | **Stability** | Stable |
 
 ## Description
 
-`algorithm` selects the binner: `metabat2` (default) or `concoct`.
+`algorithm` selects the binner: `metabat2` (default), `concoct` or `maxbin2`.
+
+`maxbin2` (Wu et al. 2016), port of MaxBin 2.2.7 (`run_MaxBin.pl` and its core program): seed contigs are chosen from
+the single-copy marker-gene hits of `markerDomtblout`, an EM algorithm assigns every contig by tetranucleotide distance
+and Poisson abundance probability, bins with a median marker number above 1 are binned again (at most 5 levels), bins
+below 100 kb are dissolved and the rest numbered by abundance. MaxBin predicts the proteins with FragGeneScan (GPL, not
+ported) and searches its `marker.hmm` with `hmmsearch --domtblout --cut_tc`; run those (or another gene caller, which
+can change the seeds) and pass the table. `maxBinBins` carries abundance and marker completeness per bin.
 
 `concoct` (Alneberg et al. 2014), port of CONCOCT 1.1.0: canonical k-mer composition with pseudo-counts and log
 transform, normalised log coverage plus total coverage, PCA keeping 90 % of the variance and a variational Bayesian
@@ -55,7 +62,9 @@ and the length / GC-spread proxies; `minBinSize` now defaults to 200000.
 | `taxonomy` | TaxonNodeInput[] | No | Taxonomy of `kmerDatabase`. |
 | `k` | integer | No | k-mer length of `kmerDatabase` (default 31). |
 | `taxonomySupport` | number | No | BAT `f`, [0, 1) (default 0.3). |
-| `algorithm` | string | No | `metabat2` (default) or `concoct`. |
+| `algorithm` | string | No | `metabat2` (default), `concoct` or `maxbin2`. |
+| `markerDomtblout` | string | maxbin2 | `hmmsearch --domtblout` table of the marker genes against proteins named `<contig>_<start>_<end>_<+\|->`. |
+| `maxbin` | object | No | `maxbin2` only: `{ minContigLength=1000, maxIterations=50, probabilityThreshold=0.5, minBinSize=100000, markerCount=107 }`. |
 | `concoct` | object | No | `concoct` only: `{ clusters=400, kmerLength=4, lengthThreshold=1000, readLength=100, totalPercentagePca=90, iterations=500, noCoverageNormalization, noTotalCoverage }`; the `seed` parameter is used. |
 
 ## Output Schema
@@ -73,6 +82,7 @@ and the length / GC-spread proxies; `minBinSize` now defaults to 200000.
 | `unbinned` | string[] | Contigs in no bin. |
 | `tooShort` | string[] | Contigs shorter than 1000 bp. |
 | `lowDepth` | string[] | Contigs rejected for their depth. |
+| `maxBinBins` | object[] or null | `maxbin2`: `{ binId, abundance[], markerCompleteness, genomeSize, gcPercent }`. |
 
 ## Errors
 
@@ -99,7 +109,9 @@ non-finite depth, a malformed depth file, or an out-of-range option. Empty input
 - [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs) — `BinContigs`
 - [MetagenomicsAnalyzer.MetaBat2.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.MetaBat2.cs) — `BinContigsMetaBat2`
 - [MetagenomicsAnalyzer.Concoct.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Concoct.cs) — `BinContigsConcoct`
+- [MetagenomicsAnalyzer.MaxBin.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.MaxBin.cs) — `BinContigsMaxBin`
 - Alneberg J. et al. (2014) Nat Methods 11:1144 (CONCOCT).
+- Wu Y.-W., Simmons B.A., Singer S.W. (2016) Bioinformatics 32:605 (MaxBin 2.0).
 - Teeling H. et al. (2004) BMC Bioinformatics 5:163 (TETRA); Kang D.D. et al. (2019) PeerJ 7:e7359 (MetaBAT 2).
 
 ## See Also

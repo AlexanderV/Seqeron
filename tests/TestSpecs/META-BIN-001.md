@@ -295,3 +295,15 @@ residual narrowed to the per-lineage-specific marker refinement + reference geno
 lineage; contigs without hits do not vote; unknown / duplicate contig ids and `f` outside [0, 1) throw; empty
 without votes. Tests: `Unit/Metagenomics/MetagenomicsAnalyzer_BinTaxonomy_Tests.cs`, MCP
 `BinContigs_WithKmerDatabase_FillsPredictedTaxonomy`; oracle `tools/review/oracles/B17/bin_taxonomy_oracle.py`.
+
+## Addendum (campaign B17, WP24): CONCOCT and MaxBin 2 binners
+
+`BinContigsConcoct` (`Unit/Metagenomics/MetagenomicsAnalyzer_Concoct_Tests.cs`): clusters, assignments and PCA values
+of `concoct` 1.1.0; length threshold; coverage-less contigs; options and invalid input. Oracle:
+`tools/review/oracles/B17/concoct_oracle.py`.
+
+`BinContigsMaxBin` (`Unit/Metagenomics/MetagenomicsAnalyzer_MaxBin_Tests.cs`): bins, abundances, completeness, size and
+GC of `run_MaxBin.pl` 2.2.7 (with one recursion); minimum bin size; no usable marker (hit below 40 % of the model)
+throws; all contigs too short; invalid input; `--domtblout` parsing; `FindMaxBinMarkerHits` equals
+`hmmsearch --cut_tc`. MCP `BinContigs_Concoct_MatchesLibrary`, `BinContigs_MaxBin2_MatchesLibrary`. Oracle:
+`tools/review/oracles/B17/maxbin_oracle.py`.

@@ -217,7 +217,7 @@ public partial class MetagenomicsTools
     /// Bin contigs into MAGs with MetaBAT 2 and list the contigs left out of every bin.
     /// </summary>
     [McpServerTool(Name = "bin_contigs", Title = "Metagenomics — Bin Contigs (MAG)", ReadOnly = true)]
-    [Description("Cluster contigs into metagenome-assembled genomes. algorithm metabat2 (default) or concoct (CONCOCT 1.1.0: k-mer composition + coverage, PCA, variational Bayesian Gaussian mixture; returns NoCoverage contigs as unbinned). MetaBAT 2 (Kang 2019; metabat2 2.15) chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Depths come from depthFile (jgi_summarize_bam_contig_depths output) or from each contig's depths / coverage. Also returns the contigs in no bin (unbinned), shorter than 1000 bp (tooShort) and rejected for their depth (lowDepth). completeness and contamination are null: they need marker genes (estimate_bin_quality). With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
+    [Description("Cluster contigs into metagenome-assembled genomes. algorithm metabat2 (default) or concoct (CONCOCT 1.1.0: k-mer composition + coverage, PCA, variational Bayesian Gaussian mixture; returns NoCoverage contigs as unbinned) or maxbin2 (MaxBin 2.2.7: seed contigs from single-copy marker-gene hits given in markerDomtblout, EM on tetranucleotide distance and per-sample abundance, recursive re-binning; per-bin abundance and marker completeness in maxBinBins). MetaBAT 2 (Kang 2019; metabat2 2.15) chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Depths come from depthFile (jgi_summarize_bam_contig_depths output) or from each contig's depths / coverage. Also returns the contigs in no bin (unbinned), shorter than 1000 bp (tooShort) and rejected for their depth (lowDepth). completeness and contamination are null: they need marker genes (estimate_bin_quality). With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
     public static BinContigsResult BinContigs(
         [Description("Contigs with sequences. Without depthFile each contig needs coverage (one sample) or depths (mean depth per sample; [] = composition only), optionally depthVariances (per sample; omitted = variance equals mean).")] IReadOnlyList<ContigInput> contigs,
         [Description("Minimum total bin length to be reported, in bp (metabat2 -s, default 200000).")] long minBinSize = 200_000,
@@ -229,18 +229,24 @@ public partial class MetagenomicsTools
         [Description("Taxonomy tree nodes of kmerDatabase (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput>? taxonomy = null,
         [Description("k-mer length of kmerDatabase (default 31).")] int k = 31,
         [Description("BAT f: a taxon needs more than this fraction of the bin's vote weight, [0, 1) (default 0.3).")] double taxonomySupport = MetagenomicsAnalyzer.DefaultBinTaxonomySupport,
-        [Description("Binner: metabat2 (default) or concoct.")] string algorithm = "metabat2",
-        [Description("concoct only: its options (defaults are those of the concoct command). The seed parameter replaces options.seed; minBinSize and minContig are not used.")] MetagenomicsAnalyzer.ConcoctOptions? concoct = null)
+        [Description("Binner: metabat2 (default), concoct or maxbin2.")] string algorithm = "metabat2",
+        [Description("concoct only: its options (defaults are those of the concoct command). The seed parameter replaces options.seed; minBinSize and minContig are not used.")] MetagenomicsAnalyzer.ConcoctOptions? concoct = null,
+        [Description("maxbin2 only, required: the table of hmmsearch --domtblout --cut_tc of MaxBin's marker.hmm (or -E 1e-3 of bacar_marker.hmm) against the proteins FragGeneScan predicts, named <contig>_<start>_<end>_<+|->.")] string? markerDomtblout = null,
+        [Description("maxbin2 only: its options (defaults are those of run_MaxBin.pl; markerCount 40 for bacar_marker.hmm). minBinSize, minContig and seed are not used.")] MetagenomicsAnalyzer.MaxBinOptions? maxbin = null)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         if (kmerDatabase is null != taxonomy is null)
             throw new ArgumentException("Supply kmerDatabase and taxonomy together.", nameof(kmerDatabase));
         ArgumentOutOfRangeException.ThrowIfNegative(seed);
 
-        if (algorithm is not ("metabat2" or "concoct"))
-            throw new ArgumentException($"Unknown algorithm '{algorithm}' (metabat2 or concoct).", nameof(algorithm));
+        if (algorithm is not ("metabat2" or "concoct" or "maxbin2"))
+            throw new ArgumentException($"Unknown algorithm '{algorithm}' (metabat2, concoct or maxbin2).", nameof(algorithm));
         if (concoct is not null && algorithm != "concoct")
             throw new ArgumentException("concoct options need algorithm concoct.", nameof(concoct));
+        if ((maxbin is not null || markerDomtblout is not null) && algorithm != "maxbin2")
+            throw new ArgumentException("maxbin options and markerDomtblout need algorithm maxbin2.", nameof(maxbin));
+        if (algorithm == "maxbin2" && markerDomtblout is null)
+            throw new ArgumentException("algorithm maxbin2 needs markerDomtblout.", nameof(markerDomtblout));
 
         IEnumerable<MetagenomicsAnalyzer.MetaBatContig> records;
         if (depthFile is null)
@@ -248,7 +254,7 @@ public partial class MetagenomicsTools
             records = contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(
                 c.ContigId,
                 c.Sequence,
-                ContigDepths(c, required: algorithm == "metabat2"),
+                ContigDepths(c, required: algorithm != "concoct"),
                 c.DepthVariances));
         }
         else
@@ -261,7 +267,19 @@ public partial class MetagenomicsTools
 
         IReadOnlyList<MetagenomicsAnalyzer.GenomeBin> found;
         IReadOnlyList<string> unbinned, tooShort, lowDepth = [];
-        if (algorithm == "concoct")
+        IReadOnlyList<MaxBinBinSummary>? maxBinBins = null;
+        if (algorithm == "maxbin2")
+        {
+            var result = MetagenomicsAnalyzer.BinContigsMaxBin(
+                records.Select(r => new MetagenomicsAnalyzer.MaxBinContig(r.ContigId, r.Sequence, r.MeanDepths)),
+                MetagenomicsAnalyzer.ParseHmmsearchDomtblout(markerDomtblout!),
+                maxbin);
+            (found, unbinned, tooShort) = (result.Bins.Select(b => b.Bin).ToList(), result.Unbinned, result.TooShort);
+            maxBinBins = result.Bins
+                .Select(b => new MaxBinBinSummary(b.Bin.BinId, b.Abundance, b.MarkerCompleteness, b.GenomeSize, b.GcPercent))
+                .ToList();
+        }
+        else if (algorithm == "concoct")
         {
             var result = MetagenomicsAnalyzer.BinContigsConcoct(
                 records.Select(r => new MetagenomicsAnalyzer.ConcoctContig(
@@ -291,7 +309,7 @@ public partial class MetagenomicsTools
                 .ToList();
         }
 
-        return new BinContigsResult(bins, unbinned, tooShort, lowDepth);
+        return new BinContigsResult(bins, unbinned, tooShort, lowDepth, maxBinBins);
     }
 
     /// <summary>

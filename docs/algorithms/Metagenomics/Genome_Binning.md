@@ -5,7 +5,7 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-BIN-001 |
 | Related Projects | N/A |
-| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality`; CONCOCT 1.1.0 ported (`BinContigsConcoct`, §5.8) |
+| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality`; CONCOCT 1.1.0 ported (`BinContigsConcoct`, §5.8); MaxBin 2.2.7 ported (`BinContigsMaxBin`, §5.9) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -179,6 +179,29 @@ too: `TotalPercentagePca = 100` with a component of zero variance (for example o
 constant), and exact ties among a handful of contigs. The sign of a principal component is that of scikit-learn < 1.5
 and does not affect the clustering.
 
+### 5.9 MaxBin 2 (`BinContigsMaxBin`)
+
+Port of MaxBin 2.2.7: `run_MaxBin.pl`, `_getmarker.pl` and the core program (`EManager.cpp`). Contigs shorter than
+1000 bp are set aside. Seeds: per single-copy marker gene the contigs with a `hmmsearch` domain covering at least 40 %
+of the model; the marker whose contig count is the median (ties: shortest model) gives the seed contigs (on the whole
+data set a harder rule is tried when the median is below 2). EM: per contig and seed the product of the tetranucleotide
+distance probability (two fixed normal distributions of Euclidean distance) and, per sample, the Poisson probability of
+the abundance; seeds are re-estimated as length x probability weighted means; stop after 5 unchanged iterations or 50.
+A contig is binned when its largest probability exceeds 0.5. Every bin whose median marker count exceeds 1 is binned
+again (at most 5 levels); bins below 100 kb of A/C/G/T are dissolved; bins are numbered by decreasing abundance of the
+first sample. Outputs per bin: abundance per sample and marker completeness (of 107 genes).
+
+Gene prediction and marker search are MaxBin's external stages (FragGeneScan, GPL, not ported; `hmmsearch --cut_tc` of
+its `marker.hmm`, not bundled): the method takes the `--domtblout` hits (`ParseHmmsearchDomtblout`), or proteins of a
+gene caller with the marker profiles (`FindMaxBinMarkerHits`, the library's `hmmsearch` port). The bowtie2 abundance
+estimation from reads, `-reassembly` and `-plotmarker` are not part of the method.
+
+Reproducibility: with the same hits the bins are those of MaxBin (`tools/review/oracles/B17/maxbin_oracle.py`).
+MaxBin's own choice between tied markers or equally long fallback contigs follows Perl hash order (here: input order).
+When two seeds collapse to identical parameters all probabilities are 0.5 and MaxBin's assignment is decided by the
+last bits of its 80-bit floats; doubles cannot reproduce that. Contigs that MaxBin drops from every output (a re-binned
+bin whose run writes no result) are reported as unbinned.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -192,7 +215,7 @@ and does not affect the clustering.
 
 ### 6.2 Limitations
 
-The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). MaxBin is not implemented. Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
+The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). MaxBin needs the hits of an external gene caller and `hmmsearch` (§5.9). Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
 
 ## 7. Examples and Related Material
 
@@ -207,6 +230,7 @@ The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and
 
 ## 8. References
 
+- Wu Y.-W., Simmons B.A., Singer S.W. (2016) MaxBin 2.0: an automated binning algorithm to recover genomes from multiple metagenomic datasets. Bioinformatics 32:605-607. Code: MaxBin 2.2.7 (BSD-3-Clause-LBNL).
 - Alneberg J., Bjarnason B.S., de Bruijn I., et al. (2014) Binning metagenomic contigs by coverage and composition. Nat Methods 11:1144-1146. Code: BinPro/CONCOCT 1.1.0.
 
 12. von Meijenfeldt FAB, Arkhipova K, Cambuy DD, Coutinho FH, Dutilh BE. 2019. Robust taxonomic classification of uncharted microbial sequences and bins with CAT and BAT. Genome Biology 20:217; code MGXlab/CAT_pack `tax.py`.
