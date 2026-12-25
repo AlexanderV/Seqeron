@@ -6,11 +6,11 @@
 | Test Unit ID | ONCO-SIG-003 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
-This algorithm quantifies the uncertainty of mutational-signature exposures (activities) by the **parametric bootstrap**. Given an observed integer mutational catalog and a set of caller-supplied reference signatures, it repeatedly resamples the catalog, refits each resample to the signatures by non-negative least squares (NNLS), and reports a two-sided percentile confidence interval for each signature's exposure [1][3]. Three resampling schemes are selected by the `resampling` parameter: **fixed-N multinomial** (default, the sigminer scheme [3]), **independent binomial** Binomial(N, pₖ) per channel (the MSA default [1][8]) and **Poisson** Poisson(dₖ) per channel. It is a Monte-Carlo method made reproducible by a fixed seed. It complements the point estimate of ONCO-SIG-002 (`FitSignatures`) [1][2].
+This algorithm quantifies the uncertainty of mutational-signature exposures (activities) by the **parametric bootstrap**. Given an observed integer mutational catalog and a set of caller-supplied reference signatures, it repeatedly resamples the catalog, refits each resample to the signatures by non-negative least squares (NNLS), and reports a two-sided percentile confidence interval for each signature's exposure [1][3]. The resampling scheme is selected by the `resampling` parameter: **fixed-N multinomial** (default, the sigminer scheme [3]), **independent binomial** Binomial(N, pₖ) per channel (the MSA default [1][8]), **Poisson** Poisson(dₖ) per channel, and four further schemes of MSA that resample channels or residuals (§2.2). It is a Monte-Carlo method made reproducible by a fixed seed. It complements the point estimate of ONCO-SIG-002 (`FitSignatures`) [1][2].
 
 ## 2. Scientific / Formal Basis
 
@@ -25,6 +25,16 @@ Let d ∈ ℤ≥0ⁿ be the observed catalog with total N = Σₖ dₖ and per-c
 - **Multinomial** (default): d⁽ᵇ⁾ ~ Multinomial(N, p) — distribute N mutations over the channels with probabilities pₖ [1][3]. (sigminer realises this as `sample(K, N, replace=TRUE, prob=d/Σd)` then tabulating [3].) The total burden is held fixed at N.
 - **Binomial** (MSA default [1][8]): d⁽ᵇ⁾ₖ ~ Binomial(N, pₖ), independently per channel (`np.random.binomial(N, p)`), so "the total mutational burden is no longer fixed" [1]; Var = dₖ(1−pₖ).
 - **Poisson**: d⁽ᵇ⁾ₖ ~ Poisson(dₖ), independently per channel; Var = dₖ. This is the per-class Poisson accumulation model Senkin assumes [1]; the MSA code samples the binomial scheme [8].
+
+The other values of MSA's `--bootstrap_method` [8] do not resample mutations. With n channels:
+
+- **PoissonWeights** (`poisson`): d⁽ᵇ⁾ₖ = dₖ·wₖ, wₖ ~ Poisson(1). Mean dₖ, but Var = dₖ² instead of dₖ; a channel is 0 with probability e⁻¹.
+- **Channels** (`classic`): d⁽ᵇ⁾ₖ = d_{i(k)}, i(k) uniform over the channels.
+- **MultinomialWeights** (`multinomial_weight`): the counts dₖ, repeated Multinomial(n, 1/n) times and shuffled. The same distribution as **Channels**, from other random numbers.
+- **Residuals** (`bootstrap_residuals`): d⁽ᵇ⁾ₖ = max(0, fₖ + r_{i(k)}) with the fit f = S·x and the residuals r = d − f.
+
+**Channels** and **MultinomialWeights** presume exchangeable channels (MSA: "i.i.d. assumption"). E[d⁽ᵇ⁾ₖ] is then the mean of d for every k, so the replicates of a
+mutational catalog scatter around a flat catalog, and their exposures say nothing about the uncertainty of the observed fit. For intervals use **Binomial**, **Multinomial** or **Poisson**.
 
 For signature j, the bootstrap distribution {x⁽ᵇ⁾ⱼ}ᵇ gives the two-sided confidence interval at level c by the **percentile method** [4]:
 
@@ -54,6 +64,19 @@ is below the weak threshold; *addition* adds the signature with the largest gain
 **Sum-constrained refit** (`BootstrapRefit.SumConstrainedLeastSquares`, sigminer's default `method = "QP"` [3]): minimise
 q(e) = ‖S·e − d/N‖² over e ≥ 0, Σe = 1. On Σe = 1, q(e) = ‖(S − (d/N)·1ᵀ)e‖². For x = s·e, ‖(S − (d/N)·1ᵀ)x‖² + (1ᵀx − 1)² =
 s²q + (s − 1)², whose minimum over s is q/(1 + q), increasing in q; one NNLS fit with an extra row of ones therefore gives the minimiser.
+
+**Likelihood fits** (sigminer 2.4.1 `R/sig_fit_refit.R` [3]). For a set A of signatures let e(A) be the sum-constrained fit, p(A) = S_A·e(A) (equal channels for the empty set) and
+ℓ(A) = Σₖ dₖ·ln max(pₖ(A), 1e−12).
+
+- `BootstrapRefit.LikelihoodStepwise` (`method = "likelihood"`, after MuSiCal [12]): start with all signatures; drop the member with the smallest loss of ℓ while the loss is below `LikelihoodToKeep` (8); add
+  the outsider with the largest gain if that is at least `LikelihoodToAdd` (8); repeat until nothing changes, at most 64 rounds. sigminer states that 8 is its own calibration, not a published constant.
+- `BootstrapRefit.LikelihoodRatioMinimalSet` (`method = "lrt"`, after PASA [13]): signature j is *present* if the test statistic 2(ℓ(all) − ℓ(all∖j)) has P(χ²₁ > ·) < α (`Significance`, 0.01). Among the subsets of the
+  present signatures, by increasing size, take the first one A with P(χ²_{K−|A|} > 2(ℓ(all) − ℓ(A))) ≥ α from which no member can be left out at level α; if there is none, all present signatures. With more than 12
+  present signatures only the nested sets of one greedy pass are tried.
+
+**Options of both least-squares and likelihood fits** (`SigminerFitOptions`): `RelativeThreshold` sets exposures of at most that share of the total to 0 and does not rescale the others. `AutoReduce` (least squares only):
+if the cosine similarity of fit and catalog is below 0.95, signatures with a share below 0.001 are left out and the rest is fitted again; the search goes on with 0.011, 0.021, … 0.501 while a step gains at least 0.01 of
+similarity. Without some of its signatures a least-squares fit gains next to nothing (at most 6e−5 in 4 688 reductions), so in practice the option drops exposures below 0.1 %.
 
 ### 2.3 Modeling Assumptions
 
@@ -94,11 +117,12 @@ s²q + (s − 1)², whose minimum over s is q/(1 + q), increasing in q; one NNLS
 | replicates | `int` | 1000 | Number of bootstrap resamples | ≥ 1 |
 | confidence | `double` | 0.95 | Two-sided confidence level | in (0, 1) |
 | seed | `int` | 42 | RNG seed for resampling | any int; ≥ 0 for a NumPy stream |
-| resampling | `BootstrapResampling` | `Multinomial` | Resampling scheme: fixed-N `Multinomial`, per-channel `Poisson`, or independent `Binomial` (MSA) | a defined enum value |
+| resampling | `BootstrapResampling` | `Multinomial` | Resampling scheme: fixed-N `Multinomial`, per-channel `Poisson`, independent `Binomial` (MSA), or `PoissonWeights`, `MultinomialWeights`, `Channels`, `Residuals` (MSA) | a defined enum value; `ResampleCatalogs` refuses `Residuals` |
 | stream | `RandomStream` | `DotNet` | `System.Random`, or the numbers NumPy draws for the seed: `NumPyRandomState` (MSA `--seed`), `NumPyPcg64` (`default_rng`), `NumPyPcg64Dxsm` | a defined enum value |
 
 `BootstrapExposureReplicates` takes the same parameters without `confidence`, plus `selection` (`SignatureSelection?`, default null = fit all
-signatures) and `refit` (`BootstrapRefit`, default NNLS weights). `BootstrapExposurePValues(exposures, thresholds, denominator)`
+signatures), `refit` (`BootstrapRefit`, default NNLS weights) and `fitOptions` (`SigminerFitOptions?`, default null = sigminer's defaults, which change nothing).
+`RefitExposures(catalog, signatures, refit, fitOptions)` applies one such fit to one catalog; its default is `SumConstrainedLeastSquares`. `BootstrapExposurePValues(exposures, thresholds, denominator)`
 defaults to the thresholds 0.01, 0.05 and 0.1. `SignatureSelection` defaults to removal with weak = strong = 0.01.
 
 ### 3.2 Output / Return Value
@@ -115,7 +139,7 @@ defaults to the thresholds 0.01, 0.05 and 0.1. `SignatureSelection` defaults to 
 
 ### 3.3 Preconditions and Validation
 
-Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatures` (or a null signature vector) → `ArgumentNullException`; empty/ragged signatures, catalog length ≠ channel count, or a negative count → `ArgumentException`; `replicates < 1`, `confidence ∉ (0,1)`, or an undefined `resampling` enum value → `ArgumentOutOfRangeException`. Channel count is taken from the first signature; all signatures must match it.
+Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatures` (or a null signature vector) → `ArgumentNullException`; empty/ragged signatures, catalog length ≠ channel count, or a negative count → `ArgumentException`; `replicates < 1`, `confidence ∉ (0,1)`, an undefined enum value, or a `RelativeThreshold` or `Significance` outside [0, 1] → `ArgumentOutOfRangeException`; `AutoReduce` with a likelihood fit → `ArgumentException` (sigminer stops as well). Channel count is taken from the first signature; all signatures must match it.
 
 ## 4. Algorithm
 
@@ -135,6 +159,8 @@ Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatu
 - **Multinomial draw:** NumPy `random_multinomial` — sequential conditional binomials, the last non-empty channel takes the remainder [9].
 - **Binomial draw:** NumPy `random_binomial` — inversion for n·min(p,1−p) ≤ 30, BTPE otherwise [9][10].
 - **NumPy streams:** `NumPyRandomState` seeds replicate i = 1, 2, … with `SeedSequence([seed, i]).generate_state(1)[0]`, as MSA `run_NNLS.py --seed` [8]; the PCG64 streams use one `Generator` for all replicates.
+  The numbers are those of a table with one sample. In a larger table MSA goes on with the same generator, so only the first sample gets them; `Channels` and `Residuals` draw one set of rows for the whole table, so every sample does; `PoissonWeights` draws row by row over all samples, so none does.
+- **Channel indices and shuffling:** NumPy `choice(n, n)` — bounded integers, by masked rejection for `RandomState` and Lemire's multiplication for `Generator` — and `shuffle` [9].
 - **Automatic weak thresholds** (`AutomaticWeakThresholds`, MSA `-W auto`): 0 and 12 log-spaced values between the 5th and 95th percentile of the contributions at which a sample's signature set changes, rounded to 2 significant digits [8].
 - **Poisson draw:** NumPy `random_poisson` — multiplication of uniforms [7] for λ < 10, Hörmann PTRS for λ ≥ 10 [9][11]; λ = 0 returns 0.
 
@@ -151,17 +177,19 @@ Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatu
 
 **Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs),
 [OncologyAnalyzer.SignatureBootstrapStatistics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureBootstrapStatistics.cs),
-[OncologyAnalyzer.SignatureSetSelection.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureSetSelection.cs);
+[OncologyAnalyzer.SignatureSetSelection.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureSetSelection.cs),
+[OncologyAnalyzer.SigminerFits.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SigminerFits.cs);
 random streams in [NumPyRandom.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/NumPyRandom.cs)
 
 - `OncologyAnalyzer.BootstrapExposures(catalog, signatures, replicates, confidence, seed, resampling, stream)`: percentile intervals; `resampling` defaults to `Multinomial`.
 - `OncologyAnalyzer.BootstrapExposureReplicates(...)`: all replicate exposures, errors and cosines (the list sigminer `sig_fit_bootstrap` returns, unrounded).
-- `OncologyAnalyzer.ResampleCatalogs(...)`: the resampled catalogs alone.
+- `OncologyAnalyzer.ResampleCatalogs(...)`: the resampled catalogs alone; `ResampleResiduals(catalog, fitted, ...)` for the residual scheme, which needs a fit.
+- `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: one fit as sigminer `sig_fit(type = "absolute")`, unrounded.
 - `OncologyAnalyzer.BootstrapExposurePValues(exposures, thresholds, denominator)`: presence p-values.
 - `OncologyAnalyzer.OptimiseSignatureSet`, `SignatureRemovalTrajectory`, `SelectFromTrajectory`, `AutomaticWeakThresholds`: MSA signature-set selection.
-- `OncologyAnalyzer.BootstrapResampling`: `Multinomial` (default), `Poisson`, `Binomial`.
+- `OncologyAnalyzer.BootstrapResampling`: `Multinomial` (default), `Poisson`, `Binomial`, `PoissonWeights`, `MultinomialWeights`, `Channels`, `Residuals`.
 - `OncologyAnalyzer.ExposureConfidenceInterval`: the per-signature result record.
-- Reuses `FitSignatures` (ONCO-SIG-002), `NumPyDistributions` (samplers) and `StatisticsHelper` (`SampleQuantileType7`, `OneSampleTTestPValue`).
+- Reuses `FitSignatures` (ONCO-SIG-002), `NumPyDistributions` (samplers) and `StatisticsHelper` (`SampleQuantileType7`, `OneSampleTTestPValue`, `RegularizedGammaQ`).
 
 ### 5.2 Current Behavior
 
@@ -178,15 +206,16 @@ Reference signatures are caller-supplied (Framework status). The point estimate 
 - Point estimate = NNLS fit of the observed catalog [1][2].
 - Default 1000 replicates [1].
 - NumPy `SeedSequence`, `PCG64`, `PCG64DXSM`, MT19937 and the `Generator` / `RandomState` samplers [9].
-- sigminer `sig_fit_bootstrap` with `method = "QP"` or `"NNLS"`, and `report_bootstrap_p_value` [3].
+- sigminer `sig_fit` and `sig_fit_bootstrap` with `method = "QP"`, `"NNLS"`, `"likelihood"` or `"lrt"`, `auto_reduce`, `rel_threshold`, and `report_bootstrap_p_value` [3].
+- All six values of MSA `--bootstrap_method`, with the numbers of `run_NNLS.py --seed` [8].
 - MSA `--optimise_signatures` with its three strategies, thresholds and `-W auto` [8].
 
 **Intentionally simplified:** none.
 
 **Not implemented:**
 
-- MSA's other bootstrap options (`classic` row resampling, `bootstrap_residuals`, `multinomial_weight`, Poisson(1) weights) [8] and the Gaussian noise used by MSA to simulate data [1].
-- sigminer's `SA`, `likelihood` and `lrt` fits, `auto_reduce` and `rel_threshold` [3].
+- The Gaussian noise used by MSA to simulate data [1].
+- sigminer's `method = "SA"` [3]: simulated annealing on the objective that `SumConstrainedLeastSquares` minimises exactly.
 - Bayesian credible intervals; **users should rely on:** sigfit or signeR.
 
 ### 5.4 Deviations and Assumptions
@@ -198,6 +227,10 @@ Reference signatures are caller-supplied (Framework status). The point estimate 
 | 3 | Relative exposures in the p-value use each replicate's own total | Deviation | Same result as sigminer when all replicates have the same total (its default QP fits); different otherwise | accepted | sigminer 2.4.1 computes `x / colSums(x)` on a signatures × replicates matrix, which divides by another replicate's total; `RelativeExposureDenominator.SigminerRecycled` reproduces it |
 | 4 | Start signatures of the addition strategies | Assumption | Signatures have no names here | accepted | MSA starts from SBS1 and SBS5 if present, else the first signature; pass their indices in `StartSignatures` |
 | 5 | Order of removal among signatures with zero weight | Deviation | None on the result for a weak threshold > 0 | accepted | their contributions are ±1e-16, so MSA's order follows rounding; at a weak threshold of exactly 0 it may drop some of them |
+| 6 | `LikelihoodStepwise`: order in which signatures without weight are left out | Deviation | Rarely another set than sigminer's (1 of 4 200 random catalogs) | accepted | leaving such a signature out costs exactly nothing; sigminer compares costs of ±1e−13 left by the rounding of quadprog, here the first one in the order of the input goes first. With its costs rounded to 9 decimals sigminer gives the result of this implementation |
+| 7 | Linearly dependent signatures in the sum-constrained and likelihood fits | Deviation | sigminer stops (QP) or takes the set as infinitely unlikely (likelihood, lrt) | accepted | quadprog needs a positive definite matrix; NNLS does not |
+| 8 | Residuals with a sigminer fit | Assumption | sigminer has no residual bootstrap | accepted | the residuals are those of the chosen fit; with both NNLS methods those of the plain NNLS weights, as in MSA |
+| 9 | Exposures are not rounded | Deviation | sigminer rounds them to 6 decimals, inside `auto_reduce` as well | accepted | |
 
 ## 6. Edge Cases and Limitations
 
@@ -213,6 +246,8 @@ Reference signatures are caller-supplied (Framework status). The point estimate 
 | replicates = 1 | lower = upper = mean = the single replicate exposure | percentile of a 1-element sample |
 | Always-zero signature | p = 1 for every θ > 0 | sigminer: t = −∞ |
 | Selection with at least as many signatures as channels | The kept set may differ from MSA's | the NNLS solution is not unique |
+| Two signatures that can replace each other (`LikelihoodRatioMinimalSet`) | Neither is present; the exposure goes to the others | each presence test keeps the other one |
+| Catalog and signatures without a common channel | All exposures 0 with the NNLS fits, also with `AutoReduce` | NNLS; sigminer stops at the undefined cosine similarity |
 | null / ragged / mismatched / negative input / undefined scheme | Argument*Exception per §3.3 | input contract |
 
 ### 6.2 Limitations
@@ -254,6 +289,7 @@ For catalog `[10]` and signature `[[1.0]]`: N = 10, p = [1]. Every multinomial d
 
 - Tests: [OncologyAnalyzer_BootstrapExposures_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_BootstrapExposures_Tests.cs) — covers INV-01…INV-05
 - Tests: [OncologyAnalyzer_SignatureBootstrapStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureBootstrapStatistics_Tests.cs), [OncologyAnalyzer_NumPyStreams_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_NumPyStreams_Tests.cs), [NumPyRandom_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/NumPyRandom_Tests.cs)
+- Tests against stored output of MSA and sigminer: [OncologyAnalyzer_SignatureRefitOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureRefitOracle_Tests.cs); generators in [TestData/Oncology](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md)
 - Evidence: [ONCO-SIG-003-Evidence.md](../../../docs/Evidence/ONCO-SIG-003-Evidence.md)
 - Related algorithms: [Mutational_Signature_Fitting](./Mutational_Signature_Fitting.md) (ONCO-SIG-002); [SBS96_Trinucleotide_Context_Catalog](./SBS96_Trinucleotide_Context_Catalog.md) (ONCO-SIG-001)
 
@@ -270,3 +306,5 @@ For catalog `[10]` and signature `[[1.0]]`: N = 10, p = [1]. Every multinomial d
 9. NumPy `random/src/distributions/distributions.c`. https://github.com/numpy/numpy
 10. Kachitvichyanukul V., Schmeiser B.W. 1988. Binomial random variate generation. *CACM* 31(2):216–222.
 11. Hörmann W. 1993. The transformed rejection method for generating Poisson random variables. *Insurance: Mathematics and Economics* 12:39–45.
+12. Jin H. et al. 2024. Accurate and sensitive mutational signature analysis with MuSiCal. *Nature Genetics* 56:541–552. https://doi.org/10.1038/s41588-024-01659-0 (cited by sigminer for `method = "likelihood"`; not opened)
+13. Jiang N., Wu Y., Rozen S.G. 2025. Benchmarking 13 tools for mutational signature attribution, including a new and improved algorithm. *Briefings in Bioinformatics* 26(1):bbaf042. https://doi.org/10.1093/bib/bbaf042 (cited by sigminer for `method = "lrt"`; not opened)
