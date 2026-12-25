@@ -42,10 +42,11 @@ public static partial class ComparativeGenomics
     /// (150 bits; NCBI <c>blast_gapalign.c</c> <c>ALIGN_EX</c> tie rules) under
     /// <see cref="SequenceAligner.BlastDna"/> (+2/−3, gap 5 + 2·k). A hit needs E ≤ 10⁻¹⁵
     /// (<see cref="BlastStatistics"/>, database = the whole reference). IUPAC ambiguity codes score as in BLASTN
-    /// (N against anything −2) and do not seed. The engine is a port of the BLAST procedure (diagonal bookkeeping,
-    /// containment, traceback start, removal of alignments sharing an end point), not NCBI's code: the word lookup
-    /// and the preliminary extension over the packed subject are not reproduced, so on repetitive or diverged input an
-    /// alignment may still differ by a few columns.</para>
+    /// (N against anything −2) and do not seed. The engine is a port of the BLAST+ procedure (query lookup table and
+    /// scan of the database as <c>makeblastdb</c> packs it, ungapped and preliminary gapped extensions, containment,
+    /// traceback start, removal of alignments sharing an end point); it is not NCBI's code, and on a few repetitive
+    /// inputs it can report an additional alignment that BLAST+ does not. Records over BLAST+'s chunk size
+    /// (several million letters) are searched whole, not in chunks.</para>
     /// <para><b>Filter and mean.</b> A fragment counts when identities / fragment length &gt;
     /// <paramref name="minIdentity"/> and (alignment columns − gap columns) / fragment length ≥
     /// <paramref name="minAlignableFraction"/>. ANI is the mean, over those fragments, of the BLAST identity of the

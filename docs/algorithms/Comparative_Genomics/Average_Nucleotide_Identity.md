@@ -93,10 +93,13 @@ shared 11-mer) give 0.
 
 ### 4.1 High-Level Steps
 
-1. Index the exact words of every reference record (suffix tree).
-2. For each query fragment and both orientations: find exact 11-mer seeds; extend each seeded diagonal without gaps
-   (X-drop 20 bits); from segments reaching the 27-bit gap trigger run a preliminary gapped X-drop extension
-   (30 bits); keep alignments with E <= 1e-15.
+1. Store every reference record as `makeblastdb` packs it (2 bits per base; an ambiguity code becomes one of its bases
+   drawn from NCBI `CRandom` seeded with the record length).
+2. For each query fragment build BLAST's lookup table over both strands (word width 8, or 10/11 for long queries), scan
+   each record with stride 11 − width + 1, extend each hit to 11 exact letters, apply the diagonal bookkeeping and the
+   4-letters-at-a-time ungapped X-drop extension (20 bits; recomputed per letter above 0.8 x the cut-off). From segments
+   reaching the 27-bit gap trigger run the preliminary gapped X-drop extension (30 bits) over the packed record; keep
+   alignments with E <= 1e-15.
 3. Re-align each with traceback (X-drop 150 bits) from the BLAST start point; port of NCBI `ALIGN_EX` [5].
 4. Take the best-scoring reference record; use its highest-scoring match passing both cut-offs.
 5. Average the identities of those matches.
@@ -113,9 +116,9 @@ shared 11-mer) give 0.
 
 ### 4.3 Complexity
 
-Seeding and ungapped extension are linear in the number of seeds times the fragment length; the X-drop DP visits a
-band around each alignment. A 1 Mb pair takes about 12 s per direction on one core. Exact tandem repeats or
-homopolymers produce many seeds per fragment and are much slower (20 kb homopolymer: about 15 s).
+Each record is indexed once per word width (every 4th position for fragments); a fragment then costs its 2 x 1020
+lookups plus the word hits and the banded X-drop DP. Exact tandem repeats or homopolymers produce many hits per
+fragment and are much slower.
 
 ## 5. Implementation Notes
 
@@ -129,16 +132,31 @@ homopolymers produce many seeds per fragment and are much slower (20 kb homopoly
 
 ### 5.3 Conformance to Theory / Spec
 
-**Cross-check (BLAST+ 2.12.0 with pyani's command line and filter):** 20 simulated genome pairs (substitutions 0-30 %,
-indels, reverse complement, rearrangements, contigs, repeats, N runs, GC 30-70 %, unrelated): all 20 gapped and all 20
-ungapped values equal to 4 decimals of a percentage, and every qualifying fragment (272 inspected) has the same
-identities and columns. 120 further random pairs with injected tandem repeats, IUPAC codes and contigs: gapped 115
-equal, 2 differ (largest 0.14 points); ungapped 119 equal, 1 differs by 0.59 points (IUPAC-rich input).
-The engine is `ComparativeGenomics.Blastn.cs`, shared with [nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
+**Cross-check (BLAST+ 2.12.0 with pyani's command line and filter):** 20 simulated genome pairs and 120 further random
+pairs (substitutions 1-27 %, indels, tandem repeats, IUPAC codes, N runs, reverse complement, contigs): every gapped and
+ungapped ANI value equal to 4 decimals of a percentage. Alignment-level comparison, one `blastn` run per query against a
+`makeblastdb` database (score, identities, columns, spans of every HSP):
 
-**Residual difference:** this is a port of the BLAST procedure, not NCBI's binary. BLAST's lookup table and byte-packed
-preliminary pass are not reproduced, so in
-repetitive or ambiguity-rich regions a different (higher- or lower-scoring) alignment can be reported.
+| Set | Queries | HSPs (BLAST+) | Queries with a different HSP list |
+|---|---|---|---|
+| stress fragments, gapped | 684 | 1864 | 0 |
+| new random fragments, gapped | 1500 | 23161 | 17 |
+| new long queries (3.5-30 kb), gapped | 150 | 2034 | 0 |
+| stress fragments, `-ungapped` | 684 | 13351 | 5 |
+| new random fragments, `-ungapped` | 1500 | 153812 | 51 |
+| new long queries, `-ungapped` | 150 | 22754 | 2 |
+
+The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords.cs`, shared with
+[nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
+
+**Residual differences** (repetitive inputs):
+- gapped: mostly additional alignments on tandem repeats (same subject range, query start shifted by the repeat
+  period) that BLAST+ does not report, a few with another score; the cause has not been identified.
+- `-ungapped`: the differences seen are hits with raw score 75-86 close to the `-evalue` boundary. BLAST+'s smallest
+  reported score is not the score at which its own printed E-value crosses `-evalue` (one query: nothing below 81 at
+  1e-15, although 1e-13 lists score 78 with E = 6.3e-16); ungapped searches use sum statistics in BLAST+, not ported.
+- records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not tested against
+  BLAST+).
 
 **Not implemented:** ANIm (MUMmer), TETRA, OrthoANI [4], FastANI (Mashmap).
 
