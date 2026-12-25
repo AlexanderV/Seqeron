@@ -71,7 +71,11 @@ public static partial class MetagenomicsAnalyzer
         /// <summary>Amrfinder.cpp <c>db2organisms</c>: the organisms of the taxgroup, mutation and susceptible tables, sorted.</summary>
         public IReadOnlyList<string> Organisms
             => [.. TaxGroups.Select(t => t.TaxGroup).Concat(Mutations.Select(m => m.Organism)).Concat(Susceptible.Select(s => s.Organism))
-                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+                .Where(o => o.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+        /// <summary>The line <c>amrfinder --list_organisms</c> prints: <c>Available --organism options: </c> and
+        /// <see cref="Organisms"/> separated by <c>", "</c>.</summary>
+        public string ToOrganismList() => "Available --organism options: " + string.Join(", ", Organisms);
 
         /// <summary>Parses the tables given as text; null texts stand for absent files.</summary>
         /// <param name="taxGroupTable">Content of <c>taxgroup.tsv</c>.</param>

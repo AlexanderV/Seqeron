@@ -11,6 +11,8 @@ must do the same.
 
   amrfinder_gff_oracle.py <amr build dir> <fixture dir> <work dir> <cases> <seed> [seed ...]
   amrfinder_gff_oracle.py fixtures <amr build dir> <fixture dir> <work dir>   (the unit-test fixtures, TestData/AmrGff)
+  amrfinder_gff_oracle.py organisms <amr build dir> <fixture dir> <work dir> <cases> <seed>   (--list_organisms;
+      driver mode: amrfinder_gff_driver.cs -- organisms <work dir>/organisms.txt)
 """
 import gzip
 import os
@@ -261,7 +263,35 @@ def fixtures(amr, fixture, work):
         (target / f"{fmt}.expected.tsv").write_text((directory / "expected.tsv").read_text())
 
 
+def organisms(amr, fixture, work, cases, seed):
+    """`amrfinder --list_organisms` on random taxgroup / mutation / susceptible tables."""
+    rng = random.Random(seed)
+    base = build_db(amr, fixture, work)
+    listing = []
+    names = ["Escherichia", "escherichia", "Salmonella", "Vibrio_cholerae", "Vibrio_vulnificus", "Zymomonas", "Acinetobacter_baumannii",
+             "Burkholderia_cepacia", "Staphylococcus_aureus", "_x", "Neisseria"]
+    for i in range(cases):
+        db = work / f"org{seed}_{i:03d}"
+        shutil.copytree(base, db, dirs_exist_ok=True, symlinks=True)
+        for table in ["taxgroup.tsv", "AMRProt-mutation.tsv", "AMRProt-susceptible.tsv"]:
+            header = open(base / table).readline().rstrip("\n")
+            width = len(header.split("\t"))
+            rows = ["\t".join([rng.choice(names)] + ["1"] * (width - 1)) for _ in range(rng.randrange(0, 8))]
+            (db / table).write_text("\n".join([header, *rows]) + "\n")
+        result = subprocess.run([str(amr / "amrfinder"), "-d", str(db), "--list_organisms"], capture_output=True, text=True,
+                                env={**os.environ, "PATH": f"{amr}:{os.environ['PATH']}"})
+        assert result.returncode == 0, result.stderr
+        (db / "expected_organisms.txt").write_text(result.stdout)
+        listing.append(str(db))
+    (work / "organisms.txt").write_text("\n".join(listing) + "\n")
+    print(f"amrfinder --list_organisms: {len(listing)} databases; {work / 'organisms.txt'}")
+
+
 def main():
+    if sys.argv[1] == "organisms":
+        amr, fixture, work = (Path(a).resolve() for a in sys.argv[2:5])
+        organisms(amr, fixture, work, int(sys.argv[5]), int(sys.argv[6]))
+        return
     if sys.argv[1] == "fixtures":
         fixtures(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve(), Path(sys.argv[4]).resolve())
         return

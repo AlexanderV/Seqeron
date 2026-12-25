@@ -234,6 +234,7 @@ entry; RNA genes get the protein table layout (the whole template name is looked
 | `FindPointMutationsInReads` | reads, mates, `PointFinderDatabase`, `PointFinderOptions` (with `Nanopore`), KMA index records (default: the genes in file-name order) | `PointFinderResult` (regions with depth, no contig coordinates) |
 | `FindAmrElements` | `AmrFinderDatabase` (`Parse` of fam.tsv, AMRProt.fa, AMR.LIB), proteins and/or contigs, annotation (required for both), `AmrFinderOptions` (Plus false, MinIdentity null, MinPartialCoverage 0.5, ReportAllEqual false, TranslationTable 11) | `AmrFinderHit` rows in `amrfinder` order; `ToAmrFinderTsv` |
 | `ReadAmrGff` (`-g`, `--annotation_format`, `--pgap`) | GFF text, protein and contig records (defline, sequence), `AmrAnnotationFormat` (Genbank) | the annotation of `FindAmrElements`, identifiers being the first word of the deflines; errors as `gff_check` |
+| `AmrOrganismData.ToOrganismList` (`--list_organisms`) | the organism tables | the line `amrfinder` prints; `Organisms` holds the names |
 | `ClassifyAmrHits` | database, `AmrAlignment` HSPs of blastp / tblastn, `AmrHmmHit` rows, options, annotation, contig lengths | the same rows from precomputed searches (`amr_report`) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 

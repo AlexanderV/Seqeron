@@ -7,6 +7,25 @@
 using Seqeron.Genomics.Metagenomics;
 
 string db = args[0];
+if (db == "organisms")
+{
+    int bad = 0;
+    var dirs = File.ReadAllLines(args[1]);
+    foreach (string dir in dirs)
+    {
+        string expected = File.ReadAllText(Path.Combine(dir, "expected_organisms.txt")).Trim('\n');
+        string actual = MetagenomicsAnalyzer.AmrOrganismData.ReadDirectory(dir).ToOrganismList();
+        if (expected != actual)
+        {
+            bad++;
+            Console.WriteLine($"DIFFER {dir}: [{expected}] [{actual}]");
+        }
+    }
+
+    Console.WriteLine($"{dirs.Length} databases, {bad} differ");
+    return;
+}
+
 var database = MetagenomicsAnalyzer.AmrFinderDatabase.Parse(File.ReadAllText(Path.Combine(db, "fam.tsv")),
     File.ReadAllText(Path.Combine(db, "AMRProt.fa")), File.ReadAllText(Path.Combine(db, "AMR.LIB")));
 int total = 0, differ = 0, errors = 0, rows = 0;

@@ -176,6 +176,7 @@ files of `TestData/AmrGff` (`tools/review/oracles/B17/amrfinder_gff_oracle.py fi
 | AMR-G2 | Percent encoding, `project:` prefix, gene + CDS rows of one locus | one locus |
 | AMR-G3 | PGAP `project:accession` | `gnl|project|accession` |
 | AMR-G4 | Malformed line, unknown protein / contig, duplicate identifier, `--pgap` with another format | exceptions as `gff_check` |
+| AMR-L1 | `--list_organisms`: union of the three organism tables | sorted ordinally, the line of `amrfinder` (`..._AmrOrganism_Tests`) |
 
 ## 5. Test Files
 

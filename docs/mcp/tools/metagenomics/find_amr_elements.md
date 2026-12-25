@@ -31,6 +31,7 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 | `gffFile` | string | No | Local GFF file (`-g`), instead of `annotation`; `geneId` of proteins and contigs is then the FASTA defline (`[locus_tag=...]`, ` ID=...;` comments are used). Checked as `gff_check` does. |
 | `annotationFormat` | string | No | `--annotation_format`: bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast, standard. |
 | `pgap` | boolean | No | `--pgap`. |
+| `listOrganisms` | boolean | No | `--list_organisms`: only return the taxonomy groups `organism` accepts (`organisms[]`, and the line `amrfinder` prints as `report`); needs `taxgroup.tsv`, `AMRProt-mutation.tsv`, `AMRProt-susceptible.tsv`. |
 | `plus` | boolean | No | Also report "plus" elements (`--plus`). |
 | `minIdentity` | number | No | 0-1, replaces every curated cut-off (`--ident_min`). |
 | `minPartialCoverage` | number | No | 0-0.9, default 0.5 (`--coverage_min`). |
@@ -48,6 +49,7 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 | `hits[]` | proteinId, contigId, start, stop, strand, elementSymbol, elementName, scope, type, subtype, class, subclass, method, targetLength, referenceLength, coverage, identity, alignmentLength, referenceAccession, referenceName, hmmAccession, hmmDescription, hierarchyNode |
 | `report` | the tab-separated report of `amrfinder` |
 | `mutationAllReport` | with `mutationAll`: the `--mutation_all` table, else null |
+| `organisms` | with `listOrganisms`: the taxonomy groups, else null |
 
 ## Errors
 

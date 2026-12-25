@@ -190,6 +190,11 @@
         "description": "Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).",
         "type": "boolean",
         "default": false
+      },
+      "listOrganisms": {
+        "description": "Only list the taxonomy groups that organism accepts (amrfinder --list_organisms); sequences are ignored.",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [

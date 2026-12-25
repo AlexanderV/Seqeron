@@ -108,6 +108,19 @@ public class FindAmrElementsTests
 
     private string _organismDirectory = string.Empty;
 
+    [Test]
+    public void FindAmrElements_ListOrganisms_EqualsAmrFinder()
+    {
+        var result = MetagenomicsTools.FindAmrElements(WriteOrganismDatabase(), listOrganisms: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Report, Is.EqualTo("Available --organism options: Escherichia\n"));
+            Assert.That(result.Organisms, Is.EqualTo(new[] { "Escherichia" }));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindAmrElements(_directory, listOrganisms: true));
+        });
+    }
+
     private string WriteOrganismDatabase()
     {
         if (_organismDirectory.Length > 0)

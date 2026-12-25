@@ -26,11 +26,21 @@ public partial class MetagenomicsTools
         [Description("Also return the table of all point mutations of the organism (amrfinder --mutation_all).")] bool mutationAll = false,
         [Description("Local GFF file of the protein locations (amrfinder -g), instead of annotation. The protein and contig geneId values are then the FASTA deflines (identifier and comment).")] string? gffFile = null,
         [Description("Type of the GFF file (amrfinder --annotation_format): bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast or standard.")] string annotationFormat = "genbank",
-        [Description("Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).")] bool pgap = false)
+        [Description("Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).")] bool pgap = false,
+        [Description("Only list the taxonomy groups that organism accepts (amrfinder --list_organisms); sequences are ignored.")] bool listOrganisms = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseDirectory);
         if (!Directory.Exists(databaseDirectory))
             throw new ArgumentException($"Database directory '{databaseDirectory}' does not exist.", nameof(databaseDirectory));
+
+        if (listOrganisms)
+        {
+            // amrfinder.cpp db2organisms reads these three tables
+            foreach (string table in new[] { "taxgroup.tsv", "AMRProt-mutation.tsv", "AMRProt-susceptible.tsv" })
+                ReadDatabaseFile(databaseDirectory, table);
+            var data = MetagenomicsAnalyzer.AmrOrganismData.ReadDirectory(databaseDirectory);
+            return new FindAmrElementsResult([], data.ToOrganismList() + "\n", Organisms: data.Organisms);
+        }
 
         var proteinRecords = proteins?.Select(p => (p.GeneId, p.Sequence)).ToList();
         var contigRecords = contigs?.Select(c => (c.GeneId, c.Sequence)).ToList();

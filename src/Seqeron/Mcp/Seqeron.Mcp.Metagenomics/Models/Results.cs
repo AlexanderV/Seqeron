@@ -456,7 +456,7 @@ public record FindPointMutationsInReadsResult(
 /// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>, <c>MutationAllReport</c> the
 /// <c>--mutation_all</c> table (null unless requested).</summary>
 public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report,
-    string? MutationAllReport = null);
+    string? MutationAllReport = null, IReadOnlyList<string>? Organisms = null);
 
 /// <summary>A DisinFinder database as file contents: the gene files (<c>&lt;name&gt;.fsa</c>), <c>phenotypes.txt</c>,
 /// <c>disinfectant_classes.txt</c> and <c>config</c>.</summary>

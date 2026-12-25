@@ -52,6 +52,18 @@ public class MetagenomicsAnalyzer_AmrOrganism_Tests
     private static string Tsv(IReadOnlyList<MetagenomicsAnalyzer.AmrFinderHit> hits, bool withContigs)
         => MetagenomicsAnalyzer.ToAmrFinderTsv(hits, withContigs, printNode: true);
 
+    // expected line: amrfinder --list_organisms 4.2.22 on these tables (amrfinder_gff_oracle.py organisms)
+    [Test]
+    public void ToOrganismList_UnionOfThreeTables_SortedOrdinally()
+    {
+        var data = MetagenomicsAnalyzer.AmrOrganismData.Parse("#taxgroup\tgpipe_taxgroup\tn\nSalmonella\t-\t0\nescherichia\t-\t0\n",
+            "#taxgroup\ta\tb\tc\td\te\tf\tg\nZymomonas\tA\t1\ts\ts\tC\tS\tN\nSalmonella\tA\t1\ts\ts\tC\tS\tN\n",
+            "#taxgroup\ta\tb\tc\td\te\tf\nAcinetobacter_baumannii\tg\tA\t0\tC\tS\tN\n", null, null);
+
+        Assert.That(data.ToOrganismList(),
+            Is.EqualTo("Available --organism options: Acinetobacter_baumannii, Salmonella, Zymomonas, escherichia"));
+    }
+
     [Test]
     public void FindAmrReport_ProteinPointMutations_EqualAmrFinderReport()
     {
