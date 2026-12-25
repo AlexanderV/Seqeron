@@ -157,8 +157,10 @@ The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords
   1500 with `-evalue 1e-6` and DUST).
 - `-ungapped`: every query of these sets (and of 600 repetitive ones, `-evalue 1e-3`) that differs has such a code.
   blastn's default is no sum statistics (`-sum_stats` off), which is what is done here.
-- records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not tested against
-  BLAST+).
+
+Records longer than BLAST+'s chunk size (`MAX_DBSEQ_LEN` 5,000,000, overlap 100) are searched in chunks up to the
+traceback and the HSP lists merged (`Blast_HSPListsMerge`): 100 sets with homologies planted over a chunk boundary
+(records of 6.5 and 10.1 Mb) give HSP lists equal to `blastn`'s (searched whole, 7 of the first 40 sets differed).
 
 **Not implemented:** ANIm (MUMmer), TETRA, OrthoANI [4], FastANI (Mashmap).
 

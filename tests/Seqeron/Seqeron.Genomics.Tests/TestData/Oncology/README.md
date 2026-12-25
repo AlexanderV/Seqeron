@@ -19,6 +19,7 @@ work directory of your choice. `<work>` below is any empty directory outside the
 | Biopython | 1.89 | PyPI |
 | deconstructSigs | 1.9.0 | https://github.com/raerose01/deconstructSigs |
 | SigProfilerExtractor / SigProfilerAssignment / sigProfilerPlotting | 1.6.1 / 1.1.6 / 1.6.0 | PyPI |
+| SigProfilerMatrixGenerator | 1.6.0 | PyPI (needs `sigProfilerPlotting` 1.6.0 and `plotly`, which it imports) |
 
 Last run: perl 5.38.2, g++ 13.3, python 3.13, R 4.3 on Linux x86-64.
 
@@ -90,3 +91,23 @@ It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.
 input, the factors `w` (rank, replicate, signature, channel), the last replicate matrix, the solution of every rank and the selected rank. The header of the script lists what is replaced; PyTorch is
 not needed. The 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the rank choice occurs at least three times (as often as
 there are, if fewer). Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.
+
+## SigProfilerMatrixGenerator
+
+    pip download --no-deps SigProfilerMatrixGenerator==1.6.0 sigProfilerPlotting==1.6.0 plotly   # unpack the wheels into <site>
+    python3 -I sigprofiler_sbs96_oracle.py <site> <work>/sigprofiler_sbs96_oracle.txt.gz 0 1200
+
+It runs the unmodified `convert_input_to_simple_files.convertVCF`, `MutationMatrixGenerator.catalogue_generator_single` and
+`MutationMatrixGenerator.matrix_generator` on random variants (about 40 seconds for 1 200 cases, two runs write the same bytes) and writes one block per case:
+the reference contigs (`REF`), the input variants in input order (`VAR`), `total_analyzed` (`ANALYZED`), `skipped_count` (`SKIPPED`), the skips per logged message
+(`WHY`) and the non-zero channels of the SBS96 matrix (`CAT`). The arguments after the output file are the first case and the number of cases.
+
+- Replaced: the installed reference genome. The tool reads one byte per base from `references/chromosomes/tsb/<genome>/<chrom>.txt` (transcription class × base);
+  the script writes such files for random short contigs, so the 3 GB download and the md5 check of `SigProfilerMatrixGeneratorFunc` are not needed — that function
+  is therefore not called, the three steps are called one after the other as it calls them. The block of its source that defines `tsb_ref`, `bias_sort` and the
+  6144 row labels sits inside the function and is `exec`'d verbatim out of the installed file.
+- Every third case (`CASE n ADJ`) has substitutions at adjacent positions, so the doublet branch of `catalogue_generator_single` runs as well; its log messages and
+  its `skipped_count` cannot be told apart from those of the substitution branch, so those cases carry no `SKIPPED` and no `WHY`.
+- Left out: cases in which every substitution of the input is rejected by the allele checks. `convertVCF` then raises `UnboundLocalError`, because it closes the
+  per-chromosome files it never opened (defect of the original, version 1.6.0).
+- The chromosome names come from the GRCh37 manifest of `reference_genome_manager.CHECKSUMS`; `ZZ` is a contig the genome does not have.

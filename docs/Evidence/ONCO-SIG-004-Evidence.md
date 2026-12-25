@@ -126,3 +126,19 @@ Total raw = 100. Per-process active contribution (sum of surviving signatures): 
 **Sources opened 2026-12-23:** COSMIC SBS page https://cancer.sanger.ac.uk/signatures/sbs/ (v3.6; all 101 "Proposed Aetiology" strings parsed; table locked verbatim in `GetMutationalProcess_EveryCosmicV36Signature_MatchesProposedAetiology`); deconstructSigs `R/whichSignatures.R` raw from GitHub (`weights <- w/sum(w)`; `weights[weights < signature.cutoff ] <- 0`; `unknown <- 1 - sum(weights)`; default `signature.cutoff = 0.06`).
 
 Key aetiologies verified: SBS10a/b "Polymerase epsilon exonuclease domain mutations"; SBS10c/d "Defective POLD1 proofreading"; SBS14 "Concurrent polymerase epsilon mutation and defective DNA mismatch repair"; SBS21/SBS44 "Defective DNA mismatch repair"; SBS38 "Indirect effect of ultraviolet light"; SBS18 "Damage by reactive oxygen species"; SBS3 "Defective homologous recombination DNA damage repair"; SBS84/85 AID; SBS30/36 BER (NTHL1/MUTYH); SBS27/43/45-60/95 "Artefact".
+- **2026-12-25** (review campaign 2026-09, B23, WP22): label aliases and input validation.
+  Opened `cancer.sanger.ac.uk/signatures/sbs/sbs7a/` and `…/sbs10a/` (HTTP 200): both state the relation to the
+  v2 label ("similarity between SBS7a & SBS7 v2", "between SBS10a & SBS10 v2"), and since SBS7a-d, SBS10a-d and
+  SBS22a-c each carry one and the same proposed aetiology in the v3.6 map, the parent labels `SBS7`, `SBS10`,
+  `SBS22` resolve unambiguously. Opened `cancer.sanger.ac.uk/signatures/signatures_v2/`: it gives a proposed
+  aetiology per v2 signature, quoted per entry in `SignatureLabelAliases` — Signature 1 "spontaneous deamination
+  of 5-methylcytosine", 2 and 13 "activity of the AID/APOBEC family of cytidine deaminases", 3 "failure of DNA
+  double-strand break-repair by homologous recombination", 4 "associated with smoking", 6/15/20/26 "defective
+  DNA mismatch repair", 7 "likely due to ultraviolet light exposure", 9 "attributed to polymerase η",
+  11 "treatments with the alkylating agent temozolomide", 22 "known exposures to aristolochic acid",
+  24 "known exposures to aflatoxin", 29 "individuals with a tobacco chewing habit". The v2 signatures for which
+  that page states no aetiology (5, 8, 10, 12, 14, 16, 17, 18, 19, 21, 23, 25, 27, 28, 30) are deliberately not
+  mapped. `ClassifyMutationalProcess` now refuses a non-finite exposure (+∞ made every contribution
+  `x/∞ = 0`, so the sample came back with no active process) and exposures whose sum overflows to infinity
+  (same empty result); both were accepted before.
+

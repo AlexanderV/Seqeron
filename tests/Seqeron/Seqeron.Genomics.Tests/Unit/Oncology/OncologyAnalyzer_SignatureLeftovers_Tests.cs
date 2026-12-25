@@ -378,7 +378,7 @@ public class OncologyAnalyzer_SignatureLeftovers_Tests
     public void NormalizeToTrinucleotideFrequencies_InvalidInput_Throws()
     {
         var ok = new Dictionary<string, double> { ["A[C>A]A"] = 1.0 };
-        Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.NormalizeToTrinucleotideFrequencies(null!));
+        Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.NormalizeToTrinucleotideFrequencies((IReadOnlyDictionary<string, double>)null!));
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.NormalizeToTrinucleotideFrequencies(new Dictionary<string, double> { ["bad"] = 1.0 }));
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.NormalizeToTrinucleotideFrequencies(new Dictionary<string, double> { ["A[G>A]A"] = 1.0 }));
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.NormalizeToTrinucleotideFrequencies(new Dictionary<string, double> { ["A[C>A]A"] = -1.0 }));
