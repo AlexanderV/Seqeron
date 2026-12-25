@@ -246,14 +246,16 @@ public class PackedIndexTests
         var slot = new EsaIndex?[1];
         long nativeText = BuildOverPackedText(n, slot);
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");
-        // What the heap loses when the index is let go. The two readings are only that release apart: a reading taken before the build would also count
-        // whatever the rest of the test host gave back while the index was being built (some kilobytes, more than the margin of the lower bound).
-        long held = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
+        // What the heap loses when the index is let go. Its three arrays are large objects; their part is read from the collector's own record, because the
+        // total also moves with what other threads of the test host allocate between the readings (some kilobytes, more than the margin of the lower bound).
+        long heldLarge = global::SuffixTree.Esa.Tests.External.HostMemory.SettledLargeObjectBytes();
+        long heldTotal = GC.GetTotalMemory(forceFullCollection: false);
         slot[0] = null;
-        long retained = held - global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
+        long retained = heldLarge - global::SuffixTree.Esa.Tests.External.HostMemory.SettledLargeObjectBytes();
+        long total = heldTotal - GC.GetTotalMemory(forceFullCollection: false); // the small objects of the index too: only the upper bound holds against the noise
         Assert.That(retained, Is.InRange((long)(8.99 * n), (long)(9.03 * n)), $"managed bytes retained: {retained / (double)n:F3} B/char (SA 4 + LCP 1 + CHILD 4)");
         Assert.That(nativeText, Is.InRange((long)(0.25 * n), (long)(0.25 * n) + 64));
-        Assert.That(retained + nativeText, Is.LessThan((long)(9.26 * n) + 64), "9.25 B/char with the text");
+        Assert.That(Math.Max(retained, total) + nativeText, Is.LessThan((long)(9.26 * n) + 64), "9.25 B/char with the text");
     }
 
     // ------------------------------------------------------------------ the lifetime of the text under a tree
