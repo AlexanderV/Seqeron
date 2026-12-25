@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.CreatePresenceAbsenceMatrix",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L352",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1223",
   "description": "Build a per-genome gene presence/absence matrix against a list of gene clusters. A cluster is present in a genome when the genome owns any of the cluster's gene ids.",
   "inputSchema": {
     "type": "object",
@@ -40,6 +40,7 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number" },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene: '+' or '-' strand matched to the representative (optional)." },
             "consensusSequence": { "type": "string" }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]

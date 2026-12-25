@@ -77,7 +77,7 @@ Character states are the bases A, C, G, T/U or the 20 amino acids (case-insensit
 
 1. Index genome → gene id → sequence.
 2. For each candidate cluster, keep only single-copy core: `GenomeCount == totalGenomes` and `GeneIds.Count == totalGenomes`, every gene resolvable.
-3. Align the member sequences (skipped when all are identical). Default `AlignGeneSequences`: centre-star (Gusfield 1993) with the longest member as centre; each distinct member is aligned to it by global affine alignment (`SequenceAligner.GlobalAlignAffine`, BLASTN defaults reward 2, penalty −3, gap cost 5 + 2k) and the pairwise gaps are merged ("once a gap, always a gap").
+3. Align the member sequences (skipped when all are identical; a member on the `-` strand, `GeneCluster.GeneStrands`, is first reverse-complemented). Default `AlignGeneSequences`: centre-star (Gusfield 1993) with the longest member as centre; each distinct member is aligned to it by global affine alignment (`SequenceAligner.GlobalAlignAffine`, BLASTN defaults reward 2, penalty −3, gap cost 5 + 2k) and the pairwise gaps are merged ("once a gap, always a gap").
 4. Count parsimony-informative sites; keep clusters with PIS ≥ 1; order by descending PIS (ties by ordinal cluster id), take `maxMarkers`.
 
 Core genome alignment (`CreateCoreGenomeAlignments` / `CreateCoreGenomeAlignment`): the per-cluster alignments are concatenated in cluster order; a genome without the gene is padded with gaps; clusters with paralogs are left out (Roary `MergeMultifastaAlignments`, `ExtractCoreGenesFromSpreadsheet`).

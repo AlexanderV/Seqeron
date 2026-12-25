@@ -157,7 +157,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Alignment-free 5-mer Jaccard similarity (id ≥0.3, cov ≥0.5) maps Tettelin's 50%/50% gate (inherited from COMPGEN-RBH-001). Does not affect the partition tested here (identical→pass, disjoint→fail). | M1, M2, M3, S1, S2, C1 |
+| 1 | Alignment-free 5-mer Jaccard similarity (id ≥0.3, cov ≥0.5) stands in for Tettelin's 50%/50% gate; it is not equivalent to it (see Evidence, re-review 2026-12-23: nucleotide hits also need E ≤ 1e-6). Does not affect the partition tested here (identical→pass, disjoint→fail). | M1, M2, M3, S1, S2, C1 |
 | 2 | OverallSynteny uses the MCScanX block threshold (≥5 collinear anchors / score ≥250). | M3, S1 |
 
 ---

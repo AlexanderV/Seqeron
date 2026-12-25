@@ -22,11 +22,11 @@ need none), and a cluster qualifies when the alignment has at least one **parsim
 (a column with ≥ 2 states each supported by ≥ 2 sequences, Zvelebil & Baum 2008; states are bases or
 amino acids, so gaps, N, X and ambiguity codes are missing data, as in IQ-TREE). Qualifying
 markers are returned ordered by descending parsimony-informative-site count (ties broken by
-ordinal cluster id), capped at `maxMarkers`.
+ordinal cluster id), capped at `maxMarkers`. A member on the `-` strand (`geneStrands`) is reverse-complemented before alignment.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L1996](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L997)
+- Source: [PanGenomeAnalyzer.cs#L2118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L2118)
 
 ## Input Schema
 

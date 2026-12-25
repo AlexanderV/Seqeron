@@ -284,6 +284,31 @@ public record PresenceAbsenceMatrixResult(IReadOnlyList<GenePresenceRowDto> Item
 /// model n(N) = Intercept · N^(-Alpha); IsOpen is true when Alpha &lt; 1 (Tettelin 2008).</summary>
 public record HeapsLawFitDto(double Intercept, double Alpha, bool IsOpen);
 
+/// <summary>One exponential decay fit F(n) = Amplitude·exp(−n/DecayConstant) + Asymptote
+/// (Tettelin 2005); a value that is not defined is null.</summary>
+public record ExponentialDecayFitDto(
+    double? Amplitude,
+    double? DecayConstant,
+    double? Asymptote,
+    double? AmplitudeStandardError,
+    double? DecayConstantStandardError,
+    double? AsymptoteStandardError,
+    double? RSquared,
+    bool Converged,
+    int FirstGenomeCount,
+    IReadOnlyList<double> MeanCurve);
+
+/// <summary>Result of fit_core_new_gene_decay.</summary>
+public record ExponentialDecayModelDto(ExponentialDecayFitDto CoreGenes, ExponentialDecayFitDto NewGenes);
+
+/// <summary>Result of chao_pan_genome_size.</summary>
+public record ChaoPanGenomeSizeResult(int PanGenomeSize);
+
+/// <summary>Result of binomial_mixture_estimate.</summary>
+public record BinomialMixtureResultDto(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.BinomialMixtureModel> Models,
+    global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.BinomialMixtureModel Best);
+
 /// <summary>Result of core_gene_clusters.</summary>
 public record CoreGeneClustersResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.GeneCluster> Items);

@@ -40,6 +40,7 @@ public class FindSyntenicBlocksTests
             Assert.That(blocks[0].GeneCount, Is.EqualTo(7));
             Assert.That(blocks[0].IsInverted, Is.False);
             Assert.That(blocks[0].Score, Is.EqualTo(350));
+            Assert.That(blocks[0].Identity, Is.Null);
             Assert.That(blocks[0].EValue, Is.EqualTo(4.6e-06).Within(0.05e-06));
         });
     }

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.ClusterGenes",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L210",
-  "description": "Cluster genes from multiple genomes into ortholog groups using CD-HIT greedy global-identity clustering. Returns clusters with member gene/genome ids, average identity, and a representative consensus sequence.",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L249",
+  "description": "Cluster genes from multiple genomes into ortholog groups using CD-HIT greedy global-identity clustering; nucleotide genes are compared on both strands (cd-hit-est -r 1) by default. Returns clusters with member gene/genome ids, matched strands, average identity, and a representative consensus sequence.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,7 +29,10 @@
           "required": ["genomeId", "genes"]
         }
       },
-      "identityThreshold": { "type": "number", "description": "Sequence-identity threshold for cluster membership (CD-HIT -c, default 0.9).", "default": 0.9, "minimum": 0, "maximum": 1 }
+      "identityThreshold": { "type": "number", "description": "Sequence-identity threshold for cluster membership (CD-HIT -c, default 0.9).", "default": 0.9, "minimum": 0, "maximum": 1 },
+      "sequenceType": { "type": "string", "description": "Gene alphabet: auto (nucleotide when every letter is A/C/G/T/U/N), nucleotide (cd-hit-est) or protein (cd-hit).", "enum": ["auto", "nucleotide", "protein"], "default": "auto" },
+      "emulateCdHitWordFilter": { "type": "boolean", "description": "Reproduce CD-HIT's short-word filter and candidate order.", "default": false },
+      "compareBothStrands": { "type": "boolean", "description": "Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1); false = -r 0.", "default": true }
     },
     "required": ["genomes"]
   },
@@ -46,7 +49,8 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number", "description": "Mean pairwise global identity (1.0 for singletons)." },
-            "consensusSequence": { "type": "string", "description": "Representative (longest) member sequence." }
+            "consensusSequence": { "type": "string", "description": "Representative (longest) member sequence." },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene (order of geneIds): '+' or '-' strand matched to the representative." }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]
         }
@@ -77,6 +81,16 @@
         "identityThreshold": 1.0
       },
       "output": { "items": [ { "consensusSequence": "ATGCATGCAAAA", "geneIds": ["long", "short"] } ] }
+    },
+    {
+      "name": "Reverse-complemented copy (cd-hit-est -r 1: '-/100.00%')",
+      "input": {
+        "genomes": [
+          { "genomeId": "g1", "genes": [ { "geneId": "a", "sequence": "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCG" } ] },
+          { "genomeId": "g2", "genes": [ { "geneId": "b", "sequence": "CGATTCACACTGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC" } ] }
+        ]
+      },
+      "output": { "items": [ { "geneIds": ["a", "b"], "geneStrands": ["+", "-"], "averageIdentity": 1.0 } ] }
     }
   ]
 }

@@ -37,12 +37,15 @@ public class RnaSecondaryStructure_Turner1999_Tests
 
     // T99-001: MFE equals ViennaRNA 2.8.0 (-d2, noLP off, 37 °C) loaded with the same parameter file. A different
     // structure is accepted only as an equal-energy alternative (both structures evaluate to the MFE).
-    [TestCase("nndb", 2400)]
-    [TestCase("synthetic", 800)]
-    public void Mfe_EqualsViennaRnaWithTheSameParameters(string model, int expectedRows)
+    // The "mfe_other" rows hold N / IUPAC and lower-case input (those bases never pair).
+    [TestCase("nndb", "mfe", 2400)]
+    [TestCase("synthetic", "mfe", 800)]
+    [TestCase("nndb", "mfe_other", 300)]
+    [TestCase("synthetic", "mfe_other", 300)]
+    public void Mfe_EqualsViennaRnaWithTheSameParameters(string model, string kind, int expectedRows)
     {
         var parameters = Model(model);
-        var rows = Oracle(model, "mfe");
+        var rows = Oracle(model, kind);
         Assert.That(rows, Has.Count.EqualTo(expectedRows));
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
 
@@ -206,6 +209,29 @@ public class RnaSecondaryStructure_Turner1999_Tests
     }
 
     // T99-010: malformed files and null arguments are rejected.
+    // ViennaRNA 2.7.2 distributes rna_turner2004.par without lxc on the Misc line, and dna_mathews2004.par with a
+    // comment line before the first section that ends in "/*"; its reader accepts both.
+    [Test]
+    public void Parser_AcceptsTheShapesOfViennaRnaDistributedFiles()
+    {
+        string text = SyntheticText();
+        var reference = RnaEnergyParameters.ParseViennaRnaParameterFile(text);
+        var noLxc = System.Text.RegularExpressions.Regex.Replace(text, @"(# Misc\s*\n(?:\s*-?\d+){4})[^\n]*", "$1");
+        Assert.That(noLxc, Is.Not.EqualTo(text));
+        var commented = text.Replace("# stack\n", "/* stacking enthalpies not symmetric in SOURCE!!! /*\n\n# stack\n");
+        Assert.That(commented, Is.Not.EqualTo(text));
+
+        const string seq = "GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC";
+        double expected = CalculateMinimumFreeEnergy(seq, reference);
+        Assert.Multiple(() =>
+        {
+            Assert.That(CalculateMinimumFreeEnergy(seq,
+                RnaEnergyParameters.ParseViennaRnaParameterFile(noLxc)), Is.EqualTo(expected));
+            Assert.That(CalculateMinimumFreeEnergy(seq,
+                RnaEnergyParameters.ParseViennaRnaParameterFile(commented)), Is.EqualTo(expected));
+        });
+    }
+
     [Test]
     public void Parser_RejectsMalformedFiles()
     {

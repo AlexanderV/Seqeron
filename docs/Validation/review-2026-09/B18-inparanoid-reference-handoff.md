@@ -26,3 +26,54 @@ them as test fixtures under the normal rules.
 ## Tests that must pass afterwards
 `FullyQualifiedName~ComparativeGenomics_AlignmentOrthology_Tests` plus the fast tier; add one fixture test locking the
 reference output.
+
+## Bootstrap values of seed orthologs (B18 WP6, A23) - also needs the owner
+
+State: not implemented, BLOCKED. Remm et al. 2001 does not say whether the two alignments are resampled jointly or
+independently, how equal scores count, how a gap unit is scored or how many samples are drawn (numbers in
+`docs/Evidence/COMPGEN-ORTHO-001-Evidence.md`). No InParanoid or PGAP code was run by the review; `seqstat.jar` (in
+PGAP-1.2.1 on SourceForge, and in InParanoid 4.1) was not opened.
+
+The reading can be settled from the program's output alone (no need to read its code):
+
+1. Write the two files below (`blast_parser.pl -a` layout: one tab-separated line per hit, the line ending in a tab, then
+   the aligned query and hit sequences). Keep the tab characters.
+
+`p1.faa`
+```
+>q	b1	33.5	10	10	10	10	10	10	q:1-10 h:1-10	
+WWWWWAAAAA
+WWWWWAAAAA
+>q	b2	33.5	10	10	10	10	10	10	q:1-10 h:1-10	
+WWWWWAAAAA
+WWWWWAAAAA
+```
+
+`p2.faa`
+```
+>q	b1	33.5	10	10	10	10	10	10	q:1-10 h:1-10	
+WWWWWAAAAA
+WWWWWAAAAA
+>q	b2	32.0	10	10	10	10	10	10	q:1-10 h:1-10	
+WWWWWAAAAA
+WWWWWGAAAA
+```
+
+2. Run `java -jar seqstat.jar -m BLOSUM62 -n 100000 -i p1.faa > p1.bs`, the same for `p2.faa`, a few times each.
+3. Return the `.bs` files. The fifth field of the first line is the value `inparanoid.pl` uses. Compare:
+
+| Reading | P1 | P2 |
+|---------|----|----|
+| joint, strictly greater | 0.000 | 0.651 |
+| joint, ties half | 0.500 | 0.826 |
+| joint, ties counted for B1 | 1.000 | 1.000 |
+| independent, strictly greater | 0.412 | 0.565 |
+| independent, ties half | 0.500 | 0.594 |
+| independent, ties counted for B1 | 0.588 | 0.624 |
+
+4. If a row matches both, the next session adds one probe with a gap (to fix the scoring of a gap unit), then implements
+   the value from the paper plus these observations, and tests it against the returned numbers. If no row matches, return
+   the numbers anyway.
+5. Optionally run `inparanoid.pl` with `$use_bootstrap = 1` on the proteomes of the section above and return the output, as
+   an end-to-end comparison (groups, alternative ortholog, bootstrap percentages).
+

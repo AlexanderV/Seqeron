@@ -51,7 +51,7 @@ The best hit is chosen by sorting candidates "from highest to lowest bit-score, 
 |------|------|---------|-------------|-------------|
 | `genome1Genes` | `IReadOnlyList<Gene>` | required | genes of genome 1 | non-null; genes need a non-empty `Sequence` to participate |
 | `genome2Genes` | `IReadOnlyList<Gene>` | required | genes of genome 2 | non-null |
-| `minIdentity` | `double` | 0.3 | minimum similarity score for a qualifying hit (significance gate, mapped from the 1×10⁻⁶ E-value gate) [1] | 0–1 |
+| `minIdentity` | `double` | 0.3 | minimum 5-mer Jaccard similarity of a qualifying hit; a library convention, not equivalent to the 1×10⁻⁶ E-value gate of [1] (which is tested separately for nucleotide pairs ≥ 50 nt, §4) | 0–1 |
 | `minCoverage` | `double` | 0.5 | minimum coverage fraction for a qualifying hit (≥ 50% coverage gate) [1] | 0–1 |
 
 ### 3.2 Output / Return Value
@@ -98,7 +98,7 @@ Best-hit selection: maximum similarity score; ties broken by larger coverage, th
 - `ComparativeGenomics.FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage)`: the canonical RBH entry point.
 - `ComparativeGenomics.FindOrthologs(...)`: delegates to `FindReciprocalBestHits` (orthology by RBH is the same criterion).
 - `ComparativeGenomics.FindBestHit(...)` (private): selects the single best qualifying hit with deterministic tie-break.
-- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments (see [Ortholog_Identification](./Ortholog_Identification.md)).
+- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments, computed as `blastp -use_sw_tback` with `-comp_based_stats 2` by default (see [Ortholog_Identification](./Ortholog_Identification.md)).
 - MCP `find_reciprocal_best_hits`: `method` = `kmer` (default, this entry point) or `protein_alignment` (`FindOrthologsByAlignment`).
 
 Exact ties are broken (coverage, then ordinal id), so of several identical paralogs one is paired; some tools instead drop tied best hits (Cock et al. 2015 `blast_rbh.py`).

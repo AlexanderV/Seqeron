@@ -106,6 +106,13 @@
 | M13 | No new genes | K = 0, α = 1, not open |
 | M14 | Repeated cluster id in the matrix input | one column, union of genomes |
 
+### 4.5 Added 2026-12-25 (size estimators, review B18 WP4)
+
+`PanGenomeAnalyzer_SizeEstimators_Tests`: Tettelin exponential fits (means against brute-force
+enumeration of all n-th-genome/previous-set combinations; parameters, standard errors, r² against
+scipy `curve_fit`; degenerate curves); Chao and binomial mixture (core probability 1 and 0.9)
+against micropan 2.1 in R; argument validation. MCP: `PanGenomeSizeEstimatorTests`.
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary

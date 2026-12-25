@@ -45,7 +45,7 @@
 1. **RBH definition:** *"two genes residing in two different genomes are deemed orthologs if their protein products find each other as the best hit in the opposite genome."*
 2. **Best-hit ranking:** hits are sorted "from highest to lowest bit-score, then, if the bit-scores were identical, from smallest to highest E-values"; the first hit is the best hit. → best hit = the candidate with the **maximum similarity score** (ties broken deterministically).
 3. **Coverage threshold:** require "coverage of at least 50% of any of the protein sequences in the alignments."
-4. **E-value threshold:** maximum E-value 1×10⁻⁶ (a significance gate; in an alignment-free implementation this maps to a minimum-similarity gate).
+4. **E-value threshold:** maximum E-value 1×10⁻⁶ (a significance gate; a minimum 5-mer similarity does not reproduce it, so nucleotide hits are tested for E ≤ 1e-6 separately).
 
 ### Remm, Storm & Sonnhammer (2001) — InParanoid: seed orthologs by RBH, in-paralog rule
 
@@ -169,6 +169,47 @@ Assumption 1 below (5-mer Jaccard) applies only to `FindOrthologs` / `FindParalo
 that `FindParalogs` yields in-paralogs is withdrawn: in-paralogs are defined relative to a second species [4].
 
 ---
+
+## Composition-based statistics (2026-12-25)
+
+**Opened:** NCBI C++ Toolkit master (raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public): `blast_kappa.c`,
+`redo_alignment.c`, `smith_waterman.c`, `composition_adjustment.c`, `blast_parameters.c`, `blast_stat.c`
+(`BLAST_SpougeStoE`, `BlastScoreBlkProteinMatrixLoad`), `util/tables/sm_blosum62.c`. InParanoid 4.1 `inparanoid.pl` of the
+PGAP 1.2.1 tarball (SourceForge; read, not executed): `do_blast_2pass` runs `blastall -C3 -F"m S" -z 5000000` then
+`-C0 -FF -z 5000000` on the hits of pass 1, parser cut-off 40 bits; the script's one-pass branch uses no `-C`.
+Moreno-Hagelsieb & Latimer's recommendation (soft masking, final Smith-Waterman) keeps blastp's composition statistics;
+the built-in default is therefore blastp's `-comp_based_stats 2`, and InParanoid's two passes for `FindInParanoidGroups`.
+
+**Cross-checks (blastp 2.12.0 `-use_sw_tback`):** see Ortholog_Identification.md section 5.5.
+
+## InParanoid bootstrap of seed orthologs: not implemented (2026-12-25)
+
+**Opened:** Remm, Storm & Sonnhammer 2001, full text
+(https://sonnhammer.org/download/papers/2001_JMB_314:1041-1052.pdf), section "Bootstrap values for groups of orthologs" and
+Figure 5; InParanoid 8 FAQ (https://inparanoid8.sbc.su.se/cgi-bin/faq.cgi) and the FAQ at
+https://inparanoid2.scilifelab.se/cgi-bin/faq.cgi; static reading of the bootstrap section of `inparanoid.pl` 4.1 (it calls
+`seqstat.jar -m <matrix> -n 1000` on the BLAST alignments of the query with the seed and with the alternative). The FAQ at
+orthodisease and InParanoid-DIAMOND were found by search only; `academic.oup.com` D476 (O'Brien et al. 2005) returned 403.
+`seqstat.jar` was not opened, decompiled or run.
+
+**What the paper fixes:** the alternative B2 (first lower-scoring ortholog not clustered in the group), sampling of
+alignment columns with replacement with an insertion as one unit, value = fraction of samples supporting B1 over B2, the
+same for A1 against A2. The FAQ adds nothing ("sampling with replacement ... applied to the original Blast alignment").
+
+**What it does not fix:** joint or independent resampling of the two alignments; counting of equal scores; scoring of a
+gap unit; number of samples (1000 only in the script's command line).
+
+**Proof that it matters** (own calculation, exact convolution, agreeing with 200,000 Monte-Carlo samples; BLOSUM62 from
+Biopython; query `WWWWWAAAAA`, ungapped):
+
+| Case | B1 | B2 | joint: strict / half / ties counted | independent: strict / half / ties counted |
+|------|----|----|-------------------------------------|-------------------------------------------|
+| P1 | `WWWWWAAAAA` | `WWWWWAAAAA` | 0.0000 / 0.5000 / 1.0000 | 0.4119 / 0.5000 / 0.5881 |
+| P2 | `WWWWWAAAAA` | `WWWWWGAAAA` | 0.6513 / 0.8257 / 1.0000 | 0.5647 / 0.5945 / 0.6243 |
+
+P2 spans 56 % to 100 % across the readings, so a choice would be a guess. No reference-tool run was made; the run that would
+decide the reading belongs to the owner
+([B18-inparanoid-reference-handoff.md](../Validation/review-2026-09/B18-inparanoid-reference-handoff.md)).
 
 ## Change History
 

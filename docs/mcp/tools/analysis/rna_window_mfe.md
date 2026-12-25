@@ -14,7 +14,7 @@ Minimum free energy of every window of an RNA sequence in one pass.
 
 ## Description
 
-Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ length ≤ maxWindow that lie inside the sequence; each `freeEnergy` equals the MFE of that window (`rna_mfe_structure`, Turner 2004, dangles d2). Ordered by start then length. At most `maxWindows` windows are returned; `truncated` is true when more exist. Oracle: ViennaRNA 2.7.2 `fold_compound(window).mfe()` with the NNDB-precision parameter file at 37 °C: for GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC window (0,12) = −5.28, (0,20) = −6.98, (10,12) = −0.46, (10,20) = −7.11, (20,12) = (20,20) = 0, (30,12) = −5.1.
+Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ length ≤ maxWindow that lie inside the sequence; each `freeEnergy` equals the MFE of that window (`rna_mfe_structure` with the same `model`; default Turner 2004, dangles d2). Ordered by start then length. At most `maxWindows` windows are returned; `truncated` is true when more exist. Oracle: ViennaRNA 2.7.2 `fold_compound(window).mfe()` with the NNDB-precision parameter file at 37 °C: for GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC window (0,12) = −5.28, (0,20) = −6.98, (10,12) = −0.46, (10,20) = −7.11, (20,12) = (20,20) = 0, (30,12) = −5.1.
 
 ## Core Documentation Reference
 
@@ -44,13 +44,13 @@ Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ len
 
 | Code | Message | When |
 |------|---------|------|
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | model is not turner2004 or turner1999 |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1002 | minWindow ('{value}') must be greater than or equal to '1'. | minWindow < 1 |
 | 1002 | step ('{value}') must be greater than or equal to '1'. | step < 1 |
 | 1002 | maxWindows ('{value}') must be greater than or equal to '1'. | maxWindows < 1 |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 | 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt and maxWindow above 23170 |
-| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

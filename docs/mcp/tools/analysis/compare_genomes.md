@@ -23,7 +23,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L1268](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268)
+- Source: [ComparativeGenomics.cs#L1339](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339)
 - Evidence: `docs/Evidence/COMPGEN-COMPARE-001-Evidence.md`
 
 ## Input Schema
@@ -36,6 +36,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 | `minSyntenicBlockSize` | integer | No | MCScanX `MATCH_SIZE` for synteny blocks (default 5); blocks also need E-value < 1e-5 |
 | `orthologMethod` | string | No | `kmer` (default; closely related nucleotide genes) or `alignment` (protein sequences, Smith-Waterman bit-score RBH) |
 | `circularChromosomes` | string[] | No | `genomeId` values of circular chromosomes (default: all linear) |
+| `compositionBasedStatistics` | integer | No | BLASTP `-comp_based_stats` of the `alignment` search: 0, 1, 2 (default) or 3 |
 
 Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 
@@ -43,7 +44,7 @@ Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `syntenicBlocks` | array | Syntenic blocks between the two genomes |
+| `syntenicBlocks` | array | Syntenic blocks between the two genomes; `identity` = mean identity of the block's ortholog pairs (5-mer Jaccard for `kmer`, alignment identity for `alignment`) |
 | `orthologs` | array | RBH ortholog gene pairs |
 | `rearrangements` | array | Detected rearrangement events |
 | `overallSynteny` | number | Distinct genes of both genomes in blocks / all genes of both genomes |

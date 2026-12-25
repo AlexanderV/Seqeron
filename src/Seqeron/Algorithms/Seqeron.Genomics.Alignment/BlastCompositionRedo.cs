@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Alignment;
 /// SEG-filtered subject window, replacing the plain traceback of <see cref="BlastProteinExtension.Traceback"/>.
 /// <see cref="RedoOneProteinMatch"/> is the blastp variant (whole subject).
 /// </summary>
-public static class BlastCompositionRedo
+public static partial class BlastCompositionRedo
 {
     /// <summary><c>SCALING_FACTOR</c> of kappa.</summary>
     public const int ScalingFactor = 32;

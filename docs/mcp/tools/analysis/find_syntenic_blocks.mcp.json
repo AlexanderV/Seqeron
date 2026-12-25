@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindSyntenicBlocks",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L129",
-  "description": "MCScanX collinear (syntenic) blocks between two genomes from an ortholog map (genome1 gene id -> genome2 gene id): DP chaining, score cutoff 50 x minBlockSize, E-value test. Gene start coordinates are required; genomeId names the chromosome.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192",
+  "description": "MCScanX collinear (syntenic) blocks between two genomes from an ortholog map (genome1 gene id -> genome2 gene id): DP chaining, score cutoff 50 x minBlockSize, E-value test. Gene start coordinates are required; genomeId names the chromosome. Block identity is null (the anchor map carries no identities).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -35,7 +35,7 @@
             "end2": { "type": "integer" },
             "isInverted": { "type": "boolean" },
             "geneCount": { "type": "integer" },
-            "identity": { "type": "number" },
+            "identity": { "type": ["number", "null"] },
             "score": { "type": "number" },
             "eValue": { "type": "number" }
           },

@@ -14,7 +14,7 @@ Free energy of the single degree-2 loop closed by a base pair, by positions.
 
 ## Description
 
-Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop between the closing pair (i, j) and the inner pair (p, q), i < p < q < j (0-based). It is the term the MFE evaluator uses for that loop (Turner 2004, incl. the closing pair's terminal AU/GU penalty for a hairpin); a hairpin of fewer than 3 nt returns the sentinel 100. Both pairs must be canonical (A·U, G·C, G·U). Oracle: ViennaRNA 2.7.2 `eval_hp_loop` / `eval_int_loop` (NNDB-precision parameters, 37 °C): GUACGAGUACGCUGU (2,12) hairpin = 6.15; CAUCACAGAUA (2,8,3,7) = −2.35; GCGCGUGCUGCACAU (2,12,4,10) = −0.4; GCACGCGUGUAC (2,9,3,8) = −2.24.
+Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop between the closing pair (i, j) and the inner pair (p, q), i < p < q < j (0-based). It is the term the MFE evaluator uses for that loop (Turner 2004 unless `model` says turner1999, incl. the closing pair's terminal AU/GU penalty for a hairpin); a hairpin of fewer than 3 nt returns the sentinel 100. Both pairs must be canonical (A·U, G·C, G·U). Oracle: ViennaRNA 2.7.2 `eval_hp_loop` / `eval_int_loop` (NNDB-precision parameters, 37 °C): GUACGAGUACGCUGU (2,12) hairpin = 6.15; CAUCACAGAUA (2,8,3,7) = −2.35; GCGCGUGCUGCACAU (2,12,4,10) = −0.4; GCACGCGUGUAC (2,9,3,8) = −2.24.
 
 ## Core Documentation Reference
 
@@ -42,13 +42,13 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 
 | Code | Message | When |
 |------|---------|------|
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | model is not turner2004 or turner1999 |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1002 | Closing pair ({i},{j}) must satisfy 0 <= i < j < {n}. | closing pair out of range or i >= j |
 | 1002 | Inner pair ({p},{q}) must satisfy {i} < p < q < {j} (or p = q = -1 for a hairpin loop). | inner pair not strictly inside the closing pair |
 | 1001 | Closing pair ({i},{j}) is not a canonical pair. | bases at i, j cannot pair |
 | 1001 | Inner pair ({p},{q}) is not a canonical pair. | bases at p, q cannot pair |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
-| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

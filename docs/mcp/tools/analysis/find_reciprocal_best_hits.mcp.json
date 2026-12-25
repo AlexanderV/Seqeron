@@ -15,7 +15,8 @@
       "minIdentity": { "type": "number", "description": "Minimum 5-mer Jaccard identity, kmer only (default 0.3)", "default": 0.3 },
       "minCoverage": { "type": "number", "description": "Minimum coverage of at least one of the two sequences (default 0.5)", "default": 0.5 },
       "method": { "type": "string", "description": "kmer (default) or protein_alignment", "default": "kmer" },
-      "maxEValue": { "type": "number", "description": "Maximum E-value, protein_alignment only (default 1e-6)", "default": 1e-6 }
+      "maxEValue": { "type": "number", "description": "Maximum E-value, protein_alignment only (default 1e-6)", "default": 1e-6 },
+      "compositionBasedStatistics": { "type": "integer", "minimum": 0, "maximum": 3, "description": "BLASTP -comp_based_stats, protein_alignment only (default 2)", "default": 2 }
     },
     "required": ["genome1Genes", "genome2Genes"]
   },

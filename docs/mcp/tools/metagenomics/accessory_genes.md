@@ -24,7 +24,7 @@ are excluded.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L855](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L855)
+- Source: [PanGenomeAnalyzer.cs#L1747](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1747)
 
 ## Input Schema
 

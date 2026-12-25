@@ -60,6 +60,12 @@ The unit is now a port of MCScanX; sections 3, 4 and 5 below are replaced by thi
 | M15 | two chromosome pairs | 2 blocks, none crossing |
 | M16 | shuffled input order | same block (order from coordinates) |
 | S1 | 8 anchors, one gap | score 399, E 9.3e-8 |
+| M17 | bare anchor ids | `Identity` null (with ortholog pairs, `CompareGenomes`: mean pair identity) |
+| M18 | `minAnchors` < 1, negative `maxGap` / `overlapWindow` | `ArgumentOutOfRangeException` |
+| W1 | one genome (`-b 1`): same-chromosome and inter-chromosome duplication | 400 / E 1.2e-7 forward, 350 / E 4.6e-6 inverted |
+| W2 | one genome: tandem array | no block (`check_overlap`) |
+| W3 | one genome: inverted duplication, non-overlapping | 1 block (documented deviation; MCScanX reports none) |
+| W4 | one genome: null arguments | `ArgumentNullException` |
 | M4–M8, S2–S4, C1, C2 | chain break, empty input, coordinates, nulls, direction switch, absent target, rendering | as in the tests |
 
 Invariants: block size ≥ minAnchors; score ≥ 50·minAnchors; E < maxEValue; per-step gaps ≤ maxGap on both
@@ -71,6 +77,7 @@ genomes; `IsInverted` iff genome-2 order decreases; ordered coordinates; no cras
 |--------|-------|------|-------|
 | `FindSyntenicBlocks(genome1Genes, genome2Genes, orthologMap, minAnchors, maxGap)` | ComparativeGenomics | Canonical | DP collinearity chaining with MCScanX scoring |
 | `FindSyntenicBlocksFromAnchorPairs(genome1Genes, genome2Genes, anchorPairs, …)` | ComparativeGenomics | Canonical | many-to-many anchors |
+| `FindSyntenicBlocksWithinGenome(genes, paralogPairs, …)` | ComparativeGenomics | Canonical | MCScanX `-b 1` |
 | `VisualizeSynteny(blocks)` | ComparativeGenomics | Delegate | Text rendering of blocks (smoke only) |
 
 ---

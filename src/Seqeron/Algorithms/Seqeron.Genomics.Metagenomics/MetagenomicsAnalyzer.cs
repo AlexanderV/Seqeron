@@ -887,7 +887,7 @@ public static partial class MetagenomicsAnalyzer
     /// f1 = singletons (species with count = 1), f2 = doubletons (count = 2).
     /// Requires integer count data; for proportional data, returns S_obs.
     /// </summary>
-    private static double CalculateChao1(List<double> values, int observedSpecies, bool biasCorrected)
+    internal static double CalculateChao1(List<double> values, int observedSpecies, bool biasCorrected = false)
     {
         // Exact comparisons, as scikit-bio's singleton / doubleton counts.
         if (!values.All(v => v == Math.Floor(v)))

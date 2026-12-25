@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **31 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **34 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (31)
+## Tools (34)
 
 | Tool | Description |
 |------|-------------|
@@ -23,8 +23,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `alpha_diversity` | Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector. |
 | `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples; optional rooted Newick tree adds unweighted / weighted / normalized weighted UniFrac. |
 | `bin_contigs` | Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (per-contig depths or a `jgi_summarize_bam_contig_depths` file); lists unbinned / too-short / low-depth contigs; `kmerDatabase` + `taxonomy` fill `predictedTaxonomy` |
+| `binomial_mixture_estimate` | Binomial mixture estimates of pan- and core-genome size (micropan binomixEstimate()). |
 | `build_bracken_distribution` | Bracken k-mer distribution of a Kraken database (`bracken-build`). |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
+| `chao_pan_genome_size` | Chao lower-bound estimate of the pan-genome size (micropan chao()). |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
 | `construct_pangenome` | Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification per Tettelin 2005) from a set of… |
@@ -41,6 +43,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_point_mutations` | PointFinder chromosomal point-mutation resistance (ResFinder 4.7.3): per-gene search, codon / nucleotide comparison, indels, premature stops, RNA genes, promoters, phenotypes and the unknown-mutation report, over one caller-supplied species database. |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
 | `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |
+| `fit_core_new_gene_decay` | Tettelin 2005 exponential decay fits of the core genome and of the new genes per genome. |
 | `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |

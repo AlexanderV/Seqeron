@@ -110,5 +110,5 @@ One reversal of the whole order.
 
 ## See Also
 
-- [detect_rearrangements](detect_rearrangements.md) — inversions/insertions/deletions
+- [detect_rearrangements](detect_rearrangements.md) — rearrangement breakpoints
 - [find_syntenic_blocks](find_syntenic_blocks.md) — collinear gene runs

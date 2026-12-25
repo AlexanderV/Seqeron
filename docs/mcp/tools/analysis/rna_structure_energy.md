@@ -1,6 +1,6 @@
 # rna_structure_energy
 
-Turner 2004 free energy of a given RNA secondary structure (RNAeval counterpart).
+Nearest-neighbour free energy (Turner 2004 by default) of a given RNA secondary structure (RNAeval counterpart).
 
 ## Overview
 
@@ -19,7 +19,9 @@ exactly the energy model minimised by `minimum_free_energy`: exterior helix ends
 dangles and AU/GU penalties, hairpins (special loops, mismatch bonuses, all-C), stacks (incl. the GGUC/CUGG
 three-stack), bulges, interior loops (int11/int21/int22 and the generic rules) and linear d2 multiloops
 (9.3 − 0.9 per helix). It is the counterpart of ViennaRNA 2.7.2 `RNAeval -d2` / `eval_structure`; the energy of
-the MFE structure equals the MFE.
+the MFE structure equals the MFE. The loop terms listed here are those of the default `turner2004` model;
+`turner1999` has no all-C term and no GGUC/CUGG three-stack and uses its own multiloop constants (ViennaRNA 2.x loop
+rules).
 
 ## Core Documentation Reference
 
@@ -45,6 +47,7 @@ the MFE structure equals the MFE.
 
 | Code | Message | When |
 |------|---------|------|
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | model is not turner2004 or turner1999 |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1001 | Structure cannot be null | dotBracket is null |
 | 1001 | Only '(', ')' and '.' are allowed (pseudoknot-free structure). | dotBracket has another character |
@@ -52,7 +55,6 @@ the MFE structure equals the MFE.
 | 1001 | Non-canonical pair ({i},{j}). | a paired position holds bases that cannot pair |
 | 1001 | Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; the nearest-neighbour rules prohibit hairpin loops of fewer than 3. | a hairpin loop of fewer than 3 nt |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
-| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

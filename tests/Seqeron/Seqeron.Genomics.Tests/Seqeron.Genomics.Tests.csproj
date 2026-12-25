@@ -16,6 +16,7 @@
          4.2.22 on them; built by tools/review/oracles/B17/amrfinder_fixture.py. -->
     <EmbeddedResource Include="TestData\AmrFinder\*" />
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Orthology\*.jsonl.gz" />
     <!-- PROTMOTIF-PROSITE-001: prosite.dat excerpt (attribution in the file) and the ps_scan.pl hits on it. -->
     <EmbeddedResource Include="TestData\Prosite\*" />
     <!-- PROTMOTIF-SP-001: EMBOSS sigcleave 6.6.0 reports on short upstream sequences (tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py). -->

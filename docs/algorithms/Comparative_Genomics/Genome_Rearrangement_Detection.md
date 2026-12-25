@@ -6,7 +6,7 @@
 | Test Unit ID | COMPGEN-REARR-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Implemented (per-boundary labels are exact for single operations only, §5.3) |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
@@ -47,6 +47,15 @@ Hunter permutation: `b = 6`, `d_BP = 5`).
 (head, tail) and telomeres; chromosomes are linear or circular and unoriented. With `n` common
 markers, `a` common adjacencies and `e` common telomeres, `d_BP = n − a − e/2`; a fusion or fission
 counts 1. Published example: `(1 2 3 4 5)` against five one-gene linear chromosomes gives 4 [2].
+
+**Fusion and fission [4][5].** The double-cut-and-join operation on two telomeres "makes no cut, and it corresponds to
+a fusion of chromosomes, its inverse operation is a fission that makes one cut in a chromosome" [5]: two telomeres
+become one adjacency (fusion) or one adjacency becomes two telomeres (fission). On a circle the same operations are
+circularization and linearization [4].
+
+**Genes of one genome only [6].** With unequal gene content (no duplications) the markers of one genome between two
+common extremities (or between a common extremity and a telomere, or a whole chromosome) form the label of a
+*G-adjacency*; consecutive unique markers can be inserted or deleted in one operation [6].
 
 Operation signatures used for classification:
 - **Inversion (reversal):** `α[i,j] = (…, −α(j), …, −α(i), …)` reverses a block and **negates its
@@ -92,7 +101,7 @@ Operation signatures used for classification:
 |-------|------|-------------|
 | (return) | `IEnumerable<RearrangementEvent>` | One event per breakpoint, in genome-1 order. `Position` is the genome-1 `Start` of the marker just after the boundary; `Length` is `|x − y|` of the signed pair; `TargetPosition` is `"x->y"`. Multichromosomal/circular comparisons: `TargetPosition` names the two genome-2 extremities (`"h1_h\|h4_t"`, `"h2_h\|telomere"`), `Length` is 1 (adjacency) or 0 (telomere). |
 | (return) | `double` | `CalculateBreakpointDistance`: `n − a − e/2`. |
-| (return) | `RearrangementType` | `ClassifyRearrangement`: Inversion or Transposition for `"x->y"` events (INV-05); otherwise the stored `Type` (which may be Translocation). |
+| (return) | `RearrangementType` | `ClassifyRearrangement`: Inversion or Transposition for `"x->y"` events (INV-05); otherwise the stored `Type` (Translocation, Fusion, Fission, Deletion, Insertion). |
 
 ### 3.3 Preconditions and Validation
 
@@ -114,9 +123,11 @@ genomes; all other genes are ignored.
 4. One linear chromosome on each side: relabel to genome-2 order positions `1..n` (sign from
    relative strand), walk `[0, π, n+1]`, emit an event for each pair with `y ≠ x + 1`.
 5. Otherwise: build the adjacency/telomere sets of both genomes and emit an event for each genome-1
-   element absent from genome 2. Type: Translocation if the disrupted adjacency (for a telomere,
-   the genome-2 adjacency at that end) joins two chromosomes of the other genome; else Inversion if
-   the two markers' relative orientation differs between genomes; else Transposition.
+   element absent from genome 2. Type, first match: **Fission** if both extremities of the adjacency are
+   telomeres of two different genome-2 chromosomes; **Fusion** if the telomere is joined in genome 2 to a
+   telomere of another genome-1 chromosome (two events per fusion); **Translocation** if the disrupted
+   adjacency (for a telomere, the genome-2 adjacency at that end) joins two chromosomes of the other genome;
+   **Inversion** if the two markers' relative orientation differs between genomes; else **Transposition**.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -132,6 +143,7 @@ genomes; all other genes are ignored.
 | `DetectRearrangements` | O(n log n) | O(n) | n = common markers; the `log n` term is the relabelling sort, the walk is O(n). |
 | `CalculateBreakpointDistance` | O(n) | O(n) | plus O(N) to index genome 2. |
 | `ClassifyRearrangement` | O(1) | O(1) | parses the stored signed pair. |
+| `FindUnsharedGeneSegments` | O(N log N) | O(N) | N = genes of both genomes (the sort of the common markers). |
 
 ## 5. Implementation Notes
 
@@ -142,6 +154,7 @@ genomes; all other genes are ignored.
 - `ComparativeGenomics.DetectRearrangements(genome1Genes, genome2Genes, orthologMap)`: returns one breakpoint event per disrupted adjacency.
 - `ComparativeGenomics.CalculateBreakpointDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `n − a − e/2` [2].
 - `ComparativeGenomics.ClassifyRearrangement(rearrangement)`: maps a breakpoint event to its `RearrangementType`.
+- `ComparativeGenomics.FindUnsharedGeneSegments(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: one `Deletion` (genome 1) or `Insertion` (genome 2) event per maximal run of genes without an ortholog [6]; `Length` = number of genes, `GenomeId`/`Position` = first gene of the run, `TargetPosition` = the flanking extremities (`"h1_h|h2_t"`, `"telomere|h1_t"`, `"telomere|telomere"`; null for a whole circle).
 
 ### 5.2 Current Behavior
 
@@ -160,14 +173,17 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 - Breakpoint criterion `(x,y)` is a breakpoint iff neither `(x,y)` nor `(−y,−x)` is an identity adjacency, realised as `y ≠ x + 1` [3].
 - Inversion = sign-negating reversal; Transposition = orientation-preserving relocation [1][3].
 - Multichromosomal / circular breakpoint distance `n − a − e/2` [2].
+- Fusion / fission labels as the telomere cases of DCJ on linear chromosomes [4][5].
+- Unshared gene segments as the labels of the G-adjacencies [6].
 
 **Intentionally simplified:**
 
-- Type labels use the **local** signature of each boundary; they are exact when a single reversal or transposition separates the genomes. With several operations a boundary alone does not determine the scenario: the output is breakpoint boundaries, not a minimal (DCJ / Hannenhalli–Pevzner) rearrangement scenario.
+- Type labels use the **local** signature of each boundary; they are exact when a single reversal, transposition, fusion or fission separates the genomes. With several operations a boundary alone does not determine the scenario: the output is breakpoint boundaries, not a minimal (DCJ / Hannenhalli–Pevzner) rearrangement scenario.
+- Unshared segments are reported as they stand in the given genomes. A DCJ scenario can accumulate several runs and delete or insert them at once [6], so the number of events is an upper bound of the indel operations, not the DCJ-indel distance.
 
 **Not implemented:**
 
-- Deletion, Insertion, Duplication: genes outside the one-to-one common set are ignored. Reversal *distance* (minimum number of reversals) is the separate unit COMPGEN-REVERSAL-001 (`CalculateReversalDistance`).
+- `Duplication`: never produced. The models used here are defined without duplicated markers [2][6] and the input carries no homology between genes of one genome; an extra copy appears in an unshared segment. Reversal *distance* (minimum number of reversals) is the separate unit COMPGEN-REVERSAL-001 (`CalculateReversalDistance`).
 
 ### 5.4 Deviations and Assumptions
 
@@ -175,7 +191,7 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 |---|------|------|--------|--------|-------|
 | 1 | Anchors supplied as ordered ortholog map | Assumption | anchor generation delegated to ortholog/synteny units | accepted | Evidence Assumption 1 |
 | 2 | `Gene.Strand` encodes the permutation sign | Assumption | strand drives inversion classification | accepted | Evidence Assumption 2 |
-| 3 | Deletion/Insertion/Duplication not reported | Scope | models over a common one-to-one gene set | accepted | §5.3 Not implemented |
+| 3 | Duplication not reported; Deletion/Insertion only from `FindUnsharedGeneSegments` | Scope | breakpoint models are over a common one-to-one gene set | accepted | §5.3 |
 
 ## 6. Edge Cases and Limitations
 
@@ -194,7 +210,8 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 ### 6.2 Limitations
 
 Requires one-to-one markers. It reports breakpoint boundaries, not a minimum-length rearrangement
-scenario; a telomere-only fission is reported as Translocation (no Fusion/Fission type exists).
+scenario. Exchanges of adjacencies between circular chromosomes (excision / integration of a circle) are labelled
+Translocation: they are not telomere operations.
 
 ## 7. Examples and Related Material
 
@@ -227,3 +244,6 @@ Lecture 16 example [3].
 1. Bafna V, Pevzner PA. 1998. Sorting by Transpositions. *SIAM Journal on Discrete Mathematics* 11(2):224–240. https://doi.org/10.1137/S089548019528280X
 2. Tannier E, Zheng C, Sankoff D. 2009. Multichromosomal median and halving problems under different genomic distances. *BMC Bioinformatics* 10:120. https://doi.org/10.1186/1471-2105-10-120 (section "The breakpoint distance").
 3. Hunter College CSCI Computational Biology. Lecture 16: Genome rearrangements, sorting by reversals (exposition of Hannenhalli–Pevzner / Bafna–Pevzner). https://www.cs.hunter.cuny.edu/~saad/courses/compbio/lectures/lecture16.pdf
+4. Bergeron A, Mixtacki J, Stoye J. 2006. A unifying view of genome rearrangements. WABI 2006, LNBI 4175:163–173. https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2006final.pdf
+5. Bergeron A, Mixtacki J, Stoye J. 2008. On computing the breakpoint reuse rate in rearrangement scenarios. RECOMB-CG 2008. https://www.techfak.uni-bielefeld.de/~stoye/files/rcg2008final.pdf
+6. Braga MDV, Willing E, Stoye J. 2010. Genomic distance with DCJ and indels. WABI 2010 (journal version: J. Comput. Biol. 18:1167–1184, 2011). https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2010final_dcjindel.pdf

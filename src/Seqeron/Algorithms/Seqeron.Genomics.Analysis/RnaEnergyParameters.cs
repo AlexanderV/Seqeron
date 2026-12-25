@@ -154,10 +154,12 @@ internal sealed class ViennaParameterTables
         int[] ninio = Take("NINIO", 3);
         int[] ml = Take("ML_params", 6);
 
-        if (!sections.Remove("Misc", out var misc) || misc.Count < 5)
+        if (!sections.Remove("Misc", out var misc) || misc.Count < 4)
             throw new FormatException("Parameter file: section '# Misc' is missing or short.");
-        // DuplexInit, dH, TerminalAU, dH, lxc [, dH]: the intermolecular initiation is not used by single-strand folding.
-        if (!double.TryParse(misc[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double lxc) || !double.IsFinite(lxc))
+        // DuplexInit, dH, TerminalAU, dH [, lxc [, dH]]: the intermolecular initiation is not used by single-strand folding.
+        // ViennaRNA's distributed rna_turner2004.par has no lxc; its reader then keeps the built-in lxc37.
+        double lxc = 107.856; // dcal/mol, ViennaRNA energy_const.h lxc37
+        if (misc.Count > 4 && (!double.TryParse(misc[4], NumberStyles.Float, CultureInfo.InvariantCulture, out lxc) || !double.IsFinite(lxc)))
             throw new FormatException($"Parameter file: invalid lxc value '{misc[4]}'.");
 
         var special = new List<(string, int, int)>();
@@ -239,6 +241,8 @@ internal sealed class ViennaParameterTables
     }
 
     // /* comments */ replaced by a space, in one linear pass; an unterminated comment is kept (and then rejected).
+    // Comments are /* … */ and may span lines, but never a section header: ViennaRNA reads line by line and skips text
+    // outside the sections, so its dna_mathews2004.par, with a comment line ending in "/*", loses nothing there.
     private static string StripComments(string content)
     {
         var text = new System.Text.StringBuilder(content.Length);
@@ -246,10 +250,13 @@ internal sealed class ViennaParameterTables
         while (true)
         {
             int open = content.IndexOf("/*", from, StringComparison.Ordinal);
-            int close = open < 0 ? -1 : content.IndexOf("*/", open + 2, StringComparison.Ordinal);
-            if (close < 0) break;
+            if (open < 0) break;
+            int close = content.IndexOf("*/", open + 2, StringComparison.Ordinal);
+            int header = content.IndexOf("\n# ", open + 2, StringComparison.Ordinal);
+            bool endsAtLine = header >= 0 && (close < 0 || header < close);
+            if (close < 0 && !endsAtLine) break; // unterminated: left in place, and rejected by the reader
             text.Append(content, from, open - from).Append(' ');
-            from = close + 2;
+            from = endsAtLine ? content.IndexOf('\n', open) : close + 2;
         }
         return text.Append(content, from, content.Length - from).ToString();
     }
