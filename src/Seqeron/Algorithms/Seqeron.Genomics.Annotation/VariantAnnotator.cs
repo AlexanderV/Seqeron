@@ -656,18 +656,25 @@ public static partial class VariantAnnotator
     /// </param>
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0]. Default 1.</param>
     /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
+    /// <param name="checkReference">True (default): a reference allele that disagrees with the reference window
+    /// is rejected (VEP <c>--check_ref</c>, <c>bcftools norm -c e</c>). False: the stated REF is not validated
+    /// (VEP without <c>--check_ref</c>); codons are read from the reference sequence.</param>
+    /// <exception cref="ArgumentException">The reference sequence is empty, or
+    /// <paramref name="checkReference"/> is true and the reference allele disagrees with it.</exception>
     public static FunctionalImpact PredictFunctionalImpact(
         Variant variant,
         Transcript transcript,
         string referenceSequence,
         int sequenceStart = 1,
-        GeneticCode? geneticCode = null)
+        GeneticCode? geneticCode = null,
+        bool checkReference = true)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             throw new ArgumentException("Reference sequence must be provided.", nameof(referenceSequence));
 
         var code = geneticCode ?? StandardCode;
-        CheckReferenceAllele(variant, referenceSequence, sequenceStart);
+        if (checkReference)
+            CheckReferenceAllele(variant, referenceSequence, sequenceStart);
         var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
         var effect = Evaluate(variant, model, code);
         var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
@@ -706,19 +713,21 @@ public static partial class VariantAnnotator
     /// are on; see <see cref="AnnotateVariant"/>. Use <see cref="AnnotateByChromosome"/> for several.</param>
     /// <param name="sequenceStart">Genomic position (1-based) of <paramref name="referenceSequence"/>[0]. Default 1.</param>
     /// <param name="geneticCode">Translation table; the NCBI Standard code when null.</param>
+    /// <param name="checkReference">See <see cref="PredictFunctionalImpact"/>. Default true.</param>
     /// <exception cref="ArgumentException">A reference sequence is given for transcripts of several chromosomes,
-    /// or a reference allele disagrees with it.</exception>
+    /// or <paramref name="checkReference"/> is true and a reference allele disagrees with it.</exception>
     public static IEnumerable<VariantAnnotation> Annotate(
         IEnumerable<Variant> variants,
         IEnumerable<Transcript> annotations,
         string? referenceSequence = null,
         int sequenceStart = 1,
-        GeneticCode? geneticCode = null)
+        GeneticCode? geneticCode = null,
+        bool checkReference = true)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(annotations);
         return MostSevere(AnnotateGroups(variants, annotations, null,
-            SingleReference(referenceSequence, sequenceStart), geneticCode ?? StandardCode));
+            SingleReference(referenceSequence, sequenceStart), geneticCode ?? StandardCode, checkReference));
     }
 
     /// <summary>
@@ -1397,7 +1406,8 @@ public static partial class VariantAnnotator
         IEnumerable<Transcript> transcripts,
         IReadOnlyDictionary<string, double>? populationFrequencies,
         ReferenceResolver references,
-        GeneticCode code)
+        GeneticCode code,
+        bool checkReference = true)
     {
         var list = transcripts.ToList();
         var referenceOf = references(list.Select(t => t.Chromosome).ToHashSet(StringComparer.Ordinal));
@@ -1412,7 +1422,7 @@ public static partial class VariantAnnotator
 
         foreach (var variant in variants)
         {
-            if (referenceOf(variant.Chromosome) is { } checkedWindow)
+            if (checkReference && referenceOf(variant.Chromosome) is { } checkedWindow)
                 CheckReferenceAllele(variant, checkedWindow.Sequence, checkedWindow.Start);
 
             var annotations = AnnotateWithModels(variant, index[variant.Chromosome], populationFrequencies, code);
