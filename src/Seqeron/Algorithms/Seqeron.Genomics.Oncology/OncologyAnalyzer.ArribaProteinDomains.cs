@@ -139,8 +139,8 @@ public static partial class OncologyAnalyzer
         foreach (FusionProteinDomain segment in segments)
         {
             // Number of index intervals named by a position inside both the segment and the gene.
-            int weight = LowerBound(boundaries, Math.Min(segment.End, gene.End) + 1)
-                - LowerBound(boundaries, Math.Max(segment.Start, gene.Start));
+            int weight = SortedSearch.LowerBound(boundaries, Math.Min(segment.End, gene.End) + 1)
+                - SortedSearch.LowerBound(boundaries, Math.Max(segment.Start, gene.Start));
             if (weight <= 0)
             {
                 continue;

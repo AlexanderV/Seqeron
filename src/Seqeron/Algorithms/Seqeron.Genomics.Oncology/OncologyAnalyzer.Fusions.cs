@@ -143,6 +143,8 @@ public static partial class OncologyAnalyzer
     /// <param name="RightGene">STAR-Fusion <c>RightGene</c> column (see <paramref name="LeftGene"/>); <c>null</c> = <paramref name="Gene3Prime"/>.</param>
     /// <param name="LeftBreakEntropy">STAR-Fusion <c>LeftBreakEntropy</c> column (Shannon entropy of the 15 exonic bases at the breakpoint); carried to the call, not used by any filter. <c>null</c> = not supplied.</param>
     /// <param name="RightBreakEntropy">STAR-Fusion <c>RightBreakEntropy</c> column.</param>
+    /// <param name="NoJunctionReadsIdentified">STAR-Fusion <c>SpliceType = NO_JUNCTION_READS_IDENTIFIED</c>: a gene pair with spanning fragments only. Its score is halved like that of a non-reference splice (<c>score_fusion</c>: every type except
+    /// <c>ONLY_REF_SPLICE</c>), but the rules for novel junctions do not apply. Set by <see cref="PredictStarFusionCandidates"/>.</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -170,7 +172,8 @@ public static partial class OncologyAnalyzer
         string? LeftGene = null,
         string? RightGene = null,
         double? LeftBreakEntropy = null,
-        double? RightBreakEntropy = null);
+        double? RightBreakEntropy = null,
+        bool NoJunctionReadsIdentified = false);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -290,7 +293,7 @@ public static partial class OncologyAnalyzer
     /// <param name="DiscordantMates">Discordant (spanning) mate-pairs.</param>
     /// <param name="TotalSupport">Total supporting reads = SplitReads5Prime + SplitReads3Prime + DiscordantMates (Arriba).</param>
     /// <param name="ReadingFrame">Arriba <c>reading_frame</c> of the junction: in-frame, out-of-frame, stop-codon or unknown (<c>.</c>).</param>
-    /// <param name="Score">STAR-Fusion ranking score <c>J*4 + S</c>, times 0.5 for a non-reference splice (<c>score_fusion</c> in <c>util/STAR-Fusion.filter</c>).</param>
+    /// <param name="Score">STAR-Fusion ranking score <c>J*4 + S</c>, times 0.5 for a non-reference splice or a candidate without junction reads (<see cref="FusionCandidate.NoJunctionReadsIdentified"/>; <c>score_fusion</c> in <c>util/STAR-Fusion.filter</c>).</param>
     /// <param name="Ffpm">FFPM (<c>J/N*1e6 + S/N*1e6</c>, each term rounded to 4 decimals) or NaN when no fragment total was supplied.</param>
     /// <param name="IsReadThrough">Arriba read-through flag (<see cref="FusionBreakpointGeometry.IsReadThrough"/>); false without geometry.</param>
     /// <param name="LeftBreakpoint">Echo of <see cref="FusionCandidate.LeftBreakpoint"/>.</param>
@@ -1433,7 +1436,7 @@ public static partial class OncologyAnalyzer
 
     // score_fusion: J*4 + S, multiplied by NON_REF_SPLICE_SCORE_PENALTY_FACTOR when SpliceType ne ONLY_REF_SPLICE.
     private static double ScoreFusion(FusionCandidate candidate, double j, double s)
-        => (j * 4 + s) * (candidate.NonReferenceSplice ? NonReferenceSpliceScorePenalty : 1.0);
+        => (j * 4 + s) * (candidate.NonReferenceSplice || candidate.NoJunctionReadsIdentified ? NonReferenceSpliceScorePenalty : 1.0);
 
     // sort_fusions: `reverse sort { score <=> ; brkptA cmp ; brkptB cmp ; fusion_name (b cmp a) ; LeftGene (b cmp a) ; RightGene (b cmp a) }`
     // i.e. score descending, then brkptA and brkptB DESCENDING, then fusion name, left gene, right gene ascending (byte order).
