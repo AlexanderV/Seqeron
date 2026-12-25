@@ -195,12 +195,15 @@ public static partial class VariantAnnotator
         string alternateSense = model.Strand > 0 ? alternate : ReverseComplement(alternate);
         string mutated = string.Concat(cds.AsSpan(0, offset), alternateSense, cds.AsSpan(offset + reference.Length));
 
-        string refProtein = ProteinUpToStop(cds, code);
+        // Both translations end at the first stop at or after the changed codon: in a CDS with an in-frame stop before it
+        // the residues are still named from the codons themselves, as VEP does (TranscriptVariationAllele::peptide).
+        int firstCodon = offset / 3;
+        string refProtein = ProteinUpToStop(cds, code, firstCodon);
         // The 3' UTR continues the reading frame after a stop loss or a frameshift. An in-frame change in a CDS
         // without a stop codon (incomplete 3' end) must not be compared with a translation running into the UTR.
         int change = alternate.Length - reference.Length;
         string readThrough = change % 3 != 0 || refProtein.EndsWith('*') ? mutated + model.Utr3 : mutated;
-        string altProtein = ProteinUpToStop(readThrough, code);
+        string altProtein = ProteinUpToStop(readThrough, code, firstCodon);
         if (refProtein.Length == 0 || offset / 3 >= refProtein.Length)
             return null;
 
@@ -356,11 +359,12 @@ public static partial class VariantAnnotator
         return cdna - model.CdnaCodingStart + model.PhasePadding;
     }
 
-    // Translation through the first stop codon (inclusive); a start codon in first position reads as M.
-    private static string ProteinUpToStop(string sequence, GeneticCode code)
+    // Translation through the first stop codon (inclusive) at or after residue index <paramref name="from"/>; a start
+    // codon in first position reads as M.
+    private static string ProteinUpToStop(string sequence, GeneticCode code, int from)
     {
         string peptide = TranslateCodons(sequence[..(sequence.Length - sequence.Length % 3)], code);
-        int stop = peptide.IndexOf('*');
+        int stop = peptide.IndexOf('*', Math.Min(from, peptide.Length));
         if (stop >= 0)
             peptide = peptide[..(stop + 1)];
         if (peptide.Length > 0 && peptide[0] != '*' && code.IsStartCodon(sequence[..3]))
