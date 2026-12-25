@@ -199,6 +199,20 @@
             },
             "alignmentColumns": {
               "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
@@ -271,6 +285,20 @@
             },
             "alignmentColumns": {
               "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
@@ -289,6 +317,11 @@
           ]
         },
         "default": null
+      },
+      "searchAlgorithm": {
+        "description": "Protein search, method 'protein_alignment' only: 'blastp_sw_tback' (default; word-seeded blastp with Smith-Waterman final alignment), 'blastp' (X-drop) or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp_sw_tback"
       }
     }
   },

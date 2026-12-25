@@ -55,9 +55,9 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
         Assert.That(hit.BitScore, Is.EqualTo(Bits(367)).Within(1e-9));
     }
 
-    // Every hit blastp 2.12.0 reports for the golden protein sets (biased and low-complexity compositions, X U B Z J O,
-    // near-identical copies, long gaps) is found with its score, E-value and alignment extent. blastp can report several
-    // equally scoring HSPs (any one is accepted); the exhaustive search also reports pairs blastp's seeding misses.
+    // Every pair blastp 2.12.0 reports for the golden protein sets (biased and low-complexity compositions, X U B Z J O,
+    // near-identical copies, long gaps) is found by the default search (blastp seeding, -use_sw_tback) with the score, E-value
+    // and alignment extent of its best HSP (any of equally scoring ones is accepted).
     [Test]
     public void SearchProteinHits_ReproducesBlastpCompositionBasedStatistics()
     {
@@ -76,7 +76,8 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
             for (int mode = 0; mode < 4; mode++)
             {
                 var ours = SearchProteinHits(q, db, 10, (BlastCompositionAdjustment.Mode)mode)
-                    .ToDictionary(h => (h.QueryId, h.SubjectId));
+                    .GroupBy(h => (h.QueryId, h.SubjectId))
+                    .ToDictionary(g => g.Key, g => g.First()); // hits are in decreasing bit score order
                 foreach (var expected in json.GetProperty("hits")[mode].EnumerateArray())
                 {
                     checkedHits++;
@@ -120,6 +121,127 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
     };
 
     private static double Bits(int score) => (0.267 * score - Math.Log(0.041)) / Math.Log(2);
+
+    // Multi = two unrelated 60/50-residue blocks around 60 random residues. S holds mutated copies of both blocks in the same
+    // order, W in swapped order, both 400 residues apart.
+    private const string MultiQuery =
+        "ILYILLDLKSRERSFAVVMKNALADCAIHTLKLMIQVVTFECEASGTGVTADYIVGAKSQFSVAKPQGADGRQYLLVLVKSAKPAYNINI" +
+        "KAVGLKGQMLQPEAQANPGWPAVVAYHIVQREVPRQRASDLIDPNKRGDQVSETDGTKRVDQSEEARLCKGIVILTDNYS";
+    private const string MultiS =
+        "ILYKLLDLKSREWSFAVVMKQALFDCAISTLKLMIQTLTFEEEGSGTGVTADYIVGAKSLQDPVDVTKGRAVCFQSKEDPACLTKQYDAQ" +
+        "IADGLNGWVMFLNAAYFVAKIPEVALPWPFSYGFWTGSTLKGLKRKVTPGPLHTRPAKICFIKYQAEFDNYMHWEMDHSYTGLENITTPV" +
+        "QNIQDGKIETVIAATAPLESANIASCNAKIKMSVFDIDAIPDQEFLKPGSYRYPNIKYGLTSVIMDPSKPDWVVLSEYTERHLSIASASD" +
+        "ESNNLPTFVIVRDLEPKLTLEGTWDTVLLDLLKAVLGSLIFALGVYQIRHSWIEDKYNSADCFEGKRPRLQDLHGGLNDKKLTKTCPSYE" +
+        "EYDVTNCPQRTGSRGFADFYVRLPLFDARALLLNDDTVYRAVISEILHKAFTDIPGDNLAWSFTKGKLVSQYPSSGWTFSSGPAEIAGKK" +
+        "CVMEMLLGVKRELRRQRASDLIDPNKRGDQVPETDETARRDQSEEARLCKGIVILTDNYE";
+    private const string MultiW =
+        "REVSRQRISDLIDPTKRGDQVSETDGTKRVDPSEERRLCKGIVILTDNYEQDPVDVTKGRAVCFQSKEDPACLTKQYDAQIADGLNGWVM" +
+        "FLNAAYFVAKIPEVALPWPFSYGFWTGSTLKGLKRKVTPGPLHTRPAKICFIKYQAEFDNYMHWEMDHSYTGLENITTPVQNIQDGKIET" +
+        "VIAATAPLESANIASCNAKIKMSVFDIDAIPDQEFLKPGSYRYPNIKYGLTSVIMDPSKPDWVVLSEYTERHLSIASASDESNNLPTFVI" +
+        "VRDLEPKLTLEGTWDTVLLDLLKAVLGSLIFALGVYQIRHSWIEDKYNSADCFEGKRPRLQDLHGGLNDKKLTKTCPSYEEYDVTNCPQR" +
+        "TGSRGFADFYVRLPLFDARALLLNDDTVYRAVISEILHKAFTDIPGDNLAWSFTKGKLVSQYPSSGWTFSSGPAEIAGKKCVMEMLLGVK" +
+        "ILYILLDLKSRERSFAVVMKNALADCAIHTLKLGIQVFTFECEASGTGVTADYIVGAKYQ";
+
+    private static string Row(HomologyHit h) => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{h.SubjectId} {Math.Round(h.BitScore, 1)} q{h.QueryStart + 1}-{h.QueryStart + h.QueryMatchSpan} s{h.SubjectStart + 1}-{h.SubjectStart + h.SubjectMatchSpan} {h.Identities}/{h.AlignmentColumns}");
+
+    private static IEnumerable<string> MultiSearch(ProteinSearchAlgorithm algorithm, double maxEValue = 1e-6) =>
+        SearchProteinHits(
+                new[] { Protein("q", MultiQuery) }, new[] { Protein("s", MultiS), Protein("w", MultiW) },
+                maxEValue, algorithm: algorithm)
+            .Select(Row);
+
+    // blastp 2.12.0 (outfmt 6, default -comp_based_stats 2): every HSP, with the X-drop traceback and with -use_sw_tback (bit scores of 100 or more printed truncated).
+    [TestCase(ProteinSearchAlgorithm.Blastp)]
+    [TestCase(ProteinSearchAlgorithm.BlastpSmithWaterman)]
+    [TestCase(ProteinSearchAlgorithm.Exhaustive)]
+    public void SearchProteinHits_ReportsEveryHspAsBlastp(ProteinSearchAlgorithm algorithm)
+    {
+        Assert.That(MultiSearch(algorithm), Is.EqualTo(new[]
+        {
+            "w 115.9 q1-60 s451-510 57/60",
+            "s 98.2 q1-59 s1-59 50/59",
+            "w 92.8 q121-169 s1-49 44/49",
+            "s 92.4 q119-169 s459-509 44/51",
+        }));
+    }
+
+    // blast_parser.pl: non-overlapping HSPs in the same order on both sequences are summed (S); the second HSP of W is in the
+    // other order and is skipped. Bit scores are printed with one decimal.
+    [Test]
+    public void CombineHighScoringPairs_AsInParanoidBlastParser()
+    {
+        var hits = SearchProteinHits(
+            new[] { Protein("q", MultiQuery) }, new[] { Protein("s", MultiS), Protein("w", MultiW) },
+            1e-6, algorithm: ProteinSearchAlgorithm.Blastp);
+
+        var combined = CombineHighScoringPairs(hits, 40);
+
+        Assert.That(combined.Select(h => (h.SubjectId, h.BitScore, h.QueryMatchSpan, h.SubjectMatchSpan,
+                h.QueryMatchLength, h.SubjectMatchLength, h.Identities, h.AlignmentColumns)),
+            Is.EqualTo(new[]
+            {
+                ("s", Math.Round(hits.Where(h => h.SubjectId == "s").Sum(h => h.BitScore), 1), 169, 509, 110, 110, 94, 110),
+                ("w", Math.Round(hits.First(h => h.SubjectId == "w").BitScore, 1), 60, 60, 60, 60, 57, 60),
+            }));
+    }
+
+    // blast_parser.pl _check_overlap_linear: at most 5 % of the shorter segment may overlap; the same query start overlaps.
+    [TestCase(96, 1)]  // overlap of 4 of 80 residues = 5 %: summed
+    [TestCase(95, 0)]  // 5 of 80: skipped
+    [TestCase(0, 0)]
+    public void CombineHighScoringPairs_OverlapLimit(int secondStart, int summed)
+    {
+        HomologyHit Hsp(double bits, int start, int length) =>
+            new("q", "s", bits, 1e-9, 500, 500, length, length, length, length) { QueryStart = start, SubjectStart = start };
+
+        var combined = CombineHighScoringPairs(new[] { Hsp(100.04, 0, 100), Hsp(50.04, secondStart, 80) }).Single();
+
+        Assert.That(combined.BitScore, Is.EqualTo(summed == 1 ? 150.1 : 100.0));
+    }
+
+    [Test]
+    public void CombineHighScoringPairs_AppliesCutoffToTheSumAndKeepsHitsWithoutCoordinates()
+    {
+        HomologyHit Hsp(string s, double bits, int start) =>
+            new("q", s, bits, 1e-3, 500, 500, 20, 20, 20, 20) { QueryStart = start, SubjectStart = start };
+
+        var combined = CombineHighScoringPairs(
+            new[] { Hsp("a", 25, 0), Hsp("a", 24, 100), Hsp("b", 39.96, 0), Hit("q", "c", 30), Hit("q", "c", 20) }, 40);
+
+        Assert.That(combined.Select(h => (h.SubjectId, h.BitScore)), Is.EqualTo(new[] { ("a", 49.0), ("c", 30.0) }));
+    }
+
+    [Test]
+    public void FindInParanoidGroupsFromHits_SumsTheHspsOfAPair()
+    {
+        HomologyHit[] Hsps(string q, string s, double bits) => new[]
+        {
+            new HomologyHit(q, s, bits, 1e-9, 200, 200, 100, 100, 100, 100) { QueryStart = 0, SubjectStart = 0 },
+            new HomologyHit(q, s, bits, 1e-9, 200, 200, 100, 100, 100, 100) { QueryStart = 100, SubjectStart = 100 },
+        };
+
+        // Each HSP covers 50 % of the sequences; the pair scores 2 x 60 = 120.
+        var group = FindInParanoidGroupsFromHits(
+            new[] { "a" }, new[] { "b" }, Hsps("a", "b", 60), Hsps("b", "a", 60), Hsps("a", "a", 90), Hsps("b", "b", 90)).Single();
+
+        Assert.That(group.Score, Is.EqualTo(120));
+    }
+
+    [Test]
+    public void UnknownSearchAlgorithm_Throws()
+    {
+        var one = new[] { Protein("a", P1) };
+        var unknown = (ProteinSearchAlgorithm)3;
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => SearchProteinHits(one, one, algorithm: unknown));
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsByAlignment(one, one, algorithm: unknown));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindInParanoidGroups(one, one, new InParanoidOptions { SearchAlgorithm = unknown }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CombineHighScoringPairs([], -1));
+        });
+    }
 
     [Test]
     public void FindOrthologsByAlignment_DivergedProteins_FoundWhereKmerRankingFindsNothing()

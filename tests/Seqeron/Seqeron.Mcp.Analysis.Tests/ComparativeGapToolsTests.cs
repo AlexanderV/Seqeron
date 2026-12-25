@@ -105,6 +105,31 @@ public class ComparativeGapToolsTests
     }
 
     [Test]
+    public void SearchAlgorithm_EveryValueFindsTheIdenticalProteins_AndHitsCarryCoordinates()
+    {
+        var g1 = new[] { Protein("a1", "G1", Protein1) };
+        var g2 = new[] { Protein("b1", "G2", Protein1), Protein("b2", "G2", Protein2) };
+
+        Assert.Multiple(() =>
+        {
+            foreach (var algorithm in new[] { "blastp_sw_tback", "blastp", "exhaustive" })
+            {
+                var hit = AnalysisTools.SearchHomologyHits(g1, g2, searchAlgorithm: algorithm).Items.First();
+                Assert.That((hit.SubjectId, hit.QueryStart, hit.SubjectStart, hit.Identities),
+                    Is.EqualTo(("b1", (int?)0, (int?)0, Protein1.Length)), algorithm);
+                Assert.That(AnalysisTools.FindReciprocalBestHits(g1, g2, method: "protein_alignment", searchAlgorithm: algorithm)
+                    .Items.Single().Gene2Id, Is.EqualTo("b1"), algorithm);
+                Assert.That(AnalysisTools.FindInParanoidGroups(g1, g2, searchAlgorithm: algorithm)
+                    .Items.Single().SeedB, Is.EqualTo("b1"), algorithm);
+                Assert.That(AnalysisTools.CompareGenomes(g1, g2, orthologMethod: "alignment", searchAlgorithm: algorithm)
+                    .Orthologs.Single().Gene2Id, Is.EqualTo("b1"), algorithm);
+            }
+            Assert.Throws<ArgumentException>(() => AnalysisTools.SearchHomologyHits(g1, g2, searchAlgorithm: "x"));
+            Assert.Throws<ArgumentException>(() => AnalysisTools.FindInParanoidGroups(g1, g2, searchAlgorithm: "x"));
+        });
+    }
+
+    [Test]
     public void SearchHomologyHits_Nucleotide_FindsTheIdenticalGene()
     {
         var gene = "ATGGCTAGCAAAGGAGAAGAACTTTTCACTGGAGTTGTCCCAATTCTTGTTGAATTAGATGGTGATGTTAATGG";

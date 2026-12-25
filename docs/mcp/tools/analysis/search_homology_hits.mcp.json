@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.SearchProteinHits / SearchNucleotideHits",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs",
-  "description": "Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): exhaustive (every pair is aligned), as blastp -use_sw_tback without seeding (BLOSUM62, 11+k gaps, composition-based statistics). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.",
+  "description": "Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): as blastp (BLOSUM62, 11+k gaps, composition-based statistics), searchAlgorithm 'blastp_sw_tback' (default: word-seeded, Smith-Waterman final alignment, blastp -use_sw_tback), 'blastp' (word-seeded, X-drop, every HSP) or 'exhaustive' (every pair aligned by Smith-Waterman; slow). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -109,6 +109,11 @@
         "description": "BLASTN DUST soft masking of the query, method 'nucleotide' only (default true).",
         "type": "boolean",
         "default": true
+      },
+      "searchAlgorithm": {
+        "description": "Protein search, method 'protein' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp_sw_tback"
       }
     },
     "required": [
@@ -159,6 +164,20 @@
             },
             "alignmentColumns": {
               "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
@@ -184,7 +203,8 @@
   },
   "errors": [
     "Unknown method (expected 'protein' or 'nucleotide').",
-    "comp_based_stats is 0, 1, 2 or 3."
+    "comp_based_stats is 0, 1, 2 or 3.",
+    "Unknown searchAlgorithm (expected 'blastp_sw_tback', 'blastp' or 'exhaustive')."
   ],
   "examples": []
 }
