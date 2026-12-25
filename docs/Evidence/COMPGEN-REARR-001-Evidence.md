@@ -176,6 +176,20 @@ Opened (pdftotext):
   types, extremities, distance and segments identical in all; every single fusion gave two Fusion events, every single
   fission one Fission event, no single translocation gave either.
 
+## Addendum 2026-12-25: DCJ distance and sorting (WP10)
+
+Opened (pdftotext): Bergeron, Mixtacki & Stoye, WABI 2006 (wabi2006final.pdf): DCJ definition, genomes as adjacency /
+telomere sets, adjacency graph, Theorem 1 `d = N − (C + I/2)`, Algorithm 2 (greedy sorting), operation classes
+(figures 2-4), Examples 3-4 (`d = 5`), Remark 1 (equals `b − c` of Yancopoulos et al.). Yancopoulos, Attie &
+Friedberg 2005 (Bioinformatics 21:3340): abstract only, via search (`b − c`, block interchange weight 2).
+
+Cross-check: independent Python breadth-first search over all DCJ operations against the C# code. Distances: all
+ordered pairs on 1-4 genes (583,696 pairs on 4 genes). Scenarios (length = BFS distance, every step a DCJ operation,
+cut / joined equal to the adjacency difference, operation type from independently traced chromosomes, final genome =
+target): all pairs on 1-3 genes, 40,000 on 4, 60,000 on 5 (60 targets), 24,000 on 6 (12 targets), 4,000 on 7
+(1 target). Linear, circular and mixed genomes, random reading directions and rotations. 0 differences; all ten
+operation types occurred.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

@@ -3136,6 +3136,45 @@ public class AnalysisTools
         return new DetectRearrangementsResult(items, distance);
     }
 
+    [McpServerTool(Name = "dcj_distance", Title = "Comparative — DCJ Distance", ReadOnly = true)]
+    [Description("Double-cut-and-join (DCJ) distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. genomeId names the chromosome. Genes without an ortholog are removed from both genomes first and no insertion / deletion is counted.")]
+    public static DcjDistanceResult DcjDistance(
+        [Description("Genes of genome 1, in chromosomal order.")] GeneInput[] genome1Genes,
+        [Description("Genes of genome 2, in chromosomal order.")] GeneInput[] genome2Genes,
+        [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
+        [Description("Also return one optimal sorting scenario from genome 1 to genome 2 (default false).")] bool includeScenario = false)
+    {
+        if (genome1Genes is null || genome1Genes.Length == 0)
+            throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
+        if (genome2Genes is null || genome2Genes.Length == 0)
+            throw new ArgumentException("Genome 2 must contain at least one gene", nameof(genome2Genes));
+        if (orthologMap is null)
+            throw new ArgumentException("Ortholog map cannot be null", nameof(orthologMap));
+
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .CalculateDcjDistance(genes1, genes2, orthologMap, circularChromosomes);
+        var scenario = includeScenario
+            ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .SortByDcj(genes1, genes2, orthologMap, circularChromosomes)
+                .Select(MapDcjOperation)
+                .ToArray()
+            : null;
+        return new DcjDistanceResult(distance, scenario);
+    }
+
+    private static DcjOperationItem MapDcjOperation(global::Seqeron.Genomics.Analysis.ComparativeGenomics.DcjOperation o)
+        => new(
+            o.Type.ToString(),
+            o.Cut.ToArray(),
+            o.Joined.ToArray(),
+            o.Genome
+                .Select(c => new DcjChromosomeItem(
+                    c.Genes.Select(g => new DcjGeneItem(g.GeneId, g.Strand.ToString())).ToArray(), c.IsCircular))
+                .ToArray());
+
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
     [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for the alignment methods).")]
     public static CompareGenomesResult CompareGenomes(

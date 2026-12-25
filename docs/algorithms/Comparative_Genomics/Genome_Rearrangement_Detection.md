@@ -18,6 +18,9 @@ algorithm builds the corresponding signed permutation, extends it with the stand
 bound on the reversal distance (`d ≥ b/2`) [3]. Multichromosomal, circular and mixed genomes are
 compared as sets of adjacencies and telomeres, with breakpoint distance `d_BP = n − a − e/2` [2].
 
+The double-cut-and-join (DCJ) distance with an optimal sorting scenario [7][4] gives the minimum number of
+operations for the same genomes (§4.4).
+
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
@@ -63,6 +66,13 @@ Operation signatures used for classification:
 - **Transposition:** `ρ(i,j,k)` "inserts an interval `[i, j−1]` … moving genes … to a new
   location" **preserving their orientation** [1]; an orientation-preserving (sign-stable)
   discontinuity is a transposition boundary.
+
+**Double cut and join [7][4].** A DCJ operation cuts at most two adjacencies / telomeres and rejoins the freed
+extremities in another way (two adjacencies → two adjacencies; adjacency + telomere → adjacency + telomere; two
+telomeres → one adjacency, and its inverse). The *adjacency graph* AG(A, B) has the adjacencies and telomeres of both
+genomes as vertices and one edge per gene extremity. With `N` common genes, `C` cycles and `I` odd paths,
+`d_DCJ = N − (C + I/2)` (Theorem 1 of [4]), equal to `b − c` of [7] (Remark 1 of [4]). Published example: for
+`A = {(a c −d), circular (b e), (f g)}` and `B = {circular (a b), (c d), (e), circular (f g)}`, `d_DCJ = 5` [4].
 
 ### 2.4 Properties and Invariants
 
@@ -145,6 +155,25 @@ genomes; all other genes are ignored.
 | `ClassifyRearrangement` | O(1) | O(1) | parses the stored signed pair. |
 | `FindUnsharedGeneSegments` | O(N log N) | O(N) | N = genes of both genomes (the sort of the common markers). |
 
+### 4.4 DCJ distance and sorting
+
+`CalculateDcjDistance` walks every path and cycle of AG(A, B) over the same extremity links as §4.1 step 5 (O(n)).
+`SortByDcj` is Algorithm 2 of [4]: for each adjacency `{p, q}` of genome 2 whose extremities are in different elements
+`u`, `v`, replace them by `{p, q}` and `(u∖{p}) ∪ (v∖{q})`; then split each adjacency of genome 1 that holds a telomere
+of genome 2. Each step is returned with the cut and joined elements, the resulting genome and its effect on the
+chromosomes (figures 2-4 of [4]): Inversion, Translocation, Fusion, Fission, Circularization, Linearization,
+Excision, Integration, CircularFusion, CircularFission. Operations are produced lazily, O(n) each. The scenario is one
+optimal scenario; it may pass through circular chromosomes even between linear genomes (the HP model, which forbids
+them, is a different distance [4]).
+
+**Unequal gene content.** DCJ is defined on equal, unduplicated gene sets [4]. Genes without an ortholog are removed
+first (distance between the induced genomes; a chromosome without a common gene disappears) and no indel is counted.
+The DCJ-indel distance of [6] is not computed.
+
+**Verification.** Exhaustive breadth-first search over all DCJ operations, independent of the library: distances for
+all 583,696 ordered pairs of genomes on 4 genes (and all pairs on 1-3 genes); scenarios (each step a DCJ operation,
+type, cut / joined, final genome, length = BFS distance) for 133,880 pairs on 1-7 genes; 0 differences.
+
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
@@ -153,6 +182,8 @@ genomes; all other genes are ignored.
 
 - `ComparativeGenomics.DetectRearrangements(genome1Genes, genome2Genes, orthologMap)`: returns one breakpoint event per disrupted adjacency.
 - `ComparativeGenomics.CalculateBreakpointDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `n − a − e/2` [2].
+- `ComparativeGenomics.CalculateDcjDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `N − (C + I/2)` [4] (`ComparativeGenomics.Dcj.cs`).
+- `ComparativeGenomics.SortByDcj(...)`: one optimal DCJ scenario [4]. MCP: `dcj_distance`.
 - `ComparativeGenomics.ClassifyRearrangement(rearrangement)`: maps a breakpoint event to its `RearrangementType`.
 - `ComparativeGenomics.FindUnsharedGeneSegments(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: one `Deletion` (genome 1) or `Insertion` (genome 2) event per maximal run of genes without an ortholog [6]; `Length` = number of genes, `GenomeId`/`Position` = first gene of the run, `TargetPosition` = the flanking extremities (`"h1_h|h2_t"`, `"telomere|h1_t"`, `"telomere|telomere"`; null for a whole circle).
 
@@ -178,7 +209,7 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 
 **Intentionally simplified:**
 
-- Type labels use the **local** signature of each boundary; they are exact when a single reversal, transposition, fusion or fission separates the genomes. With several operations a boundary alone does not determine the scenario: the output is breakpoint boundaries, not a minimal (DCJ / Hannenhalli–Pevzner) rearrangement scenario.
+- Type labels use the **local** signature of each boundary; they are exact when a single reversal, transposition, fusion or fission separates the genomes. With several operations a boundary alone does not determine the scenario: the output of `DetectRearrangements` is breakpoint boundaries, not a minimal rearrangement scenario (`SortByDcj` gives a minimal DCJ scenario).
 - Unshared segments are reported as they stand in the given genomes. A DCJ scenario can accumulate several runs and delete or insert them at once [6], so the number of events is an upper bound of the indel operations, not the DCJ-indel distance.
 
 **Not implemented:**
@@ -209,8 +240,8 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 
 ### 6.2 Limitations
 
-Requires one-to-one markers. It reports breakpoint boundaries, not a minimum-length rearrangement
-scenario. Exchanges of adjacencies between circular chromosomes (excision / integration of a circle) are labelled
+Requires one-to-one markers. `DetectRearrangements` reports breakpoint boundaries; the minimum-length scenario is that of the DCJ model (§4.4),
+not of Hannenhalli–Pevzner. Exchanges of adjacencies between circular chromosomes (excision / integration of a circle) are labelled
 Translocation: they are not telomere operations.
 
 ## 7. Examples and Related Material
@@ -247,3 +278,4 @@ Lecture 16 example [3].
 4. Bergeron A, Mixtacki J, Stoye J. 2006. A unifying view of genome rearrangements. WABI 2006, LNBI 4175:163–173. https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2006final.pdf
 5. Bergeron A, Mixtacki J, Stoye J. 2008. On computing the breakpoint reuse rate in rearrangement scenarios. RECOMB-CG 2008. https://www.techfak.uni-bielefeld.de/~stoye/files/rcg2008final.pdf
 6. Braga MDV, Willing E, Stoye J. 2010. Genomic distance with DCJ and indels. WABI 2010 (journal version: J. Comput. Biol. 18:1167–1184, 2011). https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2010final_dcjindel.pdf
+7. Yancopoulos S, Attie O, Friedberg R. 2005. Efficient sorting of genomic permutations by translocation, inversion and block interchange. *Bioinformatics* 21(16):3340–3346. https://doi.org/10.1093/bioinformatics/bti535

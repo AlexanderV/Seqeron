@@ -5,7 +5,7 @@
 **Algorithm:** Genome Rearrangement Detection by Breakpoints (signed gene-order comparison)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -230,6 +230,22 @@ All in-scope cases ✅. Count of ✅ (14 planned cases) equals total in-scope ca
 
 `FindUnsharedGeneSegments` is a fourth canonical method (Braga, Willing & Stoye 2010). T1 and T5 above expected
 Translocation before this date.
+
+## 6c. 2026-12-25: DCJ distance and sorting scenario (WP10)
+
+Methods: `CalculateDcjDistance`, `SortByDcj` (Bergeron, Mixtacki & Stoye 2006). File:
+`ComparativeGenomics_DcjDistance_Tests.cs`; MCP `dcj_distance`: `DcjDistanceTests.cs`.
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| D1 | Published example, 7 genes, linear and circular | distance 5, 5 operations | Bergeron et al. 2006, Examples 3-4 |
+| D2 | One operation of each of the ten kinds | distance 1, named type | figures 2-4 |
+| D3 | Fusion: cut, joined, resulting genome | two telomeres → one adjacency | Definition 1 |
+| D4 | Transposition | distance 2 | Yancopoulos et al. 2005 |
+| D5 | Same genome read from another end / rotated | 0 | genome = set of adjacencies |
+| D6 | Genes without ortholog; no common gene | ignored; 0 | documented contract |
+| D7 | Null arguments, repeated marker | exceptions | contract |
+| D8 | All pairs on 1-3 genes, all 764 genomes on 4 genes to 8 targets, vs BFS | equal distance, valid scenario | independent oracle |
 
 ## 7. Open Questions / Decisions
 

@@ -61,6 +61,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Reciprocal best hits (stricter orthology) | `find_reciprocal_best_hits` / `ComparativeGenomics.FindReciprocalBestHits` |
 | Syntenic blocks (collinear ortholog runs) from an ortholog map | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` |
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
+| DCJ distance and optimal sorting scenario (multichromosomal, linear / circular; genes without ortholog removed) | `dcj_distance` / `ComparativeGenomics.CalculateDcjDistance`, `SortByDcj` |
 | Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
 | Dot-plot: matching k-mer coordinates (dottup) or windowed-score segments (dotmatcher) | `generate_dot_plot` (`windowSize` for the scored mode) / `ComparativeGenomics.GenerateDotPlot`, `.GenerateWindowedDotPlot` |

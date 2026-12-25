@@ -51,6 +51,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "create_pwm",
         "cumulative_gc_skew",
         "dangling_end_energy",
+        "dcj_distance",
         "detect_pseudoknots",
         "detect_rearrangements",
         "dinucleotide_frequencies",

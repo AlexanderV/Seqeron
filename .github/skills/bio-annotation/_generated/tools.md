@@ -27,6 +27,7 @@
 | `create_pwm` | Analysis | `MotifFinder.CreatePwm` | [doc](../../../../docs/mcp/tools/analysis/create_pwm.md) |
 | `cumulative_gc_skew` | Analysis | `GcSkewCalculator.CalculateCumulativeGcSkew` | [doc](../../../../docs/mcp/tools/analysis/cumulative_gc_skew.md) |
 | `dangling_end_energy` | Analysis | `RnaSecondaryStructure.GetDanglingEndEnergy` | [doc](../../../../docs/mcp/tools/analysis/dangling_end_energy.md) |
+| `dcj_distance` | Analysis | `ComparativeGenomics.CalculateDcjDistance` | [doc](../../../../docs/mcp/tools/analysis/dcj_distance.md) |
 | `detect_pseudoknots` | Analysis | `RnaSecondaryStructure.DetectPseudoknots` | [doc](../../../../docs/mcp/tools/analysis/detect_pseudoknots.md) |
 | `detect_rearrangements` | Analysis | `ComparativeGenomics.DetectRearrangements` | [doc](../../../../docs/mcp/tools/analysis/detect_rearrangements.md) |
 | `dinucleotide_frequencies` | Analysis | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../../../docs/mcp/tools/analysis/dinucleotide_frequencies.md) |
@@ -43,6 +44,7 @@
 | `find_clumps` | Analysis | `KmerAnalyzer.FindClumps` | [doc](../../../../docs/mcp/tools/analysis/find_clumps.md) |
 | `find_common_regions` | Analysis | `GenomicAnalyzer.FindCommonRegions` | [doc](../../../../docs/mcp/tools/analysis/find_common_regions.md) |
 | `find_conserved_clusters` | Analysis | `ComparativeGenomics.FindConservedClusters` | [doc](../../../../docs/mcp/tools/analysis/find_conserved_clusters.md) |
+| `find_conserved_genes` | Analysis | `ComparativeGenomics.FindConservedGenesFromAlignments` | [doc](../../../../docs/mcp/tools/analysis/find_conserved_genes.md) |
 | `find_degenerate_motif` | Analysis | `MotifFinder.FindDegenerateMotif` | [doc](../../../../docs/mcp/tools/analysis/find_degenerate_motif.md) |
 | `find_degenerate_repeats` | Analysis | `RepeatFinder.FindDegenerateRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_degenerate_repeats.md) |
 | `find_direct_repeats` | Analysis | `RepeatFinder.FindDirectRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_direct_repeats.md) |
