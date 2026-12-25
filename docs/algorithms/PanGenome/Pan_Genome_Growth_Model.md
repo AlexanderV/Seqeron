@@ -106,7 +106,7 @@ Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercep
 | New-gene curve, all orderings | O(G · C + G²) | O(G · C) | G genomes, C clusters |
 | New-gene curve, sampled | O(P · G · C) | O(G · C) | P permutations |
 | Objective evaluation | O(P · G) | O(P · G) | per (K,α) point pool size |
-| Bounded minimization | O(I · P · G) | O(P · G) | I = coordinate-descent iterations (deterministic) |
+| Bounded minimization | O(I · P · G) | O(P · G) | I = objective evaluations of L-BFGS-B (5 per search point with the difference gradient) |
 
 ## 5. Implementation Notes
 
@@ -120,7 +120,7 @@ Null or empty input, or fewer than 2 genomes, yields a degenerate fit `(Intercep
 
 ### 5.2 Current Behavior
 
-The new-gene curve is computed exactly per INV-02 over the binary matrix. The micropan `optim(L-BFGS-B)` call is realized as deterministic coordinate descent with geometric step refinement over the identical objective, bounds, and start point; for data on an exact power curve within bounds it converges to the analytic optimum to < 1e-9 (see TestSpec M1/M2). The default fit is exact and independent of row order; sampled orderings use a fixed seed (100 shuffles of 5 genomes gave α between 0.53 and 1.36 over 1000 seeds for a matrix whose all-orderings α is 0.936, which is why sampling is not the default). **Search reuse:** the suffix tree is **not** applicable — this unit does no substring/pattern search; it counts set first-appearances and fits a power curve, so no occurrence-enumeration structure is involved.
+The new-gene curve is computed exactly per INV-02 over the binary matrix. The micropan `optim(L-BFGS-B)` call is run with `StatisticsHelper.MinimizeLbfgsb` (port of the L-BFGS-B 2.3 search R uses, per-parameter bounds, `optim`'s finite-difference gradient with `ndeps` 1e-3 and default control `factr` 1e7, `pgtol` 0, `maxit` 100), so the reported (K, α) is where that search stops, not necessarily the exact minimum of J: for y = [8, 4] it is α = 1.709464, K = 26.16296 against the exact 1.709511, 26.16400. The default fit is exact and independent of row order; sampled orderings use a fixed seed (sampled fits of small matrices scatter widely across α = 1, which is why sampling is not the default). **Search reuse:** the suffix tree is **not** applicable — this unit does no substring/pattern search; it counts set first-appearances and fits a power curve, so no occurrence-enumeration structure is involved.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -134,7 +134,7 @@ The new-gene curve is computed exactly per INV-02 over the binary matrix. The mi
 
 **Intentionally simplified:**
 
-- Optimizer: micropan uses R `optim(L-BFGS-B)`; this port uses deterministic coordinate descent over the identical objective/bounds/start; **consequence:** none for in-bounds power-curve data (analytic optimum recovered < 1e-9); for noisy real data the minimizer may differ by sub-tolerance amounts from R's gradient solver.
+- Nothing in the fit itself. Rounding differences of 1 ulp can move the end point of the search (the last line searches run at the noise floor of the finite-difference gradient), in R as here; see §6.2.
 
 **Not implemented:**
 
@@ -145,7 +145,7 @@ The new-gene curve is computed exactly per INV-02 over the binary matrix. The mi
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Coordinate descent vs L-BFGS-B | Assumption | Optimizer method differs; objective/bounds/start identical | accepted | Verified to match analytic optimum < 1e-9 (INV-05) |
+| 1 | Coordinate descent instead of L-BFGS-B | Deviation | results differed from micropan | fixed 2026-12 | `optim(method="L-BFGS-B")` ported; compared with R 4.3.3 |
 | 2 | All-orderings mean instead of 100 random orderings | Choice | Expected value of micropan's sample; no Monte-Carlo noise | accepted | Sampling available with `permutations > 0` (RNG stream differs from R `sample()`) |
 
 ## 6. Edge Cases and Limitations
@@ -158,11 +158,11 @@ The new-gene curve is computed exactly per INV-02 over the binary matrix. The mi
 | null / empty matrix | Degenerate fit, no exception | nothing to fit |
 | Duplicate presence of a cluster | Counts once (binary) | binarization [3] |
 | Constant new-gene curve | α = 0, K = mean count, open | best power fit of a constant [3] |
-| Curve on exact power law | (K, α) recovered exactly | unique J=0 minimum (INV-05) |
+| Curve on exact power law | (K, α) close to the exact values (about 1e-4 relative) | micropan's optimiser stops on `factr` |
 
 ### 6.2 Limitations
 
-The fit is meaningful only with several genomes (Tettelin 2008 emphasizes many strains [2]); with few genomes α is poorly determined. The α∈[0,2] bound caps very steep decays at 2 (matching micropan). Sampled fits (`permutations > 0`) are Monte-Carlo estimates and can cross α = 1 for small G.
+The fit is meaningful only with several genomes (Tettelin 2008 emphasizes many strains [2]); with few genomes α is poorly determined. The α∈[0,2] bound caps very steep decays at 2 (matching micropan). The optimiser is unscaled and uses a fixed difference step, so on ill-conditioned curves (very few genomes, large K) its end point depends on rounding: in a comparison of 1,745 curves with R 4.3.3, 1,704 agreed within 1e-8; the others (up to 3e-3 in α) are cases where R's own result moves by as much when the objective is changed by 1 ulp. Sampled fits (`permutations > 0`) are Monte-Carlo estimates and can cross α = 1 for small G.
 
 ## 7. Examples and Related Material
 
@@ -178,7 +178,7 @@ var fit = PanGenomeAnalyzer.FitHeapsLaw(matrix); // all genome orderings
 // fit.IsOpen == fit.Alpha < 1.0; fit.PredictNewGenes(50) = expected new genes at genome 50
 ```
 
-**Numerical walk-through:** With `permutations: 1` (given order), a matrix where genome 2 introduces 8 clusters absent in genome 1 and genome 3 introduces 4 clusters absent in genomes 1–2 gives the new-gene curve `x=[2,3], y=[8,4]`. Solving `K·2^(−α)=8`, `K·3^(−α)=4`: `8/4=(3/2)^α ⇒ α = ln2/ln(3/2) = 1.7095113`, `K = 8·2^α = 26.1640014`. Since α > 1, the pan-genome is **closed**.
+**Numerical walk-through:** With `permutations: 1` (given order), a matrix where genome 2 introduces 8 clusters absent in genome 1 and genome 3 introduces 4 clusters absent in genomes 1–2 gives the new-gene curve `x=[2,3], y=[8,4]`. Solving `K·2^(−α)=8`, `K·3^(−α)=4`: `8/4=(3/2)^α ⇒ α = ln2/ln(3/2) = 1.7095113`, `K = 8·2^α = 26.1640014`; micropan's search (and this method) stops at α = 1.709464, K = 26.162963. Since α > 1, the pan-genome is **closed**.
 
 ### 7.3 Related Tests, Evidence, or Documents
 
