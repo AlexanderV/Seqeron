@@ -43,7 +43,7 @@ Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `syntenicBlocks` | array | Syntenic blocks between the two genomes |
+| `syntenicBlocks` | array | Syntenic blocks between the two genomes; `identity` = mean identity of the block's ortholog pairs (5-mer Jaccard for `kmer`, alignment identity for `alignment`) |
 | `orthologs` | array | RBH ortholog gene pairs |
 | `rearrangements` | array | Detected rearrangement events |
 | `overallSynteny` | number | Distinct genes of both genomes in blocks / all genes of both genomes |

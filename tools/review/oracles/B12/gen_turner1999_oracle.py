@@ -94,6 +94,13 @@ def child(model, par_path):
     for seq in sequences(101 if model == "nndb" else 202, mfe_count, 10, 300 if model == "nndb" else 200):
         structure, energy = RNA.fold_compound(seq, md).mfe()
         print(json.dumps({"model": model, "kind": "mfe", "seq": seq, "db": structure, "e": round(energy, 2)}))
+    # Unknown / IUPAC bases and lower case (ViennaRNA: non-ACGU never pairs; DNA T is left out, ViennaRNA's
+    # special-hairpin lookup does not read it as U).
+    rng = random.Random(505 if model == "nndb" else 606)
+    for _ in range(300):
+        seq = "".join(rng.choice("GCGCAUACGUNRYacgu") for _ in range(rng.randint(10, 120)))
+        structure, energy = RNA.fold_compound(seq, md).mfe()
+        print(json.dumps({"model": model, "kind": "mfe_other", "seq": seq, "db": structure, "e": round(energy, 2)}))
     cases = list(special_loop_cases(par_text, 7))
     RNA.init_rand(12345)
     for seq in sequences(303 if model == "nndb" else 404, 600, 10, 150):

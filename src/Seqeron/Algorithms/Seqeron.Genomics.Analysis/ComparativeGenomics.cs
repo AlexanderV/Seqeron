@@ -10,8 +10,14 @@ namespace Seqeron.Genomics.Analysis;
 public static partial class ComparativeGenomics
 {
     /// <summary>
-    /// Represents a syntenic block between two genomes.
+    /// Represents a syntenic block between two genomes (or two segments of one genome).
     /// </summary>
+    /// <remarks>
+    /// <see cref="Identity"/> is the arithmetic mean of <see cref="OrthologPair.Identity"/> over the anchor pairs of the block,
+    /// and null when the anchors were given as bare gene ids (MCScanX itself reports no block identity). It is on the scale
+    /// of the method that made the pairs: alignment identity for <see cref="FindOrthologsByAlignment"/>, 5-mer Jaccard
+    /// similarity for <see cref="FindReciprocalBestHits"/>.
+    /// </remarks>
     public readonly record struct SyntenicBlock(
         string Genome1Id,
         int Start1,
@@ -21,7 +27,7 @@ public static partial class ComparativeGenomics
         int End2,
         bool IsInverted,
         int GeneCount,
-        double Identity)
+        double? Identity)
     {
         /// <summary>MCScanX chain score of the block: 50 per anchor pair − 1 per gap (Wang et al. 2012).</summary>
         public double Score { get; init; }
@@ -89,15 +95,9 @@ public static partial class ComparativeGenomics
         int GenomeSpecificGenes1,
         int GenomeSpecificGenes2);
 
-    // --- MCScanX (Wang et al. 2012, NAR 40(7):e49) — port of the reference implementation
-    // github.com/wyp1125/MCScanX (mcscan.cc defaults, read_data.cc, dagchainer.cc, permutation.cc) ---
-    // Score(v) = max(MatchScore, max_u(Score(u) + MatchScore + GapPenalty * NumberofGaps(u,v)))
-
-    /// <summary>Score awarded per anchored (collinear) gene pair. MCScanX <c>MATCH_SCORE</c> = 50.</summary>
-    private const int MatchScore = 50;
-
-    /// <summary>Penalty per intervening gene between two anchors. MCScanX <c>GAP_PENALTY</c> = −1.</summary>
-    private const int GapPenalty = -1;
+    // --- MCScanX (Wang et al. 2012, NAR 40(7):e49) ---
+    // Anchor collapsing, DP chaining, chain extraction and the E-value are CollinearityChainer
+    // (Infrastructure, port of github.com/wyp1125/MCScanX); this file ranks the genes and maps the chains to blocks.
 
     /// <summary>
     /// Maximum number of intervening genes (on either genome) between consecutive anchors.
@@ -134,17 +134,20 @@ public static partial class ComparativeGenomics
     /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
     /// <param name="orthologMap">Anchor map: genome-1 gene id → homologous genome-2 gene id. Use
     /// <see cref="FindSyntenicBlocksFromAnchorPairs"/> for many-to-many anchors.</param>
-    /// <param name="minAnchors">MCScanX <c>MATCH_SIZE</c> (default 5): score cutoff 50 × minAnchors.</param>
+    /// <param name="minAnchors">MCScanX <c>MATCH_SIZE</c> (default 5, ≥ 1): score cutoff 50 × minAnchors.</param>
     /// <param name="maxGap">MCScanX <c>MAX_GAPS</c> (default 25): maximum intervening genes between anchors.</param>
     /// <param name="maxEValue">
     /// MCScanX <c>E_VALUE</c> (default 1e-5): a block is reported when its E-value is below this. With the default,
     /// an isolated perfectly collinear run needs 7 anchors (E = 4.6e-6; 5 anchors give 3.7e-3). Pass
-    /// <see cref="double.PositiveInfinity"/> to keep every chain that reaches the score cutoff.
+    /// <see cref="double.PositiveInfinity"/> to keep every chain that reaches the score cutoff (with
+    /// <paramref name="minAnchors"/> = 1 that includes single anchors, E ≥ 2, which MCScanX always drops).
     /// </param>
     /// <param name="overlapWindow">MCScanX <c>OVERLAP_WINDOW</c> (default 5) for anchor collapsing.</param>
-    /// <returns>Blocks per sequence pair: forward blocks, then inverted blocks, each by descending score.</returns>
+    /// <returns>Blocks per sequence pair: forward blocks, then inverted blocks, each by descending score;
+    /// <see cref="SyntenicBlock.Identity"/> is null (the anchors carry no identity).</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxEValue"/> is NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minAnchors"/> is below 1, <paramref name="maxGap"/>
+    /// or <paramref name="overlapWindow"/> is negative, or <paramref name="maxEValue"/> is negative or NaN.</exception>
     public static IEnumerable<SyntenicBlock> FindSyntenicBlocks(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -186,39 +189,97 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
         ArgumentNullException.ThrowIfNull(anchorPairs);
-        if (double.IsNaN(maxEValue))
-            throw new ArgumentOutOfRangeException(nameof(maxEValue), "The E-value cutoff must be a number.");
 
         return ChainSyntenicBlocks(
-            genome1Genes, genome2Genes, anchorPairs, minAnchors, maxGap, maxEValue, overlapWindow, onCollinearPair: null);
+            RankGenes(genome1Genes), RankGenes(genome2Genes), anchorPairs,
+            ChainingOptions(minAnchors, maxGap, maxEValue, overlapWindow), isOneGenome: false);
     }
 
     /// <summary>
-    /// The MCScanX run behind <see cref="FindSyntenicBlocksFromAnchorPairs"/>; <paramref name="onCollinearPair"/> receives
-    /// the (genome-1 id, genome-2 id) of every anchor of every reported block (MCScanX's <c>colgenes</c>).
+    /// Finds collinear blocks inside one genome, that is duplicated segments (MCScanX intra-species mode, <c>-b 1</c>;
+    /// Wang et al. 2012), with the same ranking, chaining, cutoffs and E-value as <see cref="FindSyntenicBlocks"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>A pair may name its two genes in either order and may occur more than once; a gene paired with itself is ignored.
+    /// The first segment of a block (<see cref="SyntenicBlock.Genome1Id"/>, <see cref="SyntenicBlock.Start1"/>) is the one on
+    /// the sequence whose name sorts first, or the earlier one on the same sequence.</para>
+    /// <para>On one sequence, a chain whose two segments overlap is a tandem array and is not reported (MCScanX
+    /// <c>check_overlap</c>). MCScanX also applies that test to the inverted search, on mirrored ranks, and so drops some
+    /// inverted blocks whose segments do not overlap; they are reported here
+    /// (see <see cref="CollinearityChainer.FindChains"/>).</para>
+    /// </remarks>
+    /// <param name="genes">All genes of the genome; <see cref="Gene.GenomeId"/> names the sequence (chromosome).</param>
+    /// <param name="paralogPairs">Homologous (gene id, gene id) pairs inside the genome; unknown ids are ignored.</param>
+    /// <param name="minAnchors">See <see cref="FindSyntenicBlocks"/>.</param>
+    /// <param name="maxGap">See <see cref="FindSyntenicBlocks"/>.</param>
+    /// <param name="maxEValue">See <see cref="FindSyntenicBlocks"/>.</param>
+    /// <param name="overlapWindow">See <see cref="FindSyntenicBlocks"/>.</param>
+    /// <returns>Blocks per sequence pair: forward blocks, then inverted blocks.</returns>
+    /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is out of range.</exception>
+    public static IEnumerable<SyntenicBlock> FindSyntenicBlocksWithinGenome(
+        IReadOnlyList<Gene> genes,
+        IEnumerable<(string Gene1Id, string Gene2Id)> paralogPairs,
+        int minAnchors = DefaultMinAnchors,
+        int maxGap = DefaultMaxGaps,
+        double maxEValue = DefaultMaxEValue,
+        int overlapWindow = DefaultOverlapWindow)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        ArgumentNullException.ThrowIfNull(paralogPairs);
+
+        var ranks = RankGenes(genes);
+        return ChainSyntenicBlocks(
+            ranks, ranks, paralogPairs,
+            ChainingOptions(minAnchors, maxGap, maxEValue, overlapWindow), isOneGenome: true);
+    }
+
+    /// <summary>The MCScanX parameters; throws for values <see cref="CollinearityChainer"/> does not accept.</summary>
+    private static CollinearityChainer.Options ChainingOptions(int minAnchors, int maxGap, double maxEValue, int overlapWindow)
+    {
+        var options = new CollinearityChainer.Options(
+            MatchSize: minAnchors, MaxGaps: maxGap, MaxEValue: maxEValue, OverlapWindow: overlapWindow);
+        _ = CollinearityChainer.FindChains([], options); // validate even when there is nothing to chain
+        return options;
+    }
+
+    /// <summary>
+    /// One MCScanX run: anchors are grouped by sequence pair and chained by <see cref="CollinearityChainer.FindChains"/>.
+    /// <paramref name="onCollinearPair"/> receives the (first id, second id) of every anchor of every reported block
+    /// (MCScanX's <c>colgenes</c>); with <paramref name="identities"/> each block gets the mean identity of its anchors.
     /// </summary>
     private static List<SyntenicBlock> ChainSyntenicBlocks(
-        IReadOnlyList<Gene> genome1Genes,
-        IReadOnlyList<Gene> genome2Genes,
+        Dictionary<string, RankedGene> ranks1,
+        Dictionary<string, RankedGene> ranks2,
         IEnumerable<(string Gene1Id, string Gene2Id)> anchorPairs,
-        int minAnchors,
-        int maxGap,
-        double maxEValue,
-        int overlapWindow,
-        Action<string, string>? onCollinearPair)
+        CollinearityChainer.Options options,
+        bool isOneGenome,
+        IReadOnlyDictionary<(string, string), double>? identities = null,
+        Action<string, string>? onCollinearPair = null)
     {
-        var ranks1 = RankGenes(genome1Genes);
-        var ranks2 = RankGenes(genome2Genes);
-
-        // One list of anchors per (genome-1 sequence, genome-2 sequence) pair. As in MCScanX (read_data.cc),
-        // the x axis is the sequence whose name sorts first; Swapped records that x belongs to genome 2.
+        // One list of anchors per (first sequence, second sequence) pair. As in MCScanX (read_data.cc), the x axis is the
+        // sequence whose name sorts first (Swapped records that x belongs to genome 2); within one genome and one sequence
+        // it is the earlier gene.
         var sequencePairs = new Dictionary<(string Mol1, string Mol2), List<AnchorPoint>>();
         var seen = new HashSet<(string, string)>();
         foreach (var (id1, id2) in anchorPairs)
         {
             if (id1 is null || id2 is null ||
-                !ranks1.TryGetValue(id1, out var g1) || !ranks2.TryGetValue(id2, out var g2) ||
-                !seen.Add((id1, id2)))
+                !ranks1.TryGetValue(id1, out var g1) || !ranks2.TryGetValue(id2, out var g2))
+                continue;
+
+            if (isOneGenome)
+            {
+                int order = string.CompareOrdinal(g1.Gene.GenomeId ?? string.Empty, g2.Gene.GenomeId ?? string.Empty);
+                if (order == 0)
+                    order = g1.Rank.CompareTo(g2.Rank);
+                if (order == 0)
+                    continue; // a gene paired with itself
+                if (order > 0)
+                    (g1, g2) = (g2, g1);
+            }
+
+            if (!seen.Add((g1.Gene.Id, g2.Gene.Id)))
                 continue;
 
             var key = (g1.Gene.GenomeId ?? string.Empty, g2.Gene.GenomeId ?? string.Empty);
@@ -235,20 +296,39 @@ public static partial class ComparativeGenomics
                      .ThenBy(e => e.Key.Mol1, StringComparer.Ordinal))
         {
             // MCScanX only compares sequence pairs that have at least MATCH_SIZE matches.
-            if (entry.Value.Count < minAnchors)
+            var points = entry.Value;
+            if (points.Count < options.MatchSize)
                 continue;
 
             bool swapped = string.CompareOrdinal(entry.Key.Mol2, entry.Key.Mol1) < 0;
-            var points = CollapseLocalRepeats(entry.Value, overlapWindow);
-            int maxY = points.Max(p => p.Y.Rank);
+            var anchors = points.ConvertAll(p => new CollinearityChainer.Anchor(
+                p.X.Rank, p.Y.Rank, p.X.Gene.Start, p.X.Gene.End, p.Y.Gene.Start, p.Y.Gene.End));
+            bool isSelfComparison = isOneGenome && entry.Key.Mol1 == entry.Key.Mol2;
 
-            Action<AnchorPoint>? onAnchor = onCollinearPair is null
-                ? null
-                : p => onCollinearPair((swapped ? p.Y : p.X).Gene.Id, (swapped ? p.X : p.Y).Gene.Id);
+            foreach (var chain in CollinearityChainer.FindChains(anchors, options, isSelfComparison))
+            {
+                var members = chain.Anchors.Select(i => points[i]).ToList();
+                var genePairs = members.ConvertAll(p => swapped ? (p.Y.Gene, p.X.Gene) : (p.X.Gene, p.Y.Gene));
 
-            // Forward pass, then the reverse pass on the flipped second axis (dagchainer.cc dag_main).
-            ChainAndCollect(points, p => p.Y.Rank, swapped, minAnchors, maxGap, maxEValue, blocks, onAnchor);
-            ChainAndCollect(points, p => maxY - p.Y.Rank + 1, swapped, minAnchors, maxGap, maxEValue, blocks, onAnchor);
+                if (onCollinearPair is not null)
+                    foreach (var (first, second) in genePairs)
+                        onCollinearPair(first.Id, second.Id);
+
+                blocks.Add(new SyntenicBlock(
+                    Genome1Id: genePairs[0].Item1.GenomeId,
+                    Start1: genePairs.Min(p => Math.Min(p.Item1.Start, p.Item1.End)),
+                    End1: genePairs.Max(p => Math.Max(p.Item1.Start, p.Item1.End)),
+                    Genome2Id: genePairs[0].Item2.GenomeId,
+                    Start2: genePairs.Min(p => Math.Min(p.Item2.Start, p.Item2.End)),
+                    End2: genePairs.Max(p => Math.Max(p.Item2.Start, p.Item2.End)),
+                    IsInverted: chain.IsInverted,
+                    GeneCount: members.Count,
+                    Identity: identities is null ? null : genePairs.Average(p => identities[(p.Item1.Id, p.Item2.Id)]))
+                {
+                    Score = chain.Score,
+                    EValue = chain.EValue
+                });
+            }
         }
 
         return blocks;
@@ -279,208 +359,6 @@ public static partial class ComparativeGenomics
         }
 
         return ranked;
-    }
-
-    /// <summary>
-    /// MCScanX read_data.cc <c>filter_matches_x/y</c>: successive matches that share a gene and whose partners
-    /// are at most <paramref name="window"/> genes apart form one group, represented by its first member (all
-    /// matches carry the same score there).
-    /// </summary>
-    private static List<AnchorPoint> CollapseLocalRepeats(List<AnchorPoint> points, int window)
-    {
-        static List<AnchorPoint> Collapse(
-            IEnumerable<AnchorPoint> ordered, Func<AnchorPoint, int> shared, Func<AnchorPoint, int> other, int window)
-        {
-            var kept = new List<AnchorPoint>();
-            AnchorPoint previous = default;
-            foreach (var point in ordered)
-            {
-                if (kept.Count == 0 || shared(previous) != shared(point) || other(point) - other(previous) > window)
-                    kept.Add(point);
-                previous = point;
-            }
-
-            return kept;
-        }
-
-        var collapsedX = Collapse(points.OrderBy(p => p.X.Rank).ThenBy(p => p.Y.Rank), p => p.X.Rank, p => p.Y.Rank, window);
-        return Collapse(collapsedX.OrderBy(p => p.Y.Rank).ThenBy(p => p.X.Rank), p => p.Y.Rank, p => p.X.Rank, window);
-    }
-
-    /// <summary>
-    /// One orientation of MCScanX <c>print_chains</c>: DP over all predecessor anchors, extraction of
-    /// non-overlapping chains by descending score (re-running the DP on the remaining anchors whenever a chain
-    /// runs into an already used one), then the E-value test. Anchors consumed before a re-run are removed from
-    /// <paramref name="points"/>, as in the reference.
-    /// </summary>
-    private static void ChainAndCollect(
-        List<AnchorPoint> points,
-        Func<AnchorPoint, int> yCoordinate,
-        bool swapped,
-        int minAnchors,
-        int maxGap,
-        double maxEValue,
-        List<SyntenicBlock> blocks,
-        Action<AnchorPoint>? onAnchor)
-    {
-        const int Root = -1;
-        const int Used = -2;
-        double cutoff = (double)MatchScore * minAnchors;
-
-        bool done;
-        do
-        {
-            done = true;
-            var ordered = points
-                .Select(p => (Point: p, X: p.X.Rank, Y: yCoordinate(p)))
-                .OrderBy(t => t.X).ThenBy(t => t.Y)
-                .ToArray();
-            int n = ordered.Length;
-            var score = new double[n];
-            var from = new int[n];
-            for (int j = 0; j < n; j++)
-            {
-                score[j] = MatchScore;
-                from[j] = Root;
-                for (int i = j - 1; i >= 0; i--)
-                {
-                    int gapX = ordered[j].X - ordered[i].X - 1;
-                    int gapY = ordered[j].Y - ordered[i].Y - 1;
-                    if (gapX < 0 || gapY < 0)
-                        continue;
-                    if (gapX > maxGap)
-                        break;
-                    if (gapY > maxGap)
-                        continue;
-
-                    double extended = score[i] + MatchScore + (double)GapPenalty * Math.Max(gapX, gapY);
-                    if (extended > score[j])
-                    {
-                        score[j] = extended;
-                        from[j] = i;
-                    }
-                }
-            }
-
-            var heads = Enumerable.Range(0, n)
-                .Where(i => score[i] >= cutoff)
-                .OrderByDescending(i => score[i])
-                .ThenByDescending(i => ordered[i].X + ordered[i].Y)
-                .ToArray();
-
-            var chain = new List<int>();
-            foreach (int head in heads)
-            {
-                if (from[head] == Used)
-                    continue;
-
-                chain.Clear();
-                int k = head;
-                for (; from[k] >= 0; k = from[k])
-                    chain.Add(k);
-                chain.Add(k);
-                if (from[k] == Used)
-                {
-                    done = false;
-                    break;
-                }
-
-                chain.Reverse();
-                foreach (int index in chain)
-                    from[index] = Used;
-
-                var block = BuildBlock(chain.Select(i => ordered[i].Point).ToList(), points, score[head], swapped);
-                if (block.EValue < maxEValue)
-                {
-                    blocks.Add(block);
-                    if (onAnchor is not null)
-                        foreach (int index in chain)
-                            onAnchor(ordered[index].Point);
-                }
-            }
-
-            if (!done)
-            {
-                points.Clear();
-                for (int i = 0; i < n; i++)
-                    if (from[i] != Used)
-                        points.Add(ordered[i].Point);
-            }
-        }
-        while (!done);
-    }
-
-    /// <summary>
-    /// Builds a block from an x-ordered chain and computes its MCScanX E-value (dagchainer.cc
-    /// <c>is_significant</c>): <c>E = 2 · N!/(N−m)! · Π(l1ᵢ·l2ᵢ) / (L1·L2)^(m−1)</c>, with m anchors, N matches
-    /// inside the block region, lᵢ the distances between successive anchors and L the region lengths.
-    /// </summary>
-    private static SyntenicBlock BuildBlock(
-        List<AnchorPoint> chain, List<AnchorPoint> matches, double score, bool swapped)
-    {
-        var first = chain[0];
-        var last = chain[^1];
-        bool sameStrand = first.Y.Rank < last.Y.Rank;
-
-        int xStart = first.X.Gene.Start, xEnd = last.X.Gene.Start;
-        int yStart = Math.Min(first.Y.Gene.Start, last.Y.Gene.Start);
-        int yEnd = Math.Max(first.Y.Gene.Start, last.Y.Gene.Start);
-
-        int m = chain.Count;
-        int regionMatches = matches.Count(p =>
-            p.X.Gene.Start >= xStart && p.X.Gene.Start <= xEnd &&
-            p.Y.Gene.Start >= yStart && p.Y.Gene.Start <= yEnd);
-
-        double logDistances = 0;
-        for (int i = 1; i < m; i++)
-        {
-            logDistances += Math.Log(Math.Abs((double)chain[i].X.Gene.Start - chain[i - 1].X.Gene.Start))
-                          + Math.Log(Math.Abs((double)chain[i].Y.Gene.Start - chain[i - 1].Y.Gene.Start));
-        }
-
-        double eValue = Math.Exp(
-            Math.Log(2) + LogPermutations(regionMatches, m) + logDistances
-            - (m - 1) * (Math.Log((double)xEnd - xStart) + Math.Log((double)yEnd - yStart)));
-
-        var side1 = chain.Select(p => swapped ? p.Y.Gene : p.X.Gene).ToList();
-        var side2 = chain.Select(p => swapped ? p.X.Gene : p.Y.Gene).ToList();
-
-        return new SyntenicBlock(
-            Genome1Id: side1[0].GenomeId,
-            Start1: side1.Min(g => Math.Min(g.Start, g.End)),
-            End1: side1.Max(g => Math.Max(g.Start, g.End)),
-            Genome2Id: side2[0].GenomeId,
-            Start2: side2.Min(g => Math.Min(g.Start, g.End)),
-            End2: side2.Max(g => Math.Max(g.Start, g.End)),
-            IsInverted: !sameStrand,
-            GeneCount: m,
-            Identity: 1.0)
-        {
-            Score = score,
-            EValue = eValue
-        };
-    }
-
-    /// <summary>ln P(n, r) as in MCScanX permutation.cc (Stirling series from 12! upwards).</summary>
-    private static double LogPermutations(int n, int r)
-    {
-        static double LogFactorial(int x)
-        {
-            if (x < 12)
-            {
-                double product = 1;
-                for (int i = 2; i <= x; i++)
-                    product *= i;
-                return Math.Log(product);
-            }
-
-            double dx = x, inverse = 1 / dx, inverse2 = inverse * inverse;
-            double inverse3 = inverse2 * inverse, inverse5 = inverse3 * inverse2, inverse7 = inverse5 * inverse2;
-            return (dx + 0.5) * Math.Log(dx) - dx + Math.Log(2 * Math.PI) / 2
-                   + inverse / 12 - inverse3 / 360 + inverse5 / 1260 - inverse7 / 1680;
-        }
-
-        return r > n || r <= 0 ? 0 : LogFactorial(n) - LogFactorial(n - r);
     }
 
     /// <summary>
@@ -1316,14 +1194,15 @@ public static partial class ComparativeGenomics
     /// <c>ConservedGenes + GenomeSpecificGenes_i = |genome_i|</c>.</para>
     /// <para><b>Synteny</b>: MCScanX blocks over all pairs; <see cref="ComparisonResult.OverallSynteny"/> is the number of
     /// distinct genes (of both genomes) in the reported blocks divided by the number of genes of both genomes (MCScanX
-    /// "Percentage of collinear genes", inter-genome run <c>-b 2</c>).</para>
+    /// "Percentage of collinear genes", inter-genome run <c>-b 2</c>). <see cref="SyntenicBlock.Identity"/> is the mean
+    /// <see cref="OrthologPair.Identity"/> of the block's anchor pairs (of a repeated pair, the first one).</para>
     /// <para><b>Rearrangements</b>: <see cref="DetectRearrangements"/> needs single-copy markers, so only the pairs whose two
     /// genes occur in no other pair are used.</para>
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
     /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
     /// <param name="orthologs">Ortholog pairs (genome-1 id, genome-2 id); a repeated pair counts once.</param>
-    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c>.</param>
+    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c> (≥ 1).</param>
     /// <param name="circularChromosomes">Chromosome ids that are circular (rearrangement analysis); null: all linear.</param>
     /// <returns>The comparison result; <see cref="ComparisonResult.Orthologs"/> holds the distinct pairs.</returns>
     /// <exception cref="ArgumentNullException">A gene list or <paramref name="orthologs"/> is null.</exception>
@@ -1358,9 +1237,11 @@ public static partial class ComparativeGenomics
         var collinear1 = new HashSet<string>();
         var collinear2 = new HashSet<string>();
         var syntenicBlocks = ChainSyntenicBlocks(
-            genome1Genes, genome2Genes, pairs.Select(o => (o.Gene1Id, o.Gene2Id)),
-            minSyntenicBlockSize, DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow,
-            (id1, id2) =>
+            RankGenes(genome1Genes), RankGenes(genome2Genes), pairs.Select(o => (o.Gene1Id, o.Gene2Id)),
+            ChainingOptions(minSyntenicBlockSize, DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow),
+            isOneGenome: false,
+            identities: pairs.ToDictionary(o => (o.Gene1Id, o.Gene2Id), o => o.Identity),
+            onCollinearPair: (id1, id2) =>
             {
                 collinear1.Add(id1);
                 collinear2.Add(id2);

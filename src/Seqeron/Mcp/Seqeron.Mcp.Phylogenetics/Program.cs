@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Seqeron.Mcp.Phylogenetics;
 using Seqeron.Mcp.Phylogenetics.Tools;
+using Seqeron.Mcp.Population;
 
 var builder = Host.CreateApplicationBuilder(args);
 

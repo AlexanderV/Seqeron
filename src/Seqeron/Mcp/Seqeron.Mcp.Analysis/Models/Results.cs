@@ -996,7 +996,7 @@ public record LempelZivComplexityResult(int Complexity, double Normalized);
 /// <summary>Gene input for comparative analyses.</summary>
 public record GeneInput(string Id, string GenomeId, int Start, int End, char Strand, string? Sequence = null);
 
-/// <summary>A syntenic block between two genomes.</summary>
+/// <summary>A syntenic block between two genomes; <c>Identity</c> is the mean identity of its anchor ortholog pairs, null when no identities were given.</summary>
 public record SyntenicBlockItem(
     string Genome1Id,
     int Start1,
@@ -1006,7 +1006,7 @@ public record SyntenicBlockItem(
     int End2,
     bool IsInverted,
     int GeneCount,
-    double Identity,
+    double? Identity,
     double Score = 0,
     double EValue = 0);
 
