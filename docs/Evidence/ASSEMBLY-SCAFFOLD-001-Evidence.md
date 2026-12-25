@@ -519,3 +519,66 @@ Observed binary behaviour (all reproduced): `abyss-pe` without `np=`/`B=` but wi
 Sources opened (text of apt sspace 2.1.1+dfsg-7): `SSPACE_Basic.pl`, `bin/readLibFiles.pl`, `bin/ExtendOrFormatContigs.pl`, `bin/PairingAndScaffolding.pl` (`parseTabFile`, `parseEvidenceFile`, `updateContigs`, `pairContigs`, `readBowtieMultThread`), `dotlib/DotLib.pm`.
 
 Oracle: `tools/review/oracles/B10/sspace_tab_real_oracle.py` (real sspace 2.1.1 + bowtie 1.3.1), frozen `TestData/Assembly/sspace_tab_real_oracle.jsonl.gz`: 150 runs (50 cases, 1-3 libraries, TAB and read libraries, orientations FR/RF/FF/RR, `-k 1-5`, `-a 0.3-0.9`, `-n 10-40`, `-T 2/4`, `-p 1`, `-x 1`). Port: final scaffolds, `.final.evidence`, `.dot` and the nine "READ PAIRS STATS" numbers per library equal on 150/150. `-T`: 96 further real runs of read libraries with `-T 2`/`-T 4` give the same files as `-T 1`.
+
+## R27c addendum: `abyss-pe` libraries, mate pairs, FASTQ, `long=`, `np=1`, statistics (F2580-F2585)
+
+Sources read as text (raw files of bcgsc/abyss tag 2.3.7): `DataLayer/FastaReader.cpp`, `Map/map.cc`, `Graph/{todot.cc,GraphIO.h,ContigGraph.h,DotIO.h,SAMIO.h}`, `Common/{Estimate.h,SAM.h,Alignment.h}`, `DistanceEst/DistanceEst.cpp`, `Scaffold/longseqdist.cpp`, `Parallel/{NetworkSequenceCollection,MessageBuffer,CommLayer}.cpp`, `Assembly/{DBG,BranchGroup,BubbleAlgorithm,TrimAlgorithm,LoadAlgorithm}.h`, `ABYSS/abyss.cc`; `/usr/bin/abyss-pe`, `/usr/lib/abyss/abyss-tabtomd`.
+
+| Oracle | Runs | Result |
+|--------|------|--------|
+| `abyss_pe_libs_real_oracle.py` (several libraries, mate pairs, FASTQ; seeds 2700000-2700119) | 120 (6 fail) | every file equal, failures throw; 40 frozen |
+| the same with `long` (seeds 2800000-2800099) | 100 (9 fail) | every file equal; 19 frozen |
+| `abyss_p_np1_real_oracle.py` (seeds 2900000-2900399) | 400 | contigs, bubbles, histogram equal; 24 differ from `ABYSS`; 44 frozen |
+| R25a corpus with `np=1` added (frozen 78) | 78 | real `np=1` differs from serial in 1 (seed 2500028, unitig order) |
+
+Observed: a mate-pair-only library with the default `N=15-20` makes real `abyss-pe` fail (`DistanceEst: invalid option: -n15-20`). A library named `b` or `lr` collides with the make variable of that name.
+
+## R28a: abyss-pe B=, cs=, aligner=kaligner / bwamem (F2620-F2627)
+
+Sources opened (read as text only): ABySS tag 2.3.7 `bin/abyss-pe` (installed), `RResolver/{RResolverShort,RAlgorithmsShort,BloomFilters,Contigs,SequenceTree,RUtils}.cpp`, `KAligner/{KAligner,Aligner}.cpp`, `Aligner.h`, `ParseAligns/ParseAligns.cpp`, `Consensus/Consensus.cpp`, `Graph/{ContigGraphAlgorithms,ContigGraph,DirectedGraph}.h`; `btllib` 1.4.10 (`libbtllib-dev` headers, `src/btllib/bloom_filter.cpp`); the `abyss-bwamem` wrapper script.
+
+Reference numbers (apt abyss 2.3.7-2ubuntu3): rresolver 200 / 200 random graphs equal (194 modified); pipelines `B=` 121 equal + 29 failing in both of 150; `cs=1` 40 / 40; `kaligner` 38 + 2 failing in both of 40; `bwamem` 24 / 24. Oracle `tools/review/oracles/B10/abyss_r28a_real_oracle.py`.
+
+Observed limits of the reference: `cs=1` cannot scaffold when `Consensus` writes contigs out of id order (`DistanceEst: error: input must be sorted`); with `db=` real `DistanceEst --dot` stopped with `SQL error: incomplete input` on one library and succeeded on another (data dependent; `db=` is not ported).
+
+## R29a: abyss-pe K= without B, aligners, B= with j>1 (F2660-F2667)
+
+Sources opened (read as text only): ABySS tag 2.3.7 `PairedDBG/*`, `ABYSS/abyss.cc`, `Assembly/{DBG,LoadAlgorithm,BubbleAlgorithm,AdjacencyAlgorithm,AssembleAlgorithm,AssemblyAlgorithms,DotWriter,SplitAlgorithm}.h`, `Parallel/*`, `AdjList/AdjList.cpp`, `Graph/DotIO.h`; the installed wrappers `/usr/lib/abyss/abyss-{bwa,bwamem,bwasw,bowtie,bowtie2,dida}`; BWA v0.7.17 `bwtaln.c bwtgap.c bwase.c bwaseqio.c bwt.c`; Bowtie 2 v2.5.2 `bt2_idx.cpp aligner_sw_driver.cpp`.
+
+Reference numbers (apt abyss 2.3.7-2ubuntu3, bwa 0.7.17-r1188, bowtie2 2.5.2):
+
+| Comparison | Result |
+|------------|--------|
+| pipeline `K=` serial (seeds 1000, 3000) | 92 runs equal, 13 fail in both |
+| pipeline `K=` `np=1` (seed 2000) | 50 equal, 10 fail in both |
+| pipeline `aligner=bwa` (seeds 5000, 7000) | 61 equal, 4 fail in both |
+| pipeline `aligner=bowtie2` (seeds 5000, 7000, wrapper command repaired by a PATH shim) | 97 equal, 3 fail in both |
+| pipeline `bwamem` / `map-ssq` (seed 5000) | 30 / 30 and 24 / 24 |
+| pipeline `bwasw` (seed 5000) | 24 / 24 fail in both |
+| `bwa aln` + `samse` records, several contigs | 7230 + 5537 + 6659 records equal |
+| `bowtie2 --local` records, several contigs | 17500 + 6659 + 10732 records equal |
+
+Defects of the existing Bowtie 2 port found by these comparisons:
+- suffix array sentinel ordered before the bases (Bowtie 2: after): with equally good hits near the end of the reference the other one was picked, end-to-end and local. Repro: 237 bp reference, two one-mismatch hits (POS 16, 141), real 16 / port 141; 284 of 1514 reads on a 5824 bp contig set.
+- several sequences: DP windows not framed per sequence and "seen diagonal" keys without the sequence index (only reachable through `AbyssBowtie2`).
+
+Not reproducible: `B=` with `j>1` (4 different files in 4 runs of `abyss-bloom-dbg -j4`). Not ported: `db=`, `aligner=bowtie`; not installable: `aligner=dida` (`which dida-wrapper` empty, `apt-cache search --names-only dida` finds no such package).
+Oracle `tools/review/oracles/B10/abyss_r29a_real_oracle.py`, corpus `TestData/Assembly/abyss_r29a_real_oracle.jsonl.gz`.
+
+## R31a: abyss-pe aligner=bowtie and db= (F2740-F2741)
+
+Sources opened (read as text only, raw.githubusercontent.com, neutral User-Agent): Bowtie tag v1.3.1 `ebwt_search.cpp`, `ebwt_search_backtrack.h`, `ebwt_search_util.h`, `ebwt.h`, `search_seeded_phase{1,2,3,4}.c`, `pat.cpp`, `random_source.h`, `qual.cpp`, `alphabet.cpp`, `hit.h`, `sam.cpp`; ABySS tag 2.3.7 `DataBase/DB.{h,cc}`, `ABYSS/abyss.cc`, `Assembly/*Algorithm*.h`, `Common/InsOrderedMap.h`, `Common/Histogram.h`, `Parallel/{parallelAbyss,NetworkSequenceCollection}.cpp`, `AdjList/AdjList.cpp`, `Graph/GraphUtil.h`, `MergePaths/{MergeContigs,MergePaths,PathConsensus}.cpp`, `Map/map.cc`, `ParseAligns/abyss-fixmate.cc`, `DistanceEst/DistanceEst.cpp`, `SimpleGraph/SimpleGraph.cpp`, `PathOverlap/PathOverlap.cpp`, `Scaffold/scaffold.cc`; the installed `/usr/bin/abyss-pe` and `/usr/lib/abyss/abyss-bowtie`. The Debian `bowtie-align-s-debug --verbose` trace located the mirror-index layout.
+
+Binaries: apt abyss 2.3.7-2ubuntu3, bowtie 1.3.1-3; the database is read with python `sqlite3`.
+
+| Comparison | Result |
+|------------|--------|
+| `bowtie -S` records, several contigs, `-n` 0-3, `-l`, `-e`, `--maxbts`, `--nomaqround`, `--seed` (corpora of up to 300 runs, 53,527 records; 450 further runs on unused seeds) | all records equal |
+| `db=` rows: default, `ss`, `np=1`, `K`, `K np=1`, `B`, `map-ssq`, `cs=1`, several libraries, `long=` (development corpus) | all rows of all tables equal; real failures fail |
+| `db=` with `kaligner` / `bowtie` | fail in both |
+| `aligner=bowtie` pipelines, one and several libraries | every output file equal; real failures fail |
+| second corpus on seeds never used in development (about 450 pipeline runs) | equal after the fix below |
+
+Defects found by the comparisons: the mirror index of Bowtie 1 reverses every unambiguous stretch in place, not the joined text (27 of 26,439 records differed; debug ftab range 617-632 versus 616-632); with `--SS --kc` the k-mers deleted by `--kc` were counted in `EdgesGenerated` (2 unseen runs; mode `ss-kc` added to the frozen corpus).
+
+Oracle `tools/review/oracles/B10/abyss_bowtie_db_real_oracle.py`, corpus `TestData/Assembly/abyss_bowtie_db_real_oracle.jsonl.gz`.

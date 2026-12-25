@@ -38,7 +38,7 @@ ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated a
 | `includeMarks` | string | Mask |
 | `marks` | array | Included marks |
 | `confusion` | array | [full state][subset state] |
-| `normalized` | array | Row-normalized |
+| `normalized` | array | Row-normalized; `null` for a state with no bin (0/0, printed as U+FFFD in `text`, as ChromHMM does) |
 | `text` | string | ChromHMM confusion file text |
 
 ## Errors
@@ -51,7 +51,7 @@ ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated a
 
 **Request**:
 ```json
-{"model": "<model text>", "sequences": [{"bins": [[1, 1], [1, 0], [0, 1], [0, 0]], "states": [1, 1, 3, 3]}], "includeMarks": "10"}
+{"model": "3\t2\tE\t-1.0\t1\nprobinit\t1\t0.5\nprobinit\t2\t0.3\nprobinit\t3\t0.2\ntransitionprobs\t1\t1\t0.8\ntransitionprobs\t1\t2\t0.1\ntransitionprobs\t1\t3\t0.1\ntransitionprobs\t2\t1\t0.1\ntransitionprobs\t2\t2\t0.8\ntransitionprobs\t2\t3\t0.1\ntransitionprobs\t3\t1\t0.1\ntransitionprobs\t3\t2\t0.1\ntransitionprobs\t3\t3\t0.8\nemissionprobs\t1\t0\tm1\t0\t0.1\nemissionprobs\t1\t0\tm1\t1\t0.9\nemissionprobs\t1\t1\tm2\t0\t0.1\nemissionprobs\t1\t1\tm2\t1\t0.9\nemissionprobs\t2\t0\tm1\t0\t0.1\nemissionprobs\t2\t0\tm1\t1\t0.9\nemissionprobs\t2\t1\tm2\t0\t0.2\nemissionprobs\t2\t1\tm2\t1\t0.8\nemissionprobs\t3\t0\tm1\t0\t0.9\nemissionprobs\t3\t0\tm1\t1\t0.1\nemissionprobs\t3\t1\tm2\t0\t0.9\nemissionprobs\t3\t1\tm2\t1\t0.1\n", "sequences": [{"bins": [[1, 1], [1, 0], [0, 1], [0, 0]], "states": [1, 1, 3, 3]}], "includeMarks": "10"}
 ```
 
 **Response**: `confusion` sums to 4 bins

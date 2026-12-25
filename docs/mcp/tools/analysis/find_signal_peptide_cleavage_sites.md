@@ -25,7 +25,7 @@ of the original paper, to look for a signal peptide only. For bacterial proteins
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1102](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1102)
+- Source: [ProteinMotifFinder.cs#L1103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1103)
 
 ## Input Schema
 

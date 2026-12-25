@@ -61,8 +61,9 @@
 | `CalculateSkinBloodAge(methylation, handling, referenceMeans)` | EpigeneticsAnalyzer | Canonical | Horvath 2018 391-CpG clock (anti.trafo), default `ImputeReferenceMeans` with `Sesame450kClockMedians` (biolearn default reference, source #12) |
 | `CalculatePhenoAge(methylation, handling, referenceMeans)` and caller-table overloads | EpigeneticsAnalyzer | Canonical | Levine 2018 513-CpG DNAm PhenoAge (no transform), built-in default `ImputeReferenceMeans` with `Sesame450kClockMedians` |
 | `Sesame450kClockMedians` / `HybridImputeClockMatrix(samples, referenceMeans, requiredCpGs, threshold)` | EpigeneticsAnalyzer | Canonical | Embedded Sesame 450K medians of the 1,119 clock CpGs (source #12); cohort `hybrid_impute` (≥ 80 % observed → column mean, else reference) |
+| `ImputeKnn(matrix, k, rowMax, colMax, maxP, rngSeed)` / `CalculateEpigeneticAgeCohort(probes, beta, normalizeBmiq)` and the dictionary overload | EpigeneticsAnalyzer | Canonical | `impute::impute.knn` (impute 1.76.0) and the multi-sample path of `StepwiseAnalysis.R` (R2-A10, §4.5) |
 | `CalculatePhenotypicAge(PhenotypicAgeBiomarkers)` / `CalculatePhenotypicMortalityScore` | EpigeneticsAnalyzer | Canonical | Levine 2018 clinical Phenotypic Age (Gompertz), sources #8, #10 |
-| `PredictImprintedGenes(...)` | EpigeneticsAnalyzer | Out of scope | Listed under unit in Registry but unrelated to the age clock; its former ad-hoc imprinting score was replaced by the Akbari 2022 criterion (R2-A7.2; tested in EPIGEN-CHROM-001) — see §7. Not modified, not tested here. |
+| `PredictImprintedGenes(...)` | EpigeneticsAnalyzer | Out of scope | Listed under unit in Registry but unrelated to the age clock; sourced since F36 (Court/Akbari criteria), and its former ad-hoc imprinting score was replaced by the Akbari 2022 criterion (R2-A7.2; tested in EPIGEN-CHROM-001) — see §7. Not modified, not tested here. |
 
 ---
 
@@ -151,6 +152,17 @@ Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, orac
 | B6 | 2,137-probe calibration (< nfit) | 10 locked β, sum |
 | B7 | Validation | ≥ 3000 missing, unequal/invalid input, degenerate profile |
 | B8 | `dbeta` / `pbeta` / `qbeta` / `optim` / `sample` ports | values printed by R |
+
+### 4.5 Cohort `impute.knn` (B15 audit R2-A10, `EpigeneticsAnalyzer_ImputeKnn_Tests`, `ImputeKnnToolsTests`)
+
+| ID | Test | Expected (oracle: R 4.3.3, `impute` 1.76.0 built from the Bioconductor source tarball; unmodified `StepwiseAnalysis.R` + `NORMALIZATION.R`) |
+|----|------|------|
+| K1 | 9 matrices (`impute_knn_oracle.tsv`): plain kNN k = 5 / 10, 3 omitted rows, 1 omitted row (`meanimp` needs > 1 row), value without neighbour, > `maxP` split, small block ≤ k, nested split, ties | every entry within 1e-12 |
+| K2 | 4 samples × 21,368 probes (~220 NA each, 3 clock CpGs NA in sample 2): kNN (split branch, 21,368 > 1500 rows) + BMIQ | ages 37.9166575953948 / 37.9690414283759 / 36.4982299846817 / 34.9105991626758 (1e-6) |
+| K3 | same, `normalizeBmiq = false` | 42.0862367510629 / 41.6675659335807 / 39.1729115527387 / 37.7009340667413 (1e-9) |
+| K4 | probes absent from every sample (2 % of the gold standard + a clock CpG) | gold-standard fill, ages 38.962724398089 / 38.8584837155679 / 38.3553654487937 / 36.5073622057342 |
+| K5 | single sample; ≥ 3000 missing in a sample; dictionary overload = matrix overload; guards | gold fill (no kNN); no kNN, no BMIQ, NaN age for a missing clock CpG |
+| K6 | MCP `impute_knn` (12 × 4, k = 3) and `epigenetic_age_cohort` (2 samples, no BMIQ: 41.5433168259798 / 41.6744651958216) | R values |
 
 ## 5. Audit of Existing Tests
 
@@ -263,4 +275,4 @@ Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, orac
 
 0. **Decision (B15 review 2026-10-24):** all three published clocks are embedded; missing clock CpGs are handled per the reference (`StepwiseAnalysis.R`: NA → `goldstandard2`, stop on absent probes) through `ClockMissingCpGHandling` — Horvath 2013 imputes by default, skin & blood / PhenoAge also impute by default, from the Sesame 450K medians that biolearn uses (A13, 2026-12-23; the earlier "no published reference means, throw by default" was too narrow — the reference tool ships them; `Throw` stays available), caller-table overloads keep sparse `Skip`. The clinical Phenotypic Age is implemented with Levine's unrounded parameters (BioAge `orig`). BMIQ array normalisation is a separate preprocessing algorithm (not implemented).
 1. **Decision (updated 2026-06-22):** the published Horvath 353-CpG multi-tissue table (intercept 0.695507258 + 353 weights) is now embedded verbatim from Additional file 3 (source #5), cross-verified byte-identical against an independent mirror (source #6). A parameterless `CalculateEpigeneticAge(methylation)` overload computes age from the built-in clock; the caller-supplied-coefficients overload is retained unchanged for other clocks. The earlier framework-only decision (no bundled table) is superseded. The prior repo code's hard-coded 5-CpG "example coefficients" and single-branch `exp(x)−1` transform were defects and remain removed.
-2. **Decision:** `PredictImprintedGenes` is listed under this unit in the Registry but is unrelated to the epigenetic-age clock and its `ImprintingScore = diff/(maternal+paternal+0.01)` / `HasDMR = diff > 0.5` formulas have no retrieved authoritative basis. It is left out of scope for EPIGEN-AGE-001 (its own evidence-based validation would be a separate unit) and is neither modified nor tested here.
+2. **Decision (superseded by F36 / R2-A7.2):** `PredictImprintedGenes` is listed under this unit in the Registry but is unrelated to the epigenetic-age clock; it stays out of scope for EPIGEN-AGE-001 and is neither modified nor tested here. Its former ad-hoc `ImprintingScore = diff/(maternal+paternal+0.01)` / `HasDMR = diff > 0.5` formulas are gone: the default is now the sourced criteria (Court 2014 intermediate-methylation screen, Akbari 2022 |Δ| > 0.20), validated under EPIGEN-CHROM-001.

@@ -56,7 +56,7 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"),
-            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")), disableRepeatResolution: true);
+            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")), disableRepeatResolution: true, mismatchCorrection: false);
     }
 
     private static string[] Expected(JsonElement c) => c.GetProperty("expected").EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -104,9 +104,10 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
     [Test]
     public void SpadesKmerCoverageHistogram_TwoRecordsPerCanonicalKPlusOneMer()
     {
-        // k = 3: 4-mers; AAAAA gives AAAA twice per read (two reads: coverage 4), ACGTT gives ACGT (own reverse complement) and CGTT ~ AACG once
+        // k = 3: 4-mers; AAAAA gives AAAA twice per read (two reads: coverage 4), CGTT ~ AACG once (coverage 1), and ACGT, its own reverse
+        // complement, is counted on both strands of the read (coverage 2; F2700)
         var hist = SpadesKmerCoverageHistogram(["AAAAA", "AAAAA", "ACGTT"], 3);
-        Assert.That(hist, Is.EqualTo(new long[] { 4, 0, 0, 2 }));
+        Assert.That(hist, Is.EqualTo(new long[] { 2, 2, 0, 2 }));
         Assert.That(SpadesKmerCoverageHistogram(["ACG"], 3), Is.Empty);
     }
 

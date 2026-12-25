@@ -13,6 +13,8 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 public class SequenceAssembler_AbyssPeReal_Tests
 {
     private static readonly Lazy<List<JsonElement>> Tools = new(() => OracleData.ReadRows("abyss_tools_r25a_real_oracle.jsonl"));
+    private static readonly Lazy<List<JsonElement>> Libraries = new(() => OracleData.ReadRows("abyss_pe_libs_real_oracle.jsonl"));
+    private static readonly Lazy<List<JsonElement>> Long = new(() => OracleData.ReadRows("abyss_pe_long_real_oracle.jsonl"));
     private static readonly Lazy<List<JsonElement>> Pipelines = new(() => OracleData.ReadRows("abyss_pe_real_oracle.jsonl"));
 
     private static string? Text(JsonElement r, string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -158,7 +160,7 @@ public class SequenceAssembler_AbyssPeReal_Tests
                     continue;
                 }
 
-                foreach (var file in r.GetProperty("files").EnumerateObject().Where(f => !f.Name.EndsWith(".md", StringComparison.Ordinal)))
+                foreach (var file in r.GetProperty("files").EnumerateObject())
                     if (!result.Files.TryGetValue(file.Name, out var got) || got != file.Value.GetString())
                         failures.Add($"{id}: {file.Name}");
             }
@@ -169,6 +171,112 @@ public class SequenceAssembler_AbyssPeReal_Tests
         }
 
         Assert.That(failures, Is.Empty);
+    }
+
+    private static List<AbyssPeRead> Reads(JsonElement library, string side)
+    {
+        var sequences = library.GetProperty("r" + side).EnumerateArray().Select(x => x.GetString()!).ToList();
+        var qualities = library.TryGetProperty("q" + side, out var q) ? q.EnumerateArray().Select(x => x.GetString()!).ToList() : null;
+        var unchaste = library.TryGetProperty("unchaste", out var u) ? u.EnumerateArray().Select(x => x.GetInt32()).ToHashSet() : [];
+        int mate = side == "1" ? 0 : 1;
+        return sequences.Select((s, i) => new AbyssPeRead(s, qualities?[i], unchaste.Contains(2 * i + mate))).ToList();
+    }
+
+    [Test]
+    public void AbyssPe_SeveralLibrariesMatePairsAndFastq_EveryOutputFileEqualsRealAbyssPe() => CheckLibraries(Libraries.Value, 36);
+
+    [Test]
+    public void AbyssPe_LongSequenceScaffolding_EveryOutputFileEqualsRealAbyssPe() => CheckLibraries(Long.Value, 16);
+
+    private static void CheckLibraries(List<JsonElement> rows, int minimum)
+    {
+        Assert.That(rows.Count(r => r.GetProperty("exit").GetInt32() == 0), Is.GreaterThanOrEqualTo(minimum));
+        var failures = new List<string>();
+        foreach (var r in rows)
+        {
+            int id = r.GetProperty("seed").GetInt32();
+            bool aborted = r.GetProperty("exit").GetInt32() != 0;
+            var p = r.GetProperty("params");
+            var libraries = r.GetProperty("libs").EnumerateArray().Select(l =>
+            {
+                string name = l.GetProperty("name").GetString()!;
+                var first = Reads(l, "1");
+                return new AbyssPeLibrary(name, first.Zip(Reads(l, "2")).ToList())
+                {
+                    PairedEnd = l.GetProperty("pe").GetBoolean(),
+                    MatePair = l.GetProperty("mp").GetBoolean(),
+                    PairNames = Enumerable.Range(0, first.Count).Select(i => name + "q" + i).ToList(),
+                    L = Number(p, name + "_l"),
+                    S = Number(p, name + "_s"),
+                    N = Number(p, name + "_n"),
+                };
+            }).ToList();
+            var qualities = r.GetProperty("se_q");
+            var single = r.GetProperty("se").EnumerateArray()
+                .Select((s, i) => new AbyssPeRead(s.GetString()!, qualities.ValueKind == JsonValueKind.Array ? qualities[i].GetString() : null)).ToList();
+            var longs = r.TryGetProperty("long", out var lr)
+                ? lr.EnumerateArray().Select(l => new AbyssPeLongLibrary(l.GetProperty("name").GetString()!,
+                    l.GetProperty("seqs").EnumerateArray().Select((q, i) => (l.GetProperty("name").GetString() + "_" + i, q.GetString()!)).ToList())).ToList()
+                : null;
+            var options = Options(p) with { Name = "x", MatePairL = Number(p, "L") };
+            if (Number(p, "q") is { } trim) options = options with { TrimQuality = trim };
+            if (Number(p, "Q") is { } mask) options = options with { MaskQuality = mask };
+            if (p.TryGetProperty("N", out var scaffoldN) && scaffoldN.ValueKind == JsonValueKind.Number && scaffoldN.GetInt32() is var pairCount) options = options with { ScaffoldN = pairCount.ToString() };
+            try
+            {
+                var result = AbyssPeWithLibraries(libraries, options, single, longs);
+                if (aborted)
+                {
+                    failures.Add($"{id}: abyss-pe failed, no exception");
+                    continue;
+                }
+
+                foreach (var file in r.GetProperty("files").EnumerateObject())
+                    if (!result.Files.TryGetValue(file.Name, out var got) || got != file.Value.GetString())
+                        failures.Add($"{id}: {file.Name}");
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+                if (!aborted) failures.Add($"{id}: {e.Message}");
+            }
+        }
+
+        Assert.That(failures, Is.Empty);
+    }
+
+    [Test]
+    public void AssembleAbyss_MpiOneProcess_MatchesRealAbyssPWithOneProcess()
+    {
+        var rows = OracleData.ReadRows("abyss_p_np1_real_oracle.jsonl");
+        Assert.That(rows.Count(r => !r.GetProperty("same_as_abyss").GetBoolean()), Is.GreaterThanOrEqualTo(20), "cases where ABYSS-P differs from ABYSS");
+        var failures = new List<string>();
+        foreach (var r in rows)
+        {
+            var p = r.GetProperty("params");
+            var reads = r.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
+            var options = new AbyssAssemblyOptions(Number(p, "e"), Number(p, "E"), Number(p, "t"), Number(p, "c"), Number(p, "kc") ?? 0, Number(p, "b"),
+                Number(p, "SS") == 1, BinaryContigOrder: true, MpiOneProcess: true);
+            var result = AssembleAbyss(reads, Number(p, "k")!.Value, options);
+            string fasta = string.Concat(result.Contigs.Select((c, i) => $">{i} {c.Sequence.Length} {c.KmerCoverage}\n{c.Sequence}\n"));
+            string histogram = string.Concat(result.CoverageHistogram.Select(h => $"{h.Key}\t{h.Value}\n"));
+            if (fasta != r.GetProperty("fasta").GetString()) failures.Add($"{r.GetProperty("seed")}: contigs");
+            if (result.Bubbles != r.GetProperty("bubbles").GetString()) failures.Add($"{r.GetProperty("seed")}: bubbles");
+            if (histogram != r.GetProperty("hist").GetString()) failures.Add($"{r.GetProperty("seed")}: histogram");
+        }
+
+        Assert.That(failures, Is.Empty);
+    }
+
+    [Test]
+    public void TrimAbyssRead_FollowsTheAbyssFastaReader()
+    {
+        // FastaReader.cpp (2.3.7): masked ends, then quality ends (q), then internal mask (Q); an all-poor read keeps one base
+        Assert.That(TrimAbyssRead("acGTACgt", "IIIIIIII"), Is.EqualTo("GTAC"));
+        Assert.That(TrimAbyssRead("GTACGT", "!#$II!"), Is.EqualTo("ACG"), "q=3: '$' is quality 3");
+        Assert.That(TrimAbyssRead("GTACGT", "!!!!!!"), Is.EqualTo("G"));
+        Assert.That(TrimAbyssRead("GTACGT", "II#III", trimQuality: 3, maskQuality: 10), Is.EqualTo("GTNCGT"));
+        Assert.That(TrimAbyssRead("GTACGT", "@@@hhh", trimQuality: 3, qualityOffset: 64), Is.EqualTo("CGT"));
+        Assert.That(TrimAbyssRead("GTACGT", "!!IIII", trimQuality: 0), Is.EqualTo("GTACGT"));
     }
 
     [Test]

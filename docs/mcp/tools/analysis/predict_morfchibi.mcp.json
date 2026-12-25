@@ -58,5 +58,28 @@
       "code": 1001,
       "message": "The first residue must be one of the 20 standard amino acids"
     }
+  ],
+  "examples": [
+    {
+      "name": "Ten residues (synthetic MC2 files)",
+      "input": {
+        "sequence": "ACDEFGHIKL",
+        "parametersDirectory": "/opt/MC2"
+      },
+      "output": {
+        "scores": [
+          0.732239842414856,
+          0.7292491793632507,
+          0.7714518308639526,
+          0.8418938517570496,
+          0.7928290367126465,
+          0.7592204809188843,
+          0.8253244161605835,
+          0.7976164817810059,
+          0.7416691780090332,
+          0.7514374852180481
+        ]
+      }
+    }
   ]
 }

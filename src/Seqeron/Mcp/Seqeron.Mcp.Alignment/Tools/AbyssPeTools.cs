@@ -8,7 +8,16 @@ namespace Seqeron.Mcp.Alignment.Tools;
 public record AbyssPeFileDto(string Name, string Content);
 
 /// <summary>Result of <c>abyss_pe</c>.</summary>
-public record AbyssPeResultDto(string Unitigs, string Contigs, string Scaffolds, string ScaffoldGraph, string Stats, AbyssPeFileDto[]? Files);
+public record AbyssPeResultDto(string Unitigs, string Contigs, string Scaffolds, string ScaffoldGraph, string Stats, AbyssPeFileDto[]? Files, string? LongScaffolds = null, AbyssPeDbRowDto[]? Database = null);
+
+/// <summary>One row of the <c>db=</c> statistics: the table and its counter columns that are not NULL.</summary>
+public record AbyssPeDbRowDto(string Table, Dictionary<string, int> Counters);
+
+/// <summary>A further paired-end or mate-pair library of <c>abyss_pe</c>.</summary>
+public record AbyssPeLibraryDto(string Name, string[] Reads1, string[] Reads2, string[]? Quality1 = null, string[]? Quality2 = null, bool PairedEnd = true, bool MatePair = false, int? S = null, int? N = null, int? L = null);
+
+/// <summary>A <c>long=</c> library of <c>abyss_pe</c>.</summary>
+public record AbyssPeLongLibraryDto(string Name, string[] Sequences);
 
 /// <summary>Result of <c>abyss_merge_contigs</c>.</summary>
 public record AbyssMergeContigsResultDto(string Fasta, string Graph, string[] Warnings);
@@ -34,9 +43,9 @@ public partial class AlignmentTools
     };
 
     [McpServerTool(Name = "abyss_pe", Title = "Assembly — ABySS abyss-pe (Paired-End Unitigs, Contigs, Scaffolds)", ReadOnly = true)]
-    [Description("The abyss-pe pipeline of ABySS 2.3.7 for one forward-reverse paired-end library, with the single-process ABYSS (neither np nor B): ABYSS, AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds) and abyss-fac. Returns unitigs, contigs, scaffolds, the scaffold graph and the stats table; allFiles also returns every intermediate file. Every output file was compared byte for byte with real abyss-pe on 184 generated libraries (graph formats dot/adj/gfa1/gfa2, strand-specific, unpaired reads, diploid genomes, k 21-64); where real abyss-pe stops with an error (empty histogram, not forward-reverse, no contigs) the tool fails. FASTA reads only (no quality trimming). Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).")]
+    [Description("The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).")]
     public static AbyssPeResultDto AbyssPe(
-        [Description("Read 1 of every pair (FASTA sequences).")] string[] reads1,
+        [Description("Read 1 of every pair of the first paired-end library.")] string[] reads1,
         [Description("Read 2 of every pair, same order.")] string[] reads2,
         [Description("k: the k-mer size (5-192).")] int k,
         [Description("se: unpaired reads, used by the k-mer assembly only.")] string[]? singleReads = null,
@@ -59,7 +68,24 @@ public partial class AlignmentTools
         [Description("c: ABYSS minimum contig k-mer coverage.")] int? coverage = null,
         [Description("kc: ABYSS minimum k-mer multiplicity.")] int kmerCoverage = 0,
         [Description("name: prefix of the output files (default abyss).")] string name = "abyss",
-        [Description("Also return every file the pipeline writes.")] bool allFiles = false)
+        [Description("Also return every file the pipeline writes.")] bool allFiles = false,
+        [Description("FASTQ quality strings of reads1 (omit for FASTA).")] string[]? quality1 = null,
+        [Description("FASTQ quality strings of reads2.")] string[]? quality2 = null,
+        [Description("q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3).")] int trimQuality = 3,
+        [Description("Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off).")] int maskQuality = 0,
+        [Description("The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality).")] bool illuminaQuality = false,
+        [Description("Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l. A mate-pair library needs a single number scaffoldN.")] AbyssPeLibraryDto[]? libraries = null,
+        [Description("long= libraries (name, sequences): long reads or transcripts used to join the scaffolds.")] AbyssPeLongLibraryDto[]? longLibraries = null,
+        [Description("L: minimum alignment length of mate-pair-only libraries (default l).")] int? matePairL = null,
+        [Description("np=1: assemble unitigs as mpirun -np 1 ABYSS-P does.")] bool np1 = false,
+        [Description("B: Bloom filter size such as 100M (k, M, G = powers of 1024). Switches to abyss-bloom-dbg and abyss-rresolver-short; e, E and c are then not accepted.")] string? bloomSize = null,
+        [Description("H: hash functions of abyss-bloom-dbg (with bloomSize, default 4).")] int? bloomHashes = null,
+        [Description("x: spaced seed of abyss-bloom-dbg (with bloomSize), a symmetric 0/1 string of length k.")] string? spacedSeed = null,
+        [Description("K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases.")] int singleKmer = 0,
+        [Description("aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (fails for paired reads, as the real wrapper does); ss=1 always uses map.")] string aligner = "map",
+        [Description("cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus.")] bool cs = false,
+        [Description("Stop after the goals contigs contigs-graph (no scaffolds and statistics).")] bool contigsOnly = false,
+        [Description("db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig.")] bool db = false)
     {
         if (reads1 is null) throw new ArgumentException("reads1 cannot be null", nameof(reads1));
         if (reads2 is null || reads2.Length != reads1.Length) throw new ArgumentException("reads2 must hold one read per read1.", nameof(reads2));
@@ -67,10 +93,50 @@ public partial class AlignmentTools
         {
             Name = name, S = s, N = n, L = l, ScaffoldS = scaffoldS, ScaffoldN = scaffoldN, Graph = ParseAbyssGraphFormat(graph, nameof(graph)), M = m, P = p, A = a, B = b, D = d,
             GenomeSize = genomeSize, StrandSpecific = strandSpecific, Assembly = new AbyssAssemblyOptions(erode, erodeStrand, trimLength, coverage, kmerCoverage),
+            TrimQuality = trimQuality, MaskQuality = maskQuality, QualityOffset = illuminaQuality ? 64 : 33, MatePairL = matePairL, Np1 = np1,
+            BloomSize = bloomSize is null ? null : SequenceAssembler.ParseAbyssByteSize(bloomSize), BloomHashes = bloomHashes, SpacedSeed = spacedSeed, SingleKmer = singleKmer,
+            Aligner = aligner?.ToLowerInvariant() switch
+            {
+                "map" => AbyssPeAligner.Map,
+                "kaligner" => AbyssPeAligner.KAligner,
+                "bwamem" => AbyssPeAligner.BwaMem,
+                "map-ssq" => AbyssPeAligner.MapSsq,
+                "bwa" => AbyssPeAligner.Bwa,
+                "bwasw" => AbyssPeAligner.BwaSw,
+                "bowtie2" => AbyssPeAligner.Bowtie2,
+                "bowtie" => AbyssPeAligner.Bowtie,
+                _ => throw new ArgumentException("aligner must be map, map-ssq, kaligner, bwamem, bwa, bwasw, bowtie or bowtie2.", nameof(aligner)),
+            },
+            Cs = cs, ContigsOnly = contigsOnly, Db = db,
         };
-        var r = SequenceAssembler.AbyssPe(reads1.Zip(reads2).ToList(), options, singleReads);
+        var all = new List<AbyssPeLibrary> { ToAbyssPeLibrary(new AbyssPeLibraryDto(options.Library, reads1, reads2, quality1, quality2), "q") };
+        foreach (var library in libraries ?? [])
+        {
+            if (library is null) throw new ArgumentException("libraries cannot hold null", nameof(libraries));
+            all.Add(ToAbyssPeLibrary(library, library.Name + "q"));
+        }
+
+        if (longLibraries?.Any(l => l?.Sequences is null) == true) throw new ArgumentException("every long library needs sequences", nameof(longLibraries));
+        var longs = longLibraries?.Select(l => new AbyssPeLongLibrary(l.Name,
+            l.Sequences.Select((q, i) => (l.Name + "_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), q)).ToList())).ToList();
+        var r = SequenceAssembler.AbyssPeWithLibraries(all, options, singleReads?.Select(x => new AbyssPeRead(x)).ToList(), longs);
         return new AbyssPeResultDto(r.Unitigs, r.Contigs, r.Scaffolds, r.ScaffoldGraph, r.Stats,
-            allFiles ? r.Files.Select(f => new AbyssPeFileDto(f.Key, f.Value)).ToArray() : null);
+            allFiles ? r.Files.Select(f => new AbyssPeFileDto(f.Key, f.Value)).ToArray() : null, r.LongScaffolds,
+            db ? r.Database.Select(row => new AbyssPeDbRowDto(row.Table, row.Counters.ToDictionary(c => c.Key, c => c.Value))).ToArray() : null);
+    }
+
+    private static AbyssPeLibrary ToAbyssPeLibrary(AbyssPeLibraryDto library, string pairPrefix)
+    {
+        if (library.Reads1 is null || library.Reads2 is null || library.Reads2.Length != library.Reads1.Length)
+            throw new ArgumentException($"library '{library.Name}': reads2 must hold one read per read1.");
+        if (library.Quality1 is { } q1 && q1.Length != library.Reads1.Length || library.Quality2 is { } q2 && q2.Length != library.Reads2.Length)
+            throw new ArgumentException($"library '{library.Name}': one quality string per read.");
+        var pairs = library.Reads1.Select((r, i) => (new AbyssPeRead(r, library.Quality1?[i]), new AbyssPeRead(library.Reads2[i], library.Quality2?[i]))).ToList();
+        return new AbyssPeLibrary(library.Name, pairs)
+        {
+            PairedEnd = library.PairedEnd, MatePair = library.MatePair, S = library.S, N = library.N, L = library.L,
+            PairNames = Enumerable.Range(0, pairs.Count).Select(i => pairPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
+        };
     }
 
     [McpServerTool(Name = "abyss_adj_list", Title = "Assembly — ABySS AdjList (Contig Overlap Graph)", ReadOnly = true)]

@@ -578,3 +578,22 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
   grids), each with a random `random_state`: k-means labels, mixture labels and `get_normalization_cutoff` identical in every case. The former start (optimal two-means
   split) and label step differed from scikit-learn in 530 of these 4000 cutoffs, e.g. totals {2000, 2000, 3600, 3600}: 4400 against 3600 or 2000.
 - The cutoff depends on the random state: totals {2424, 3000, 2388, 8392, 6668, 340, 656, 2588, 2124, 3536, 3544} give 3855 (state 0) or 2713 (state 1) in scikit-learn.
+
+---
+
+## Review 2026-12 (B23, WP21) - the solutions of SelectRank
+
+- **SigProfilerExtractor 1.6.1** `sigpro.py`: `check_input_samples` (samples without mutations are removed), lines 887-888 (`startProcess`, `endProcess` = minimum of the request and the number of
+  samples), 1040-1080 (refit, order by total mutations, `minimum_stabilities`), 1178 (solution of the chosen rank); `subroutines.py`: `check_matrix_normalization`, `decipher_signatures`
+  (cluster silhouettes rounded to 3 decimals), `calculate_similarities`, `export_information` (`All_solutions_stat.csv`), `stabVsRError`. **SigProfilerAssignment 1.1.6** `single_sample.py` `fit_signatures_pool`.
+- `sigProfilerExtractor()` was executed as a whole on random matrices (5 to 14 channels, 1 to 12 samples, 2 to 5 replicates, ranks 1 to 5) with NumPy 2.5.3, SciPy 1.18.1, scikit-learn 1.10.0 and
+  pandas 3.0.5. Replaced: PyTorch (the factors come from a NumPy implementation of the Kullback-Leibler updates and are given to both sides), process pools (serial), plots, and packages that a
+  matrix input does not use. So the factorisation itself is not part of this comparison.
+- Result: 900 cases, 1735 ranks: samples kept, ranks evaluated, the last replicate matrix of each case (1e-13 relative), 27 371 exposures, stabilities, 9911 `L2_Norm_%` values, `Matrix Frobenius%`, 152 p-values and the selected rank
+  are equal, signatures within 2.3e-16. 383 of them have samples without mutations, 323 a range above the number of samples, 359 a manual cutoff. In 274 cases no rank is stable; there the library returns
+  the smallest rank (declared deviation). In 69 ranks two signatures have the same number of mutations and were compared without regard to their order. 48 cases are stored.
+- `check_matrix_normalization` accepts "5000" and 5000 and rejects 0, -5, 5000.0, "05", "GMM", True and None. A matrix without mutations ends in an `IndexError`. `log2` with a sample total below 1
+  gives negative cells to the NMF. One replicate works for one sample (rank 1 only) and raises a `ValueError` at rank 2.
+- `fit_signatures_pool` on ten exposures of 0.6 returns -3 and nine times 1: the largest exposure takes up the rounding difference. In 20 000 random samples of Poisson counts with 3 to 8 signatures no
+  exposure was negative.
+- The former library kept samples without mutations and evaluated ranks above the number of samples: ranks 1 to 6 on four samples of which one is empty gave a median L2 error of 57.389 at rank 1 instead of 60.17.

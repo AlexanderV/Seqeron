@@ -179,7 +179,7 @@ of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale 
 (`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
 zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
 text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
-cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
+cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie input and binary BAM (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
 
 *Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
@@ -274,7 +274,7 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
 named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
-`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the log-domain posterior used here needs
+`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the posterior used here is the scaled forward-backward of `LearnModel`, `ScaledForwardBackward`, with per-bin emission scaling and both options off, so it needs
 none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.

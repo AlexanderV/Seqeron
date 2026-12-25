@@ -51,7 +51,7 @@
 | `PredictFusionProtein(fusion, transcripts)` | OncologyAnalyzer | Canonical | Builds chimeric CDS, translates with the standard genetic code, truncates at first stop. |
 | `BuildFusionGeneAnnotation(records, cdsIncludesStopCodon, referenceSequence)` | OncologyAnalyzer | Canonical | Gene models from `GffParser` records (Arriba `read_annotation_gtf`). |
 | `ResolveFusionTranscripts(annotation, gene5, bp5, gene3, bp3, options)` | OncologyAnalyzer | Canonical | Isoform pairs, reported pair, frame, peptide, protein. |
-| `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` | OncologyAnalyzer | Canonical | Arriba `retained_protein_domains`. |
+| `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` | OncologyAnalyzer | Canonical | Arriba `retained_protein_domains`; the last two with the role of the partner or with its transcribed strand. |
 | `IsInFrame(fivePrimeCodingBases, threePrimeStartPhase)` | OncologyAnalyzer | Internal | Reused frame primitive (ONCO-FUSION-001); tested indirectly. |
 
 ---
@@ -125,6 +125,7 @@ All expected values are outputs of the executed originals unless noted.
 | D1 | 900 breakpoint pairs on 170 real Pfam entries of 14 fusion genes | `retained_protein_domains` identical (rows with domains > 850) | Source 4 on `protein_domains_hg38_GRCh38_v2.5.1.gff3` |
 | D2 | EML4-ALK E13;A20 / E6;A20 | `HELP_motif(100%),WD_domain__G-beta_repeat(25%)\|Protein_kinase_domain(100%)` / `\|Protein_kinase_domain(100%)` | Source 4 |
 | D3 | breakpoint on the first / last base of a domain, truncation of the percentage, non-coding gene, antisense, name clean-up, skipped records | as `annotate_retained_protein_domains` / `load_protein_domains` | Source 4 (source read) |
+| D4 | transcribed strand forward, reverse, unknown, on both sides of the breakpoint; EML4-ALK with one strand reversed | domains only if it is the strand of the gene, whatever the side | Source 4 (source read; executed for the lines of `fusions.tsv`, ONCO-FUSION-001, F100) |
 
 ## 5. Audit of Existing Tests
 
@@ -228,3 +229,6 @@ All expected values are outputs of the executed originals unless noted.
 
 ## Review 2026-12 (B23 WP19)
 - F94, F95: `ResolveFusionTranscripts` with transcript identifiers that several genes use and with unknown reference bases; test `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba`. The selection of the isoforms, the translation and the site are now the same code as for the output files of Arriba.
+
+## Review 2026-12 (B23 WP25)
+- F100: `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` with `FusionTranscribedStrand` (case D4). Tests: `GetRetainedProteinDomains_TranscribedStrand_DecidesTheSense`, `AnnotateRetainedProteinDomains_TranscribedStrands_EqualTheColumn`, `OncologyAnalyzer_ArribaOutput_Tests.GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba`.

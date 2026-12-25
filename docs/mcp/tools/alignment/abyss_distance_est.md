@@ -24,7 +24,7 @@ This is the ABySS estimator, not the GapEst / BESST model of `estimate_gap_size`
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

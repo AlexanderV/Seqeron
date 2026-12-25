@@ -20,7 +20,7 @@ Verified against apt abyss 2.3.7 on 700 generated branching graphs (forks, repea
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L46](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L46)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L50](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L50)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.15)
 
 ## Input Schema

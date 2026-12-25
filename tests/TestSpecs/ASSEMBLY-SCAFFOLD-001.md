@@ -407,3 +407,38 @@ MCP: `AssemblyToolsR25aTests` (`abyss_pe`, `abyss_adj_list`, `abyss_convert_grap
 | `...ParseSspaceTabFile_ReadsSixTabColumns_AndRejectsShortLines` | TAB format |
 | `...RunSspace_TabLibrary_RefusesZFilterAndUnknownContig` | SSPACE's refusals |
 | `R25bToolsTests.SspaceScaffold_TabLibrary_ReturnsScaffoldsEvidenceAndDotGraph` | MCP wrapper |
+
+## R27c tests (F2580-F2585): `abyss-pe` libraries, mate pairs, FASTQ, long sequences, `np=1`
+
+`SequenceAssembler_AbyssPeReal_Tests` (real-binary corpora): `AbyssPe_EveryOutputFileEqualsRealAbyssPe` (now including `.md`),
+`AbyssPe_SeveralLibrariesMatePairsAndFastq_EveryOutputFileEqualsRealAbyssPe`, `AbyssPe_LongSequenceScaffolding_EveryOutputFileEqualsRealAbyssPe`,
+`AssembleAbyss_MpiOneProcess_MatchesRealAbyssPWithOneProcess`, `TrimAbyssRead_FollowsTheAbyssFastaReader`.
+MCP (`AssemblyToolsR25aTests`): `AbyssPe_FurtherAndLongLibraries_ReturnTheFilesOfTheRealPipeline`, `AbyssPe_LibraryArguments_AreValidated`.
+
+## R28a tests (`SequenceAssembler_AbyssPeBloom_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AbyssRResolver_MatchesRealRResolver_ContigsGraphAndHistograms` | 14 real runs: contigs, graph, histogram files |
+| `AbyssPe_MatchesRealAbyssPe_EveryOutputFile` (`bloom`, `cs`, `kaligner`, `bwamem`) | every output file of real `abyss-pe` runs; real failures fail |
+| `AbyssPe_NewOptions_RejectWhatTheRealPipelineRejects` | `e/E/c`, `H`, `np` with `B`, size syntax, asymmetric spaced seed |
+
+## R29a tests (`SequenceAssembler_AbyssR29a_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AbyssPe_EveryOutputFileEqualsRealAbyssPe` (`K`, `Knp`, `bwa`, `bowtie2`, `bwamem`, `map-ssq`, `bwasw`) | every output file of real `abyss-pe` runs; real failures fail |
+| `AlignAlnSamseAndAbyssBowtie2_MatchRealBwaAndBowtie2OnSeveralContigs` | 9 real runs: the first 11 SAM columns of every record |
+| `AlignReadMulti_HitAtTheEndOfTheReference_PicksTheHitBowtie2Picks` | suffix-array sentinel order (real POS 16 / 141) |
+| `AbyssAdjList_SingleKmer_IgnoresTheGapOfTheOverlap` | real `AdjList -K3` output |
+| `AssembleAbyssPaired_Arguments_AreValidated` | k >= 2K, `--SS` with `-g`, `AbyssBowtie2` quality length |
+
+## R31a tests (`SequenceAssembler_AbyssBowtieDb_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AbyssBowtie_MatchesRealBowtie` | 24 real `bowtie -S` runs (12 with `-n`/`-l`/`-e`/... options): the first 11 SAM columns of every record |
+| `AbyssPe_DbTablesAndBowtieFilesEqualRealAbyssPe` (15 modes) | `db=`: every row of the counter tables of the real SQLite file; `aligner=bowtie`: every output file; real failures fail |
+| `AbyssPe_Db_IsOptInAndAbyssBowtie_ValidatesArguments` | `db` is opt-in and changes no file; argument validation |
+
+MCP: `AssemblyToolsR31aTests` (`abyss_pe` `db` and `aligner=bowtie`), `AssemblyToolsR28aTests` (B=, K=, aligner, cs, contigsOnly parameters reach the pipeline).

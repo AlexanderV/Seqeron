@@ -20,7 +20,7 @@ See also: [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257)
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L339](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L339)
 
 ## Input Schema
 

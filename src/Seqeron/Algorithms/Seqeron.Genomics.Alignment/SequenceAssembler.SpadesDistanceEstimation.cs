@@ -3,7 +3,7 @@
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// The <c>de</c> / <c>ade</c> / <c>amb_de</c>-free parameters of the SPAdes <c>DistanceEstimation</c> stage (<c>distance_estimation.info</c>, <c>config.info</c> <c>max_repeat_length</c>, <c>pe_params.info</c> <c>cluster_info</c>;
+/// The <c>de</c> / <c>ade</c> / <c>amb_de</c> parameters of the SPAdes <c>DistanceEstimation</c> stage (<c>distance_estimation.info</c>, <c>config.info</c> <c>max_repeat_length</c>, <c>pe_params.info</c> <c>cluster_info</c>;
 /// ablab/spades v3.15.5). The defaults are the isolate-mode defaults.
 /// </summary>
 public sealed record SpadesDistanceEstimationOptions
@@ -28,6 +28,18 @@ public sealed record SpadesDistanceEstimationOptions
 
     /// <summary>Run the <c>PairInfoImprover</c> (<c>ImprovePairedInfo</c>: twice <c>RemoveContradictional</c> + <c>FillMissing</c>, <c>distance_estimation.cpp estimate_distance</c>); false = skip it.</summary>
     public bool ImprovePairedInfo { get; init; } = true;
+
+    /// <summary><c>amb_de.enabled</c> (false in every shipped configuration): the <c>AmbiguousPairInfoChecker</c>. A point between two sides of simple bulges (haplotypes: both edges and both
+    /// alternatives not above 1.5 · <see cref="AmbiguousHaplomeThreshold"/>, at most one clustered distance for the three other combinations) is kept when the direct weights
+    /// (e1,e2) + (e1',e2') exceed the crossed ones (e1,e2') + (e1',e2), whatever its own weight; every other point goes through the weight filter. Applies to the clustered and the scaffolding index.</summary>
+    public bool AmbiguousPairInfoFilter { get; init; }
+
+    /// <summary><c>amb_de.haplom_threshold</c> (500): an edge belongs to one haplotype when its coverage is below 1.5 times this.</summary>
+    public double AmbiguousHaplomeThreshold { get; init; } = 500;
+
+    /// <summary><c>amb_de.relative_length_threshold</c> (0.8): the smallest length ratio of the two sides of a simple bulge.
+    /// (<c>amb_de.relative_seq_threshold</c> is read by the reference but not used: its sequence comparison is commented out.)</summary>
+    public double AmbiguousRelativeLengthThreshold { get; init; } = 0.8;
 
     /// <summary><c>ade.threshold</c> (80): maximal distance between two points of a cluster of the scaffolding estimator.</summary>
     public int SmoothingThreshold { get; init; } = 80;
@@ -76,9 +88,8 @@ public static partial class SequenceAssembler
     /// to), filtered by <c>PairInfoWeightChecker</c>, <c>RefinePairedInfo</c> resolves intersecting clusters, <c>PairInfoImprover</c> removes contradictional points of long edges and adds the points implied by the split paths
     /// (<c>SplitPathConstructor</c>), and the scaffolding index is filled for the edge pairs without a connecting path (<c>SmoothingDistanceEstimator</c>: <c>DataDivider</c>, <c>WeightDEWrapper</c>, <c>PeakFinder</c> with FFT smoothing).
     /// Points and weights are 32-bit floats compared with the 4-ULP <c>math::eq</c> of SPAdes.
-    /// <para><b>Declared deviations:</b> edge ids are the ids of the port (SPAdes orders pairs by edge pointer), the sixteen thread chunks of <c>FillMissing</c> are one chunk, the order of incoming edges of equal
-    /// distance and coverage in <c>PathProcessor</c> follows the edge id (visible only when the 3000-call limit triggers), the <c>AmbiguousPairInfoChecker</c> (<c>amb_de.enabled</c>, false in every isolate configuration)
-    /// is not ported.</para>
+    /// <para><b>Declared deviations:</b> edge ids are the ids of the port (SPAdes orders pairs by edge pointer), <c>FillMissing</c> uses the sixteen chunks of one thread (<c>-t 1</c>), the order of incoming
+    /// edges of equal distance and coverage in <c>PathProcessor</c> follows the edge id (visible only when the 3000-call limit triggers).</para>
     /// </summary>
     /// <param name="pairInfo">Result of <see cref="AssembleDeBruijnSpadesPairInfo"/>.</param>
     /// <param name="options">Stage options; <c>null</c> = SPAdes defaults.</param>
@@ -89,6 +100,8 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(pairInfo);
         options ??= new SpadesDistanceEstimationOptions();
         ArgumentOutOfRangeException.ThrowIfNegative(options.ClusteredFilterThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.AmbiguousHaplomeThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.AmbiguousRelativeLengthThreshold);
         ArgumentOutOfRangeException.ThrowIfNegative(options.LinkageDistanceCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxDistanceCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(options.MaxRepeatLength);
@@ -98,7 +111,7 @@ public static partial class SequenceAssembler
         foreach (var lib in pairInfo.Libraries)
         {
             if (!lib.Usable || lib.Estimate == null || lib.Type != SpadesLibraryType.PairedEnd) continue;       // DistanceEstimation::run: type() == PairedEnd only
-            results.Add(SpadesDistanceEstimation.Run(graph, lib, options));
+            results.Add(SpadesDistanceEstimation.Run(graph, lib, options, pairInfo.VertexPositions));
         }
 
         return new SpadesDistanceEstimationResult(pairInfo, results);
@@ -636,16 +649,47 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------------ filter, refine
-        private static (int Before, int After) Filter(DeIndex index, double threshold)
+        /// <summary><c>PairInfoFilter::Filter</c> with <c>PairInfoWeightChecker</c>, or with the <c>AmbiguousPairInfoChecker</c> around it (<c>amb_de.enabled</c>), which reads the index while it shrinks:
+        /// the pairs are visited in the order of the (btree) index.</summary>
+        private static (int Before, int After) Filter(DeIndex index, double threshold, SpadesDeGraph g, SpadesDistanceEstimationOptions o)
         {
             int before = index.Size;
             foreach (var (a, b) in index.Pairs())
             {
-                var bad = index.Get(a, b).Where(p => !XMath.Ge((double)p.W, threshold)).ToList();
+                bool? bulge = o.AmbiguousPairInfoFilter ? AmbiguousCheck(g, index, o, a, b) : null;
+                var bad = index.Get(a, b).Where(p => !(bulge ?? XMath.Ge((double)p.W, threshold))).ToList();
                 foreach (var p in bad) index.Remove(a, b, p);
             }
 
             return (before, index.Size);
+        }
+
+        // AmbiguousPairInfoChecker::Check: null = not a pair of bulge sides (the standard checker decides); the answer does not depend on the distance of the point
+        private static bool? AmbiguousCheck(SpadesDeGraph g, DeIndex index, SpadesDistanceEstimationOptions o, int e1, int e2)
+        {
+            foreach (var (a, b) in new[] { (e1, e2), (g.Conj(e2), g.Conj(e1)) })       // the pair, then its backward view
+            {
+                if (g.Conj(a) == b || !OneHaplome(a) || !OneHaplome(b)) continue;
+                if (OtherSide(a) is not { } a2 || OtherSide(b) is not { } b2 || !OneHaplome(a2) || !OneHaplome(b2)) continue;
+                if (index.Get(a, b2).Count > 1 || index.Get(a2, b).Count > 1 || index.Get(a2, b2).Count > 1) continue;
+                float direct = Weight(a, b) + Weight(a2, b2), crossed = Weight(a, b2) + Weight(a2, b);
+                return direct > crossed;
+            }
+
+            return null;
+
+            bool OneHaplome(int e) => g.Coverage(e) < 1.5 * o.AmbiguousHaplomeThreshold;
+            float Weight(int x, int y) => index.Get(x, y) is { Count: 1 } h ? h[0].W : 0f;
+
+            // GetOtherSideOfSimpleBulge: the first other edge between the same vertices (edge id order) of a similar length
+            int? OtherSide(int edge)
+            {
+                foreach (int other in g.Outgoing(g.Start(edge)))
+                    if (other != edge && g.End(other) == g.End(edge)
+                        && (double)Math.Min(g.Length(edge), g.Length(other)) / Math.Max(g.Length(edge), g.Length(other)) >= o.AmbiguousRelativeLengthThreshold)
+                        return other;
+                return null;
+            }
         }
 
         private static void Refine(DeIndex index)
@@ -782,10 +826,46 @@ public static partial class SequenceAssembler
             return res;
         }
 
-        private static int FillMissing(SpadesDeGraph g, DeIndex index, double isMean, double isVar)
+        private static int FillMissing(SpadesDeGraph g, DeIndex index, double isMean, double isVar, List<List<int>> chunks)
+        {
+            // one buffer per chunk; the buffers are then added to the index in chunk order, so the first chunk that implies a point decides its weight
+            var buffers = chunks.Select(chunk => ImpliedPoints(g, index, isMean, isVar, chunk)).ToList();
+            int cnt = 0;
+            foreach (var toAdd in buffers)
+                foreach (var (a, b) in toAdd.HalfPairs())
+                    foreach (var p in toAdd.Get(a, b))
+                        if (TryAdd(index, a, b, p)) cnt++;
+            return cnt;
+        }
+
+        /// <summary><c>PairInfoImprover::FillMissing</c> splits <c>ConstEdgeIterator</c> (vertices by id, their outgoing edges by id) into <c>16 · threads</c> vertex chunks of equal size, the rest in the first
+        /// one (<c>IterationHelper::Chunks</c>; one thread here). Without reference vertex ids: one chunk, edges by id.</summary>
+        private static List<List<int>> FillMissingChunks(SpadesDeGraph g, IReadOnlyDictionary<string, int>? vertexIds)
+        {
+            if (vertexIds == null) return new List<List<int>> { g.EdgeIds };
+            var vertices = vertexIds.OrderBy(x => x.Value).Select(x => x.Key).ToList();
+            const int chunkCount = 16;
+            int size = vertices.Count / chunkCount, extra = vertices.Count - chunkCount * size;
+            var chunks = new List<List<int>>();
+            var current = new List<int>();
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                current.AddRange(g.Outgoing(vertices[i]));
+                if (size > 0 && i >= extra && (i - extra + 1) % size == 0)
+                {
+                    chunks.Add(current);
+                    current = new List<int>();
+                }
+            }
+
+            if (size == 0) chunks.Add(current);
+            return chunks;
+        }
+
+        private static DeIndex ImpliedPoints(SpadesDeGraph g, DeIndex index, double isMean, double isVar, List<int> edges)
         {
             var toAdd = new DeIndex(g);
-            foreach (int cur in g.EdgeIds)
+            foreach (int cur in edges)
             {
                 var infos = new List<(int E2, DePoint P)>();
                 foreach (var (e2, h) in index.GetEdge(cur))
@@ -821,11 +901,7 @@ public static partial class SequenceAssembler
                 }
             }
 
-            int cnt = 0;
-            foreach (var (a, b) in toAdd.HalfPairs())
-                foreach (var p in toAdd.Get(a, b))
-                    if (TryAdd(index, a, b, p)) cnt++;
-            return cnt;
+            return toAdd;
         }
 
         // ------------------------------------------------------------------ scaffolding index
@@ -1142,7 +1218,7 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------------ the stage for one library
-        public static SpadesLibraryDistances Run(SpadesDeGraph g, SpadesLibraryPairInfo lib, SpadesDistanceEstimationOptions o)
+        public static SpadesLibraryDistances Run(SpadesDeGraph g, SpadesLibraryPairInfo lib, SpadesDistanceEstimationOptions o, IReadOnlyDictionary<string, int>? vertexIds = null)
         {
             var est = lib.Estimate!;
             var raw = new DeIndex(g);
@@ -1171,15 +1247,16 @@ public static partial class SequenceAssembler
                     AddToResult(buffer, e1, e2, ClusterResult(estimated, linkage));
                 }
             });
-            var (cb, ca) = Filter(clustered, o.ClusteredFilterThreshold);
+            var (cb, ca) = Filter(clustered, o.ClusteredFilterThreshold, g, o);
             Refine(clustered);
             var stats = new List<(int, int)>();
             if (o.ImprovePairedInfo)
             {
+                var chunks = FillMissingChunks(g, vertexIds);
                 for (int round = 0; round < 2; round++)
                 {
                     int extra = RemoveContradictional(g, clustered, o.MaxRepeatLength);
-                    int missing = FillMissing(g, clustered, est.Mean, dev);
+                    int missing = FillMissing(g, clustered, est.Mean, dev, chunks);
                     stats.Add((missing, extra));
                 }
             }
@@ -1204,7 +1281,7 @@ public static partial class SequenceAssembler
                         AddToResult(buffer, e1, e2, ClusterResult(estimated, linkage));
                     }
                 });
-                (sb, sa) = Filter(scaf, 0.0);
+                (sb, sa) = Filter(scaf, 0.0, g, o);
                 scaffolding = scaf.Dump();
             }
 

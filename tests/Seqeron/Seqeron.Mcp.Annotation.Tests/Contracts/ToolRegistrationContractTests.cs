@@ -20,6 +20,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "horvath_anti_transform",
         "hybrid_impute_clock_matrix",
         "bmiq_calibrate",
+        "impute_knn",
+        "epigenetic_age_cohort",
         "predict_roadmap_chromatin_state",
         "segment_chromatin_states",
         "binarize_read_counts",

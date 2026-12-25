@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hmmalign",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Plan7ProfileHmm.AlignSequence",
+  "docRef": "Seqeron.Genomics.Analysis/Plan7ProfileHmm.DomainAlignment.cs#L121",
+  "description": "Align protein sequences to one HMMER3 profile HMM, e.g. a Pfam family (hmmalign 3.4): per sequence the whole-sequence optimal-accuracy alignment with 1-based coordinates, state path, posterior probability codes and match columns.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "hmmText": {
+        "type": "string",
+        "description": "Text of a HMMER3 ASCII profile file (amino acids) holding exactly one profile",
+        "minLength": 1
+      },
+      "sequences": {
+        "type": "array",
+        "minItems": 1,
+        "description": "Protein sequences to align",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        }
+      }
+    },
+    "required": [
+      "hmmText",
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "accession": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "length": {
+        "type": "integer"
+      },
+      "sequences": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "alignment": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Absent when no path of the profile can emit the sequence",
+              "properties": {
+                "alignmentStart": {
+                  "type": "integer"
+                },
+                "alignmentEnd": {
+                  "type": "integer"
+                },
+                "hmmFrom": {
+                  "type": "integer"
+                },
+                "hmmTo": {
+                  "type": "integer"
+                },
+                "statePath": {
+                  "type": "string",
+                  "description": "M / I / D per alignment column"
+                },
+                "alignedTarget": {
+                  "type": "string",
+                  "description": "Residue for M, lower-case residue for I, - for D"
+                },
+                "posteriorProbabilities": {
+                  "type": "string",
+                  "description": "hmmalign PP code per column: 0-9, * for 0.95 and above, . for D"
+                },
+                "matchColumns": {
+                  "type": "string",
+                  "description": "One character per profile position: aligned residue or -"
+                }
+              },
+              "required": [
+                "alignmentStart",
+                "alignmentEnd",
+                "hmmFrom",
+                "hmmTo",
+                "statePath",
+                "alignedTarget",
+                "posteriorProbabilities",
+                "matchColumns"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    "required": [
+      "name",
+      "accession",
+      "description",
+      "length",
+      "sequences"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Profile text cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "At least one sequence is required"
+    },
+    {
+      "code": 1003,
+      "message": "Sequences cannot be null or empty"
+    },
+    {
+      "code": 1004,
+      "message": "The profile text must hold exactly one profile"
+    },
+    {
+      "code": 1005,
+      "message": "The text is not a valid HMMER3 amino-acid profile"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pfam SH3 alignment of two sequences",
+      "input": {
+        "hmmText": "HMMER3/f [3.3 | Nov 2019]\nNAME  SH3_1\n...\n//\n",
+        "sequences": [
+          {
+            "name": "SRC_SH3",
+            "sequence": "TFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPSNYVAP"
+          },
+          {
+            "name": "insert",
+            "sequence": "MKKTFVALYDYESRTETDLSFKKGERLQIVGGGGGGNNTEGDWWLAHSLSTGQTGYIPSNYVAPMKK"
+          }
+        ]
+      },
+      "output": {
+        "name": "SH3_1",
+        "accession": "PF00018.35",
+        "description": "SH3 domain",
+        "length": 48,
+        "sequences": [
+          {
+            "name": "SRC_SH3",
+            "alignment": {
+              "alignmentStart": 3,
+              "alignmentEnd": 50,
+              "hmmFrom": 1,
+              "hmmTo": 48,
+              "statePath": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+              "alignedTarget": "VALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPS",
+              "posteriorProbabilities": "7**********************************************8",
+              "matchColumns": "VALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPS"
+            }
+          },
+          {
+            "name": "insert",
+            "alignment": {
+              "alignmentStart": 6,
+              "alignmentEnd": 59,
+              "hmmFrom": 1,
+              "hmmTo": 48,
+              "statePath": "MMMMMMMMMMMMMMMMMMMMMMMMMIIIIIIMMMMMMMMMMMMMMMMMMMMMMM",
+              "alignedTarget": "VALYDYESRTETDLSFKKGERLQIVggggggNNTEGDWWLAHSLSTGQTGYIPS",
+              "posteriorProbabilities": "7************************66666556777*****************8",
+              "matchColumns": "VALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPS"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Fragment and a sequence without residues",
+      "input": {
+        "hmmText": "HMMER3/f [3.3 | Nov 2019]\nNAME  SH3_1\n...\n//\n",
+        "sequences": [
+          {
+            "name": "fragment",
+            "sequence": "GDWWLAHSLSTGQTGY"
+          },
+          {
+            "name": "stop_only",
+            "sequence": "***"
+          }
+        ]
+      },
+      "output": {
+        "name": "SH3_1",
+        "accession": "PF00018.35",
+        "description": "SH3 domain",
+        "length": 48,
+        "sequences": [
+          {
+            "name": "fragment",
+            "alignment": {
+              "alignmentStart": 2,
+              "alignmentEnd": 16,
+              "hmmFrom": 31,
+              "hmmTo": 45,
+              "statePath": "MMMMMMMMMMMMMMM",
+              "alignedTarget": "DWWLAHSLSTGQTGY",
+              "posteriorProbabilities": "8*************8",
+              "matchColumns": "------------------------------DWWLAHSLSTGQTGY---"
+            }
+          },
+          {
+            "name": "stop_only"
+          }
+        ]
+      }
+    }
+  ]
+}

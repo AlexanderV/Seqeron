@@ -19,12 +19,13 @@ public static partial class SequenceAssembler
             private long _pathIds;
             public long NextPathId() => ++_pathIds;
 
-            public PeGraph(SpadesDeGraph g)
+            public PeGraph(SpadesDeGraph g, IReadOnlyDictionary<string, int>? vertexPositions = null)
             {
                 G = g;
                 K = g.K;
                 Edges = g.EdgeIds.ToList();
-                _vertices = Edges.SelectMany(e => new[] { g.Start(e), g.End(e) }).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                _vertices = Edges.SelectMany(e => new[] { g.Start(e), g.End(e) }).Distinct(StringComparer.Ordinal)
+                    .OrderBy(x => vertexPositions?.GetValueOrDefault(x, int.MaxValue) ?? 0).ThenBy(x => x, StringComparer.Ordinal).ToList();
             }
 
             public int Length(int e) => G.Length(e);

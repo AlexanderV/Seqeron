@@ -401,9 +401,9 @@ Four settings of `ArribaOptions` belong to the output only: `Tags` (`-t`), `Prot
 | `site1`, `site2` | `intergenic` outside of the gene; `intron` when no exon of the gene has the breakpoint; `CDS` when some isoform is coding there; else `5'UTR` or `3'UTR` by the majority of the isoforms, `UTR` on a tie, `exon` without a coding region. `/splice-site` is added to all but the first two |
 | `type` | From contigs, directions and strands (`GetArribaFusionType`) |
 | `fusion_transcript` | See below |
-| `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts`, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame |
+| `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts`, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame; without an isoform of the 3' part only the first one of the 5' part is tried |
 | `reading_frame`, `peptide_sequence` | Translation of the assembled transcript between the gaps next to the junction, from the start codon of the 5' isoform or in its frame; needs `ATG` at the start of the coding region. The peptide is left out when the frame is `stop-codon` |
-| `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
+| `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains` with `ArribaFusionEvent.TranscribedStrand1/2`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
 | `tags` | Labels of the lines of `Tags` whose first gene or range matches gene 1 and whose second one matches gene 2 (rules of the blacklist, without its keywords); characters outside of `!`-`~` and commas become `_` |
 | `filters` | Filter of the event, and the filters of its reads with the number of reads, in alphabetical order |
 
@@ -422,7 +422,7 @@ with less than 10 % of the highest coverage are cut off. The signs: `|` junction
 | Events that differ in their directions only are equal for the sort; `std::sort` leaves their order open when there are more than 16 events | Order of the events |
 
 Check: 1 800 generated inputs (cases 0-599, 2000000-2000399, 2001000-2001399 and 2002000-2002399 of `harness18.cpp`; genomes, GTF, SAM, tags, protein domains and random command lines) were run through the original program, with its isoform maps ordered by transcript id, and through this code. 8.1 million values were compared, among them 97 992 lines and
-line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 46 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
+line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 47 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
 
 **Chained stages (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14, WP15).** The stages share one state, as in `main()`: a stage sees the fragments and events as the stages before it left them. Fill `SplitReadList1`, `SplitReadList2` and
 `DiscordantMateList` of **all** events and set `ArribaAlignment.IsExonic` (Arriba's `alignment_t::exonic`); nothing else has to be carried from stage to stage. The rules:
