@@ -18,6 +18,7 @@ work directory of your choice. `<work>` below is any empty directory outside the
 | AGFusion / pyensembl | 1.5.0 / 2.47.0 | PyPI |
 | Biopython | 1.89 | PyPI |
 | deconstructSigs | 1.9.0 | https://github.com/raerose01/deconstructSigs |
+| SigProfilerExtractor / SigProfilerAssignment / sigProfilerPlotting | 1.6.1 / 1.1.6 / 1.6.0 | PyPI |
 
 Last run: perl 5.38.2, g++ 13.3, python 3.13, R 4.3 on Linux x86-64.
 
@@ -79,3 +80,13 @@ stored file. The seeds are in the script.
     Rscript deconstructsigs_oracle.R <deconstructSigs> <work>
 
 It writes `deconstructsigs_signatures_cosmic_v2.tsv` and `deconstructsigs_whichsignatures_oracle.tsv` into `<work>`; it reads `../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt`.
+
+## SigProfilerExtractor
+
+    pip download --no-deps SigProfilerExtractor==1.6.1 SigProfilerAssignment==1.1.6 sigProfilerPlotting==1.6.0    # unpack the three wheels into <site>
+    python3 -I sigprofiler_selectrank_oracle.py <site> <work>/sigprofiler_selectrank_oracle.jsonl.gz 5 10 27 37 39 53 56 61 73 78 82 86 89 90 101 107 110 114 118 119 127 129 130 137 139 142 144 150 174 178 184 187 192 193 203 204 208 213 216 225 229 231 235 237 248 266 279 292
+
+It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.5.3, scipy 1.18.1, scikit-learn 1.10.0 and pandas 3.0.5 (about 35 seconds) and writes one JSON object per case: the
+input, the factors `w` (rank, replicate, signature, channel), the last replicate matrix, the solution of every rank and the selected rank. The header of the script lists what is replaced; PyTorch is
+not needed. The 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the rank choice occurs at least three times (as often as
+there are, if fewer). Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.

@@ -398,3 +398,21 @@ Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shar
 | `SelectRank_NumPyStream_IsDeterministicAndDiffersFromDefault`, `InvalidStreamOrSeed_Throws` | contract |
 | `GaussianMixtureCutoff_*` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`): exact cutoffs, dependence on the random state, equal components | SigProfilerExtractor `get_normalization_cutoff` with scikit-learn 1.10.0 |
 | `GaussianMixtureState_IsDerivedFromTheRootSeed_AsSigProfiler` | NumPy `SeedSequence(0).generate_state(1)[0]` = 2968811710 |
+
+
+## Review 2026-12 (B23, WP21) - the solutions of SelectRank
+
+Class `OncologyAnalyzer_SigProfilerSolutions_Tests`. The oracle is `sigProfilerExtractor()` of SigProfilerExtractor 1.6.1, executed on random matrices by
+`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; what is replaced is listed in the header of the script).
+
+| Test | Expected value from |
+|------|---------------------|
+| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (48 cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
+| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (48 cases) | oracle: solution and `P-value`; without a stable rank (5 cases) the smallest rank, a declared deviation |
+| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 16, range lowered 31, both limits lowered 19, manual cutoff 12, no stable rank 5 |
+| `SelectRank_SampleWithoutMutations_IsLeftOut`, `SelectRank_MinRankAboveTheSamples_EvaluatesTheNumberOfSamples`, `SelectRank_OneReplicate_NeedsAnAnalysisOfRankOneOnly` | `sigpro.py` `check_input_samples`, `startProcess`, `endProcess` |
+| `SelectRank_NoMutationsOrLog2BelowOne_NamesTheMatrix` | contract |
+| `SelectRank_Normalization_IsCheckedAsInSigProfilerExtractor`, `SelectRank_ManualCutoff_IsUsedInsteadOfTheMixtureCutoff` | `check_matrix_normalization`; `100X` = 100 x channels |
+| `SelectRank_ReconstructionErrors_AreTwoQuantities` | by hand: exact two-signature matrix, replicate objectives 1, 2, 6 |
+| `RefitSamples_FewMutationsOnManySignatures_LargestExposureTakesTheDifference_AsInTheReference` | executed `fit_signatures_pool`: -3 and nine times 1 |
+| `GetSelectedSolution_ResultWithoutSolutions_Throws`, `ExtractSignatures_ToleranceNotANumber_Throws`, `ExtractSignatures_LargestIterationLimit_DoesNotReserveMemory` | contract |
