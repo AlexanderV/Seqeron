@@ -731,8 +731,7 @@ public sealed partial class EmbossSeqFeatureTable
         }
         else if (!flags.HasFlag(EmbossLocationBits.RemoteId) && !flags.HasFlag(EmbossLocationBits.Label))
         {
-            Length = Math.Max(Length, f.Start);
-            Length = Math.Max(Length, f.End);
+            Extend(f);
         }
 
         if (!string.IsNullOrEmpty(label))
@@ -742,6 +741,13 @@ public sealed partial class EmbossSeqFeatureTable
         }
         Attach(f, parent);
         return f;
+    }
+
+    // Len = AJMAX(Len, Start), AJMAX(Len, End): unsigned values (a negative position is larger than every length)
+    private void Extend(EmbossSeqFeature feature)
+    {
+        Length = unchecked((int)Math.Max((uint)Length, (uint)feature.Start));
+        Length = unchecked((int)Math.Max((uint)Length, (uint)feature.End));
     }
 
     /// <summary><c>ajFeatNewProtFlags</c> / <c>ajFeatNewProtFlagsSub</c>: a protein feature.</summary>
@@ -764,8 +770,7 @@ public sealed partial class EmbossSeqFeatureTable
         };
         if (!flags.HasFlag(EmbossLocationBits.RemoteId) && !flags.HasFlag(EmbossLocationBits.Label))
         {
-            Length = Math.Max(Length, f.Start);
-            Length = Math.Max(Length, f.End);
+            Extend(f);
         }
 
         Attach(f, parent);

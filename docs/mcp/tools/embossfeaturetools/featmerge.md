@@ -32,6 +32,9 @@ placeholder
 | `featureBegin` | integer | No | -fbegin1: the range start of the first table (default 1). |
 | `featureEnd` | integer | No | -fend1: the range end of the first table (default: its length). |
 | `files` | object | No | More files by name (file name -> text) that featuresAValue / featuresBValue may name, list files included ('@list'). |
+| `definitions` | string | No | The text of an EMBOSS configuration file (.embossrc) that defines feature databases: DB / DBNAME name [ type: "Features" method: M format: F ... ], RES, INCLUDE, SET; null = none. |
+| `serverReplies` | object | No | The replies of servers by what the program asks for (the tool opens no connection): HTTP (url, http, das): the address -> the whole reply with its status line and header lines; SQL (chado): the database address, a blank and the statement -> the rows one to a line with the columns between tabs; null = the connection is refused. |
+| `unknownHosts` | object | No | Hosts that the resolver does not find (host -> its message, e.g. "Name or service not known"). |
 
 ## Output Schema
 

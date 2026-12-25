@@ -46,7 +46,7 @@ public sealed class EmbossRemoteSeq(IReadOnlyDictionary<string, string> files, I
     private EmbossNames? _names;
 
     // seqMakeUsa (ajSeqGetUsaS of a sequence with no USA): database-id, asis::TEXT or format::file[:entry], and the range [begin:end] or [-end:-begin:r]
-    private static string MakeUsa(EmbossSeq t)
+    internal static string MakeUsa(EmbossSeq t)
     {
         var sb = new System.Text.StringBuilder();
         if (t.Db.Length > 0)

@@ -999,6 +999,7 @@ public static partial class EmbossReportWriter
             uint jstart = Math.Max(6u, istart);
             jstart -= 6;
             uint jend = Math.Min(seqLen, unchecked(iend + 4));
+            _ = MotifTmpRes.FirstReserve(unchecked((uint)(ilen + 10)));      // ajStrAssignResC(&tmpstr, ilen+10, "") of a string that does not exist yet
             string spaces = Spaces(unchecked(istart + 1), iend);
             string subseq = SubS(seqalias, jstart, jend);
             sb.Append("Length = ").Append(Int(ilen)).Append('\n');
@@ -1154,14 +1155,22 @@ public static partial class EmbossReportWriter
             return m == 0 ? i : unchecked(i + (v - m));
         }
 
+        // ajStrSetResRound of no string: the size rounded up to 32 (in 32 bits: a size just below 0 wraps to 0, which gives the default size) as a signed number; a negative one is a huge size for the allocation, which fails
+        internal static uint FirstReserve(uint size)
+        {
+            uint rounded = Round(size == 0 ? 1 : size, 32);
+            if (unchecked((int)rounded) < 0)
+                throw new InvalidOperationException("The reference program dies here: it reserves a text of a negative size for a feature that ends before it starts, and the memory allocation fails.");
+            return rounded == 0 ? 32 : Round(rounded, 16);
+        }
+
         public void Assign(uint size)
         {
             uint isize = size == 0 ? 1 : size;
             if (_null)
             {
                 _null = false;
-                uint r = Round(isize, 32);
-                _res = r == 0 ? 32 : Round(r, 16);
+                _res = FirstReserve(isize);
                 return;
             }
 

@@ -30,6 +30,9 @@ placeholder
 | `featureBegin` | integer | No | -fbegin: the first table is cut to this range start (default 1; negative counts from the end). |
 | `featureEnd` | integer | No | -fend: the first table is cut to this range end (default: its length). |
 | `files` | object | No | More files by name (file name -> text) that featuresValue may name: a list file ('@list' or 'list::list': one query per word of a line, '#' starts a comment, the queries are files with an optional 'format::' prefix and [begin:end] suffix, or lists again), the files the list names; a file that is not here does not exist. 'asis::' is refused for features as the program refuses it. |
+| `definitions` | string | No | The text of an EMBOSS configuration file (.embossrc) that defines feature databases: DB / DBNAME name [ type: "Features" method: M format: F ... ], RES, INCLUDE, SET; null = none. |
+| `serverReplies` | object | No | The replies of servers by what the program asks for (the tool opens no connection): HTTP (url, http, das): the address -> the whole reply with its status line and header lines; SQL (chado): the database address, a blank and the statement -> the rows one to a line with the columns between tabs; null = the connection is refused. |
+| `unknownHosts` | object | No | Hosts that the resolver does not find (host -> its message, e.g. "Name or service not known"). |
 
 ## Output Schema
 

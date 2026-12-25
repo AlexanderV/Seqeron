@@ -126,6 +126,8 @@ public static class EmbossTwofeatProgram
             return new EmbossFeatureReportOutput("", died.Messages) { Died = true };
         }
 
+        if (EmbossFeatureReports.UnknownFormat(r.Report, "table", context))
+            return new EmbossFeatureReportOutput("", [.. context.Messages, "Died: Report option -outfile: Validation failed"]) { Died = true };
         var options = EmbossFeatureReports.Options("twofeat", "table", r.Report, r.CommandLine, r.RunDate, r.ReportFile, context, true);
         if (EmbossFeatureReports.ValidateTags(options, context))
             return new EmbossFeatureReportOutput("", [.. context.Messages, "Died: Report option -outfile: Validation failed"]) { Died = true };

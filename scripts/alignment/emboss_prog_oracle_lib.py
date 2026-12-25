@@ -171,10 +171,8 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
     for root, _, names in os.walk(work):
         for nme in names:
             rel = os.path.relpath(os.path.join(root, nme), work)
-            if rel not in files:
-                outfiles[rel] = open(os.path.join(root, nme), 'rb').read().decode('latin-1')
-            elif open(os.path.join(root, nme), 'rb').read().decode('latin-1') != files[rel]:
-                outfiles[rel] = open(os.path.join(root, nme), 'rb').read().decode('latin-1')
+            if rel not in files or open(os.path.join(root, nme), 'rb').read().decode('latin-1') != files[rel]:
+                outfiles[os.fsencode(rel).decode('latin-1')] = open(os.path.join(root, nme), 'rb').read().decode('latin-1')     # the name as its bytes, as every text of a row
     out, err = outb.decode('latin-1'), errb.decode('latin-1')
     if edata:
         cut = lambda t: t.replace(work + '/', '')
@@ -185,7 +183,16 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
     return rc, out, err, outfiles, hang
 
 
-def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False, auto=True, stdin_text=None):
+def _in_padding(record):
+    """a valgrind record of a one byte write into the padding behind a heap block"""
+    place = re.search(rb'is (\d+) bytes after a block of size (\d+) alloc', record)
+    if not place or not re.search(rb'Invalid write of size 1\b', record):
+        return False
+    behind, size = int(place.group(1)), int(place.group(2))
+    return size + behind < max(24, (size + 8 + 15) // 16 * 16 - 8)
+
+
+def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False, auto=True, stdin_text=None, tolerate_slack=False):
     """True when the run reads or writes invalid memory (valgrind -q reports an error): such a run has no defined result and is refused by the port"""
     valgrind = shutil.which('valgrind')
     if not valgrind:
@@ -202,6 +209,11 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False, au
         vg = subprocess.run([valgrind, '-q', '--error-exitcode=99', prog] + (['-auto'] if auto else []) + args, cwd=work, capture_output=True, timeout=120, env=env, stdin=subprocess.DEVNULL if stdin_text is None else None, input=None if stdin_text is None else stdin_text.encode('latin-1'))
     except subprocess.TimeoutExpired:
         raise TimeoutError('valgrind did not finish: the row is dropped (a slow machine must not make a refusal)')
+    if tolerate_slack:
+        # B09 WP113f: a write of one byte behind a heap block that stays in the padding of its glibc chunk (usable size max(24, (n + 8 + 15) // 16 * 16 - 8)) changes nothing the program ever reads: the NUL that
+        # ajfeatdb.c puts at the length of the prefix of a query into the buffer of a name that is shorter
+        records = [r for r in re.split(rb'\n==\d+== \n', vg.stderr) if r.strip() and not _in_padding(r)]
+        return any(re.search(rb'(Invalid|Conditional|Use of|Syscall|Mismatched|Source and destination|Process terminating)', r) for r in records)
     if tolerate_underflow:
         # a read of one byte before a heap block is the high byte of the size field of the chunk header (always 0): the loop `for(...; p[pos]; ...)` of the programs stops there as at a NUL (benign, deterministic)
         records = re.split(rb'\n==\d+== \n', vg.stderr)
@@ -317,7 +329,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 print('row', len(rows), 'not deterministic: dropped', args, file=sys.stderr)
                 continue
             try:
-                vgbad = extra.get('vg') and rc >= 0 and not hang and VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                vgbad = extra.get('vg') and rc >= 0 and not hang and VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow', tolerate_slack=extra['vg'] == 'slack')
             except TimeoutError as ex:
                 print('row', len(rows), ex, args, file=sys.stderr)
                 continue
@@ -326,7 +338,7 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 continue                                                            # a run that differs from its twin and reads valid memory only is not an oracle value
             if rc == -11 and not hang and extra.get('vg') and os.environ.get('VG_CONFIRM_SIGNAL', '1') == '1':
                 try:
-                    confirmed = VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                    confirmed = VB(rbin, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow', tolerate_slack=extra['vg'] == 'slack')
                 except TimeoutError as ex:
                     print('row', len(rows), ex, args, file=sys.stderr)
                     continue
@@ -354,6 +366,9 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 rc, hang, o, e, outfiles = -11, False, '', '', {}              # the allocation of a gigantic array (an unsigned index below 0): the result depends on the memory of the machine: refused by the port
             if rc == -25:
                 o, e, outfiles = '', '', {}                                         # killed by the file size limit (an endless or gigantic output): the partial output is not an oracle value, the port refuses the run
+            after = extra.pop('after', None)                                       # B09 WP113f: after(extra, rc, out, err) adds what the runs did to the servers of the generator (the statements they sent)
+            if after:
+                after(extra, rc, o, e)
             row = {'id': len(rows), 'prog': rprog, 'args': args, 'files': {k: v for k, v in files.items()}, 'rc': rc, 'out': o, 'err': e, 'outfiles': outfiles, 'hang': hang, 'epoch': epoch}
             row.update({k: v for k, v in extra.items()})
             rows.append(row)

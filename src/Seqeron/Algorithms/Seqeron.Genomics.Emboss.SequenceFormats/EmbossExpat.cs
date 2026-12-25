@@ -29,6 +29,16 @@ internal static partial class EmbossExpat
     [GeneratedRegex("""\G(?:%(?<pe>[^ \t\r\n;%"'<>\]]+);|[ \t\r\n]+|<!--(?:(?!--).)*-->|<\?(?:(?!\?>).)*\?>|<!(?!--)(?:"[^"]*"|'[^']*'|[^"'<>])*>)""", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex SubsetPiece();
 
+    [GeneratedRegex("""^<!ENTITY[ \t\r\n]+([^ \t\r\n%"']+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex GeneralEntity();
+
+    // a declaration of the attributes of an element, and one attribute of it with its default
+    [GeneratedRegex("""^<!ATTLIST[ \t\r\n]+(?<element>[^ \t\r\n>]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex AttributeList();
+
+    [GeneratedRegex("""\G[ \t\r\n]+(?<name>[^ \t\r\n"'>]+)[ \t\r\n]+(?:NOTATION[ \t\r\n]*\([^)]*\)|\([^)]*\)|[A-Z]+)[ \t\r\n]+(?:#REQUIRED|#IMPLIED|(?:#FIXED[ \t\r\n]+)?(?:"(?<value>[^"]*)"|'(?<value>[^']*)'))""", RegexOptions.CultureInvariant)]
+    private static partial Regex AttributeDefault();
+
     // the system literal of an external identifier in a declaration of an entity or a notation: the parser takes any text, so it is replaced by one the .NET reader takes too
     [GeneratedRegex("""^(?<head><!(?:ENTITY|NOTATION)[ \t\r\n]+(?:%[ \t\r\n]+)?[^ \t\r\n"']+[ \t\r\n]+(?:SYSTEM[ \t\r\n]+|PUBLIC[ \t\r\n]+(?:"[^"]*"|'[^']*')[ \t\r\n]+))(?:"[^"]*"|'[^']*')""", RegexOptions.CultureInvariant)]
     private static partial Regex SystemLiteral();
@@ -137,6 +147,126 @@ internal static partial class EmbossExpat
     {
         int line = FailureLine(bytes);
         return line != 0 && FailureLine(bytes + "<z/>\n") == line;
+    }
+
+    /// <summary>
+    /// The fault of the DOM of the library (<c>domExpatEntity</c>, <c>domExpatNotation</c>): the handler of a declaration of an entity or a notation takes the document type off the stack of open nodes and does
+    /// not put it back, so a third such declaration that the parser reaches - whatever follows it in the document - finds the stack empty.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The reference program dies by a fault.</exception>
+    public static void RefuseThirdDeclaration(string bytes)
+    {
+        int failed = FailureLine(bytes);
+        string? decoded = Decode(bytes, out bool standalone)
+            ?? Decode(string.Concat(EmbossSeqin.SplitLines(bytes).Take(Math.Max(failed - 1, 0))), out standalone);
+        if (decoded is null)
+            return;
+        var (declared, _, third) = Declarations(decoded, standalone, "");
+        if (declared >= 3 && Parse(decoded[..third] + "]><z/>", standalone) == 0)
+            throw new InvalidOperationException("The reference program dies by a fault: its XML reader takes a node from an empty stack at the third declaration of an entity or notation of a document type.");
+    }
+
+    // what an internal subset declares that the handlers of the reader see: the number of declarations of general entities and of notations (and where the third ends), and the default of the attribute id of the
+    // elements named tag
+    private static (int Nodes, string? DefaultId, int Third) Declarations(string text, bool standalone, string tag)
+    {
+        var doctype = Doctype().Match(text);
+        if (!doctype.Success)
+            return (0, null, 0);
+        int at = doctype.Index + doctype.Length;
+        if (at >= text.Length || text[at] != '[')
+            return (0, null, 0);
+        var entities = new HashSet<string>(StringComparer.Ordinal);
+        int notations = 0, third = 0;
+        bool parameters = false, declaredId = false;
+        string? defaultId = null;
+        for (int end = at + 1; SubsetPiece().Match(text, end) is { Success: true, Length: > 0 } piece; end += piece.Length)
+        {
+            parameters |= piece.Groups["pe"].Success;
+            if (piece.Value.StartsWith("<!NOTATION", StringComparison.Ordinal))
+                notations++;
+            if (parameters && !standalone)
+                continue;                                               // expat does not take what follows a parameter entity it has not read
+            var declared = GeneralEntity().Match(piece.Value);
+            if (declared.Success && declared.Groups[1].Value is var name && name is not ("lt" or "gt" or "amp" or "apos" or "quot"))
+                entities.Add(name);
+            if (third == 0 && entities.Count + notations >= 3)
+                third = end + piece.Length;
+            var list = AttributeList().Match(piece.Value);
+            if (!list.Success || list.Groups["element"].Value != tag)
+                continue;
+            for (var one = AttributeDefault().Match(piece.Value, list.Length); one.Success; one = one.NextMatch())
+            {
+                if (one.Groups["name"].Value != "id" || declaredId)
+                    continue;
+                declaredId = true;                                      // the first declaration of an attribute counts
+                if (one.Groups["value"].Success)
+                    defaultId = System.Net.WebUtility.HtmlDecode(one.Groups["value"].Value.ReplaceLineEndings(" ").Replace('\t', ' '));
+            }
+        }
+
+        return (entities.Count + notations, defaultId, third);
+    }
+
+    /// <summary>
+    /// The elements named <paramref name="tag"/> of the DOM that <c>ajDomReadFilebuff</c> builds of a text, in document order: the attribute <c>id</c> ("" without one) and what <c>ajDomElementGetText</c> gives
+    /// (the text the element begins with, null when it begins with something else); both as bytes, one character each. <paramref name="bytes"/> is a text the parser accepts (<see cref="Accepts"/>).
+    /// </summary>
+    public static List<(string Id, string? Text)> Elements(string bytes, string tag)
+    {
+        string decoded = Decode(bytes, out bool standalone)!;
+        // the handler of a declaration of an entity or a notation takes the document type off the stack of open nodes and does not put it back: the end of the document type takes the document itself,
+        // and no element is added to it any more (a third such declaration ends the program, RefuseThirdDeclaration)
+        var (declared, defaultId, _) = Declarations(decoded, standalone, tag);
+        var found = new List<(string Id, string? Text)>();
+        if (declared > 0)
+            return found;
+#pragma warning disable S2755
+        using var reader = new XmlTextReader(new StringReader(Prepared(decoded, standalone)!))
+        {
+            Namespaces = false,
+            DtdProcessing = DtdProcessing.Parse,
+            XmlResolver = new NothingExternal(),
+            EntityHandling = EntityHandling.ExpandEntities,
+            Normalization = true,
+        };
+#pragma warning restore S2755
+        var content = new StringBuilder();
+        int open = -1;                                                  // the element whose first child is being collected
+        void Close()
+        {
+            if (open >= 0 && content.Length > 0)
+                found[open] = (found[open].Id, Bytes(content.ToString()));
+            open = -1;
+        }
+
+        while (reader.Read())
+        {
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace:
+                    if (open >= 0)
+                        content.Append(reader.Value);
+                    break;
+                case XmlNodeType.ProcessingInstruction:                 // the handler of the reader adds no node
+                    break;
+                default:
+                    Close();
+                    if (reader.NodeType == XmlNodeType.Element && reader.Name == tag)
+                    {
+                        found.Add((Bytes(reader.GetAttribute("id") ?? defaultId ?? ""), null));
+                        content.Clear();
+                        open = reader.IsEmptyElement ? -1 : found.Count - 1;
+                    }
+
+                    break;
+            }
+        }
+
+        Close();
+        return found;
+
+        static string Bytes(string value) => Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(value));
     }
 
     // the decoded text parsed whole: 0, or the line of the error (int.MaxValue when the document type cannot be read)

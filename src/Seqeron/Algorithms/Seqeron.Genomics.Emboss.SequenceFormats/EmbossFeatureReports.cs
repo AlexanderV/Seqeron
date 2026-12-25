@@ -41,6 +41,18 @@ public static class EmbossFeatureReports
         };
     }
 
+    /// <summary>The first validation of <c>acdSetReport</c>: the report format must exist (the program dies otherwise).</summary>
+    /// <returns>True when the format is unknown: the error is in <paramref name="context"/>.</returns>
+    public static bool UnknownFormat(EmbossReportQualifiers? rq, string defaultFormat, EmbossFeatureReadContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        string formatText = rq?.Format ?? defaultFormat;
+        if (EmbossReportFormats.TryParse(formatText, out _))
+            return false;
+        context.Error($"Unknown report format '{formatText}'");
+        return true;
+    }
+
     /// <summary>The ACD validation of the report (<c>acdSetReport</c>): a format that needs more tags than the program has (diffseq) is an error and the program dies.</summary>
     public static bool ValidateTags(EmbossReportOptions options, EmbossFeatureReadContext context)
     {
@@ -87,38 +99,6 @@ public static class EmbossFeatureReports
         }
     }
 
-    // seqMakeUsa: the USA of a sequence (format::file:entry and the range)
-    public static string MakeUsa(EmbossSeq t)
-    {
-        var sb = new System.Text.StringBuilder();
-        if (t.Db.Length > 0)
-            sb.Append(t.Db).Append("-id:").Append(t.Entryname);
-        else if (t.Entryname.Length > 0)
-            sb.Append(t.Formatstr).Append("::").Append(t.Filename).Append(':').Append(t.Entryname);
-        else
-            sb.Append(t.Formatstr).Append("::").Append(t.Filename);
-        var range = new System.Text.StringBuilder("[");
-        if (t.Reversed)
-        {
-            if (t.End != 0)
-                range.Append(-t.End);
-            range.Append(':');
-            if (t.Begin != 0)
-                range.Append(-t.Begin);
-            range.Append(":r");
-        }
-        else
-        {
-            if (t.Begin != 0)
-                range.Append(t.Begin);
-            range.Append(':');
-            if (t.End != 0)
-                range.Append(t.End);
-        }
-
-        range.Append(']');
-        if (range.Length > 3)
-            sb.Append(range);
-        return sb.ToString();
-    }
+    /// <summary><c>seqMakeUsa</c>: the USA of a sequence (database-id, <c>asis::</c>TEXT or format::file[:entry], and the range).</summary>
+    public static string MakeUsa(EmbossSeq t) => EmbossRemoteSeq.MakeUsa(t);
 }

@@ -584,6 +584,9 @@ public sealed class EmbossAcdArgs
             AcdMessages.Add(message);
     }
 
+    /// <summary>The run state <paramref name="context"/> is the one whose messages the run prints (<see cref="Attach"/>).</summary>
+    internal bool Holds(EmbossFeatureReadContext context) => ReferenceEquals(_context, context);
+
     /// <summary>The messages the program printed before an item died that it did not catch itself (the run state it attached).</summary>
     internal IReadOnlyList<string> PrintedMessages => _context?.Messages ?? [];
 

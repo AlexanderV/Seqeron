@@ -81,6 +81,25 @@ public sealed partial class EmbossNames
         }
     }
 
+    /// <summary>The definition of a server (<c>namSvrMasterTable</c>); null = none.</summary>
+    internal EmbossDatabase? ServerDefinition(string server) => _servers.GetValueOrDefault(server);
+
+    /// <summary><c>ajNamSvrListListDatabases</c>: the databases of the cache file of a defined server, in the order of their names; the messages of the call go to <paramref name="context"/>. B09 WP113f.</summary>
+    internal List<EmbossDatabase> ServerDatabases(string server, EmbossFeatureReadContext context)
+    {
+        int before = Messages.Count;
+        ServerCache? cache = null;
+        if (_servers.TryGetValue(server, out var definition))
+        {
+            cache = ServerCacheOf(definition, server);
+            if (cache is null)
+                Messages.Add($"Warning: Server '{server}' has no databases");
+        }
+
+        context.Messages.AddRange(Messages.Skip(before));
+        return cache is null ? [] : [.. cache.Databases.Values.OrderBy(d => d.Name, StringComparer.Ordinal)];
+    }
+
     /// <summary>The database <paramref name="database"/> of a cache file that has been read (<c>namSvrDatabaseTable</c>); null = none.</summary>
     internal (EmbossDatabase Server, EmbossDatabase Database)? CachedServerDatabase(string database, string server) =>
         _servers.TryGetValue(server, out var definition) && _serverCaches.TryGetValue(server, out var cache) && cache.Databases.TryGetValue(database, out var found) ? (definition, found) : null;

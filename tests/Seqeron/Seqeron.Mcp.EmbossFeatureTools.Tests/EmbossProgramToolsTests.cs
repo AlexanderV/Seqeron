@@ -72,6 +72,25 @@ public class EmbossProgramToolsTests
     }
 
     [Test]
+    public void FeatureDatabases_AreReadThroughTheDefinitions_AsThePrograms()
+    {
+        // featcopy 6.6.0 (B09 WP113f, a row of emboss_prog_featcopy.featdb: the method das, the reply of its server given; the address the program requests)
+        var replies = new Dictionary<string, string?> { ["http://db.example.test:80/das/hg19/features?segment=seq1"] = "HTTP/1.1 200 OK\nContent-Type: text/plain\n\n<?xml version=\"1.0\" standalone=\"no\"?>\n<DASGFF>\n<GFF version=\"1.0\" href=\"http://x\">\n<SEGMENT id=\"seq1\" start=\"5\" stop=\"312\" version=\"1.0\" label=\"x\">\n<FEATURE id=\"f0\" label=\"lab0\">\n <TYPE id=\"SO:0000704\" category=\"transcription\" cvId=\"SO:0000439\">txt</TYPE>\n <METHOD id=\"EMBL\">m</METHOD>\n <START>91</START>\n <END>260</END>\n <SCORE>-</SCORE>\n <ORIENTATION>-</ORIENTATION>\n</FEATURE>\n</SEGMENT>\n</GFF>\n</DASGFF>\n" };
+        var das = EmbossFeatureToolsTools.Featcopy("", "fdas-id:seq1", "gff", definitions: "DBNAME fdas [\n  type: \"Features\"\n  format: \"dasgff\"\n  method: \"das\"\n  url: \"http://db.example.test/das/hg19\"\n  fields: \"segment\"\n]\n", serverReplies: replies);
+        Assert.That(das.Text, Does.StartWith("##gff-version 3\n##sequence-region seq1 1 307\n#!Date "));
+        Assert.That(das.Text, Does.EndWith("seq1\tEMBL\tgene\t91\t260\t.\t-\t.\tID=f0;Ontology_term=SO:0000439;category=transcription\n"));
+        Assert.That(() => EmbossFeatureToolsTools.Featcopy("", "fdas-id:seq1", "gff", definitions: "DBNAME fdas [\n  type: \"Features\"\n  format: \"dasgff\"\n  method: \"das\"\n  url: \"http://db.example.test/das/hg19\"\n  fields: \"segment\"\n]\n"), Throws.ArgumentException.With.Message.Contains("'http://db.example.test:80/das/hg19/features?segment=seq1'"));
+        // the method direct: the database directory is made of entries of files (featcopy, feattext and featmerge of 6.6.0 on the same files)
+        const string direct = "DBNAME fdir [ type: \"Features\" format: \"embl\" method: \"direct\" directory: \"db\" filename: \"*.dat\" ]\n";
+        const string entry = "ID   AB1; SV 1; linear; genomic DNA; STD; UNC; 60 BP.\nXX\nFH   Key             Location/Qualifiers\nFH\nFT   gene            10..50\nFT                   /gene=\"abc\"\nXX\n//\n";
+        var files = new Dictionary<string, string> { ["db/a.dat"] = entry };
+        Assert.That(EmbossFeatureToolsTools.Featcopy("", "fdir:ab1", "bed", files: files, definitions: direct).Text, Is.EqualTo("track name=AB1 description=\"EMBOSS:6.6.0.0\" useScore=0\nAB1\t9\t49\tgene\t0\t+\t9\t49\t0\t1\t0\t41\n"));
+        Assert.That(EmbossFeatureToolsTools.Feattext("", "fdir:ab1", files: files, definitions: direct).Text, Is.EqualTo(entry));
+        Assert.That(EmbossFeatureToolsTools.Featmerge("", "", "fdir:ab1", "fdir:ab1", files: files, definitions: direct).Text, Does.EndWith("AB1\tEMBL\tgene\t10\t50\t.\t+\t.\tID=AB1.1;gene=abc\nAB1\tEMBL\tgene\t10\t50\t.\t+\t.\tID=AB1.1;gene=abc\n"));
+        Assert.That(() => EmbossFeatureToolsTools.Featcopy("", "fdir:zz", "gff", files: files, definitions: direct), Throws.ArgumentException.With.Message.Contains("Bad value for '-features'"));
+    }
+
+    [Test]
     public void Featmerge_CombinesTwoFeatureTables_AsTheProgram()
     {
         // featmerge 6.6.0 (A5-8c3f, F245): the features of the second table are copied into the first, which is written in the output format

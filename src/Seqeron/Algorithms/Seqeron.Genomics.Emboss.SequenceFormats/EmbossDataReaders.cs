@@ -434,14 +434,18 @@ internal sealed partial class EmbossDataInput
     {
         CloseBuffer();
         (_again, _chunk) = (result.Next, result.Chunk);
-        if (result.Lines is { } loaded)
+        if (result.Lines is { } loaded && !result.Stream)
         {
             _buffer = new EmbossDataBuffer(loaded, result.LastLine);
             return;
         }
 
         var files = new List<(string, EmbossLineFile?)>();
-        if (result.Asis)
+        if (result.Lines is { } connection)
+        {
+            files.Add(("", new EmbossLineFile(string.Concat(connection))));       // an FTP address: the server has applied the offset, and the messages name no file
+        }
+        else if (result.Asis)
         {
             files.Add(("asis", new EmbossLineFile(result.Text ?? "")));
         }

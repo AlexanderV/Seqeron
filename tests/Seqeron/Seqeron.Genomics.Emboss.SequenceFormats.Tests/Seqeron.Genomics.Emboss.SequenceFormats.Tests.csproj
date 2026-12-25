@@ -107,6 +107,16 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.obda_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.lists_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.svr_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP113f, R15-13g): sequence databases read through the access methods of a local or a server database, and feature databases; scripts/alignment/generate_emboss_prog_wp113f_oracle.py -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.gcg_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.dbxgcg_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.blast_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.uri_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.mart_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.das_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.sql_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.featdb_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.ensembl_oracle.jsonl.gz" />
     <!-- B09 WP112w: the default output file names of the programs that write sequences -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.outname_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.u_oracle.jsonl.gz" />

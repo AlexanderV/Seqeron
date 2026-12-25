@@ -1140,6 +1140,13 @@ Sources: EMBOSS 6.6.0 `emboss/dbtell.c`, `ajax/core/ajnam.c`, `ajfile.c`, `ajfmt
 - Not covered (row R15-13f): results that a server or an OBDA index holds.
 - F627: 184 tool documents named a server their tools are not in; `sync_mcp_tool_docs.py` compares the name with the folder.
 
+## B09 WP113f (F638 - F651): local, SQL and remote access methods, feature databases, address inputs
+
+- Reference: the installed EMBOSS 6.6.0 programs, its indexers (`dbigcg`, `dbxgcg`, `dbiblast`), `makeblastdb`, and the sources of `ajax` (`ajseqdb.c`, `ajfeatdb.c`, `ajmart.c`, `ajsql.c`, `ensembl/*.c`, `core`), read as text. The servers (MySQL 8, PostgreSQL, HTTP, FTP) are started by the generator in new mount and network namespaces: only the loopback interface, `/usr/share/EMBOSS` read-only, a private `/etc/hosts`. No real server is contacted, all data are invented and only the recorded results are committed.
+- Ten sets, **3 933 oracle rows** (`seqret.gcg` 336, `seqret.dbxgcg` 324, `seqret.blast` 320, `seqret.uri` 349, `seqret.sql` 480, `seqret.das` 423, `seqret.mart` 340, `seqret.ensembl` 500, `featreport.featdb` 520, `featcopy.featdb` 341); 207 of them are runs that die by a signal or never end, which the port must refuse.
+- The port opens no connection: the caller gives the replies (by address; SQL rows by database address and statement).
+- Observed, reproduced or refused with the run: `ajfeatdb.c` cuts a name of a dbi index at the length of the prefix of the query without the limit that `ajseqdb.c` and `ajtextdb.c` apply (a write past the buffer; in the padding of the block it changes nothing); a wildcard search of a whole index after the results list of the query was freed sorts no list (segmentation fault); the one feature table of a list of inputs keeps the type string of an earlier one; a record that a cut `dbi` index file does not have holds what was read before (the variables stay between the records; 12 rows of the `gcg` set and 12 appended to `dbindex_emblcd`, checked by `valgrind`).
+
 ## B09 WP113e (F629 - F637): databases whose entries a server or an OBDA index holds, `server:database` addresses
 
 - Reference: the installed EMBOSS 6.6.0 programs and the sources of `ajax` (`ajtextdb.c`, `ajfile.c`, `ajfileio.c`, `ajquery.c`, `ajnam.c`), read as text. The programs run in new mount and network namespaces: only the loopback interface, `/usr/share/EMBOSS` read-only, a private `/etc/hosts`; the server is the generator. No real server is contacted, all data are invented and only the recorded results are committed.

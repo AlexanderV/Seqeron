@@ -252,15 +252,15 @@ public sealed class EmbossHitTable
 /// </summary>
 public static class EmbossIndexAccess
 {
-    // ajBtreeReadEntriesC: the names of the database files ("directory/name"); the first line that is no comment is skipped by the library (it is the heading of the file)
-    private static List<string>? ReadEntries(string file, string indexdir, string directory, Func<string, string?> files)
+    // ajBtreeReadEntriesS (every access calls it; ajBtreeReadEntriesC has no caller): the names of the database files ("directory/name"); the first line that is no comment is skipped by the library (it is the heading of the file)
+    private static List<string> ReadEntries(string file, string indexdir, string directory, Func<string, string?> files, List<string>? references = null)
     {
         uint refcount = 0;
         string fn = indexdir.Length == 0 ? file : indexdir + "/" + file;
         fn += ".ent";
         string? text = files(fn);
         if (text is null)
-            throw new EmbossFatalException($"\n   EMBOSS An error in ajindex.c at line 11171:\nCannot open database entries file {fn}");
+            throw new EmbossFatalException($"\n   EMBOSS An error in ajindex.c at line 11322:\nCannot open database entries file {fn}");
         var lines = text.Split('\n').ToList();
         if (lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);
@@ -286,11 +286,22 @@ public static class EmbossIndexAccess
         for (; idx < lines.Count; idx++)
         {
             string line = lines[idx].TrimEnd('\r');
-            string name = refcount == 0 ? FirstWord(line) : line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            var words = refcount == 0 ? [] : line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            string name = refcount == 0 ? FirstWord(line) : words.FirstOrDefault() ?? "";
             result.Add(directory + "/" + name);
+            if (refcount != 0)
+                references?.Add(directory + "/" + (words.Length > 1 ? words[1] : ""));
         }
 
         return result;
+    }
+
+    // ajBtreeReadEntriesS: the names of the database files and, for an index whose entries have them, of the first reference file of each (null without one)
+    internal static (List<string> Files, List<string>? References) ReadEntriesAndReferences(string file, string indexdir, string directory, Func<string, string?> files)
+    {
+        var references = new List<string>();
+        var names = ReadEntries(file, indexdir, directory, files, references);
+        return (names, references.Count > 0 ? references : null);
     }
 
     // ajFmtScanS(line, "%S", &name): the first word
@@ -358,45 +369,26 @@ public static class EmbossIndexAccess
         results.MergeAnd(nstable);
     }
 
-    /// <summary><c>textAccessEmboss</c> for the whole query: the hits in order, then the text of the file of every hit from its offset.</summary>
-    /// <param name="references">The index of <c>dbxtax</c> (<c>taxAccessEmbossTax</c>), whose entries have a reference file: the reference offsets are not needed, the reader consumes the reference lines without a trace.</param>
-    public static EmbossQueryParse.ReadResult Emboss(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, bool references = false)
+    // textEmbossQryOpen with textEmbossQryEntry / textEmbossQryQuery (seqEmbossQryOpen / Entry / Query of a sequence database are the same): the files of the index and the hits; null when an index cannot be opened
+    private static (List<string> Files, List<string>? References, List<EmbossBtHit> Hits)? Search(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, string alias, bool references, bool restrict, bool byReference)
     {
-        var fail = new EmbossQueryParse.ReadResult(false, null, "", false);
-        if (qry.IndexDir.Length == 0)
-        {
-            context.Error($"no indexdir defined for database '{qry.DbName}'");
-            return fail;
-        }
-
-        string alias = qry.DbAlias.Length > 0 ? qry.DbAlias : qry.DbName.ToLowerInvariant();
-        if (qry.QueryType == EmbossQueryType.All)
-        {
-            // textEmbossAll: every file of the database that is included, read one after the other
-            var list = EmbossQueryParse.ReadResult.OfList([.. ReadEntries(alias, qry.IndexDir, qry.Directory, env.Files)!.Where(f => Included(f, qry.Exclude, qry.Filename)).Select(env.Files)], qry.Filename, qry.DbName);
-            if (list.Ok)
-                qry.QryDone = !qry.CaseId;
-            return list;
-        }
-
-        // the words that restrict the entries of a text database (textEmbossQry...) are its organisms and namespaces; a sequence or feature database has its organisms only (seqEmbossQry...), a taxonomy neither (taxEmbossQry...)
         var restrictions = new List<(string Words, string Field)>();
-        if (!references && qry.Organisms.Length > 0)
+        if (restrict && qry.Organisms.Length > 0)
             restrictions.Add((qry.Organisms, "org"));
-        if (!references && qry.Namespace.Length > 0 && qry.DataType is not ("sequence" or "features"))
+        if (restrict && qry.Namespace.Length > 0 && qry.DataType is not ("sequence" or "features"))
             restrictions.Add((qry.Namespace, "ns"));
 
         // textEmbossQryOpen: the id index and the index of every field of the query (the words of the query are lower case)
         var idcache = EmbossBtreeCache.OpenRead(alias, EmbossBtreeCache.FieldExtension("id"), qry.IndexDir, env.Files, context);
         if (idcache is null)
-            return fail;
-        var dbfiles = ReadEntries(alias, qry.IndexDir, qry.Directory, env.Files)!;
+            return null;
+        var (dbfiles, reffiles) = ReadEntriesAndReferences(alias, qry.IndexDir, qry.Directory, env.Files);
         var caches = new List<EmbossBtreeCache>();
         foreach (var field in qry.Fields)
         {
             var c = EmbossBtreeCache.OpenRead(alias, EmbossBtreeCache.FieldExtension(field.Field), qry.IndexDir, env.Files, context);
             if (c is null)
-                return fail;
+                return null;
             caches.Add(c);
         }
 
@@ -418,7 +410,14 @@ public static class EmbossIndexAccess
                 if (qry.Fields[i].Link == 'E' && hits.Count > 0)
                     continue;
                 if (!caches[i].Secondary)
-                    caches[i].IdentFetchHit(wild[i], hits, context, references);
+                {
+                    // seqEmbossQryEntry takes the hits with their reference offsets (ajBtreeIdentFetchHitref)
+                    if (byReference && caches[i].RefCount != 1 && caches[i].CountUnique + caches[i].CountAll != 0)
+                        context.Warn($"ajBtreeIdentFetchHitref called for cache '{caches[i].FileName}' with {caches[i].RefCount} reference files");
+                    caches[i].IdentFetchHit(wild[i], hits, context, references || byReference);
+                    if (qry.ResultsListLost && hits.Count > 0)
+                        throw EmbossQuery.ResultsListAssertion(437);
+                }
             }
 
             // textEmbossQryEntry: the hits go into the results table (hash order), restricted to the organisms and then to the namespaces
@@ -441,6 +440,7 @@ public static class EmbossIndexAccess
                 if (fd.Link == 'E' && lasthits > 0)
                     continue;
                 var list = new List<EmbossBtHit>();
+                int sorted = 0;
                 if (caches[i].Secondary)
                 {
                     if (!qry.Wild)
@@ -450,7 +450,16 @@ public static class EmbossIndexAccess
                 }
                 else
                 {
-                    caches[i].IdentFetchwildHit(wild[i], list);
+                    sorted = caches[i].IdentFetchwildHit(wild[i], list);
+                }
+
+                if (qry.ResultsListLost)
+                {
+                    // the list is gone: the first hit that is put into it fails an assertion (ajListPush of the prefix search, ajListPushAppend of the others), and the sort of no list dies by a fault
+                    if (list.Count > 0)
+                        throw EmbossQuery.ResultsListAssertion(sorted != 0 ? sorted : 437);
+                    if (sorted != 0)
+                        throw new InvalidOperationException("The reference program dies by a fault: it sorts the list of hits that an earlier query of the same input has freed.");
                 }
 
                 ulong fdhits = (ulong)list.Count;
@@ -492,6 +501,47 @@ public static class EmbossIndexAccess
             hits.AddRange(table.Values());
         }
 
+        return (dbfiles, reffiles, hits);
+    }
+
+    // seqAccessEmbossGcg: the search of an index whose entries have a reference file
+    internal static (List<string> Files, List<string>? References, List<EmbossBtHit> Hits)? SequenceHits(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, string alias)
+    {
+        if (qry.IndexDir.Length == 0)
+        {
+            context.Error($"no indexdir defined for database '{qry.DbName}'");
+            return null;
+        }
+
+        return Search(qry, env, context, alias, references: false, restrict: true, byReference: true);
+    }
+
+    /// <summary><c>textAccessEmboss</c> for the whole query: the hits in order, then the text of the file of every hit from its offset.</summary>
+    /// <param name="references">The index of <c>dbxtax</c> (<c>taxAccessEmbossTax</c>), whose entries have a reference file: the reference offsets are not needed, the reader consumes the reference lines without a trace.</param>
+    public static EmbossQueryParse.ReadResult Emboss(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, bool references = false)
+    {
+        var fail = new EmbossQueryParse.ReadResult(false, null, "", false);
+        if (qry.IndexDir.Length == 0)
+        {
+            context.Error($"no indexdir defined for database '{qry.DbName}'");
+            return fail;
+        }
+
+        string alias = qry.DbAlias.Length > 0 ? qry.DbAlias : qry.DbName.ToLowerInvariant();
+        if (qry.QueryType == EmbossQueryType.All)
+        {
+            // textEmbossAll: every file of the database that is included, read one after the other
+            var list = EmbossQueryParse.ReadResult.OfList([.. ReadEntries(alias, qry.IndexDir, qry.Directory, env.Files).Where(f => Included(f, qry.Exclude, qry.Filename)).Select(env.Files)], qry.Filename, qry.DbName);
+            if (list.Ok)
+                qry.QryDone = !qry.CaseId;
+            return list;
+        }
+
+        // the words that restrict the entries of a text database (textEmbossQry...) are its organisms and namespaces; a sequence or feature database has its organisms only (seqEmbossQry...), a taxonomy neither (taxEmbossQry...)
+        var search = Search(qry, env, context, alias, references, restrict: !references, byReference: false);
+        if (search is null)
+            return fail;
+        var (dbfiles, _, hits) = search.Value;
         if (hits.Count == 0)
             return fail;
 

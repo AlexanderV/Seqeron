@@ -57,6 +57,9 @@ internal sealed class EmbossReplyBuffer
     /// <summary><c>ajBuffreadLine</c>: the next line, null when there is none.</summary>
     public string? ReadLine() => _pos < _lines.Count ? _lines[_pos++] : null;
 
+    /// <summary>The number of lines that have been read.</summary>
+    public int Position => _pos;
+
     /// <summary><c>ajFilebuffClear(buff, 0)</c>: the lines read are dropped.</summary>
     public void DropRead()
     {
@@ -351,6 +354,16 @@ internal static class EmbossHttp
     /// <summary><c>ajHttpUrlrefParseC</c> and <c>ajHttpUrlrefSplitPort</c>: the host, the port (when the address names one) and the path (with its first <c>/</c>) of an address.</summary>
     public static void Deconstruct(string url, ref int port, out string host, out string path)
     {
+        var parts = Parts(url);
+        if (parts.Port.Length > 0 && CStr.ToInt(parts.Port, out int number))
+            port = number;
+        host = parts.Host;
+        path = "/" + parts.Absolute;
+    }
+
+    /// <summary>The same taken apart: the method ("" without one), the host (with a user name in front of <c>@</c>), the digits of the port ("" without one) and the path without its first <c>/</c>.</summary>
+    internal static (string Method, string Host, string Port, string Absolute) Parts(string url)
+    {
         int cut = url.IndexOf('#', StringComparison.Ordinal);
         if (cut >= 0)
             url = url[..cut];
@@ -359,6 +372,7 @@ internal static class EmbossHttp
             url = url[..cut];
         var text = new System.Text.StringBuilder(url);
         int post = 0;
+        string method = "";
         for (int p = 0; p < text.Length; p++)
         {
             char c = text[p];
@@ -372,16 +386,18 @@ internal static class EmbossHttp
                 break;
             if (c == ':')
             {
-                string method = text.ToString(post, p - post);
+                string before = text.ToString(post, p - post);
                 post = p + 1;
-                if (!method.StartsWith("URL", StringComparison.OrdinalIgnoreCase))
+                if (!before.StartsWith("URL", StringComparison.OrdinalIgnoreCase))
+                {
+                    method = before;
                     break;
+                }
             }
         }
 
         string rest = text.ToString(post, text.Length - post);
-        host = "";
-        string absolute = "";
+        string host = "", absolute = "", port = "";
         if (rest.StartsWith("//", StringComparison.Ordinal))
         {
             host = rest[2..];
@@ -405,13 +421,12 @@ internal static class EmbossHttp
                 p--;
             if (p != 0 && host[p] == ':')
             {
-                if (CStr.ToInt(host[(p + 1)..], out int number))
-                    port = number;
+                port = host[(p + 1)..];
                 host = host[..p];
             }
         }
 
-        path = "/" + absolute;
+        return (method, host, port, absolute);
     }
 
     /// <summary>
@@ -451,10 +466,14 @@ internal static class EmbossHttp
     }
 
     /// <summary><c>ajHttpRead</c>: the request with its redirects (301, 302, 307); null when no connection is made or the status of the last reply is 400 or above.</summary>
-    public static EmbossReplyBuffer? Read(EmbossQuery qry, EmbossQueryEnv env, string host, int port, string path, EmbossFeatureReadContext context)
+    public static EmbossReplyBuffer? Read(EmbossQuery qry, EmbossQueryEnv env, string host, int port, string path, EmbossFeatureReadContext context) =>
+        Read(qry.DbName, qry.DbHttpVer, qry.DbProxy, env, host, port, path, context);
+
+    /// <summary><c>ajHttpRead</c> / <c>ajHttpReadPos</c> with the name the messages call the database, the HTTP version and the proxy it is given.</summary>
+    public static EmbossReplyBuffer? Read(string database, string version, string databaseProxy, EmbossQueryEnv env, string host, int port, string path, EmbossFeatureReadContext context)
     {
-        _ = Version(qry.DbHttpVer, env, context);
-        var proxy = ProxyInfo(qry.DbProxy, env, context);
+        _ = Version(version, env, context);
+        var proxy = ProxyInfo(databaseProxy, env, context);
         string server = host;
         uint code = 0;
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -467,7 +486,7 @@ internal static class EmbossHttp
             string addressHost = proxy.Used ? host : server;
             if (!visited.Add($"{server} {addressHost} {port.ToString(CultureInfo.InvariantCulture)} {path}"))
                 throw new InvalidOperationException($"The reference program never stops on this input: the server redirects to 'http://{addressHost}:{port.ToString(CultureInfo.InvariantCulture)}{path}' again and again.");
-            string? reply = Open(qry.DbName, addressHost, server, port, path, proxy, context);
+            string? reply = Open(database, addressHost, server, port, path, proxy, context);
             if (reply is null)
             {
                 context.Error($"ajHttpRead: cannot open HTTP connection 'http://{host}{path}'");

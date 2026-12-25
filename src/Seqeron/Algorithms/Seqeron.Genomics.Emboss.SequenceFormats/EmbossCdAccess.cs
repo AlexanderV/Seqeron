@@ -27,67 +27,122 @@ public sealed class EmbossCdFile
 
     public short RecSize { get; }
 
-    // ajReadbinCharTrim: the bytes of the field up to a zero byte, without the blanks at their end
-    private string Field(int pos, int size)
+    // seqCdFileSeek: 300 + ipos * RecSize in 32-bit arithmetic
+    internal int Pos(uint ipos) => unchecked(300 + (int)(ipos * (uint)RecSize));
+
+    // fread: the bytes from `pos` the file has, at most `count`, over the start of `target`; what it does not have stays
+    internal int Read(long pos, Span<byte> target, int count)
     {
-        int e = pos;
-        int limit = Math.Min(_data.Length, pos + Math.Max(0, size));
-        while (e < limit && _data[e] != 0)
-            e++;
-        string t = pos < _data.Length ? Encoding.Latin1.GetString(_data, pos, Math.Max(0, e - pos)) : "";
-        return t.TrimEnd(' ');
+        int n = pos < 0 || pos >= _data.Length ? 0 : (int)Math.Min(Math.Max(0, count), _data.Length - pos);
+        if (n > 0)
+            _data.AsSpan((int)pos, n).CopyTo(target);
+        return n;
     }
 
-    private int Pos(uint ipos) => 300 + (int)(ipos * (uint)RecSize);
-
-    /// <summary><c>textCdIdxName</c>: the name of a record of an index of entries (the record is <c>RecSize - 10</c> characters, then the offset of the entry, the offset of its sequence and the division).</summary>
-    public string IdxName(uint ipos) => Field(Pos(ipos), RecSize - 10);
-
-    /// <summary><c>textCdIdxLine</c>.</summary>
-    public (string Name, uint AnnOffset, uint SeqOffset, short DivCode) IdxLine(uint ipos)
+    /// <summary>
+    /// The names of the divisions as <c>textCdQryOpen</c> / <c>seqCdQryOpen</c> read them one record after another (the code, an int16, and <c>RecSize - 2</c> characters) into one buffer: what a file that is shorter than it says
+    /// does not have stays in the buffer (<c>ajReadbinCharTrim</c>).
+    /// </summary>
+    public IEnumerable<string> DivisionNames()
     {
-        int p = Pos(ipos), n = RecSize - 10;
-        string name = Field(p, n);
-        uint ann = p + n + 4 <= _data.Length ? BitConverter.ToUInt32(_data, p + n) : 0;
-        uint sec = p + n + 8 <= _data.Length ? BitConverter.ToUInt32(_data, p + n + 4) : 0;
-        short div = p + n + 10 <= _data.Length ? BitConverter.ToInt16(_data, p + n + 8) : (short)0;
-        return (name, ann, sec, div);
+        var buffer = NewNameBuffer();
+        for (uint i = 0; i < NRecords; i++)
+            yield return DivisionName(i, buffer, true);
     }
 
-    /// <summary><c>textCdTrgName</c>: the target of a record of a target file (the record is the number of hits and the first hit, then <c>RecSize - 8</c> characters).</summary>
-    public string TrgName(uint ipos) => Field(Pos(ipos) + 8, RecSize - 8);
+    /// <summary>A buffer for the name of a division (all zero bytes).</summary>
+    public byte[] NewNameBuffer() => new byte[Math.Max(0, RecSize - 2) + 1];
 
-    /// <summary><c>textCdTrgLine</c>.</summary>
-    public (uint NHits, uint FirstHit, string Target) TrgLine(uint ipos)
-    {
-        int p = Pos(ipos);
-        uint nhits = p + 4 <= _data.Length ? BitConverter.ToUInt32(_data, p) : 0;
-        uint first = p + 8 <= _data.Length ? BitConverter.ToUInt32(_data, p + 4) : 0;
-        return (nhits, first, Field(p + 8, RecSize - 8));
-    }
-
-    /// <summary>A record of the file of hits (the number of an entry of the index of entries, 1 based).</summary>
-    public int HitAt(uint record)
-    {
-        int p = Pos(record);
-        return p + 4 <= _data.Length ? BitConverter.ToInt32(_data, p) : 0;
-    }
-
-    /// <summary>The division file: the name of a division (<c>textCdQryOpen</c> / <c>textCdQryFile</c>): the code (int16) and the name (<c>RecSize - 2</c> characters).</summary>
-    public string DivisionName(uint ipos, bool trim)
+    /// <summary>The name of the division <paramref name="ipos"/> read into <paramref name="buffer"/>: the bytes the file has, up to the first zero byte of the buffer; with <paramref name="trim"/> the blanks at the end are cut.</summary>
+    public string DivisionName(uint ipos, byte[] buffer, bool trim)
     {
         int p = Pos(ipos) + 2;
-        return trim ? Field(p, RecSize - 2) : RawField(p, RecSize - 2);
+        int n = p < 0 ? 0 : Math.Min(buffer.Length - 1, _data.Length - p);
+        if (n > 0)
+            Array.Copy(_data, p, buffer, 0, n);
+        int length = Array.IndexOf(buffer, (byte)0);
+        if (trim)
+        {
+            while (length > 0 && buffer[length - 1] == ' ')
+                buffer[--length] = 0;
+        }
+
+        return Encoding.Latin1.GetString(buffer, 0, length);
+    }
+}
+
+/// <summary>The static buffer the names of an index are read into (<c>textCdName</c> / <c>seqCdName</c> / <c>featCdName</c>): it is made anew when a longer name comes and lasts for the run of the program.</summary>
+internal sealed class EmbossCdNameBuffer
+{
+    private byte[] _bytes = [];
+    private int _longest;
+
+    /// <summary><c>ajReadbinCharTrim</c>: the bytes of the field the file has over the start of the buffer, a zero byte behind the field, the blanks at the end of the text cut.</summary>
+    public string Read(EmbossCdFile file, long pos, int size)
+    {
+        size = Math.Max(0, size);
+        if (_longest < size || _bytes.Length == 0)
+        {
+            _longest = size;
+            _bytes = new byte[size + 1];
+        }
+
+        file.Read(pos, _bytes, size);
+        _bytes[size] = 0;
+        int length = Array.IndexOf(_bytes, (byte)0);
+        while (length > 0 && _bytes[length - 1] == ' ')
+            _bytes[--length] = 0;
+        return Encoding.Latin1.GetString(_bytes, 0, length);
     }
 
-    private string RawField(int pos, int size)
+    /// <summary><c>name[length] = '\0'</c> of a search for a prefix.</summary>
+    public void Cut(int length)
     {
-        // ajReadbinChar into a C string: the text ends at the first zero byte
-        int limit = Math.Min(_data.Length, pos + Math.Max(0, size));
-        int e = pos;
-        while (e < limit && _data[e] != 0)
-            e++;
-        return pos < _data.Length ? Encoding.Latin1.GetString(_data, pos, Math.Max(0, e - pos)) : "";
+        if (length >= 0 && length < _bytes.Length)
+            _bytes[length] = 0;
+    }
+}
+
+/// <summary>
+/// The readers of the records of an index (<c>seqCdIdxName</c> / <c>seqCdIdxLine</c> / <c>seqCdTrgName</c> / <c>seqCdTrgLine</c> and the same of <c>ajtextdb.c</c> and <c>ajfeatdb.c</c>). They read into variables that stay between the records -
+/// the static buffer of the names, the line of the index of entries and the line of the target file of the query - so what a file that is shorter than its header says does not have is what was read before.
+/// </summary>
+internal sealed class EmbossCdRecords(EmbossCdNameBuffer names)
+{
+    private readonly byte[] _ann = new byte[4], _sec = new byte[4], _div = new byte[2], _nhits = new byte[4], _first = new byte[4];
+
+    public string IdxName(EmbossCdFile file, uint ipos) => names.Read(file, file.Pos(ipos), file.RecSize - 10);
+
+    /// <summary>The name cut at the length of the prefix, in the buffer too.</summary>
+    public string IdxName(EmbossCdFile file, uint ipos, int prefix) => Cut(IdxName(file, ipos), prefix);
+
+    public (string Name, uint AnnOffset, uint SeqOffset, short DivCode) IdxLine(EmbossCdFile file, uint ipos)
+    {
+        string name = IdxName(file, ipos);
+        long p = (long)file.Pos(ipos) + Math.Max(0, file.RecSize - 10);
+        file.Read(p, _ann, 4);
+        file.Read(p + 4, _sec, 4);
+        file.Read(p + 8, _div, 2);
+        return (name, BitConverter.ToUInt32(_ann), BitConverter.ToUInt32(_sec), BitConverter.ToInt16(_div));
+    }
+
+    // the number of hits and the first hit are read over before the name
+    public string TrgName(EmbossCdFile file, uint ipos) => names.Read(file, (long)file.Pos(ipos) + 8, file.RecSize - 8);
+
+    public string TrgName(EmbossCdFile file, uint ipos, int prefix) => Cut(TrgName(file, ipos), prefix);
+
+    public (uint NHits, uint FirstHit, string Target) TrgLine(EmbossCdFile file, uint ipos)
+    {
+        long p = file.Pos(ipos);
+        file.Read(p, _nhits, 4);
+        file.Read(p + 4, _first, 4);
+        return (BitConverter.ToUInt32(_nhits), BitConverter.ToUInt32(_first), TrgName(file, ipos));
+    }
+
+    private string Cut(string name, int prefix)
+    {
+        names.Cut(prefix);
+        return name.Length > prefix ? name[..prefix] : name;
     }
 }
 
@@ -107,6 +162,7 @@ public static class EmbossCdAccess
         public required bool[] Skip;
         public required EmbossQuery Query;
         public required EmbossQueryEnv Env;
+        public required EmbossCdRecords Records;
         public List<EmbossBtHit> Results = [];
 
         public EmbossCdFile? Open(string name)
@@ -126,12 +182,47 @@ public static class EmbossCdAccess
             return hit is not null;
         }
 
-        public void AddHit(uint ipos)
+        public void AddHit(uint ipos) => Add(Records.IdxLine(Entries, ipos));
+
+        // the local variable the number of a hit is read into (j of textCdQryEntry, k of textCdTrgFind): a number the file does not have leaves that of the hit before, already lowered by one
+        private readonly byte[] _hit = new byte[4];
+        private bool _read;
+
+        public void NewHitNumber() => _read = false;
+
+        /// <summary>The hits of a target: <paramref name="count"/> numbers from the record <paramref name="first"/> (1 based) of the file of hits on, read one after the other.</summary>
+        public void AddHits(EmbossCdFile hits, uint first, uint count)
         {
-            var line = Entries.IdxLine(ipos);
-            if (!Skip[line.DivCode - 1])
-                Results.Add(new EmbossBtHit((uint)line.DivCode, line.AnnOffset));
+            long start = hits.Pos(unchecked(first - 1));
+            for (uint j = 0; j < count; j++)
+            {
+                if (hits.Read(start + 4L * j, _hit, 4) < 4 && !_read)
+                    throw new InvalidOperationException("The reference program reads memory it has not set: the file of hits ends before the first hit of a target.");
+                _read = true;
+                int number = unchecked(BitConverter.ToInt32(_hit) - 1);
+                BitConverter.TryWriteBytes(_hit, number);
+                AddHit(unchecked((uint)number));
+            }
         }
+
+        // a hit keeps the offset of the entry and the offset of its sequence (the two files of a gcg database)
+        public void Add((string Name, uint AnnOffset, uint SeqOffset, short DivCode) line)
+        {
+            if (line.DivCode < 1 || line.DivCode > Skip.Length)
+                throw new InvalidOperationException("The reference program reads memory it has not set: an index names a division that its division file does not have.");
+            if (!Skip[line.DivCode - 1])
+                Results.Add(new EmbossBtHit((uint)line.DivCode, line.AnnOffset) { Second = line.SeqOffset });
+        }
+    }
+
+    /// <summary><c>textCdQryEntry</c> / <c>textCdQryQuery</c> (and <c>seqCdQryEntry</c> / <c>seqCdQryQuery</c>, which are the same searches): the hits of the query in an open index; <paramref name="skip"/> are the files that are left out.</summary>
+    internal static IReadOnlyList<EmbossBtHit> Hits(EmbossQuery qry, EmbossQueryEnv env, EmbossCdFile division, EmbossCdFile entries, bool[] skip, EmbossCdNameBuffer names)
+    {
+        var ix = new Index { Division = division, Entries = entries, Skip = skip, Query = qry, Env = env, Records = new EmbossCdRecords(names) };
+        _ = qry.QueryType == EmbossQueryType.Entry ? QryEntry(ix) : QryQuery(ix);
+        if (qry.ResultsListLost && ix.Results.Count > 0)
+            throw EmbossQuery.ResultsListAssertion(437);
+        return ix.Results;
     }
 
     private static int CmpC(string a, string b) => string.CompareOrdinal(a, b);
@@ -148,7 +239,7 @@ public static class EmbossCdAccess
         while (ilo <= ihi)
         {
             ipos = (ilo + ihi) / 2;
-            icmp = CmpC(key, fil.IdxName((uint)ipos));
+            icmp = CmpC(key, ix.Records.IdxName(fil, (uint)ipos));
             if (icmp == 0)
                 break;
             if (icmp < 0)
@@ -159,12 +250,12 @@ public static class EmbossCdAccess
 
         if (icmp != 0)
             return -1;
-        line = fil.IdxLine((uint)ipos);
+        line = ix.Records.IdxLine(fil, (uint)ipos);
         return ipos;
     }
 
     // textCdTrgSearch: the position of a target (the strange halving of the library), -1 when there is none or it has no hits
-    private static int TrgSearch(string entry, EmbossCdFile fp, out (uint NHits, uint FirstHit, string Target) line)
+    private static int TrgSearch(Index ix, string entry, EmbossCdFile fp, out (uint NHits, uint FirstHit, string Target) line)
     {
         line = default;
         string key = entry.ToUpperInvariant();
@@ -172,7 +263,7 @@ public static class EmbossCdAccess
             return -1;
         int ilo = 0, ihi = (int)fp.NRecords;
         int ipos = (ilo + ihi) / 2;
-        int icmp = CmpC(key, fp.TrgName((uint)ipos));
+        int icmp = CmpC(key, ix.Records.TrgName(fp, (uint)ipos));
         while (icmp != 0)
         {
             if (icmp < 0)
@@ -183,10 +274,10 @@ public static class EmbossCdAccess
             if (itry == ipos)
                 return -1;
             ipos = itry;
-            icmp = CmpC(key, fp.TrgName((uint)ipos));
+            icmp = CmpC(key, ix.Records.TrgName(fp, (uint)ipos));
         }
 
-        line = fp.TrgLine((uint)ipos);
+        line = ix.Records.TrgLine(fp, (uint)ipos);
         return line.NHits == 0 ? -1 : ipos;
     }
 
@@ -215,7 +306,7 @@ public static class EmbossCdAccess
             while (ilo <= ihi)
             {
                 int ipos = (ilo + ihi) / 2;
-                string name = Trunc(fil.IdxName((uint)ipos), ilen);
+                string name = ix.Records.IdxName(fil, (uint)ipos, ilen);
                 int icmp = CmpC(idpref, name);
                 if (icmp == 0)
                 {
@@ -242,7 +333,7 @@ public static class EmbossCdAccess
             while (ilo <= ihi)
             {
                 int ipos = (ilo + ihi) / 2;
-                string name = Trunc(fil.IdxName((uint)ipos), ilen);
+                string name = ix.Records.IdxName(fil, (uint)ipos, ilen);
                 int icmp = CmpC(idpref, name);
                 if (icmp == 0)
                     khi = ipos;
@@ -251,17 +342,19 @@ public static class EmbossCdAccess
                 else
                     ilo = ipos + 1;
             }
+
+            // the first and the last name are read again (for the debugging output of the library)
+            ix.Records.IdxName(fil, (uint)jlo);
+            ix.Records.IdxName(fil, (uint)khi);
         }
 
         for (int i = jlo; i < khi + 1; i++)
         {
-            var line = fil.IdxLine((uint)i);
-            if (EmbossWild.Match(line.Name, idstr) && !ix.Skip[line.DivCode - 1])
-                ix.Results.Add(new EmbossBtHit((uint)line.DivCode, line.AnnOffset));
+            var line = ix.Records.IdxLine(fil, (uint)i);
+            if (EmbossWild.Match(line.Name, idstr))
+                ix.Add(line);
         }
     }
-
-    private static string Trunc(string s, int n) => s.Length > n ? s[..n] : s;
 
     // textCdTrgFind: the entries of the targets that match the wildcard
     private static int TrgFind(Index ix, string indexname, string queryName)
@@ -283,7 +376,7 @@ public static class EmbossCdAccess
             while (b <= t)
             {
                 int pos = (t + b) / 2;
-                string name = Trunc(trgfp.TrgName((uint)Math.Max(pos, 0)), prefixlen);
+                string name = ix.Records.TrgName(trgfp, (uint)Math.Max(pos, 0), prefixlen);
                 int cmp = CmpC(fdprefix, name);
                 if (cmp == 0)
                 {
@@ -310,7 +403,7 @@ public static class EmbossCdAccess
             while (b <= t)
             {
                 int pos = (t + b) / 2;
-                string name = Trunc(trgfp.TrgName((uint)Math.Max(pos, 0)), prefixlen);
+                string name = ix.Records.TrgName(trgfp, (uint)Math.Max(pos, 0), prefixlen);
                 int cmp = CmpC(fdprefix, name);
                 if (cmp == 0)
                     t3 = pos;
@@ -319,20 +412,20 @@ public static class EmbossCdAccess
                 else
                     b = pos + 1;
             }
+
+            ix.Records.TrgName(trgfp, (uint)b2);
+            ix.Records.TrgName(trgfp, (uint)t3);
         }
 
+        ix.NewHitNumber();
         int start = b2, end = t3;
         for (int i = start; i < end + 1; ++i)
         {
-            string name = trgfp.TrgName((uint)i);
+            string name = ix.Records.TrgName(trgfp, (uint)i);
             if (!EmbossWild.Match(name, fdstr))
                 continue;
-            var line = trgfp.TrgLine((uint)i);
-            for (uint j = 0; j < line.NHits; ++j)
-            {
-                int k = hitfp!.HitAt(line.FirstHit - 1 + j) - 1;
-                ix.AddHit((uint)k);
-            }
+            var line = ix.Records.TrgLine(trgfp, (uint)i);
+            ix.AddHits(hitfp!, line.FirstHit, line.NHits);
         }
 
         return ix.Results.Count;
@@ -371,28 +464,26 @@ public static class EmbossCdAccess
                 if (CdFields[i] is null)
                 {
                     ipos = IdxSearch(ix, fd.Wildquery, out var line);
-                    if (ipos >= 0 && !ix.Skip[line.DivCode - 1])
-                        ix.Results.Add(new EmbossBtHit((uint)line.DivCode, line.AnnOffset));
+                    if (ipos >= 0)
+                        ix.Add(line);
                 }
                 else if (ix.TrgOpen(CdFields[i]!, out var trg, out var hit))
                 {
-                    int trghit = TrgSearch(fd.Wildquery, trg!, out var tl);
+                    int trghit = TrgSearch(ix, fd.Wildquery, trg!, out var tl);
                     if (trghit >= 0)
                     {
                         ipos = (int)tl.FirstHit;
-                        for (uint ii = 0; ii < tl.NHits; ii++)
-                            ix.AddHit((uint)(hit!.HitAt(tl.FirstHit - 1 + ii) - 1));
+                        ix.AddHits(hit!, tl.FirstHit, tl.NHits);
                     }
                 }
             }
             else if (ix.TrgOpen(fd.Field, out var trg, out var hit))
             {
-                int trghit = TrgSearch(fd.Wildquery, trg!, out var tl);
+                int trghit = TrgSearch(ix, fd.Wildquery, trg!, out var tl);
                 if (trghit >= 0)
                 {
                     ipos = (int)tl.FirstHit;
-                    for (uint ii = 0; ii < tl.NHits; ii++)
-                        ix.AddHit((uint)(hit!.HitAt(tl.FirstHit - 1 + ii) - 1));
+                    ix.AddHits(hit!, tl.FirstHit, tl.NHits);
                 }
             }
         }
@@ -486,9 +577,9 @@ public static class EmbossCdAccess
         {
             // textCdAll: every file of the database that is included, read one after the other
             var files = new List<string?>();
-            for (uint i = 0; i < division.NRecords; i++)
+            foreach (string name in division.DivisionNames())
             {
-                string full = FullName(division.DivisionName(i, true), qry.Directory);
+                string full = FullName(name, qry.Directory);
                 if (EmbossIndexAccess.Included(full, qry.Exclude, qry.Filename))
                     files.Add(env.Files(full));
             }
@@ -500,10 +591,12 @@ public static class EmbossCdAccess
         }
 
         var skip = new bool[Math.Max(1, (int)division.NRecords)];
-        for (uint i = 0; i < division.NRecords; i++)
+        uint record = 0;
+        foreach (string name in division.DivisionNames())
         {
-            if (!EmbossIndexAccess.Included(FullName(division.DivisionName(i, true), qry.Directory), qry.Exclude, qry.Filename))
-                skip[i] = true;
+            if (!EmbossIndexAccess.Included(FullName(name, qry.Directory), qry.Exclude, qry.Filename))
+                skip[record] = true;
+            record++;
         }
 
         string? entText = env.Files(Path("entrynam.idx"));
@@ -514,13 +607,11 @@ public static class EmbossCdAccess
             return fail;
         }
 
-        var ix = new Index { Division = division, Entries = new EmbossCdFile(Encoding.Latin1.GetBytes(entText)), Skip = skip, Query = qry, Env = env };
         // textCdQryQuery: the query is done as soon as the index is open, whatever it answers
         if (qry.QueryType != EmbossQueryType.Entry)
             qry.QryDone = !qry.CaseId;
-        bool ok = qry.QueryType == EmbossQueryType.Entry ? QryEntry(ix) : QryQuery(ix);
-        _ = ok;
-        if (ix.Results.Count == 0)
+        var results = Hits(qry, env, division, new EmbossCdFile(Encoding.Latin1.GetBytes(entText)), skip, env.TextCdName);
+        if (results.Count == 0)
             return fail;
 
         // textCdQryNext for every hit: the data file of the division is opened when it changes (a file that is missing ends the read)
@@ -528,12 +619,13 @@ public static class EmbossCdAccess
         bool fault = false;
         string? current = null;
         uint currentDiv = 0;
-        foreach (var h in ix.Results)
+        var nameBuffer = division.NewNameBuffer();
+        foreach (var h in results)
         {
             if (h.Dbno != currentDiv)
             {
                 currentDiv = h.Dbno;
-                string name = division.DivisionName(h.Dbno - 1, false);
+                string name = division.DivisionName(h.Dbno - 1, nameBuffer, false);
                 int blank = name.IndexOf(' ', StringComparison.Ordinal);
                 string datfile = blank >= 0 ? name[..blank] : name;
                 if (datfile.Length == 0)

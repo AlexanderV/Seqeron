@@ -32,6 +32,9 @@ public sealed partial class EmbossSeqFeatureTable
         string? line;
         while ((line = file.Next()) is not null)
             sb.Append(line).Append('\n');
+        // a reading that stops at the end of one file of a list while others follow: the buffer is not empty, so the parser is never told that the document has ended and is given nothing for ever
+        if (file.StalledBeforeNextFile && !EmbossExpat.RejectsBeginning(sb.ToString()))
+            throw new InvalidOperationException("The reference program never stops here: the XML reader of the library waits for the end of a list of files that it does not read on.");
         XDocument doc;
         try
         {

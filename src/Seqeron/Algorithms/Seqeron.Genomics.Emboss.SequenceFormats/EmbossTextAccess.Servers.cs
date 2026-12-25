@@ -36,12 +36,12 @@ internal static partial class EmbossTextAccess
         return text;
     }
 
-    // ajHttpQueryUrl
-    private static bool QueryUrl(EmbossQuery qry, EmbossFeatureReadContext context, out string host, out int port, out string path)
+    // ajHttpQueryUrl (it asks whether the query object has an address string, not whether the string is empty)
+    internal static bool QueryUrl(EmbossQuery qry, EmbossFeatureReadContext context, out string host, out int port, out string path)
     {
         port = 80;
         host = path = "";
-        if (qry.DbUrl.Length == 0)
+        if (qry.DbUrl.Length == 0 && !qry.HadUrl)
         {
             context.Error($"no URL defined for database {qry.DbName}");
             return false;

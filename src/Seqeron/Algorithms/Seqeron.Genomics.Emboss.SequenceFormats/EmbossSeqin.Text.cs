@@ -313,6 +313,7 @@ public sealed partial class EmbossSeqin
     {
         if (_rawEnded || _buff.IsEnded)
             return false;
+        _buff.SeekFile();
         var sb = new StringBuilder();
         if (_opt.FullText is { } full)
         {
@@ -592,9 +593,10 @@ public sealed partial class EmbossSeqin
     // ---------------------------------------------------------------------------------------------------------------- sam
 
     // ajStrTokenNextParseNoskip: the token up to the next delimiter (possibly empty); the position moves past the delimiter
+    // ajStrTokenAssignC (the leading delimiters are passed over) and ajStrTokenNextParseNoskip (an empty token between two delimiters)
     private sealed class NoskipTok(string s, string delim)
     {
-        private int _pos;
+        private int _pos = s.TakeWhile(c => delim.Contains(c, StringComparison.Ordinal)).Count();
 
         public void Next(out string token)
         {
@@ -955,11 +957,51 @@ public sealed partial class EmbossSeqin
     private static readonly Regex RegTreeconTop = new(@"^ *([0-9]+)", RegexOptions.CultureInvariant);
     private static readonly Regex RegFitchHead = new(@"^(\S+),\s+(\d+)\s+bases\n", RegexOptions.CultureInvariant);
 
+    // the SEQUENCE elements of the document of the input (seqin->SeqData of seqReadDAS)
+    private List<(string Id, string? Text)>? _das;
+
+    // seqReadDAS: the first call reads the rest of the buffer as one XML document (no line counts as read); the k-th call gives the k-th SEQUENCE element. The parser is given one line at a time and takes no more lines
+    // once it has found an error: a second try of the same read (the search of seqRead) reads what follows as a document of its own
+    private bool ReadDas(EmbossSeq t)
+    {
+        if (_count == 1)
+        {
+            var ahead = _buff.ReadAhead();
+            string document = string.Concat(ahead);
+            EmbossExpat.RefuseThirdDeclaration(document);
+            int failed = EmbossExpat.FailureLine(document);
+            for (int i = 0, seen = 0; i < ahead.Count && (failed == 0 || seen < failed); i++)
+                seen += _buff.Next()!.AsSpan().Count('\n');
+            _das = failed == 0 ? EmbossExpat.Elements(document, "SEQUENCE") : null;
+            if (_das is null)
+                return false;
+            _buff.Clear(0);
+        }
+
+        if (_das is null || _das.Count < _count)
+            return false;
+        var (id, content) = _das[_count - 1];
+        if (content is not null)
+            Append(t, content);
+        if (id.Length == 0)
+            return false;
+        if (_opt.Begin != 0 && _opt.End != 0)
+            SetName(t, $"{id} {unchecked((uint)_opt.Begin).ToString(System.Globalization.CultureInfo.InvariantCulture)},{unchecked((uint)_opt.End).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        else
+            t.Name = id;
+
+        // the range of the input is taken from the sequence just made, which has none: a range of the USA (and of -sbegin / -send given to the input) is lost
+        (_opt.Begin, _opt.End) = (t.Begin, t.End);
+        return true;
+    }
+
     // The alignment-style and binary formats that are not read by this port: the entry of the format is recognised by the test the library makes on the first line(s) and the read stops there, any other text is refused by the reader
     // as it is by the library (so the formats that follow in the table are tried).
     private bool ReadUnported(EmbossSeq t, string format)
     {
         _ = t;
+        if (Table[Array.FindIndex(Table, f => f.Name == format)].Binary)
+            _buff.SeekFile();
         // seqReadNibble (measured on 6.6.0, valgrind clean): the reader fails on every file, with or without the magic number (it ends with ajTextinGetRecords(), which is false for the input it read without records) -
         // so a run with -sformat1 nibble / nib ends with "Unable to read sequence"; the other binary formats are not read by this port
         if (_format != 0 && Table[_format].Name == format && format is not ("nibble" or "nib"))

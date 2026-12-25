@@ -6,6 +6,7 @@
 
 namespace Seqeron.Genomics.Emboss.SequenceFormats;
 
+using System.Runtime.CompilerServices;
 using Seqeron.Genomics.Infrastructure;
 
 /// <summary>The input formats of feature tables (<c>featinformatDef</c> of <c>ajfeatread.c</c>).</summary>
@@ -75,21 +76,45 @@ public static class EmbossFeatureFormats
 /// </summary>
 public sealed class EmbossFeatureStream
 {
-    private readonly EmbossFeatureLines _file;
+    private EmbossFeatureLines _file;
+    private readonly EmbossSeqFeatureTable? _made;
     private readonly EmbossFeatureReadContext _context;
     private int _format;
     private int _count;
-    private bool _typeTouched;
 
     /// <param name="text">The text of the file.</param>
     /// <param name="format">The index of the input format in <see cref="EmbossFeatureFormats.Table"/>; 0 = find it.</param>
     /// <param name="context">The state of the feature library of the run.</param>
     public EmbossFeatureStream(string text, int format, EmbossFeatureReadContext context)
+        : this(EmbossFeatureLines.FromText(text), format, context)
     {
-        _file = EmbossFeatureLines.FromText(text);
+    }
+
+    internal EmbossFeatureStream(EmbossFeatureLines file, int format, EmbossFeatureReadContext context)
+    {
+        _file = file;
         _format = format;
         _context = context;
     }
+
+    // the input of an access method that makes the table itself: it has no lines
+    internal EmbossFeatureStream(EmbossSeqFeatureTable made, int format, EmbossFeatureReadContext context)
+        : this(EmbossFeatureLines.FromText(""), format, context) => _made = made;
+
+    /// <summary>The type string of the table the input reads into has been set: the library reads every table into the same one, so the type of a later table without one is the empty string, not the NULL one.</summary>
+    internal StrongBox<bool> TypeTouched { get; init; } = new();
+
+    /// <summary>The table is made by the access method: the input has no buffer, so the next read of a list goes to the next query.</summary>
+    internal bool IsMade => _made is not null;
+
+    /// <summary><c>feattabinQueryMatch</c>: the query of the input accepts the table (null: every table).</summary>
+    internal Func<EmbossSeqFeatureTable, bool>? Match { get; init; }
+
+    /// <summary><c>textin-&gt;Single</c>: the access method is called again for every table after the first; it gets the buffer as the last read left it and gives the buffer to read (null: the access fails).</summary>
+    internal Func<EmbossFeatureLines, EmbossFeatureLines?>? More { get; init; }
+
+    /// <summary><c>textin-&gt;ChunkEntries</c>: the access method is called again when the buffer is used up (null: it fails).</summary>
+    internal Func<EmbossFeatureLines?>? Chunk { get; init; }
 
     /// <summary>The index of the format the stream reads (0 until it is found).</summary>
     public int Format => _format;
@@ -100,6 +125,24 @@ public sealed class EmbossFeatureStream
     /// <summary><c>ajFeattabinRead</c>: the next table, or null when there is none (or the text is of no format).</summary>
     public EmbossSeqFeatureTable? Next()
     {
+        if (_made is not null)
+        {
+            if (_count++ > 0)
+                return null;                                     // the query of the input is done: every further read is refused before anything is asked
+            _made.FormatName = EmbossFeatureFormats.Table[_format].Name;
+            _made.Groups = 0;                                    // featReadChado copies the features, the start, the end and the length into the table of the caller: not the number of groups
+            _made.TypeNull = !TypeTouched.Value;                 // nor the type
+            return _made;
+        }
+
+        if (More is not null && _count > 0)
+        {
+            var buffer = More(_file);
+            if (buffer is null)
+                return null;
+            Take(buffer);
+        }
+
         _count++;
         if (!_file.Unbuffered)
         {
@@ -125,7 +168,7 @@ public sealed class EmbossFeatureStream
                 if (table is not null)
                 {
                     _format = i;
-                    return table;
+                    return Matches(table) ? table : Search();
                 }
             }
 
@@ -138,29 +181,66 @@ public sealed class EmbossFeatureStream
         if (first is not null)
         {
             if (atEnd)
-                throw new InvalidOperationException("The reference program never stops here: a reader returns a table at the end of the file again and again (the last feature of a static pointer of the library).");
-            return first;
+                throw NeverStops();
+            return Matches(first) ? first : Search();
         }
 
-        if (!eof)
-            return null;
-        // the file was read to its end before: the reading goes on once with what is left of the buffer (a failure or the end of the file ends it)
-        return _file.IsEmpty ? null : TryRead(_format, out _);
+        // the file was read to its end before: the reading goes on with what is left of the buffer (a failure or the end of the file ends it)
+        return eof ? Search() : null;
+    }
+
+    private static InvalidOperationException NeverStops() =>
+        new("The reference program never stops here: a reader returns a table at the end of the file again and again (the last feature of a static pointer of the library).");
+
+    private bool Matches(EmbossSeqFeatureTable table) => Match?.Invoke(table) ?? true;
+
+    // feattabinRead after a table that the query does not accept, or an end of the file: the tables of the rest of the buffer until the query accepts one
+    private EmbossSeqFeatureTable? Search()
+    {
+        if (_file.IsEmpty && Chunk is not null)
+        {
+            var buffer = Chunk();
+            if (buffer is null)
+                return null;
+            Take(buffer);
+        }
+
+        while (!_file.IsEmpty)
+        {
+            bool atEnd = _file.AtEnd;
+            var table = TryRead(_format, out _);
+            if (table is null || Matches(table))
+                return table;
+            if (atEnd)
+                throw NeverStops();
+        }
+
+        return null;
+    }
+
+    // another buffer of the same input: it keeps the mode of the one before
+    private void Take(EmbossFeatureLines buffer)
+    {
+        if (_file.Unbuffered)
+            buffer.SetUnbuffered();
+        _file = buffer;
     }
 
     // feattabinReadFmt: a table, or null (the file is reset for the next try unless the file is unbuffered and at its end: <paramref name="eof"/>)
     private EmbossSeqFeatureTable? TryRead(int format, out bool eof)
     {
         eof = false;
-        var table = new EmbossSeqFeatureTable(_context) { TypeNull = !_typeTouched };
+        var table = new EmbossSeqFeatureTable(_context) { TypeNull = !TypeTouched.Value };
         if (EmbossFeatureFormats.Read(table, format, _file))
         {
+            TypeTouched.Value |= table.Type.Length > 0;
+
             table.FormatName = EmbossFeatureFormats.Table[format].Name;
             return table;
         }
 
         if (table.Type.Length > 0)
-            _typeTouched = true;                         // ajFeattableClear of the shared table sets its type to the empty string, no longer the NULL one
+            TypeTouched.Value = true;                    // ajFeattableClear of the shared table sets its type to the empty string, no longer the NULL one
 
         if (_file.Unbuffered && _file.End)
         {

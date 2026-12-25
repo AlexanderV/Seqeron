@@ -288,14 +288,36 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
 
     private bool _loaded;
 
+    /// <summary>The lines of the buffer that have not been read.</summary>
+    internal IReadOnlyList<string> Unread => _buffer.GetRange(_pos, _buffer.Count - _pos);
+
     /// <summary>The buffer of a file that has been loaded whole (<c>ajFilebuffLoadAll</c> of a reply of a server): every line is held, the end of the file was found; it cannot be read again from its start.</summary>
-    internal static EmbossFeatureLines Loaded(IReadOnlyList<string> lines, string last)
+    internal static EmbossFeatureLines Loaded(IReadOnlyList<string> lines, string last, IReadOnlySet<int>? synthetic = null)
     {
-        var buffer = new EmbossFeatureLines(lines) { _loaded = true, _lastRead = last, End = true };
+        var buffer = new EmbossFeatureLines(lines) { _loaded = true, _lastRead = last, End = true, Synthetic = synthetic };
         buffer._buffer.AddRange(lines);
-        buffer._bufferSynthetic.AddRange(lines.Select(_ => false));
+        buffer._bufferSynthetic.AddRange(lines.Select((_, i) => synthetic?.Contains(i) ?? false));
         buffer._filePos = lines.Count;
         return buffer;
+    }
+
+    /// <summary>A buffer that has lines and no file behind it (<c>ajFilebuffNewNofile</c> with <c>ajFilebuffLoadS</c>): the end of a file is never found, and a reader that moves in the file dies.</summary>
+    internal static EmbossFeatureLines Nofile(IReadOnlyList<string> lines, IReadOnlySet<int>? synthetic = null)
+    {
+        var buffer = Loaded(lines, "", synthetic);
+        buffer._nofile = true;
+        buffer.End = false;
+        return buffer;
+    }
+
+    private bool _nofile;
+
+    /// <summary>A format reader moves in the file of the buffer (<c>ajFileSeek</c>).</summary>
+    /// <exception cref="InvalidOperationException">There is no file: the reference program dies.</exception>
+    internal void SeekFile()
+    {
+        if (_nofile)
+            throw new InvalidOperationException("The reference program dies by a fault: the format reader moves in the file of the input, and the lines of an SQL database have no file.");
     }
 
     /// <summary>The lines of a text: split at line feeds; a carriage return stays at the end of its line (<c>ajBuffreadLine</c> keeps the line end).</summary>
@@ -320,6 +342,9 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
             Refill();
         while (_filePos >= CurrentFileEnd)
         {
+            if (_nofile)
+                return null;                                        // there is no file to find the end of
+
             // the end of the file: with lines in the buffer this is the end the reader sees; with a clear buffer the next file of the list goes on
             End = true;
             if (_buffer.Count > 0 || !HasMoreFiles)
@@ -344,6 +369,20 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
         _bufferSynthetic.Add(synthetic);
         _pos++;
         return l;
+    }
+
+    /// <summary>The lines that are still to be read; they are taken from the file into the buffer and are read as before (a reader that has to know where it will stop).</summary>
+    internal IReadOnlyList<string> ReadAhead()
+    {
+        bool unbuffered = Unbuffered;
+        Unbuffered = false;
+        int at = _pos;
+        var ahead = new List<string>();
+        while (Next() is { } line)
+            ahead.Add(line);
+        _pos = at;
+        Unbuffered = unbuffered;
+        return ahead;
     }
 
     /// <summary><c>ajFilebuffClear</c> with <paramref name="keep"/> lines: the lines before the last <paramref name="keep"/> read ones are dropped and the next read starts at the first kept one (the last line read is "given back").</summary>
@@ -371,6 +410,7 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     /// <summary>The buffer is cleared and the file is read again from its first line (<c>ajFilebuffClear(buff, -1); buff-&gt;Fpos = 0; ajFileSeek(buff-&gt;File, 0L, 0)</c>).</summary>
     public void Rewind()
     {
+        SeekFile();
         _buffer.Clear();
         _bufferSynthetic.Clear();
         _pos = 0;
@@ -381,6 +421,9 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
         End = false;
     }
 
+    /// <summary>The buffer holds lines and all of them have been read: a line appended to it now is never reached by the read pointer (<c>ajFilebuffLoadS</c> moves it only in an empty buffer), and the next read dies.</summary>
+    internal bool AllReadLinesHeld => _buffer.Count > 0 && _pos >= _buffer.Count;
+
     /// <summary><c>ajFilebuffSetUnbuffered</c>.</summary>
     public void SetUnbuffered() => Unbuffered = true;
 
@@ -388,7 +431,7 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     public void SetBuffered() => Unbuffered = false;
 
     /// <summary><c>ajFilebuffIsEmpty</c>: nothing is left in the buffer and the file was read to its end.</summary>
-    public bool IsEmpty => _pos >= _buffer.Count && End && !HasMoreFiles;
+    public bool IsEmpty => _pos >= _buffer.Count && (End || _nofile) && !HasMoreFiles;
 
     /// <summary>The indexes (in <see cref="FileEnds"/>) of the files of the list that cannot be opened.</summary>
     internal IReadOnlySet<int>? Missing { get; set; }
@@ -401,6 +444,9 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
         StreamClosed = closed;
         EmbossRunEnvironment.Current.FileList.Set(this, closed);
     }
+
+    /// <summary>A read found the end of one file of a list and does not go on with the next one (the buffer holds lines): <c>ajFilebuffIsEmpty</c> stays false.</summary>
+    internal bool StalledBeforeNextFile => HasMoreFiles && _filePos >= CurrentFileEnd;
 
     /// <summary>The lines are those of a list of files and the file that is open has given its last line.</summary>
     internal bool AtEndOfOpenFile => FileEnds is not null && _pos >= _buffer.Count && _filePos >= CurrentFileEnd;

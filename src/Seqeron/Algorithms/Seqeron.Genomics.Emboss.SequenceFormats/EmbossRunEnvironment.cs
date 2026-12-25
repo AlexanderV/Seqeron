@@ -111,7 +111,18 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     {
         public string Chr = "", Svr = "";
 
-        public void Reset() => Chr = Svr = "";
+        // the static buffers the names of the dbi indexes are read into (textCdName, seqCdName, featCdName)
+        public EmbossCdNameBuffer TextCdName = new(), SeqCdName = new(), FeatCdName = new();
+
+        // the registry of the Ensembl access of the run (the databases that have been registered keep what they have read)
+        public EnsRegistry? Ensembl;
+
+        public void Reset()
+        {
+            Chr = Svr = "";
+            (TextCdName, SeqCdName, FeatCdName) = (new(), new(), new());
+            Ensembl = null;
+        }
     }
 
     /// <summary>
@@ -200,7 +211,7 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     public DateTime? RunDate => TimeToday is not null && ParseTimeToday(TimeToday) is { } t ? t : Now;
 
     // ajTimeSetS on the variable timetoday: the date of the run; no field at all, or a date that .NET cannot hold: not a time
-    private static DateTime? ParseTimeToday(string text)
+    internal static DateTime? ParseTimeToday(string text)
     {
         if (ScanTime(text) is not { } t)
             return null;

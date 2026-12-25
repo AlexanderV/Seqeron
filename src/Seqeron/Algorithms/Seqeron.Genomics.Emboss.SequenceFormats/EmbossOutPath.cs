@@ -236,7 +236,7 @@ public static class EmbossOutPath
     {
         if (EmbossAcdArgs.CurrentRun?.NamingInput is { } saved)         // acdInFileSave: an input that is no sequence and stands in front of the sequences names the outputs
             (seqName, usa) = saved;
-        string name = EmbossSeqin.FilenameTrimAll(seqName.Length > 0 ? seqName : usa).ToLowerInvariant();
+        string name = SequenceCase.ToLowerAscii(EmbossSeqin.FilenameTrimAll(seqName.Length > 0 ? seqName : usa));    // tolower in the C locale: the bytes above 127 stay
         int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
         name = blank >= 0 ? name[..blank] : name;
         return name.Length > 0 ? name : "outfile";               // acdOutFilename: no name and no saved input name: "outfile"

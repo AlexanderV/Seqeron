@@ -227,6 +227,15 @@ public sealed partial class EmbossPcre
     /// <exception cref="InvalidOperationException">The library does not come back with a defined result on this subject: its recursion overflows the stack, its search does not end, or the compiled code of a bare <c>\k</c> is not an instruction.</exception>
     public Match? Exec(string s) => new ExecRun(this, s).Exec();
 
+    /// <summary><see cref="Exec(string)"/> with the first captured string (<c>ajRegSubI(prog, 1)</c>): empty when the first group captured nothing or there is no match.</summary>
+    public Match? Exec(string s, out string group)
+    {
+        var run = new ExecRun(this, s);
+        var match = run.Exec();
+        group = match is null ? "" : run.Captured(1);
+        return match;
+    }
+
     private sealed class ExecRun : Run
     {
         // the results of match(): 1, 0, the verbs and the errors
@@ -255,6 +264,13 @@ public sealed partial class EmbossPcre
                 count = re._topBackref * 3 + 3;
             _ovector = new int[count];
             _offsetMax = 2 * count / 3;
+        }
+
+        // the text a group captured in the match that was found
+        public string Captured(int number)
+        {
+            int offset = 2 * number;
+            return offset < _endOffsetTop && offset < _offsetMax && _ovector[offset] >= 0 ? _s[_ovector[offset].._ovector[offset + 1]] : "";
         }
 
         public Match? Exec()

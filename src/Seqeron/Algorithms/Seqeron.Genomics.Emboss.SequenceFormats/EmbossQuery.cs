@@ -63,6 +63,9 @@ public sealed class EmbossQuery
     /// <summary>The <c>proxy</c>, <c>httpversion</c> and <c>serverversion</c> of the definition (the requests to a server).</summary>
     public string DbProxy = "", DbHttpVer = "", ServerVer = "";
 
+    /// <summary>The <c>identifier</c>, <c>filters</c> and <c>return</c> of the definition (<c>biomart</c>, <c>sql</c>).</summary>
+    public string DbIdentifier = "", DbFilter = "", DbReturn = "";
+
     /// <summary><c>QryData</c> of an OBDA query: the hits that are left and the files of the index.</summary>
     internal EmbossObdaAccess.State? Obda;
 
@@ -79,14 +82,36 @@ public sealed class EmbossQuery
     /// <summary><c>QryDone</c>: the access method has found the entries the query asks for, so the reader does not test them again (<c>seqQueryMatch</c>); the index methods set it unless the identifiers are case sensitive.</summary>
     public bool QryDone;
 
+    /// <summary>
+    /// <c>seqEmbossQryClose</c> (the method <c>embossgcg</c>) has freed the results list of the query object, and <c>ajQueryClear</c> does not make a new one: a later search of the same input that would put a hit into the list ends
+    /// the program (<see cref="ResultsListAssertion"/>).
+    /// </summary>
+    public bool ResultsListLost { get; set; }
+
+    /// <summary>The failed assertion of <c>ajlist.c</c> at <paramref name="line"/> (397 <c>ajListPush</c>, 437 <c>ajListPushAppend</c>).</summary>
+    public static EmbossProgramFatalException ResultsListAssertion(int line) => new($"Uncaught exception:  Assertion failed, raised at ajlist.c:{line}");
+
+    /// <summary>
+    /// The query object has been given an address (<c>qry-&gt;DbUrl</c> is a string): <c>ajQueryClear</c> empties it and keeps it, so <c>ajHttpQueryUrl</c> does not say that no URL is defined for a later query of the same input.
+    /// </summary>
+    public bool HadUrl { get; private set; }
+
+    /// <summary>The range of the sequence input when the query is read (<c>seqin-&gt;Begin</c> / <c>End</c>), which the access method <c>das</c> puts in its request.</summary>
+    public int SeqinBegin { get; set; }
+
+    /// <summary>See <see cref="SeqinBegin"/>.</summary>
+    public int SeqinEnd { get; set; }
+
     /// <summary><c>ajQueryClear</c>.</summary>
     public void Clear()
     {
+        HadUrl |= DbUrl.Length > 0;
         Fields.Clear();
         DbFields = Qlinks = SingleField = QryString = QryFields = Filename = "";
         DbName = DbType = Method = Directory = Exclude = Formatstr = SvrName = "";
         IndexDir = DbAlias = Namespace = Organisms = Application = "";
         DbProxy = DbHttpVer = ServerVer = "";
+        DbIdentifier = DbFilter = DbReturn = "";
         Obda = null;
         Fpos = 0;
         QueryType = EmbossQueryType.Unknown;
@@ -236,6 +261,20 @@ public sealed class EmbossQueryEnv
 
     internal string QueryChr { get => _statics.Chr; set => _statics.Chr = value; }
     internal string QuerySvr { get => _statics.Svr; set => _statics.Svr = value; }
+
+    internal EmbossCdNameBuffer TextCdName => _statics.TextCdName;
+
+    internal EmbossCdNameBuffer SeqCdName => _statics.SeqCdName;
+
+    internal EmbossCdNameBuffer FeatCdName => _statics.FeatCdName;
+
+    // the registry of ensregistry.c, its messages into the context of the input that is read now
+    internal EnsRegistry Ensembl(EmbossFeatureReadContext context)
+    {
+        var registry = _statics.Ensembl ??= new EnsRegistry(context);
+        registry.Sink.Context = context;
+        return registry;
+    }
 }
 
 /// <summary>The query-string parsers of <c>ajquery.c</c> (<c>ajQuerystrParseFormat</c>, <c>ajQuerystrParseListfile</c>, <c>ajQuerystrParseRange</c>, <c>ajQuerystrParseRead</c>) for the sequence input. A5-8c3h, B09 F255.</summary>
@@ -373,6 +412,9 @@ public static class EmbossQueryParse
         /// <summary>The names of the files of <see cref="Texts"/> (the files a wildcard stands for, the files of a database directory).</summary>
         public IReadOnlyList<string>? Names { get; init; }
 
+        /// <summary>The lines of <see cref="Lines"/> are the file of an FTP server: the data readers go through them as through a file (the reply of an HTTP server stays a buffer of lines read).</summary>
+        public bool Stream { get; init; }
+
         /// <summary>The method of the database reads one entry at a time (<c>textin-&gt;Single</c>): the text of the file from the offset of each hit, in the order of the hits.</summary>
         public IReadOnlyList<string>? HitTexts { get; init; }
 
@@ -382,8 +424,23 @@ public static class EmbossQueryParse
         /// <summary>The last line the server sent, as it came (see <see cref="Lines"/>).</summary>
         public string LastLine { get; init; } = "";
 
+        /// <summary>The <see cref="Lines"/> are loaded into a buffer that has no file behind it (the rows of an SQL database).</summary>
+        public bool Nofile { get; init; }
+
+        /// <summary>The <see cref="Lines"/> of a further call are appended to the buffer that has no file (<c>featAccessGcg</c>), not loaded into a new one.</summary>
+        public bool Appends { get; init; }
+
+        /// <summary>The sequence the access method has read itself (<c>seqin-&gt;Inseq</c>: <c>gcg</c>, <c>embossgcg</c>, <c>blast</c>): the readers that know it take it in place of a sequence of the lines; null when the method has not set it.</summary>
+        public string? Inseq { get; init; }
+
+        /// <summary>The access method that the format reader <c>ensembl</c> calls for every sequence (<c>seqReadEnsembl</c>): it fills the sequence and says whether there was one left to ask for.</summary>
+        internal Func<EmbossSeq, EmbossFeatureReadContext, bool>? Fetch { get; init; }
+
         /// <summary>The byte at which the reading of <see cref="Text"/> starts (the entry of an OBDA index: the file is positioned there, a reader of bytes reads the file from its start).</summary>
         public long Offset { get; init; }
+
+        /// <summary>The table the access method itself has made (<c>chado</c>): the input has no lines.</summary>
+        public EmbossSeqFeatureTable? Table { get; init; }
 
         /// <summary><see cref="Names"/> are the names the messages print for <see cref="Texts"/> (the files of a list that a database method opens).</summary>
         public bool PerFileNames { get; init; }
@@ -725,8 +782,8 @@ public static class EmbossQueryParse
         {
             if (asis)
                 return new ReadResult(true, qry.Filename, "asis", true);
-            // ftp and http: the text is read from a server; this port has no network (the files are given by name)
-            throw new NotSupportedException("The input is read from a URL (ftp:// or http://): the data are not part of this port.");
+            // ftp and http: the text is read from a server; this port opens no connection, the replies are given by the run
+            return ftp ? EmbossUrlAccess.Ftp(qry, context) : EmbossUrlAccess.Http(qry, env, context);
         }
 
         if (dbstat)
@@ -1200,6 +1257,16 @@ public static class EmbossQueryParse
         DbAttr(env, db, "filename", ref qry.Filename);
         if (!DbAttr(env, db, "field", ref qry.DbFields))
             DbAttr(env, db, "fields", ref qry.DbFields);
+        DbAttr(env, db, "identifier", ref qry.DbIdentifier);
+        DbAttr(env, db, "filters", ref qry.DbFilter);
+        DbAttr(env, db, "return", ref qry.DbReturn);
+    }
+
+    /// <summary>The value of an attribute of a definition (<c>namDbSetAttrStrC</c>); null = none.</summary>
+    internal static string? Attribute(EmbossQueryEnv env, EmbossDatabase db, string attribute)
+    {
+        string value = "";
+        return DbAttr(env, db, attribute, ref value) ? value : null;
     }
 
     // ajStrToBool: Y, YES, T, TRUE, 1 (any case)
@@ -1389,6 +1456,24 @@ public static class EmbossQueryParse
                 return new ReadResult(qry.Fields.Count > 0, null, "", false, qry.DbName);
             case "emblcd":
                 return EmbossCdAccess.Access(qry, env, context);
+            case "gcg" when qry.DataType is "sequence" or "features":
+                return EmbossSeqAccess.GcgAccess(qry, env, context);
+            case "embossgcg" when qry.DataType is "sequence" or "features":
+                return EmbossSeqAccess.EmbossGcgAccess(qry, env, context);
+            case "blast" when qry.DataType == "sequence":
+                return EmbossSeqAccess.BlastAccess(qry, env, context);
+            case "biomart" when qry.DataType == "sequence":
+                return EmbossMartAccess.Access(qry, env, context);
+            case "das" when qry.DataType == "sequence":
+                return EmbossDasAccess.Access(qry, env, context);
+            case "das" when qry.DataType == "features":
+                return EmbossDasAccess.Features(qry, env, context);
+            case "chado" when qry.DataType == "features":
+                return EmbossChadoAccess.Access(qry, env, context);
+            case "ensembl" or "ensemblgenomes" when qry.DataType == "sequence":
+                return EmbossEnsemblAccess.Access(qry, env, context);
+            case "sql" when qry.DataType == "sequence":
+                return EmbossSqlAccess.Access(qry, env, context);
             case "app" or "external":
                 return EmbossTextAccess.Application(qry, context);
             case "srs" or "srsfasta":

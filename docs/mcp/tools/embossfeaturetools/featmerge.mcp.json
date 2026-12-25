@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossFeaturePrograms.Featmerge",
   "docRef": "Seqeron.Genomics.Emboss.FeatureTools/EmbossFeaturePrograms.cs",
-  "description": "EMBOSS 6.6.0 featmerge: the first feature table of featuresA and the first of featuresB (each in any input format of the EMBOSS feature readers: embl, genbank, refseq, genpept, refseqp, gff2, gff3, swiss, pir, dasgff; with no format every format is tried; 'format::' prefix and [begin:end] suffix in the *Value arguments) are read, a copy of every feature of B (every tag checked again, the group numbers kept) is added to A, and A is written in an output format: gff3 (default), gff, gff2, bed, embl, em, genbank, gb, ddbj, refseq, refseqp, pir, nbrf, swiss, sw, swissprot, uniprot, dasgff, draw, debug. The range of A (-fbegin1 / -fend1) cuts and shifts the merged table as it does in the program; the range of B is read and not used. Equals the installed program on 450 runs (every pair of input formats, ranges of both inputs, every output format, missing files, the inputs on which the program never stops refused with an error); the messages (Warning: ..., Error: Failed to open filename ...) are returned as the program prints them.",
+  "description": "EMBOSS 6.6.0 featmerge: the first feature table of featuresA and the first of featuresB (each in any input format of the EMBOSS feature readers: embl, genbank, refseq, genpept, refseqp, gff2, gff3, swiss, pir, dasgff; with no format every format is tried; 'format::' prefix and [begin:end] suffix in the *Value arguments) are read, a copy of every feature of B (every tag checked again, the group numbers kept) is added to A, and A is written in an output format: gff3 (default), gff, gff2, bed, embl, em, genbank, gb, ddbj, refseq, refseqp, pir, nbrf, swiss, sw, swissprot, uniprot, dasgff, draw, debug. The range of A (-fbegin1 / -fend1) cuts and shifts the merged table as it does in the program; the range of B is read and not used. Equals the installed program on 450 runs (every pair of input formats, ranges of both inputs, every output format, missing files, the inputs on which the program never stops refused with an error); the messages (Warning: ..., Error: Failed to open filename ...) are returned as the program prints them. With definitions (the text of .embossrc) the value may name a database of the type Features (the methods direct, file, url, http, das, chado, gcg and embossgcg): the files of the database and of its indexes are entries of files by path (latin-1 text), what its server answers is given in serverReplies (the tool opens no connection) and the feature text is then empty. B09 WP113f.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -43,6 +43,18 @@
       "files": {
         "type": "object",
         "description": "More files by name (file name -> text) that featuresAValue / featuresBValue may name, list files included ('@list')."
+      },
+      "definitions": {
+        "type": "string",
+        "description": "The text of an EMBOSS configuration file (.embossrc) that defines feature databases: DB / DBNAME name [ type: \"Features\" method: M format: F ... ], RES, INCLUDE, SET; null = none."
+      },
+      "serverReplies": {
+        "type": "object",
+        "description": "The replies of servers by what the program asks for (the tool opens no connection): HTTP (url, http, das): the address -> the whole reply with its status line and header lines; SQL (chado): the database address, a blank and the statement -> the rows one to a line with the columns between tabs; null = the connection is refused."
+      },
+      "unknownHosts": {
+        "type": "object",
+        "description": "Hosts that the resolver does not find (host -> its message, e.g. \"Name or service not known\")."
       }
     },
     "required": [

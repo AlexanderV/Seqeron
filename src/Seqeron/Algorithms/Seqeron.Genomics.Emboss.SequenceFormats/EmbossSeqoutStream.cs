@@ -318,14 +318,14 @@ public sealed class EmbossSeqoutStream
             _run.Debug = new EmbossSeqDebugInfo
             {
                 Usa = _o.OutSeq, Ufo = _o.Ufo ?? "", InputFormat = seq.Formatstr, OutputFormat = _formatName, Filename = _outName, Directory = dirName, Entryname = seq.Entryname, Single = outSingle, Features = _o.Features,
-                FileNameOpen = outSingle ? (name + "." + ext).ToLowerInvariant() : _outName, Extension = ext, OutputType = _outType.Length > 0 ? _outType : "gapany",
+                FileNameOpen = outSingle ? SequenceCase.ToLowerAscii(name + "." + ext) : _outName, Extension = ext, OutputType = _outType.Length > 0 ? _outType : "gapany",
             };
         }
 
         EmbossSeqWrite.Write(target, format, item, _run);
         if (outSingle)
         {
-            string file = (name + "." + SingleExtension()).ToLowerInvariant();
+            string file = SequenceCase.ToLowerAscii(name + "." + SingleExtension());
             string path = EmbossOutPath.Combine(_outDir, file);
             int openError = 0;
             if (_o.Files is not null)

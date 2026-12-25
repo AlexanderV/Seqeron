@@ -201,13 +201,16 @@ public sealed partial class EmbossSeqin
                 t.Fttable = new EmbossSeqFeatureTable(_context) { Found = true, SeqId = t.Name, Type = "P", TypeNull = false };      // ajFeattableNewSeq of a sequence with no residues yet: ajSeqIsProt is true
             }
 
-            ok = ReadLine();
-            lineprefix = PrefixSwiss(_line);
-            while (ok && lineprefix != Sw.End)
+            if (!UseInseqEntry(t))
             {
-                Append(t, _line);
                 ok = ReadLine();
                 lineprefix = PrefixSwiss(_line);
+                while (ok && lineprefix != Sw.End)
+                {
+                    Append(t, _line);
+                    ok = ReadLine();
+                    lineprefix = PrefixSwiss(_line);
+                }
             }
         }
 
@@ -769,13 +772,16 @@ public sealed partial class EmbossSeqin
             t.Fulldesc = full;
         if (dofeat)
             t.Fttable = ReadFeatureLines(featureLines!, "swissprot", t.Name);
-        ok = ReadLine();
-        lineprefix = PrefixSwiss(_line);
-        while (ok && lineprefix != Sw.End)
+        if (!UseInseqEntry(t))
         {
-            Append(t, _line);
             ok = ReadLine();
             lineprefix = PrefixSwiss(_line);
+            while (ok && lineprefix != Sw.End)
+            {
+                Append(t, _line);
+                ok = ReadLine();
+                lineprefix = PrefixSwiss(_line);
+            }
         }
 
         if (t.Fttable is { } table)
@@ -1172,30 +1178,46 @@ public sealed partial class EmbossSeqin
         t.Desc = desc.ToString();
         if (dofeat)
             t.Fttable = ReadFeatureLines(featureLines!, "genbank", t.Name);
-        while (ok && lineprefix != Gb.End && lineprefix != Gb.Ori && lineprefix != Gb.Base)
+        if (!string.IsNullOrEmpty(Inseq))
         {
-            ok = ReadLine();
-            lineprefix = PrefixGenbank(_line);
-            if (!ok)
-                break;
-        }
+            if (GcgMethod)
+            {
+                while (ok && lineprefix != Gb.Ori)
+                {
+                    ok = ReadLine();
+                    lineprefix = PrefixGenbank(_line);
+                }
+            }
 
-        if (ok && lineprefix != Gb.End)
-        {
-            ok = ReadLine();
-            lineprefix = PrefixGenbank(_line);
+            UseInseqEntry(t);
         }
-
-        while (ok && lineprefix != Gb.End)
+        else
         {
-            if (lineprefix != Gb.Ori && lineprefix != Gb.Base)
-                Append(t, _line);
-            ok = ReadLine();
-            lineprefix = PrefixGenbank(_line);
+            while (ok && lineprefix != Gb.End && lineprefix != Gb.Ori && lineprefix != Gb.Base)
+            {
+                ok = ReadLine();
+                lineprefix = PrefixGenbank(_line);
+                if (!ok)
+                    break;
+            }
+
+            if (ok && lineprefix != Gb.End)
+            {
+                ok = ReadLine();
+                lineprefix = PrefixGenbank(_line);
+            }
+
+            while (ok && lineprefix != Gb.End)
+            {
+                if (lineprefix != Gb.Ori && lineprefix != Gb.Base)
+                    Append(t, _line);
+                ok = ReadLine();
+                lineprefix = PrefixGenbank(_line);
+            }
         }
 
         _ = seqlen;
-        while (ok && lineprefix != Gb.End)
+        while (!GcgMethod && ok && lineprefix != Gb.End)
         {
             ok = ReadLine();
             lineprefix = PrefixGenbank(_line);
@@ -1541,21 +1563,30 @@ public sealed partial class EmbossSeqin
         t.Desc = desc.ToString();
         if (dofeat)
             t.Fttable = ReadFeatureLines(featureLines!, "refseqp", t.Name);
-        while (!PrefixC(_line, "ORIGIN") && !PrefixC(_line, "BASE COUNT"))
+        if (!string.IsNullOrEmpty(Inseq))
         {
-            if (!ReadLine())
-                break;
+            while (GcgMethod && ok && !PrefixC(_line, "ORIGIN"))
+                ok = ReadLine();
+            UseInseqEntry(t);
         }
-
-        ok = ReadLine();
-        while (ok && !PrefixC(_line, "//"))
+        else
         {
-            if (!PrefixC(_line, "ORIGIN") && !PrefixC(_line, "BASE COUNT"))
-                Append(t, _line);
+            while (!PrefixC(_line, "ORIGIN") && !PrefixC(_line, "BASE COUNT"))
+            {
+                if (!ReadLine())
+                    break;
+            }
+
             ok = ReadLine();
+            while (ok && !PrefixC(_line, "//"))
+            {
+                if (!PrefixC(_line, "ORIGIN") && !PrefixC(_line, "BASE COUNT"))
+                    Append(t, _line);
+                ok = ReadLine();
+            }
         }
 
-        while (ok && !PrefixC(_line, "//"))
+        while (!GcgMethod && ok && !PrefixC(_line, "//"))
             ok = ReadLine();
         if (t.Fttable is { } table)
             table.Length = t.Seq.Length;

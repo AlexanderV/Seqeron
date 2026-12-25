@@ -4,6 +4,7 @@
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 #pragma warning disable S107, S3776, S1121, S3358, S1066, S1854, S2325
 
+using System.Globalization;
 using System.Text;
 
 namespace Seqeron.Genomics.Emboss.SequenceFormats;
@@ -15,7 +16,7 @@ public sealed class EmbossBtId
 {
     public string Id = "";
     public uint Dbno, Dups;
-    public ulong Offset;
+    public ulong Offset, RefOffset;
 }
 
 /// <summary>A hit of a query (<c>AjPBtHit</c>): the file of the database and the offset of the entry in it.</summary>
@@ -24,6 +25,9 @@ public sealed class EmbossBtHit(uint dbno, ulong offset)
     public uint Dbno { get; } = dbno;
 
     public ulong Offset { get; } = offset;
+
+    /// <summary>The second offset of an entry of two files: in the sequence file of a <c>dbigcg</c> index, in the reference file of a <c>dbx</c> index with reference files.</summary>
+    public ulong Second { get; init; }
 
     /// <summary><c>ajBtreeHitCmp</c>.</summary>
     public static int Compare(EmbossBtHit x, EmbossBtHit y)
@@ -63,8 +67,20 @@ public sealed class EmbossBtreeCache
 
     public string FileName = "";
     public bool Secondary, Compressed;
-    public uint KwLimit, IdLimit, RefCount, PriPageSize, SecPageSize, Order, Fill, Level, SOrder, SFill;
-    public ulong CountUnique, CountAll;
+    public uint IdLimit, RefCount, PriPageSize, SecPageSize, Order, Fill, Level, SOrder, SFill;
+    public ulong CountAll;
+
+    // the values that ajBtreeReadParamsC does not set before it reads the parameter file: one that the file does not hold is read from memory the program has not set
+    private uint? _kwLimit;
+    private ulong? _countUnique;
+
+    /// <summary>The longest key of the index (<c>Kwlimit</c>).</summary>
+    public uint KwLimit => _kwLimit ?? throw Unset("Kwlimit");
+
+    /// <summary>The number of keys of the index (<c>Count</c>).</summary>
+    public ulong CountUnique => _countUnique ?? throw Unset("Count");
+
+    private InvalidOperationException Unset(string name) => new($"The reference program reads memory it has not set: the parameter file of the index '{FileName}' holds no {name}.");
     public ulong SecRootBlock;
     public uint SLevel;
 
@@ -117,8 +133,8 @@ public sealed class EmbossBtreeCache
             return null;
         }
 
-        var c = new EmbossBtreeCache { FileName = IndexName(file, ext, idir, "") };
-        bool secondary = true, setsecond = false;
+        var c = new EmbossBtreeCache { FileName = IndexName(file, ext, idir, ""), RefCount = 1 };    // ajBtreeReadParamsC: one reference file unless the parameter file says otherwise
+        bool secondary = true, setsecond = false, level = false, cachesize = false;
         ulong pripagecount = 0;
         foreach (string raw in ptext.Split('\n'))
         {
@@ -156,13 +172,27 @@ public sealed class EmbossBtreeCache
             if (line.StartsWith("Secpagesize ", StringComparison.Ordinal))
                 ScanUint(line, out c.SecPageSize);
             if (line.StartsWith("Level ", StringComparison.Ordinal))
+            {
                 ScanUint(line, out c.Level);
+                level = true;
+            }
+
+            if (line.StartsWith("Cachesize ", StringComparison.Ordinal))
+                cachesize = true;
             if (line.StartsWith("Count ", StringComparison.Ordinal))
-                ScanUlong(line, out c.CountUnique);
+            {
+                ScanUlong(line, out ulong count);
+                c._countUnique = count;
+            }
+
             if (line.StartsWith("Fullcount ", StringComparison.Ordinal))
                 ScanUlong(line, out c.CountAll);
             if (line.StartsWith("Kwlimit ", StringComparison.Ordinal))
-                ScanUint(line, out c.KwLimit);
+            {
+                ScanUint(line, out uint kwlimit);
+                c._kwLimit = kwlimit;
+            }
+
             if (line.StartsWith("Idlimit ", StringComparison.Ordinal))
                 ScanUint(line, out c.IdLimit);
             if (line.StartsWith("Reffiles ", StringComparison.Ordinal))
@@ -174,9 +204,12 @@ public sealed class EmbossBtreeCache
         if (c.SecPageSize == 0)
             c.SecPageSize = c.PriPageSize;
         if (secondary && c.IdLimit == 0)
-            c.IdLimit = c.KwLimit;
+            c.IdLimit = c._kwLimit ?? 0;
         c.Secondary = secondary;
         _ = pripagecount;
+        // the sizes that the cache is made with and that are tested at once
+        if (!level || !cachesize || c.PriPageSize == 0 || c.Order == 0 || c.Fill == 0 || c.SOrder == 0 || c.SFill == 0)
+            throw c.Unset("size of the pages");
         if (c.PriPageSize == 0 || c.Order < 4 || c.Fill < 4 || c.SOrder < 4 || c.SFill < 4)
         {
             // ajBtreeIdcacheNewC: "cache '%S' pagesize %u order %u too small, increase pagesize"
@@ -211,11 +244,16 @@ public sealed class EmbossBtreeCache
         return buf;
     }
 
-    /// <summary><c>btreePricacheRead</c>.</summary>
-    private byte[] PriPage(ulong pos) => Page(pos, PriPageSize);
+    /// <summary><c>btreePricacheRead</c>: a page that the file does not hold ends the program (<c>btreePricacheFetch</c>).</summary>
+    private byte[] PriPage(ulong pos) => pos + PriPageSize <= (ulong)_data.Length
+        ? Page(pos, PriPageSize)
+        : throw Fatal(2394, string.Create(CultureInfo.InvariantCulture, $"Maximum retries (100) reached in btreePricacheFetch for page {pos} cache '{FileName}'"));
 
     /// <summary><c>btreeSeccacheRead</c>.</summary>
-    private byte[] SecPage(ulong pos) => Page(pos, SecPageSize);
+    // btreeSeccacheFetch: the same for a secondary page
+    private byte[] SecPage(ulong pos) => pos + SecPageSize <= (ulong)_data.Length
+        ? Page(pos, SecPageSize)
+        : throw Fatal(2444, string.Create(CultureInfo.InvariantCulture, $"Maximum retries (100) reached in btreeSeccacheFetch for page {pos} cache '{FileName}'"));
 
     private static uint U32(byte[] b, int o) => BitConverter.ToUInt32(b, o);
 
@@ -369,6 +407,8 @@ public sealed class EmbossBtreeCache
             id.Dups = U32(buf, idptr);
             idptr += 4;
             id.Offset = U64(buf, idptr);
+            if (RefCount != 0)
+                id.RefOffset = U64(buf, idptr + 8);
             idptr += 8 + (int)RefCount * 8;
             kptr += 4;
             list.Add(id);
@@ -394,11 +434,12 @@ public sealed class EmbossBtreeCache
         for (uint i = 0; i < nentries; ++i)
         {
             ulong offset = U64(buf, pptr);
+            ulong second = RefCount != 0 ? U64(buf, pptr + 8) : 0;
             pptr += 8 + (int)RefCount * 8;
             uint dbno = U32(buf, pptr);
             pptr += 4;
-            hits?.Add(new EmbossBtHit(dbno, offset));
-            ids?.Add(new EmbossBtId { Id = idname ?? "", Dbno = dbno, Offset = offset });
+            hits?.Add(new EmbossBtHit(dbno, offset) { Second = second });
+            ids?.Add(new EmbossBtId { Id = idname ?? "", Dbno = dbno, Offset = offset, RefOffset = second });
         }
     }
 
@@ -448,7 +489,7 @@ public sealed class EmbossBtreeCache
         foreach (var id in ids)
         {
             if (id.Id == keystr)
-                return new EmbossBtHit(id.Dbno, id.Offset);
+                return new EmbossBtHit(id.Dbno, id.Offset) { Second = id.RefOffset };
         }
 
         return null;
@@ -486,7 +527,7 @@ public sealed class EmbossBtreeCache
         if (tid is null)
             return;
         if (tid.Dups == 0)
-            hitlist.Add(new EmbossBtHit(tid.Dbno, tid.Offset));
+            hitlist.Add(new EmbossBtHit(tid.Dbno, tid.Offset) { Second = tid.RefOffset });
         else
             FetchMulti(tid.Offset, null, hitlist, null);
     }
@@ -740,7 +781,7 @@ public sealed class EmbossBtreeCache
             if (id is null)
                 continue;
             if (id.Dups == 0)
-                hitlist.Add(new EmbossBtHit(id.Dbno, id.Offset));
+                hitlist.Add(new EmbossBtHit(id.Dbno, id.Offset) { Second = id.RefOffset });
             else
                 idcache.FetchMulti(id.Offset, null, hitlist, null);
         }
@@ -764,7 +805,7 @@ public sealed class EmbossBtreeCache
             foreach (var id in list)
             {
                 if (EmbossWild.Match(id.Id, key))
-                    hitlist.Add(new EmbossBtHit(id.Dbno, id.Offset));
+                    hitlist.Add(new EmbossBtHit(id.Dbno, id.Offset) { Second = id.RefOffset });
             }
 
             right = Right(page);
@@ -813,10 +854,12 @@ public sealed class EmbossBtreeCache
     }
 
     /// <summary><c>ajBtreeIdentFetchwildHit</c>: the hits of the identifiers that match the wildcard.</summary>
-    public void IdentFetchwildHit(string key, List<EmbossBtHit> hitlist)
+    /// <returns>0 when the search ended early; else it came to its end, where the library sorts the list of the hits (with no list it dies there by a fault), and the value is the line of <c>ajlist.c</c> of the assertion that a hit put into no list
+    /// fails: 397 (<c>ajListPush</c>, the search of a prefix) or 437 (<c>ajListPushAppend</c>, the whole scan for a word that starts with a wildcard).</returns>
+    public int IdentFetchwildHit(string key, List<EmbossBtHit> hitlist)
     {
         if (CountUnique == 0 && CountAll == 0)
-            return;
+            return 0;
         string keystr = FmtQuery(key);
         if (keystr.Length > KwLimit)
             keystr = keystr[..(int)KwLimit];
@@ -831,7 +874,7 @@ public sealed class EmbossBtreeCache
             else
             {
                 KeyFullSearchHit(keystr, hitlist);
-                return;
+                return 437;                                  // the whole scan puts its hits with ajListPushAppend
             }
         }
         else
@@ -864,13 +907,13 @@ public sealed class EmbossBtreeCache
         {
             ulong right = Right(page);
             if (right == 0)
-                return;
+                return 0;
             page = PriPage(right);
             pripagepos = right;
             list = [];
             IdleafFetch(page, list);
             if (list.Count == 0)
-                return;
+                return 0;
             queue = new Queue<EmbossBtId>(list);
             found = false;
             while (queue.Count > 0)
@@ -886,13 +929,13 @@ public sealed class EmbossBtreeCache
         }
 
         if (!found)
-            return;
+            return 0;
         var pushed = new List<EmbossBtHit>();                           // ajListPush: every hit goes to the start of the list
         bool finished = false;
         while (!finished)
         {
             if (EmbossWild.Match(id!.Id, keystr))
-                pushed.Insert(0, new EmbossBtHit(id.Dbno, id.Offset));
+                pushed.Insert(0, new EmbossBtHit(id.Dbno, id.Offset) { Second = id.RefOffset });
             if (queue.Count == 0)
             {
                 var cur = PriPage(pripagepos);
@@ -923,6 +966,7 @@ public sealed class EmbossBtreeCache
         // the hits are put at the start of the list of the query (ajListPush), then the list is sorted and made unique
         hitlist.InsertRange(0, pushed);
         SortTwoUnique(hitlist);
+        return 397;                                  // the search of a prefix puts its hits with ajListPush
     }
 
     private ulong _lastLeafPos;
@@ -1060,7 +1104,7 @@ public sealed class EmbossBtreeCache
             {
                 var btid = idcache.IdentQueryId(id);
                 if (btid is not null)
-                    hitlist.Add(new EmbossBtHit(btid.Dbno, btid.Offset));
+                    hitlist.Add(new EmbossBtHit(btid.Dbno, btid.Offset) { Second = btid.RefOffset });
             }
         }
     }
@@ -1109,7 +1153,7 @@ public sealed class EmbossBtreeCache
 /// <summary>The table of strings of <c>ajTablestrNew</c> (a chained hash table with the hash of <c>ajTablestrHash</c>): its keys come back in the order of its buckets.</summary>
 public sealed class EmbossStrTable
 {
-    private static readonly ulong[] Primes = [3, 7, 13, 31, 61, 127, 251, 509, 1021, 2039, 4093, 8191, 16381, 32749, 65521, 131071, 262139, 524287, 1048573, 2097143, 4194301, 8388593, 16777213, 33554393, 67108859, 134217689, 268435399, 536870909, 1073741789, 2147483647, uint.MaxValue];
+    internal static readonly ulong[] Primes = [3, 7, 13, 31, 61, 127, 251, 509, 1021, 2039, 4093, 8191, 16381, 32749, 65521, 131071, 262139, 524287, 1048573, 2097143, 4194301, 8388593, 16777213, 33554393, 67108859, 134217689, 268435399, 536870909, 1073741789, 2147483647, uint.MaxValue];
 
     private List<string>?[] _buckets;
     private ulong _size;

@@ -7,13 +7,16 @@
     seqret -auto [-feature] -sequence SPEC [-sformat1 F] ... -outseq o.fa -osformat2 fasta [-offormat2 gff3 -ofname2 o.gff]
 The files of a row are the database files and the index files (as produced by the indexer: latin-1 text), the configuration (`.embossrc`) and the query; the reference is run with EMBOSSRC set to the work directory.
 JSONL.GZ rows: id, how (method/indexer/format), definitions, files ({path: text}), spec, args, feature, epoch, rc, fa, gff, err, hang, memerr, program ('seqret' or 'entret'), entret (the file entret wrote), log (the indexer log)
-Usage: python3 scripts/alignment/generate_dbindex_oracle.py OUT.jsonl.gz COUNT SEED METHOD      (METHOD: emboss | emblcd | gcg | embossgcg ; needs EMBOSS 6.6.0, gcc)
+Usage: python3 scripts/alignment/generate_dbindex_oracle.py OUT.jsonl.gz COUNT SEED METHOD      (METHOD: emboss | emblcd | gcg | embossgcg | emblcdcut ; needs EMBOSS 6.6.0, gcc)
+emblcdcut (B09 WP113f, F651): emblcd databases with index files (.idx .trg .hit) that end inside their records; every run also under valgrind, which sets memerr (needs valgrind)
+The committed dbindex_emblcd set ends with the rows 71, 81, 98, 102, 105, 114, 119, 126, 156, 159, 179 and 212 of `emblcdcut` with COUNT 500 and SEED 6131.
 """
 import gzip, json, os, random, re, shutil, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_seqret_oracle as G  # noqa: E402
 import generate_usa_oracle as U  # noqa: E402
+import emboss_prog_oracle_lib as L  # noqa: E402
 
 WORDS = ['kinase', 'protein', 'alpha', 'beta', 'receptor', 'binding', 'human', 'mouse', 'putative', 'zinc', 'finger', 'transcription', 'factor', 'ribosomal', 'subunit', 'hypothetical']
 ORGS = ['Homo sapiens', 'Mus musculus', 'Escherichia coli', 'Saccharomyces cerevisiae', 'Arabidopsis thaliana', 'Drosophila melanogaster']
@@ -231,17 +234,34 @@ def build(rnd, method, work, shim, files, defs):
     return {'name': name, 'ents': ents, 'defs': defs, 'files': collect(work), 'fields': fields, 'fmt': fmtname, 'how': '%s/%s/%s%s%s' % (method, prog, ifmt, '/c' if compressed else '', '+dbxcompress' if viacompress else '')}
 
 
+def cut_indexes(rnd, work, files):
+    """cuts one or two index files of the database (in the work directory and in the files of the row) inside their records; False when it has no record to cut"""
+    indexes = sorted(k for k in files if k.endswith(('.idx', '.trg', '.hit')) and len(files[k]) > 305)
+    if not indexes:
+        return False
+    entry = [k for k in indexes if k.endswith('entrynam.idx')]
+    chosen = [rnd.choice(entry + indexes)] + ([rnd.choice(indexes)] if rnd.random() < 0.5 else [])
+    for name in dict.fromkeys(chosen):
+        files[name] = files[name][:rnd.randrange(304, len(files[name]))]
+        open(os.path.join(work, name), 'w', newline='\n', encoding='latin-1').write(files[name])
+    return True
+
+
 def main(out, count, seed, method):
     rnd = random.Random(seed)
+    cut = method == 'emblcdcut'
+    method = 'emblcd' if cut else method
+    cuts = random.Random(seed * 7 + 1)
     rows = []
     with tempfile.TemporaryDirectory() as d:
         shim = os.path.join(d, 'faketime.so')
         subprocess.run(['gcc', '-shared', '-fPIC', '-o', shim, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'faketime.c')], check=True)
         work = os.path.join(d, 'w'); os.mkdir(work)
+        checked = os.path.join(d, 'v'); os.mkdir(checked)
         made = 0
         while made < count:
             info = build(rnd, method, work, shim, {}, '')
-            if not info:
+            if not info or cut and not cut_indexes(cuts, work, info['files']):
                 continue
             ents = info['ents']
             e1, e2 = rnd.choice(ents), rnd.choice(ents)
@@ -278,7 +298,7 @@ def main(out, count, seed, method):
                 err = err[len('Read and write (return) sequences\n'):]
             if err.startswith('Retrieve sequence entries from flatfile databases and files\n'):
                 err = err[len('Retrieve sequence entries from flatfile databases and files\n'):]
-            memerr = False
+            memerr = cut and not hang and L.valgrind_bad(program, cmd, dict(info['files'], **{'.embossrc': info['defs']}), checked, env=dict(env, EMBOSSRC=checked), auto=False)
             rows.append({'id': len(rows), 'how': info['how'], 'definitions': info['defs'], 'files': info['files'], 'spec': spec, 'args': args if program == 'seqret' else [a for a in args if a == '-firstonly'], 'feature': feature, 'epoch': epoch, 'rc': rc,
                          'fa': rd('o.fa'), 'gff': rd('o.gff'), 'err': err, 'hang': hang, 'memerr': memerr, 'program': program})
             made += 1

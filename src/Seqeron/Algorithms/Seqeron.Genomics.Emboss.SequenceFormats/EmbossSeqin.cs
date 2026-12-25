@@ -290,11 +290,55 @@ public sealed partial class EmbossSeqin
     }
 
     /// <summary>The input of the lines of a reply of a server after its header and HTML readers.</summary>
-    internal static EmbossSeqin OfReply(IReadOnlyList<string> lines, string last, EmbossSeqinOptions options, EmbossFeatureReadContext context, Func<string, string?>? files) =>
-        new(EmbossFeatureLines.Loaded(lines, last), lines.Count, options, context, files);
+    internal static EmbossSeqin OfReply(IReadOnlyList<string> lines, string last, EmbossSeqinOptions options, EmbossFeatureReadContext context, Func<string, string?>? files, bool nofile = false) =>
+        new(nofile ? EmbossFeatureLines.Nofile(lines) : EmbossFeatureLines.Loaded(lines, last), lines.Count, options, context, files);
 
     /// <summary>The next entry of the same input is read from another buffer (<c>textin-&gt;Single</c>): the input keeps the number of its reads and of its records.</summary>
-    internal void Continue(EmbossSeqin previous) => (_count, _totRecords) = (previous._count, previous._totRecords);
+    internal void Continue(EmbossSeqin previous)
+    {
+        (_count, _totRecords) = (previous._count, previous._totRecords);
+        Inseq ??= previous.Inseq;                                   // seqin->Inseq is cleared with the input only (ajSeqinClear)
+        if (_format == 0)
+            (_format, _specified) = (previous._format, previous._specified);    // the format found for the input stays
+        SameSequence(previous);
+    }
+
+    /// <summary>The sequence object is the same also when another input is opened (the next address of a list): its date object (cleared, not freed) and its accuracy buffer.</summary>
+    internal void SameSequence(EmbossSeqin previous) => (_dateProto, _acc, _qualsize, _clsTables) = (previous._dateProto, previous._acc, previous._qualsize, previous._clsTables);
+
+    /// <summary>The sequence the access method of a database has read itself (<c>seqin-&gt;Inseq</c>).</summary>
+    internal string? Inseq { get; set; }
+
+    /// <summary>The access method the format reader <c>ensembl</c> calls (see <see cref="EmbossQueryParse.ReadResult.Fetch"/>).</summary>
+    internal Func<EmbossSeq, EmbossFeatureReadContext, bool>? Fetch { get; set; }
+
+    /// <summary>The access method of the query is <c>gcg</c>: a GenBank-like reader that takes <see cref="Inseq"/> first reads on to the ORIGIN line.</summary>
+    internal bool GcgMethod { get; set; }
+
+    // the sequence the access method has read takes the place of the sequence lines; the stored text gets it in lines of 60 (seqTextSeq)
+    private bool UseInseq(EmbossSeq t)
+    {
+        if (string.IsNullOrEmpty(Inseq))
+            return false;
+        t.Seq.Clear().Append(Inseq);
+        if (_opt.StoreText)
+        {
+            for (int i = 0; i < Inseq.Length; i += 60)
+                _store.Append(Inseq, i, Math.Min(60, Inseq.Length - i)).Append('\n');
+        }
+
+        return true;
+    }
+
+    // the same for the readers of entries with a terminator: "//" follows the sequence in the stored text
+    private bool UseInseqEntry(EmbossSeq t)
+    {
+        if (!UseInseq(t))
+            return false;
+        if (_opt.StoreText)
+            _store.Append("//\n");
+        return true;
+    }
 
     /// <summary>A sequence has been asked of this input (<c>textin-&gt;Count</c>).</summary>
     internal bool HasRead => _count > 0;
@@ -475,6 +519,7 @@ public sealed partial class EmbossSeqin
         int istat = 0;
         if (_format == 0)
         {
+            _buff.SeekFile();                                       // ajFileIsFile: asked of the file of the input before the formats are tried
             for (int i = 1; i < Table.Length; i++)
             {
                 if (!Table[i].Try)
@@ -928,6 +973,12 @@ public sealed partial class EmbossSeqin
             case "gff3":
             case "gff":
                 return ReadGff3(t);
+            case "das":
+                return ReadDas(t);
+            case "ensembl":
+                return Fetch is { } fetch
+                    ? fetch(t, _context)
+                    : throw new InvalidOperationException("The reference program dies by a fault here: the format 'ensembl' reads through the access method of the database, and the input has none.");
             default:
                 return ReadUnported(t, Table[format].Name);
         }
@@ -1142,7 +1193,10 @@ public sealed partial class EmbossSeqin
         if (acc.Length > 0)
             AccSave(t, acc);
         t.Desc = desc;
-        ReadFastaBody(t, true);
+        if (UseInseq(t))
+            _buff.Clear(0);
+        else
+            ReadFastaBody(t, true);
         return true;
     }
 
@@ -1180,7 +1234,10 @@ public sealed partial class EmbossSeqin
             AccSave(t, h.Accession);
         SetName(t, h.Id);
         t.Desc = h.Description;
-        ReadFastaBody(t, true);
+        if (UseInseq(t))
+            StoreClear(1);
+        else
+            ReadFastaBody(t, true);
         return true;
     }
 
@@ -1204,7 +1261,10 @@ public sealed partial class EmbossSeqin
             AccSave(t, h.Accession);
         SetName(t, h.Gi);
         t.Desc = h.Description;
-        ReadFastaBody(t, false);
+        if (UseInseq(t))
+            StoreClear(1);
+        else
+            ReadFastaBody(t, false);
         return true;
     }
 
@@ -1246,7 +1306,10 @@ public sealed partial class EmbossSeqin
                 t.Desc = t.Desc + " " + more;
         }
 
-        ReadFastaBody(t, false);
+        if (UseInseq(t))
+            _buff.Clear(0);
+        else
+            ReadFastaBody(t, false);
         return true;
     }
 
@@ -1258,8 +1321,8 @@ public sealed partial class EmbossSeqin
         _buff.Clear(0);
         if (_records == 0)
             return false;
-        // seqSetNameFile
-        t.Name = EmbossFastaReader.SetName(_opt.Filename);
+        // seqSetNameFile: the lines of a database that are no file (SQL rows) have no file name
+        SetName(t, _opt.Filename);
         if (_count > 1)
             t.Name += "_" + _count.ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(3);
         return true;

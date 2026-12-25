@@ -27,6 +27,9 @@ placeholder
 | `features` | string | Yes | The text of the feature file (a feature table of any input format, or an EMBL / GenBank entry; several tables may follow one another). |
 | `featuresValue` | string | No | The value of -features: 'format::' prefix and [begin:end] suffix are read as the program reads them; default the file itself. |
 | `files` | object | No | More files by name (file name -> text) that featuresValue may name, list files included ('@list'). |
+| `definitions` | string | No | The text of an EMBOSS configuration file (.embossrc) that defines feature databases: DB / DBNAME name [ type: "Features" method: M format: F ... ], RES, INCLUDE, SET; null = none. |
+| `serverReplies` | object | No | The replies of servers by what the program asks for (the tool opens no connection): HTTP (url, http, das): the address -> the whole reply with its status line and header lines; SQL (chado): the database address, a blank and the statement -> the rows one to a line with the columns between tabs; null = the connection is refused. |
+| `unknownHosts` | object | No | Hosts that the resolver does not find (host -> its message, e.g. "Name or service not known"). |
 
 ## Output Schema
 

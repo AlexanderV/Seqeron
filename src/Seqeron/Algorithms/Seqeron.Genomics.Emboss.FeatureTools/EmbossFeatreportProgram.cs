@@ -80,7 +80,7 @@ public static class EmbossFeatreportProgram
         try
         {
             var fq = r.Report?.FeatureInput;
-            var input = new EmbossFeatureInput(r.Features, name => EmbossSeqall.NamedFileText(r.Files, name), fq?.Begin ?? r.FeatureBegin, fq?.End ?? r.FeatureEnd, context, "features", 1);
+            var input = new EmbossFeatureInput(r.Features, name => EmbossSeqall.NamedFileText(r.Files, name), fq?.Begin ?? r.FeatureBegin, fq?.End ?? r.FeatureEnd, context, "features", 1, new(r.Files, r.Definitions));
             table = input.Next();
         }
         catch (EmbossFeatureDiedException e)
@@ -105,6 +105,8 @@ public static class EmbossFeatreportProgram
 
         // acdSetReport: the report is validated (a format that needs more tags than the program has stops the program) and then its file is opened, after the inputs
         string defaultName = EmbossOutPath.DefaultBaseName(seq.Name, r.Sequence);
+        if (EmbossFeatureReports.UnknownFormat(reportQualifiers, "gff", context))
+            return new EmbossFeatureReportOutput("", [.. context.Messages, "Died: Report option -outfile: Validation failed"]) { Died = true };
         var options = EmbossFeatureReports.Options("featreport", "gff", reportQualifiers, r.CommandLine, r.RunDate, r.ReportFile, context, false);
         if (EmbossFeatureReports.ValidateTags(options, context))
             return new EmbossFeatureReportOutput("", [.. context.Messages, "Died: Report option -outfile: Validation failed"]) { Died = true };

@@ -33,6 +33,7 @@ public sealed class EmbossSeqall
     private readonly IReadOnlyDictionary<string, string> _files;
     private List<UsaNode>? _usalist;
     private EmbossSeqin? _input;
+    private EmbossSeqin? _closed;
 
     // the access method of an index (textin->Single): one entry per hit, from the offset of the hit in its file
     private Queue<string>? _hitTexts;
@@ -282,7 +283,7 @@ public sealed class EmbossSeqall
             context.Fatal = true;
             return null;
         }
-        catch (EmbossProgramFatalException e) when (context.Messages.Count > reported)
+        catch (EmbossProgramFatalException e) when (context.Messages.Count > reported && EmbossAcdArgs.CurrentRun?.Holds(context) != true)
         {
             // what the opening has reported goes in front of the fatal message (ajFatal ends the run wherever the input is opened: on the command line and at a prompt)
             throw new EmbossProgramFatalException(string.Join('\n', context.Messages.Skip(reported).Append(e.Message)));
@@ -478,6 +479,7 @@ public sealed class EmbossSeqall
     {
         CloseInput();
         _textin.Clear();
+        _closed = _input ?? _closed;                        // the sequence object is not cleared away with the input
         _input = null;
         _hitTexts = null;
         _again = null;
@@ -616,7 +618,10 @@ public sealed class EmbossSeqall
             if (_hitTexts.Count == 0)
                 return _hitFault ? throw new InvalidOperationException(EmbossQueryParse.ReadResult.HitFaultMessage) : false;
             Func<string, string?> lookup = name => NamedFileText(_files, name);
-            t = new EmbossSeqin(_hitTexts.Dequeue(), _opt, _context, lookup).Next();
+            var hitInput = new EmbossSeqin(_hitTexts.Dequeue(), _opt, _context, lookup);
+            hitInput.Continue(_input);                              // the input and the sequence object are those of the hit before
+            _input = hitInput;
+            t = hitInput.Next();
             if (t is null)
                 _hitTexts.Clear();
             return t is not null;
@@ -649,6 +654,7 @@ public sealed class EmbossSeqall
         EmbossQueryParse.ParseRange(ref qrystr, ref _opt.Begin, ref _opt.End, ref _opt.Rev);
         if (EmbossQueryParse.ParseListfile(ref qrystr))
             return ListProcess(qrystr);
+        (_textin.Query.SeqinBegin, _textin.Query.SeqinEnd) = (_opt.Begin, _opt.End);
         EmbossQueryParse.ReadResult r;
         try
         {
@@ -678,8 +684,16 @@ public sealed class EmbossSeqall
         return true;
     }
 
-    // the input of what the query has opened
+    // the input of what the query has opened: it reads into the sequence object of the input before it
     private void OpenInput(EmbossQueryParse.ReadResult r)
+    {
+        var previous = _input ?? _closed;
+        Open(r);
+        if (previous is not null && _input is not null)
+            _input.SameSequence(previous);
+    }
+
+    private void Open(EmbossQueryParse.ReadResult r)
     {
         // seqinFormatSet: the format named for the input (an unknown one is reported by the reader, which then tries the formats in turn)
         _opt.Format = _textin.Formatstr.Length > 0 ? _textin.Formatstr : null;
@@ -692,7 +706,7 @@ public sealed class EmbossSeqall
         long fpos = _textin.Query.Fpos;
         _opt.FullText = null;
         _opt.AsisText = r.Asis;
-        if (!r.Asis && fpos > 0)
+        if (!r.Asis && fpos > 0 && r.Lines is null)             // lines that are loaded are what the access method gave (the server applies the offset to an address): there is no file to read again
         {
             _opt.FullText = text;
             text = fpos < text.Length ? text[(int)fpos..] : "";
@@ -704,7 +718,10 @@ public sealed class EmbossSeqall
         _again = r.Next;
         if (r.Lines is { } loaded)
         {
-            _input = EmbossSeqin.OfReply(loaded, r.LastLine, _opt, _context, lookup);
+            _input = EmbossSeqin.OfReply(loaded, r.LastLine, _opt, _context, lookup, r.Nofile);
+            _input.Inseq = r.Inseq;
+            _input.Fetch = r.Fetch;
+            _input.GcgMethod = _textin.Query.Method == "gcg";
             return;
         }
 

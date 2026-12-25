@@ -84,8 +84,7 @@ public sealed partial class EmbossSeqFeatureTable
         if (!feature.Flags.HasFlag(EmbossLocationBits.RemoteId) && !feature.Flags.HasFlag(EmbossLocationBits.Label))
         {
             // AJMAX of ajuint values: the positions of a feature that was moved before its table start are huge unsigned numbers
-            Length = unchecked((int)Math.Max((uint)Length, (uint)feature.Start));
-            Length = unchecked((int)Math.Max((uint)Length, (uint)feature.End));
+            Extend(feature);
         }
 
         Features.Add(feature);
@@ -132,7 +131,7 @@ public sealed partial class EmbossSeqFeatureTable
             return false;
         int begin = PositionII(Length, 1, unchecked((int)Start));
         int end = End != 0 ? PositionII(Length, begin, unchecked((int)End)) : Length;
-        bool doBegin = begin > 1, doEnd = end < Length;
+        bool doBegin = unchecked((uint)begin) > 1, doEnd = unchecked((uint)end) < unchecked((uint)Length);
         Features.RemoveAll(f => !TrimOffRange(f, 0, begin, end, doBegin, doEnd));
         Offset = 0;
         Length = unchecked((int)(1 + End - Start));
