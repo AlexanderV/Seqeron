@@ -90,14 +90,61 @@ internal static partial class EmbossExpat
     }
 
     /// <summary>True when expat parses the whole text; <paramref name="bytes"/> is the file, one character per byte.</summary>
-    public static bool Accepts(string bytes)
+    public static bool Accepts(string bytes) => FailureLine(bytes) == 0;
+
+    /// <summary>
+    /// The line (from 1) of the text at which a parser that is given one line at a time stops with an error; 0 when the text is accepted. A text that only ends too soon fails at its last line.
+    /// </summary>
+    public static int FailureLine(string bytes)
     {
+        var lines = EmbossSeqin.SplitLines(bytes);
+        int all = Math.Max(lines.Count, 1);
         string? text = Decode(bytes, out bool standalone);
-        if (text is null || !Characters(text))
-            return false;
-        text = Prepared(text, standalone);
         if (text is null)
-            return false;
+        {
+            // bytes that are no UTF-8 fail on their own line
+            var strict = new UTF8Encoding(false, true);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                try
+                {
+                    strict.GetCharCount(Encoding.Latin1.GetBytes(lines[i]));
+                }
+                catch (DecoderFallbackException)
+                {
+                    return i + 1;
+                }
+            }
+
+            return 1;                                                   // the declaration names an encoding the parser does not have
+        }
+
+        int bad = Invalid(text);
+        if (bad >= 0)
+        {
+            int badLine = 1 + text.AsSpan(0, bad).Count('\n');
+            int before = Parse(text[..(text.LastIndexOf('\n', bad) + 1)], standalone);
+            return before == 0 ? badLine : Math.Min(before, badLine);
+        }
+
+        return Math.Min(Parse(text, standalone), all);
+    }
+
+    /// <summary>
+    /// True when a parser that has been given these lines, and is told that more follow, has stopped with an error: the error stays where it is whatever follows (a document that is only unfinished fails later once something follows).
+    /// </summary>
+    public static bool RejectsBeginning(string bytes)
+    {
+        int line = FailureLine(bytes);
+        return line != 0 && FailureLine(bytes + "<z/>\n") == line;
+    }
+
+    // the decoded text parsed whole: 0, or the line of the error (int.MaxValue when the document type cannot be read)
+    private static int Parse(string decoded, bool standalone)
+    {
+        string? text = Prepared(decoded, standalone);
+        if (text is null)
+            return int.MaxValue;
         try
         {
             // the document type is read as expat reads it; the resolver serves nothing, so no file or address is ever opened
@@ -118,16 +165,16 @@ internal static partial class EmbossExpat
                     reader.GetAttribute(i);
             }
 
-            return true;
+            return 0;
         }
-        catch (XmlException)
+        catch (XmlException e)
         {
-            return false;
+            return Math.Max(e.LineNumber, 1);
         }
     }
 
-    // expat refuses a character that is none of XML anywhere in the document
-    private static bool Characters(string text)
+    // expat refuses a character that is none of XML anywhere in the document: the position of the first, -1 without one
+    private static int Invalid(string text)
     {
         int i = 0;
         while (i < text.Length)
@@ -137,10 +184,10 @@ internal static partial class EmbossExpat
             else if (XmlConvert.IsXmlChar(text[i]))
                 i++;
             else
-                return false;
+                return i;
         }
 
-        return true;
+        return -1;
     }
 
     private static bool IsName(string name)

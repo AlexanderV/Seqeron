@@ -39,4 +39,18 @@ public class EmbossPatternCommandToolTests
     {
         Assert.Throws<ArgumentException>(() => EmbossMotifsTools.EmbossPatternCommand("etandem", ["-auto"]));
     }
+
+    // B09 WP113e: a database of a server in .embossrc; the reply for the address the program asks for is the caller's
+    private static readonly Dictionary<string, string> ServerDatabase = new() { [".embossrc"] = "DBNAME mydb [\n  type: \"N\"\n  format: \"fasta\"\n  method: \"url\"\n  url: \"http://db.example.test/entry?id=%s\"\n]\n" };
+
+    private static readonly Dictionary<string, string?> ServerReply = new() { ["http://db.example.test:80/entry?id=x1"] = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n>x1 one\nACGTACGTACGTACGTACGTACGTACGTACGTACGT\n" };
+
+    [Test]
+    public void Command_DatabaseOfAServer_IsReadFromTheReplyOfTheCaller()
+    {
+        var r = EmbossMotifsTools.EmbossPatternCommand("fuzznuc", ["mydb:x1", "-pattern", "GTACGTACGTACGTACGTACGTACGTACGTACGT", "-rformat", "excel", "-outfile", "stdout"], ServerDatabase, ServerReply);
+        Assert.That(r.Text, Is.EqualTo("SeqName\tStart\tEnd\tScore\tStrand\tPattern\tMismatch\nx1\t3\t36\t34\t+\tpattern:GTACGTACGTACGTACGTACGTACGTACGTACGT\t.\n"));
+        var e = Assert.Throws<ArgumentException>(() => EmbossMotifsTools.EmbossPatternCommand("fuzznuc", ["mydb:x1", "-pattern", "GTACGTACGTACGTACGTACGTACGTACGTACGT", "-rformat", "excel", "-outfile", "stdout"], ServerDatabase));
+        Assert.That(e!.Message, Does.Contain("http://db.example.test:80/entry?id=x1"));
+    }
 }

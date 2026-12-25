@@ -50,12 +50,21 @@ public sealed class EmbossQuery
     /// <summary>The database of the query (<c>ajNamDbData</c>): its name as typed, the type (<c>Nucleotide</c> ...), the access method, the data directory, the files (a wildcard) and those excluded, the format of the entries.</summary>
     public string DbName = "", DbType = "", Method = "", Directory = "", Exclude = "", Formatstr = "";
 
+    /// <summary><c>SvrName</c>: the server of a <c>server:database</c> query, as typed; empty for a database of the configuration.</summary>
+    public string SvrName = "";
+
     /// <summary><c>IndexDir</c> (the <c>indexdirectory</c> of the definition, else its <c>directory</c>), <c>DbAlias</c> (the <c>dbalias</c> of the definition, else the lower case name: the base name of the index files), <c>Namespace</c> and <c>Organisms</c> (the restrictions of the definition), <c>Application</c> (<c>app</c>).</summary>
     public string IndexDir = "", DbAlias = "", Namespace = "", Organisms = "", Application = "";
     public bool Wild, CaseId, HasAcc = true;
     public long Fpos;
     public EmbossQueryType QueryType;
     public bool SetQuery;
+
+    /// <summary>The <c>proxy</c>, <c>httpversion</c> and <c>serverversion</c> of the definition (the requests to a server).</summary>
+    public string DbProxy = "", DbHttpVer = "", ServerVer = "";
+
+    /// <summary><c>QryData</c> of an OBDA query: the hits that are left and the files of the index.</summary>
+    internal EmbossObdaAccess.State? Obda;
 
     /// <summary><c>InDrcat</c> / <c>DbUrl</c>: the database was found in the data resource catalogue (<c>ajResourceGetDbdata</c>): the entries are fetched from the URL of the catalogue entry.</summary>
     public bool InDrcat;
@@ -75,8 +84,10 @@ public sealed class EmbossQuery
     {
         Fields.Clear();
         DbFields = Qlinks = SingleField = QryString = QryFields = Filename = "";
-        DbName = DbType = Method = Directory = Exclude = Formatstr = "";
+        DbName = DbType = Method = Directory = Exclude = Formatstr = SvrName = "";
         IndexDir = DbAlias = Namespace = Organisms = Application = "";
+        DbProxy = DbHttpVer = ServerVer = "";
+        Obda = null;
         Fpos = 0;
         QueryType = EmbossQueryType.Unknown;
         SetQuery = false;
@@ -221,8 +232,10 @@ public sealed class EmbossQueryEnv
     /// <summary>The names of the files a name with wildcards stands for (<c>ajFilewildnameExists</c>); null = the reader of the input takes no wildcards.</summary>
     public Func<string, IReadOnlyList<string>>? Matching { get; init; }
 
-    internal string QueryChr = "";
-    internal string QuerySvr = "";
+    private readonly EmbossRunEnvironment.QueryStatics _statics = EmbossRunEnvironment.Current.Statics;
+
+    internal string QueryChr { get => _statics.Chr; set => _statics.Chr = value; }
+    internal string QuerySvr { get => _statics.Svr; set => _statics.Svr = value; }
 }
 
 /// <summary>The query-string parsers of <c>ajquery.c</c> (<c>ajQuerystrParseFormat</c>, <c>ajQuerystrParseListfile</c>, <c>ajQuerystrParseRange</c>, <c>ajQuerystrParseRead</c>) for the sequence input. A5-8c3h, B09 F255.</summary>
@@ -362,6 +375,46 @@ public static class EmbossQueryParse
 
         /// <summary>The method of the database reads one entry at a time (<c>textin-&gt;Single</c>): the text of the file from the offset of each hit, in the order of the hits.</summary>
         public IReadOnlyList<string>? HitTexts { get; init; }
+
+        /// <summary>The lines of the reply of a server after its header and HTML readers (a line may have no line feed); <see cref="Text"/> is then not read.</summary>
+        public IReadOnlyList<string>? Lines { get; init; }
+
+        /// <summary>The last line the server sent, as it came (see <see cref="Lines"/>).</summary>
+        public string LastLine { get; init; } = "";
+
+        /// <summary>The byte at which the reading of <see cref="Text"/> starts (the entry of an OBDA index: the file is positioned there, a reader of bytes reads the file from its start).</summary>
+        public long Offset { get; init; }
+
+        /// <summary><see cref="Names"/> are the names the messages print for <see cref="Texts"/> (the files of a list that a database method opens).</summary>
+        public bool PerFileNames { get; init; }
+
+        /// <summary>The entry after the last of <see cref="HitTexts"/> is in a file that cannot be opened: the reference program closes the file its buffer reads and dies by a fault when the reading goes on.</summary>
+        public bool HitFault { get; init; }
+
+        /// <summary>The message of that fault.</summary>
+        internal const string HitFaultMessage = "The reference program dies by a fault when a further entry of a query is in a file that cannot be opened: the buffer of the input still reads the file it has closed.";
+
+        /// <summary>The indexes of the files of <see cref="Texts"/> (the list of the files of a database) that cannot be opened; their texts are empty.</summary>
+        public IReadOnlySet<int>? Missing { get; init; }
+
+        /// <summary>The access has answered that it succeeded but has opened no file (<see cref="Ok"/> is false): the input of the library has no buffer. A sequence set reads on as from an input that is open.</summary>
+        public bool NoBuffer { get; init; }
+
+        /// <summary><c>ajFilebuffNewListinList</c>: the files of a database in their order (null: a file that cannot be opened). The first one has to open; a later one is met when the reading gets to it.</summary>
+        internal static ReadResult OfList(IReadOnlyList<string?> files, string filename, string dbName)
+        {
+            if (files.Count == 0 || files[0] is null)
+                return new ReadResult(false, null, "", false) { NoBuffer = true };
+            var missing = Enumerable.Range(0, files.Count).Where(i => files[i] is null).ToHashSet();
+            List<string> texts = [.. files.Select(t => t ?? "")];
+            return new ReadResult(true, texts[0], filename, false, dbName) { Texts = texts, Missing = missing.Count > 0 ? missing : null };
+        }
+
+        /// <summary><c>textin-&gt;Single</c>: the access method is called again for the next entry (<c>entrez</c>, <c>seqhound</c>, <c>obda</c>).</summary>
+        public Func<ReadResult>? Next { get; init; }
+
+        /// <summary><c>textin-&gt;ChunkEntries</c>: the access method is called again for the next entries when the buffer is used up (<c>srswww</c>; the sequence reader never does so).</summary>
+        public Func<ReadResult>? Chunk { get; init; }
     }
 
     /// <summary>
@@ -507,8 +560,8 @@ public static class EmbossQueryParse
             // we have a database
             qry.DbName = queryDb;
             if (env.QuerySvr.Length > 0)
-                throw new NotSupportedException("A server (server:database) is not read by this port: the data come from a network service.");
-            if (!drcatstat && !NamDbData(qry, env, context, findFormat))
+                qry.SvrName = env.QuerySvr;
+            if (env.QuerySvr.Length > 0 ? !NamSvrData(qry, env, context) : !drcatstat && !NamDbData(qry, env, context, findFormat))
             {
                 qry.QryFields = "";
                 return new ReadResult(false, null, "", false);
@@ -955,26 +1008,198 @@ public static class EmbossQueryParse
         }
 
         string tmp = "";
-        DbAttr(env, db, "method", ref qry.Method);
-        DbAttr(env, db, "app", ref qry.Application);
-        DbAttr(env, db, "url", ref qry.DbUrl);
-        DbAttr(env, db, "directory", ref qry.IndexDir);
-        DbAttr(env, db, "indexdirectory", ref qry.IndexDir);
-        DbAttr(env, db, "indexdirectory", ref qry.Directory);
-        DbAttr(env, db, "directory", ref qry.Directory);
-        DbAttr(env, db, "namespace", ref qry.Namespace);
-        DbAttr(env, db, "organisms", ref qry.Organisms);
-        qry.DbAlias = DbAttr(env, db, "dbalias", ref qry.DbAlias) && qry.DbAlias.Length > 0 ? qry.DbAlias : qry.DbName.ToLowerInvariant();
-        DbAttr(env, db, "exclude", ref qry.Exclude);
-        DbAttr(env, db, "filename", ref qry.Filename);
-        if (!DbAttr(env, db, "field", ref qry.DbFields))
-            DbAttr(env, db, "fields", ref qry.DbFields);
+        DatabaseAccess(qry, env, db);
+        qry.DbAlias = DatabaseAlias(qry, env, db);
         if (DbAttr(env, db, "caseidmatch", ref tmp))
             qry.CaseId = ToBool(tmp);
         tmp = "";
         if (DbAttr(env, db, "hasaccession", ref tmp))
             qry.HasAcc = ToBool(tmp);
         return true;
+    }
+
+    // namSvrSetAttrStrC: a value of the definition of a server (the words of a list joined by blanks, up to a "!" in each item); false = none
+    private static bool SvrAttr(EmbossQueryEnv env, EmbossDatabase server, string attribute, ref string target)
+    {
+        if (server.Lists.TryGetValue(attribute, out var list))
+        {
+            target = VarResolve(env, string.Join(' ', list.SelectMany(item => item.Split(' ', StringSplitOptions.RemoveEmptyEntries).TakeWhile(word => word != "!"))));
+            return true;
+        }
+
+        if (server.Get(attribute) is not { Length: > 0 } value)
+            return false;
+        target = VarResolve(env, value);
+        return true;
+    }
+
+    // the type names of a "type" attribute of a server or of one of its databases: a word that starts with n or p and does not end with "features" stands for Nucleotide or Protein
+    private static IEnumerable<string> ServerTypes(string list) => list.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries).Select(token =>
+        token.EndsWith("features", StringComparison.OrdinalIgnoreCase) ? token
+        : token.StartsWith("n", StringComparison.OrdinalIgnoreCase) ? "Nucleotide"
+        : token.StartsWith("p", StringComparison.OrdinalIgnoreCase) ? "Protein"
+        : token);
+
+    // ajNamSvrData: the attributes of the server, then those of its database. B09 WP113e
+    private static bool NamSvrData(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    {
+        if (env.Names?.CachedServerDatabase(qry.DbName, qry.SvrName) is not { } found)
+            return false;
+        var (server, db) = found;
+        string? list = null;                                        // liststr: every attribute that is read replaces it
+        string testType = "unknown", saveType = "";
+        bool Read(Func<EmbossDatabase, string, string?> read, EmbossDatabase table, string attribute)
+        {
+            if (read(table, attribute) is not { } value)
+                return false;
+            list = value;
+            return true;
+        }
+
+        string? Server(EmbossDatabase table, string attribute)
+        {
+            string value = "";
+            return SvrAttr(env, table, attribute, ref value) ? value : null;
+        }
+
+        string? Database(EmbossDatabase table, string attribute)
+        {
+            string value = "";
+            return DbAttr(env, table, attribute, ref value) ? value : null;
+        }
+
+        // the first type of the data of the query; a query without a data type takes the first type, a text type before the others
+        void TakeType(string token)
+        {
+            string type = DataTypeOf(token);
+            if (qry.DataType == "unknown" && (testType == "unknown" || type == "text"))
+                (testType, saveType) = (type, token);
+            if (type == qry.DataType)
+                qry.DbType = token;
+        }
+
+        Read(Server, server, "type");
+        qry.DbType = "";
+        foreach (string token in ServerTypes(list ?? ""))
+        {
+            if (!DbTypes.Contains(token, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"The reference program dies by a fault: the type '{token}' of the server '{qry.SvrName}' is unknown.");
+            TakeType(token);
+            if (qry.DbType.Length > 0)
+                break;
+        }
+
+        if (qry.Formatstr.Length > 0)
+        {
+            if (qry.DbType.Length > 0 && qry.DbType != "unknown" && !FormatTest(qry.Formatstr, qry.DbType))
+            {
+                context.Error($"Query format '{qry.Formatstr}' does not support datatype '{qry.DbType}'");
+                return false;
+            }
+        }
+        else if (Read(Server, server, "format"))
+        {
+            bool ok = false;
+            foreach (string token in list!.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (FormatTest(token, qry.DbType))
+                    (ok, qry.Formatstr) = (true, token);
+                if (saveType.Length > 0 && FormatTest(token, saveType))
+                    (ok, qry.Formatstr) = (true, token);
+            }
+
+            if (!ok)
+            {
+                context.Error($"Server {qry.SvrName} format(s) '{list}' do not support datatype '{qry.DbType}'");
+                return false;
+            }
+        }
+
+        SvrAttr(env, server, "method", ref qry.Method);
+        SvrAttr(env, server, "indexdirectory", ref qry.IndexDir);
+        SvrAttr(env, server, "indexdirectory", ref qry.Directory);
+        SvrAttr(env, server, "field", ref qry.DbFields);
+        SvrAttr(env, server, "url", ref qry.DbUrl);
+        SvrAttr(env, server, "proxy", ref qry.DbProxy);
+        SvrAttr(env, server, "httpversion", ref qry.DbHttpVer);
+        SvrAttr(env, server, "serverversion", ref qry.ServerVer);
+        bool caseId = false, hasAcc = true;                         // the defaults of the two switches
+        string flag = "";
+        if (SvrAttr(env, server, "caseidmatch", ref flag))
+            caseId = ToBool(flag);
+        if (SvrAttr(env, server, "hasaccession", ref flag))
+            hasAcc = ToBool(flag);
+
+        if (Read(Database, db, "type"))
+        {
+            qry.DbType = "";
+            foreach (string token in ServerTypes(list!))
+            {
+                if (!DbTypes.Contains(token, StringComparer.OrdinalIgnoreCase))
+                {
+                    context.Error($"Database {qry.DbName} type '{token}' unknown");
+                    continue;
+                }
+
+                TakeType(token);
+                if (qry.DbType.Length > 0)
+                    break;
+            }
+        }
+
+        if (qry.DataType == "unknown")
+            (qry.DataType, qry.DbType) = (testType, saveType);
+        if (qry.DbType.Length == 0)
+        {
+            context.Error($"Server {qry.SvrName} database '{qry.DbName}' type(s) '{list ?? "<null>"}' no match to query type '{PrintedType(qry.DataType)}'");
+            return false;
+        }
+
+        if (qry.Formatstr.Length > 0)
+        {
+            if (qry.DbType != "unknown" && !FormatTest(qry.Formatstr, qry.DbType))
+            {
+                context.Error($"Query format '{qry.Formatstr}' does not support datatype '{qry.DbType}'");
+                return false;
+            }
+        }
+        else if (Read(Database, db, "format"))
+        {
+            string? format = list!.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(token => FormatTest(token, qry.DbType));
+            if (format is null)
+            {
+                context.Error($"Server {qry.SvrName} database {qry.DbName} format(s) '{list}' do not support datatype '{qry.DbType}'");
+                return false;
+            }
+
+            qry.Formatstr = format;
+        }
+
+        DatabaseAccess(qry, env, db);
+        qry.CaseId = DbAttr(env, db, "caseidmatch", ref flag) ? ToBool(flag) : caseId;
+        qry.HasAcc = DbAttr(env, db, "hasaccession", ref flag) ? ToBool(flag) : hasAcc;
+        return true;
+    }
+
+    // the attributes of a database definition that say where and how its entries are read
+    private static void DatabaseAccess(EmbossQuery qry, EmbossQueryEnv env, EmbossDatabase db)
+    {
+        DbAttr(env, db, "method", ref qry.Method);
+        DbAttr(env, db, "app", ref qry.Application);
+        DbAttr(env, db, "url", ref qry.DbUrl);
+        DbAttr(env, db, "proxy", ref qry.DbProxy);
+        DbAttr(env, db, "httpversion", ref qry.DbHttpVer);
+        DbAttr(env, db, "serverversion", ref qry.ServerVer);
+        DbAttr(env, db, "directory", ref qry.IndexDir);
+        DbAttr(env, db, "indexdirectory", ref qry.IndexDir);
+        DbAttr(env, db, "indexdirectory", ref qry.Directory);
+        DbAttr(env, db, "directory", ref qry.Directory);
+        DbAttr(env, db, "namespace", ref qry.Namespace);
+        DbAttr(env, db, "organisms", ref qry.Organisms);
+        DbAttr(env, db, "exclude", ref qry.Exclude);
+        DbAttr(env, db, "filename", ref qry.Filename);
+        if (!DbAttr(env, db, "field", ref qry.DbFields))
+            DbAttr(env, db, "fields", ref qry.DbFields);
     }
 
     // ajStrToBool: Y, YES, T, TRUE, 1 (any case)
@@ -1020,7 +1245,19 @@ public static class EmbossQueryParse
         qry.SetQuery = true;
         if (qry.InDrcat)
             return true;
-        var db = env.Names!.Database(qry.DbName);
+        EmbossDatabase? db;
+        if (qry.SvrName.Length > 0)
+        {
+            var found = env.Names!.CachedServerDatabase(qry.DbName, qry.SvrName);
+            if (found is { } definitions)
+                NamSvrQuery(qry, definitions.Server, env, context);
+            db = found?.Database;
+        }
+        else
+        {
+            db = env.Names!.Database(qry.DbName);
+        }
+
         if (db is null)
             return true;
         if (qry.DbType.Length == 0 && !NamDbData(qry, env, context, _ => true))
@@ -1072,9 +1309,73 @@ public static class EmbossQueryParse
         return true;
     }
 
+    // ajNamSvrQuery: the access method, format and command of the server for the level of the query; a server without any is reported and the query goes on
+    private static void NamSvrQuery(EmbossQuery qry, EmbossDatabase server, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    {
+        if (qry.QueryType == EmbossQueryType.All || (qry.QueryType == EmbossQueryType.Unknown && qry.Fields.Count == 0))
+        {
+            SvrAttr(env, server, "methodall", ref qry.Method);
+            SvrAttr(env, server, "formatall", ref qry.Formatstr);
+            SvrAttr(env, server, "appall", ref qry.Application);
+            qry.QueryType = EmbossQueryType.All;
+        }
+        else
+        {
+            SvrAttr(env, server, "methodquery", ref qry.Method);
+            SvrAttr(env, server, "formatquery", ref qry.Formatstr);
+            SvrAttr(env, server, "appquery", ref qry.Application);
+            if (qry.QueryType != EmbossQueryType.Query && !qry.SetWildFlag())
+            {
+                SvrAttr(env, server, "methodentry", ref qry.Method);
+                SvrAttr(env, server, "formatentry", ref qry.Formatstr);
+                SvrAttr(env, server, "appentry", ref qry.Application);
+                qry.QueryType = EmbossQueryType.Entry;
+            }
+            else
+            {
+                qry.QueryType = EmbossQueryType.Query;
+            }
+        }
+
+        if (qry.Method.Length == 0)
+            context.Error($"No access method for server '{qry.SvrName}'");
+    }
+
+    // ajNamDbGetDbalias: the "dbalias" of the definition, else the name in lower case
+    private static string DatabaseAlias(EmbossQuery qry, EmbossQueryEnv env, EmbossDatabase db)
+    {
+        string alias = "";
+        return DbAttr(env, db, "dbalias", ref alias) && alias.Length > 0 ? alias : qry.DbName.ToLowerInvariant();
+    }
+
+    // the name a method of a server:database query asks for. The methods that look the database up among those of the configuration end the run unless the configuration has one of that name too.
+    private static void ServerAlias(EmbossQuery qry, EmbossQueryEnv env)
+    {
+        switch (qry.Method)
+        {
+            case "entrez" or "dbfetch" or "srswww":
+                if (env.Names!.CachedServerDatabase(qry.DbName, qry.SvrName) is not { } found)
+                    return;
+                string alias = "";
+                if (qry.Method != "entrez")
+                    alias = DatabaseAlias(qry, env, found.Database);
+                else if (!DbAttr(env, found.Database, "dbalias", ref alias) || alias.Length == 0)
+                    alias = qry.DbName;                              // textAccessEntrez keeps the case of the name
+                qry.DbAlias = alias;
+                break;
+            case "seqhound" or "mrs" or "mrs3" or "mrs4" or "emboss" or "embosstax" or "obda" or "srs" or "srsfasta":
+                var db = env.Names!.Database(qry.DbName)
+                    ?? throw new EmbossFatalException($"\n   EMBOSS An error in ajnam.c at line 8344:\n{qry.DbName} is not a known database");
+                qry.DbAlias = DatabaseAlias(qry, env, db);
+                break;
+        }
+    }
+
     // the access method of the database of a query (textDbMethods and the methods of the data type)
     private static ReadResult Access(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context)
     {
+        if (qry.SvrName.Length > 0)
+            ServerAlias(qry, env);
         switch (qry.Method)
         {
             case "direct":
@@ -1093,11 +1394,11 @@ public static class EmbossQueryParse
             case "srs" or "srsfasta":
                 return EmbossTextAccess.Srs(qry, context);
             case "url":
-                return EmbossTextAccess.Url(qry, context);
+                return EmbossTextAccess.Url(qry, env, context);
         }
 
-        // the methods of a text database that ask a server or read an OBDA index (a sequence or feature database has readers of its own)
-        if (qry.DataType is not ("sequence" or "features") && EmbossTextAccess.Remote(qry, env, context) is { } remote)
+        // the methods that ask a server or read an OBDA index: for every data type, sequences included
+        if (EmbossTextAccess.Remote(qry, env, context) is { } remote)
             return remote;
 
         if (EmbossAccessMethods.Qlinks(qry.Method, qry.DataType) is not null || qry.DataType is "unknown" or "text")
@@ -1207,7 +1508,12 @@ public static class EmbossQueryParse
         {
             dbstat = true;
             string alias = db;
-            if (env.Names is { } names && names.AliasDatabase(ref alias))
+            if (env.QuerySvr.Length > 0)
+            {
+                // is it server:dbname: a database of the cache file of the server
+                dbstat = env.Names is { } definitions && definitions.AliasServer(ref db, env.QuerySvr, context);
+            }
+            else if (env.Names is { } names && names.AliasDatabase(ref alias))
             {
                 db = alias;
             }

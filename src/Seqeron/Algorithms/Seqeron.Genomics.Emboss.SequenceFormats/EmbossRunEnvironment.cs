@@ -72,6 +72,17 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     public IReadOnlyDictionary<string, string>? CommandOutputs { get; init; }
 
     /// <summary>
+    /// The replies of the servers that a database definition asks (the access methods <c>url</c>, <c>dbfetch</c>, <c>srswww</c>, <c>seqhound</c>, <c>mrs</c>, <c>mrs3</c>, <c>mrs4</c> and <c>entrez</c>; B09 WP113e): by the address that is
+    /// requested, <c>http://host:port/path?query</c> (the port may be left out when it is 80), the whole reply as the server sends it (status line, headers, empty line, body; one byte in each character); a null value = the
+    /// connection is refused. This port opens no connection: a request whose reply is not here is refused with a <see cref="NotSupportedException"/> that names the address. null = no reply is given; an entry of the data resource
+    /// catalogue (<c>drcat</c>) is then reported as not read, as it is when the server answers with an error.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?>? ServerReplies { get; init; }
+
+    /// <summary>The host names that do not resolve on the machine of the run (a server, or the proxy of a request), with the reason the resolver gives (<c>gai_strerror</c>, for example <c>Name or service not known</c>); null = every name resolves.</summary>
+    public IReadOnlyDictionary<string, string>? UnknownHosts { get; init; }
+
+    /// <summary>
     /// The variable <c>EMBOSSRC</c> of the run: a directory of the files of the run (relative to the work directory, for example <c>rcdir</c>) whose <c>.embossrc</c> the library reads before the one of the home directory; null = the variable is not set.
     /// </summary>
     public string? RcDirectory { get; init; }
@@ -88,6 +99,42 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
 
     /// <summary>The environment variables of the run that the library looks up by name (the function <c>@(value:name)</c> of an ACD file, <c>ajNamGetValueS</c> / <c>ajNamGetenvS</c>); null = none.</summary>
     public IReadOnlyDictionary<string, string>? Variables { get; init; }
+
+    // what the run has met while it read: shared by the copies of the environment of one run
+    internal FileListFailure FileList { get; init; } = new();
+
+    // the statics of ajquery.c of one run: shared by every input of the run
+    internal QueryStatics Statics { get; init; } = new();
+
+    /// <summary>The statics of <c>ajquery.c</c> that keep their value from one query to the next: <c>queryChr</c> and <c>querySvr</c>, the server of the last query that had a "name:" in front.</summary>
+    internal sealed class QueryStatics
+    {
+        public string Chr = "", Svr = "";
+
+        public void Reset() => Chr = Svr = "";
+    }
+
+    /// <summary>
+    /// The lists of files of databases whose stream is closed: a file of the list that is not the first could not be opened (<c>ajFileReopenNext</c>: <c>freopen</c> fails), and no later file has been opened since. The library dies when it closes such a list.
+    /// </summary>
+    internal sealed class FileListFailure
+    {
+        private readonly HashSet<object> _closed = [];
+
+        /// <summary>The fatal message of closing such a list; <paramref name="set"/>: the list of the input of a sequence set, whose reading has cleared <c>errno</c> in between.</summary>
+        public static string Fatal(bool set = false) =>
+            "\n   EMBOSS An error in ajfile.c at line 2116:\nFile close problem in fileClose error:" + (set ? "0 'Success'" : "2 'No such file or directory'");
+
+        public void Set(object list, bool closed)
+        {
+            if (closed)
+                _closed.Add(list);
+            else
+                _closed.Remove(list);
+        }
+
+        public bool Met => _closed.Count > 0;
+    }
 
     /// <summary>
     /// <c>ajNamGetValueS</c> of <paramref name="name"/>, else <c>ajNamGetenvS</c>: the environment variable <c>EMBOSS_&lt;NAME&gt;</c> (upper case), else the definition of the configuration files (<paramref name="definitions"/>),

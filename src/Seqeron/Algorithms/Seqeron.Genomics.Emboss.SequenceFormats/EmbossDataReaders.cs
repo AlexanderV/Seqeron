@@ -11,7 +11,7 @@ using System.IO.Compression;
 /// <summary><c>ajFilebuff</c> as the readers of the data inputs use it: the lines read are kept (until the buffer is set unbuffered), so a reader that fails can be followed by the next one from the start.</summary>
 internal sealed class EmbossDataBuffer
 {
-    private readonly Queue<(string Name, EmbossLineFile File)> _next;
+    private readonly Queue<(string Name, EmbossLineFile? File)> _next;
     private EmbossLineFile _file;
     private readonly List<string> _kept = [];
     private int _pos;
@@ -19,10 +19,21 @@ internal sealed class EmbossDataBuffer
     private string _last = "";
 
     /// <summary>The files in reading order: the next one is opened when a file has ended and no line is kept (<c>ajFileReopenNext</c>).</summary>
-    public EmbossDataBuffer(IReadOnlyList<(string Name, EmbossLineFile File)> files)
+    public EmbossDataBuffer(IReadOnlyList<(string Name, EmbossLineFile? File)> files)
     {
-        _next = new Queue<(string, EmbossLineFile)>(files.Skip(1));
-        (Name, _file) = files[0];
+        _next = new Queue<(string, EmbossLineFile?)>(files.Skip(1));
+        (Name, _file) = (files[0].Name, files[0].File!);
+    }
+
+    /// <summary>The buffer of a reply of a server: every line is held, the end of the connection was found, the connection has no name.</summary>
+    public EmbossDataBuffer(IReadOnlyList<string> loaded, string last)
+    {
+        _next = new Queue<(string, EmbossLineFile?)>();
+        (Name, _file) = ("", new EmbossLineFile(""));
+        _file.ReadToEnd();
+        _kept.AddRange(loaded);
+        _last = last;
+        IsLoaded = true;
     }
 
     /// <summary>The name the messages print (<c>%F</c>).</summary>
@@ -32,6 +43,15 @@ internal sealed class EmbossDataBuffer
     public int Position => _file.Position;
 
     public bool IsBuffered => !_unbuffered;
+
+    /// <summary>The buffer holds every line of a reply of a server.</summary>
+    public bool IsLoaded { get; }
+
+    /// <summary>The last file the reading went on to could not be opened (a null file of the list): the stream is closed, and the library dies when it closes the list.</summary>
+    public bool StreamClosed { get; private set; }
+
+    /// <summary>The last <paramref name="lines"/> lines that were taken from a loaded buffer are still to be read.</summary>
+    public void GiveBack(int lines) => _pos = Math.Max(_pos - lines, 0);
 
     public bool IsEof => _file.IsEof;
 
@@ -81,7 +101,12 @@ internal sealed class EmbossDataBuffer
 
             if (_kept.Count > 0 || _next.Count == 0)
                 return false;
-            (Name, _file) = _next.Dequeue();
+            var (name, file) = _next.Dequeue();
+            StreamClosed = file is null;
+            EmbossRunEnvironment.Current.FileList.Set(this, StreamClosed);
+            if (file is null)
+                return false;                                   // freopen fails: the read finds the end; the next one goes on with the file that follows
+            (Name, _file) = (name, file);
         }
     }
 
@@ -160,10 +185,15 @@ internal sealed partial class EmbossDataInput
     // the data resource catalogue entry of a url query (urlin->Resource)
     private EmbossResource? _queryResource;
 
+    // the access method of a server or of an OBDA index is called again: for the next entry (textin->Single), for the next chunk of entries (textin->ChunkEntries)
+    private Func<EmbossQueryParse.ReadResult>? _again, _chunk;
+
     // the entries an index has found (textin->Single): every read after the first takes the next one
     private IReadOnlyList<string>? _hits;
     private int _nextHit;
     private string _hitName = "";
+    private bool _hitFault;
+    private bool _rejected;                 // the parser has stopped in front of the end of the file: the end was not reached
 
     // the contigs of an assembly and the references it did not know: the object keeps them from one read to the next
     private readonly List<string> _contigs = [];
@@ -208,12 +238,15 @@ internal sealed partial class EmbossDataInput
 
     private void CloseBuffer()
     {
+        if (_buffer is { StreamClosed: true })                                 // the list of files of a database is closed
+            throw new EmbossProgramFatalException(EmbossRunEnvironment.FileListFailure.Fatal());
         Consume();
         if (_stdin)
             _env.StdinOpen = false;
         _buffer = null;
         _stdin = false;
         _hits = null;
+        _again = _chunk = null;
     }
 
     // what the buffer has read of the standard input is gone; the file stays open while the buffer exists
@@ -232,7 +265,7 @@ internal sealed partial class EmbossDataInput
         bool fromList = false, ok;
         if (_buffer is not null)
         {
-            ok = (_hits is null || NextHit()) && Load();
+            ok = (_hits is null || NextHit()) && (_again is null || Access(_again)) && Load();
         }
         else if (_list.Count > 0)
         {
@@ -304,8 +337,18 @@ internal sealed partial class EmbossDataInput
     private bool NextHit()
     {
         if (_nextHit >= _hits!.Count)
-            return false;
+            return _hitFault ? throw new InvalidOperationException(EmbossQueryParse.ReadResult.HitFaultMessage) : false;
         _buffer = new EmbossDataBuffer([(_hitName, new EmbossLineFile(_hits[_nextHit++]))]);
+        return true;
+    }
+
+    // the access method is called again and its file is opened
+    private bool Access(Func<EmbossQueryParse.ReadResult> method)
+    {
+        var result = method();
+        if (!result.Ok)
+            return false;
+        Open(result);
         return true;
     }
 
@@ -375,7 +418,8 @@ internal sealed partial class EmbossDataInput
             throw;
         }
 
-        if (!result.Ok)
+        // an access that fails after it has read a reply leaves the buffer, which is read when the list has more queries
+        if (!result.Ok && (result.Lines is null || _list.Count == 0))
             return false;
         _queryResource = Textin.Query.Resource;
         if (result.DbName is { } database)
@@ -383,13 +427,20 @@ internal sealed partial class EmbossDataInput
         if (Textin.Formatstr.Length > 0 && FindFormat(Textin.Formatstr, out int index))
             _format = index;
         Open(result);
-        return true;
+        return result.Ok;
     }
 
     private void Open(EmbossQueryParse.ReadResult result)
     {
         CloseBuffer();
-        var files = new List<(string, EmbossLineFile)>();
+        (_again, _chunk) = (result.Next, result.Chunk);
+        if (result.Lines is { } loaded)
+        {
+            _buffer = new EmbossDataBuffer(loaded, result.LastLine);
+            return;
+        }
+
+        var files = new List<(string, EmbossLineFile?)>();
         if (result.Asis)
         {
             files.Add(("asis", new EmbossLineFile(result.Text ?? "")));
@@ -399,21 +450,21 @@ internal sealed partial class EmbossDataInput
             if (hits.Count > 0)
             {
                 files.Add((result.Filename, new EmbossLineFile(hits[0])));
-                (_hits, _nextHit, _hitName) = (hits, 1, result.Filename);
+                (_hits, _nextHit, _hitName, _hitFault) = (hits, 1, result.Filename, result.HitFault);
             }
         }
-        else if (result.DbName is null or "" && result.Names is { } names)
+        else if ((result.PerFileNames || result.DbName is null or "") && result.Names is { } names)
         {
             // the files of a wildcard, each named as the messages print it; an offset positions the first one
             for (int i = 0; i < names.Count; i++)
             {
                 string text = result.Texts![i];
-                files.Add((names[i], new EmbossLineFile(text, i == 0 ? (int)Math.Clamp(Textin.Query.Fpos, 0, text.Length) : 0)));
+                files.Add((names[i], result.Missing?.Contains(i) == true ? null : new EmbossLineFile(text, i == 0 ? (int)Math.Clamp(Textin.Query.Fpos, 0, text.Length) : 0)));
             }
         }
         else if (result.Texts is { } texts)
         {
-            files.AddRange(texts.Select(t => (result.Filename, new EmbossLineFile(t))));
+            files.AddRange(texts.Select((t, i) => (result.Filename, result.Missing?.Contains(i) == true ? null : new EmbossLineFile(t))));
         }
         else if (result.DbName is null && result.Filename == "stdin")
         {
@@ -422,7 +473,7 @@ internal sealed partial class EmbossDataInput
         }
         else if (result.Text is not null)
         {
-            long offset = Textin.Query.Fpos;
+            long offset = result.Offset > 0 ? result.Offset : Textin.Query.Fpos;
             files.Add((result.Filename, new EmbossLineFile(result.Text, (int)Math.Clamp(offset, 0, result.Text.Length))));
         }
 
@@ -545,6 +596,13 @@ internal sealed partial class EmbossDataInput
             Entry = new EmbossDataEntry();
         }
 
+        if (_chunk is { } chunk && buffer.IsEmpty)
+        {
+            if (!Access(chunk) || _buffer is not { } refilled)
+                return false;
+            buffer = refilled;
+        }
+
         while (!buffer.IsEmpty)
         {
             var status = ReadFormat(buffer, _format);
@@ -586,6 +644,7 @@ internal sealed partial class EmbossDataInput
         bool continued = Kind is "assembly" or "variation" && _dataread;
         if (!continued)
             _records = 0;
+        _rejected = false;
         string name = EmbossNamTables.InputFormats[Kind].Names[format];
         if (ReadEntry(buffer, name))
         {
@@ -597,7 +656,7 @@ internal sealed partial class EmbossDataInput
             return Matches() ? Status.Ok : Status.NoMatch;
         }
 
-        if (!buffer.IsBuffered && buffer.IsEof)
+        if (!_rejected && !buffer.IsBuffered && buffer.IsEof)
             return Status.Eof;
         buffer.Reset();
         return Status.Fail;

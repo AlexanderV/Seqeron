@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossPairwiseProgramRunner.Run",
   "docRef": "Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwiseProgramRunner.cs",
-  "description": "EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher, supermatcher, diffseq, distmat, dotmatcher, est2genome or megamerger through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, report, feature and sequence outputs, graph data files of -graph data / -xygraph data, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program; a combination the installed program leaves undefined (it reads beyond a buffer or never ends) is refused, and the graph devices of dotmatcher are all ported (data, none, ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm and x11: the Hershey font files plxtnd5.fnt and plstnd5.fnt of the plplot library, third-party data (owner decision O-16), must be among files; binary files are returned as the text of their bytes; every page prompt of the terminal devices is answered with a line feed; x11 stops as the program does without a display).",
+  "description": "EMBOSS 6.6.0 command line of needle, needleall, water, stretcher, matcher, supermatcher, diffseq, distmat, dotmatcher, est2genome or megamerger through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (alignment, report, feature and sequence outputs, graph data files of -graph data / -xygraph data, -errfile) and the messages of the error stream; a failing command line raises the message of the installed program; a combination the installed program leaves undefined (it reads beyond a buffer or never ends) is refused, and the graph devices of dotmatcher are all ported (data, none, ps, cps, hpgl, hp7470, hp7580, meta, png, gif, pdf, svg, tek, tekt, xterm and x11: the Hershey font files plxtnd5.fnt and plstnd5.fnt of the plplot library, third-party data (owner decision O-16), must be among files; binary files are returned as the text of their bytes; every page prompt of the terminal devices is answered with a line feed; x11 stops as the program does without a display). A database of .embossrc whose entries a server holds is read from the replies given in serverReplies: the tool opens no connection.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,6 +24,14 @@
       "files": {
         "type": "object",
         "description": "The files the program may read or write by name (file name -> text); the sequence files and the matrix files named on the command line are put here."
+      },
+      "serverReplies": {
+        "type": "object",
+        "description": "The replies of database servers by the address the program requests (http://host:port/path?query -> the whole reply with its HTTP status line and header lines, one character per byte); null = the connection is refused. A request without a reply fails with a message that names the address."
+      },
+      "unknownHosts": {
+        "type": "object",
+        "description": "Hosts that the resolver does not find (host -> its message, e.g. \"Name or service not known\")."
       }
     },
     "required": [

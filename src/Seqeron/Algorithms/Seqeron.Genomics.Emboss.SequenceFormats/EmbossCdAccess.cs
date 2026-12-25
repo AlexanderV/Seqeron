@@ -485,29 +485,24 @@ public static class EmbossCdAccess
         if (qry.QueryType == EmbossQueryType.All)
         {
             // textCdAll: every file of the database that is included, read one after the other
-            var texts = new List<string>();
+            var files = new List<string?>();
             for (uint i = 0; i < division.NRecords; i++)
             {
-                string name = division.DivisionName(i, true);
-                string full = name.Contains('/', StringComparison.Ordinal) || qry.Directory.Length == 0 ? name : qry.Directory.TrimEnd('/') + "/" + name;
-                if (!Included(full, qry.Exclude, qry.Filename))
-                    continue;
-                if (env.Files(full) is { } t)
-                    texts.Add(t);
+                string full = FullName(division.DivisionName(i, true), qry.Directory);
+                if (EmbossIndexAccess.Included(full, qry.Exclude, qry.Filename))
+                    files.Add(env.Files(full));
             }
 
-            if (texts.Count == 0)
-                return fail;
-            qry.QryDone = !qry.CaseId;
-            return new EmbossQueryParse.ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts };
+            var list = EmbossQueryParse.ReadResult.OfList(files, qry.Filename, qry.DbName);
+            if (list.Ok)
+                qry.QryDone = !qry.CaseId;
+            return list;
         }
 
         var skip = new bool[Math.Max(1, (int)division.NRecords)];
         for (uint i = 0; i < division.NRecords; i++)
         {
-            string name = division.DivisionName(i, true);
-            string full = name.Contains('/', StringComparison.Ordinal) || qry.Directory.Length == 0 ? name : qry.Directory.TrimEnd('/') + "/" + name;
-            if (!Included(full, qry.Exclude, qry.Filename))
+            if (!EmbossIndexAccess.Included(FullName(division.DivisionName(i, true), qry.Directory), qry.Exclude, qry.Filename))
                 skip[i] = true;
         }
 
@@ -530,6 +525,7 @@ public static class EmbossCdAccess
 
         // textCdQryNext for every hit: the data file of the division is opened when it changes (a file that is missing ends the read)
         var hitTexts = new List<string>();
+        bool fault = false;
         string? current = null;
         uint currentDiv = 0;
         foreach (var h in ix.Results)
@@ -550,7 +546,10 @@ public static class EmbossCdAccess
                 current = env.Files(full);
                 if (current is null)
                 {
-                    context.Error($"Cannot open file '{datfile}' for database '{qry.DbName}'");
+                    // after an earlier hit the file of that one has been closed and the buffer of the input still reads it (its message comes when the reading gets there, which is the fault)
+                    fault = hitTexts.Count > 0;
+                    if (!fault)
+                        context.Error($"Cannot open file '{datfile}' for database '{qry.DbName}'");
                     break;
                 }
             }
@@ -561,26 +560,10 @@ public static class EmbossCdAccess
         if (hitTexts.Count == 0)
             return fail;
         qry.QryDone = !qry.CaseId;
-        return new EmbossQueryParse.ReadResult(true, hitTexts[0], qry.Filename, false, qry.DbName) { HitTexts = hitTexts };
+        return new EmbossQueryParse.ReadResult(true, hitTexts[0], qry.Filename, false, qry.DbName) { HitTexts = hitTexts, HitFault = fault };
     }
 
-    private static bool Included(string path, string exclude, string include)
-    {
-        string name = path[(path.LastIndexOf('/') + 1)..];
-        bool ret = false;
-        char[] sep = [' ', '\t', ',', ';', '\n'];
-        foreach (string token in include.Split(sep, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (EmbossWild.Match(name, token))
-                ret = true;
-        }
-
-        foreach (string token in exclude.Split(sep, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (EmbossWild.Match(name, token))
-                ret = false;
-        }
-
-        return ret;
-    }
+    // ajFilenameReplacePathS: a name of the division file without a path is a file of the directory of the database
+    private static string FullName(string name, string directory) =>
+        name.Contains('/', StringComparison.Ordinal) || directory.Length == 0 ? name : directory.TrimEnd('/') + "/" + name;
 }

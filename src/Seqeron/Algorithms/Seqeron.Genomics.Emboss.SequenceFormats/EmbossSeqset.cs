@@ -36,6 +36,7 @@ public sealed class EmbossSeqset
     /// </summary>
     public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool aligned = false, bool features = false)
     {
+        int reported = context.Messages.Count;
         var all = EmbossSeqall.OpenSet(program, spec, files, q with { Reverse = false }, features, context, type);
         if (all is null)
             return null;
@@ -50,6 +51,8 @@ public sealed class EmbossSeqset
 
         if (context.Fatal)                                                       // a fatal error of a later entry ("USA List too deep") ends the program: there is no set
             return null;
+        if (FailsToClose(all, context, reported))
+            return null;
         if (aligned)
             set.Fill();
         if (q.Reverse && set.Seqs.Count > 0 && set.IsNuc)
@@ -62,6 +65,19 @@ public sealed class EmbossSeqset
         }
 
         return set;
+    }
+
+    // the input of a set is deleted when it is loaded: a list of files with a closed stream ends the run there
+    private static bool FailsToClose(EmbossSeqall all, EmbossFeatureReadContext context, int reported)
+    {
+        if (!all.StreamClosed)
+            return false;
+        string fatal = EmbossRunEnvironment.FileListFailure.Fatal(set: true);
+        if (EmbossAcdArgs.CurrentRun is not null)
+            throw new EmbossProgramFatalException(string.Join('\n', context.Messages.Skip(reported).Append(fatal)));
+        context.Messages.Add(fatal);
+        context.Fatal = true;
+        return true;
     }
 
     /// <summary>The length of the longest member (<c>seqset-&gt;Len</c>).</summary>
@@ -90,6 +106,7 @@ public sealed class EmbossSeqset
     /// </summary>
     public static List<EmbossSeqset>? ReadAll(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool features)
     {
+        int reported = context.Messages.Count;
         var all = EmbossSeqall.OpenSet(program, spec, files, q with { Reverse = false }, features, context, type);
         if (all is null)
             return null;
@@ -107,7 +124,7 @@ public sealed class EmbossSeqset
             }
         }
 
-        if (context.Fatal)
+        if (context.Fatal || FailsToClose(all, context, reported))
             return null;
         if (current.Seqs.Count > 0)
         {

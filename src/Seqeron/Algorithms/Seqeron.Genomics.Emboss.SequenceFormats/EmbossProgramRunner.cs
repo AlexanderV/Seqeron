@@ -106,6 +106,7 @@ public static class EmbossProgramRunner
         ArgumentNullException.ThrowIfNull(files);
         if (!programs.TryGetValue(program, out var run))
             throw new ArgumentException($"The EMBOSS program '{program}' is not ported.", nameof(program));
+        environment = environment with { FileList = new(), Statics = new() };
         using var scope = EmbossRunEnvironment.Enter(environment);
         var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment, ValidatingPrograms.Contains(program)));
         // ajNamInit (embInit, before the ACD library): a run that has configuration files of its own reads them first; their messages come in front of everything, whatever the flags of the command line, and their errors stop the program
@@ -178,6 +179,8 @@ public static class EmbossProgramRunner
         }
 
         using var fileScopeHolder = fileScope;
+        names?.ForgetServerCaches();
+        EmbossRunEnvironment.Current.Statics.Reset();
         var result = RunParsed(program, args, files, environment, run, scan, configuration, names, acd, readers, disk);
         // acdProcess (the functions of the flags it reads) and the parser warn before the command line is looked at
         return acd is { Warnings.Count: > 0 } ? result with { Stderr = EmbossRunResult.Join(scan.Filter(acd.Warnings)) + result.Stderr } : result;
@@ -326,6 +329,9 @@ public static class EmbossProgramRunner
                 if (items.CrashAtExit)
                     throw new InvalidOperationException("The reference program dies by a fault when it frees the data of an input of distances, discrete states or an assembly.");
             }
+            // the program frees its inputs when its work is done: the list of files of a database that ended at a file that could not be opened is closed then
+            if (result.ExitCode == 0 && environment.FileList.Met)
+                result = result with { Stderr = result.Stderr + EmbossRunEnvironment.FileListFailure.Fatal() + "\n", ExitCode = 1 };
             if (parsed.Pending is { } pending && !(result.ExitCode != 0 && parsed.DiedBeforePending(result.Stderr)))
             {
                 // the program read no item at or after the one whose variable fails: acdSetAll still died there, after the messages of the items in front of it

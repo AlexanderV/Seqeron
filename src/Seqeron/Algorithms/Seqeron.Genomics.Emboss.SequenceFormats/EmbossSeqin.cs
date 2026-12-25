@@ -276,12 +276,40 @@ public sealed partial class EmbossSeqin
         _fullText = texts.Count == 1 ? texts[0] : null;
         _lineCount = lines.Count;
         _buff = new EmbossFeatureLines(lines) { FileEnds = texts.Count > 1 ? ends : null, Synthetic = synthetic };
-        _opt = options;
-        _context = context;
-        _files = files ?? (_ => null);
-        // ajQuerystrParseFormat (the prefix of the USA) then seqinFormatSet (-sformat): a name that is no format is reported and the formats are tried in turn
+        (_opt, _context, _files) = (options, context, files ?? (_ => null));
+        SetInputFormat();
+    }
+
+    // the buffer of a reply of a server: every line is held, the end of the connection was found
+    private EmbossSeqin(EmbossFeatureLines buffer, int lines, EmbossSeqinOptions options, EmbossFeatureReadContext context, Func<string, string?>? files)
+    {
+        _lineCount = lines;
+        _buff = buffer;
+        (_opt, _context, _files) = (options, context, files ?? (_ => null));
+        SetInputFormat();
+    }
+
+    /// <summary>The input of the lines of a reply of a server after its header and HTML readers.</summary>
+    internal static EmbossSeqin OfReply(IReadOnlyList<string> lines, string last, EmbossSeqinOptions options, EmbossFeatureReadContext context, Func<string, string?>? files) =>
+        new(EmbossFeatureLines.Loaded(lines, last), lines.Count, options, context, files);
+
+    /// <summary>The next entry of the same input is read from another buffer (<c>textin-&gt;Single</c>): the input keeps the number of its reads and of its records.</summary>
+    internal void Continue(EmbossSeqin previous) => (_count, _totRecords) = (previous._count, previous._totRecords);
+
+    /// <summary>A sequence has been asked of this input (<c>textin-&gt;Count</c>).</summary>
+    internal bool HasRead => _count > 0;
+
+    /// <summary>The files of the list of a database that cannot be opened.</summary>
+    internal void SetMissing(IReadOnlySet<int>? missing) => _buff.Missing = missing;
+
+    /// <summary>The list of files is left with its stream closed (<see cref="EmbossFeatureLines.StreamClosed"/>).</summary>
+    internal bool StreamClosed => _buff.StreamClosed;
+
+    // ajQuerystrParseFormat (the prefix of the USA) then seqinFormatSet (-sformat): a name that is no format is reported and the formats are tried in turn
+    private void SetInputFormat()
+    {
         bool found = false;
-        if (options.PrefixFormat is { } prefix)
+        if (_opt.PrefixFormat is { } prefix)
         {
             int f = FindFormat(prefix.Length == 0 ? "unknown" : prefix);
             if (f >= 0)
@@ -290,21 +318,21 @@ public sealed partial class EmbossSeqin
                 found = true;
             }
             else
-                context.Error($"Unknown input format '{prefix}'\n");
+                _context.Error($"Unknown input format '{prefix}'\n");
         }
 
-        if (!found && options.Format is { Length: > 0 } sf)
+        if (!found && _opt.Format is { Length: > 0 } sf)
         {
             int f = FindFormat(sf);
             if (f >= 0)
                 _format = f;
             else
-                context.Error($"Unknown input format '{sf}'");
+                _context.Error($"Unknown input format '{sf}'");
         }
 
         if (_format != 0)
-            options.ObjectFormat = _format;
-        _specified = options.ObjectFormat;                  // seqinFormatSet leaves the format of the object when the input names none
+            _opt.ObjectFormat = _format;
+        _specified = _opt.ObjectFormat;                     // seqinFormatSet leaves the format of the object when the input names none
     }
 
     /// <summary><c>seqinFormatSet</c> on the next sequence object (<c>ajSeqsetRead</c>, <c>ajSeqsetallRead</c>): the format the input found for the sequence just read is the format of the next sequences (<c>thys-&gt;Format</c>), so that <c>seqDefine</c> gives a nucleic-only format its type N.</summary>
@@ -319,7 +347,7 @@ public sealed partial class EmbossSeqin
     }
 
     // the lines of a file as ajReadline returns them: every line ends with a line feed, a last line of a file that does not end with one gets it (measured on 6.6.0)
-    private static List<string> SplitLines(string text)
+    internal static List<string> SplitLines(string text)
     {
         var parts = new List<string>(text.Split('\n'));
         if (parts.Count > 0 && parts[^1].Length == 0)

@@ -235,7 +235,9 @@ public sealed partial class EmbossNames
     }
 
     // the INCLUDE files of a parse of texts: found by their names
-    private static Func<string, EmbossNamFile?> Lookup(Func<string, string?>? files) => name => files?.Invoke(name) is { } text ? new EmbossNamFile(name, text) : null;
+    // a file of the work directory (the cache file of a server in .embossdata) is given by its name below it
+    private static Func<string, EmbossNamFile?> Lookup(Func<string, string?>? files) => name =>
+        files?.Invoke(name.StartsWith(EmbossConfigurationFiles.WorkDirectory + "/", StringComparison.Ordinal) ? name[(EmbossConfigurationFiles.WorkDirectory.Length + 1)..] : name) is { } text ? new EmbossNamFile(name, text) : null;
 
     // ajNamInit: the variables the library sets itself (the installation was built with MySQL and PostgreSQL and without Axis2C)
     private static EmbossNames Create(Func<string, EmbossNamFile?> open)

@@ -34,6 +34,46 @@ public class EmbossPrograms_Oracle_Tests
         }
     }
 
+    // the server of a recorded run (B09 WP113e): the port must ask for the addresses the installed program asked for, and gets what the server answered
+    private sealed class RecordedServer : IReadOnlyDictionary<string, string?>
+    {
+        private readonly Dictionary<string, string?> _replies;
+        private readonly HashSet<string> _refused;
+        private readonly HashSet<string> _asked = new(StringComparer.Ordinal);
+
+        public RecordedServer(JsonElement row)
+        {
+            _replies = row.GetProperty("replies").EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString(), StringComparer.Ordinal);
+            _refused = row.TryGetProperty("refused", out var refused) ? [.. refused.EnumerateArray().Select(x => x.GetString()!)] : [];
+        }
+
+        public bool TryGetValue(string key, out string? value)
+        {
+            if (_replies.TryGetValue(key, out value))
+            {
+                _asked.Add(key);
+                return true;
+            }
+
+            value = null;
+            return _refused.Contains(key.Split('/') is [_, _, var authority, ..] ? authority : "");
+        }
+
+        public string Difference()
+        {
+            var missed = _replies.Keys.Where(k => !_asked.Contains(k)).ToList();
+            return missed.Count == 0 ? "" : $"the installed program also asked for {string.Join(" ", missed)}; the port asked for {string.Join(" ", _asked)}";
+        }
+
+        public string? this[string key] => _replies[key];
+        public IEnumerable<string> Keys => _replies.Keys;
+        public IEnumerable<string?> Values => _replies.Values;
+        public int Count => _replies.Count;
+        public bool ContainsKey(string key) => _replies.ContainsKey(key);
+        public IEnumerator<KeyValuePair<string, string?>> GetEnumerator() => _replies.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     // where two texts first differ (the index and a few characters of each)
     private static string FirstDifference(string actual, string expected)
     {
@@ -362,6 +402,8 @@ public class EmbossPrograms_Oracle_Tests
         // the sets .u (B09 WP112u) and .y (B09 WP112y) hold few rows of every program of a family
         bool wp112u = program.EndsWith(".u", StringComparison.Ordinal) || program.EndsWith(".y", StringComparison.Ordinal);
         bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal) || program.EndsWith(".z", StringComparison.Ordinal) || program.EndsWith(".z2", StringComparison.Ordinal);       // B09 WP112y2 / WP112z / WP112z2: the rows name their programs
+        // the sets of B09 WP113e: databases read from a server or through an OBDA index, the lists of files of an indexed database and server:database queries; the rows name their programs
+        bool servers = program.EndsWith(".servers", StringComparison.Ordinal) || program.EndsWith(".dataservers", StringComparison.Ordinal) || program.EndsWith(".obda", StringComparison.Ordinal) || program.EndsWith(".lists", StringComparison.Ordinal) || program.EndsWith(".svr", StringComparison.Ordinal);
         bool plot = program.Contains(".plot", StringComparison.Ordinal) || program.StartsWith("graphin_", StringComparison.Ordinal);       // the sets whose rows draw graphs
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
@@ -385,6 +427,8 @@ public class EmbossPrograms_Oracle_Tests
             bool refusal = j.GetProperty("hang").GetBoolean() || rc < 0;
             string id = $"row {j.GetProperty("id")} [{string.Join(' ', args)}]";
             // the clock of the recorded run: the date the writers print ('epoch', UTC) and, for the random programs, the microseconds of gettimeofday ('usec') or the variable timetoday
+            // the replies of the server of the recorded run, by the address asked for; the addresses whose connection is refused; the hosts that do not resolve
+            var server = j.TryGetProperty("replies", out _) ? new RecordedServer(j) : null;
             var clock = new EmbossRunEnvironment(
                 j.TryGetProperty("epoch", out var epoch) ? DateTimeOffset.FromUnixTimeSeconds(epoch.GetInt64()).UtcDateTime : null,
                 j.TryGetProperty("usec", out var usec) && usec.ValueKind == JsonValueKind.Number ? usec.GetInt32() : null,
@@ -403,6 +447,8 @@ public class EmbossPrograms_Oracle_Tests
                 Variables = j.TryGetProperty("env", out var env) ? env.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
                 // the files the generator put into the installation directory of the run (B09 WP113c: server cache files of its own; scripts/alignment/generate_emboss_prog_wp113c_oracle.py)
                 InstallationFiles = j.TryGetProperty("install", out var install) ? install.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
+                ServerReplies = server,
+                UnknownHosts = j.TryGetProperty("unknown_hosts", out var unknown) ? unknown.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
                 // the directory of EMBOSSRC (a subdirectory of the work directory) and EMBOSS_RCHOME
                 RcDirectory = j.TryGetProperty("rc_dir", out var rcDir) ? rcDir.GetString() : null,
                 RcHome = j.TryGetProperty("rchome_env", out var rcHome) ? rcHome.GetString() : null,
@@ -410,7 +456,7 @@ public class EmbossPrograms_Oracle_Tests
             try
             {
                 // the sets acdcmd_<family> (B09 WP112l, F458) hold the command-line errors of several programs: the program is named by the row
-                string name = acdcmd || wp112y2 ? j.GetProperty("prog").GetString()! : program.Split('.')[0];
+                string name = acdcmd || wp112y2 || servers ? j.GetProperty("prog").GetString()! : program.Split('.')[0];
                 programs[name] = programs.GetValueOrDefault(name) + 1;
                 var r = EmbossAnyProgramRunner.Run(name, args, files, clock);
                 if (refusal)
@@ -437,6 +483,8 @@ public class EmbossPrograms_Oracle_Tests
                     why = $"files {string.Join(",", r.Files.Keys)} expected {string.Join(",", expectedFiles.Keys)} (or their text differs{FilesDifference(r.Files, expectedFiles)})";
                 if (why.Length == 0 && real)
                     why = EmbossInstalledAcd.StreamDifference(r.Stderr, j);
+                if (why.Length == 0 && server is not null)
+                    why = server.Difference();
                 if (why.Length > 0)
                     failures.Add($"{id}: {why}");
                 else

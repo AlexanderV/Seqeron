@@ -724,7 +724,7 @@ public sealed class AcdCommandLine
     }
 
     /// <summary><c>ajStrIsFloat</c>: the whole string is a <c>strtod</c> number (decimal, hexadecimal, inf / nan) within the single-precision range, without ERANGE.</summary>
-    private static bool IsFloat(string text)
+    internal static bool IsFloat(string text)
     {
         if (text.Length == 0)
             return false;

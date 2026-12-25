@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EmbossRepeatProgramRunner.Run",
   "docRef": "Seqeron.Genomics.Emboss.Repeats/EmbossRepeatProgramRunner.cs",
-  "description": "EMBOSS 6.6.0 command line of etandem or equicktandem through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (report, -origfile) and the messages of the error stream; a failing command line raises the message of the installed program.",
+  "description": "EMBOSS 6.6.0 command line of etandem or equicktandem through the ACD qualifier parser of the library (unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). Returns the standard output, the files written (report, -origfile) and the messages of the error stream; a failing command line raises the message of the installed program. A database of .embossrc whose entries a server holds is read from the replies given in serverReplies: the tool opens no connection.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,6 +24,14 @@
       "files": {
         "type": "object",
         "description": "The files the program may read or write by name (file name -> text); the sequence files named on the command line are put here."
+      },
+      "serverReplies": {
+        "type": "object",
+        "description": "The replies of database servers by the address the program requests (http://host:port/path?query -> the whole reply with its HTTP status line and header lines, one character per byte); null = the connection is refused. A request without a reply fails with a message that names the address."
+      },
+      "unknownHosts": {
+        "type": "object",
+        "description": "Hosts that the resolver does not find (host -> its message, e.g. \"Name or service not known\")."
       }
     },
     "required": [

@@ -1,6 +1,6 @@
 # emboss_pattern_command
 
-EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualifier parser of the library (-pattern text or @file, -pmismatch, -pname, -pformat, -complement, -frame / -table of fuzztran, the report qualifiers -outfile -rformat ..., unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). The pattern is classified, typed and searched as embpat.c does (the notation accepted by the installed programs, warnings of refused patterns). Returns the standard output, the files written (the report) and the messages of the error stream; a failing command line raises the message of the installed program.
+EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualifier parser of the library (-pattern text or @file, -pmismatch, -pname, -pformat, -complement, -frame / -table of fuzztran, the report qualifiers -outfile -rformat ..., unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). The pattern is classified, typed and searched as embpat.c does (the notation accepted by the installed programs, warnings of refused patterns). Returns the standard output, the files written (the report) and the messages of the error stream; a failing command line raises the message of the installed program. A database of .embossrc whose entries a server holds is read from the replies given in serverReplies: the tool opens no connection.
 
 ## Overview
 
@@ -14,7 +14,7 @@ EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualif
 
 ## Description
 
-EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualifier parser of the library (-pattern text or @file, -pmismatch, -pname, -pformat, -complement, -frame / -table of fuzztran, the report qualifiers -outfile -rformat ..., unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). The pattern is classified, typed and searched as embpat.c does (the notation accepted by the installed programs, warnings of refused patterns). Returns the standard output, the files written (the report) and the messages of the error stream; a failing command line raises the message of the installed program.
+EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualifier parser of the library (-pattern text or @file, -pmismatch, -pname, -pformat, -complement, -frame / -table of fuzztran, the report qualifiers -outfile -rformat ..., unknown / ambiguous / missing qualifiers, -version, -gprompt, -squick, ACD variable references $(item) and the @(...) functions behave as in the installed programs). The pattern is classified, typed and searched as embpat.c does (the notation accepted by the installed programs, warnings of refused patterns). Returns the standard output, the files written (the report) and the messages of the error stream; a failing command line raises the message of the installed program. A database of .embossrc whose entries a server holds is read from the replies given in serverReplies: the tool opens no connection.
 
 ## Core Documentation Reference
 
@@ -28,6 +28,8 @@ EMBOSS 6.6.0 command line of fuzznuc, fuzzpro or fuzztran through the ACD qualif
 | `program` | string | Yes | fuzznuc \| fuzzpro \| fuzztran. |
 | `arguments` | array<string> | No | The command line as the installed program takes it, one token per element (for example ["-sequence", "a.fa", "-pattern", "GAATTC", "-rformat", "excel", "-outfile", "stdout"]); -auto is implied. Unknown, ambiguous or missing qualifiers and bad values fail with the message of the installed program. |
 | `files` | object | No | The files the program may read or write by name (file name -> text); the sequence files and the pattern files named on the command line are put here. |
+| `serverReplies` | object | No | The replies of database servers by the address the program requests (http://host:port/path?query -> the whole reply with its HTTP status line and header lines, one character per byte); null = the connection is refused. A request without a reply fails with a message that names the address. |
+| `unknownHosts` | object | No | Hosts that the resolver does not find (host -> its message, e.g. "Name or service not known"). |
 
 ## Output Schema
 

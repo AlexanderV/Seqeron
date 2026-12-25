@@ -42,6 +42,9 @@ internal sealed partial class EmbossDataInput
 
     // ---- obo (oboinReadObo) ------------------------------------------------------------------------------------------
 
+    // obo->Id of the one object a stream reads all its entries into: it stays a string once a term has had an identifier
+    private bool _oboNamed;
+
     private bool ReadObo(EmbossDataBuffer buffer)
     {
         Entry = new EmbossDataEntry();
@@ -59,7 +62,6 @@ internal sealed partial class EmbossDataInput
         bool incomplete = false, comment = false, obsolete = false;
         bool hasName = false, hasNamespace = false, hasDefinition = false, hasComment = false;
         string id = "", db = "";
-        bool hasId = false;                                       // the library prints "<null>" for the string it has not made yet
         uint count = 0;
         while (ok)
         {
@@ -101,7 +103,7 @@ internal sealed partial class EmbossDataInput
                 OboWarn(buffer, count, id, $"bad name '{word}'");
             string name = word.Length > 0 ? word[..^1] : "";
 
-            string Term() => hasId ? id : "<null>";
+            string Term() => _oboNamed ? id : "<null>";           // the library prints "<null>" for the string it has not made yet
 
             void Multiple(bool set)
             {
@@ -136,7 +138,7 @@ internal sealed partial class EmbossDataInput
                         id = colon == rest.Length - 1 ? ":" : rest[(colon + 1)..];
                     }
 
-                    hasId = true;
+                    _oboNamed = true;
                     break;
                 case "name":
                     Multiple(hasName);
@@ -364,18 +366,40 @@ internal sealed partial class EmbossDataInput
     {
         Entry = new EmbossDataEntry();
         var text = new StringBuilder();
+        int count = 0;
         do
         {
             if (buffer.Read(out string line))
+            {
                 text.Append(line);
+                count++;
+            }
             else if (!buffer.IsEmpty)
+            {
+                // the parser is given an empty line again and again: the next file of the list is not opened while the buffer holds lines
+                if (EmbossExpat.RejectsBeginning(text.ToString()))
+                {
+                    _rejected = true;
+                    return false;
+                }
+
                 throw new InvalidOperationException("The reference program never stops here: the reader waits for the next file of a wildcard name, which the buffered input does not open.");
+            }
         }
         while (!buffer.IsEmpty);
 
         // expat reads the bytes of the file: the texts of the run hold one byte in each character
-        if (!EmbossExpat.Accepts(text.ToString()))
+        int failed = EmbossExpat.FailureLine(text.ToString());
+        if (failed != 0)
+        {
+            // the parser is given one line at a time and stops at its error: what is behind it has not been read
+            if (buffer.IsLoaded && !buffer.IsBuffered)
+                buffer.GiveBack(count - Math.Min(failed, count));
+            else if (!buffer.IsLoaded)
+                _rejected = EmbossExpat.RejectsBeginning(text.ToString());
             return false;
+        }
+
         buffer.Clear(0);
         return true;
     }

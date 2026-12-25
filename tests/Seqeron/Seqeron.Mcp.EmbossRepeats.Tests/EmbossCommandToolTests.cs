@@ -30,4 +30,18 @@ public class EmbossCommandToolTests
     {
         Assert.Throws<ArgumentException>(() => EmbossRepeatsTools.EmbossTandemCommand("needle", ["-auto"]));
     }
+
+    // B09 WP113e: a database of a server in .embossrc; the reply for the address the program asks for is the caller's
+    private static readonly Dictionary<string, string> ServerDatabase = new() { [".embossrc"] = "DBNAME mydb [\n  type: \"N\"\n  format: \"fasta\"\n  method: \"url\"\n  url: \"http://db.example.test/entry?id=%s\"\n]\n" };
+
+    private static readonly Dictionary<string, string?> ServerReply = new() { ["http://db.example.test:80/entry?id=x1"] = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n>x1 one\nACGTACGTACGTACGTACGTACGTACGTACGTACGT\n" };
+
+    [Test]
+    public void Command_DatabaseOfAServer_IsReadFromTheReplyOfTheCaller()
+    {
+        var r = EmbossRepeatsTools.EmbossTandemCommand("etandem", ["-sequence", "mydb:x1", "-minrepeat", "4", "-maxrepeat", "4", "-rformat", "excel", "-outfile", "stdout"], ServerDatabase, ServerReply);
+        Assert.That(r.Text, Is.EqualTo("SeqName\tStart\tEnd\tScore\tStrand\tSize\tCount\tIdentity\tConsensus\nx1\t1\t36\t32\t+\t4\t9\t100.0\tacgt\n"));
+        var e = Assert.Throws<ArgumentException>(() => EmbossRepeatsTools.EmbossTandemCommand("etandem", ["-sequence", "mydb:x1", "-minrepeat", "4", "-maxrepeat", "4", "-rformat", "excel", "-outfile", "stdout"], ServerDatabase));
+        Assert.That(e!.Message, Does.Contain("http://db.example.test:80/entry?id=x1"));
+    }
 }

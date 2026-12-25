@@ -36,6 +36,10 @@ public sealed class EmbossSeqall
 
     // the access method of an index (textin->Single): one entry per hit, from the offset of the hit in its file
     private Queue<string>? _hitTexts;
+    private bool _hitFault;
+
+    // the access method of a server or of an OBDA index, which gives one entry for every read (textin->Single)
+    private Func<EmbossQueryParse.ReadResult>? _again;
     private int _depth;
     private readonly Dictionary<string, int> _expansions = [];
     private int _count;
@@ -382,6 +386,7 @@ public sealed class EmbossSeqall
             if (seq is null)
             {
                 _exhausted = true;
+                CloseInput();                                        // ajSeqallClear
                 return null;
             }
 
@@ -458,12 +463,24 @@ public sealed class EmbossSeqall
     // ajTextinClearNewfile
     private void ClearNewfile() => _textin.Fpos = 0;
 
+    /// <summary>The list of files of the input is left with its stream closed: the library dies when it closes it.</summary>
+    internal bool StreamClosed => _input?.StreamClosed ?? false;
+
+    // ajTextinClear closes the file of the input
+    private void CloseInput()
+    {
+        if (StreamClosed)
+            throw new EmbossFatalException(EmbossRunEnvironment.FileListFailure.Fatal());
+    }
+
     // ajSeqinUsa: the input is cleared (a new USA) and the query set
     private void SeqinUsa(string usa)
     {
+        CloseInput();
         _textin.Clear();
         _input = null;
         _hitTexts = null;
+        _again = null;
         _opt.Entryname = "";
         _opt.Rev = false;
         _opt.Begin = 0;
@@ -496,6 +513,8 @@ public sealed class EmbossSeqall
             if (!UsaProcess() && (_set || !UsalistAny))
                 return null;
             (_openBegin, _openEnd) = (_opt.Begin, _opt.End);
+            if (_set && _input is null)
+                return ReadNext();                                  // ajSeqsetRead reads with ajSeqRead: without a buffer that goes to the next entry of the list, or processes the USA again
             if (UsalistAny)
                 listdata = true;
             ClearNewfile();
@@ -595,12 +614,23 @@ public sealed class EmbossSeqall
         {
             // seqRead with textin->Single: the access method is called again for the next hit; a hit that cannot be read ends the read
             if (_hitTexts.Count == 0)
-                return false;
+                return _hitFault ? throw new InvalidOperationException(EmbossQueryParse.ReadResult.HitFaultMessage) : false;
             Func<string, string?> lookup = name => NamedFileText(_files, name);
             t = new EmbossSeqin(_hitTexts.Dequeue(), _opt, _context, lookup).Next();
             if (t is null)
                 _hitTexts.Clear();
             return t is not null;
+        }
+
+        if (_again is not null && _input.HasRead)
+        {
+            // seqRead with textin->Single: every read after the first calls the access method again
+            var previous = _input;
+            var result = _again();
+            if (!result.Ok)
+                return false;
+            OpenInput(result);
+            _input.Continue(previous);
         }
 
         t = _input.Next();
@@ -633,8 +663,24 @@ public sealed class EmbossSeqall
             throw;
         }
 
+        if (r.NoBuffer)
+            return true;                                            // the access of a database for all its entries: it succeeds also when the list of its files opens nothing
+
         if (!r.Ok)
+        {
+            // an access that fails after it has read a reply leaves the buffer: ajSeqRead reads it when the list has more entries
+            if (r.Lines is not null && UsalistAny)
+                OpenInput(r);
             return false;
+        }
+
+        OpenInput(r);
+        return true;
+    }
+
+    // the input of what the query has opened
+    private void OpenInput(EmbossQueryParse.ReadResult r)
+    {
         // seqinFormatSet: the format named for the input (an unknown one is reported by the reader, which then tries the formats in turn)
         _opt.Format = _textin.Formatstr.Length > 0 ? _textin.Formatstr : null;
         _opt.PrefixFormat = null;
@@ -655,17 +701,32 @@ public sealed class EmbossSeqall
         }
         Func<string, string?> lookup = name => NamedFileText(_files, name);
         _hitTexts = null;
+        _again = r.Next;
+        if (r.Lines is { } loaded)
+        {
+            _input = EmbossSeqin.OfReply(loaded, r.LastLine, _opt, _context, lookup);
+            return;
+        }
+
         if (r.HitTexts is { } hits)
         {
             _hitTexts = new Queue<string>(hits);
+            _hitFault = r.HitFault;
             _input = new EmbossSeqin("", _opt, _context, lookup);                                // the marker that the USA is processed; every hit has its own input
-            return true;
+            return;
+        }
+
+        if (r.Offset > 0)
+        {
+            // the entry of an OBDA index: the file is positioned at it; a reader of bytes reads the file from its start
+            _opt.FullText = text;
+            text = text[(int)Math.Min(r.Offset, text.Length)..];
         }
 
         _input = texts is not null ? new EmbossSeqin(texts, _opt, _context, lookup) : new EmbossSeqin(text, _opt, _context, lookup);
-        if (texts is null && !r.Asis && fpos <= 0)
+        _input.SetMissing(r.Missing);
+        if (texts is null && !r.Asis && fpos <= 0 && r.Offset == 0)
             EmbossAcdArgs.CurrentRun?.Disk.Read(r.Names is [var only] ? only : r.Filename, _input.Lines, text);
-        return true;
     }
 
     // seqinListProcess

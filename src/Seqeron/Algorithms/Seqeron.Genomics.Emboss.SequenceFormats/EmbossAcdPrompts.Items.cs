@@ -1453,8 +1453,9 @@ internal static partial class EmbossAcdPrompts
             throw new InvalidOperationException($"The reference program dies by a fault here (the {type} input '{node.Name}' is left out and its object is used).");
         if (typed)
             s.Reply(node, reply);
-        if (type != "text")                                              // acdInFileSave: the name of the entry names the outputs; an XML input has none
-            s.Parsed.SaveInput(omitted || type == "xml" ? "" : data.Entry.Id, reply, noSequence: true);
+        // acdInFileSave: the name of the entry names the outputs; an XML input has none. An input that is left out has no object - but a reference sequence keeps the one the failed tries have written in
+        if (type != "text")
+            s.Parsed.SaveInput((omitted && type != "refseq") || type == "xml" ? "" : data.Entry.Id, reply, noSequence: true);
         SetData(s, node, reply, []);
         s.CrashAtExit |= data.CrashAtExit;
     }

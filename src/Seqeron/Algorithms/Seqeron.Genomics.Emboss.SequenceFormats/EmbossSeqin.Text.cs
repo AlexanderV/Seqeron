@@ -332,7 +332,8 @@ public sealed partial class EmbossSeqin
         }
         else
         {
-            while (ReadLine())
+            // the binary reader reads the file that is open: of a list of files (the files of a database) the first one only, and nothing when that one is empty
+            while (!_buff.AtEndOfOpenFile && ReadLine())
             {
                 foreach (char c in _line)
                 {

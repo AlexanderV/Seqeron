@@ -66,6 +66,21 @@ public static class CStr
         return true;
     }
 
+    /// <summary><c>ajStrToUlong</c> (<c>strtoul</c>: a minus sign wraps).</summary>
+    public static bool ToUlong(string? s, out ulong value)
+    {
+        value = 0;
+        if (string.IsNullOrEmpty(s) || !Scan(s, 10, out var v))
+            return false;
+        BigInteger two64 = BigInteger.One << 64;
+        if (v < 0)
+            v += two64;
+        if (v < 0 || v >= two64)
+            return false;
+        value = (ulong)v;
+        return true;
+    }
+
     /// <summary><c>ajStrToUint</c> (<c>strtoul</c>: a minus sign wraps).</summary>
     public static bool ToUint(string? s, out uint value)
     {
@@ -271,6 +286,18 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     /// <summary>Where the reading stands (lines taken from the file, position in the buffer, lines in the buffer): a loop that does not change it never ends.</summary>
     public (int File, int Position, int Buffered) State => (_filePos, _pos, _buffer.Count);
 
+    private bool _loaded;
+
+    /// <summary>The buffer of a file that has been loaded whole (<c>ajFilebuffLoadAll</c> of a reply of a server): every line is held, the end of the file was found; it cannot be read again from its start.</summary>
+    internal static EmbossFeatureLines Loaded(IReadOnlyList<string> lines, string last)
+    {
+        var buffer = new EmbossFeatureLines(lines) { _loaded = true, _lastRead = last, End = true };
+        buffer._buffer.AddRange(lines);
+        buffer._bufferSynthetic.AddRange(lines.Select(_ => false));
+        buffer._filePos = lines.Count;
+        return buffer;
+    }
+
     /// <summary>The lines of a text: split at line feeds; a carriage return stays at the end of its line (<c>ajBuffreadLine</c> keeps the line end).</summary>
     public static EmbossFeatureLines FromText(string text)
     {
@@ -297,7 +324,12 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
             End = true;
             if (_buffer.Count > 0 || !HasMoreFiles)
                 return null;
+
             _fileIndex++;
+            bool missing = Missing?.Contains(_fileIndex) == true;
+            SetStreamClosed(missing);
+            if (missing)
+                return null;                                        // freopen fails: the read finds the end; the next one goes on with the file that follows
             End = false;
         }
 
@@ -342,6 +374,8 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
         _buffer.Clear();
         _bufferSynthetic.Clear();
         _pos = 0;
+        if (_loaded)
+            return;                                             // the seek of a connection fails: nothing is read again
         _filePos = 0;
         _fileIndex = 0;
         End = false;
@@ -355,6 +389,21 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
 
     /// <summary><c>ajFilebuffIsEmpty</c>: nothing is left in the buffer and the file was read to its end.</summary>
     public bool IsEmpty => _pos >= _buffer.Count && End && !HasMoreFiles;
+
+    /// <summary>The indexes (in <see cref="FileEnds"/>) of the files of the list that cannot be opened.</summary>
+    internal IReadOnlySet<int>? Missing { get; set; }
+
+    /// <summary>The last file the reading went on to could not be opened: the stream is closed, and the library dies when it closes the list.</summary>
+    internal bool StreamClosed { get; private set; }
+
+    private void SetStreamClosed(bool closed)
+    {
+        StreamClosed = closed;
+        EmbossRunEnvironment.Current.FileList.Set(this, closed);
+    }
+
+    /// <summary>The lines are those of a list of files and the file that is open has given its last line.</summary>
+    internal bool AtEndOfOpenFile => FileEnds is not null && _pos >= _buffer.Count && _filePos >= CurrentFileEnd;
 
     /// <summary><c>ajFilebuffIsEnded</c>: the end of the file was reached and the buffer holds no line at all.</summary>
     public bool IsEnded => End && _buffer.Count == 0;

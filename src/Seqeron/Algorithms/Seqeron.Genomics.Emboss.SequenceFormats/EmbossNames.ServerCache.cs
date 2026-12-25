@@ -21,14 +21,13 @@ public sealed partial class EmbossNames
             return null;
         }
 
-        var databases = ReadServerCache(definition.Get("cachefile") is { Length: > 0 } cachefile ? cachefile : "server." + server);
-        if (databases is null)
+        if (ServerCacheOf(definition, server) is not { } cache)
         {
             Messages.Add($"Warning: Server '{server}' has no databases");
             return null;
         }
 
-        if (!databases.TryGetValue(database, out var found))
+        if (!cache.Databases.TryGetValue(database, out var found))
         {
             Messages.Add($"Warning: Server '{server}' has no database '{database}'");
             return null;
@@ -37,20 +36,87 @@ public sealed partial class EmbossNames
         return (definition, found);
     }
 
+    /// <summary>
+    /// <c>ajNamAliasServer</c>: <paramref name="database"/> is a database of the server <paramref name="server"/>, or an alias of one (the alias chain of the cache file is followed and the name becomes that of the target).
+    /// The messages of the call go to <paramref name="context"/>. B09 WP113e.
+    /// </summary>
+    internal bool AliasServer(ref string database, string server, EmbossFeatureReadContext context)
+    {
+        int before = Messages.Count;
+        try
+        {
+            if (!_servers.TryGetValue(server, out var definition))
+            {
+                Messages.Add($"Error: Server '{server}' not found, unable to search for database '{database}'");
+                return false;
+            }
+
+            if (ServerCacheOf(definition, server) is not { } cache)
+            {
+                Messages.Add($"Warning: Server '{server}' has no databases");
+                return false;
+            }
+
+            string alias = database;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (cache.Aliases.TryGetValue(alias, out var next))
+            {
+                if (!seen.Add(alias))
+                    throw new InvalidOperationException($"The reference program does not end: the alias '{database}' of the server cache file names itself.");
+                alias = next.Value;
+            }
+
+            if (!cache.Databases.ContainsKey(alias))
+            {
+                Messages.Add(seen.Count > 0 ? $"Warning: Server '{server}' has no database '{database}' (alias '{alias}')" : $"Warning: Server '{server}' has no database '{database}'");
+                return false;
+            }
+
+            database = alias;
+            return true;
+        }
+        finally
+        {
+            context.Messages.AddRange(Messages.Skip(before));
+        }
+    }
+
+    /// <summary>The database <paramref name="database"/> of a cache file that has been read (<c>namSvrDatabaseTable</c>); null = none.</summary>
+    internal (EmbossDatabase Server, EmbossDatabase Database)? CachedServerDatabase(string database, string server) =>
+        _servers.TryGetValue(server, out var definition) && _serverCaches.TryGetValue(server, out var cache) && cache.Databases.TryGetValue(database, out var found) ? (definition, found) : null;
+
+    // namSvrDatabaseTable / namSvrAliasTable: the cache file of a server is read once in a run; a server without one is looked for again
+    private readonly Dictionary<string, ServerCache> _serverCaches = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record ServerCache(Dictionary<string, EmbossDatabase> Databases, Dictionary<string, (string Name, string Value, string File)> Aliases);
+
+    /// <summary>A run starts: no cache file has been read.</summary>
+    internal void ForgetServerCaches() => _serverCaches.Clear();
+
+    private ServerCache? ServerCacheOf(EmbossDatabase definition, string server)
+    {
+        if (_serverCaches.TryGetValue(server, out var cache))
+            return cache;
+        cache = ReadServerCache(definition.Get("cachefile") is { Length: > 0 } cachefile ? cachefile : "server." + server);
+        if (cache is not null)
+            _serverCaches[server] = cache;
+        return cache;
+    }
+
     // namUserDir: the directory of the user's data files in the home directory, which in a run is the work directory
     private const string UserData = EmbossConfigurationFiles.WorkDirectory + "/.embossdata/";
 
     // namSvrCacheRead: the databases of the cache file of the name; null when neither the installation nor the user has one
-    private Dictionary<string, EmbossDatabase>? ReadServerCache(string cachename)
+    private ServerCache? ReadServerCache(string cachename)
     {
         var system = OpenServerCache(EmbossNamDisk.Installation + "/" + cachename, cachename);
         var user = OpenServerCache(UserData + cachename, cachename);
         // namSvrCacheOpen: the user's file when there is no other, or when its date is later
         if ((user is not null && (system is null || user.Value.Time > system.Value.Time) ? user : system) is not { } chosen)
             return null;
-        var databases = new Dictionary<string, EmbossDatabase>(StringComparer.OrdinalIgnoreCase);
-        ParseServerCache(chosen.PrintName, chosen.Lines.Skip(1), databases);
-        return databases;
+        var cache = new ServerCache(new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
+        ParseServerCache(chosen.PrintName, chosen.Lines.Skip(1), cache);
+        return cache;
     }
 
     // a cache file and its first line: "# NAME DATE"
@@ -85,10 +151,11 @@ public sealed partial class EmbossNames
     }
 
     // namSvrCacheParse / namSvrCacheParseList: the DBNAME and ALIAS definitions of a cache file and its INCLUDE files (configuration files, read into the tables of the run)
-    private void ParseServerCache(string cacheName, IEnumerable<string> lines, Dictionary<string, EmbossDatabase> databases)
+    private void ParseServerCache(string cacheName, IEnumerable<string> lines, ServerCache cache)
     {
         var (words, counts) = SplitWords(lines);
-        var aliases = new Dictionary<string, (string Name, string File)>(StringComparer.OrdinalIgnoreCase);
+        var databases = cache.Databases;
+        var aliases = cache.Aliases;
         var included = new HashSet<string>(StringComparer.Ordinal);
         EmbossDatabase? table = null;
         string? name = null, value = null;
@@ -258,7 +325,7 @@ public sealed partial class EmbossNames
                 {
                     if (aliases.TryGetValue(entry, out var previous))
                         Messages.Add($"Error: {cacheName}: replaced ALIAS {previous.Name} definition from {previous.File}\n");
-                    aliases[entry] = (entry, cacheName);
+                    aliases[entry] = (entry, value ?? "", cacheName);
                 }
 
                 name = null;

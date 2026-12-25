@@ -74,4 +74,16 @@ public class EmbossDataProgramToolsTests
         var f = Assert.Throws<ArgumentException>(() => EmbossSequenceFormatsTools.Showdb("nosuchdatabase"));
         Assert.That(f!.Message, Does.Contain("The database 'nosuchdatabase' does not exist"));
     }
+
+    // B09 WP113e (F629): the ontology defined as a database of a server; the term is the reply of the caller, the output that of the installed drfinddata on the same reply
+    [Test]
+    public void Drfinddata_DatabaseOfAServer_IsReadFromTheReplyOfTheCaller()
+    {
+        var files = new Dictionary<string, string> { [".embossrc"] = "DBNAME edam [ type: \"obo\" format: \"obo\" method: \"url\" fields: \"id acc nam isa des ns\" url: \"http://db.example.test/entry?id=%s\" ]\n" };
+        var replies = new Dictionary<string, string?> { ["http://db.example.test:80/entry?id=microarray"] = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n[Term]\nid: EDAM_data:0931\nname: Experiment annotation (microarray)\n" };
+        var r = EmbossSequenceFormatsTools.Drfinddata("microarray", subclasses: false, outputFormat: "list", files: files, serverReplies: replies);
+        Assert.That(r.Text, Is.EqualTo("drcat:CleanEx\ndrcat:ArrayExpress\n"));
+        var e = Assert.Throws<ArgumentException>(() => EmbossSequenceFormatsTools.Drfinddata("microarray", subclasses: false, outputFormat: "list", files: files));
+        Assert.That(e!.Message, Does.Contain("http://db.example.test:80/entry?id=microarray"));
+    }
 }

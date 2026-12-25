@@ -306,7 +306,7 @@ public static class EmbossIndexAccess
     }
 
     // ajFilenameTestInclude: true unless an exclude pattern matches the name (as given or without its directory); an include pattern that matches (either way) brings it back
-    private static bool Included(string path, string exclude, string include)
+    internal static bool Included(string path, string exclude, string include)
     {
         string name = path[(path.LastIndexOf('/') + 1)..];
         bool ret = true;
@@ -373,19 +373,10 @@ public static class EmbossIndexAccess
         if (qry.QueryType == EmbossQueryType.All)
         {
             // textEmbossAll: every file of the database that is included, read one after the other
-            var texts = new List<string>();
-            foreach (string f in ReadEntries(alias, qry.IndexDir, qry.Directory, env.Files)!)
-            {
-                if (!Included(f, qry.Exclude, qry.Filename))
-                    continue;
-                if (env.Files(f) is { } t)
-                    texts.Add(t);
-            }
-
-            if (texts.Count == 0)
-                return fail;
-            qry.QryDone = !qry.CaseId;
-            return new EmbossQueryParse.ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts };
+            var list = EmbossQueryParse.ReadResult.OfList([.. ReadEntries(alias, qry.IndexDir, qry.Directory, env.Files)!.Where(f => Included(f, qry.Exclude, qry.Filename)).Select(env.Files)], qry.Filename, qry.DbName);
+            if (list.Ok)
+                qry.QryDone = !qry.CaseId;
+            return list;
         }
 
         // the words that restrict the entries of a text database (textEmbossQry...) are its organisms and namespaces; a sequence or feature database has its organisms only (seqEmbossQry...), a taxonomy neither (taxEmbossQry...)
@@ -513,13 +504,17 @@ public static class EmbossIndexAccess
         }
 
         var places = new List<(string Text, int Start)>();
+        bool fault = false;
         foreach (var h in hits)
         {
             if (h.Dbno < skip.Length && skip[h.Dbno])
                 continue;
             string? t = h.Dbno < dbfiles.Count ? env.Files(dbfiles[(int)h.Dbno]) : null;
             if (t is null)
+            {
+                fault = places.Count > 0;                           // the file of the earlier hits has been closed and the buffer of the input still reads it
                 break;
+            }
             places.Add((t, (int)Math.Min(h.Offset, (ulong)t.Length)));
         }
 
@@ -529,7 +524,7 @@ public static class EmbossIndexAccess
         if (hitTexts.Count == 0)
             return fail;
         qry.QryDone = !qry.CaseId;
-        return new EmbossQueryParse.ReadResult(true, hitTexts[0], qry.Filename, false, qry.DbName) { HitTexts = hitTexts };
+        return new EmbossQueryParse.ReadResult(true, hitTexts[0], qry.Filename, false, qry.DbName) { HitTexts = hitTexts, HitFault = fault };
     }
 }
 

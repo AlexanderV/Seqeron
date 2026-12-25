@@ -54,7 +54,7 @@ public class EmbossCatalogueDatabase_Tests
     [TestCase("mrs3")]
     [TestCase("mrs4")]
     [TestCase("url")]
-    public void DatabaseOfAServer_IsRefused(string method)
+    public void DatabaseOfAServerWithoutAReply_IsRefused(string method)
     {
         var e = Assert.Throws<NotSupportedException>(() => Find(Definition("method: \"" + method + "\"\n  url: \"http://example.org/db?q=%s\"")));
 
@@ -62,21 +62,22 @@ public class EmbossCatalogueDatabase_Tests
     }
 
     [Test]
-    public void DatabaseOfTheNcbiServer_IsRefused()
+    public void DatabaseOfTheNcbiServerWithoutAReply_IsRefused()
     {
         var e = Assert.Throws<NotSupportedException>(() => Find(Definition("method: \"entrez\"")));
 
         Assert.That(e!.Message, Does.Contain("entrez"));
     }
 
+    // B09 WP113e: the index is read; a configuration that names no primary namespace ends the installed program with SIGFPE (a record size of 0), as measured
     [Test]
-    public void ObdaIndex_IsRefused()
+    public void ObdaIndexWithoutAPrimaryNamespace_IsRefusedAsAFaultOfTheProgram()
     {
         var files = Definition("method: \"obda\"\n  indexdirectory: \"idx\"\n  directory: \".\"");
         files["idx/config.dat"] = "index\tflat/1\n";
 
-        var e = Assert.Throws<NotSupportedException>(() => Find(files));
+        var e = Assert.Throws<InvalidOperationException>(() => Find(files));
 
-        Assert.That(e!.Message, Does.Contain("OBDA"));
+        Assert.That(e!.Message, Does.Contain("OBDA").And.Contain("primary namespace"));
     }
 }
