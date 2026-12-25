@@ -99,4 +99,31 @@ public class BinContigsTests
         Assert.That(result.Items.Single().PredictedTaxonomy, Is.EqualTo("Bacteria"));
         Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, kmerDatabase: database));
     }
+
+    [Test]
+    public void BinContigs_Concoct_MatchesLibrary()
+    {
+        var contigs = RandomCommunity()
+            .Append(new ContigInput("tiny", MidGc(999), 10.0))
+            .Append(new ContigInput("nocov", MidGc(3000)))
+            .ToArray();
+        var options = new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ConcoctOptions { Clusters = 4 };
+
+        var result = MetagenomicsTools.BinContigs(contigs, algorithm: "concoct", concoct: options);
+        var expected = Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.BinContigsConcoct(
+            contigs.Select(c => new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ConcoctContig(
+                c.ContigId, c.Sequence, c.Coverage is { } x ? new[] { x } : null)),
+            options);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Select(b => string.Join(",", b.ContigIds)),
+                Is.EqualTo(expected.Bins.Select(b => string.Join(",", b.ContigIds))).And.Not.Empty);
+            Assert.That(result.Unbinned, Is.EqualTo(new[] { "nocov" }));
+            Assert.That(result.TooShort, Is.EqualTo(new[] { "tiny" }));
+            Assert.That(result.LowDepth, Is.Empty);
+        });
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, algorithm: "kmeans"));
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, concoct: options));
+    }
 }

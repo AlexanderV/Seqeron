@@ -9,10 +9,18 @@ Cluster contigs into metagenome-assembled genomes (MAGs).
 | **Server** | Metagenomics |
 | **Tool Name** | `bin_contigs` |
 | **Method ID** | `MetagenomicsAnalyzer.BinContigs` |
-| **Version** | 2.0.0 |
+| **Version** | 2.1.0 |
 | **Stability** | Stable |
 
 ## Description
+
+`algorithm` selects the binner: `metabat2` (default) or `concoct`.
+
+`concoct` (Alneberg et al. 2014), port of CONCOCT 1.1.0: canonical k-mer composition with pseudo-counts and log
+transform, normalised log coverage plus total coverage, PCA keeping 90 % of the variance and a variational Bayesian
+Gaussian mixture (400 components at the start). Contigs not longer than `lengthThreshold` (1000) are `tooShort`,
+long contigs without coverage (when others have it) are `unbinned`; `binId` is `bin.<cluster id>`. Coverage comes from
+`coverage` / `depths` or `depthFile` (means).
 
 MetaBAT 2 (Kang et al. 2019), port of `metabat2` 2.15. The number of bins comes from the data: tetranucleotide
 frequencies and per-sample depths; contigs of at least `minContig` bp form the graph, 1000 bp to `minContig` can be
@@ -47,6 +55,8 @@ and the length / GC-spread proxies; `minBinSize` now defaults to 200000.
 | `taxonomy` | TaxonNodeInput[] | No | Taxonomy of `kmerDatabase`. |
 | `k` | integer | No | k-mer length of `kmerDatabase` (default 31). |
 | `taxonomySupport` | number | No | BAT `f`, [0, 1) (default 0.3). |
+| `algorithm` | string | No | `metabat2` (default) or `concoct`. |
+| `concoct` | object | No | `concoct` only: `{ clusters=400, kmerLength=4, lengthThreshold=1000, readLength=100, totalPercentagePca=90, iterations=500, noCoverageNormalization, noTotalCoverage }`; the `seed` parameter is used. |
 
 ## Output Schema
 
@@ -88,6 +98,8 @@ non-finite depth, a malformed depth file, or an out-of-range option. Empty input
 
 - [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs) — `BinContigs`
 - [MetagenomicsAnalyzer.MetaBat2.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.MetaBat2.cs) — `BinContigsMetaBat2`
+- [MetagenomicsAnalyzer.Concoct.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Concoct.cs) — `BinContigsConcoct`
+- Alneberg J. et al. (2014) Nat Methods 11:1144 (CONCOCT).
 - Teeling H. et al. (2004) BMC Bioinformatics 5:163 (TETRA); Kang D.D. et al. (2019) PeerJ 7:e7359 (MetaBAT 2).
 
 ## See Also

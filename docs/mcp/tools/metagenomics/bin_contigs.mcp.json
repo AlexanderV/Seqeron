@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
-  "description": "Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019, metabat2 2.15); also lists unbinned, too-short and low-depth contigs. Completeness and contamination are null (marker genes are needed).",
+  "description": "Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019, metabat2 2.15; default) or CONCOCT 1.1.0 (Alneberg 2014); also lists unbinned, too-short and low-depth contigs. Completeness and contamination are null (marker genes are needed).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -63,6 +63,25 @@
         "description": "metabat2 only: random seed.",
         "default": 1,
         "minimum": 0
+      },
+      "algorithm": {
+        "type": "string",
+        "enum": ["metabat2", "concoct"],
+        "default": "metabat2"
+      },
+      "concoct": {
+        "type": "object",
+        "description": "concoct only: options of the concoct command (seed comes from the seed parameter).",
+        "properties": {
+          "clusters": { "type": "integer", "default": 400, "minimum": 1 },
+          "kmerLength": { "type": "integer", "default": 4, "minimum": 1, "maximum": 8 },
+          "lengthThreshold": { "type": "integer", "default": 1000, "minimum": 0 },
+          "readLength": { "type": "integer", "default": 100, "minimum": 1 },
+          "totalPercentagePca": { "type": "integer", "default": 90, "minimum": 1, "maximum": 100 },
+          "iterations": { "type": "integer", "default": 500, "minimum": 1 },
+          "noCoverageNormalization": { "type": "boolean", "default": false },
+          "noTotalCoverage": { "type": "boolean", "default": false }
+        }
       },
       "depthFile": {
         "type": "string",

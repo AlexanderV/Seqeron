@@ -5,7 +5,7 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-BIN-001 |
 | Related Projects | N/A |
-| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality` |
+| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality`; CONCOCT 1.1.0 ported (`BinContigsConcoct`, §5.8) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -162,6 +162,23 @@ are contigs weighted by the k-mers on the winning root-to-leaf path. Contigs wit
 `EstimateBinQualityFromMarkerCounts`, `AssessBinFromGenes` or `AssignBinQuality`; the HMMs of the markers are
 caller-supplied. Oracle: `tools/review/oracles/B17/checkm_markerfile_oracle.py`.
 
+### 5.8 CONCOCT (`BinContigsConcoct`)
+
+Port of `concoct` 1.1.0 (`input.py`, `transform.py`, `c_vbgmm_fit.c`), all command options except the output files.
+Composition: canonical k-mers (k = 4, 136 features) of contigs longer than 1000 bp, pseudo-count 1, row-normalised,
+natural log. Coverage: `+ read_length / length`, per-sample then per-contig normalisation, plus the total of the
+per-sample normalised values, log. PCA (canonical `PrincipalComponents`) keeps the smallest number of components with
+more than 90 % of the variance. Clustering: GSL MT19937 (seed 1) random assignment, k-means, variational Bayesian
+Gaussian mixture (Bishop 2006 §10.2; `beta0 = 1e-3`, `nu0 = D`, `W0^-1 = diag(D·var)`; 400 components, responsibilities
+below 1e-6 dropped, components with weight below 0.1 removed) until the lower bound changes by at most 1e-4.
+`cut_up_fasta.py` and `merge_cutup_clustering.py` are separate scripts and are not part of the method.
+
+Reproducibility: with the same seed the labels are those of `concoct`
+(`tools/review/oracles/B17/concoct_oracle.py`). The exceptions are results that rounding noise decides in `concoct`
+too: `TotalPercentagePca = 100` with a component of zero variance (for example one sample, whose normalised coverage is
+constant), and exact ties among a handful of contigs. The sign of a principal component is that of scikit-learn < 1.5
+and does not affect the clustering.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -175,7 +192,7 @@ caller-supplied. Oracle: `tools/review/oracles/B17/checkm_markerfile_oracle.py`.
 
 ### 6.2 Limitations
 
-The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). CONCOCT and MaxBin are not implemented. Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
+The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). MaxBin is not implemented. Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
 
 ## 7. Examples and Related Material
 
@@ -189,6 +206,8 @@ The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and
 - Evidence: [META-BIN-001-Evidence.md](../../../docs/Evidence/META-BIN-001-Evidence.md), [META-BIN-001-MarkerQC-Evidence.md](../../../docs/Evidence/META-BIN-001-MarkerQC-Evidence.md)
 
 ## 8. References
+
+- Alneberg J., Bjarnason B.S., de Bruijn I., et al. (2014) Binning metagenomic contigs by coverage and composition. Nat Methods 11:1144-1146. Code: BinPro/CONCOCT 1.1.0.
 
 12. von Meijenfeldt FAB, Arkhipova K, Cambuy DD, Coutinho FH, Dutilh BE. 2019. Robust taxonomic classification of uncharted microbial sequences and bins with CAT and BAT. Genome Biology 20:217; code MGXlab/CAT_pack `tax.py`.
 
