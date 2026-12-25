@@ -267,6 +267,9 @@ public static partial class MetagenomicsAnalyzer
         if (heading && hits.Count == 0)
             report.Heading("excluded");
 
-        return new PointFinderResult(collector.Regions, collector.Variants, collector.Phenotypes(), report.Results, report.Table);
+        return new PointFinderResult(collector.Regions, collector.Variants, collector.Phenotypes(), report.Results, report.Table)
+        {
+            Features = collector.Features(),
+        };
     }
 }

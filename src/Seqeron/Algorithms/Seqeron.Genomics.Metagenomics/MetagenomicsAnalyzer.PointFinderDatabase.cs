@@ -99,7 +99,7 @@ public static partial class MetagenomicsAnalyzer
             => text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
 
         // Header = first blank-separated word of the definition line (blaster.py: alignment.title.split(" ")[1]).
-        private static List<(string, string)> ParsePointFinderFasta(string text)
+        internal static List<(string, string)> ParsePointFinderFasta(string text)
         {
             var records = new List<(string, string)>();
             string? header = null;
@@ -272,15 +272,10 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>A required mutation of a phenotype row (<c>MutationGenotype</c>), e.g. <c>gyrA_1_X_S83L.W</c>.</summary>
     internal sealed record PointFinderRequiredMutation(string Region, string RefAa, int Position, string[] Alternatives);
 
-    /// <summary>One phenotype row (<c>Phenotype</c> of <c>res_profile.py</c>).</summary>
-    internal sealed record PointFinderPhenotypeRow(
-        IReadOnlyList<string> Antibiotics, IReadOnlyList<string> Pmids, string Notes,
-        IReadOnlyList<IReadOnlyList<PointFinderRequiredMutation>>? Required);
-
     /// <summary>The <c>PhenoDB</c> of the point-mutation table (<c>load_point_db</c> / <c>load_point_old_db</c>).</summary>
     internal sealed class PointFinderPhenotypeTable
     {
-        private readonly Dictionary<string, List<PointFinderPhenotypeRow>> _rows = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<ResFinderPhenotypeRow>> _rows = new(StringComparer.Ordinal);
 
         /// <summary>True when the table marks rows as AA / NUC; keys then carry that suffix.</summary>
         public bool MutationTypeDefined { get; private set; }
@@ -288,7 +283,7 @@ public static partial class MetagenomicsAnalyzer
         /// <summary>Antibiotic (lower case) → classes, in table order.</summary>
         public OrderedDictionary<string, List<string>> Antibiotics { get; } = new(StringComparer.Ordinal);
 
-        public List<PointFinderPhenotypeRow>? Find(string key) => _rows.GetValueOrDefault(key);
+        public List<ResFinderPhenotypeRow>? Find(string key) => _rows.GetValueOrDefault(key);
 
         // res_profile.py if_promoter_gene_rename: "x-promoter-size-53bp" → "x-promoter".
         public static string RenamePromoterGene(string id)
@@ -361,10 +356,11 @@ public static partial class MetagenomicsAnalyzer
                     }
                 }
 
-                var phenotype = new PointFinderPhenotypeRow(
+                var phenotype = new ResFinderPhenotypeRow(
                     antibiotics,
                     SplitList(row[phenotypeColumn + 1].ToLowerInvariant(), ','),
                     row.Length > notesColumn ? row[notesColumn] : string.Empty,
+                    PointFinderDb,
                     row.Length > requiredColumn && row[requiredColumn].Length > 0 ? ParseRequired(row[requiredColumn]) : null);
 
                 if (!result._rows.TryGetValue(key, out var list))

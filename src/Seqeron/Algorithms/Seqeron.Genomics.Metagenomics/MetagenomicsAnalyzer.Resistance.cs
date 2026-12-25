@@ -72,13 +72,17 @@ public static partial class MetagenomicsAnalyzer
 
     /// <summary>
     /// Detects acquired antibiotic-resistance genes in assembled contigs with the ResFinder method
-    /// (BLASTn database gene vs contig, then <c>cgecore</c> <c>Blaster</c> hit selection).
+    /// (BLASTn database gene vs contig, then <c>cgecore</c> <c>Blaster</c> hit selection), one database per antibiotic
+    /// class of <paramref name="referenceGenes"/>.
     /// </summary>
     /// <remarks>
     /// <para>Alignment: <see cref="BlastNucleotideSearch"/>, the megablast task of <c>blastn</c> that ResFinder runs
     /// (genes as the subject database, both strands of every contig, ungapped and gapped X-drop, percent-identity
     /// filter, E-value ≤ 10, no DUST). A gene interrupted by a long insertion is therefore reported in the pieces
     /// BLAST reports. Comparison is case-insensitive; an ambiguous base is never an identity.</para>
+    /// <para>Databases: ResFinder searches each <c>&lt;class&gt;.fsa</c> separately, so every
+    /// <c>AntibioticClass</c> value has its own BLAST search space and its own selection: similar genes of two classes
+    /// found at one locus are both reported.</para>
     /// <para>Selection (cgecore 2.0.1 <c>blaster.py</c>): HSPs covering ≤ 20 % of the reference are dropped (the
     /// identity threshold is applied by the alignment search); among hits of one contig overlapping by at least
     /// <paramref name="allowedOverlap"/> the higher identity × coverage wins (same interval: higher identity; ties
@@ -92,7 +96,8 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="coverageThreshold">Minimum reference coverage (0–1).</param>
     /// <param name="wordSize">Exact-seed length (≥ 1); references shorter than it cannot be hit.</param>
     /// <param name="allowedOverlap">ResFinder <c>acq_overlap</c> (≥ 0).</param>
-    /// <returns>Hits ordered by contig (input order), contig position and database order.</returns>
+    /// <returns>Hits ordered by contig (input order), contig position and the order of
+    /// <paramref name="referenceGenes"/>.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="contigs"/> or <paramref name="referenceGenes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">If a threshold is outside [0, 1], <paramref name="wordSize"/> &lt; 1
     /// or <paramref name="allowedOverlap"/> &lt; 0.</exception>
@@ -120,47 +125,62 @@ public static partial class MetagenomicsAnalyzer
         IEnumerable<ResistanceHit> Iterate()
         {
             var references = referenceGenes.Where(r => !string.IsNullOrEmpty(r.Sequence)).ToList();
-            var database = new BlastNucleotideSearch.Database(references.Select(r => r.Sequence).ToList(), wordSize);
-            var options = new BlastNucleotideSearch.Options { PercentIdentity = 100.0 * identityThreshold };
+            var queries = contigs.Where(c => !string.IsNullOrEmpty(c.Sequence)).ToList();
 
-            var selection = new ResFinderSelection(allowedOverlap);
-            var contigIds = new List<string>();
-            foreach (var (contigId, sequence) in contigs)
+            // One database per antibiotic class, as ResFinder's <class>.fsa files: its own BLAST database (and
+            // therefore E-value search space) and its own hit selection.
+            var found = new List<(ResistanceHit Hit, int Contig, int Reference)>();
+            foreach (var database in Enumerable.Range(0, references.Count)
+                         .GroupBy(i => references[i].AntibioticClass, StringComparer.Ordinal))
             {
-                if (string.IsNullOrEmpty(sequence))
-                    continue;
-
-                int contig = contigIds.Count;
-                contigIds.Add(contigId);
-
-                foreach (var h in BlasterHsps(database, options, sequence, contig, r => references[r].Sequence.Length))
+                var members = database.ToList();
+                var sequences = members.Select(i => references[i].Sequence).ToList();
+                foreach (var (h, coverage, split) in SelectAcquiredHits(
+                             queries, sequences, identityThreshold, coverageThreshold, wordSize, allowedOverlap))
                 {
-                    if (h.Coverage * 100 > ResistancePreFilterPercentCoverage)
-                        selection.Add(h);
+                    var reference = references[members[h.Reference]];
+                    found.Add((new ResistanceHit(
+                        queries[h.Contig].ContigId, reference.Name, reference.AntibioticClass,
+                        h.Identities / (double)h.Length, coverage)
+                    {
+                        ReferenceId = reference.GeneId,
+                        QueryStart = h.QueryStart,
+                        QueryEnd = h.QueryEnd,
+                        ReferenceStart = h.SubjectStart,
+                        ReferenceEnd = h.SubjectEnd,
+                        IsReverseStrand = h.Reverse,
+                        AlignmentLength = h.Length,
+                        Gaps = h.Gaps,
+                        IsSplit = split,
+                    }, h.Contig, members[h.Reference]));
                 }
             }
 
-            foreach (var (h, coverage, split) in selection
-                         .Finish(100.0 * coverageThreshold, r => references[r].Sequence.Length)
-                         .OrderBy(x => x.Hsp.Contig).ThenBy(x => x.Hsp.QueryStart).ThenBy(x => x.Hsp.Reference))
+            foreach (var item in found.OrderBy(x => x.Contig).ThenBy(x => x.Hit.QueryStart).ThenBy(x => x.Reference))
+                yield return item.Hit;
+        }
+    }
+
+    /// <summary>cgecore <c>Blaster</c> over one database file as ResFinder calls it: blastn (megablast) of the genes
+    /// against the contigs, the 20 % pre-filter, the hit selection and the coverage threshold. Hits are returned in
+    /// <c>Blaster</c>'s result order.</summary>
+    private static List<(ResistanceHsp Hsp, double Coverage, bool Split)> SelectAcquiredHits(
+        List<(string ContigId, string Sequence)> contigs, List<string> references, double identityThreshold,
+        double coverageThreshold, int wordSize, int allowedOverlap)
+    {
+        var database = new BlastNucleotideSearch.Database(references, wordSize);
+        var options = new BlastNucleotideSearch.Options { PercentIdentity = 100.0 * identityThreshold };
+        var selection = new ResFinderSelection(allowedOverlap);
+        for (int contig = 0; contig < contigs.Count; contig++)
+        {
+            foreach (var h in BlasterHsps(database, options, contigs[contig].Sequence, contig, r => references[r].Length))
             {
-                var reference = references[h.Reference];
-                yield return new ResistanceHit(
-                    contigIds[h.Contig], reference.Name, reference.AntibioticClass,
-                    h.Identities / (double)h.Length, coverage)
-                {
-                    ReferenceId = reference.GeneId,
-                    QueryStart = h.QueryStart,
-                    QueryEnd = h.QueryEnd,
-                    ReferenceStart = h.SubjectStart,
-                    ReferenceEnd = h.SubjectEnd,
-                    IsReverseStrand = h.Reverse,
-                    AlignmentLength = h.Length,
-                    Gaps = h.Gaps,
-                    IsSplit = split,
-                };
+                if (h.Coverage * 100 > ResistancePreFilterPercentCoverage)
+                    selection.Add(h);
             }
         }
+
+        return selection.Finish(100.0 * coverageThreshold, r => references[r].Length);
     }
 
     /// <summary>
