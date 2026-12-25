@@ -288,20 +288,34 @@ public static partial class ComparativeGenomics
         return value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    // C's printf rounds the exact binary value, a tie to the even digit (325 -> 3.2e+02, 0.0225 -> 0.022); .NET's custom
+    // and "E" formats do not, so the two significant digits are rounded here from the exact expansion.
     private static string FormatGeneral2(double value)
     {
         if (value == 0) return "0";
-        var inv = CultureInfo.InvariantCulture;
-        string scientific = value.ToString("0.0e+00", inv);
-        int exponent = int.Parse(scientific.AsSpan(scientific.IndexOf('e') + 1), NumberStyles.AllowLeadingSign, inv);
+        if (!double.IsFinite(value)) return value.ToString(CultureInfo.InvariantCulture);
+        string exact = Math.Abs(value).ToString("E40", CultureInfo.InvariantCulture); // d.ddd...E+xxx
+        int e = exact.IndexOf('E');
+        int exponent = int.Parse(exact.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        int digits = (exact[0] - '0') * 10 + (exact[2] - '0');
+        var rest = exact.AsSpan(3, e - 3);
+        if (rest[0] > '5' || (rest[0] == '5' && (rest[1..].ContainsAnyExcept('0') || digits % 2 == 1))) digits++;
+        if (digits == 100) (digits, exponent) = (10, exponent + 1);
+
+        string sign = value < 0 ? "-" : "";
+        string two = digits.ToString(CultureInfo.InvariantCulture);
         if (exponent is < -4 or >= 2)
         {
-            string mantissa = scientific[..scientific.IndexOf('e')];
-            if (mantissa.EndsWith(".0", StringComparison.Ordinal)) mantissa = mantissa[..^2];
-            return mantissa + scientific[scientific.IndexOf('e')..];
+            string mantissa = two[1] == '0' ? two[..1] : $"{two[0]}.{two[1]}";
+            return $"{sign}{mantissa}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture)}";
         }
 
-        string fixedPoint = value.ToString("F" + Math.Max(0, 1 - exponent), inv);
-        return fixedPoint.Contains('.') ? fixedPoint.TrimEnd('0').TrimEnd('.') : fixedPoint;
+        string fixedPoint = exponent switch
+        {
+            1 => two,
+            0 => $"{two[0]}.{two[1]}",
+            _ => "0." + new string('0', -exponent - 1) + two,
+        };
+        return sign + (fixedPoint.Contains('.') ? fixedPoint.TrimEnd('0').TrimEnd('.') : fixedPoint);
     }
 }
