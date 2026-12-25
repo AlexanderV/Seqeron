@@ -306,6 +306,12 @@ Sources opened: `targetscan_70_context_scores.pl` `getSA_contribution` / `runRNA
 
 ---
 
+## B13 F61 (2026-12-25): 3'-compensatory sites and the centered-site exclusion
+
+Sources opened: Friedman et al. 2009 Genome Res 19:92 (PMC2612969; Results "Selective maintenance of 3'-compensatory sites", Fig. 3/4 and Table 1 legends, Methods 3'-pairing score): "A mismatch or G:U wobble must occur opposite miRNA seed nucleotides 2-7"; Table 1 = all 7mer and 8mer G:U wobble sites with 3'-pairing score >= 6.0 and branch length >= 1.0, mismatched 7mer/8mer with human score >= 7.0; enrichment analysis cut-off 4.0; "all experimentally validated examples ... centers on miRNA nucleotides 13-17 and extends to at least 9 contiguous Watson-Crick pairs ... corresponds to a 3'-pairing score >= 6.5"; bulged sites not conserved (excluded). Shin et al. 2010 (PMC2942757): class "lacks both perfect seed pairing and 3'-compensatory pairing". Agarwal 2015 eLife 05005 (PDF text): 3'-compensatory and centered sites both predicted by TargetScan 7 (data level). Not obtainable: Table 1 rows (image), TargetScan code for either class, Shin supplement.
+
+---
+
 ## B13 F50 cross-reference (2026-12-22)
 
 F50 (context++ SA and `CalculateSiteAccessibility` = windowed RNAplfold `-W 80 -L 40 -u`, B12 F28) is documented in the section "WP-R5-1 update (2026-12-09)" above, including the 675-row TargetScan kit oracle (max |dSA| 0.0276; 266/675 equal to the printed 3 dp), the ViennaRNA 2.8 `pfl_fold_up` cross-check (1228 cases, max |dp| 0.25, median log10 0.05) and the sub-sequence equivalence proof (margin 2 nt, max |d| 2.4e-14). It also applies to MIRNA-CONTEXT-001 (SA feature of the context++ score). Residual vs RNAplfold is attributed to the NNDB-only terms ViennaRNA lacks (B12 df404c71e; decomposed on the partition function, not re-run on the windowed unpaired probabilities).

@@ -265,6 +265,97 @@ public class MiRnaAnalyzer_GrimsonContext_Tests
             .Any(s => s.Type == TargetSiteType.Centered), Is.False);
     }
 
+    // ── F61: 3'-compensatory sites (Friedman et al. 2009; Bartel 2009) ───────────────────────────────
+    // Oracle = published definition (single G:U / mismatch opposite nt 2-7, 7mer/8mer shape, Grimson 3'-pairing
+    // score >= 6.0 G:U / 7.0 mismatch); hand-built targets, expected values derived from the definition.
+
+    // Target = reverse complement of let-7a nt 1..22 (an 8mer with extensive 3' pairing) with the partner of nt k replaced.
+    private static string Let7aTarget(params (int Nt, char Base)[] edits)
+    {
+        char[] t = Rc(Let7a.Sequence.Substring(0, 22)).ToCharArray();   // t[22 - k] pairs nt k
+        foreach (var (nt, b) in edits) t[22 - nt] = b;
+        return "AAAAAAAAAAAAAAAAAAAA" + new string(t) + "AAAAAAAAAAAAAAAAAAAA";
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_GuWobbleAtNt2_ExtensiveThreePrimePairing_Found()
+    {
+        // let-7a nt 2 = G; partner U instead of C is a G:U wobble. nt 8 (G -> C) and the A opposite nt 1 are intact.
+        var sites = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U')), Let7a).ToList();
+        var s = sites.Single();
+        Assert.That(s.Type, Is.EqualTo(TargetSiteType.ThreePrimeCompensatory));
+        Assert.That(s.Start, Is.EqualTo(20 + 22 - 8) );          // nt 8 partner
+        Assert.That(s.End, Is.EqualTo(20 + 22 - 1));             // A opposite nt 1
+        Assert.That(s.SeedMatchLength, Is.EqualTo(6));
+        Assert.That(s.Score, Is.EqualTo(0.0));
+        Assert.That(s.ContextScore, Is.Null);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_MismatchAtNt3_Found_AndThresholdIsEnforced()
+    {
+        string utr = Let7aTarget((3, 'A'));                      // A:A mismatch opposite nt 3
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a).Count(), Is.EqualTo(1));
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a, minScoreMismatch: 1000).Count(), Is.EqualTo(0));
+        // The G:U cut-off does not apply to a mismatch.
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a, minScoreGu: 1000).Count(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_NoThreePrimePairing_NotFound()
+    {
+        // seed region with one wobble but unpaired 3' end (all G opposite nt 9..22; no pair is formed with G for nt U/A...).
+        string seedPart = Rc(Let7a.Sequence.Substring(0, 8));
+        char[] c = seedPart.ToCharArray();
+        c[8 - 2] = 'U';
+        string utr = new string('G', 30) + new string(c) + new string('A', 20);
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a), Is.Empty);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_TwoImperfections_Perfect_Or6merShaped_NotFound()
+    {
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (4, 'U')), Let7a).Where(x => x.Start == 20 + 22 - 8), Is.Empty, "two imperfections");
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget(), Let7a), Is.Empty, "perfect seed is a canonical site");
+        // wobble at nt 2 but nt 8 broken and no A1: only a 6mer-shaped match, not a 7mer/8mer
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (8, 'G'), (1, 'C')), Let7a), Is.Empty);
+        // an imperfection at nt 8 (outside nt 2-7) is not a seed imperfection
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((8, 'A')), Let7a), Is.Empty);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_7merA1AndM8Shapes()
+    {
+        // m8 shape: replace the A opposite nt 1 (nt 1 U pairs A; use C).
+        var m8 = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (1, 'C')), Let7a).Single();
+        Assert.That(m8.End, Is.EqualTo(20 + 22 - 2));
+        Assert.That(m8.End - m8.Start + 1, Is.EqualTo(7));
+        // A1 shape: break nt 8 partner (G opposite nt 8 'G' needs C; use A).
+        var a1 = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (8, 'A')), Let7a).ToList();
+        foreach (var x in a1) Assert.That(x.End - x.Start + 1, Is.EqualTo(7));
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_NeverReturnedByFindTargetSites_AndEmptyInputs()
+    {
+        string utr = Let7aTarget((2, 'U'));
+        Assert.That(FindTargetSites(utr, Let7a, double.NegativeInfinity).Any(x => x.Type == TargetSiteType.ThreePrimeCompensatory), Is.False);
+        Assert.That(FindThreePrimeCompensatorySites("", Let7a), Is.Empty);
+        Assert.That(FindThreePrimeCompensatorySites(utr, CreateMiRna("x", "")), Is.Empty);
+        Assert.That(FindThreePrimeCompensatorySites(utr, CreateMiRna("short", "UGAGGUA")), Is.Empty);
+    }
+
+    [Test]
+    public void FindCenteredSites_ExcludesThreePrimeCompensatory_Unless_Disabled()
+    {
+        // nt 2 mismatch (G:G), nt 3..22 perfectly paired: an 11-12 pair run at 4-15 exists AND the site is a mismatch
+        // 3'-compensatory site (8mer shape, score >= 7): Shin's class lacks 3'-compensatory pairing.
+        string utr = Let7aTarget((2, 'G'));
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a).Count(), Is.EqualTo(1));
+        Assert.That(FindCenteredSites(utr, Let7a), Is.Empty);
+        Assert.That(FindCenteredSites(utr, Let7a, excludeThreePrimeCompensatory: false).Count(), Is.GreaterThanOrEqualTo(1));
+    }
+
     // ── A17: offset-6mer suppression independent of minScore ───────────────────────────────────────────
 
     [Test]
