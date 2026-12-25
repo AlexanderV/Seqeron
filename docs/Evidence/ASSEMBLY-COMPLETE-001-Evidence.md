@@ -545,3 +545,8 @@ Sources opened: none new (existing oracles re-run). Script `tools/review/oracles
 ## R24c addendum (F2275)
 
 MCP `assess_busco_proteins_completeness` added over `ParseBuscoProfiles` (extracted from `AssessProfileCompleteness`, one parser for both routes) + `AssessProfileProteinCompleteness`. Through the tool with `release=busco5` the classes, gene ids and best scores of the first proteome of `busco_proteins_real_oracle` (real `busco -m proteins` 5.5.0) are equal.
+
+## R32d: SEG variant of composition-based statistics
+
+- Oracle `tools/review/oracles/B10/tblastn_seg_marker_oracle.py`, apt ncbi-blast+ `tblastn -seg no -evalue 10`, subjects with a low-complexity stretch whose left trim matters.
+- 400 cases (seed 3): `BlastPlus` gives the same HSP coordinates in all cases, bit scores within print rounding; `None` differs in 298 cases (62 of the `BlastPlus` rows differ by one printed bit). Frozen: 200 cases.

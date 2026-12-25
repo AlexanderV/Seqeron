@@ -120,7 +120,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// REGIONS: a single forward scan emits every maximal run of consecutive disordered
 /// residues whose run length is ≥ minRegionLength (default 5). Each emitted
 /// DisorderedRegion = { Start (0-based incl.), End (0-based incl.), MeanScore (mean of
-/// the run's scores), Confidence ∈ [0,1], RegionType }. The run boundaries are derived
+/// the run's scores), RegionType }. The run boundaries are derived
 /// from the ALREADY-COMPUTED IsDisordered flags; the threshold argument is forwarded but
 /// the scan itself only reads the flags (Disordered_Region_Detection.md §5.2).
 ///   — entry point DisorderPredictor.PredictDisorder(sequence, windowSize=21,
@@ -159,7 +159,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • [run-disordered] — every residue inside an emitted region is IsDisordered, and the
 ///     residue immediately before Start / after End (when present) is NOT — i.e. the run is
 ///     a MAXIMAL contiguous disordered stretch.
-///   • INV-03 — Confidence ∈ [0, 1]; MeanScore is finite and in [0, 1].
+///   • INV-03 — MeanScore is finite and in [0, 1].
 /// ───────────────────────────────────────────────────────────────────────────
 /// </summary>
 [TestFixture]
@@ -255,7 +255,7 @@ public class ProteinPredFuzzTests
     /// the end — no IndexOutOfRange); each run length is ≥ minRegionLength (INV-02); regions are
     /// non-overlapping and sorted by increasing Start (INV-01); every residue inside a region is
     /// IsDisordered and the run is MAXIMAL (the residue immediately before/after is not disordered)
-    /// ([run-disordered]); and Confidence ∈ [0, 1] with a finite in-range MeanScore (INV-03).
+    /// ([run-disordered]); and a finite in-range MeanScore (INV-03).
     /// </summary>
     private static void AssertWellFormedRegions(
         DisorderPredictionResult result, int minRegionLength = 5)

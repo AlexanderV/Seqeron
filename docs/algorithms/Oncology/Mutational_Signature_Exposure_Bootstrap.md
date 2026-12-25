@@ -84,7 +84,7 @@ similarity. Without some of its signatures a least-squares fit gains next to not
 |----|------------|--------------------------|
 | ASM-01 | Mutations accumulate as independent Poisson/multinomial processes per channel [1] | Resampling variance misestimates true uncertainty; intervals miscalibrated |
 | ASM-02 | The supplied reference signatures span the true generating process | NNLS misattributes; bootstrap intervals reflect model misspecification, not just noise |
-| ASM-03 | The catalog is given as integer counts (not proportions) | The multinomial sample size N is undefined; resampling cannot proceed |
+| ASM-03 | The catalog carries a mutation count, i.e. its own sum is the number of mutations drawn. The integer overloads take counts; the `double` overloads take a catalog that need not be whole (a normalised or rescaled one) and draw its sum truncated towards zero, as MSA and SigProfiler do | A catalog of proportions summing to 1 resamples a single mutation, and one summing to less than 1 resamples to all zeros |
 
 ### 2.4 Properties and Invariants
 
@@ -94,7 +94,7 @@ similarity. Without some of its signatures a least-squares fit gains next to not
 | INV-02 | lower_j ≤ upper_j | (1−c)/2 < 1−(1−c)/2 and Q is monotone in p [4] |
 | INV-03 | Determinism for fixed (d, S, R, c, seed, scheme) | RNG seeded from a fixed value |
 | INV-04 | One interval per signature, in signature order; PointEstimate_j = NNLS exposure of d (scheme-independent) | by construction [1] |
-| INV-05 | N = 0 ⇒ every interval is [0,0] with point 0 (both schemes) | all resamples are zero; NNLS of zero vector is zero |
+| INV-05 | N = 0 ⇒ every interval is [0,0] with point 0 (every scheme) | all resamples are zero; NNLS of zero vector is zero |
 | INV-06 | All schemes: a channel with observed count 0 resamples to 0 every replicate | p = 0 / λ = 0 |
 | INV-07 | p-value of `BootstrapExposurePValues` does not depend on the replicate totals (default denominator) | exposures are divided by their own replicate's total |
 
@@ -147,7 +147,7 @@ Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatu
 
 1. Validate inputs (including the `resampling` enum value); compute the observed count vector and N = Σ catalog.
 2. Compute the point estimate by NNLS on the observed catalog (`FitSignatures`) — scheme-independent.
-3. For each of R replicates: draw d⁽ᵇ⁾ by the selected scheme (Multinomial(N, p) or per-channel Poisson(dₖ)), refit by NNLS, record per-signature exposures.
+3. For each of R replicates: draw d⁽ᵇ⁾ by the selected scheme (§2.2: `Multinomial`, `Binomial`, `Poisson`, `PoissonWeights`, `MultinomialWeights`, `Channels` or `Residuals`), refit by the selected method (NNLS by default), record per-signature exposures.
 4. For each signature: compute the mean and the [(1−c)/2, 1−(1−c)/2] type-7 percentiles of its replicate exposures.
 5. Return one interval per signature.
 
@@ -252,7 +252,7 @@ Reference signatures are caller-supplied (Framework status). The point estimate 
 
 ### 6.2 Limitations
 
-Confidence intervals are conditional on the supplied signature set (ASM-02): an incomplete or wrong reference panel yields tight but biased intervals. The parametric bootstrap assumes per-channel Poisson/multinomial independence (ASM-01); over-dispersed or correlated processes are not modelled. The method requires integer counts, not proportions (ASM-03).
+Confidence intervals are conditional on the supplied signature set (ASM-02): an incomplete or wrong reference panel yields tight but biased intervals. The parametric bootstrap assumes per-channel Poisson/multinomial independence (ASM-01); over-dispersed or correlated processes are not modelled. The catalog must carry a mutation count: a vector of proportions resamples one mutation (ASM-03).
 
 ## 7. Examples and Related Material
 
@@ -290,6 +290,7 @@ For catalog `[10]` and signature `[[1.0]]`: N = 10, p = [1]. Every multinomial d
 - Tests: [OncologyAnalyzer_BootstrapExposures_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_BootstrapExposures_Tests.cs) — covers INV-01…INV-05
 - Tests: [OncologyAnalyzer_SignatureBootstrapStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureBootstrapStatistics_Tests.cs), [OncologyAnalyzer_NumPyStreams_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_NumPyStreams_Tests.cs), [NumPyRandom_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/NumPyRandom_Tests.cs)
 - Tests against stored output of MSA and sigminer: [OncologyAnalyzer_SignatureRefitOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureRefitOracle_Tests.cs); generators in [TestData/Oncology](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md)
+- Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — the interval and the presence decision at the end of the chain that starts at called variants
 - Evidence: [ONCO-SIG-003-Evidence.md](../../../docs/Evidence/ONCO-SIG-003-Evidence.md)
 - Related algorithms: [Mutational_Signature_Fitting](./Mutational_Signature_Fitting.md) (ONCO-SIG-002); [SBS96_Trinucleotide_Context_Catalog](./SBS96_Trinucleotide_Context_Catalog.md) (ONCO-SIG-001)
 

@@ -240,7 +240,7 @@ public static partial class SequenceAssembler
     /// <c>RepeatResolution</c>/<c>PathExtend</c> run for the paired libraries and, for unpaired reads without a paired-end library, the single-read extender of <c>spades.py -s</c>; <paramref name="disableRepeatResolution"/> returns the
     /// simplified graph's edges (<c>before_rr.fasta</c>). <b>Not modelled</b> (exact reference pieces): the <c>prelim_gapcloser</c> of <c>two_step_rr</c> (metaSPAdes only),
     /// read filtering; <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
-    /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
+    /// Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), and ties the reference resolves by id follow them.</para>
     /// </summary>
     /// <param name="reads">Reads. Like SPAdes, each read is cut to its longest stretch of A/C/G/T (the first of equal length; any other symbol, e.g. N, ends a stretch).</param>
     /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; an explicit list is used as given, <see cref="SpadesDriverKSizes"/> applies the <c>k &lt; read length</c> rule of the driver).</param>

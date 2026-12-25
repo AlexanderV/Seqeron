@@ -110,7 +110,7 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
             FusionGene gene5 = o.Annotation.FindGene(c[1])!, gene3 = o.Annotation.FindGene(c[2])!;
             string[] actual = [e[0], Name(r.Site5Prime), Name(r.Site3Prime), r.Selected?.FivePrime.TranscriptId ?? ".", r.Selected?.ThreePrime?.TranscriptId ?? ".", Name(r.FrameStatus),
                 AnnotateRetainedProteinDomains(o.Domains, gene5, Breakpoint(gene5, c[3], c[5]), gene3, Breakpoint(gene3, c[4], c[6]))];
-            if (!actual.SequenceEqual(e))
+            if (!actual.SequenceEqual(e) || (r.Selected is { } pair && pair.ThreePrime != r.ThreePrimeTranscript))
             {
                 mismatches.Add($"{string.Join(' ', e)} <> {string.Join(' ', actual)}");
             }
@@ -122,6 +122,72 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
             Assert.That(mismatches, Is.Empty);
         });
     }
+
+    /// <summary>
+    /// Given strands (A2-50): the genes of the synthetic oracle, random directions and strands, sites, isoforms, frame and domains printed by the original. Where the strand is not the one that follows from the side of
+    /// the breakpoint, the original still reports isoforms for a gene in sense orientation, but no frame; without strand it reports neither.
+    /// </summary>
+    [Test]
+    public void ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba()
+    {
+        Oracle o = Synthetic.Value;
+        Dictionary<string, List<string>> stored = ReadSections("fusion_transcripts_strands_arriba_oracle.tsv.gz");
+        Dictionary<string, string[]> expected = stored["S"].Select(l => l.Split('\t')).ToDictionary(e => e[0]);
+        var mismatches = new List<string>();
+        int ofTheSide = 0, unknown = 0, other = 0, otherWithIsoform = 0, onlyThreePrime = 0, inFrame = 0, otherSites = 0;
+        foreach (string[] c in stored["cases"].Select(l => l.Split('\t')))
+        {
+            string[] e = expected[c[0]];
+            FusionGene gene5 = o.Annotation.FindGene(c[1])!, gene3 = o.Annotation.FindGene(c[2])!;
+            FusionGenomicBreakpoint at5 = Breakpoint(gene5, c[3], c[5]), at3 = Breakpoint(gene3, c[4], c[6]);
+            FusionTranscribedStrand strand5 = Strand(c[10]), strand3 = Strand(c[11]);
+            var options = new FusionTranscriptOptions(o.Reference, Segments(c[7]), Segments(c[8]), c[9] == "." ? "" : c[9]);
+            FusionTranscriptResolution r = ResolveFusionTranscripts(o.Annotation, gene5, at5, strand5, gene3, at3, strand3, options);
+            string[] actual = [c[0], Name(r.Site5Prime), Name(r.Site3Prime), r.Selected?.FivePrime.TranscriptId ?? ".", r.ThreePrimeTranscript?.TranscriptId ?? ".", Name(r.FrameStatus),
+                AnnotateRetainedProteinDomains(o.Domains, gene5, at5, strand5, gene3, at3, strand3)];
+            if (!actual.SequenceEqual(e) || (r.Selected is { } s && s.ThreePrime != r.ThreePrimeTranscript))
+            {
+                mismatches.Add($"{string.Join(' ', c)}: {string.Join(' ', e)} <> {string.Join(' ', actual)}");
+            }
+
+            FusionTranscribedStrand side5 = at5.Direction == BreakpointDirection.Downstream ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse;
+            if (strand5 == side5)
+            {
+                // the overload without strands gives the same
+                ofTheSide++;
+                FusionTranscriptResolution without = ResolveFusionTranscripts(o.Annotation, gene5, at5, gene3, at3, options);
+                Assert.That((without.Selected?.FivePrime, without.ThreePrimeTranscript, without.FrameStatus, without.Pairs.Count), Is.EqualTo((r.Selected?.FivePrime, r.ThreePrimeTranscript, r.FrameStatus, r.Pairs.Count)));
+                inFrame += r.FrameStatus == BreakpointFrameStatus.InFrame ? 1 : 0;
+            }
+            else
+            {
+                unknown += strand5 == FusionTranscribedStrand.Unknown ? 1 : 0;
+                other += strand5 != FusionTranscribedStrand.Unknown ? 1 : 0;
+                otherWithIsoform += r.Selected is null ? 0 : 1;
+                if (r.Selected is { ThreePrime: { } isoform3 } wrongSide)
+                {
+                    // the sites of an isoform do not depend on the direction: those of the pair for the sides that fit to the strands
+                    FusionTranscriptPair pair = ResolveFusionTranscripts(o.Annotation, gene5, at5 with { Direction = Opposite(at5.Direction) }, strand5, gene3, at3 with { Direction = Opposite(at3.Direction) }, strand3)
+                        .Pairs.Single(p => p.FivePrime == wrongSide.FivePrime && p.ThreePrime == isoform3);
+                    Assert.That((wrongSide.Breakpoint.Site5Prime, wrongSide.Breakpoint.Site3Prime), Is.EqualTo((pair.Breakpoint.Site5Prime, pair.Breakpoint.Site3Prime)), c[0]);
+                    otherSites += (wrongSide.Breakpoint.Site5Prime, wrongSide.Breakpoint.Site3Prime) != (r.Site5Prime, r.Site3Prime) ? 1 : 0;
+                }
+            }
+
+            onlyThreePrime += r.Selected is null && r.ThreePrimeTranscript is not null ? 1 : 0;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mismatches, Is.Empty);
+            Assert.That((ofTheSide, unknown, other, otherWithIsoform, onlyThreePrime), Is.EqualTo((225, 117, 258, 117, 123)));
+            Assert.That((inFrame, otherSites), Is.EqualTo((3, 3)));
+        });
+    }
+
+    private static BreakpointDirection Opposite(BreakpointDirection direction) => direction == BreakpointDirection.Downstream ? BreakpointDirection.Upstream : BreakpointDirection.Downstream;
+
+    private static FusionTranscribedStrand Strand(string text) => text switch { "+" => FusionTranscribedStrand.Forward, "-" => FusionTranscribedStrand.Reverse, _ => FusionTranscribedStrand.Unknown };
 
     [Test]
     public void ResolveFusionTranscripts_EveryIsoformPairHasSiteFrameAndPeptideOfExecutedArriba()
@@ -464,6 +530,37 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
         });
     }
 
+    // Gene A is on the forward strand, gene B on the reverse strand. A 5' part of A that ends at its breakpoint is downstream (lower coordinates), a 3' part of B that starts there, too.
+    [TestCase(BreakpointDirection.Upstream, FusionTranscribedStrand.Forward, BreakpointDirection.Upstream, FusionTranscribedStrand.Reverse, "ta", "tb")] // both in sense orientation, both with the wrong side
+    [TestCase(BreakpointDirection.Upstream, FusionTranscribedStrand.Forward, BreakpointDirection.Downstream, FusionTranscribedStrand.Reverse, "ta", "tb")] // only A has the wrong side
+    [TestCase(BreakpointDirection.Downstream, FusionTranscribedStrand.Forward, BreakpointDirection.Upstream, FusionTranscribedStrand.Reverse, "ta", "tb")] // only B
+    [TestCase(BreakpointDirection.Upstream, FusionTranscribedStrand.Forward, BreakpointDirection.Upstream, FusionTranscribedStrand.Forward, "ta", null)] // B is antisense
+    [TestCase(BreakpointDirection.Upstream, FusionTranscribedStrand.Reverse, BreakpointDirection.Upstream, FusionTranscribedStrand.Reverse, null, "tb")] // A is antisense
+    [TestCase(BreakpointDirection.Upstream, FusionTranscribedStrand.Reverse, BreakpointDirection.Upstream, FusionTranscribedStrand.Forward, null, null)] // the strands of the sides
+    [TestCase(BreakpointDirection.Downstream, FusionTranscribedStrand.Unknown, BreakpointDirection.Downstream, FusionTranscribedStrand.Unknown, null, null)]
+    public void ResolveFusionTranscripts_StrandAgainstTheSideOfTheBreakpoint_NamesIsoformsWithoutJunction(BreakpointDirection direction5, FusionTranscribedStrand strand5, BreakpointDirection direction3,
+        FusionTranscribedStrand strand3, string? isoform5, string? isoform3)
+    {
+        FusionGeneAnnotation annotation = TwoGenes();
+        var options = new FusionTranscriptOptions((_, start, end) => new string('A', (int)(end - start + 1)), [direction5 == BreakpointDirection.Upstream ? (150, 170) : (130, 150)],
+            [direction3 == BreakpointDirection.Upstream ? (550, 570) : (530, 550)]);
+        FusionTranscriptResolution r = ResolveFusionTranscripts(annotation, annotation.FindGene("A")!, new("chr1", 150, direction5), strand5, annotation.FindGene("B")!, new("chr1", 550, direction3), strand3, options);
+        Assert.Multiple(() =>
+        {
+            Assert.That((r.FivePrimeSense, r.ThreePrimeSense), Is.EqualTo((isoform5 is not null, isoform3 is not null)));
+            Assert.That((r.Site5Prime, r.Site3Prime, r.FrameStatus), Is.EqualTo((BreakpointSite.Cds, BreakpointSite.Cds, BreakpointFrameStatus.NotPredicted)));
+            Assert.That(r.Pairs, Is.Empty);
+            Assert.That((r.Selected?.FivePrime.TranscriptId, r.ThreePrimeTranscript?.TranscriptId), Is.EqualTo((isoform5, isoform3)));
+            if (r.Selected is { } pair)
+            {
+                Assert.That(pair.ThreePrime, Is.SameAs(r.ThreePrimeTranscript));
+                Assert.That((pair.Breakpoint.Site5Prime, pair.Breakpoint.Site3Prime, pair.FrameStatus), Is.EqualTo((BreakpointSite.Cds, BreakpointSite.Cds, BreakpointFrameStatus.NotPredicted)));
+                Assert.That((pair.Breakpoint.FivePrimeCodingBases, pair.Breakpoint.ThreePrimeCodingBases, pair.FivePrimeCdsLength, pair.ThreePrimeCdsOffset), Is.EqualTo((0, 0, 0, 0)));
+                Assert.That((pair.FusionPeptide, pair.Protein, pair.HasCodingPotential), Is.EqualTo(((string?)null, (FusionProteinPrediction?)null, false)));
+            }
+        });
+    }
+
     [Test]
     public void ResolveFusionTranscripts_InvalidArguments()
     {
@@ -480,6 +577,12 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
             Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p with { Chromosome = "chr2" }, b, q));
             Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, b, q, new FusionTranscriptOptions(TranscribedSegments5Prime: [(140, 160)])));
             Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, b, q, new FusionTranscriptOptions((_, _, _) => "A")));
+            const FusionTranscribedStrand plus = FusionTranscribedStrand.Forward, minus = FusionTranscribedStrand.Reverse;
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(null!, a, p, plus, b, q, minus));
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(annotation, a, p, plus, null!, q, minus));
+            Assert.Throws<ArgumentNullException>(() => ResolveFusionTranscripts(annotation, null!, p, plus, b, q, minus));
+            Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, plus, b, q with { Chromosome = "chr2" }, minus));
+            Assert.Throws<ArgumentException>(() => ResolveFusionTranscripts(annotation, a, p, plus, b, q, minus, new FusionTranscriptOptions(TranscribedSegments3Prime: [(540, 560)])));
         });
     }
 

@@ -1308,35 +1308,6 @@ public static partial class EpigeneticsAnalyzer
         IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes) =>
         PredictImprintedGenesByCriterion(genes, ImprintingCriterion.Akbari2022Delta);
 
-    /// <summary>
-    /// <b>Legacy.</b> The pre-R2-A7.2 screen: a gene is reported when |maternal − paternal| ≥ <paramref name="minDifference"/>.
-    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice stricter than
-    /// both published values (Court 2014 |Δ| &gt; 0.30; Akbari 2022 |Δ| &gt; 0.20); <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| /
-    /// (maternal + paternal + 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
-    /// neither is from a publication. Use <see cref="PredictImprintedGenes"/> (sourced Akbari criterion).
-    /// </summary>
-    /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
-    /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>
-    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite, or <paramref name="minDifference"/> is not in (0, 1].</exception>
-    [Obsolete("Unsourced 0.4 cut-off, relative ImprintingScore and HasDMR = |Δ| > 0.5 (R2-A7.2). Use PredictImprintedGenes (Akbari 2022) or PredictImprintedGenesByCriterion.")]
-    public static IEnumerable<ImprintedGene> PredictImprintedGenesLegacy(
-        IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
-        double minDifference = 0.4)
-    {
-        ArgumentNullException.ThrowIfNull(genes);
-        if (!(minDifference > 0 && minDifference <= 1))
-            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in (0, 1].");
-
-        var list = genes.ToList();
-        foreach (var (geneId, _, _, maternal, paternal) in list)
-        {
-            if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
-                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
-        }
-
-        return PredictImprintedGenesCore(list, minDifference);
-    }
-
     /// <summary>Published allelic-DMR criterion used to call a gene imprinted from allele-specific methylation fractions.</summary>
     public enum ImprintingCriterion
     {
@@ -1427,30 +1398,6 @@ public static partial class EpigeneticsAnalyzer
         {
             if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
                 throw new ArgumentOutOfRangeException(nameof(values), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
-        }
-    }
-
-    private static IEnumerable<ImprintedGene> PredictImprintedGenesCore(
-        List<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
-        double minDifference)
-    {
-        foreach (var (geneId, start, end, maternal, paternal) in genes)
-        {
-            double diff = Math.Abs(maternal - paternal);
-
-            if (diff >= minDifference)
-            {
-                string origin = maternal > paternal ? "Maternal" : "Paternal";
-                double score = diff / (maternal + paternal + 0.01);
-
-                yield return new ImprintedGene(
-                    GeneId: geneId,
-                    Start: start,
-                    End: end,
-                    ImprintingScore: Math.Min(score, 1.0),
-                    ParentalOrigin: origin,
-                    HasDMR: diff > 0.5);
-            }
         }
     }
 

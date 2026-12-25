@@ -56,4 +56,4 @@ repeated names), `-H` strings and files, `-R`, `-V`, `-C`.
 ## Not implemented
 
 Multiple threads (the output equals `-t 1`; batches are set with `BatchBases`, as `-K`), reading FASTA / FASTQ files (reads are given as records), the `@PG` header line, writing index files,
-`bwa aln` / `bwa bwasw`. The in-memory constructor builds the suffix array by prefix doubling and suits references of a few megabases; larger references are indexed with `bwa index` and read with `Load`.
+`bwa aln` (`AlignAlnSamse`, `abyss-pe aligner=bwa`); `bwa bwasw` is [BWA-SW](BWA_SW.md). The in-memory constructor builds the suffix array by prefix doubling and suits references of a few megabases; larger references are indexed with `bwa index` and read with `Load`.

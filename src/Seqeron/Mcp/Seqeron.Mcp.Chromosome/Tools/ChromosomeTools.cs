@@ -1147,7 +1147,8 @@ public partial class ChromosomeTools
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
         [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop",
-        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null)
+        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null,
+        [Description("SEG filter of composition-based statistics: \"segmasker\" (default, what tblastn masks) or \"none\" (every segment of a left trim kept).")] string segFilter = "segmasker")
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -1162,8 +1163,15 @@ public partial class ChromosomeTools
 
         return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
             neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics, ResolveProteinExtension(extension),
-            ResolveCompositionBasedStatistics(compositionBasedStatistics)));
+            ResolveCompositionBasedStatistics(compositionBasedStatistics), ResolveMarkerSegFilter(segFilter)));
     }
+
+    private static global::Seqeron.Genomics.Alignment.SegCompatibility ResolveMarkerSegFilter(string? segFilter) => segFilter?.Trim().ToLowerInvariant() switch
+    {
+        "segmasker" or null => global::Seqeron.Genomics.Alignment.SegCompatibility.BlastPlus,
+        "none" => global::Seqeron.Genomics.Alignment.SegCompatibility.None,
+        _ => throw new ArgumentException("segFilter must be 'segmasker' or 'none'.", nameof(segFilter)),
+    };
 
     [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
     [Description("Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn; sumStatistics default true = tblastn -sum_stats sum-statistics E-values) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.")]
@@ -1179,7 +1187,8 @@ public partial class ChromosomeTools
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
         [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop",
-        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null)
+        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null,
+        [Description("SEG filter of composition-based statistics: \"segmasker\" (default, what tblastn masks) or \"none\" (every segment of a left trim kept).")] string segFilter = "segmasker")
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -1202,7 +1211,7 @@ public partial class ChromosomeTools
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
             identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics,
-            ResolveProteinExtension(extension), ResolveCompositionBasedStatistics(compositionBasedStatistics));
+            ResolveProteinExtension(extension), ResolveCompositionBasedStatistics(compositionBasedStatistics), ResolveMarkerSegFilter(segFilter));
     }
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
