@@ -778,42 +778,200 @@ public static partial class SequenceAssembler
         return r with { Quality = string.Create(r.Quality.Length, (r.Quality, zero), static (span, state) => { for (int i = 0; i < span.Length; i++) span[i] = state.Quality[i] < state.zero ? state.zero : state.Quality[i]; }) };
     }
 
-    /// <summary>modifiers.py <c>LengthTagModifier</c> (<c>--length-tag</c>).</summary>
+    /// <summary>
+    /// modifiers.py <c>LengthTagModifier</c> (<c>--length-tag</c>): when the tag occurs literally in the name, <c>re.sub(r"\b" + tag + r"[0-9]*\b", tag + str(len), name)</c>.
+    /// The tag is a Python pattern (<c>(?P&lt;name&gt;…)</c>, <c>(?P=name)</c> and Python's group numbering are translated to .NET) and, with the length appended, a Python
+    /// replacement template (<c>re/_parser.py</c> <c>parse_template</c>): <c>\1</c>…<c>\99</c>, <c>\g&lt;n&gt;</c>, <c>\g&lt;name&gt;</c>, octal <c>\0oo</c> / <c>\ooo</c> and the control
+    /// escapes, so that a group reference directly before the length takes its first digit, as in cutadapt.
+    /// </summary>
     private sealed class CutadaptLengthTag
     {
-        private readonly string _tag, _replacement;
+        private readonly string _tag;
         private readonly Regex _regex;
+        private readonly List<string> _groups; // Python group n is _groups[n - 1]: the .NET group name or number.
 
         public CutadaptLengthTag(string tag)
         {
             _tag = tag;
-            _replacement = PythonReplacementText(tag);
-            _regex = new Regex(@"\b" + tag + @"[0-9]*\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            _groups = PythonGroups(tag);
+            _regex = new Regex(@"\b" + ToDotNetPattern(tag, _groups) + @"[0-9]*\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         }
 
         public SequencingRead Apply(SequencingRead r)
-            => r.Name.Contains(_tag, StringComparison.Ordinal)
-                ? r with { Name = _regex.Replace(r.Name, _ => _replacement + r.Sequence.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)) }
-                : r;
-
-        // re.sub treats the tag as a replacement template: \\ and the control escapes are processed, other escaped punctuation stays with its backslash,
-        // other escaped letters are errors. Group references are not supported.
-        private static string PythonReplacementText(string tag)
         {
-            var s = new System.Text.StringBuilder(tag.Length);
-            int i = 0;
-            while (i < tag.Length)
+            if (!r.Name.Contains(_tag, StringComparison.Ordinal)) return r;
+            var template = ParseTemplate(_tag + r.Sequence.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return r with
             {
-                if (tag[i] != '\\' || i + 1 == tag.Length) { s.Append(tag[i++]); continue; }
-                char c = tag[i + 1];
-                i += 2;
-                int escape = "\\abfnrtv".IndexOf(c);
-                if (escape >= 0) s.Append("\\\a\b\f\n\r\t\v"[escape]);
-                else if (char.IsAsciiLetterOrDigit(c)) throw new ArgumentException($"--length-tag: unsupported escape \\{c} in the tag.", nameof(tag));
-                else s.Append('\\').Append(c);
+                Name = _regex.Replace(r.Name, m => string.Concat(template.Select(part => part.Group switch
+                {
+                    null => part.Literal,
+                    "0" => m.Value,
+                    var g => m.Groups[g].Value, // an unmatched group expands to the empty string
+                }))),
+            };
+        }
+
+        // The capturing groups of a Python pattern in the order of their opening parentheses.
+        private static List<string> PythonGroups(string pattern)
+        {
+            var groups = new List<string>();
+            int unnamed = 0;
+            bool inClass = false;
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+                if (c == '\\') { i++; continue; }
+                if (inClass) { inClass = c != ']'; continue; }
+                if (c == '[')
+                {
+                    inClass = true;
+                    if (i + 1 < pattern.Length && pattern[i + 1] == '^') i++;
+                    if (i + 1 < pattern.Length && pattern[i + 1] == ']') i++; // a leading ']' is a member
+                    continue;
+                }
+
+                if (c != '(') continue;
+                if (i + 1 >= pattern.Length || pattern[i + 1] != '?')
+                {
+                    groups.Add((++unnamed).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    continue;
+                }
+
+                var named = Regex.Match(pattern[i..], @"^\(\?P?<([^\W\d]\w*)>", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                if (named.Success) groups.Add(named.Groups[1].Value);
+            }
+
+            return groups;
+        }
+
+        private static string ToDotNetPattern(string pattern, List<string> groups)
+        {
+            var s = new System.Text.StringBuilder(pattern.Length);
+            bool inClass = false;
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+                if (c == '\\' && i + 1 < pattern.Length)
+                {
+                    var number = Regex.Match(pattern[(i + 1)..], "^[1-9][0-9]?", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                    bool octal = Regex.IsMatch(pattern[(i + 1)..], "^[0-7]{3}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+                    if (!inClass && number.Success && !octal && int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) <= groups.Count)
+                    {
+                        s.Append(@"\k<").Append(groups[int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) - 1]).Append('>');
+                        i += number.Length;
+                    }
+                    else
+                    {
+                        s.Append(c).Append(pattern[++i]);
+                    }
+
+                    continue;
+                }
+
+                if (inClass)
+                {
+                    inClass = c != ']';
+                }
+                else if (c == '[')
+                {
+                    inClass = true;
+                    s.Append(c);
+                    if (i + 1 < pattern.Length && pattern[i + 1] == '^') s.Append(pattern[++i]);
+                    if (i + 1 < pattern.Length && pattern[i + 1] == ']') s.Append(@"\").Append(pattern[++i]);
+                    continue;
+                }
+                else if (string.CompareOrdinal(pattern, i, "(?P<", 0, 4) == 0)
+                {
+                    s.Append("(?<");
+                    i += 3;
+                    continue;
+                }
+                else if (string.CompareOrdinal(pattern, i, "(?P=", 0, 4) == 0 && pattern.IndexOf(')', i) is int end and > 0)
+                {
+                    s.Append(@"\k<").Append(pattern[(i + 4)..end]).Append('>');
+                    i = end;
+                    continue;
+                }
+
+                s.Append(c);
             }
 
             return s.ToString();
+        }
+
+        // re/_parser.py parse_template: literals (Group null) and group references (0 = the whole match).
+        private List<(string? Group, string Literal)> ParseTemplate(string source)
+        {
+            var parts = new List<(string?, string)>();
+            var literal = new System.Text.StringBuilder();
+            void AddGroup(long index)
+            {
+                if (index > _groups.Count) throw Bad($"invalid group reference {index}");
+                if (literal.Length > 0) parts.Add((null, literal.ToString()));
+                literal.Clear();
+                parts.Add((index == 0 ? "0" : _groups[(int)index - 1], string.Empty));
+            }
+
+            static bool Digit(string t, int at) => at < t.Length && char.IsAsciiDigit(t[at]);
+            static bool Octal(string t, int at) => at < t.Length && t[at] is >= '0' and <= '7';
+
+            int i = 0;
+            while (i < source.Length)
+            {
+                if (source[i] != '\\') { literal.Append(source[i++]); continue; }
+                if (i + 1 >= source.Length) throw Bad("bad escape (end of pattern)");
+                char c = source[i + 1];
+                i += 2;
+                if (c == 'g')
+                {
+                    int close = i < source.Length && source[i] == '<' ? source.IndexOf('>', i + 1) : -1;
+                    if (close < 0 || close == i + 1) throw Bad("missing group name in \\g<...>");
+                    string name = source[(i + 1)..close];
+                    i = close + 1;
+                    int named = _groups.IndexOf(name);
+                    if (named >= 0 && !char.IsAsciiDigit(name[0])) AddGroup(named + 1);
+                    else if (long.TryParse(name, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long number) && number >= 0) AddGroup(number);
+                    else throw Bad($"unknown group name '{name}'");
+                }
+                else if (c == '0')
+                {
+                    int value = 0;
+                    for (int k = 0; k < 2 && Octal(source, i); k++) value = value * 8 + (source[i++] - '0');
+                    literal.Append((char)value);
+                }
+                else if (char.IsAsciiDigit(c))
+                {
+                    int number = c - '0';
+                    if (Digit(source, i))
+                    {
+                        char second = source[i++];
+                        if (c <= '7' && second <= '7' && Octal(source, i))
+                        {
+                            int value = (number * 64) + ((second - '0') * 8) + (source[i++] - '0');
+                            if (value > 255) throw Bad("octal escape value outside of range 0-0o377");
+                            literal.Append((char)value);
+                            continue;
+                        }
+
+                        number = number * 10 + (second - '0');
+                    }
+
+                    AddGroup(number);
+                }
+                else
+                {
+                    int escape = "\\abfnrtv".IndexOf(c);
+                    if (escape >= 0) literal.Append("\\\a\b\f\n\r\t\v"[escape]);
+                    else if (char.IsAsciiLetter(c)) throw Bad($"bad escape \\{c}");
+                    else literal.Append('\\').Append(c);
+                }
+            }
+
+            if (literal.Length > 0) parts.Add((null, literal.ToString()));
+            return parts;
+
+            static ArgumentException Bad(string what) => new($"--length-tag: {what} in the tag followed by the length.", "tag");
         }
     }
 

@@ -303,3 +303,7 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `TrimAdapters_RightmostFront_PartialAtTheStart`, `_RightmostBack_IsTheMirrorOfTheFrontAdapter` | rightmost k-mer roles |
 | `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets, refusals included (F2843) |
 | `PhredToErrorProbability_EqualsCutadaptsTable` | expected-errors constants |
+
+## R33b: `--length-tag` group references
+
+`SequenceAssembler_CutadaptLengthTag_R33b_Tests`: `LengthTag_GroupsAndTemplateEscapes_EqualRealCutadapt` (1800 real cutadapt 4.4 runs, 31 tags; new names and failures equal), `LengthTag_BackreferenceBeforeTheLength_TakesItsFirstDigit_AsInPython`.

@@ -214,3 +214,5 @@ double breadth = depth.Count(d => d >= 1) / (double)depth.Length; // 1.0
 6. samtools-depth(1) manual. https://raw.githubusercontent.com/samtools/samtools/develop/doc/samtools-depth.1
 7. Bowtie 2 manual (`--end-to-end`, `--nofw/--norc`, default reporting, MAPQ). https://raw.githubusercontent.com/BenLangmead/bowtie2/master/MANUAL.markdown
 8. Bowtie 2 `unique.h` (`BowtieMapq2`). https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h
+
+**`--score-min` with one to three tokens (R33b).** `BowtieFunction.ParseScoreMin(text, local)` reads the argument as `bowtie2-align` 2.5.2 does (`ARG_SCORE_MIN`, `PARSE_FUNC`): tokens are type, constant, coefficient; missing parts keep the mode defaults (`L,-0.6,-0.6`, local `G,20,8`); repeated and trailing commas collapse; a non-number reads as 0; more than three tokens, a leading comma or a missing type are errors. With a match bonus (`--local`) the function must be positive at length 1 and have a non-negative coefficient (`SimpleFunc::alwaysPositive`), otherwise the options are rejected. MCP `bowtie_min_score` takes `local`.

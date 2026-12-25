@@ -27,6 +27,39 @@ public class SgaPreprocessVelvethToolsTests
     }
 
     [Test]
+    public void SgaPreprocess_PairedModes_OrphansAndRemainingOptions()
+    {
+        string a = "CAGTTGCAGGTCAAGCTAGGCTAACGGTTCAAGTCCATGGAC", b = "GTCCATGGACTTGAACCGTTAGCCTAGCTTGACCTGCAACTG";
+        var p = AlignmentTools.SgaPreprocess(new[] { a, a }, peMode: 1, mateReads: new[] { b, "ACGT" }, suffix: "_s");
+        Assert.That(p.ReadIds, Is.EqualTo(new[] { "r0_s/1", "r0_s/2" }));
+        Assert.That(p.OrphanIds, Is.EqualTo(new[] { "r1_s/1" }));
+        Assert.That((p.Discarded, p.MismatchedPairReads), Is.EqualTo((1, (int?)0)));
+        var i = AlignmentTools.SgaPreprocess(new[] { a, b, a }, readIds: new[] { "x/1", "x/2", "y/1" }, peMode: 2);
+        Assert.That(i.Reads, Is.EqualTo(new[] { a, b }));
+        var o = AlignmentTools.SgaPreprocess(new[] { "TTTT" + a }, qualities: new[] { new string('h', 46) }, phred64: true, adapterForward: "TTTT", adapterReverse: "GGGG");
+        Assert.That(o.Reads, Is.EqualTo(new[] { a }));
+        Assert.That(o.Qualities, Is.EqualTo(new[] { new string('I', 42) }));
+        Assert.That(AlignmentTools.SgaPreprocess(new[] { a }, sampleFraction: 0.0, seed: 1).Reads, Is.Empty);
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SgaPreprocess(new[] { a }, peMode: 1));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SgaPreprocess(new[] { a }, mateReads: new[] { b }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SgaPreprocess(new[] { a }, peMode: 3));
+    }
+
+    [Test]
+    public void SgaOverlapAsqg_ReadsToAsqg_FeedsSgaAssemble()
+    {
+        string genome = "CAGTTGCAGGTCAAGCTAGGCTAACGGTTCAAGTCCATGGACTTGAACCGTTAGCCTAGCTTGACCTGCAACTGGATCCA";
+        var r = AlignmentTools.SgaOverlapAsqg(new[] { genome[..60], genome[10..].ToLowerInvariant() }, readIds: new[] { "r1", "r0" });
+        // One 50 bp same-strand overlap, written from the id that is not ordinally lower (r1).
+        Assert.That(r.Asqg, Does.StartWith("HT\tVN:i:1\tER:f:0\tOL:i:45\tIN:Z:reads.pp.fa\tCN:i:1\tTE:i:0\nVT\tr1\t" + genome[..60] + "\tSS:i:0\n"));
+        Assert.That(r.Asqg, Does.EndWith("ED\tr1 r0 10 59 60 0 49 70 0 0\n"));
+        Assert.That((r.ReadCount, r.EdgeCount), Is.EqualTo((2, 1)));
+        Assert.That(AlignmentTools.AssembleSgaAsqg(r.Asqg, trimRounds: 0).Contigs.Single().Sequence.Length, Is.EqualTo(genome.Length));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SgaOverlapAsqg(new[] { "ACGN" }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.SgaOverlapAsqg(new[] { "ACGT", "ACGT" }, readIds: new[] { "a", "a" }));
+    }
+
+    [Test]
     public void VelvethNoHash_WritesTheSequencesFile()
     {
         var files = new[]

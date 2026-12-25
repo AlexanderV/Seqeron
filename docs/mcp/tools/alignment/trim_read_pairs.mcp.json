@@ -267,7 +267,7 @@
       },
       "lengthTag": {
         "type": "string",
-        "description": "cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b."
+        "description": "cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b and, with the length appended, as the replacement template (Python re syntax and group references)."
       },
       "stripSuffix": {
         "type": "array",

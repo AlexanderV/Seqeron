@@ -40,7 +40,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `nPenalty` | integer | No | --np penalty of a column with an N (default 1). (default: 1) |
 | `gapBarrier` | integer | No | --gbar, no gap within this many read positions of either read end (default 4, >= 1). (default: 4) |
 | `matchBonus` | integer | No | --ma match bonus (local only; default 2). Omit for the mode default. (default: null) |
-| `scoreMin` | string | No | --score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null) |
+| `scoreMin` | string | No | --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null) |
 | `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). Omit for the default. (default: null) |
 | `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) (default true since R21b); false = the exhaustive placement (pigeonhole-window DP, no heuristic parameters apply). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length). (default: true) |
 | `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null) |

@@ -328,7 +328,7 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R10-WP18). The F862 "O
 Transcription corpora re-frozen for F1353 (`bowtie2_pairs_oracle` 8 rows, `bowtie2_pairs_local_oracle` 6 rows, `bowtie2_nceil_oracle` 1 row) after the break fix in `align_pair` and the `--n-ceil` parse; `regen_bowtie2_corpora.py` reproduces all 19 transcription corpora byte for byte (the F860 normalisation is now in `bowtie2_heuristic_oracle.py`, the two hand-baselined rows `tie2_25` / `loc7_61` are no longer hand edits).
 Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R16-WP4).
 
-**Open (DOABLE, measured against the real binary, not implemented):** `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens. (`--nofw` for pairs and paired `-k` / `-a` closed in R20c, below.) (`-k N` / `-a`, `-N 1`, `--no-1mm-upfront` / `--no-exact-upfront` were closed in R19b, below.)
+**Open (DOABLE, measured against the real binary, not implemented):** `-d` (bowtie2 2.5.5), `--score-min` with fewer than three tokens (closed in R33b, below). (`--nofw` for pairs and paired `-k` / `-a` closed in R20c, below.) (`-k N` / `-a`, `-N 1`, `--no-1mm-upfront` / `--no-exact-upfront` were closed in R19b, below.)
 
 
 ## R19b tests (2026-12-21): Bowtie 2 `-k` / `-a`, `-N 1`, `--dpad`, `--gbar`, up-front flags (F1356-F1358, F1600-F1604)
@@ -375,3 +375,7 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 | `AlignRead_EqualsTheStaticMethod_OnTheRealBowtie2Corpus_AlsoConcurrently` | `Bowtie2ReferenceIndex` = per-call method |
 | `MultiAndPairMethods_EqualTheStaticMethods_AndExhaustiveModeIsShared` | multi / pair / exhaustive entry points equal |
 | `AlignReads_EachResultEqualsAlignRead` (MCP) | `align_reads` = `align_read` per read |
+
+## R33b: `--score-min` with one to three tokens
+
+`SequenceAssembler_ScoreMin_R33b_Tests`: `ParseScoreMin_KeepsModeDefaultsForMissingParts` (8 cases), `ParseScoreMin_RejectsWhatBowtie2Rejects` (4), `LocalMode_FloorThatCanBeNonPositive_IsRejected_AsByBowtie2`, `ShortScoreMin_AlignsTheSameReadsAsBowtie2` (50 real bowtie2 2.5.2 runs of 30 reads each: flag, position, MAPQ, CIGAR, AS equal; rejected arguments rejected).

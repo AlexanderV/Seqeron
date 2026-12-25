@@ -998,39 +998,6 @@ public static partial class MetagenomicsAnalyzer
         }
     }
 
-    /// <summary>glibc <c>srand</c>/<c>rand</c> (TYPE_3 additive feedback), so a seed means what it means to MetaBAT.</summary>
-    private sealed class GlibcRandom
-    {
-        private readonly uint[] _state = new uint[34];
-        private int _position;
-
-        public GlibcRandom(uint seed)
-        {
-            var r = new uint[344];
-            int word = seed == 0 ? 1 : unchecked((int)seed);
-            r[0] = (uint)word;
-            for (int i = 1; i < 31; i++)
-            {
-                long next = 16807L * (word % 127773) - 2836L * (word / 127773);
-                if (next < 0) next += 2147483647;
-                word = (int)next;
-                r[i] = (uint)word;
-            }
-
-            for (int i = 31; i < 34; i++) r[i] = r[i - 31];
-            for (int i = 34; i < 344; i++) r[i] = unchecked(r[i - 31] + r[i - 3]);
-            Array.Copy(r, 310, _state, 0, 34);
-        }
-
-        public int Next()
-        {
-            uint value = unchecked(_state[(_position + 3) % 34] + _state[(_position + 31) % 34]);
-            _state[_position] = value;
-            _position = (_position + 1) % 34;
-            return (int)(value >> 1);
-        }
-    }
-
     /// <summary>
     /// The orderings of the GNU C++ library on which MetaBAT's results depend when scores tie: <c>std::sort</c>,
     /// <c>std::priority_queue</c> and the iteration order of <c>std::unordered_map</c> with integer keys.

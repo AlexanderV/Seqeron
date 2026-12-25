@@ -97,14 +97,7 @@ public static partial class SequenceAssembler
             if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --n-ceil, got {tokens.Count}.", nameof(text));
             if (tokens.Count == 0 || tokens[0].Length == 0) throw new ArgumentException("--n-ceil: expected at least one argument.", nameof(text));
             if (tokens.Count < 3) tokens.Insert(0, "L");
-            char type = tokens[0].Trim() switch
-            {
-                "C" or "Constant" => 'C',
-                "L" or "Linear" => 'L',
-                "S" or "Sqrt" => 'S',
-                "G" or "Log" => 'G',
-                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
-            };
+            char type = ParseType(tokens[0], text);
             double c = 0.0, k = (double)0.15f;
             if (tokens.Count >= 2) c = ReadStreamDouble(tokens[1]);
             if (tokens.Count >= 3) k = ReadStreamDouble(tokens[2]);
@@ -118,6 +111,39 @@ public static partial class SequenceAssembler
             return m.Success && double.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : 0.0;
         }
 
+        /// <summary>
+        /// The <c>--score-min</c> argument as <c>bowtie2-align</c> reads it (2.5.2, <c>bt2_search.cpp</c> <c>ARG_SCORE_MIN</c> and <c>PARSE_FUNC(costMin)</c>): one to three
+        /// comma-separated tokens in the order type (C, L, S, G), constant, coefficient; repeated and trailing commas count as one separator (<c>L,,-0.2</c> = <c>L,-0.2</c>).
+        /// A part that is not given keeps the mode default (<c>L,-0.6,-0.6</c> end-to-end, <c>G,20,8</c> local), so <c>C</c> is the constant −0.6 end-to-end and <c>C,-20</c> the
+        /// constant −20; a token that is not a number reads as 0. Unlike <see cref="ParseNCeil"/> no type is implied: <c>-0.6</c> alone is an error.
+        /// </summary>
+        /// <param name="text">The argument.</param>
+        /// <param name="local">Take the defaults of <c>--local</c>.</param>
+        /// <exception cref="ArgumentException">No token, more than three, an empty first token (leading comma) or an unknown type.</exception>
+        public static BowtieFunction ParseScoreMin(string text, bool local = false)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            var tokens = text.Split(',').ToList();
+            for (int i = tokens.Count - 1; i > 0; i--)
+                if (tokens[i].Length == 0) tokens.RemoveAt(i);
+            if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --score-min, got {tokens.Count}.", nameof(text));
+            if (tokens[0].Length == 0) throw new ArgumentException($"'{text}': --score-min needs a function type first.", nameof(text));
+            var defaults = local ? LocalScoreMin : EndToEndScoreMin;
+            char type = ParseType(tokens[0], text);
+            double c = tokens.Count >= 2 ? ReadStreamDouble(tokens[1]) : defaults.Constant;
+            double k = tokens.Count >= 3 ? ReadStreamDouble(tokens[2]) : defaults.Coefficient;
+            return new BowtieFunction(type, c, k);
+        }
+
+        private static char ParseType(string token, string text) => token.Trim() switch
+        {
+            "C" or "Constant" => 'C',
+            "L" or "Linear" => 'L',
+            "S" or "Sqrt" => 'S',
+            "G" or "Log" => 'G',
+            _ => throw new ArgumentException($"Function type '{token}' must be C, L, S or G.", nameof(text)),
+        };
+
         /// <summary>Parses a Bowtie 2 function string <c>T,constant,coefficient</c> (T = C/L/S/G or Constant/Linear/Sqrt/Log).</summary>
         public static BowtieFunction Parse(string text)
         {
@@ -125,14 +151,7 @@ public static partial class SequenceAssembler
             string[] tokens = text.Split(',');
             if (tokens.Length != 3)
                 throw new ArgumentException($"'{text}' is not of the form T,constant,coefficient (e.g. L,-0.6,-0.6).", nameof(text));
-            char type = tokens[0].Trim() switch
-            {
-                "C" or "Constant" => 'C',
-                "L" or "Linear" => 'L',
-                "S" or "Sqrt" => 'S',
-                "G" or "Log" => 'G',
-                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
-            };
+            char type = ParseType(tokens[0], text);
             if (!double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double c)
                 || !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double k))
                 throw new ArgumentException($"'{text}' has a non-numeric constant or coefficient.", nameof(text));
@@ -289,6 +308,9 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("MaxMismatchPenalty: Mismatch penalties must satisfy 1 <= min <= max.");
             if (NPenalty < 0) throw new ArgumentException("NPenalty: The N penalty must be >= 0.");
             if (MatchBonus is < 0) throw new ArgumentException("MatchBonus: The match bonus must be >= 0.");
+            // bt2_search.cpp: a match bonus needs SimpleFunc::alwaysPositive (value at length 1 above 0, coefficient not negative).
+            if (IsLocal && EffectiveMatchBonus > 0 && !(EffectiveScoreMin.Evaluate(1) > 0 && EffectiveScoreMin.Coefficient >= 0))
+                throw new ArgumentException("ScoreMin: with a match bonus the minimum score function must always be positive (Bowtie 2).");
             if (GapBarrier < 1) throw new ArgumentException("GapBarrier: The gap barrier must be >= 1.");
             if (double.IsNaN(NCeilFraction) || NCeilFraction < 0) throw new ArgumentException("NCeilFraction: The N ceiling fraction must be >= 0.");
             if (NCeil is { } nc && (double.IsNaN(nc.Constant) || double.IsNaN(nc.Coefficient) || nc.Type is not ('C' or 'L' or 'S' or 'G')))

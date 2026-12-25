@@ -502,39 +502,114 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "sga_preprocess", Title = "Assembly — SGA read preprocessing", ReadOnly = true)]
-    [Description("sga preprocess -p 0 (SGA 0.10.15): upper-cases reads, drops reads with an ambiguous base, then optionally hard clips, quality trims (-q, needs qualities), quality filters and dust filters them, runs the primer check (on by default) and drops reads shorter than minLength. Returns the surviving reads with their identifiers, in input order.")]
+    [Description("sga preprocess (SGA 0.10.15): upper-cases reads, cuts an adapter (-r/-c), permutes or discards ambiguous bases, converts Phred+64, then optionally hard clips, quality trims (-q, needs qualities), quality filters, dust filters and GC filters, runs the primer check (on by default), drops reads shorter than minLength, samples (-s) and appends a suffix. peMode 0 = single reads; 1 = reads paired with mateReads; 2 = reads interleaved. In the paired modes a pair is returned (interleaved) when both halves pass, otherwise the passing half is in the orphan lists (--pe-orphans). Survivors are in input order.")]
     public static SgaPreprocessResultDto SgaPreprocess(
-        [Description("Input sequence reads.")] string[] reads,
-        [Description("Phred+33 quality strings, one per read (needed by qualityTrim / qualityFilter); default none.")] string[]? qualities = null,
-        [Description("Read identifiers, one per read; default r0, r1, ...")] string[]? readIds = null,
+        [Description("Input sequence reads (first reads of the pairs for peMode 1; interleaved pairs for peMode 2).")] string[] reads,
+        [Description("Quality strings, one per read (needed by qualityTrim / qualityFilter); Phred+33, or Phred+64 with phred64; default none.")] string[]? qualities = null,
+        [Description("Read identifiers, one per read; default r0, r1, ... (equal mate identifiers get /1 and /2).")] string[]? readIds = null,
         [Description("-m/--min-length (default 40).")] int minLength = 40,
         [Description("Primer check (default true); false = --no-primer-check.")] bool primerCheck = true,
         [Description("--dust (default off).")] bool dustFilter = false,
         [Description("--dust-threshold (default 4.0): a dust score at or above it drops the read.")] double dustThreshold = 4.0,
         [Description("-q/--quality-trim (default 0 = off).")] int qualityTrim = 0,
         [Description("-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off).")] int qualityFilter = -1,
-        [Description("-h/--hard-clip (default 0 = off).")] int hardClip = 0)
+        [Description("-h/--hard-clip (default 0 = off).")] int hardClip = 0,
+        [Description("-p/--pe-mode: 0 (default), 1 (reads + mateReads) or 2 (interleaved).")] int peMode = 0,
+        [Description("Second reads of the pairs (peMode 1 only).")] string[]? mateReads = null,
+        [Description("Quality strings of mateReads.")] string[]? mateQualities = null,
+        [Description("Identifiers of mateReads; default r0, r1, ...")] string[]? mateReadIds = null,
+        [Description("--phred64: input qualities are Phred+64 and are converted to Phred+33.")] bool phred64 = false,
+        [Description("--discard-quality: no qualities in the output.")] bool discardQuality = false,
+        [Description("--permute-ambiguous: replace ambiguity codes by a random base (glibc rand) instead of dropping the read.")] bool permuteAmbiguous = false,
+        [Description("-r/--remove-adapter-fwd: first exact occurrence is cut out (needs adapterReverse).")] string? adapterForward = null,
+        [Description("-c/--remove-adapter-rev: searched when adapterForward is absent.")] string? adapterReverse = null,
+        [Description("--min-gc: minimum G+C fraction (default none).")] double? minGc = null,
+        [Description("--max-gc: maximum G+C fraction (default none).")] double? maxGc = null,
+        [Description("-s/--sample: keep a passing read or pair with this probability (default 1 = all).")] double sampleFraction = 1.0,
+        [Description("--seed of the C rand() for permuteAmbiguous / sampleFraction; 0 (default) = current time, as SGA.")] uint seed = 0,
+        [Description("--suffix appended to read identifiers (paired modes: only to pairs with equal identifiers).")] string? suffix = null)
     {
-        reads ??= Array.Empty<string>();
+        if (peMode is < 0 or > 2)
+            throw new ArgumentException("peMode must be 0, 1 or 2.", nameof(peMode));
+        if (peMode != 1 && (mateReads is not null || mateQualities is not null || mateReadIds is not null))
+            throw new ArgumentException("mateReads, mateQualities and mateReadIds need peMode 1.", nameof(mateReads));
+        if (peMode == 1 && mateReads is null)
+            throw new ArgumentException("peMode 1 needs mateReads.", nameof(mateReads));
+        var input = ToSgaReads(reads ?? Array.Empty<string>(), qualities, readIds, nameof(qualities), nameof(readIds));
+        var options = new global::Seqeron.Genomics.Alignment.SgaPreprocessOptions
+        {
+            MinLength = minLength, PrimerCheck = primerCheck, DustFilter = dustFilter, DustThreshold = dustThreshold,
+            QualityTrim = qualityTrim, QualityFilter = qualityFilter, HardClip = hardClip, Phred64 = phred64, DiscardQuality = discardQuality,
+            PermuteAmbiguous = permuteAmbiguous, AdapterForward = adapterForward, AdapterReverse = adapterReverse, MinGc = minGc, MaxGc = maxGc,
+            SampleFraction = sampleFraction, Seed = seed, Suffix = suffix,
+        };
+        bool withQualities = (qualities is not null || mateQualities is not null) && !discardQuality;
+        static string[] Ids(IReadOnlyList<global::Seqeron.Genomics.Alignment.SgaRead> r) => r.Select(x => x.Id).ToArray();
+        static string[] Seqs(IReadOnlyList<global::Seqeron.Genomics.Alignment.SgaRead> r) => r.Select(x => x.Sequence).ToArray();
+        string[]? Quals(IReadOnlyList<global::Seqeron.Genomics.Alignment.SgaRead> r) => withQualities ? r.Select(x => x.Quality ?? string.Empty).ToArray() : null;
+
+        if (peMode == 0)
+        {
+            var kept = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaPreprocess(input, options);
+            return new SgaPreprocessResultDto(Ids(kept), Seqs(kept), Quals(kept), input.Count - kept.Count);
+        }
+
+        var mates = peMode == 1 ? ToSgaReads(mateReads!, mateQualities, mateReadIds, nameof(mateQualities), nameof(mateReadIds)) : null;
+        var result = mates is null
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaPreprocessInterleaved(input, options)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaPreprocessPaired(input, mates, options);
+        int total = input.Count + (mates?.Count ?? 0);
+        return new SgaPreprocessResultDto(Ids(result.Reads), Seqs(result.Reads), Quals(result.Reads), total - result.Reads.Count - result.Orphans.Count,
+            Ids(result.Orphans), Seqs(result.Orphans), Quals(result.Orphans), result.MismatchedPairReads);
+    }
+
+    public sealed record SgaPreprocessResultDto(string[] ReadIds, string[] Reads, string[]? Qualities, int Discarded,
+        string[]? OrphanIds = null, string[]? Orphans = null, string[]? OrphanQualities = null, int? MismatchedPairReads = null);
+
+    private static List<global::Seqeron.Genomics.Alignment.SgaRead> ToSgaReads(string[] reads, string[]? qualities, string[]? readIds, string qualitiesName, string idsName)
+    {
         if (qualities is not null && qualities.Length != reads.Length)
-            throw new ArgumentException("qualities needs one string per read.", nameof(qualities));
+            throw new ArgumentException($"{qualitiesName} needs one string per read.", qualitiesName);
         if (readIds is not null && readIds.Length != reads.Length)
-            throw new ArgumentException("readIds needs one id per read.", nameof(readIds));
-        var input = reads.Select((r, i) => new global::Seqeron.Genomics.Alignment.SgaRead(readIds?[i] ?? "r" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), r)
+            throw new ArgumentException($"{idsName} needs one id per read.", idsName);
+        return reads.Select((r, i) => new global::Seqeron.Genomics.Alignment.SgaRead(readIds?[i] ?? "r" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), r)
         {
             Quality = qualities?[i],
         }).ToList();
-        var kept = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaPreprocess(input, new global::Seqeron.Genomics.Alignment.SgaPreprocessOptions
-        {
-            MinLength = minLength, PrimerCheck = primerCheck, DustFilter = dustFilter, DustThreshold = dustThreshold,
-            QualityTrim = qualityTrim, QualityFilter = qualityFilter, HardClip = hardClip,
-        });
-        return new SgaPreprocessResultDto(
-            kept.Select(r => r.Id).ToArray(), kept.Select(r => r.Sequence).ToArray(),
-            qualities is null ? null : kept.Select(r => r.Quality ?? string.Empty).ToArray(), reads.Length - kept.Count);
     }
 
-    public sealed record SgaPreprocessResultDto(string[] ReadIds, string[] Reads, string[]? Qualities, int Discarded);
+    [McpServerTool(Name = "sga_overlap_asqg", Title = "Assembly — SGA overlap (ASQG from reads)", ReadOnly = true)]
+    [Description("sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).")]
+    public static SgaOverlapAsqgResultDto SgaOverlapAsqg(
+        [Description("Preprocessed reads (A, C, G, T).")] string[] reads,
+        [Description("Read identifiers, unique, without white space; default r0, r1, ...")] string[]? readIds = null,
+        [Description("-m/--min-overlap (default 45).")] int minOverlap = 45,
+        [Description("-e/--error-rate (default 0 = exact overlaps).")] double errorRate = 0.0,
+        [Description("--exhaustive: also write transitive overlaps (default false = irreducible only).")] bool exhaustive = false,
+        [Description("Input file name written in the header tag IN:Z (default reads.pp.fa).")] string inputName = "reads.pp.fa",
+        [Description("-l/--seed-length (0 = computed by SGA's rule).")] int seedLength = 0,
+        [Description("-s/--seed-stride (0 = computed).")] int seedStride = 0)
+    {
+        reads ??= Array.Empty<string>();
+        var input = ToSgaReads(reads, null, readIds, "qualities", nameof(readIds));
+        for (int i = 0; i < input.Count; i++)
+        {
+            string sequence = (input[i].Sequence ?? string.Empty).ToUpperInvariant();
+            if (sequence.Length == 0 || sequence.AsSpan().ContainsAnyExcept("ACGT"))
+                throw new ArgumentException($"Read '{input[i].Id}' is empty or has a symbol other than A, C, G, T; run sga_preprocess first.", nameof(reads));
+            if (string.IsNullOrEmpty(input[i].Id) || input[i].Id.Any(char.IsWhiteSpace))
+                throw new ArgumentException("Read identifiers must be non-empty and without white space.", nameof(readIds));
+            input[i] = input[i] with { Sequence = sequence };
+        }
+
+        if (input.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != input.Count)
+            throw new ArgumentException("Read identifiers must be unique.", nameof(readIds));
+        string asqg = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaOverlapAsqg(input, minOverlap, errorRate, !exhaustive, inputName, seedLength, seedStride);
+        int edges = asqg.Split('\n').Count(l => l.StartsWith("ED\t", StringComparison.Ordinal));
+        return new SgaOverlapAsqgResultDto(asqg, input.Count, edges);
+    }
+
+    public sealed record SgaOverlapAsqgResultDto(string Asqg, int ReadCount, int EdgeCount);
 
     [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
     [Description("Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from reads to contigs, byte for byte the output of sga preprocess -p 0, sga index, sga overlap -m (minOverlap) -e (1 - minIdentity) and sga assemble 0.10.15 (-x tipRounds, -l minTipLength, -b bubbleRounds, -d/-g/--max-indel, -r, --max-edges; reads shorter than 40 bases, with an ambiguous base or starting like a Sanger PCR-free primer (primerCheck) are dropped as sga preprocess does; dustFilter = --dust): contigs in -contigs.fa order on the SGA strand with contig-N ids and the -variants.fa text; where the real sga overlap exits on a substring read (\"run sga rmdup\") the duplicate / substring reads are removed first (sga filter duplicate check) and the overlap step runs again; a bubble whose branches tie in coverage (or with three or more branches) depends on heap-address order in the real program (std::set of search-node pointers) and follows the creation order here. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request) is the earlier route: Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
@@ -891,13 +966,13 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "merge_sequences", Title = "Assembly — Merge Overlapping Sequences (EMBOSS merger)", ReadOnly = true)]
-    [Description("Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
+    [Description("Merges two overlapping nucleotide or protein sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix picked from sequence1 as merger does, EBLOSUM62 for protein and EDNAFULL for nucleotide, or any EMBOSS -datafile matrix; non-letters are removed as the EMBOSS reader does; gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
     public static MergedContigResult MergeSequences(
         [Description("First sequence (wins quality ties).")] string sequence1,
         [Description("Second sequence.")] string sequence2,
         [Description("Gap-opening penalty (positive, EMBOSS -gapopen).")] double gapOpen = 50,
         [Description("Gap-extension penalty (positive, EMBOSS -gapextend).")] double gapExtend = 5,
-        [Description("Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all.")] string matrix = "EDNAFULL")
+        [Description("Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4), EDNASIMPLE (+1 / -1), EBLOSUM30-90, EBLOSUM62-12, EBLOSUMN or EPAM10-500; omit = merger's choice (EBLOSUM62 for a protein sequence1, else EDNAFULL).")] string? matrix = null)
     {
         var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.MergeSequences(
             sequence1 ?? string.Empty, sequence2 ?? string.Empty, gapOpen, gapExtend, matrix: matrix);
@@ -2112,7 +2187,7 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "estimate_spades_paths", Title = "Assembly — SPAdes RepeatResolution (PathExtend) Contigs and Scaffolds", ReadOnly = true)]
-    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries and for unpaired reads (reads of no library: the single-read extender of spades.py -s - read paths of the final graph, LongReadsExtensionChooser with long_reads.single_reads filtering 1.25, weight_priority 5.0, unique_edge_priority 10000, coverage-based short-loop resolution; with a paired-end library the unpaired reads belong to it, as -1 -2 -s, and add no extender) on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Fidelity: edge ids are the reference ids, so ties resolved by id follow them; remaining deviations: the outgoing edges of a vertex are visited in edge-id order; the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage. A dataset of mate-pair libraries only (no paired-end, single or contig library) maps the reads of every library with an estimated insert size as single reads too and extends with them (HasOnlyMP). Single-read libraries (libraries[].type = single) extend one by one. High-quality mate-pair libraries (libraries[].type = hq-mate-pairs; PairInfoCount neither filters nor rounds their raw index, DistanceEstimation and the gap closer skip them): the main unique-edge storage (edges >= max(2000, largest mate-pair insert size) with a coverage strictly within median x (1 +- 0.5) of the long edges, or x (1 +- 50) when the coverage of the long edges is not uniform), storages of decreasing length (step 300 down to 500), one mate-pair ScaffoldingPathExtender per library and storage (ExtensionChooser2015 over the raw index: from the last unique edge of the path the next unique edge confirmed by >= 2 pairs, graph-connected edges count twice, unique and best in both directions, gap >= k + 10, no gap joiners) with UsedUniqueStorage (a unique edge is used once), and the MatePairGapCloser in the path polisher; verified against real spades 3.15.5 (hq-mate-pairs) final contigs.fasta and scaffolds.fasta. assemble_de_bruijn_spades returns these contigs by default.")]
+    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries and for unpaired reads (reads of no library: the single-read extender of spades.py -s - read paths of the final graph, LongReadsExtensionChooser with long_reads.single_reads filtering 1.25, weight_priority 5.0, unique_edge_priority 10000, coverage-based short-loop resolution; with a paired-end library the unpaired reads belong to it, as -1 -2 -s, and add no extender) on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Fidelity: edge ids are the reference ids, so ties resolved by id follow them; remaining deviations: the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage. A dataset of mate-pair libraries only (no paired-end, single or contig library) maps the reads of every library with an estimated insert size as single reads too and extends with them (HasOnlyMP). Single-read libraries (libraries[].type = single) extend one by one. High-quality mate-pair libraries (libraries[].type = hq-mate-pairs; PairInfoCount neither filters nor rounds their raw index, DistanceEstimation and the gap closer skip them): the main unique-edge storage (edges >= max(2000, largest mate-pair insert size) with a coverage strictly within median x (1 +- 0.5) of the long edges, or x (1 +- 50) when the coverage of the long edges is not uniform), storages of decreasing length (step 300 down to 500), one mate-pair ScaffoldingPathExtender per library and storage (ExtensionChooser2015 over the raw index: from the last unique edge of the path the next unique edge confirmed by >= 2 pairs, graph-connected edges count twice, unique and best in both directions, gap >= k + 10, no gap joiners) with UsedUniqueStorage (a unique edge is used once), and the MatePairGapCloser in the path polisher; verified against real spades 3.15.5 (hq-mate-pairs) final contigs.fasta and scaffolds.fasta. assemble_de_bruijn_spades returns these contigs by default.")]
     public static SpadesPathExtendResultDto EstimateSpadesPaths(
         [Description("Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T.")] string[] reads,
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]).")] int[]? kSizes,
@@ -2681,7 +2756,7 @@ public partial class AlignmentTools
         [Description("Gapped modes: --np penalty of a column with an N in the read or the reference (default 1).")] int nPenalty = 1,
         [Description("Gapped modes: --gbar, no gap within this many read positions of either read end (default 4, ≥ 1).")] int gapBarrier = 4,
         [Description("Gapped modes: --ma match bonus (local only; default 2; end-to-end always 0 as in Bowtie 2). Omit for the mode default.")] int? matchBonus = null,
-        [Description("Gapped modes: --score-min function 'T,constant,coefficient' with T = C/L/S/G (constant, linear, sqrt, ln), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("Gapped modes: --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default) with T = C/L/S/G (constant, linear, sqrt, ln), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
         [Description("Gapped modes: count the reference columns of deletions (samtools depth -J). Default false.")] bool includeDeletions = false,
         [Description("Gapped modes: --n-ceil fraction, a read is dropped when its N count exceeds this fraction of its length (default 0.15 = Bowtie 2 --n-ceil L,0,0.15; >= 0). Omit for the default.")] double? nCeilFraction = null)
     {
@@ -2718,7 +2793,7 @@ public partial class AlignmentTools
             NPenalty = nPenalty,
             GapBarrier = gapBarrier,
             MatchBonus = matchBonus,
-            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin),
+            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseScoreMin(scoreMin, mode is "local" or "exhaustive-local"),
             IncludeDeletions = includeDeletions,
             NCeilFraction = nCeilFraction ?? new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions().NCeilFraction,
             NCeil = nCeil is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseNCeil(nCeil),
@@ -3133,7 +3208,7 @@ public partial class AlignmentTools
         [Description("Return cutadapt's statistics report as reportText: 'full', 'minimal' or 'json' (read_counts, basepair_counts, adapter and poly-A histograms). Omitted: no report.")] string? report = null,
         [Description("cutadapt --gc-content in percent, for the expected counts of the report (default 50).")] double gcContent = 50,
         [Description("cutadapt -L: like length, for read 2 only (paired input). Default: the same as length.")] int? length2 = null,
-        [Description("cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b.")] string? lengthTag = null,
+        [Description("cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b and, with the length appended, as the replacement template (Python re syntax and group references).")] string? lengthTag = null,
         [Description("cutadapt --strip-suffix values, removed in order from the end of read names that end with them (an empty value empties the name, as cutadapt).")] string[]? stripSuffix = null,
         [Description("cutadapt -z/--zero-cap: quality characters below qualityBase become quality 0 (needs qualities).")] bool zeroCap = false,
         [Description("cutadapt --max-average-error-rate / --max-aer, between 0 and 1: discard reads whose expected errors divided by length exceed it (ignored without qualities).")] double? maxAverageErrorRate = null,
@@ -3487,16 +3562,19 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "bowtie_min_score", Title = "Reads — Bowtie 2 Minimum Valid Score", ReadOnly = true)]
-    [Description("Bowtie 2 minimum valid alignment score of a read of the given length: the --score-min function evaluated at the read length and truncated toward zero as Bowtie 2's setupMinScores/scoreMin.f<TAlScore> does. Default end-to-end L,-0.6,-0.6 gives (long)(-0.6 + -0.6 * L), e.g. -30 for L = 50; scoreMin 'T,constant,coefficient' with T = C (constant), L (linear), S (sqrt) or G (natural log) selects another function, e.g. 'G,20,8' (the local default).")]
+    [Description("Bowtie 2 minimum valid alignment score of a read of the given length: the --score-min function evaluated at the read length and truncated toward zero as Bowtie 2's setupMinScores/scoreMin.f<TAlScore> does. Default end-to-end L,-0.6,-0.6 gives (long)(-0.6 + -0.6 * L), e.g. -30 for L = 50; scoreMin 'T[,constant[,coefficient]]' with T = C (constant), L (linear), S (sqrt) or G (natural log) selects another function, e.g. 'G,20,8' (the local default); as in Bowtie 2, parts not given keep the default of the mode (local = true: G,20,8).")]
     public static BowtieMinScoreResult BowtieMinScore(
         [Description("Read length (>= 0).")] int readLength,
-        [Description("--score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6.")] string? scoreMin = null)
+        [Description("--score-min function 'T[,constant[,coefficient]]' (T = C/L/S/G; omitted parts keep the mode default); omit for the mode default (L,-0.6,-0.6, local G,20,8).")] string? scoreMin = null,
+        [Description("Take the --local defaults (default false = end-to-end).")] bool local = false)
     {
         if (readLength < 0)
             throw new ArgumentException("Read length cannot be negative", nameof(readLength));
-        if (scoreMin is null)
+        if (scoreMin is null && !local)
             return new BowtieMinScoreResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMinScore(readLength));
-        var f = global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin);
+        var f = scoreMin is null
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.LocalScoreMin
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseScoreMin(scoreMin, local);
         return new BowtieMinScoreResult((int)f.Truncate(readLength));
     }
 
@@ -3518,7 +3596,7 @@ public partial class AlignmentTools
         [Description("--np penalty of a column with an N (default 1).")] int nPenalty = 1,
         [Description("--gbar, no gap within this many read positions of either read end (default 4, >= 1).")] int gapBarrier = 4,
         [Description("--ma match bonus (local only; default 2). Omit for the mode default.")] int? matchBonus = null,
-        [Description("--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("--score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
         [Description("--n-ceil fraction of the read length (default 0.15). Omit for the default.")] double? nCeilFraction = null,
         [Description("Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) (default true since R21b); false = the exhaustive placement (pigeonhole-window DP, no heuristic parameters apply). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length).")] bool heuristic = true,
         [Description("Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty).")] string? readName = null,
@@ -3652,7 +3730,7 @@ public partial class AlignmentTools
         [Description("--np (default 1).")] int nPenalty = 1,
         [Description("--gbar (default 4).")] int gapBarrier = 4,
         [Description("--ma (local only; default 2).")] int? matchBonus = null,
-        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default); omit for the mode default.")] string? scoreMin = null,
         [Description("--n-ceil function (see align_read); omit for L,0,0.15.")] string? nCeil = null,
         [Description("--ignore-quals (default false).")] bool ignoreQuals = false,
         [Description("-L seed length 1..32 (omit for the preset).")] int? seedLength = null,
@@ -3799,7 +3877,7 @@ public partial class AlignmentTools
         [Description("--np (default 1).")] int nPenalty = 1,
         [Description("--gbar (default 4, >= 1).")] int gapBarrier = 4,
         [Description("--ma match bonus (local only). Omit for the mode default.")] int? matchBonus = null,
-        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default); omit for the mode default.")] string? scoreMin = null,
         [Description("--n-ceil fraction of the read length (default 0.15).")] double? nCeilFraction = null)
     {
         if (contigs is null)
