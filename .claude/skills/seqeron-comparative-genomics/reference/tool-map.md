@@ -29,7 +29,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `find_syntenic_blocks` | `ComparativeGenomics.FindSyntenicBlocks` | Collinear runs of orthologous genes from an **ortholog map** (`g1 id → g2 id`): adjacent (within `maxGap`=5) consistently ordered anchors chained; block needs ≥ `minBlockSize` (3). → `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity}`. **Owns**: gene-order level. (Chromosome-scale `find_synteny_blocks`/`ChromosomeAnalyzer.FindSyntenyBlocks` → bio-chromosome.) | `find_syntenic_blocks.md` |
 | `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | Breakpoints of the **signed gene-order permutation** (Bafna & Pevzner 1998) via `orthologMap`; every non-identity adjacency is one event, classified **Inversion** (sign flip) or **Transposition** (orientation-preserving discontinuity); multichromosomal/circular genomes also **Translocation**, **Fusion** (two chromosome ends joined) and **Fission** (chromosome cut in two); returns the Tannier distance n − a − e/2. `includeUnsharedGenes` appends **Deletion** / **Insertion** runs of genes without an ortholog (`FindUnsharedGeneSegments`). **Owns**: gene-order level. (Chromosome-scale `detect_rearrangements`/`ChromosomeAnalyzer.DetectRearrangements`, which also calls del/dup/transloc from synteny blocks → bio-chromosome.) | `detect_rearrangements.md` |
 | `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` / `SortByDcj` | Double-cut-and-join distance `N − (C + I/2)` (Yancopoulos 2005; Bergeron et al. 2006), signed genomes with linear and circular chromosomes, optional optimal scenario; genes without an ortholog removed, no indels counted. |
-| `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Exact** reversal (inversion) distance of two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli–Pevzner. Linear genomes; no sorting scenario. | `reversal_distance.md` |
+| `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Exact** reversal (inversion) distance of two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli–Pevzner. One linear or `circular` chromosome per genome; `signed` + `includeScenario` gives an optimal sorting scenario (`SortBySignedReversals`). | `reversal_distance.md` |
 
 ## Clusters, dot-plot, pipeline
 
@@ -51,8 +51,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 - No comparative-genomics unit is **guarded** in [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md)
   (nothing throws below a `MinimumMode`) — no per-call STOP rule. Standard `bio-rigor` envelope
-  applies. Report the model floors (ANIb; 5-mer-Jaccard orthology; reversal distance assumes linear genomes and returns
-  no sorting scenario; rearrangement labels are per breakpoint; no duplication calls here).
+  applies. Report the model floors (ANIb; 5-mer-Jaccard orthology; reversal distance takes one chromosome per genome, and
+  sorting scenarios are for signed genomes only; rearrangement labels are per breakpoint; no duplication calls here).
 
 ## Not a tool here (route elsewhere)
 

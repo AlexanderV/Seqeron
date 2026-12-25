@@ -234,6 +234,8 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(DcjDistanceResult))]
 [JsonSerializable(typeof(CompareGenomesResult))]
 [JsonSerializable(typeof(FindConservedGenesResult))]
+[JsonSerializable(typeof(SignedReversalItem))]
+[JsonSerializable(typeof(SignedReversalItem[]))]
 [JsonSerializable(typeof(ReversalDistanceResult))]
 [JsonSerializable(typeof(FindConservedClustersResult))]
 [JsonSerializable(typeof(AniResult))]

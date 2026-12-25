@@ -120,8 +120,8 @@ Caveat: alpha — validate before use.
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
-**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; no sorting scenario
-bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
+**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed with an optional sorting scenario;
+linear or `circular`, one chromosome each); `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation / Fusion / Fission** across chromosomes; `genomeId` = chromosome), reports
 **Deletion / Insertion** gene segments only with `includeUnsharedGenes`, and never **Duplication** (→ `bio-chromosome`).
 
@@ -139,7 +139,7 @@ Provenance
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
 3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
 4) detect_rearrangements(...,orthologMap) → rearrangement breakpoints; reversal_distance(perm1,perm2) → exact reversal count
-Model floors: ANIb; Jaccard orthology; reversal distance assumes linear genomes; no duplication calls here (→ bio-chromosome).
+Model floors: ANIb; Jaccard orthology; reversal distance takes one chromosome per genome (`circular` flag); no duplication calls here (→ bio-chromosome).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

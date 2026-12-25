@@ -5,7 +5,7 @@
 **Algorithm:** Reversal Distance (exact)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -25,6 +25,9 @@ See [Evidence](../../docs/Evidence/COMPGEN-REVERSAL-001-Evidence.md) (revision 2
 | `CalculateSignedReversalDistance` | exact signed distance |
 | `CalculateReversalDistanceBounds` | bounds under a search budget |
 | `CalculateReversalDistanceLowerBound` | breakpoint bound ⌈b/2⌉ |
+| `SortBySignedReversals` | optimal signed scenario |
+
+All take `circular` (default false).
 
 ## 3. Invariants
 
@@ -35,6 +38,8 @@ See [Evidence](../../docs/Evidence/COMPGEN-REVERSAL-001-Evidence.md) (revision 2
 | INV-3 | d(α, β) = d(β, α) |
 | INV-4 | unsigned d ≤ n − 1 (diameter, Bafna & Pevzner 1996) |
 | INV-5 | ⌈b/2⌉ ≤ d ≤ number of reversals applied |
+| INV-6 | a scenario has d reversals, each lowering d by one, and ends at the second genome (same circle when circular) |
+| INV-7 | circular distance is unchanged by rotating or reflecting either genome |
 
 ## 4. Test Cases
 
@@ -54,14 +59,21 @@ File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_Cal
 | zero budget | bounds bracket 11, not exact | contract |
 | random 100 genes | `InvalidOperationException` | contract (NP-hard) |
 | different lengths, repeated/foreign/zero ids, null | `ArgumentException` / `ArgumentNullException` | contract |
+| circular rotations / reflections; [2,1], [-1], [1,-2] signed circles | 0; 0, 0, 1 | definition, breadth-first search |
+| all circular unsigned n ≤ 7, signed n ≤ 6 | breadth-first search | definition |
+| scenarios: all signed n ≤ 5 linear, n ≤ 6 circular | d steps, each d − 1 | definition |
+| scenarios: chapter P1, P2, Hunter, [2,1], fortress | 5, 13, 4, 3, 16 steps | chapter, GRIMM, formula |
+| scenarios: all forward orders n ≤ 8; random ids and strands n < 60 | optimal | Theorem 10.25 |
+| segment wrapping past the last position | 1 step | breadth-first search |
 
 The MCP wrapper is covered by `Seqeron.Mcp.Analysis.Tests/ReversalDistanceTests.cs`.
 
 ## 5. Assumption Register
 
-1. Genome ends are fixed (linear genomes): a whole-genome reversal counts as one operation (GRIMM `-L`).
+1. Linear genome ends are fixed: a whole-genome reversal counts as one operation (GRIMM `-L`). Circular genomes
+   are equal up to rotation and reflection (GRIMM `-C`).
 2. Invalid inputs throw (not specified by the sources).
 
 ## 6. Open Questions
 
-None for the distance. An optimal sorting scenario is not computed.
+None for the signed problem. Unsigned genomes have no scenario method.

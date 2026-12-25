@@ -3254,11 +3254,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "reversal_distance", Title = "Comparative — Reversal Distance", ReadOnly = true)]
-    [Description("Exact reversal (inversion) distance between two linear gene orders. Unsigned (default): NP-hard, solved by branch and bound, fails with bounds when too large. signed=true: Hannenhalli-Pevzner distance for strand-signed gene ids.")]
+    [Description("Exact reversal (inversion) distance between two gene orders of one linear chromosome (default) or one circular chromosome (circular=true: rotations and reflections are the same genome). Unsigned (default): NP-hard, solved by branch and bound, fails with bounds when too large. signed=true: Hannenhalli-Pevzner distance for strand-signed gene ids, optionally with one optimal sorting scenario.")]
     public static ReversalDistanceResult ReversalDistance(
         [Description("Permutation 1 (gene ids in order).")] int[] permutation1,
         [Description("Permutation 2 (same genes as permutation1).")] int[] permutation2,
-        [Description("Treat the sign of each non-zero id as the gene's strand (default false).")] bool signed = false)
+        [Description("Treat the sign of each non-zero id as the gene's strand (default false).")] bool signed = false,
+        [Description("Both genomes are one circular chromosome (default false).")] bool circular = false,
+        [Description("Also return one optimal sorting scenario from permutation1 to permutation2; requires signed=true (default false).")] bool includeScenario = false)
     {
         if (permutation1 is null)
             throw new ArgumentException("Permutation cannot be null", nameof(permutation1));
@@ -3266,13 +3268,21 @@ public class AnalysisTools
             throw new ArgumentException("Permutation cannot be null", nameof(permutation2));
         if (permutation1.Length != permutation2.Length)
             throw new ArgumentException("Permutations must have the same length", nameof(permutation2));
+        if (includeScenario && !signed)
+            throw new ArgumentException("A sorting scenario is available for signed genomes only", nameof(includeScenario));
 
         var distance = signed
             ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
-                .CalculateSignedReversalDistance(permutation1, permutation2)
+                .CalculateSignedReversalDistance(permutation1, permutation2, circular)
             : global::Seqeron.Genomics.Analysis.ComparativeGenomics
-                .CalculateReversalDistance(permutation1, permutation2);
-        return new ReversalDistanceResult(distance);
+                .CalculateReversalDistance(permutation1, permutation2, circular);
+        var scenario = includeScenario
+            ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .SortBySignedReversals(permutation1, permutation2, circular)
+                .Select(r => new SignedReversalItem(r.Start, r.End, r.Genome.ToArray()))
+                .ToArray()
+            : null;
+        return new ReversalDistanceResult(distance, scenario);
     }
 
     [McpServerTool(Name = "find_conserved_clusters", Title = "Comparative — Conserved Gene Clusters", ReadOnly = true)]

@@ -127,3 +127,18 @@ GRIMM 2.01: unsigned 900 orders (n = 11–20) no difference; signed differences 
 
 - **2026-06-14**: Initial documentation.
 - **2026-12-23**: Exact signed and unsigned distance (review B18, F31).
+
+---
+
+## Revision 2026-12-25: circular genomes and signed sorting scenarios
+
+**Sources opened:** Bergeron, Mixtacki & Stoye, "The inversion distance problem" (URL above, full text): Theorem
+10.21 (an oriented elementary inversion of maximal score creates no unoriented component), Propositions 10.17–10.19
+(cutting and merging components), Definition 10.23 and Theorems 10.24–10.25 with their constructive proofs (optimal
+cover). GRIMM 2.01 `-C` (black box). Meidanis, Walter & Dias 2000 (circular = linear after fixing a gene) was not
+opened; the reduction was confirmed numerically.
+
+**Reference comparisons:** breadth-first search over all reversals on circles modulo rotation and reflection
+(signed n ≤ 8: 10,321,920 orders at n = 8; unsigned n ≤ 9): 0 differences. Breadth-first search on linear signed
+orders n ≤ 8: 0 differences, with every scenario replayed (length = distance, each step lowers it by one). GRIMM
+2.01 `-C`: 3,000 signed (n = 8–80) and 900 unsigned (n = 11–18) orders, 0 differences.
