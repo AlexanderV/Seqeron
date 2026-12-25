@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Alignment;
 
 // ASSEMBLY-TRIM-001 (B10 R19d, F1700-F1729) - the cutadapt read-processing pipeline for single-end and paired-end reads: unconditional cutting (-u/-U), --nextseq-trim,
 // quality trimming (-q/-Q), adapter removal (-a/-g/-b for read 1, -A/-G/-B for read 2, --pair-adapters), -l, --trim-n, and the filters in cutadapt's order
-// (-m, -M, --max-n, --max-ee, --discard-trimmed / --discard-untrimmed) with --pair-filter any|both|first.
+// (-m, -M, --max-n, --max-ee, --max-aer, --discard-casava, --discard-trimmed / --discard-untrimmed) with --pair-filter any|both|first.
 // Source (text of the installed apt package cutadapt 4.4, read only): cutadapt/cli.py PipelineMaker.make (modifier order, `-m`/`-M` length pairs, the untrimmed pair-filter
 // override), pipeline.py Pipeline._set_output / PairedEndPipeline (filter order), steps.py PairedEndFilter (pair modes), predicates.py (TooShort, TooLong, TooManyN,
 // TooManyExpectedErrors, DiscardTrimmed, DiscardUntrimmed), modifiers.py (UnconditionalCutter, QualityTrimmer, NextseqQualityTrimmer, AdapterCutter, PairedAdapterCutter,
@@ -14,6 +14,10 @@ namespace Seqeron.Genomics.Alignment;
 // PairedReverseComplementer), -x/-y (PrefixSuffixAdder), --rename (Renamer / PairedEndRenamer, tokenizer.py), the record-name check of paired input (dnaio 1.2.5
 // record_names_match) and the statistics report (SequenceAssembler.CutadaptReport.cs). cutadapt 4.4 differences are opt-in (Cutadapt44Scoring, Cutadapt44Index,
 // Cutadapt44PolyA). Oracle: tools/review/oracles/B10/cutadapt44_report_oracle.py.
+// R27b (F2550-F2557), from the text of cutadapt v5.2: -L, --length-tag (LengthTagModifier), --strip-suffix (SuffixRemover), -z/--zero-cap (ZeroCapper),
+// --discard-casava (CasavaFiltered), --max-aer (TooHighAverageErrorRate), --info-file-paired (PairedInfoFileWriter), expected_errors.h. Options that do not change the
+// records and are therefore not modelled: -j/--cores, --buffer-size (runners.py: chunks are written back in input order), --compression-level/-Z, --fasta, --quiet,
+// --debug. Oracle: tools/review/oracles/B10/cutadapt_r27b_oracle.py.
 public static partial class SequenceAssembler
 {
     /// <summary>One sequencing read: name, bases and (for FASTQ) the quality characters.</summary>
@@ -72,6 +76,15 @@ public static partial class SequenceAssembler
         public int QualityBase { get; init; } = PhredAsciiOffset;
         /// <summary><c>-l/--length</c>: keep the first N bases (N &lt; 0: the last |N|) of every read.</summary>
         public int? Length { get; init; }
+        /// <summary><c>-L</c>: <see cref="Length"/> for read 2 only (paired input); null = the same as <c>-l</c>.</summary>
+        public int? Length2 { get; init; }
+        /// <summary><c>--length-tag TAG</c>: in read names that contain TAG, replace the number after it with the trimmed length. As cutadapt, TAG is also used as the
+        /// regular expression <c>\bTAG[0-9]*\b</c>.</summary>
+        public string? LengthTag { get; init; }
+        /// <summary><c>--strip-suffix</c> (repeatable, applied in order): removed from the end of read names that end with it. As cutadapt, an empty suffix empties the name.</summary>
+        public IReadOnlyList<string> StripSuffixes { get; init; } = Array.Empty<string>();
+        /// <summary><c>-z/--zero-cap</c>: quality characters below <see cref="QualityBase"/> (negative qualities) become quality 0. Needs qualities.</summary>
+        public bool ZeroCap { get; init; }
         /// <summary><c>--trim-n</c>: remove flanking N.</summary>
         public bool TrimN { get; init; }
         /// <summary><c>-m</c>: minimum length of read 1 (single-end: the only one).</summary>
@@ -86,6 +99,11 @@ public static partial class SequenceAssembler
         public double? MaxN { get; init; }
         /// <summary><c>--max-ee</c>.</summary>
         public double? MaxExpectedErrors { get; init; }
+        /// <summary><c>--max-average-error-rate</c> / <c>--max-aer</c> (strictly between 0 and 1): expected errors divided by the read length; ignored without qualities.
+        /// As cutadapt 5.2, the reads it removes are not listed among the filters of the report.</summary>
+        public double? MaxAverageErrorRate { get; init; }
+        /// <summary><c>--discard-casava</c>: discard reads that failed the CASAVA filter (the header part after the first space has <c>:Y:</c> at positions 1-3).</summary>
+        public bool DiscardCasava { get; init; }
         /// <summary><c>--discard-trimmed</c>.</summary>
         public bool DiscardTrimmed { get; init; }
         /// <summary><c>--discard-untrimmed</c>.</summary>
@@ -133,6 +151,9 @@ public static partial class SequenceAssembler
         public string? TooLongPairedOutput { get; init; }
         /// <summary><c>--info-file</c> (read 1 of pairs): fill <see cref="CutadaptPipelineResult.InfoText"/>.</summary>
         public bool WriteInfo { get; init; }
+        /// <summary><c>--info-file-paired</c>: with <see cref="WriteInfo"/>, also fill <see cref="CutadaptPipelineResult.PairedInfoText"/> with the info file of read 2
+        /// (as cutadapt, nothing is written without <c>--info-file</c>). Paired input only.</summary>
+        public bool WriteInfoPaired { get; init; }
         /// <summary><c>--rest-file</c>: fill <see cref="CutadaptPipelineResult.RestText"/>.</summary>
         public bool WriteRest { get; init; }
         /// <summary><c>--wildcard-file</c>: fill <see cref="CutadaptPipelineResult.WildcardText"/>.</summary>
@@ -141,7 +162,13 @@ public static partial class SequenceAssembler
 
     /// <summary>Read counts of <see cref="RunCutadaptPipeline"/> (pairs for paired input), as the <c>read_counts</c> of cutadapt's JSON report.</summary>
     public sealed record CutadaptPipelineCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
-        int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
+        int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed)
+    {
+        /// <summary>Reads (pairs) removed by <c>--max-aer</c>.</summary>
+        public int TooHighAverageErrorRate { get; init; }
+        /// <summary>Reads (pairs) removed by <c>--discard-casava</c>.</summary>
+        public int CasavaFiltered { get; init; }
+    }
 
     /// <summary>Surviving reads (read 2 is <c>null</c> for single-end input) and the counts. When demultiplexing, <see cref="Reads"/> holds every read written to
     /// one of the demultiplexed files (the untrimmed ones included), in input order.</summary>
@@ -151,6 +178,8 @@ public static partial class SequenceAssembler
         public IReadOnlyDictionary<string, IReadOnlyList<SequencingRead>> Files { get; init; } = new Dictionary<string, IReadOnlyList<SequencingRead>>();
         /// <summary>The <c>--info-file</c> text (<see cref="CutadaptPipelineOptions.WriteInfo"/>).</summary>
         public string? InfoText { get; init; }
+        /// <summary>The <c>--info-file-paired</c> text of read 2 (<see cref="CutadaptPipelineOptions.WriteInfoPaired"/>).</summary>
+        public string? PairedInfoText { get; init; }
         /// <summary>The <c>--rest-file</c> text (<see cref="CutadaptPipelineOptions.WriteRest"/>).</summary>
         public string? RestText { get; init; }
         /// <summary>The <c>--wildcard-file</c> text (<see cref="CutadaptPipelineOptions.WriteWildcards"/>).</summary>
@@ -174,8 +203,8 @@ public static partial class SequenceAssembler
         bool paired = reads2 is not null;
         if (paired && reads2!.Count != reads1.Count)
             throw new ArgumentException("Read 1 and read 2 must contain the same number of reads.", nameof(reads2));
-        if (!paired && (o.Adapters2.Count > 0 || o.Cut2.Count > 0 || o.QualityCutoff2 is not null || o.MinLength2 is not null || o.MaxLength2 is not null))
-            throw new ArgumentException("Read 2 options (-A/-G/-B, -U, -Q, the second -m/-M length) need paired input.", nameof(options));
+        if (!paired && (o.Adapters2.Count > 0 || o.Cut2.Count > 0 || o.QualityCutoff2 is not null || o.MinLength2 is not null || o.MaxLength2 is not null || o.Length2 is not null || o.WriteInfoPaired))
+            throw new ArgumentException("Read 2 options (-A/-G/-B, -U, -Q, -L, --info-file-paired, the second -m/-M length) need paired input.", nameof(options));
         if (o.PairAdapters)
         {
             if (!paired) throw new ArgumentException("Option --pair-adapters can only be used when trimming paired-end reads.", nameof(options));
@@ -193,6 +222,14 @@ public static partial class SequenceAssembler
             throw new ArgumentOutOfRangeException(nameof(options), "GC content must be between 0 and 1.");
         if (o.ReverseComplement && o.PairAdapters)
             throw new ArgumentException("Cannot use --revcomp with --pair-adapters", nameof(options));
+        if (o.MaxN is double n0 && !(n0 >= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(options), "--max-n must not be negative.");
+        if (o.MaxAverageErrorRate is double aer && !(aer > 0.0 && aer < 1.0))
+            throw new ArgumentOutOfRangeException(nameof(options), $"max_error_rate must be between 0.0 and 1.0, got {aer.ToString(System.Globalization.CultureInfo.InvariantCulture)}.");
+        var lengthTag = string.IsNullOrEmpty(o.LengthTag) ? null : new CutadaptLengthTag(o.LengthTag);
+        ArgumentNullException.ThrowIfNull(o.StripSuffixes);
+        if (o.StripSuffixes.Any(s => s is null))
+            throw new ArgumentException("--strip-suffix values must not be null.", nameof(options));
         var renamer = CutadaptRenamer.Create(o, paired);
         var sink = CutadaptSink.Create(o, paired);
         bool useIndex = !o.PairAdapters && (o.AdapterIndex ?? true);
@@ -219,6 +256,7 @@ public static partial class SequenceAssembler
 
         int n = reads1.Count;
         var output = new List<(SequencingRead, SequencingRead?)>();
+        int tooHighAer = 0, casava = 0;
         int with1 = 0, with2 = 0, tooShort = 0, tooLong = 0, tooManyN = 0, tooManyEe = 0, discTrimmed = 0, discUntrimmed = 0, reverseComplemented = 0, written = 0;
         long bases1 = 0, bases2 = 0, written1 = 0, written2 = 0, qualityTrimmed1 = 0, qualityTrimmed2 = 0;
         var polyA1 = o.PolyA ? new Dictionary<int, int>() : null;
@@ -257,9 +295,19 @@ public static partial class SequenceAssembler
             var info1 = new CutadaptReadInfo();
             var info2 = new CutadaptReadInfo();
             var original1 = r1;
-            // --action lowercase upper-cases the read object in place, which the info file sees when no earlier step made a copy of read 1
-            if (o.Action == AdapterAction.Lowercase && !o.PairAdapters && c1 is not null && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
-                original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
+            var original2 = r2;
+            // --action lowercase upper-cases the read object in place, which the info file sees when no earlier step made a copy of the read
+            // (--revcomp on pairs runs each cutter on both reads)
+            bool searched1 = c1 is not null || (paired && o.ReverseComplement && c2 is not null);
+            bool searched2 = paired && (c2 is not null || (o.ReverseComplement && c1 is not null));
+            if (o.Action == AdapterAction.Lowercase && !o.PairAdapters)
+            {
+                if (searched1 && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
+                    original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
+                if (searched2 && !o.Cut2.Any(c => c != 0) && o.NextSeqTrim is null && q2 is null)
+                    original2 = r2 with { Sequence = SequenceCase.ToUpperAscii(r2.Sequence) };
+            }
+
             // modifiers in cutadapt order, each applied to read 1 then read 2
             r1 = Cut(r1, o.Cut1, info1);
             if (paired) r2 = Cut(r2, o.Cut2, info2);
@@ -283,6 +331,8 @@ public static partial class SequenceAssembler
                 {
                     if (o.Action == AdapterAction.Lowercase && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
                         original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
+                    if (o.Action == AdapterAction.Lowercase && !o.Cut2.Any(c => c != 0) && o.NextSeqTrim is null && q2 is null)
+                        original2 = r2 with { Sequence = SequenceCase.ToUpperAscii(r2.Sequence) };
                     cut1 = ApplyOne(c1![bp], bp, r1, o.Action);
                     cut2 = ApplyOne(c2![bp], bp, r2, o.Action);
                     r1 = cut1.Value.Read;
@@ -373,16 +423,27 @@ public static partial class SequenceAssembler
                 }
             }
 
-            if (o.Length is int len)
-            {
-                r1 = Shorten(r1, len);
-                if (paired) r2 = Shorten(r2, len);
-            }
+            // cli.py make_shortener: -L alone shortens read 2 only, -l alone both
+            if (o.Length is int len) r1 = Shorten(r1, len);
+            if (paired && (o.Length2 ?? o.Length) is int len2) r2 = Shorten(r2, len2);
 
             if (o.TrimN)
             {
                 r1 = TrimFlankingN(r1);
                 if (paired) r2 = TrimFlankingN(r2);
+            }
+
+            // cli.py modifiers_applying_to_both_ends_if_paired: --trim-n, --length-tag, --strip-suffix, -x/-y, --zero-cap
+            if (lengthTag is not null)
+            {
+                r1 = lengthTag.Apply(r1);
+                if (paired) r2 = lengthTag.Apply(r2);
+            }
+
+            if (o.StripSuffixes.Count > 0)
+            {
+                r1 = StripSuffixes(r1, o.StripSuffixes);
+                if (paired) r2 = StripSuffixes(r2, o.StripSuffixes);
             }
 
             if (!string.IsNullOrEmpty(o.Prefix) || !string.IsNullOrEmpty(o.Suffix))
@@ -391,13 +452,20 @@ public static partial class SequenceAssembler
                 if (paired) r2 = AddPrefixSuffix(r2, o, info2, names2);
             }
 
+            if (o.ZeroCap)
+            {
+                r1 = ZeroCap(r1, o.QualityBase);
+                if (paired) r2 = ZeroCap(r2, o.QualityBase);
+            }
+
             if (renamer is not null)
                 (r1, r2) = renamer.Apply(r1, r2, info1, info2, names1, names2);
 
             // --rest-file, --info-file, --wildcard-file see every read 1 before the filters
             sink.Report(o, r1, original1, matches1, info1);
+            if (paired) sink.ReportPaired(r2, original2, matches2, info2);
 
-            // filters (pipeline.py _set_output): -m, -M, --max-n, --max-ee, then the demultiplexer or --discard-trimmed / --discard-untrimmed / --untrimmed-output; the first one that fires consumes the pair
+            // filters (cli.py make_pipeline_from_args): -m, -M, --max-n, --max-ee, --max-aer, --discard-casava, then the demultiplexer or --discard-trimmed / --discard-untrimmed / --untrimmed-output; the first one that fires consumes the pair
             if (Filtered(paired, o.PairFilter, o.MinLength1 is int a ? r1.Sequence.Length < a : null, paired && o.MinLength2 is int b ? r2.Sequence.Length < b : null))
             { tooShort++; sink.Write(o.TooShortOutput, o.TooShortPairedOutput, r1, r2); continue; }
             if (Filtered(paired, o.PairFilter, o.MaxLength1 is int a2 ? r1.Sequence.Length > a2 : null, paired && o.MaxLength2 is int b2 ? r2.Sequence.Length > b2 : null))
@@ -405,6 +473,9 @@ public static partial class SequenceAssembler
             if (o.MaxN is double maxN && Filtered(paired, o.PairFilter, TooManyN(r1.Sequence, maxN), paired ? TooManyN(r2.Sequence, maxN) : null)) { tooManyN++; continue; }
             if (o.MaxExpectedErrors is double maxEe && r1.Quality is not null
                 && Filtered(paired, o.PairFilter, ExpectedErrors(r1.Quality) > maxEe, paired ? ExpectedErrors(r2.Quality ?? string.Empty) > maxEe : null)) { tooManyEe++; continue; }
+            if (o.MaxAverageErrorRate is double maxAer && r1.Quality is not null
+                && Filtered(paired, o.PairFilter, TooHighAverageErrorRate(r1, maxAer), paired ? TooHighAverageErrorRate(r2, maxAer) : null)) { tooHighAer++; continue; }
+            if (o.DiscardCasava && Filtered(paired, o.PairFilter, CasavaFailed(r1.Name), paired ? CasavaFailed(r2.Name) : null)) { casava++; continue; }
             if (sink.Demultiplexing)
             {
                 if (!sink.Demultiplex(r1, r2, matches1, matches2, out bool untrimmedDiscarded))
@@ -432,6 +503,8 @@ public static partial class SequenceAssembler
         if (o.MaxLength1 is not null || o.MaxLength2 is not null) filtered["too_long"] = tooLong;
         if (o.MaxN is not null) filtered["too_many_n"] = tooManyN;
         if (o.MaxExpectedErrors is not null && hasQualities) filtered["too_many_expected_errors"] = tooManyEe;
+        if (o.MaxAverageErrorRate is not null && hasQualities) filtered["too_high_average_error_rate"] = tooHighAer;
+        if (o.DiscardCasava) filtered["casava_filtered"] = casava;
         if (o.DiscardTrimmed && !sink.Demultiplexing) filtered["discard_trimmed"] = discTrimmed;
         // steps.py: the (non-combinatorial) demultiplexer is itself the "discarded as untrimmed" filter, also when it discards nothing
         if (sink.Demultiplexing ? !sink.Combinatorial : o.DiscardUntrimmed || o.UntrimmedOutput is not null) filtered["discard_untrimmed"] = discUntrimmed;
@@ -450,7 +523,11 @@ public static partial class SequenceAssembler
             Adapters1 = collectors1.Select(c => c.Build(n, o.GcContent)).ToArray(),
             Adapters2 = collectors2.Select(c => c.Build(n, o.GcContent)).ToArray(),
         };
-        var counts = new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed);
+        var counts = new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed)
+        {
+            TooHighAverageErrorRate = tooHighAer,
+            CasavaFiltered = casava,
+        };
         return sink.Result(new CutadaptPipelineResult(output, counts) { Statistics = statistics });
     }
 
@@ -655,27 +732,88 @@ public static partial class SequenceAssembler
     private static SequencingRead SubRead(SequencingRead r, int start, int stop)
         => r with { Sequence = r.Sequence[start..stop], Quality = r.Quality?[start..stop] };
 
-    private static byte[] DecodeQualities(SequencingRead r, int qualityBase)
+    // qualtrim.pyx works on character - base, which may be negative (old Solexa files, --quality-base 64). Only differences between cutoff and quality enter the
+    // algorithms, so the character codes are passed with the base added to the cutoffs.
+    private static byte[] QualityCharacters(SequencingRead r)
     {
         if (r.Quality is null) throw new ArgumentException($"Read '{r.Name}' has no qualities; quality options need FASTQ input.");
         var d = new byte[r.Quality.Length];
         for (int i = 0; i < d.Length; i++)
         {
-            int q = r.Quality[i] - qualityBase;
-            if (q < 0 || q > 255) throw new ArgumentException($"Quality character at position {i} of read '{r.Name}' is below the quality base {qualityBase}.");
-            d[i] = (byte)q;
+            char c = r.Quality[i];
+            if (c > 127) throw new ArgumentException($"Quality data of read '{r.Name}' is not ASCII.");
+            d[i] = (byte)c;
         }
 
         return d;
     }
 
     private static SequencingRead NextSeq(SequencingRead r, int cutoff, int qualityBase)
-        => SubRead(r, 0, NextSeqTrimIndex(r.Sequence, DecodeQualities(r, qualityBase), cutoff));
+        => SubRead(r, 0, NextSeqTrimIndex(r.Sequence, QualityCharacters(r), cutoff + qualityBase));
 
     private static SequencingRead QualityTrim(SequencingRead r, int front, int back, int qualityBase)
     {
-        var (start, stop) = QualityTrimIndex(DecodeQualities(r, qualityBase), front, back);
+        var (start, stop) = QualityTrimIndex(QualityCharacters(r), front + qualityBase, back + qualityBase);
         return SubRead(r, start, stop);
+    }
+
+    // modifiers.py SuffixRemover, applied once per --strip-suffix in command-line order (name[:-0] is the empty string)
+    private static SequencingRead StripSuffixes(SequencingRead r, IReadOnlyList<string> suffixes)
+    {
+        string name = r.Name;
+        foreach (string suffix in suffixes)
+            if (name.EndsWith(suffix, StringComparison.Ordinal))
+                name = suffix.Length == 0 ? "" : name[..^suffix.Length];
+        return r with { Name = name };
+    }
+
+    // modifiers.py ZeroCapper
+    private static SequencingRead ZeroCap(SequencingRead r, int qualityBase)
+    {
+        if (r.Quality is null) throw new ArgumentException($"Read '{r.Name}' has no qualities; --zero-cap needs FASTQ input.");
+        if (qualityBase is < 0 or > 127) throw new ArgumentOutOfRangeException(nameof(qualityBase));
+        char zero = (char)qualityBase;
+        if (!r.Quality.Any(c => c < zero)) return r;
+        return r with { Quality = string.Create(r.Quality.Length, (r.Quality, zero), static (span, state) => { for (int i = 0; i < span.Length; i++) span[i] = state.Quality[i] < state.zero ? state.zero : state.Quality[i]; }) };
+    }
+
+    /// <summary>modifiers.py <c>LengthTagModifier</c> (<c>--length-tag</c>).</summary>
+    private sealed class CutadaptLengthTag
+    {
+        private readonly string _tag, _replacement;
+        private readonly Regex _regex;
+
+        public CutadaptLengthTag(string tag)
+        {
+            _tag = tag;
+            _replacement = PythonReplacementText(tag);
+            _regex = new Regex(@"\b" + tag + @"[0-9]*\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        }
+
+        public SequencingRead Apply(SequencingRead r)
+            => r.Name.Contains(_tag, StringComparison.Ordinal)
+                ? r with { Name = _regex.Replace(r.Name, _ => _replacement + r.Sequence.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)) }
+                : r;
+
+        // re.sub treats the tag as a replacement template: \\ and the control escapes are processed, other escaped punctuation stays with its backslash,
+        // other escaped letters are errors. Group references are not supported.
+        private static string PythonReplacementText(string tag)
+        {
+            var s = new System.Text.StringBuilder(tag.Length);
+            int i = 0;
+            while (i < tag.Length)
+            {
+                if (tag[i] != '\\' || i + 1 == tag.Length) { s.Append(tag[i++]); continue; }
+                char c = tag[i + 1];
+                i += 2;
+                int escape = "\\abfnrtv".IndexOf(c);
+                if (escape >= 0) s.Append("\\\a\b\f\n\r\t\v"[escape]);
+                else if (char.IsAsciiLetterOrDigit(c)) throw new ArgumentException($"--length-tag: unsupported escape \\{c} in the tag.", nameof(tag));
+                else s.Append('\\').Append(c);
+            }
+
+            return s.ToString();
+        }
     }
 
     private static SequencingRead Shorten(SequencingRead r, int length)
@@ -737,12 +875,62 @@ public static partial class SequenceAssembler
         return n > cutoff;
     }
 
-    // qualtrim.pyx expected_errors: sum of 10^(-Q/10) with dnaio's Phred+33 qualities
+    // predicates.py TooHighAverageErrorRate
+    private static bool TooHighAverageErrorRate(SequencingRead r, double cutoff)
+        => r.Sequence.Length != 0 && ExpectedErrors(r.Quality ?? string.Empty) / r.Sequence.Length > cutoff;
+
+    // predicates.py CasavaFiltered: name.partition(" ")[2][1:4] == ":Y:"
+    private static bool CasavaFailed(string name)
+    {
+        int space = name.IndexOf(' ');
+        return space >= 0 && name.AsSpan(space + 1) is { Length: >= 4 } right && right[1..4] is ":Y:";
+    }
+
+    private static readonly string[] CutadaptErrorProbabilityLiterals =
+    {
+        "1.0", "0.7943282347242815", "0.6309573444801932", "0.5011872336272722", "0.3981071705534972",
+        "0.31622776601683794", "0.251188643150958", "0.19952623149688797", "0.15848931924611134", "0.12589254117941673",
+        "0.1", "0.07943282347242814", "0.06309573444801933", "0.05011872336272722", "0.039810717055349734",
+        "0.03162277660168379", "0.025118864315095794", "0.0199526231496888", "0.015848931924611134", "0.012589254117941675",
+        "0.01", "0.007943282347242814", "0.00630957344480193", "0.005011872336272725", "0.003981071705534973",
+        "0.0031622776601683794", "0.0025118864315095794", "0.001995262314968879", "0.001584893192461114", "0.0012589254117941675",
+        "0.001", "0.0007943282347242813", "0.000630957344480193", "0.0005011872336272725", "0.00039810717055349735",
+        "0.00031622776601683794", "0.00025118864315095795", "0.00019952623149688788", "0.00015848931924611142", "0.00012589254117941674",
+        "0.0001", "7.943282347242822E-05", "6.309573444801929E-05", "5.011872336272725E-05", "3.9810717055349695E-05",
+        "3.1622776601683795E-05", "2.5118864315095822E-05", "1.9952623149688786E-05", "1.584893192461114E-05", "1.2589254117941661E-05",
+        "1E-05", "7.943282347242822E-06", "6.30957344480193E-06", "5.011872336272725E-06", "3.981071705534969E-06",
+        "3.162277660168379E-06", "2.5118864315095823E-06", "1.9952623149688787E-06", "1.584893192461114E-06", "1.2589254117941661E-06",
+        "1E-06", "7.943282347242822E-07", "6.30957344480193E-07", "5.011872336272725E-07", "3.981071705534969E-07",
+        "3.162277660168379E-07", "2.5118864315095823E-07", "1.9952623149688787E-07", "1.584893192461114E-07", "1.2589254117941662E-07",
+        "1E-07", "7.943282347242822E-08", "6.30957344480193E-08", "5.011872336272725E-08", "3.981071705534969E-08",
+        "3.162277660168379E-08", "2.511886431509582E-08", "1.9952623149688786E-08", "1.5848931924611143E-08", "1.2589254117941661E-08",
+        "1E-08", "7.943282347242822E-09", "6.309573444801943E-09", "5.011872336272715E-09", "3.981071705534969E-09",
+        "3.1622776601683795E-09", "2.511886431509582E-09", "1.9952623149688828E-09", "1.584893192461111E-09", "1.2589254117941663E-09",
+        "1E-09", "7.943282347242822E-10", "6.309573444801942E-10", "5.011872336272714E-10",
+    };
+
+    // expected_errors.h SCORE_TO_ERROR_RATE: the doubles nearest to 10^(-q/10) as printed there, q = 0..93
+    private static readonly double[] CutadaptErrorProbabilities = Enumerable.Range(0, 94)
+        .Select(q => double.Parse(CutadaptErrorProbabilityLiterals[q], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+
+    // qualtrim.pyx expected_errors (base 33 whatever --quality-base says): expected_errors.h sums into four accumulators, four values per step, the rest into the
+    // first one; the order decides the last bits and therefore reads exactly at a threshold.
     private static double ExpectedErrors(string quality)
     {
-        double e = 0.0;
-        foreach (char c in quality) e += Math.Pow(10.0, -(c - 33) / 10.0);
-        return e;
+        static double P(char c)
+            => c is >= (char)33 and <= (char)126 ? CutadaptErrorProbabilities[c - 33] : throw new ArgumentException($"Not a valid phred value {(int)c} for character {c}");
+        double e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
+        int i = 0;
+        for (; i < quality.Length - 3; i += 4)
+        {
+            e0 += P(quality[i]);
+            e1 += P(quality[i + 1]);
+            e2 += P(quality[i + 2]);
+            e3 += P(quality[i + 3]);
+        }
+
+        for (; i < quality.Length; i++) e0 += P(quality[i]);
+        return e0 + e1 + e2 + e3;
     }
 
     /// <summary>

@@ -98,8 +98,10 @@ public record AssemblyResultDto(
     long TotalLength);
 
 /// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
-/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend; needs a paired-end library as well).</summary>
-public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end");
+/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend) or
+/// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
+/// <c>SeparateSingleReads</c>: the reads of no library are a library of their own (<c>--s1</c>) instead of the single reads of this paired-end library (<c>-s</c>).</summary>
+public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false);
 
 /// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
 public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
@@ -509,11 +511,11 @@ public record SequencingReadDto(string Name, string Sequence, string? Quality = 
 
 /// <summary>Read counts of <c>trim_read_pairs</c> (pairs for paired input), as the read_counts of cutadapt's JSON report.</summary>
 public record TrimReadPairsCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
-    int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
+    int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed, int TooHighAverageErrorRate = 0, int CasavaFiltered = 0);
 
 /// <summary>Surviving reads of <c>trim_read_pairs</c>: <c>Reads1</c> (read 1, or the interleaved output for interleaved input), <c>Reads2</c> (read 2; null for single-end or interleaved input) and the counts.</summary>
 public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts,
-    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null, string? ReportText = null);
+    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null, string? ReportText = null, string? PairedInfoText = null);
 
 /// <summary>One file cutadapt would write (demultiplexing and side outputs of <c>trim_read_pairs</c>): its name and records.</summary>
 public record CutadaptFileDto(string Path, SequencingReadDto[] Reads);

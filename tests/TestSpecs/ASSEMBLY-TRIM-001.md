@@ -279,3 +279,14 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `ReverseComplement_SingleAndPaired_KeepsTheBetterOrientation` | `--revcomp` single and paired (swap), `rc` suffix, info rc column, report |
 | `Rename_PairNames_AndTrimN_FollowTheSources` | `{comment}` alone, paired name check, `--trim-n` case-sensitive, refusals |
 | `DefaultIndex_AppliesToTrimAdaptersAndFindAdapterMatch` | ambiguous affix not trimmed by default; `adapterIndex: false` / `cutadapt44Index: true` |
+
+## R27b: remaining cutadapt read-processing options (F2550-F2557)
+
+| Test (`SequenceAssembler_CutadaptOptionsReal_R27b_Tests`) | Checks |
+|------|--------|
+| `RunCutadaptPipeline_NewOptions_EqualRealCutadapt` (direct / len2 / info2 / aer) | 600 rows from real cutadapt 4.4: `--length-tag`, `--strip-suffix`, `-z` (also `--quality-base 64` with negative qualities), `--discard-casava`, `-L`, `--info-file-paired`, `--max-aer`, filter counts |
+| `LengthTag_StripSuffix_CasavaFilter_FollowModifiersAndPredicates` | word boundary of the tag, suffix order, empty suffix, CASAVA header positions |
+| `ZeroCapAndQualityTrimming_AcceptNegativeQualities` | characters below the quality base in `-q` and `-z`; FASTA refused by `-z` |
+| `MaxAverageErrorRate_UsesFourAccumulatorSum_AndIsNotListedInTheReport` | `expected_errors.h` summation order, empty reads, FASTA, range (0, 1), report omission |
+| `Length2AndPairedInfo_NeedPairs_AndSideOutputsNeedTheirFilter` | `-L`, `--info-file-paired` without `--info-file`, refusals |
+| `R27bToolsTests` (MCP) | the new `trim_read_pairs` parameters; `action = crop` |
