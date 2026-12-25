@@ -49,7 +49,7 @@ public static partial class ComparativeGenomics
     /// traceback start, removal of alignments sharing an end point); it is not NCBI's code. For a query with ambiguity
     /// codes other than N it keeps the ungapped λ and K of an unambiguous query (BLAST+ computes them from the query
     /// composition), so a hit at the word finder's cut-off can differ. Records over BLAST+'s chunk size
-    /// (several million letters) are searched whole, not in chunks.</para>
+    /// (5,000,000 letters) are searched up to the traceback in overlapping chunks, as BLAST+ does.</para>
     /// <para><b>Filter and mean.</b> A fragment counts when identities / fragment length &gt;
     /// <paramref name="minIdentity"/> and (alignment columns − gap columns) / fragment length ≥
     /// <paramref name="minAlignableFraction"/>. ANI is the mean, over those fragments, of the BLAST identity of the

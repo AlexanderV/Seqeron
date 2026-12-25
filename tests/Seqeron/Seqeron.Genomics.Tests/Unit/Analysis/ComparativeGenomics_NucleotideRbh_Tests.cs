@@ -232,6 +232,50 @@ public class ComparativeGenomics_NucleotideRbh_Tests
             }));
     }
 
+    // A record over BLAST+'s chunk size (MAX_DBSEQ_LEN 5,000,000) with a mutated copy of a 7-letter tandem repeat
+    // straddling the first chunk boundary. The expected list is BLAST+ 2.12.0 blastn -task blastn -dust no -evalue 1e-6
+    // on the same sequences; searching the record in one piece gives a different one.
+    [Test]
+    public void SearchNucleotideHits_RecordLongerThanTheChunkSize_EqualsBlastn()
+    {
+        uint state = 12;
+        int Next()
+        {
+            state = (state * 1103515245u + 12345u) & 0x7FFFFFFF;
+            return (int)(state >> 16);
+        }
+
+        string Random(int length) => string.Create(length, 0, (span, _) =>
+        {
+            for (int i = 0; i < span.Length; i++)
+                span[i] = "ACGT"[Next() % 4];
+        });
+
+        string unit = Random(7), left = Random(20);
+        string repeat = string.Concat(Enumerable.Repeat(unit, 600 / 7 + 1))[..600];
+        string query = left + repeat + Random(20);
+        char[] copy = query.ToCharArray();
+        for (int i = 0; i < copy.Length; i++)
+        {
+            if (Next() % 100 < 8)
+                copy[i] = "ACGT"[Next() % 4];
+        }
+
+        char[] record = Random(5_001_000).ToCharArray();
+        copy.CopyTo(record, 4_999_900 - copy.Length / 2);
+
+        var hits = SearchNucleotideHits(
+            [new Gene("q", "a", 0, query.Length, '+', query)],
+            [new Gene("s", "b", 0, record.Length, '+', new string(record))], 1e-6, dust: false);
+
+        // identities, alignment columns (query and subject spans are equal: no gaps)
+        Assert.That(hits.Select(h => (h.Identities, h.AlignmentColumns)), Is.EquivalentTo(new[]
+        {
+            (601, 640), (471, 499), (461, 492), (421, 443), (379, 408), (362, 380), (280, 303), (265, 276), (263, 275),
+            (226, 247), (211, 219), (176, 191), (157, 163), (125, 136), (114, 124), (101, 107), (58, 65), (46, 51),
+        }));
+    }
+
     [Test]
     public void FindOrthologsByNucleotideAlignment_InvalidInput_Throws()
     {

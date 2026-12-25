@@ -34,6 +34,44 @@ public static partial class ComparativeGenomics
                 Codes[i] = (byte)BlastnBlastnaCode(Packed[i]);
         }
 
+        // A chunk of a long record: a window of its packed form (the ambiguities are drawn over the whole record).
+        private BlastnSubject(string sequence, string packed)
+        {
+            Sequence = sequence;
+            Packed = packed;
+            Codes = new byte[Packed.Length];
+            for (int i = 0; i < Codes.Length; i++)
+                Codes[i] = (byte)BlastnBlastnaCode(Packed[i]);
+        }
+
+        private IReadOnlyList<(int Offset, BlastnSubject Chunk)>? _chunks;
+
+        /// <summary>
+        /// The pieces the word finder and the preliminary gapped stage see (<c>s_GetNextSubjectChunk</c>): records
+        /// longer than <c>MAX_DBSEQ_LEN</c> are cut into chunks of that length overlapping by
+        /// <c>DBSEQ_CHUNK_OVERLAP</c> (a chunk starts on a 4-letter boundary of the packed sequence).
+        /// </summary>
+        public IReadOnlyList<(int Offset, BlastnSubject Chunk)> Chunks()
+        {
+            if (_chunks is not null)
+                return _chunks;
+
+            if (Packed.Length <= BlastnMaxSubjectChunk)
+                return _chunks = [(0, this)];
+
+            var chunks = new List<(int, BlastnSubject)>();
+            for (int next = 0; next < Packed.Length;)
+            {
+                int offset = next - next % 4;
+                int length = Math.Min(BlastnMaxSubjectChunk, Packed.Length - offset);
+                chunks.Add((offset, new BlastnSubject(
+                    Sequence.Substring(offset, length), Packed.Substring(offset, length))));
+                next = offset + length < Packed.Length ? offset + length - BlastnChunkOverlap : Packed.Length;
+            }
+
+            return _chunks = chunks;
+        }
+
         /// <summary>The record with its ambiguity codes (used by the traceback).</summary>
         public string Sequence { get; }
 
