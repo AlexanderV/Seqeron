@@ -609,4 +609,35 @@ public class PanGenomeAnalyzer_ClusterGenes_Tests
         });
     }
 
+    // Repeated sequences are aligned once, but every pair still counts: pairs (A,A), (A,B), (A,B) with B one
+    // substitution (15/16) from A give (1 + 2 * 15/16) / 3.
+    [Test]
+    public void ClusterGenes_RepeatedMembers_AverageIdentityCountsEveryPair()
+    {
+        const string a = "ACGTTGCAGGCTAACG";
+        const string b = "ACGTTGCAGGCTAACT";
+        var genomes = Genomes(("g1", new[] { ("a1", a), ("b", b) }), ("g2", new[] { ("a2", a) }));
+
+        var cluster = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).Single();
+
+        Assert.That(cluster.AverageIdentity, Is.EqualTo((1.0 + 2 * 15.0 / 16) / 3).Within(1e-12));
+    }
+
+    [Test]
+    public void ClusterPresenceAbsence_EqualsMatrixOfClusterGenes()
+    {
+        var genomes = Genomes(("g1", new[] { ("a", S), ("d", Diff) }), ("g2", new[] { ("b", S1Sub) }));
+        var expected = PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(
+            genomes, PanGenomeAnalyzer.ClusterGenes(genomes, 0.8).ToList()).ToList();
+
+        var rows = PanGenomeAnalyzer.ClusterPresenceAbsence(genomes, 0.8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows.Select(r => r.GenomeId), Is.EqualTo(expected.Select(r => r.GenomeId)));
+            for (int i = 0; i < expected.Count; i++)
+                Assert.That(rows[i].GenePresence, Is.EquivalentTo(expected[i].GenePresence));
+            Assert.That(PanGenomeAnalyzer.ClusterPresenceAbsence(Genomes()), Is.Empty);
+        });
+    }
 }

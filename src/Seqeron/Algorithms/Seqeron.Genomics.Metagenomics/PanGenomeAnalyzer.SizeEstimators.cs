@@ -100,18 +100,7 @@ public static partial class PanGenomeAnalyzer
     public static ExponentialDecayModel FitExponentialDecay(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = DefaultIdentityThreshold)
-        => FitExponentialDecay(PresenceAbsenceOfClusters(genomes, identityThreshold));
-
-    private static IEnumerable<GenePresenceRow> PresenceAbsenceOfClusters(
-        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
-        double identityThreshold)
-    {
-        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
-        if (genomes == null || genomes.Count == 0)
-            return Array.Empty<GenePresenceRow>();
-
-        return CreatePresenceAbsenceMatrix(genomes, ClusterGenes(genomes, identityThreshold).ToList());
-    }
+        => FitExponentialDecay(ClusterPresenceAbsence(genomes, identityThreshold));
 
     /// <summary>Mean number of clusters shared by n genomes over all C(G,n) subsets, n = 1..G.</summary>
     private static double[] ExpectedCoreGeneCurve(bool[][] presence)
@@ -365,7 +354,7 @@ public static partial class PanGenomeAnalyzer
         IReadOnlyList<int>? componentCounts = null,
         double coreDetectionProbability = 1.0)
         => EstimateBinomialMixture(
-            PresenceAbsenceOfClusters(genomes, identityThreshold), componentCounts, coreDetectionProbability);
+            ClusterPresenceAbsence(genomes, identityThreshold), componentCounts, coreDetectionProbability);
 
     private static BinomialMixtureModel FitBinomialMixture(int[] observed, int k, double coreProbability)
     {
