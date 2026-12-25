@@ -89,6 +89,17 @@
 - Reference code opened in the 2026-12-25 review (B17 WP19, PointFinder): PyPI `resfinder` 4.7.3 `cge/pointfinder.py` (the GitHub `master` clone is the older 4.3.3 and differs: RNA genes, promoter renaming, indel end positions, the `n.` / `r.` known-mutation branches), `cge/phenotype2genotype/{res_profile,isolate,feature}.py`, `cge/output/{std_results,gene_result,seq_variation_result}.py`, `run_resfinder.py`, `cge/config.py`; `cgecore` 2.0.1 `blaster/blaster.py`; pointfinder_db 4.2.0 (README table format, `phenotypes.txt`, `resistens-overview.txt`, `genes.txt`, `RNA_genes.txt`). Oracle `tools/review/oracles/B17/pointfinder_oracle.py` runs the unmodified `resfinder` command line; `pointfinder_fixture.py` prints the unit-test values.
 - Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
 
+### RGI contig input (WP21)
+
+- arpcard/rgi commit c3b6446 (6.0.8): `app/ORF.py`, `RGI.py`, `Filter.py`, `HomologModel.py`, `Base.py`,
+  `RrnaModel.py`. Prodigal tag v2.6.3 source (hyattpd/Prodigal): `main.c`, `sequence.c`, `node.c`, `gene.c`.
+  NCBI `blast_setup.c`, `blast_stat.c` (only X is an ambiguous residue for protein queries).
+- Oracles: Debian `prodigal` 2.6.3, BLAST+ 2.12.0, `pyrodigal` 3.7.1 (imported by RGI; its gene calls differ from the
+  binary on some inputs, the binary is the reference). RGI is not on PyPI; it was run from the git clone.
+- `rgi_contig_oracle.py`: 40 cases for each of seeds 1-10, 0 differ after the fixes (for example seed 10: 1554 protein
+  hits, 11 rRNA hits). `prodigal_oracle.py`: seeds 2-4, 0 of 180 cases differ. `rgi_models_oracle.py` seeds 1, 2 with
+  30 % of queries ending in `*`: 600 cases (8276 hits), 0 differ.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Zankari et al. (2012)
@@ -158,6 +169,8 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
   source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 loses exact words of the
   compressed lookup at `-threshold 100`), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,
   `blast_parameters.c`, `blast_setup.c`, `blast_engine.c`). Oracle `tools/review/oracles/B17/amrfinder_oracle.py`.
+
+- **2026-12-25**: review B17 WP21: RGI contig input (ORF calling and nudges); blastp query composition.
 
 - **2026-12-25**: review B17 WP19: PointFinder (chromosomal point mutations) as ResFinder 4.7.3 reports them.
 

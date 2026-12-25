@@ -109,6 +109,17 @@ BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracle
 | AMR-M6 | Word-size-5 blastp and tblastn searches | HSP rows identical to BLAST+ |
 | AMR-M7 | Invalid input and options; protein with > 20 X | exceptions; skipped |
 
+### RGI contig input (WP21)
+
+| ID | Case | Expected |
+|----|------|----------|
+| RGIC-M1 | `FindResistanceGenesInContigs` on the oracle cases (homolog / variant / overexpression / rRNA, Loose, `--include_nudge`, both nudge directions, both strands) | RGI 6.0.8 rows, bit scores, E-values |
+| RGIC-M2 | `PredictGenesProdigal`: masked N run, ambiguity codes, partial genes | Prodigal 2.6.3 `-m -n -p single` genes and proteins |
+| RGIC-M3 | 19 999 / 20 000 nt, `--low_quality` | metagenomic / single mode |
+| RGIC-M4 | no ORF | nothing reported (rRNA included) |
+| RGIC-M5 | invalid input | exceptions |
+| RGIC-M6 | query with `*`, B, Z | `blastp` E-value and bit score |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
@@ -116,4 +127,6 @@ BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracle
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiContigs_Tests.cs` (fixture `TestData/Rgi/rgi_contig_cases.json.gz`)
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesInContigsTests.cs`
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`, `FindAmrElementsTests.cs`

@@ -147,7 +147,7 @@ public static class BlastProteinSearch
             // BlastHitSavingParametersUpdate: comp_based_stats 2/3 stretch the preliminary E-value by 5
             double stretch = mode is BlastCompositionAdjustment.Mode.Conditional or BlastCompositionAdjustment.Mode.Unconditional ? 5.0 : 1.0;
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, BlastProteinExtension.BlastSeqSrcMinLength,
-                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked), stretch);
+                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked, onlyStandardResidues: false), stretch);
             var index = wordLength == BlastProteinExtension.WordSize ? BuildLookup(masked, excluded, options.NeighborhoodThreshold) : null;
             var compressed = index is null ? BlastCompressedWords.BuildLookup(masked, excluded, options.CompressedThreshold) : null;
             var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);

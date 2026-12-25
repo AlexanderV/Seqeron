@@ -42,7 +42,7 @@ Supply exactly one database:
 | `resistanceDatabase` | `{ motif, name, antibioticClass }`[] | one of four | Exact markers. |
 | `referenceGenes` | `{ geneId, sequence, name, antibioticClass }`[] | one of four | Resistance genes. |
 | `proteinModels` | `{ id, proteinSequence, name, antibioticClass, bitScoreCutoff }`[] | one of four | Protein models. |
-| `rgiModels` | `{ modelType, id, sequence, name, antibioticClass, bitScoreCutoff, snps? }`[] | one of four | `modelType`: `protein_homolog`, `protein_variant`, `protein_overexpression`, `rrna_gene_variant`. Variant/overexpression/rRNA models without `snps` are ignored (as RGI). |
+| `rgiModels` | `{ modelType, id, sequence, name, antibioticClass, bitScoreCutoff, snps?, dnaSequence?, isPartial? }`[] | one of four | `modelType`: `protein_homolog`, `protein_variant`, `protein_overexpression`, `rrna_gene_variant`. Variant/overexpression/rRNA models without `snps` are ignored (as RGI). |
 | `identityThreshold` | number | No (0.90) | `referenceGenes` only. |
 | `coverageThreshold` | number | No (0.60) | `referenceGenes` only. |
 | `wordSize` | integer | No (28) | `referenceGenes` only; shorter genes cannot be hit. |
@@ -88,4 +88,5 @@ Identity = 7 identical columns / 7 alignment columns = 1.
 
 ## See Also
 
+- [find_resistance_genes_in_contigs](find_resistance_genes_in_contigs.md)
 - [predict_functions](predict_functions.md)

@@ -585,6 +585,7 @@
 | find_pathway_enrichment | Metagenomics | MetagenomicsAnalyzer.FindPathwayEnrichment | MetagenomicsAnalyzer.cs#L1724 | 0/0 | – | – | Build-Ready |
 | find_point_mutations | Metagenomics | MetagenomicsAnalyzer.FindPointMutations | MetagenomicsAnalyzer.PointFinder.cs | 0/0 | – | – | Build-Ready |
 | find_resistance_genes | Metagenomics | MetagenomicsAnalyzer.FindResistanceGenes | MetagenomicsAnalyzer.Resistance.cs | 0/0 | – | – | Build-Ready |
+| find_resistance_genes_in_contigs | Metagenomics | MetagenomicsAnalyzer.FindResistanceGenesInContigs | MetagenomicsAnalyzer.RgiContigs.cs | 0/0 | – | – | Build-Ready |
 | find_significant_taxa | Metagenomics | MetagenomicsAnalyzer.FindSignificantTaxa | MetagenomicsAnalyzer.cs#L2079 | 0/0 | – | – | Build-Ready |
 | fit_core_new_gene_decay | Metagenomics | PanGenomeAnalyzer.FitExponentialDecay | PanGenomeAnalyzer.SizeEstimators.cs#L77 | 0/0 | – | – | Build-Ready |
 | fit_heaps_law | Metagenomics | PanGenomeAnalyzer.FitHeapsLaw | PanGenomeAnalyzer.cs#L378 | 0/0 | – | – | Build-Ready |

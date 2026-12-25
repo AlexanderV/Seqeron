@@ -43,25 +43,31 @@ public static class BlastUngappedKarlin
     /// (<c>sbp->ambiguous_res</c>) and are not counted. Returns <see cref="Standard"/> when the parameters cannot be computed
     /// (empty query or non-negative expected score).
     /// </summary>
-    public static Block Compute(string query)
+    public static Block Compute(string query) => Compute(query, onlyStandardResidues: true);
+
+    // NCBI blast_setup.c declares only X ambiguous for protein queries, so B, Z and the stop '*' take part in the query
+    // composition with their matrix rows (blastp, onlyStandardResidues = false; verified against BLAST+ 2.12.0).
+    internal static Block Compute(string query, bool onlyStandardResidues)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var comp = new double[20];
+        int rows = onlyStandardResidues ? 20 : ProteinAligner.Labels.Length;
+        int ambiguous = ProteinAligner.Labels.IndexOf('X');
+        var comp = new double[rows];
         double total = 0;
         foreach (char ch in query)
         {
             int i = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(ch));
-            if (i is >= 0 and < 20) { comp[i]++; total++; }
+            if (i >= 0 && i < rows && i != ambiguous) { comp[i]++; total++; }
         }
         if (total == 0) return Standard;
 
         // BlastScoreFreqCalc: score distribution of (query residue, background residue).
         const int lo = -4, hi = 11;
         var sprob = new double[hi - lo + 1];
-        for (int a = 0; a < 20; a++)
+        for (int a = 0; a < rows; a++)
             for (int b = 0; b < 20; b++)
             {
-                int s = ProteinAligner.Score(ProteinAligner.Labels[a], ProteinAligner.Labels[b]);
+                int s = BlastProteinExtension.Matrix[a, b];
                 sprob[s - lo] += comp[a] / total * Background[b];
             }
         double scoreSum = 0;

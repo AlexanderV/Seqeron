@@ -395,25 +395,34 @@ public partial class MetagenomicsTools
     private static IEnumerable<ResistanceGeneItem> SearchRgiModels(
         IEnumerable<(string, string)> queries, IReadOnlyList<RgiModelEntry> rgiModels, bool includeLoose, bool includeNudge)
     {
-        var models = rgiModels.Select(e => new MetagenomicsAnalyzer.RgiModel(
-            ParseRgiModelType(e.ModelType),
-            e.Id, e.Sequence, e.Name, e.AntibioticClass, e.BitScoreCutoff)
-        {
-            Snps = e.Snps ?? [],
-        }).ToList();
+        var models = ToRgiModels(rgiModels);
 
         var hits = models.Exists(m => m.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant)
             ? MetagenomicsAnalyzer.FindResistanceGenesByRrnaModels(queries, models, includeLoose, includeNudge)
             : MetagenomicsAnalyzer.FindResistanceGenesByProteinModels(queries, models, includeLoose, includeNudge);
 
-        return hits.Select(h => new ResistanceGeneItem(h.QueryId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
+        return hits.Select(h => ToRgiItem(h, rgiModels));
+    }
+
+    private static List<MetagenomicsAnalyzer.RgiModel> ToRgiModels(IReadOnlyList<RgiModelEntry> rgiModels) =>
+        rgiModels.Select(e => new MetagenomicsAnalyzer.RgiModel(
+            ParseRgiModelType(e.ModelType),
+            e.Id, e.Sequence, e.Name, e.AntibioticClass, e.BitScoreCutoff)
+        {
+            Snps = e.Snps ?? [],
+            DnaSequence = e.DnaSequence,
+            IsPartial = e.IsPartial,
+        }).ToList();
+
+    private static ResistanceGeneItem ToRgiItem(
+        MetagenomicsAnalyzer.RgiModelHit h, IReadOnlyList<RgiModelEntry> rgiModels) =>
+        new(h.QueryId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
             h.Coverage, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd,
             ReverseStrand: h.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant ? h.IsReverseStrand : null,
             ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue,
             ModelType: rgiModels.First(e => e.Id == h.ModelId).ModelType,
             Mutation: h.Mutation is { } m ? $"{m.Original}{m.ReferencePosition}{m.Change}" : null,
-            Nudged: h.Nudged));
-    }
+            Nudged: h.Nudged);
 
     /// <summary>
     /// Test for differential taxon abundance between two condition groups using

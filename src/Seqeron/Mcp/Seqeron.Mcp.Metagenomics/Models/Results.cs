@@ -105,7 +105,9 @@ public record RgiModelEntry(
     string Name,
     string AntibioticClass,
     double BitScoreCutoff,
-    IReadOnlyList<string>? Snps = null);
+    IReadOnlyList<string>? Snps = null,
+    string? DnaSequence = null,
+    bool IsPartial = false);
 
 /// <summary>One resistance-gene hit. <c>Coverage</c> and coordinates are set by the referenceGenes and
 /// proteinModels / rgiModels searches; <c>Category</c>, <c>BitScore</c> and <c>EValue</c> by proteinModels and rgiModels;
@@ -128,6 +130,29 @@ public record ResistanceGeneItem(
     string? ModelType = null,
     string? Mutation = null,
     bool? Nudged = null);
+
+/// <summary>One open reading frame reported by find_resistance_genes_in_contigs (1-based inclusive contig
+/// coordinates; <c>Partial</c> = Prodigal's left/right end flags).</summary>
+public record ContigOrfItem(
+    string OrfId, string ContigId, int Start, int End, string Strand, string Partial, string ProteinSequence);
+
+/// <summary>One hit of find_resistance_genes_in_contigs. <c>Hit.GeneId</c> is the ORF id (protein models) or the contig
+/// id (rRNA models); the other fields are RGI's contig columns (null for rRNA hits).</summary>
+public record ContigResistanceHit(
+    ResistanceGeneItem Hit,
+    string ContigId,
+    int? Start = null,
+    int? End = null,
+    string? Strand = null,
+    string? Note = null,
+    int? PossibleStart = null,
+    int? PossibleEnd = null,
+    string? PossibleProteinSequence = null,
+    string? MissedBases = null);
+
+/// <summary>Result of find_resistance_genes_in_contigs.</summary>
+public record FindResistanceGenesInContigsResult(
+    bool Metagenomic, IReadOnlyList<ContigOrfItem> Orfs, IReadOnlyList<ContigResistanceHit> Hits);
 
 /// <summary>Result of find_resistance_genes.</summary>
 public record FindResistanceGenesResult(IReadOnlyList<ResistanceGeneItem> Items);

@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **34 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **35 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -42,6 +42,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_pathway_enrichment` | Hypergeometric pathway over-representation with `p.adjust` adjustment and Storey q-values. |
 | `find_point_mutations` | PointFinder chromosomal point-mutation resistance (ResFinder 4.7.3): per-gene search, codon / nucleotide comparison, indels, premature stops, RNA genes, promoters, phenotypes and the unknown-mutation report, over one caller-supplied species database. |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
+| `find_resistance_genes_in_contigs` | CARD RGI on contigs: Prodigal ORF calling, protein models with the Strict-to-Perfect nudge, rRNA models. |
 | `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |
 | `fit_core_new_gene_decay` | Tettelin 2005 exponential decay fits of the core genome and of the new genes per genome. |
 | `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |

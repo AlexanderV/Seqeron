@@ -16,6 +16,7 @@ Two published detection methods over caller-supplied databases:
 2. **CARD RGI protein homolog model** on protein sequences [6] — `FindResistanceGenesByProteinHomology`.
 
 3. **AMRFinderPlus** classification of proteins and contigs (§2.5) — `FindAmrElements` / `ClassifyAmrHits`.
+4. **CARD RGI on contigs** (§2.6): Prodigal ORF calling, protein models, nudges — `FindResistanceGenesInContigs`.
 
 `FindResistanceGenes` is the exact-marker special case of (1): identity 1, coverage 1, the whole motif as seed.
 Curated databases (ResFinder, CARD, AMRFinderPlus) are not bundled.
@@ -64,7 +65,7 @@ classified on its own.
   list per model over all contigs and stores the list itself under each contig, so which Loose hits appear depends on
   the order of the contigs; this is reproduced (each hit reported once).
 - **`--include_nudge`** — when a result has no Perfect or Strict hit, Loose hits with ≥ 95 % identity become Strict and
-  the whole Loose set is returned. RGI's contig-only Perfect nudge needs its ORF prediction and does not apply.
+  the whole Loose set is returned. RGI's Strict-to-Perfect nudge applies to contig input only (§2.6).
 
 ### 2.4 PointFinder (chromosomal point mutations)
 
@@ -106,6 +107,24 @@ NCBI AMRFinderPlus 4.2.22 (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`) [9].
 - **Selection** — best hit per target and locus (protein and translated hits of one annotated gene compete), fusion
   proteins joined (`::`), symbol, class, subclass and name from the matched node; core elements only unless `--plus`.
 
+### 2.6 RGI contig input (`rgi main -t contig`)
+
+Port of RGI 6.0.8 (`app/ORF.py`, `RGI.py`, `Filter.py`, `Base.py`).
+
+- **ORF calling** (Prodigal 2.6.3, RGI's default): `-m -n -p single` when every contig has at least 20 000 nt and
+  `--low_quality` is off — one model trained on all contigs with the motif (non-Shine-Dalgarno) start trainer; else
+  `-m -p meta`. Runs of at least 50 N followed by another base are masked; genes may run off contig ends (partial).
+  U is passed as an unknown symbol.
+- **Protein models** get each ORF protein with the stop `*` Prodigal writes, as `blastp` receives it (the `*` is part of
+  the query composition and length, so E-values depend on it).
+- **Strict-to-Perfect nudge** (homolog hits, identity 100 % after rounding to two decimals; with or without
+  `--include_nudge`): an ORF shorter than, and contained in, the reference is extended upstream by the missing codons
+  (first added L, M, I or V read as M); an ORF longer than a reference it contains is trimmed to the reference length
+  when the reference CDS is complete. A hit whose extended / trimmed translation equals the reference becomes Perfect.
+- **rRNA models** run on the contigs (§2.3). When no ORF is found on any contig RGI reports nothing, rRNA hits included.
+- AMRFinderPlus predicts no genes: `-n` alone is a translated search, `-n -p -g` takes the caller's annotation
+  (§2.5), so no ORF calling applies to it.
+
 ## 3. Contract
 
 | Method | Inputs | Output |
@@ -114,6 +133,7 @@ NCBI AMRFinderPlus 4.2.22 (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`) [9].
 | `FindResistanceGenesByProteinHomology` | proteins, `ResistanceModel`s, includeLoose false, maxEValue 10 | `RgiHit` per HSP (category, bit score, E-value, identity, coverage, 1-based query/model coordinates) |
 | `FindResistanceGenesByProteinModels` | proteins, `RgiModel`s (homolog, variant, overexpression), includeLoose, includeNudge | `RgiModelHit` (category, nudged, mutation, bit score, E-value, coordinates) |
 | `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
+| `FindResistanceGenesInContigs` | contigs (IUPAC), `RgiModel`s of any type, `RgiContigOptions` (LowQuality, IncludeLoose, IncludeNudge, MaxEValue 10, MetagenomicModels) | `RgiContigAnalysis`: mode, ORFs, `RgiContigHit` (protein hit, ORF, contig coordinates, nudge columns), rRNA hits |
 | `FindPointMutations` | contigs, `PointFinderDatabase` (`Parse` of the species files), identity 0.80, coverage 0.60, unknown / ignore-indels / ignore-stops switches, genes | `PointFinderResult`: regions (identity, coverage, coordinates), variants (name, type, position, codons, amino acids, known), phenotype per antibiotic, ResFinder's two text reports |
 | `FindAmrElements` | `AmrFinderDatabase` (`Parse` of fam.tsv, AMRProt.fa, AMR.LIB), proteins and/or contigs, annotation (required for both), `AmrFinderOptions` (Plus false, MinIdentity null, MinPartialCoverage 0.5, ReportAllEqual false, TranslationTable 11) | `AmrFinderHit` rows in `amrfinder` order; `ToAmrFinderTsv` |
 | `ClassifyAmrHits` | database, `AmrAlignment` HSPs of blastp / tblastn, `AmrHmmHit` rows, options, annotation, contig lengths | the same rows from precomputed searches (`amr_report`) |
@@ -152,7 +172,7 @@ number of word hits).
 ## 5. Implementation Notes
 
 Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs` (ResFinder, markers, homolog entry point),
-`MetagenomicsAnalyzer.Rgi.cs` (RGI models) and `MetagenomicsAnalyzer.PointFinder*.cs` (PointFinder: database parser, mismatch caller,
+`MetagenomicsAnalyzer.Rgi.cs` (RGI models), `MetagenomicsAnalyzer.RgiContigs.cs` (contig input; ORFs from `GenomeAnnotator`'s Prodigal port) and `MetagenomicsAnalyzer.PointFinder*.cs` (PointFinder: database parser, mismatch caller,
 search and reports), `MetagenomicsAnalyzer.Amr*.cs` (AMRFinderPlus; searches in `BlastProteinSearch`,
 `BlastTranslatedSearch` of `Seqeron.Genomics.Alignment`). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
@@ -183,6 +203,11 @@ report, both for the classification of the BLAST+ / HMMER output (`files`) and f
 (`search`). BLAST+ 2.12.0 is not a usable reference for `tblastn -word_size 5 -threshold 100`: its compressed-alphabet
 lookup loses exact words (two residues of one group no longer match), which 2.17.0 does not. `amrfinder_fixture.py` builds the unit-test fixture and records its reports.
 
+RGI contig input: `tools/review/oracles/B17/rgi_contig_oracle.py` runs the unmodified `RGI` class (commit c3b6446,
+Prodigal 2.6.3, BLAST+ 2.12.0) on contigs cut from random genomes with N runs and ambiguity codes; `prodigal_oracle.py`
+compares the gene calls with the Prodigal binary; `rgi_contig_fixture.py` builds the unit-test fixture.
+`blastp_composition_oracle.py` checks queries with B, Z, X and `*` (3040 HSPs, 0 differ).
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
@@ -190,12 +215,14 @@ lookup loses exact words (two residues of one group no longer match), which 2.17
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 | 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
 | 4 | AMRFinderPlus without `--organism` | point mutations, susceptibility alleles, `POINT_DISRUPT` and organism-specific suppression are not reported; GFF files are not parsed (loci are given as objects) |
+| 5 | RGI contig input, metagenomic mode | the library's own pre-trained models instead of Prodigal's 50 GPL-3.0 models, unless the caller passes them (`MetagenomicModels`); with Prodigal's models the output equals RGI's |
+| 6 | RGI contig input | Prodigal's truncation of training input beyond 32 Mb is not reproduced; DIAMOND and pyrodigal ORF finder options of RGI are not provided |
 | 3 | PointFinder defects of ResFinder 4.7.3 (kept by default, `CorrectReferenceDefects` removes them) | the drug string of a "stop codon" section and every drug / PMID of a legacy table is joined character by character (`R, i, f, a, ...`); a required mutation counts only when it lies in a gene searched earlier; `-g` drops the "excluded" section |
 
 ## 6. Limitations
 
 Databases and cut-offs are caller-supplied. Not covered: PointFinder on sequencing reads (KMA mapping) and ResFinder's HTML /
-JSON file layout (the results are returned as objects and as the two text reports), RGI ORF prediction from contigs, RGI's protein
+JSON file layout (the results are returned as objects and as the two text reports), RGI's protein
 knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus `--organism` analyses (point mutations).
 
 ## 7. Example

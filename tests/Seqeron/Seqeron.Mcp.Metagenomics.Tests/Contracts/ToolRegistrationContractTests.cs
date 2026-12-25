@@ -39,6 +39,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_pathway_enrichment",
         "find_point_mutations",
         "find_resistance_genes",
+        "find_resistance_genes_in_contigs",
         "find_significant_taxa",
         "fit_core_new_gene_decay",
         "fit_heaps_law",
