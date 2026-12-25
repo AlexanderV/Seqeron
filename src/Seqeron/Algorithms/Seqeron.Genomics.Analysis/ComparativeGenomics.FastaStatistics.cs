@@ -1,7 +1,7 @@
 namespace Seqeron.Genomics.Analysis;
 
 // FASTA36 statistics (E() estimation from the scores of a library search), shared by the FASTA-family searches of
-// COMPGEN-COMPARE-001 (Tettelin 2005: ssearch, and later fasta / tfasty).
+// COMPGEN-COMPARE-001 (Tettelin 2005: ssearch, fasta, and later tfasty).
 //
 // Derived from FASTA 36.3.8i (github.com/wrpearson/fasta36, tag v36.3.8i_14-Nov-2020), files src/scaleswn.c, src/alt_parms.h,
 // src/mrandom.c and src/compacc2.c.
@@ -85,6 +85,8 @@ public static partial class ComparativeGenomics
         public FastaStatisticsMethod Method { get; private set; }
 
         private readonly int _n0;
+        private double _zsOff;                          // z offset of a library scored only in part (fasta heuristic)
+        private double _scored = 1, _optimized = 1;     // FASTA's tot_scores / s_cnt[score_ix]
         private double _rho, _mu, _meanVarSqrt;         // regression / unscaled
         private double _lambda, _k, _h;                 // MLE / Altschul-Gish
 
@@ -93,12 +95,25 @@ public static partial class ComparativeGenomics
         /// <summary>
         /// Fits the distribution. <paramref name="shuffled"/> is FASTA's <c>-z 11</c> (shuffled scores: no trimming of high
         /// scores). <paramref name="scores"/> may be reordered. Gap penalties are positive costs (a gap of k residues costs
-        /// open + k * extend).
+        /// open + k * extend). A heuristic search optimizes only part of the library scores: <paramref name="fitted"/> are
+        /// the counts of the comparisons that produced <paramref name="scores"/> (the shuffles' own counts for shuffled
+        /// scores), which shift the z-scores (<c>zs_off</c>); <paramref name="searched"/> are the counts of the library
+        /// search, which set the trimming and censoring thresholds. Null means every score is optimized, as in
+        /// <c>ssearch</c>.
         /// </summary>
         public static FastaStatistics Fit(FastaScore[] scores, int queryLength, FastaStatisticsMatrix matrix,
-            int gapOpen, int gapExtend, bool shuffled)
+            int gapOpen, int gapExtend, bool shuffled, (int Total, int Optimized)? fitted = null,
+            (int Total, int Optimized)? searched = null)
         {
             var s = new FastaStatistics(queryLength);
+            if (fitted is { Total: > 10 } f)
+            {
+                double fraction = Math.Min(1.0, (double)f.Optimized / f.Total);
+                if (fraction > 0.0 && fraction < 1.0) s._zsOff = -Math.Log(fraction) / PiOverSqrt6;
+            }
+
+            if ((searched ?? fitted) is { } counts) (s._scored, s._optimized) = (counts.Total, counts.Optimized);
+
             bool trim = !shuffled;
             if (scores.Length < 10)
                 s.FitAltschulGish(matrix, gapOpen, gapExtend);
@@ -117,14 +132,14 @@ public static partial class ComparativeGenomics
             {
                 case FastaStatisticsMethod.Regression:
                     if (score <= 0 || length < MinLength) return 0;
-                    z = (score - _rho * (LnFactor * Math.Log(length)) - _mu) / _meanVarSqrt;
+                    z = _zsOff + (score - _rho * (LnFactor * Math.Log(length)) - _mu) / _meanVarSqrt;
                     break;
                 case FastaStatisticsMethod.MaximumLikelihood:
                 {
                     double n1 = Math.Max(length, 1.0), m = Math.Max((double)_n0, 1.0);
                     double v = _lambda * score - Math.Log(_k * n1 * m);
                     v = -v + EulerGamma;
-                    z = v / -PiOverSqrt6;
+                    z = v / -PiOverSqrt6 + _zsOff;
                     break;
                 }
                 case FastaStatisticsMethod.AltschulGish:
@@ -137,7 +152,7 @@ public static partial class ComparativeGenomics
                     break;
                 }
                 default:
-                    z = (score - _mu) / _meanVarSqrt;
+                    z = _zsOff + (score - _mu) / _meanVarSqrt;
                     break;
             }
 
@@ -207,8 +222,8 @@ public static partial class ComparativeGenomics
             double t = 0.01 / ((double)n * matrix.UngappedK * _n0 * averageLength);
             t = -Math.Log(t) / (matrix.UngappedLambda * lengthFactor);
             int maxScore = (int)(t + 0.5);
-            // ssearch scores every library sequence, so s_info.tot_scores = s_cnt = nstats and z = 1 / nstats.
-            double z = 1.0 / n;
+            // tot_scores / (nstats * s_cnt): 1 / nstats when every library score is optimized (ssearch).
+            double z = _scored / (n * _optimized);
             z = (Math.Log(z) + EulerGamma) / -PiOverSqrt6;
             return (maxScore, z < 3.0 ? -1.0 : 10.0 * z + 50.0);
         }
@@ -517,7 +532,7 @@ public static partial class ComparativeGenomics
                     _meanVarSqrt = Math.Sqrt(10.0);
                 }
 
-                if (_meanVarSqrt * _meanVarSqrt < 0.01) _meanVarSqrt = Math.Sqrt(_mu > 1.0 ? _mu : 1.0);
+                // FASTA then sets mean_var = mu but keeps mean_var_sqrt (0 when every score was trimmed: z = +-inf).
                 if (trimmed < 5) break;
             }
         }
@@ -527,7 +542,7 @@ public static partial class ComparativeGenomics
         {
             Method = FastaStatisticsMethod.AltschulGish;
             var parameters = LookUp(matrix.AltschulParameters, gapOpen + gapExtend, gapExtend)
-                ?? LookUp(FastaBlosum62Parameters, gapOpen + gapExtend, gapExtend)
+                ?? (matrix.IsDna ? null : LookUp(FastaBlosum62Parameters, gapOpen + gapExtend, gapExtend))
                 // proc_hist_a() then uses uninitialized variables: there is no FASTA result to reproduce.
                 ?? throw new NotSupportedException(
                     $"FASTA has no statistical parameters for gap penalties {gapOpen}/{gapExtend}, needed because the " +
@@ -555,7 +570,8 @@ public static partial class ComparativeGenomics
             if (trim)
             {
                 int n = scores.Length;
-                censored = n / 20.0 > 1000.0 ? 1000.0 / n : 0.05;
+                double optimized = _optimized / _scored; // opt_correct
+                censored = n / 20.0 > 1000.0 ? 1000.0 / (n * optimized) : 0.05 / optimized;
                 if (censored > 0.4) censored = 0.2;
             }
 
@@ -657,38 +673,44 @@ public static partial class ComparativeGenomics
     }
 
     // alt_parms.h: rows (gap = open + extend, extend, lambda, K, H); row 0 is the ungapped value.
+    // alt_parms.h holds them in single precision, hence the float literals.
     internal static readonly (int Gap, int Extend, double Lambda, double K, double H)[] FastaBlosum50Parameters =
     [
-        (0, 0, 0.232, 0.11, 0.34), (16, 4, 0.222, 0.08, 0.31), (16, 3, 0.213, 0.06, 0.27), (16, 2, 0.207, 0.05, 0.24),
-        (16, 1, 0.180, 0.024, 0.15), (15, 8, 0.222, 0.09, 0.31), (15, 7, 0.219, 0.08, 0.29), (15, 6, 0.219, 0.08, 0.29),
-        (15, 5, 0.216, 0.07, 0.28), (15, 4, 0.216, 0.07, 0.28), (15, 3, 0.210, 0.06, 0.25), (15, 2, 0.202, 0.05, 0.22),
-        (15, 1, 0.166, 0.018, 0.11), (14, 8, 0.218, 0.08, 0.29), (14, 7, 0.214, 0.07, 0.27), (14, 6, 0.214, 0.07, 0.27),
-        (14, 5, 0.214, 0.07, 0.27), (14, 4, 0.205, 0.05, 0.24), (14, 3, 0.201, 0.05, 0.22), (14, 2, 0.188, 0.034, 0.17),
-        (14, 1, 0.140, 0.009, 0.07), (13, 8, 0.211, 0.06, 0.27), (13, 7, 0.205, 0.05, 0.24), (13, 6, 0.205, 0.05, 0.24),
-        (13, 5, 0.205, 0.05, 0.24), (13, 4, 0.202, 0.05, 0.22), (13, 3, 0.188, 0.034, 0.18), (13, 2, 0.174, 0.025, 0.13),
-        (13, 1, 0.114, 0.006, 0.04), (12, 7, 0.205, 0.06, 0.24), (12, 6, 0.197, 0.05, 0.21), (12, 5, 0.197, 0.05, 0.21),
-        (12, 4, 0.192, 0.04, 0.18), (12, 3, 0.178, 0.028, 0.15), (12, 2, 0.158, 0.019, 0.10), (11, 8, 0.197, 0.05, 0.21),
-        (11, 7, 0.190, 0.04, 0.19), (11, 6, 0.190, 0.04, 0.19), (11, 5, 0.184, 0.04, 0.17), (11, 4, 0.177, 0.031, 0.15),
-        (11, 3, 0.167, 0.028, 0.11), (11, 2, 0.130, 0.009, 0.06), (10, 8, 0.183, 0.04, 0.17), (10, 7, 0.178, 0.035, 0.16),
-        (10, 6, 0.178, 0.035, 0.16), (10, 5, 0.168, 0.026, 0.13), (10, 4, 0.156, 0.020, 0.10), (10, 3, 0.139, 0.013, 0.07),
-        (10, 2, 0.099, 0.007, 0.03), (9, 7, 0.164, 0.029, 0.13), (9, 6, 0.152, 0.021, 0.10), (9, 5, 0.152, 0.021, 0.10),
-        (9, 4, 0.134, 0.014, 0.07), (9, 3, 0.107, 0.008, 0.04), (8, 8, 0.139, 0.017, 0.08), (8, 7, 0.134, 0.015, 0.07),
-        (8, 6, 0.127, 0.013, 0.06), (8, 5, 0.117, 0.011, 0.05), (8, 4, 0.101, 0.009, 0.03), (7, 7, 0.100, 0.010, 0.04),
-        (7, 6, 0.094, 0.010, 0.03),
+        (0, 0, 0.232f, 0.11f, 0.34f), (16, 4, 0.222f, 0.08f, 0.31f), (16, 3, 0.213f, 0.06f, 0.27f), (16, 2, 0.207f, 0.05f, 0.24f),
+        (16, 1, 0.180f, 0.024f, 0.15f), (15, 8, 0.222f, 0.09f, 0.31f), (15, 7, 0.219f, 0.08f, 0.29f), (15, 6, 0.219f, 0.08f, 0.29f),
+        (15, 5, 0.216f, 0.07f, 0.28f), (15, 4, 0.216f, 0.07f, 0.28f), (15, 3, 0.210f, 0.06f, 0.25f), (15, 2, 0.202f, 0.05f, 0.22f),
+        (15, 1, 0.166f, 0.018f, 0.11f), (14, 8, 0.218f, 0.08f, 0.29f), (14, 7, 0.214f, 0.07f, 0.27f), (14, 6, 0.214f, 0.07f, 0.27f),
+        (14, 5, 0.214f, 0.07f, 0.27f), (14, 4, 0.205f, 0.05f, 0.24f), (14, 3, 0.201f, 0.05f, 0.22f), (14, 2, 0.188f, 0.034f, 0.17f),
+        (14, 1, 0.140f, 0.009f, 0.07f), (13, 8, 0.211f, 0.06f, 0.27f), (13, 7, 0.205f, 0.05f, 0.24f), (13, 6, 0.205f, 0.05f, 0.24f),
+        (13, 5, 0.205f, 0.05f, 0.24f), (13, 4, 0.202f, 0.05f, 0.22f), (13, 3, 0.188f, 0.034f, 0.18f), (13, 2, 0.174f, 0.025f, 0.13f),
+        (13, 1, 0.114f, 0.006f, 0.04f), (12, 7, 0.205f, 0.06f, 0.24f), (12, 6, 0.197f, 0.05f, 0.21f), (12, 5, 0.197f, 0.05f, 0.21f),
+        (12, 4, 0.192f, 0.04f, 0.18f), (12, 3, 0.178f, 0.028f, 0.15f), (12, 2, 0.158f, 0.019f, 0.10f), (11, 8, 0.197f, 0.05f, 0.21f),
+        (11, 7, 0.190f, 0.04f, 0.19f), (11, 6, 0.190f, 0.04f, 0.19f), (11, 5, 0.184f, 0.04f, 0.17f), (11, 4, 0.177f, 0.031f, 0.15f),
+        (11, 3, 0.167f, 0.028f, 0.11f), (11, 2, 0.130f, 0.009f, 0.06f), (10, 8, 0.183f, 0.04f, 0.17f), (10, 7, 0.178f, 0.035f, 0.16f),
+        (10, 6, 0.178f, 0.035f, 0.16f), (10, 5, 0.168f, 0.026f, 0.13f), (10, 4, 0.156f, 0.020f, 0.10f), (10, 3, 0.139f, 0.013f, 0.07f),
+        (10, 2, 0.099f, 0.007f, 0.03f), (9, 7, 0.164f, 0.029f, 0.13f), (9, 6, 0.152f, 0.021f, 0.10f), (9, 5, 0.152f, 0.021f, 0.10f),
+        (9, 4, 0.134f, 0.014f, 0.07f), (9, 3, 0.107f, 0.008f, 0.04f), (8, 8, 0.139f, 0.017f, 0.08f), (8, 7, 0.134f, 0.015f, 0.07f),
+        (8, 6, 0.127f, 0.013f, 0.06f), (8, 5, 0.117f, 0.011f, 0.05f), (8, 4, 0.101f, 0.009f, 0.03f), (7, 7, 0.100f, 0.010f, 0.04f),
+        (7, 6, 0.094f, 0.010f, 0.03f),
     ];
 
     private static readonly (int Gap, int Extend, double Lambda, double K, double H)[] FastaBlosum62Parameters =
     [
-        (0, 0, 0.318, 0.13, 0.40), (12, 3, 0.305, 0.10, 0.38), (12, 2, 0.300, 0.09, 0.34), (12, 1, 0.275, 0.05, 0.25),
-        (11, 3, 0.301, 0.09, 0.36), (11, 2, 0.286, 0.07, 0.29), (11, 1, 0.255, 0.035, 0.19), (10, 4, 0.293, 0.08, 0.33),
-        (10, 3, 0.281, 0.06, 0.29), (10, 2, 0.266, 0.04, 0.24), (10, 1, 0.216, 0.014, 0.12), (9, 5, 0.286, 0.08, 0.29),
-        (9, 4, 0.273, 0.06, 0.25), (9, 2, 0.244, 0.030, 0.18), (9, 1, 0.176, 0.008, 0.06), (8, 8, 0.270, 0.06, 0.25),
-        (8, 7, 0.270, 0.06, 0.25), (8, 6, 0.262, 0.05, 0.23), (8, 5, 0.262, 0.05, 0.23), (8, 4, 0.262, 0.05, 0.23),
-        (8, 3, 0.243, 0.035, 0.18), (8, 2, 0.215, 0.021, 0.12), (7, 7, 0.247, 0.05, 0.18), (7, 6, 0.247, 0.05, 0.18),
-        (7, 5, 0.230, 0.030, 0.15), (7, 4, 0.230, 0.030, 0.15), (7, 3, 0.208, 0.021, 0.11), (7, 2, 0.164, 0.009, 0.06),
-        (6, 6, 0.200, 0.021, 0.10), (6, 5, 0.200, 0.021, 0.10), (6, 4, 0.179, 0.014, 0.08), (6, 3, 0.153, 0.010, 0.05),
-        (5, 5, 0.131, 0.009, 0.04),
+        (0, 0, 0.318f, 0.13f, 0.40f), (12, 3, 0.305f, 0.10f, 0.38f), (12, 2, 0.300f, 0.09f, 0.34f), (12, 1, 0.275f, 0.05f, 0.25f),
+        (11, 3, 0.301f, 0.09f, 0.36f), (11, 2, 0.286f, 0.07f, 0.29f), (11, 1, 0.255f, 0.035f, 0.19f), (10, 4, 0.293f, 0.08f, 0.33f),
+        (10, 3, 0.281f, 0.06f, 0.29f), (10, 2, 0.266f, 0.04f, 0.24f), (10, 1, 0.216f, 0.014f, 0.12f), (9, 5, 0.286f, 0.08f, 0.29f),
+        (9, 4, 0.273f, 0.06f, 0.25f), (9, 2, 0.244f, 0.030f, 0.18f), (9, 1, 0.176f, 0.008f, 0.06f), (8, 8, 0.270f, 0.06f, 0.25f),
+        (8, 7, 0.270f, 0.06f, 0.25f), (8, 6, 0.262f, 0.05f, 0.23f), (8, 5, 0.262f, 0.05f, 0.23f), (8, 4, 0.262f, 0.05f, 0.23f),
+        (8, 3, 0.243f, 0.035f, 0.18f), (8, 2, 0.215f, 0.021f, 0.12f), (7, 7, 0.247f, 0.05f, 0.18f), (7, 6, 0.247f, 0.05f, 0.18f),
+        (7, 5, 0.230f, 0.030f, 0.15f), (7, 4, 0.230f, 0.030f, 0.15f), (7, 3, 0.208f, 0.021f, 0.11f), (7, 2, 0.164f, 0.009f, 0.06f),
+        (6, 6, 0.200f, 0.021f, 0.10f), (6, 5, 0.200f, 0.021f, 0.10f), (6, 4, 0.179f, 0.014f, 0.08f), (6, 3, 0.153f, 0.010f, 0.05f),
+        (5, 5, 0.131f, 0.009f, 0.04f),
     ];
+
+    // +5/-4: do_karlin_a() values for equal base frequencies, its loop over three of the four library bases included
+    // (printed by FASTA 36.3.8i), and alt_parms.h nt54_p.
+    private static readonly FastaStatisticsMatrix FastaDnaStatistics = new(0.1915283203125, 0.17292511615109113, true,
+        [(0, 0, 0.192f, 0.173f, 0.36f), (16, 4, 0.192f, 0.177f, 0.36f)]); // single precision, as alt_parms.h
 
     // Declared after the parameter rows: static initializers run in textual order within one file only.
     private static readonly FastaStatisticsMatrix FastaBlosum50Statistics =
