@@ -59,7 +59,9 @@ public static partial class MiRnaAnalyzer
         Seed6mer,      // 6mer: positions 2-7
         Offset6mer,    // offset 6mer: positions 3-8
         /// <summary>Centered site (Shin et al. 2010): ≥ 11 contiguous Watson–Crick pairs at miRNA nt 4–15; emitted by <see cref="MiRnaAnalyzer.FindCenteredSites"/>, not by <see cref="MiRnaAnalyzer.FindTargetSites"/>.</summary>
-        Centered
+        Centered,
+        /// <summary>3'-compensatory site (Friedman et al. 2009): a 7mer/8mer with one G:U wobble or mismatch opposite miRNA nt 2–7 compensated by 3' pairing; emitted by <see cref="MiRnaAnalyzer.FindThreePrimeCompensatorySites"/>, not by <see cref="MiRnaAnalyzer.FindTargetSites"/>.</summary>
+        ThreePrimeCompensatory
     }
 
     /// <summary>
