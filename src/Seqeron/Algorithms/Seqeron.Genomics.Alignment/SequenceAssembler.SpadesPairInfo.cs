@@ -47,6 +47,10 @@ public sealed record SpadesLibraryPairInfo(
     int Library, bool Usable, SpadesInsertSizeEstimate? Estimate, long TotalPairs, long MappedPairs, long NegativePairs, long DistinctEdgePairs,
     IReadOnlyList<SpadesRawPairedPoint> RawIndex)
 {
+    /// <summary>The read paths of a library of a mate-pair-only dataset (<c>HasOnlyMP</c>: no paired-end, unpaired or contig library): SPAdes then maps the library's unpaired reads and both mates of every pair
+    /// as single reads (<c>ShouldObtainSingleReadsPaths</c>) and adds a single-read path extender for the library. Null otherwise.</summary>
+    public SpadesSingleReadLibrary? SingleReadPaths { get; init; }
+
     /// <summary><c>unmerged_read_length</c> of the library: the longest read (used by the distance estimation, <c>GraphDistanceFinder</c>).</summary>
     public int ReadLength { get; init; }
 
@@ -93,6 +97,12 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary>The unpaired reads (the <c>-s</c> library) mapped on the final graph (<c>PairInfoCount::ProcessSingleReads</c>); null without unpaired reads.</summary>
     public SpadesSingleReadLibrary? SingleReads { get; init; }
+
+    /// <summary>The second and further unpaired-read libraries (<c>--s2</c>, ...), each mapped on its own.</summary>
+    public IReadOnlyList<SpadesSingleReadLibrary> AdditionalSingleReads { get; init; } = Array.Empty<SpadesSingleReadLibrary>();
+
+    /// <summary>The reference vertex iteration order of the graph (vertex id order), when known: the PathExtend stage breaks ties over vertices (bounded Dijkstra, <c>LoopTraverser</c> components) in it.</summary>
+    internal IReadOnlyDictionary<string, int>? VertexPositions { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -152,10 +162,23 @@ public static partial class SequenceAssembler
         var edges = graph.PairInfoEdges();
         int threshold = Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50));
         var infos = new List<SpadesLibraryPairInfo>();
-        var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random));        // the BWAIndex of ChooseProperMapper
-        for (int li = 0; li < libraries.Count; li++)
-            infos.Add(graph.CountPairInfo(li, libraries[li], run.ReadPairs![li], threshold, pairOptions, bwa));
-        SpadesSingleReadLibrary? singles = run.SingleReads.Count == 0 ? null : graph.MapSingleReads(run.SingleReads);
+        var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random, vertexPositions: graph.ReferenceVertexPositions()));        // the BWAIndex of ChooseProperMapper
+        var paired = libraries.Where(l => l.Type != SpadesLibraryType.SingleReads).ToList();
+        bool onlyMatePairs = run.SingleLibraries.Count == 0 && contigLibraries is not { Count: > 0 } && paired.All(l => IsSpadesMatePair(l.Type));        // HasOnlyMP
+        for (int li = 0; li < paired.Count; li++)
+        {
+            var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa);
+            // PairInfoCount::run: a library whose insert size could not be estimated is skipped altogether (`continue`)
+            if (onlyMatePairs && info.Usable)
+            {
+                var reads1 = run.ReadPairs[li].Singles.Concat(run.ReadPairs[li].Pairs.SelectMany(p => new[] { p.First, p.Second })).ToList();
+                info = info with { SingleReadPaths = graph.MapSingleReads(reads1, paired[li].Type == SpadesLibraryType.MatePairs ? bwa.Value : null) };
+            }
+
+            infos.Add(info);
+        }
+
+        var singles = run.SingleLibraries.Select(l => graph.MapSingleReads(l)).ToList();
         var contigPaths = new List<SpadesContigLibraryPaths>();
         for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
         {
@@ -165,10 +188,10 @@ public static partial class SequenceAssembler
                 paths = graph.MapTrustedContigs(library.Contigs.SelectMany(PreprocessContig).ToList());
             else if (hybrid.TryGetValue(ci, out var storage))
                 paths = storage.Paths.Select(p => new SpadesContigPath(p.Path, new int[p.Path.Length], new string?[p.Path.Length]) { Weight = p.Weight }).ToList();
-            contigPaths.Add(new SpadesContigLibraryPaths(libraries.Count + ci, library.Type, paths));
+            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + ci, library.Type, paths));
         }
 
-        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles };
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions() };
     }
 
     private sealed partial class SpadesGraph

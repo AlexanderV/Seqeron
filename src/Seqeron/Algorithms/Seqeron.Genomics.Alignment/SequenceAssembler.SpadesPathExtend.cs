@@ -218,7 +218,7 @@ public static partial class SequenceAssembler
     /// loop-resolving <b>SimpleExtender</b> (<c>investigate_short_loops</c>); then <c>Deduplicate</c>, <c>OverlapRemover</c> (<c>MarkOverlaps</c> + <c>PathSplitter</c>), interstrand-bulge filtering, uncovered edges,
     /// the <c>PathPolisher</c> (<c>DijkstraGapCloser</c>), <c>LoopTraverser</c>, the same finalisation again; the contigs are the scaffolds broken at gaps (<c>ScaffoldBreaker</c>) and deduplicated.
     /// <para><b>Declared deviations:</b> edge ids are those of <see cref="SpadesGraphEdge"/> (SPAdes: ids of its own numbering), so ties SPAdes resolves by id (path order of equal length, the canonical edge of a pair, the order of the outgoing edges of a vertex,
-    /// the vertex order of the loop traverser) follow this numbering; a dataset of mate-pair libraries only, without unpaired reads (<c>HasOnlyMP</c>), is not ported;
+    /// the vertex order of the loop traverser) follow this numbering; for a dataset of mate-pair libraries only (<c>HasOnlyMP</c>) the reads of every library with an estimated insert size are also single-read paths with their own extender;
     /// the RNA / meta / plasmid / moleculo pipelines, strand-specific selection and path filtration (<c>path_cleaning_presets ""</c> in base mode) are not part of the stage;
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
@@ -231,27 +231,27 @@ public static partial class SequenceAssembler
         options ??= new SpadesPathExtendOptions();
         var pairInfo = distances.PairInfo;
         bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
-        if (hasMatePairs && pairInfo.SingleReads == null && !pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.PairedEnd))
-            throw new NotSupportedException("A dataset of mate-pair libraries only (no paired-end library, no unpaired read): SPAdes then maps the mates as single reads and adds the long-read extender (HasOnlyMP), which is not ported; --disable-rr (disableRepeatResolution) assembles it.");
         var contigLibs = pairInfo.ContigLibraries.OrderBy(l => SpadesExtenderPriority(l.Type)).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
-        var singles = pairInfo.SingleReads;
+        var singles = pairInfo.SingleReads == null ? new List<SpadesSingleReadLibrary>() : pairInfo.AdditionalSingleReads.Prepend(pairInfo.SingleReads).ToList();
+        // the libraries of a mate-pair-only dataset whose reads were mapped as single reads (HasOnlyMP)
+        var mateSingles = pairInfo.Libraries.Where(l => l.SingleReadPaths != null).OrderBy(l => l.Type == SpadesLibraryType.MatePairs ? 1 : 0).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         if (pairInfo.Edges.Count == 0)
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
         // RepeatResolution::run: without a library with an estimated insert size (or a contig library) and without single reads the stage does not run: contigs.fasta is before_rr.fasta
-        if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && singles == null && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
+        if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && singles.Count == 0 && mateSingles.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), BeforeRepeatResolutionContigs(pairInfo));
 
-        var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges));
+        var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges), pairInfo.VertexPositions);
         double covSum = 0.0, lenSum = 0.0;
         foreach (int e in g.Edges) { covSum += g.Coverage(e) * g.Length(e); lenSum += g.Length(e); }
         double avgCoverage = covSum / lenSum;
         // TotalNuclsInGraph / dataset RL: the graph-constructable libraries (mate-pair libraries `--mp` are not)
         long totalNucl = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Sum(l => l.TotalNucleotides);
         int datasetReadLength = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Select(l => l.ReadLength).DefaultIfEmpty(0).Max();
-        if (singles != null)
+        foreach (var single in singles)
         {
-            totalNucl += singles.TotalNucleotides;
-            datasetReadLength = Math.Max(datasetReadLength, singles.ReadLength);
+            totalNucl += single.TotalNucleotides;
+            datasetReadLength = Math.Max(datasetReadLength, single.ReadLength);
         }
 
         var libs = new List<(PeLib Clustered, PeLib Scaffolding)>();
@@ -400,17 +400,24 @@ public static partial class SequenceAssembler
             coordinated.Add(new SimpleExtender(g, map, joint, false, long.MaxValue, options.WeightThreshold));
         }
 
-        // the single-read library (MakeLongReadsExtender; its priority is above the paired-end ones): with only single reads (HasOnlySingleReads) it resolves short loops by coverage
+        // the single-read libraries (MakeLongReadsExtender; their priority is above the paired-end ones), one extender per library. With only single-read libraries (HasOnlySingleReads), and for the
+        // high-quality mate-pair libraries of a dataset of mate-pair libraries with estimated insert sizes (HasOnlyMPLibs), short loops are resolved by coverage (UseCoverageResolverForSingleReads)
         var singleBasic = new List<LoopDetectingExtender>();
-        if (singles != null)
+        var mateBasic = new List<LoopDetectingExtender>();
+        SimpleExtender SingleReadExtender(SpadesSingleReadLibrary library, bool useCoverage)
         {
-            bool onlySingle = pairInfo.Libraries.Count == 0 && contigLibs.Count == 0;
-            var chooser = new PeSingle.LongReadsChooser(g, PeSingle.BuildCoverageMap(g, singles), options.SingleReadsLongReads, options.MaxRepeatLength, options.UnevenDepth);
-            singleBasic.Add(new SimpleExtender(g, map, chooser, onlySingle, Math.Max(10000, singles.ReadLength), 0.0, onlySingle));
+            var chooser = new PeSingle.LongReadsChooser(g, PeSingle.BuildCoverageMap(g, library), options.SingleReadsLongReads, options.MaxRepeatLength, options.UnevenDepth);
+            return new SimpleExtender(g, map, chooser, useCoverage, Math.Max(10000, library.ReadLength), 0.0, useCoverage);
         }
 
+        bool onlySingle = pairInfo.Libraries.Count == 0 && contigLibs.Count == 0;
+        foreach (var single in singles) singleBasic.Add(SingleReadExtender(single, onlySingle));
+        bool onlyMatePairLibraries = singles.Count == 0 && contigLibs.Count == 0 && pairInfo.Libraries.All(l => IsSpadesMatePair(l.Type) && l.Usable);
+        foreach (var l in mateSingles)
+            mateBasic.Add(SingleReadExtender(l.SingleReadPaths!, onlyMatePairLibraries && l.Type == SpadesLibraryType.HighQualityMatePairs));
+
         var used = new PeMate.UsedUniqueStorage(mainStorage, g);
-        var all = longBasic.Concat(singleBasic).Concat(basic).Concat(untrustedBasic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
+        var all = longBasic.Concat(singleBasic).Concat(basic).Concat(mateBasic).Concat(untrustedBasic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
         foreach (var ex in all) ex.Used = used;
         var composite = new CompositeExtender(map, all, used);
         var paths = new PeContainer();

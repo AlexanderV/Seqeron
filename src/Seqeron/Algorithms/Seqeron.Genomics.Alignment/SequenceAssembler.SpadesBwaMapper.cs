@@ -18,13 +18,14 @@ public static partial class SequenceAssembler
         private readonly BwaMemOptions _options;
         private readonly bool _skipSecondary;      // skip_secondary_: false for AlignmentMode::PacBio / Ont2D
 
-        public SpadesBwaMapper(SpadesDeGraph? g, BwaLrand48 random, BwaMemOptions? options = null, bool skipSecondary = true)
+        public SpadesBwaMapper(SpadesDeGraph? g, BwaLrand48 random, BwaMemOptions? options = null, bool skipSecondary = true, IReadOnlyDictionary<string, int>? vertexPositions = null)
         {
             _skipSecondary = skipSecondary;
             _g = g;
             _random = random;
             _options = options ?? BwaMemOptions.Default;
-            _edges = g == null ? Array.Empty<int>() : g.EdgeIds.Where(e => e <= g.Conj(e)).ToArray();
+            // BWAIndex: g.canonical_edges() (e <= conjugate(e)) in the order of the vertices' ids, then of their outgoing edges
+            _edges = g == null ? Array.Empty<int>() : g.EdgeIds.Where(e => e <= g.Conj(e)).OrderBy(e => vertexPositions?.GetValueOrDefault(g.Start(e), int.MaxValue) ?? 0).ThenBy(e => e).ToArray();
             if (g == null || _edges.Length == 0) return;
             _index = new BwaMemIndex(_edges.Select(e => e.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(), _edges.Select(g.Sequence).ToList());
         }

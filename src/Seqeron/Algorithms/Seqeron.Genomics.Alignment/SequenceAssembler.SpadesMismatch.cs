@@ -154,10 +154,19 @@ public static partial class SequenceAssembler
                 }
             }
 
-            // MismatchShallNotPass::CorrectAllEdges: one edge per conjugate pair (SPAdes: first in vertex order, here the lower id)
+            // MismatchShallNotPass::CorrectAllEdges: one edge of every conjugate pair, the first one ConstEdgeBegin meets (the vertices in id order, then their outgoing edges). The strand matters:
+            // FindMismatches scans it forwards and skips k positions after a correction. Without reference vertex ids the lower edge id is taken.
+            var positions = ReferenceVertexPositions();
             foreach (int e in EdgeIds.ToList())
             {
-                if (!_edges.TryGetValue(e, out var edge) || e > edge.Conj) continue;
+                if (!_edges.TryGetValue(e, out var edge)) continue;
+                if (edge.Conj != e)
+                {
+                    int own = positions?.GetValueOrDefault(edge.Start, int.MaxValue) ?? int.MaxValue;
+                    int other = positions?.GetValueOrDefault(_edges[edge.Conj].Start, int.MaxValue) ?? int.MaxValue;
+                    if (own == other ? e > edge.Conj : own > other) continue;
+                }
+
                 if (!stats.TryGetValue(e, out var perEdge) || Related(edge.Start, edge.End)) continue;
                 var chars = edge.Seq.ToCharArray();
                 int length = Length(e);
@@ -185,6 +194,28 @@ public static partial class SequenceAssembler
                 if (edge.Conj != e) _edges[edge.Conj].Seq = ReverseComplement(fixedSeq);
             }
 
+        }
+
+        /// <summary>
+        /// The position of every vertex in the reference graph's vertex iteration (vertex ids ascending): a vertex pair is numbered in the order of the k-mer index (<c>FastGraphFromSequencesConstructor</c>),
+        /// its canonical k-mer first (ids <c>2i</c>, <c>2i + 1</c>); vertices made later by the simplification follow in ordinal order. Null without reference ids (<see cref="SpadesEdgeIdOrder.SortedSequence"/>).
+        /// </summary>
+        public Dictionary<string, int>? ReferenceVertexPositions()
+        {
+            if (_kmerIndexSegments == 0 || _constructionVertices.Count == 0) return null;
+            var numbered = KmerIndexSorted(_constructionVertices);
+            var known = numbered.ToHashSet(StringComparer.Ordinal);
+            var later = VertexStrings().Select(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0 ? v : ReverseComplement(v)).Where(v => !known.Contains(v))
+                .Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal);
+            var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+            int i = 0;
+            foreach (string v in numbered.Concat(later))
+            {
+                positions.TryAdd(v, i++);
+                positions.TryAdd(ReverseComplement(v), i++);
+            }
+
+            return positions;
         }
 
         /// <summary><c>BasicSequenceMapper::MapSequence</c> (optimization on): the ranges (edge, read k-mer range, edge k-mer range) of one read.</summary>

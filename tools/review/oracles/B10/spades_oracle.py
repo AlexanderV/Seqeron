@@ -52,6 +52,7 @@ two tips (the reference merges OpenMP thread maps) is the ascending edge id, the
 
 `python3 spades_oracle.py gen <seed> <n> <out.jsonl>` writes one row per case.
 """
+import ctypes
 import json
 import math
 import os
@@ -561,6 +562,87 @@ def early_tip_clip(cnt, k, bound):
     return out
 
 
+_XXH128 = []
+
+
+def xxh3_128(data):
+    """(high64, low64) of XXH3_128bits (system libxxhash)."""
+    if not _XXH128:
+        class H(ctypes.Structure):
+            _fields_ = [('low', ctypes.c_uint64), ('high', ctypes.c_uint64)]
+        lib = ctypes.CDLL('libxxhash.so.0')
+        lib.XXH3_128bits.restype = H
+        lib.XXH3_128bits.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+        _XXH128.append(lib)
+    h = _XXH128[0].XXH3_128bits(data, len(data))
+    return h.high, h.low
+
+
+def mphf_positions(keys, levels=25, gamma=4.0):
+    """(level, bit) of every key in boomphf::mphf (BooPHF.h: the hash of level 0 / 1 the high / low half of XXH3_128, then XorshiftHashFunctors::next); ranks increase in this order."""
+    mask = (1 << 64) - 1
+    n = len(keys)
+    domain = math.ceil(n * gamma)
+    collision = 1.0 - ((gamma * n - 1) / (gamma * n)) ** (n - 1)
+    pending = []
+    for key in keys:
+        high, low = xxh3_128(b''.join(w.to_bytes(8, 'little') for w in eo.words(key)))
+        pending.append([key, high, low, high])
+    out = {}
+    for level in range(levels - 1):
+        if not pending:
+            break
+        size = (int(domain * collision ** level) + 63) // 64 * 64 or 64
+        for p in pending:
+            if level == 1:
+                p[3] = p[2]
+            elif level > 1:
+                s1, s0 = p[1], p[2]
+                p[1] = s0
+                s1 ^= (s1 << 23) & mask
+                p[2] = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26)
+                p[3] = (p[2] + s0) & mask
+        hits = {}
+        for p in pending:
+            b = (p[3] * size) >> 64
+            hits[b] = hits.get(b, 0) + 1
+        rest = []
+        for p in pending:
+            b = (p[3] * size) >> 64
+            if hits[b] == 1:
+                out[p[0]] = (level, b)
+            else:
+                rest.append(p)
+        pending = rest
+    for p in pending:
+        out[p[0]] = (levels, 0)
+    return out
+
+
+def vertex_positions(g):
+    """Vertex id order of the reference: the construction vertices in k-mer index order (segment, MPHF position), the canonical k-mer of a pair first; later vertices in ordinal order."""
+    if g.index_info is None:
+        return None
+    kmers, construction = g.index_info
+    segments = {}
+    for w in kmers:
+        for x in (w[:g.k], w[1:]):
+            c = min(x, rc(x))
+            segments.setdefault(eo.key(c, SEGMENTS[0])[0], set()).add(c)
+    where = {}
+    for seg, keys in segments.items():
+        for kmer, pos in mphf_positions(sorted(keys)).items():
+            where[kmer] = (seg,) + pos
+    numbered = sorted(construction, key=lambda v: (where.get(v, (1 << 30,)), v))
+    known = set(numbered)
+    later = sorted({min(x, rc(x)) for e in g.E for x in (g.st(e), g.en(e))} - known)
+    pos = {}
+    for i, v in enumerate(numbered + later):
+        pos.setdefault(v, 2 * i)
+        pos.setdefault(rc(v), 2 * i + 1)
+    return pos
+
+
 def build_graph(k, counts, trusted, early=None):
     """counts: canonical (k+1)-mer -> read count; trusted: contigs whose (k+1)-mers are added with count 0."""
     cnt = dict(counts)
@@ -569,6 +651,7 @@ def build_graph(k, counts, trusted, early=None):
             w = c[i:i + k + 1]
             cw = min(w, rc(w))
             cnt.setdefault(cw, 0)
+    indexed = list(cnt)
     if early is not None:
         cnt = early_tip_clip(cnt, k, early)
     outs, ins = {}, {}
@@ -659,7 +742,9 @@ def build_graph(k, counts, trusted, early=None):
                 visited.add((rrot[(i + 1) % len(rrot)], rrot[i]))
     g = Graph(k)
     done = set()
+    g.index_info = None
     if EDGE_ORDER[0] == 'index':
+        g.index_info = (indexed, [v for v in verts if v <= rc(v)])
         # UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order; the outgoing edges of the stored k-mer, then those of its reverse
         # complement; a path is kept when !(s < !s) (the larger strand); then the perfect loops in index order. Edge i has id 2*i (its conjugate 2*i + 1).
         junc = sorted((v for v in verts if is_node(v) and v <= rc(v)), key=lambda v: eo.key(v, SEGMENTS[0]))
@@ -2709,9 +2794,12 @@ def mismatch_correction(g, reads, rel=2.0):
                 if m0 + i in cand[e]:
                     stat.setdefault(e, {}).setdefault(m0 + i, [0, 0, 0, 0])[code[r[i0 + i]]] += 1
     total = 0
+    vpos = vertex_positions(g)
     for e in sorted(g.E):
         c = g.conj(e)
-        if e > c or e not in stat or g.related(g.st(e), g.en(e)):
+        # ConstEdgeBegin meets the edge of a pair whose start vertex has the lower id first; FindMismatches scans that strand
+        first = e <= c if vpos is None else (vpos[g.st(e)], e) <= (vpos[g.st(c)], c)
+        if not first or e not in stat or g.related(g.st(e), g.en(e)):
             continue
         sq = list(g.E[e]['seq'])
         i = k
