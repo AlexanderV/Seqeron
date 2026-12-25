@@ -436,5 +436,7 @@ public record FindPointMutationsInReadsResult(
     string Results,
     string Table);
 
-/// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>.</summary>
-public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report);
+/// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>, <c>MutationAllReport</c> the
+/// <c>--mutation_all</c> table (null unless requested).</summary>
+public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report,
+    string? MutationAllReport = null);

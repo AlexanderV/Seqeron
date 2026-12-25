@@ -92,11 +92,15 @@ public static partial class MetagenomicsAnalyzer
         public required string ProductName { get; init; }
         /// <summary>Amino acids, ending with '*'.</summary>
         public required string Sequence { get; init; }
+        /// <summary>For a declarative point mutation (<c>accession:position:symbol</c>): the standard mutation symbol, else empty.</summary>
+        public string DeclarativeMutation { get; init; } = string.Empty;
+        /// <summary>For a declarative point mutation: the 1-based position of the mutation.</summary>
+        public int DeclarativePosition { get; init; }
     }
 
     /// <summary>
     /// A caller-supplied AMRFinderPlus database: family hierarchy (<c>fam.tsv</c>), reference proteins (<c>AMRProt.fa</c>)
-    /// and, optionally, the HMM library (<c>AMR.LIB</c>). Point-mutation and susceptibility tables (<c>-O</c>) are not read.
+    /// the HMM library (<c>AMR.LIB</c>) and, for <c>--organism</c>, the organism tables (<see cref="AmrOrganismData"/>).
     /// </summary>
     public sealed partial class AmrFinderDatabase
     {
@@ -105,8 +109,10 @@ public static partial class MetagenomicsAnalyzer
         private readonly Dictionary<string, AmrReferenceProtein> _references;
 
         private AmrFinderDatabase(Dictionary<string, AmrFamily> families, Dictionary<string, AmrFamily> hmmFamilies,
-            List<AmrReferenceProtein> references, Dictionary<string, AmrReferenceProtein> byId, IReadOnlyList<Plan7ProfileHmm> hmms)
+            List<AmrReferenceProtein> references, Dictionary<string, AmrReferenceProtein> byId, IReadOnlyList<Plan7ProfileHmm> hmms,
+            AmrOrganismData? organisms)
         {
+            Organisms = organisms;
             _families = families;
             _hmmFamilies = hmmFamilies;
             _references = byId;
@@ -123,6 +129,9 @@ public static partial class MetagenomicsAnalyzer
         /// <summary>HMM profiles (empty when no library was supplied).</summary>
         public IReadOnlyList<Plan7ProfileHmm> Hmms { get; }
 
+        /// <summary>The organism tables, or null when the database was read without them.</summary>
+        public AmrOrganismData? Organisms { get; }
+
         /// <summary>Parses the database files given as text.</summary>
         /// <param name="familyTable">Content of <c>fam.tsv</c>.</param>
         /// <param name="referenceProteinFasta">Content of <c>AMRProt.fa</c>.</param>
@@ -130,6 +139,16 @@ public static partial class MetagenomicsAnalyzer
         /// <exception cref="ArgumentNullException">If a required text is null.</exception>
         /// <exception cref="FormatException">If a table or header is malformed.</exception>
         public static AmrFinderDatabase Parse(string familyTable, string referenceProteinFasta, string? hmmLibrary = null)
+            => Parse(familyTable, referenceProteinFasta, hmmLibrary, null);
+
+        /// <summary>Parses the database files given as text, with the organism tables of <c>--organism</c>.</summary>
+        /// <param name="familyTable">Content of <c>fam.tsv</c>.</param>
+        /// <param name="referenceProteinFasta">Content of <c>AMRProt.fa</c>.</param>
+        /// <param name="hmmLibrary">Content of <c>AMR.LIB</c>, or null to search without HMMs.</param>
+        /// <param name="organisms">The organism tables, or null.</param>
+        /// <exception cref="ArgumentNullException">If a required text is null.</exception>
+        /// <exception cref="FormatException">If a table or header is malformed.</exception>
+        public static AmrFinderDatabase Parse(string familyTable, string referenceProteinFasta, string? hmmLibrary, AmrOrganismData? organisms)
         {
             ArgumentNullException.ThrowIfNull(familyTable);
             ArgumentNullException.ThrowIfNull(referenceProteinFasta);
@@ -205,7 +224,7 @@ public static partial class MetagenomicsAnalyzer
             IReadOnlyList<Plan7ProfileHmm> hmms = hmmLibrary is null
                 ? []
                 : [.. Plan7ProfileHmm.ParseAll(new StringReader(hmmLibrary))];
-            return new AmrFinderDatabase(families, hmmFamilies, references, byId, hmms);
+            return new AmrFinderDatabase(families, hmmFamilies, references, byId, hmms, organisms);
         }
 
         internal AmrReferenceProtein Reference(string id)
@@ -240,11 +259,27 @@ public static partial class MetagenomicsAnalyzer
                 || !int.TryParse(f[n - 4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int reportable))
                 throw new FormatException($"AMRProt: bad part / reportable fields in '{id}'.");
             // A declarative mutation is "accession:position:change"; such references are point-mutation entries.
-            int colon = accession.IndexOf(':');
+            string declarative = string.Empty;
+            int declarativePosition = 0;
+            string bare = accession;
+            int last = accession.LastIndexOf(':');
+            if (last >= 0)
+            {
+                // amr_report.cpp: rfindSplit(':') gives the symbol, then the position
+                int previous = accession.LastIndexOf(':', last - 1 < 0 ? 0 : last - 1);
+                if (previous < 0 || !int.TryParse(accession.AsSpan(previous + 1, last - previous - 1), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out declarativePosition))
+                    throw new FormatException($"AMRProt: bad declarative mutation in '{id}'.");
+                declarative = accession[(last + 1)..];
+                bare = accession[..previous];
+            }
+
             return new AmrReferenceProtein
             {
                 Id = id,
-                Accession = colon < 0 ? accession : accession[..colon],
+                Accession = bare,
+                DeclarativeMutation = declarative,
+                DeclarativePosition = declarativePosition,
                 Part = part,
                 Parts = parts,
                 FamilyId = f[n - 7],
@@ -302,6 +337,22 @@ public static partial class MetagenomicsAnalyzer
 
         /// <summary><c>--translation_table</c> of the translated search (default 11).</summary>
         public int TranslationTable { get; init; } = 11;
+
+        /// <summary>
+        /// <c>--organism</c>: the taxonomy group (spaces and underscores are equivalent). Adds point mutations, susceptible
+        /// proteins, suppression of the common proteins of the group and, with nucleotide input, nucleotide mutations and (for
+        /// Escherichia with <see cref="Plus"/>) the StxTyper. Needs a database with <see cref="AmrFinderDatabase.Organisms"/>.
+        /// </summary>
+        public string? Organism { get; init; }
+
+        /// <summary><c>--gpipe_org</c>: <see cref="Organism"/> is an NCBI GPipe organism name, mapped through <c>taxgroup.tsv</c>.</summary>
+        public bool GpipeOrganism { get; init; }
+
+        /// <summary><c>--report_common</c>: also report the proteins common to the taxonomy group (needs an organism and <see cref="Plus"/>).</summary>
+        public bool ReportCommon { get; init; }
+
+        /// <summary><c>--mutation_all</c>: also compute the table of all point mutations of the organism (<see cref="AmrFinderReport.AllMutations"/>).</summary>
+        public bool MutationAll { get; init; }
     }
 
     /// <summary>

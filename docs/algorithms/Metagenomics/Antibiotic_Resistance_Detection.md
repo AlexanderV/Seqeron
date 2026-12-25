@@ -92,7 +92,7 @@ directory of the PointFinder database (`genes.txt`, `phenotypes.txt` or the lega
 - **Reports** — `PointFinder_results.txt` (known mutations), `PointFinder_table.txt` (per gene, with `-u` the
   unknown-mutation report) and the phenotype per antibiotic (`amr_resistant`).
 
-### 2.5 AMRFinderPlus (without `--organism`)
+### 2.5 AMRFinderPlus
 
 NCBI AMRFinderPlus 4.2.22 (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`) [9].
 
@@ -109,6 +109,44 @@ NCBI AMRFinderPlus 4.2.22 (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`) [9].
   below 98 % identity needs the HMM of its family; an HMM of a more specific family overrides BLAST.
 - **Selection** — best hit per target and locus (protein and translated hits of one annotated gene compete), fusion
   proteins joined (`::`), symbol, class, subclass and name from the matched node; core elements only unless `--plus`.
+
+#### 2.5.1 `--organism` (B17 WP23)
+
+`AmrFinderOptions.Organism` (with `GpipeOrganism`, `ReportCommon`, `MutationAll`) and the tables of `AmrOrganismData`
+(`taxgroup.tsv`, `AMRProt-mutation.tsv`, `AMRProt-susceptible.tsv/.fa`, `AMRProt-suppress.tsv`, `AMR_DNA-<organism>.fa/.tsv`,
+StxTyper's `stx.prot`; `AmrOrganismData.ReadDirectory`) add what `amrfinder --organism` does.
+
+- **Organism** — blanks become `_`; `--gpipe_org` maps a GPipe name through `taxgroup.tsv` (an unknown name is a warning and
+  no organism); an organism outside the taxgroup, mutation and susceptible tables is an error listing the possible ones;
+  `--report_common` needs an organism and `--plus`.
+- **Point mutations of proteins** — a hit on a `mutation` reference protein is searched for the listed mutations
+  (`AmrSetSeqChanges`: SNPs, deletions, insertions, frameshift and stop symbols of `seq.cpp`, `StdMutation` and reported
+  symbols); every mutation found is a `POINT` row (method POINTP for protein, POINTX for translated input) named from the
+  table; `--mutation_all` also lists the other mutations seen (`UNKNOWN` ones as `AmrMutation` `Wildtype`/`Stop` changes).
+- **Susceptible proteins** — an alignment to a `susceptible` reference below the table's identity cut-off, truncated or
+  disrupted is reported as `POINT_DISRUPT` with the `<gene>_@<disruption>` symbol that `disruption2genesymbol` completes;
+  for contigs `AMRProt-susceptible.fa` is searched with `tblastn -word_size 3 -evalue 1 -window_size 15 -threshold 100
+  -dbsize 10000` as well.
+- **Suppression** — the proteins of `AMRProt-suppress.tsv` for the organism (the proteins common to the taxonomy group) are
+  not reported, unless `--report_common`; alien proteins of other organisms of the mutation tables are dropped.
+- **Nucleotide mutations** — `blastn -evalue 1e-20 -dust no` of the contigs against `AMR_DNA-<organism>.fa`, then
+  `dna_mutation`: each alignment is oriented to the reference strand and compared to the position table (method POINTN,
+  `16S_A523C`-style symbols); the better of two alignments to one place replaces the other.
+- **StxTyper** (Escherichia, `--plus`, nucleotide input) — `FindStxTyperHits` (§2.5.2).
+- **Post-processing** (nucleotide input) — `disruption2genesymbol` symbols, then `deredundify` and the sort / unique of
+  `amrfinder`.
+
+#### 2.5.2 StxTyper 1.0.45
+
+`tblastn` of the 160 `stx.prot` references (`-evalue 1e-10 -word_size 5 -gapextend 2 -db_gencode 11 -dbsize 10000
+-comp_based_stats 0 -seg no`, without a task, so the BLAST+ defaults window 40 / threshold) against the contigs; the HSPs
+of one reference are merged to find frameshifts (`Hsp::Merge` of StxTyper's own `seq.cpp`: introns up to 5000 nt, no
+repeated-domain test); the Pareto-best HSPs of each (contig, strand, class, subunit) are paired to operons in four passes
+(same class and identity above the class threshold, any class above the threshold, perfect pairs, any pair with twice the
+intergenic distance; intergenic region up to 36 nt, slack 30); operons below 80 % identity are dropped, equivalent ones
+removed and the remaining single subunits added. Rows: `stx<type>_operon`, element type VIRULENCE, subtype STX_TYPE, method
+COMPLETE, COMPLETE_NOVEL, AMBIGUOUS, EXTENDED, PARTIAL, PARTIAL_CONTIG_END, FRAMESHIFT or INTERNAL_STOP; stx2 subtypes
+2a / 2c / 2d are decided from residues 313, 319 of subunit A and 35 of subunit B.
 
 ### 2.6 RGI contig input (`rgi main -t contig`)
 
@@ -262,7 +300,7 @@ unit-test values.
 |---|------|--------|
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 | 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
-| 4 | AMRFinderPlus without `--organism` | point mutations, susceptibility alleles, `POINT_DISRUPT` and organism-specific suppression are not reported; GFF files are not parsed (loci are given as objects) |
+| 4 | AMRFinderPlus | GFF files are not parsed (loci are given as objects); the organism tables, `stx.prot` and the database files are caller-supplied (`AmrOrganismData`) |
 | 7 | Read input, stale ConClave assignment (KMA defect 1) | when the stale buffer value is no template KMA writes outside its arrays; such a pair is skipped |
 | 5 | RGI contig input, metagenomic mode | the library's own pre-trained models instead of Prodigal's 50 GPL-3.0 models, unless the caller passes them (`MetagenomicModels`); with Prodigal's models the output equals RGI's |
 | 6 | RGI contig input | Prodigal's truncation of training input beyond 32 Mb is not reproduced; DIAMOND and pyrodigal ORF finder options of RGI are not provided |
@@ -272,7 +310,7 @@ unit-test values.
 
 Databases and cut-offs are caller-supplied. Not covered: ResFinder's HTML / JSON file layout (the results are returned as
 objects and as the two text reports), KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
-knock-out / efflux meta-models and RGI `bwt`, AMRFinderPlus `--organism` analyses (point mutations).
+knock-out / efflux meta-models and RGI `bwt`.
 
 ## 7. Example
 

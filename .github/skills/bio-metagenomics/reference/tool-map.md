@@ -32,6 +32,11 @@ Method families: `MetagenomicsAnalyzer` (10) and `PanGenomeAnalyzer` (9).
 |---|---|---|
 | [`predict_functions`](../../../../docs/mcp/tools/metagenomics/predict_functions.md) | `MetagenomicsAnalyzer.PredictFunctions` | Function / pathway / KO / COG transfer: motif containment or `referenceProteins` alignment search. |
 | [`find_resistance_genes`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) | `MetagenomicsAnalyzer.FindResistanceGenes` | Antibiotic resistance: exact motifs, ResFinder gene search (`referenceGenes`) or RGI protein homolog model (`proteinModels`). |
+| [`find_resistance_genes_in_contigs`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | RGI 6.0.8 contig input: Prodigal ORF calling, protein homolog / variant / overexpression and rRNA models, nudges. |
+| [`find_resistance_genes_in_reads`](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md) | `MetagenomicsAnalyzer.FindResistanceGenesInReads` | ResFinder 4.7.3 read input (KMA 1.4.14 `-ifq` / `-ipe`, optional `--nanopore`). |
+| [`find_point_mutations`](../../../../docs/mcp/tools/metagenomics/find_point_mutations.md) | `MetagenomicsAnalyzer.FindPointMutations` | ResFinder PointFinder: known chromosomal point mutations of a species from assembled sequences. |
+| [`find_point_mutations_in_reads`](../../../../docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md) | `MetagenomicsAnalyzer.FindPointMutationsInReads` | PointFinder on reads (KMA mapping of the species point-mutation database). |
+| [`find_amr_elements`](../../../../docs/mcp/tools/metagenomics/find_amr_elements.md) | `MetagenomicsAnalyzer.FindAmrElements` | NCBI AMRFinderPlus 4.2: proteins and/or contigs against an AMRFinderPlus database; with `organism` also point mutations (POINTP / POINTX / POINTN), susceptible alleles, suppression and (Escherichia, `plus`) StxTyper. |
 
 ## Binning
 

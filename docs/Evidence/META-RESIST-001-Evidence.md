@@ -177,6 +177,12 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 
 ## Change History
 
+- **2026-12-25**: review B17 WP23: AMRFinderPlus `--organism` and StxTyper. Opened: ncbi/amr tag `amrfinder_v4.2.22`
+  (`amrfinder.cpp`, `amr_report.cpp`, `dna_mutation.cpp`, `disruption2genesymbol.cpp`, `alignment.cpp`, `seq.cpp`), ncbi/stxtyper
+  tag `v1.0.45` (`stxtyper.cpp`, `seq.cpp`, `common.hpp`), the packaged `amrfinder` 4.2.22 with `stxtyper` 1.0.45 and `stx.prot`,
+  AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0, HMMER 3.4. Oracles `tools/review/oracles/B17/amrfinder_organism_oracle.py`,
+  `stxtyper_oracle.py`, fixture `amrfinder_organism_fixture.py`.
+
 - **2026-12-25**: review B17 WP20: AMRFinderPlus classification. Opened: ncbi/amr tag `amrfinder_v4.2.22` (built from
   source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 loses exact words of the
   compressed lookup at `-threshold 100`), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,

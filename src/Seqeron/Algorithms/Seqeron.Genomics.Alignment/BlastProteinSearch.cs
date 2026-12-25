@@ -248,7 +248,7 @@ public static class BlastProteinSearch
         // blast_aalookup.c: every subject word that scores at least T against a query word points to the query offset; a query
         // word whose self-score is below T is also indexed for its exact matches. Words overlapping a filtered segment are not
         // indexed (BLAST_ComplementMaskLocations).
-        private static List<int>?[] BuildLookup(string query, bool[] excluded, int threshold)
+        internal static List<int>?[] BuildLookup(string query, bool[] excluded, int threshold)
         {
             int letters = ProteinAligner.Labels.Length;
             var index = new List<int>?[letters * letters * letters];

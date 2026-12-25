@@ -1,6 +1,6 @@
 # find_amr_elements
 
-Antimicrobial resistance, stress and virulence genes in proteins and/or contigs, as NCBI AMRFinderPlus 4.2 reports them without `--organism`, against a caller-supplied AMRFinderPlus database.
+Antimicrobial resistance, stress and virulence genes in proteins and/or contigs, as NCBI AMRFinderPlus 4.2 reports them (with `--organism` options), against a caller-supplied AMRFinderPlus database.
 
 ## Overview
 
@@ -33,6 +33,10 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 | `minPartialCoverage` | number | No | 0-0.9, default 0.5 (`--coverage_min`). |
 | `reportAllEqual` | boolean | No | `--report_all_equal`. |
 | `translationTable` | integer | No | Default 11 (`--translation_table`). |
+| `organism` | string | No | `--organism`: point mutations (POINTP / POINTX / POINTN), susceptible proteins and suppression; the directory must hold `taxgroup.tsv`, `AMRProt-mutation.tsv`, `AMRProt-susceptible.tsv/.fa`, `AMRProt-suppress.tsv`, `AMR_DNA-<organism>.fa/.tsv` and, for Escherichia with `plus` and contigs, StxTyper's `stx.prot`. |
+| `gpipeOrganism` | boolean | No | `--gpipe_org`: `organism` is a GPipe name mapped through `taxgroup.tsv`. |
+| `reportCommon` | boolean | No | `--report_common` (needs `organism` and `plus`). |
+| `mutationAll` | boolean | No | `--mutation_all`: also return the table of every point mutation seen (`MutationAllReport`). |
 
 ## Output Schema
 
@@ -40,6 +44,7 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 |-------|------|
 | `hits[]` | proteinId, contigId, start, stop, strand, elementSymbol, elementName, scope, type, subtype, class, subclass, method, targetLength, referenceLength, coverage, identity, alignmentLength, referenceAccession, referenceName, hmmAccession, hmmDescription, hierarchyNode |
 | `report` | the tab-separated report of `amrfinder` |
+| `mutationAllReport` | with `mutationAll`: the `--mutation_all` table, else null |
 
 ## Errors
 

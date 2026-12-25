@@ -109,6 +109,20 @@ BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracle
 | AMR-M6 | Word-size-5 blastp and tblastn searches | HSP rows identical to BLAST+ |
 | AMR-M7 | Invalid input and options; protein with > 20 X | exceptions; skipped |
 
+### 4.z AMRFinderPlus `--organism` (B17 WP23)
+
+`MetagenomicsAnalyzer_AmrOrganism_Tests` (7 cases) and the Metagenomics MCP tests; expected reports are the output of
+`amrfinder -O Escherichia --plus [--mutation_all] [--report_common]` 4.2.22 and `stxtyper` 1.0.45 on the embedded Escherichia
+fixture (`tools/review/oracles/B17/amrfinder_organism_fixture.py`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| AMRO-M1 | Proteins with soxS A12S, gyrB D426N + K447E, acrR G28R; acrR truncated / with a stop; wild-type gyrB | POINTP rows; `--mutation_all` table identical |
+| AMRO-M2 | Contigs: the same genes, 16S rrsB A523C, rrsC A964G + G527T on both strands, arsB (suppressed) | POINTX / POINTN rows; suppressed protein absent |
+| AMRO-M3 | `--report_common` | the suppressed protein arsB is reported |
+| AMRO-M4 | Escherichia, `--plus`, stx2a operon and a minus-strand operon with a frameshift | StxTyper rows COMPLETE / FRAMESHIFT |
+| AMRO-M5 | Unknown organism; `--report_common` without organism or `--plus`; `--mutation_all` without organism; Escherichia + `--plus` without `stx.prot` | exceptions; no table |
+
 ### RGI contig input (WP21)
 
 | ID | Case | Expected |

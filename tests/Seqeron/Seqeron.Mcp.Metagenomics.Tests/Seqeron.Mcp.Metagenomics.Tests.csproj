@@ -19,6 +19,7 @@
   <ItemGroup>
     <!-- the AMRFinderPlus fixture of the library tests -->
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\AmrFinder\*" LogicalName="AmrFinder.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\AmrFinderOrganism\*" LogicalName="AmrFinderOrganism.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

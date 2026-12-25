@@ -54,6 +54,9 @@ the domain-level estimate.
 | Predict **functions** for proteins (motifs, or `referenceProteins` alignment search) | `predict_functions` / `MetagenomicsAnalyzer.PredictFunctions` |
 | **Functional diversity** (richness + Shannon over functions) | `functional_diversity` / `MetagenomicsAnalyzer.CalculateFunctionalDiversity` |
 | Detect **antibiotic-resistance** genes (motifs, ResFinder `referenceGenes`, RGI `proteinModels`) | `find_resistance_genes` / `MetagenomicsAnalyzer.FindResistanceGenes` |
+| Resistance genes in **contigs** (RGI 6.0.8) / in **reads** (ResFinder + KMA) | `find_resistance_genes_in_contigs`, `find_resistance_genes_in_reads` |
+| Chromosomal **point mutations** (PointFinder) in sequences / reads | `find_point_mutations`, `find_point_mutations_in_reads` |
+| **AMRFinderPlus** (proteins / contigs, optional `organism` for point mutations, StxTyper) | `find_amr_elements` / `MetagenomicsAnalyzer.FindAmrElements` |
 | **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, … / `PanGenomeAnalyzer.*` |
 
 Rule of thumb: **classification** needs a database first (`build_kmer_database` → `classify_reads`);

@@ -80,7 +80,9 @@ public static class BlastProteinExtension
     /// <param name="GappedXDrop">(Int4)(15·ln2/λ_gapped) = 38.</param>
     /// <param name="FinalXDrop">max((Int4)(25·ln2/λ_gapped), gapped) = 64.</param>
     /// <param name="GappedCutoff">Hit-saving <c>cutoff_score</c> (gapped HSPs below it are dropped).</param>
-    public readonly record struct Parameters(int UngappedXDrop, int UngappedCutoff, int GappedXDrop, int FinalXDrop, int GappedCutoff);
+    /// <param name="GapExtend">Gap extension penalty of the gapped extension (<c>-gapextend</c>; default 1, gap existence 11).</param>
+    public readonly record struct Parameters(int UngappedXDrop, int UngappedCutoff, int GappedXDrop, int FinalXDrop, int GappedCutoff,
+        int GapExtend = ProteinAligner.DefaultGapExtend);
 
     /// <summary>
     /// <c>BlastInitialWordParametersNew/Update</c> and <c>BlastHitSavingParametersNew</c> for tblastn BLOSUM62 11/1:
@@ -98,11 +100,11 @@ public static class BlastProteinExtension
     /// <see cref="CutoffSubjectLength"/> (= 3); a blastp database search uses <see cref="BlastSeqSrcMinLength"/> (= 10).
     /// </summary>
     public static Parameters ComputeParametersForSubjectLength(int queryLength, long cutoffSubjectLength, long dbLength, double expect,
-        bool sumStatistics, BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
+        bool sumStatistics, BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0, int gapExtend = ProteinAligner.DefaultGapExtend)
     {
         var u = ungapped ?? new BlastUngappedKarlin.Block(UngappedLambda, UngappedK, 0.401);
-        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
-        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, gapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, gapExtend);
         double ln2 = Math.Log(2);
         int gapTrigger = (int)((GapTriggerBits * ln2 + u.LogK) / u.Lambda);
         int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / u.Lambda);
@@ -128,7 +130,7 @@ public static class BlastProteinExtension
         }
         int gx = (int)(GappedXDropBits * ln2 / gapped.Lambda);
         int fx = Math.Max((int)(FinalXDropBits * ln2 / gapped.Lambda), gx);
-        return new Parameters(xInit, Math.Min(gapTrigger, cutoffMax), gx, fx, cutoff);
+        return new Parameters(xInit, Math.Min(gapTrigger, cutoffMax), gx, fx, cutoff, gapExtend);
     }
 
     /// <summary>Port of <c>BLAST_SpougeEtoS</c> (returns the largest score whose E-value still exceeds <paramref name="e0"/>).</summary>
@@ -503,7 +505,7 @@ public static class BlastProteinExtension
                 continue;
             int qOff = StartForGappedAlignment(q, s, ih.QStart, ih.Length, ih.SStart, ih.Length);
             int sOff = ih.SHit + (qOff - ih.QHit);
-            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false);
+            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false, ext: p.GapExtend);
             if (h.Score < p.GappedCutoff) continue;
             h.QSeed = qOff; h.SSeed = sOff; h.Frame = frame; h.Subject = s;
             list.Add(h);
@@ -735,7 +737,7 @@ public static class BlastProteinExtension
         {
             if (tree.Contains(hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
                 continue;
-            var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true);
+            var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true, ext: p.GapExtend);
             t.QSeed = hsp.QSeed; t.SSeed = hsp.SSeed; t.Frame = hsp.Frame; t.Subject = hsp.Subject;
             done.Add(t);
             tree.Add(t);
