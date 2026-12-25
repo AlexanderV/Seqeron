@@ -2,10 +2,10 @@
 
 **Test Unit ID:** META-RESIST-001
 **Area:** Metagenomics
-**Algorithm:** Antibiotic Resistance Gene Detection (ResFinder acquired-gene search; CARD RGI protein homolog model)
+**Algorithm:** Antibiotic Resistance Gene Detection (ResFinder acquired-gene search; CARD RGI models; PointFinder point mutations)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -77,9 +77,27 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 | RGI-M4 | rRNA SNP on forward and reverse contigs, wild type | two Strict hits, position/letters as RGI; wild type none |
 | RGI-M5 | Wrong model type, unreadable SNP, variant model without SNPs | ArgumentException; ignored |
 
+### 4.y PointFinder (B17 WP19)
+
+`MetagenomicsAnalyzer_PointFinder_Tests` (47 cases); expected values are the output of ResFinder 4.7.3 (BLAST+ 2.12.0) on the
+embedded database (geneA 70 codons, RNA gene rnaB, promoter gene geneC-promoter-size-40bp, stop-codon / indel / required rows)
+and the generated contigs: `tools/review/oracles/B17/pointfinder_fixture.py`. Each case checks genes found, variations,
+resistant antibiotics, `PointFinder_results.txt` and `PointFinder_table.txt` (default and `-u`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| PF-M1 | Listed substitution S12L and unlisted V17W; reverse strand; split gene on two contigs | S12L known (nalidixic acid, ciprofloxacin, PMID 111); V17W only with unknown report; 98.0952 % identity; two regions for the split gene |
+| PF-M2 | Required mutation (T15I needs D13G) present / missing | resistant ampicillin only when D13G is also found |
+| PF-M3 | In-frame deletion H22del, insertion I19delinsIA, frameshift, premature stop F30* | names, nucleotide changes and stop of the loop as ResFinder; stop-codon drug printed character by character (`R, I, F, ...`) |
+| PF-M4 | RNA gene r.100A>G, r.150delA; promoter n.-12C>T | nucleotide comparison; promoter listed as `geneC-promoter` |
+| PF-M5 | Gene covered 28 % | "Gene found with coverage, 0.285714, below minimum coverage threshold: 0.6" |
+| PF-M6 | Legacy `resistens-overview.txt` | drug and PMID strings joined character by character |
+| PF-M7 | `Genes`; `CorrectReferenceDefects`; invalid thresholds, unknown gene, missing reference, unreadable row, null arguments | text of `-g` run; drug listed by name; exceptions |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
-- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`

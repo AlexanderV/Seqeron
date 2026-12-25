@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 800 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 801 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 800 | 800 |
-| Schema+Binding tests | 800 | 800 |
-| Docs (.md + .mcp.json) | 800 | 800 |
+| Gold-standard binding | 801 | 801 |
+| Schema+Binding tests | 801 | 801 |
+| Docs (.md + .mcp.json) | 801 | 801 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 29 | 29/29 | 29/29 | 29/29 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 30 | 30/30 | 30/30 | 30/30 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -687,7 +687,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 29 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 30 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -709,17 +709,18 @@
 | 16 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
 | 17 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
 | 18 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
-| 19 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 20 | `find_significant_taxa` | ☑ | ☑ | ☑ |
-| 21 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 22 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 23 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 24 | `mann_whitney_u` | ☑ | ☑ | ☑ |
-| 25 | `predict_functions` | ☑ | ☑ | ☑ |
-| 26 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 27 | `taxonomic_profile` | ☑ | ☑ | ☑ |
-| 28 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
-| 29 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 19 | `find_point_mutations` | ☑ | ☑ | ☑ |
+| 20 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 21 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 22 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 23 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 24 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 25 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 26 | `predict_functions` | ☑ | ☑ | ☑ |
+| 27 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 28 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 29 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 30 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

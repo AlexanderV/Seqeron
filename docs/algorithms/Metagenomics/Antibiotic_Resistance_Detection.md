@@ -6,7 +6,7 @@
 | Test Unit ID | META-RESIST-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
 | Implementation Status | Implemented (databases caller-supplied) |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
@@ -64,6 +64,28 @@ classified on its own.
 - **`--include_nudge`** — when a result has no Perfect or Strict hit, Loose hits with ≥ 95 % identity become Strict and
   the whole Loose set is returned. RGI's contig-only Perfect nudge needs its ORF prediction and does not apply.
 
+### 2.4 PointFinder (chromosomal point mutations)
+
+ResFinder 4.7.3 `cge/pointfinder.py` with the phenotype layer (`cge/phenotype2genotype`, `cge/output`), over one species
+directory of the PointFinder database (`genes.txt`, `phenotypes.txt` or the legacy `resistens-overview.txt`, `<gene>.fsa`,
+`RNA_genes.txt`) and ResFinder's `antibiotic_classes.txt`.
+
+- **Search** — every gene of `genes.txt` through the `Blaster` selection of §2.1 (`cut_off=False`, minimum coverage 1 %,
+  no overlap allowed, `-perc_identity` = identity threshold). `find_best_seqs` joins the hits of a gene (the alignments
+  are concatenated over the reference, overlaps removed); the gene counts when its coverage reaches the threshold
+  (`-l_p`, default 0.60; `-t_p` default 0.80). Genes named `x-promoter-size-Nbp` are reported as `x-promoter`, after
+  the other genes.
+- **Comparison** — RNA genes and the promoter part of a promoter gene: nucleotide by nucleotide (`r.2058A>G`,
+  `n.-42C>T`, `r.150delA`, insertions); coding regions codon by codon with the standard code (`p.S83L`). Indels are
+  named as ResFinder names them (`p.I19_I19delinsIA`, `p.H22del`, `- Frameshift`, `- Frame restored`); the first
+  premature stop codon ends the comparison unless `--ignore_stop_codons`; `--ignore_indels` skips indels.
+- **Known mutations** — the table row is found by gene, type (sub / ins / del), position and residue; a deletion matches
+  when its nucleotides contain a listed deletion of the same reading frame. A "stop codon" section lists the drugs of
+  premature stops. A required mutation (`Required mutation` column) must have been seen among the variations of the
+  genes searched before it.
+- **Reports** — `PointFinder_results.txt` (known mutations), `PointFinder_table.txt` (per gene, with `-u` the
+  unknown-mutation report) and the phenotype per antibiotic (`amr_resistant`).
+
 ## 3. Contract
 
 | Method | Inputs | Output |
@@ -72,6 +94,7 @@ classified on its own.
 | `FindResistanceGenesByProteinHomology` | proteins, `ResistanceModel`s, includeLoose false, maxEValue 10 | `RgiHit` per HSP (category, bit score, E-value, identity, coverage, 1-based query/model coordinates) |
 | `FindResistanceGenesByProteinModels` | proteins, `RgiModel`s (homolog, variant, overexpression), includeLoose, includeNudge | `RgiModelHit` (category, nudged, mutation, bit score, E-value, coordinates) |
 | `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
+| `FindPointMutations` | contigs, `PointFinderDatabase` (`Parse` of the species files), identity 0.80, coverage 0.60, unknown / ignore-indels / ignore-stops switches, genes | `PointFinderResult`: regions (identity, coverage, coordinates), variants (name, type, position, codons, amino acids, known), phenotype per antibiotic, ResFinder's two text reports |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
@@ -102,8 +125,9 @@ number of word hits).
 
 ## 5. Implementation Notes
 
-Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs` (ResFinder, markers, homolog entry point) and
-`MetagenomicsAnalyzer.Rgi.cs` (RGI models).
+Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs` (ResFinder, markers, homolog entry point),
+`MetagenomicsAnalyzer.Rgi.cs` (RGI models) and `MetagenomicsAnalyzer.PointFinder*.cs` (PointFinder: database parser, mismatch caller,
+search and reports). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
 
 ### 5.3 Conformance
@@ -117,17 +141,27 @@ HSPs: model, category, bit score, coordinates). Variant, overexpression, rRNA an
 `rgi_models_oracle.py` runs RGI 6.0.8's own model classes on generated `card.json` fragments (hit set, category,
 nudge, SNP and query SNP, coordinates, scores).
 
+PointFinder: `tools/review/oracles/B17/pointfinder_oracle.py` runs the unmodified ResFinder 4.7.3 command line (PyPI
+`resfinder`, cgecore 2.0.1, BLAST+ 2.12.0, pointfinder_db 4.2.0) on random mutated contigs of every kind of gene
+(listed and random substitutions, in-frame and frameshifting indels, premature stops, RNA genes, promoters, split and
+truncated genes, reverse strand, `-u`, `--ignore_indels`, `--ignore_stop_codons`, `-g`, legacy `resistens-overview.txt`) and
+compares genes found (coordinates, identity, coverage), variations, resistant antibiotics (class, variations),
+`PointFinder_results.txt` and `PointFinder_table.txt`: 1410 random cases of the current table format and 250 of the legacy format, 0 differ (about 23 000 variations). `pointfinder_fixture.py` prints the values locked in the unit
+tests.
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
 |---|------|--------|
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
+| 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
+| 3 | PointFinder defects of ResFinder 4.7.3 (kept by default, `CorrectReferenceDefects` removes them) | the drug string of a "stop codon" section and every drug / PMID of a legacy table is joined character by character (`R, i, f, a, ...`); a required mutation counts only when it lies in a gene searched earlier; `-g` drops the "excluded" section |
 
 ## 6. Limitations
 
-Databases and cut-offs are caller-supplied. Not covered: PointFinder, RGI ORF prediction from contigs, RGI's protein
-knock-out / efflux meta-models, read-based (KMA) ResFinder,
-AMRFinderPlus curated HMM cut-offs, resistance-phenotype tables.
+Databases and cut-offs are caller-supplied. Not covered: PointFinder on sequencing reads (KMA mapping) and ResFinder's HTML /
+JSON file layout (the results are returned as objects and as the two text reports), RGI ORF prediction from contigs, RGI's protein
+knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus curated HMM cut-offs.
 
 ## 7. Example
 
@@ -135,7 +169,7 @@ AMRFinderPlus curated HMM cut-offs, resistance-phenotype tables.
 var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, resFinderGenes).ToList();
 ```
 
-Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`. Evidence:
+Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `MetagenomicsAnalyzer_RgiModels_Tests`, `MetagenomicsAnalyzer_PointFinder_Tests`. Evidence:
 [META-RESIST-001-Evidence.md](../../../docs/Evidence/META-RESIST-001-Evidence.md).
 
 ## 8. References
@@ -146,3 +180,5 @@ Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`. Evidence:
 4. Zhang Z, Schwartz S, Wagner L, Miller W. 2000. A greedy algorithm for aligning DNA sequences. J Comput Biol 7:203–214.
 5. Alcock BP, et al. 2023. CARD 2023. Nucleic Acids Res 51:D690–D699; McArthur AG, et al. 2013. Antimicrob Agents Chemother 57:3348–3357.
 6. arpcard/rgi `app/HomologModel.py`, `app/Base.py`, `app/MainBase.py`. https://github.com/arpcard/rgi
+7. Zankari E, Allesøe R, Joensen KG, Cavaco LM, Lund O, Aarestrup FM. 2017. PointFinder: a novel web tool for WGS-based detection of antimicrobial resistance associated with chromosomal point mutations in bacterial pathogens. J Antimicrob Chemother 72(10):2764–2768.
+8. Bortolaia V, et al. 2020. ResFinder 4.0 for predictions of phenotypes from genotypes. J Antimicrob Chemother 75(12):3491–3500; PointFinder database (bitbucket.org/genomicepidemiology/pointfinder_db, 4.2.0).

@@ -86,6 +86,7 @@
 - NCBI BLAST+ core sources (raw.githubusercontent.com, `ncbi-cxx-toolkit-public`, `src/algo/blast/core` and `api/blast_nucl_options.cpp`): `na_ungapped.c`, `blast_nalookup.c`, `blast_extend.c`, `greedy_align.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_engine.c`, `blast_hits.c`, `blast_itree.c`, `blast_parameters.c`, `blast_setup.c`, `blast_stat.c` (the megablast pipeline ported as `BlastNucleotideSearch`).
 - Word finder and packing: `core/{blast_lookup,blast_nascan,blast_util}.c`, `api/blast_objmgr_tools.cpp` (`s_Ncbi4naToNcbi2na`), `util/random_gen.{cpp,hpp}` (`CRandom`).
 - Oracle `tools/review/oracles/B17/blastn_oracle.py` (`blastn` 2.12.0, default task, `-dust no -subject`).
+- Reference code opened in the 2026-12-25 review (B17 WP19, PointFinder): PyPI `resfinder` 4.7.3 `cge/pointfinder.py` (the GitHub `master` clone is the older 4.3.3 and differs: RNA genes, promoter renaming, indel end positions, the `n.` / `r.` known-mutation branches), `cge/phenotype2genotype/{res_profile,isolate,feature}.py`, `cge/output/{std_results,gene_result,seq_variation_result}.py`, `run_resfinder.py`, `cge/config.py`; `cgecore` 2.0.1 `blaster/blaster.py`; pointfinder_db 4.2.0 (README table format, `phenotypes.txt`, `resistens-overview.txt`, `genes.txt`, `RNA_genes.txt`). Oracle `tools/review/oracles/B17/pointfinder_oracle.py` runs the unmodified `resfinder` command line; `pointfinder_fixture.py` prints the unit-test values.
 - Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
 
 ## Documented Corner Cases and Failure Modes
@@ -152,6 +153,8 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 ---
 
 ## Change History
+
+- **2026-12-25**: review B17 WP19: PointFinder (chromosomal point mutations) as ResFinder 4.7.3 reports them.
 
 - **2026-12-23**: review B17: gapped two-strand search and ResFinder selection; RGI homolog model.
 

@@ -133,30 +133,10 @@ public static partial class MetagenomicsAnalyzer
                 int contig = contigIds.Count;
                 contigIds.Add(contigId);
 
-                var hsps = database.Search(sequence, options).Select(h => new ResistanceHsp
+                foreach (var h in BlasterHsps(database, options, sequence, contig, r => references[r].Sequence.Length))
                 {
-                    Contig = contig,
-                    Reference = h.SubjectIndex,
-                    Reverse = h.IsReverseStrand,
-                    Identities = h.Identities,
-                    Gaps = h.Gaps,
-                    Length = h.Columns,
-                    QueryStart = h.QueryStart + 1,
-                    QueryEnd = h.QueryEnd + 1,
-                    SubjectStart = h.SubjectStart + 1,
-                    SubjectEnd = h.SubjectEnd + 1,
-                    Coverage = (h.Columns - h.Gaps) / (double)references[h.SubjectIndex].Sequence.Length,
-                });
-
-                // blaster.py: database genes by their largest number of identities (the stable sort keeps BLAST order
-                // for ties), the HSPs of one gene in BLAST order.
-                foreach (var gene in hsps.GroupBy(h => h.Reference).OrderByDescending(g => g.Max(h => h.Identities)))
-                {
-                    foreach (var h in gene)
-                    {
-                        if (h.Coverage * 100 > ResistancePreFilterPercentCoverage)
-                            selection.Add(h);
-                    }
+                    if (h.Coverage * 100 > ResistancePreFilterPercentCoverage)
+                        selection.Add(h);
                 }
             }
 
@@ -240,12 +220,51 @@ public static partial class MetagenomicsAnalyzer
             }
         });
 
+    /// <summary>The HSPs of one contig in the order cgecore <c>Blaster</c> visits them: database sequences by their
+    /// largest number of identities (the stable sort keeps BLAST order for ties), the HSPs of one in BLAST order.
+    /// Aligned rows are given in the reference's orientation, reverse-strand hits complemented as
+    /// <c>Blaster.reversecomplement</c> does (A, C, G, T only).</summary>
+    private static IEnumerable<ResistanceHsp> BlasterHsps(
+        BlastNucleotideSearch.Database database, BlastNucleotideSearch.Options options, string sequence, int contig,
+        Func<int, int> referenceLength)
+        => database.Search(sequence, options)
+            .Select(h => new ResistanceHsp
+            {
+                Contig = contig,
+                Reference = h.SubjectIndex,
+                Reverse = h.IsReverseStrand,
+                Identities = h.Identities,
+                Gaps = h.Gaps,
+                Length = h.Columns,
+                QueryStart = h.QueryStart + 1,
+                QueryEnd = h.QueryEnd + 1,
+                SubjectStart = h.SubjectStart + 1,
+                SubjectEnd = h.SubjectEnd + 1,
+                Coverage = (h.Columns - h.Gaps) / (double)referenceLength(h.SubjectIndex),
+                AlignedQuery = h.IsReverseStrand ? BlasterReverseComplement(h.AlignedQuery) : h.AlignedQuery,
+                AlignedSubject = h.IsReverseStrand ? BlasterReverseComplement(h.AlignedSubject) : h.AlignedSubject,
+            })
+            .GroupBy(h => h.Reference)
+            .OrderByDescending(g => g.Max(h => h.Identities))
+            .SelectMany(g => g);
+
+    private static string BlasterReverseComplement(string row)
+        => string.Create(row.Length, row, static (span, text) =>
+        {
+            for (int i = 0; i < span.Length; i++)
+            {
+                char c = text[text.Length - 1 - i];
+                span[i] = c switch { 'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C', _ => c };
+            }
+        });
+
     private sealed class ResistanceHsp
     {
         public int Contig, Reference, Identities, Gaps, Length;
         public int QueryStart, QueryEnd, SubjectStart, SubjectEnd;   // 1-based inclusive
         public bool Reverse;
         public double Coverage;
+        public string AlignedQuery = string.Empty, AlignedSubject = string.Empty;
     }
 
     /// <summary>Port of the hit selection of cgecore <c>Blaster</c> (<c>compare_results</c>,

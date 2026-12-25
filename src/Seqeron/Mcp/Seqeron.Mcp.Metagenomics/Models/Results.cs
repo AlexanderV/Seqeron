@@ -322,3 +322,41 @@ public record BetaDiversityResult(
     int UniqueToSample2,
     double? WeightedUniFracDistance,
     double? NormalizedWeightedUniFracDistance);
+
+/// <summary>Reference sequence file of one gene of a PointFinder species database (<c>&lt;gene&gt;.fsa</c>).</summary>
+public record PointFinderGeneFasta(string Gene, string Fasta);
+
+/// <summary>One species directory of a PointFinder database, as file contents: <c>genes.txt</c>, the mutation table
+/// (<c>phenotypes.txt</c> or the legacy <c>resistens-overview.txt</c>), every <c>.fsa</c>, optional
+/// <c>RNA_genes.txt</c> and ResFinder's <c>antibiotic_classes.txt</c>.</summary>
+public record PointFinderDatabaseInput(
+    string GenesTxt,
+    string MutationTable,
+    IReadOnlyList<PointFinderGeneFasta> GeneFasta,
+    string? RnaGenesTxt = null,
+    string? AntibioticClassesTxt = null,
+    string TableFormat = "phenotypes");
+
+/// <summary>A gene found on a contig by find_point_mutations (identity and coverage in percent, as ResFinder).</summary>
+public record PointFinderRegionItem(
+    string Gene, string ReferenceId, string ContigId, double Identity, double Coverage, int AlignmentLength,
+    int ReferenceLength, int ReferenceStart, int ReferenceEnd, int ContigStart, int ContigEnd);
+
+/// <summary>A sequence variation of a found gene. <c>Known</c>: listed in the phenotype table.</summary>
+public record PointFinderVariantItem(
+    string Gene, string ReferenceId, string Name, string Type, int Position, int EndPosition, string ReferenceCodon,
+    string VariantCodon, string Change, string? ReferenceAa, string? VariantAa, bool Known);
+
+/// <summary>Resistance call for one antibiotic of the database.</summary>
+public record PointFinderPhenotypeItem(
+    string Antibiotic, IReadOnlyList<string> Classes, bool Resistant, IReadOnlyList<string> Variants,
+    IReadOnlyList<string> Pmids);
+
+/// <summary>Result of find_point_mutations; <c>Results</c> and <c>Table</c> are ResFinder's
+/// <c>PointFinder_results.txt</c> and <c>PointFinder_table.txt</c>.</summary>
+public record FindPointMutationsResult(
+    IReadOnlyList<PointFinderRegionItem> Regions,
+    IReadOnlyList<PointFinderVariantItem> Variants,
+    IReadOnlyList<PointFinderPhenotypeItem> Phenotypes,
+    string Results,
+    string Table);

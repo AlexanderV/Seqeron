@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **29 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **30 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (29)
+## Tools (30)
 
 | Tool | Description |
 |------|-------------|
@@ -37,6 +37,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
 | `find_length_biased_pathway_enrichment` | GOseq pathway over-representation corrected for gene-length selection bias (Wallenius, resampling or hypergeometric). |
 | `find_pathway_enrichment` | Hypergeometric pathway over-representation with `p.adjust` adjustment and Storey q-values. |
+| `find_point_mutations` | PointFinder chromosomal point-mutation resistance (ResFinder 4.7.3): per-gene search, codon / nucleotide comparison, indels, premature stops, RNA genes, promoters, phenotypes and the unknown-mutation report, over one caller-supplied species database. |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
 | `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |
 | `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
