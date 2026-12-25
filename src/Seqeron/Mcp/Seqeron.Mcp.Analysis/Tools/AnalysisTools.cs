@@ -2848,6 +2848,36 @@ public class AnalysisTools
         }
     }
 
+    [McpServerTool(Name = "hmmalign", Title = "Protein — Align Sequences to a HMMER3 Profile", ReadOnly = true)]
+    [Description("Align protein sequences to one HMMER3 profile HMM, e.g. a Pfam family (hmmalign 3.4): every sequence gets its whole-sequence optimal-accuracy alignment with 1-based inclusive sequence and profile coordinates, M/I/D state path, posterior probability codes and the residues in the profile's match columns. No score or threshold: use hmmsearch to decide whether a sequence belongs to the family.")]
+    public static HmmAlignToolResult HmmAlign(
+        [Description("Text of a HMMER3 ASCII profile file (amino acids) holding exactly one profile.")] string hmmText,
+        [Description("Protein sequences to align: { name, sequence }.")] HmmSearchTargetInput[] sequences)
+    {
+        if (string.IsNullOrWhiteSpace(hmmText))
+            throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
+        if (sequences is null || sequences.Length == 0)
+            throw new ArgumentException("At least one sequence is required", nameof(sequences));
+        if (sequences.Any(s => string.IsNullOrEmpty(s?.Sequence)))
+            throw new ArgumentException("Sequences cannot be null or empty", nameof(sequences));
+
+        using var reader = new StringReader(hmmText);
+        var profiles = Plan7ProfileHmm.ParseAll(reader).Take(2).ToArray();
+        if (profiles.Length != 1) // hmmalign.c: "HMM file %s does not contain just one HMM"
+            throw new ArgumentException("The profile text must hold exactly one profile", nameof(hmmText));
+
+        var hmm = profiles[0];
+        return new HmmAlignToolResult(hmm.Name, hmm.Accession, hmm.Description, hmm.Length, sequences
+            .Select(s => new HmmAlignItem(
+                s.Name ?? string.Empty,
+                hmm.AlignSequence(s.Sequence) is { } a
+                    ? new HmmAlignment(
+                        a.AlignmentStart, a.AlignmentEnd, a.HmmFrom, a.HmmTo,
+                        a.StatePath, a.AlignedTarget, a.PosteriorProbabilities, a.MatchColumns)
+                    : null))
+            .ToArray());
+    }
+
     #endregion
 
     #region SequenceComplexity

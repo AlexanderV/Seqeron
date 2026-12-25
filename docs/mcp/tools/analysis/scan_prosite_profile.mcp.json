@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.ReadPrositeProfile",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L87",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L90",
   "description": "Search a sequence with one generalized profile that you supply as text (a pftools .prf file or a PROSITE MATRIX entry), as pfsearch/pfscan do. Returns the disjoint matches at or above a cut-off with raw and normalized score, level and alignment. No post-processing rules (use scan_prosite_database for ps_scan behaviour). Positions are 0-based inclusive, profile positions 1-based.",
   "inputSchema": {
     "type": "object",

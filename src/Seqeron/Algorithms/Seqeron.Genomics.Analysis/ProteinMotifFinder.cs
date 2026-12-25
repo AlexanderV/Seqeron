@@ -183,6 +183,12 @@ public static partial class ProteinMotifFinder
 
     #region Common Motif Patterns (PROSITE-style)
 
+    /// <summary>Repetition body: <c>n</c> or <c>n,m</c>. Declared before <see cref="CommonMotifs"/>, whose initializer parses patterns.</summary>
+    private static readonly Regex RepetitionRegex = new(@"^(?<min>[0-9]+)(?:,(?<max>[0-9]+))?\z", RegexOptions.CultureInvariant);
+
+    private static PrositePattern Motif(string accession, string name, string pattern, string description) =>
+        new(accession, name, pattern, ConvertPrositeToRegex(pattern), description);
+
     /// <summary>
     /// Common protein motifs in PROSITE format.
     /// PROSITE patterns are the PA lines of <c>prosite.dat</c> release 2026_04; the other entries are consensus
@@ -196,74 +202,72 @@ public static partial class ProteinMotifFinder
     public static readonly IReadOnlyDictionary<string, PrositePattern> CommonMotifs = new Dictionary<string, PrositePattern>
     {
         // PROSITE PS00001: N-glycosylation site — https://prosite.expasy.org/PS00001
-        ["PS00001"] = new("PS00001", "ASN_GLYCOSYLATION", "N-{P}-[ST]-{P}", @"N[^P][ST][^P]", "N-glycosylation site"),
+        ["PS00001"] = Motif("PS00001", "ASN_GLYCOSYLATION", "N-{P}-[ST]-{P}", "N-glycosylation site"),
 
         // PROSITE PS00005: Protein kinase C phosphorylation site — https://prosite.expasy.org/PS00005
-        ["PS00005"] = new("PS00005", "PKC_PHOSPHO_SITE", "[ST]-x-[RK]", @"[ST].[RK]", "Protein kinase C phosphorylation site"),
+        ["PS00005"] = Motif("PS00005", "PKC_PHOSPHO_SITE", "[ST]-x-[RK]", "Protein kinase C phosphorylation site"),
 
         // PROSITE PS00006: Casein kinase II phosphorylation site — https://prosite.expasy.org/PS00006
-        ["PS00006"] = new("PS00006", "CK2_PHOSPHO_SITE", "[ST]-x(2)-[DE]", @"[ST].{2}[DE]", "Casein kinase II phosphorylation site"),
+        ["PS00006"] = Motif("PS00006", "CK2_PHOSPHO_SITE", "[ST]-x(2)-[DE]", "Casein kinase II phosphorylation site"),
 
         // PROSITE PS00004: cAMP/cGMP-dependent phosphorylation site — https://prosite.expasy.org/PS00004
-        ["PS00004"] = new("PS00004", "CAMP_PHOSPHO_SITE", "[RK](2)-x-[ST]", @"[RK]{2}.[ST]", "cAMP- and cGMP-dependent protein kinase phosphorylation site"),
+        ["PS00004"] = Motif("PS00004", "CAMP_PHOSPHO_SITE", "[RK](2)-x-[ST]", "cAMP- and cGMP-dependent protein kinase phosphorylation site"),
 
         // PROSITE PS00007: Tyrosine kinase phosphorylation site 1 — https://prosite.expasy.org/PS00007
-        ["PS00007"] = new("PS00007", "TYR_PHOSPHO_SITE_1", "[RK]-x(2)-[DE]-x(3)-Y", @"[RK].{2}[DE].{3}Y", "Tyrosine kinase phosphorylation site 1"),
+        ["PS00007"] = Motif("PS00007", "TYR_PHOSPHO_SITE_1", "[RK]-x(2)-[DE]-x(3)-Y", "Tyrosine kinase phosphorylation site 1"),
 
         // PROSITE PS60007: Tyrosine kinase phosphorylation site 2 (documented with PS00007 in PDOC00007)
-        ["PS60007"] = new("PS60007", "TYR_PHOSPHO_SITE_2", "[RK]-x(3)-[DE]-x(2)-Y", @"[RK].{3}[DE].{2}Y", "Tyrosine kinase phosphorylation site 2"),
+        ["PS60007"] = Motif("PS60007", "TYR_PHOSPHO_SITE_2", "[RK]-x(3)-[DE]-x(2)-Y", "Tyrosine kinase phosphorylation site 2"),
 
         // PROSITE PS00008: N-myristoylation site — https://prosite.expasy.org/PS00008
-        ["PS00008"] = new("PS00008", "MYRISTYL", "G-{EDRKHPFYW}-x(2)-[STAGCN]-{P}", @"G[^EDRKHPFYW].{2}[STAGCN][^P]", "N-myristoylation site"),
+        ["PS00008"] = Motif("PS00008", "MYRISTYL", "G-{EDRKHPFYW}-x(2)-[STAGCN]-{P}", "N-myristoylation site"),
 
         // PROSITE PS00009: Amidation site — https://prosite.expasy.org/PS00009
-        ["PS00009"] = new("PS00009", "AMIDATION", "x-G-[RK]-[RK]", @".G[RK][RK]", "Amidation site"),
+        ["PS00009"] = Motif("PS00009", "AMIDATION", "x-G-[RK]-[RK]", "Amidation site"),
 
         // PROSITE PS00016: Cell attachment sequence (RGD) — https://prosite.expasy.org/PS00016
-        ["PS00016"] = new("PS00016", "RGD", "R-G-D", @"RGD", "Cell attachment sequence"),
+        ["PS00016"] = Motif("PS00016", "RGD", "R-G-D", "Cell attachment sequence"),
 
         // PROSITE PS00017: ATP/GTP-binding site motif A (P-loop) — https://prosite.expasy.org/PS00017
-        ["PS00017"] = new("PS00017", "ATP_GTP_A", "[AG]-x(4)-G-K-[ST]", @"[AG].{4}GK[ST]", "ATP/GTP-binding site motif A (P-loop)"),
+        ["PS00017"] = Motif("PS00017", "ATP_GTP_A", "[AG]-x(4)-G-K-[ST]", "ATP/GTP-binding site motif A (P-loop)"),
 
         // PROSITE PS00018: EF-hand calcium-binding domain — https://prosite.expasy.org/PS00018
-        ["PS00018"] = new("PS00018", "EF_HAND_1", "D-{W}-[DNS]-{ILVFYW}-[DENSTG]-[DNQGHRK]-{GP}-[LIVMC]-[DENQSTAGC]-x(2)-[DE]-[LIVMFYW]",
-            @"D[^W][DNS][^ILVFYW][DENSTG][DNQGHRK][^GP][LIVMC][DENQSTAGC].{2}[DE][LIVMFYW]", "EF-hand calcium-binding domain"),
+        ["PS00018"] = Motif("PS00018", "EF_HAND_1", "D-{W}-[DNS]-{ILVFYW}-[DENSTG]-[DNQGHRK]-{GP}-[LIVMC]-[DENQSTAGC]-x(2)-[DE]-[LIVMFYW]", "EF-hand calcium-binding domain"),
 
         // PROSITE PS00028: Zinc finger C2H2 type — https://prosite.expasy.org/PS00028
-        ["PS00028"] = new("PS00028", "ZINC_FINGER_C2H2_1", "C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H",
-            @"C.{2,4}C.{3}[LIVMFYWC].{8}H.{3,5}H", "Zinc finger C2H2 type"),
+        ["PS00028"] = Motif("PS00028", "ZINC_FINGER_C2H2_1", "C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H", "Zinc finger C2H2 type"),
 
         // PROSITE PS00029: Leucine zipper pattern — https://prosite.expasy.org/PS00029
-        ["PS00029"] = new("PS00029", "LEUCINE_ZIPPER", "L-x(6)-L-x(6)-L-x(6)-L", @"L.{6}L.{6}L.{6}L", "Leucine zipper pattern"),
+        ["PS00029"] = Motif("PS00029", "LEUCINE_ZIPPER", "L-x(6)-L-x(6)-L-x(6)-L", "Leucine zipper pattern"),
 
         // NLS — Monopartite nuclear localization signal
         // Loose consensus K(K/R)X(K/R), Lys required at P1 (Lange et al. 2007, JBC 282:5101-5, PMC4502416;
         // proposed by Chelsky et al. 1989, Mol Cell Biol 9:2487-92)
-        ["NLS1"] = new("NLS1", "NLS_MONOPARTITE", "K-[KR]-x-[KR]", @"K[KR].[KR]", "Monopartite nuclear localization signal"),
+        ["NLS1"] = Motif("NLS1", "NLS_MONOPARTITE", "K-[KR]-x-[KR]", "Monopartite nuclear localization signal"),
 
         // NES — Nuclear export signal (CRM1-dependent)
         // Φ1-x(2,3)-Φ2-x(2,3)-Φ3-x-Φ4, Φ = L, I, V, F or M (la Cour et al. 2004, Protein Eng Des Sel
         // 17:527-536, as restated by Xu et al. 2015, PMC4410651)
-        ["NES1"] = new("NES1", "NES", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]", @"[LIVFM].{2,3}[LIVFM].{2,3}[LIVFM].[LIVFM]", "Nuclear export signal"),
+        ["NES1"] = Motif("NES1", "NES", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]", "Nuclear export signal"),
 
         // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V (Hecker et al. 2006,
         // JBC 281:16117-27). The acidic residues that flank the core in many SIMs are not part of the pattern.
-        ["SIM1"] = new("SIM1", "SUMO_INTERACTION", "[VIL]-x-[VIL]-[VIL]", @"[VIL].[VIL][VIL]", "SUMO interaction motif"),
+        ["SIM1"] = Motif("SIM1", "SUMO_INTERACTION", "[VIL]-x-[VIL]-[VIL]", "SUMO interaction motif"),
 
         // SIM, inverted core Ψ-Ψ-x-Ψ, e.g. "IVDV" of TTRAP/TDP2 (Hecker et al. 2006)
-        ["SIM2"] = new("SIM2", "SUMO_INTERACTION_INVERTED", "[VIL]-[VIL]-x-[VIL]", @"[VIL][VIL].[VIL]", "SUMO interaction motif, inverted core"),
+        ["SIM2"] = Motif("SIM2", "SUMO_INTERACTION_INVERTED", "[VIL]-[VIL]-x-[VIL]", "SUMO interaction motif, inverted core"),
 
         // WW domain binding motif — PY motif
         // Core PPxY of the preliminary consensus XPPXY (Chen & Sudol 1995, PNAS 92:7819-23); ELM LIG_WW_1 = PP.Y
-        ["WW1"] = new("WW1", "WW_BINDING", "P-P-x-Y", @"PP.Y", "WW domain binding motif (PY motif)"),
+        ["WW1"] = Motif("WW1", "WW_BINDING", "P-P-x-Y", "WW domain binding motif (PY motif)"),
 
         // SH3 domain binding motif class I
         // Consensus +xxPxxP, + = basic residue (Mayer 2001, J Cell Sci 114:1253-63); ELM LIG_SH3_1 also accepts Y
-        ["SH3_1"] = new("SH3_1", "SH3_BINDING_1", "[RK]-x(2)-P-x(2)-P", @"[RK].{2}P.{2}P", "SH3 domain binding motif class I"),
+        ["SH3_1"] = Motif("SH3_1", "SH3_BINDING_1", "[RK]-x(2)-P-x(2)-P", "SH3 domain binding motif class I"),
 
         // SH3 domain binding motif class II
         // Consensus PxxPx+, + = R or K (Mayer 2001; Aitio et al. 2008 as restated by ELM); ELM LIG_SH3_2 = P..P.[KR]
-        ["SH3_2"] = new("SH3_2", "SH3_BINDING_2", "P-x(2)-P-x-[RK]", @"P.{2}P.[RK]", "SH3 domain binding motif class II"),
+        ["SH3_2"] = Motif("SH3_2", "SH3_BINDING_2", "P-x(2)-P-x-[RK]", "SH3 domain binding motif class II"),
     };
 
     #endregion
@@ -808,9 +812,6 @@ public static partial class ProteinMotifFinder
         return elements;
     }
 
-    /// <summary>Repetition body: <c>n</c> or <c>n,m</c>.</summary>
-    private static readonly Regex RepetitionRegex = new(@"^(?<min>[0-9]+)(?:,(?<max>[0-9]+))?\z", RegexOptions.CultureInvariant);
-
     private static FormatException PrositeFormatError(string pattern, int position, string reason) =>
         new($"Unsupported PROSITE construct in pattern \"{pattern}\" at position {position}: {reason}. Supported " +
             "grammar: residue letters, x, [...], {...}, each optionally followed by (n), (n,m) or " +
@@ -1009,7 +1010,7 @@ public static partial class ProteinMotifFinder
     };
 
     /// <summary>Residue rows of the weight matrices, in matrix order (index = matrix row).</summary>
-    private const string MatrixResidues = "ACDEFGHIKLMNPQRSTVWY";
+    private const string MatrixResidues = Plan7ProfileHmm.AminoAlphabet;
 
     /// <summary>Number of aligned sequences behind <see cref="EukaryoticCounts"/>.</summary>
     private const int EukaryoticSampleSize = 161;

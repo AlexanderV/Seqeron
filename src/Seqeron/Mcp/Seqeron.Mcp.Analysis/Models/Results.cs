@@ -944,6 +944,28 @@ public record HmmSearchDomainItem(
     string StatePath,
     string AlignedTarget);
 
+/// <summary>Result of <c>hmmalign</c>: the profile and one item per input sequence, in input order.</summary>
+public record HmmAlignToolResult(
+    string Name,
+    string Accession,
+    string Description,
+    int Length,
+    HmmAlignItem[] Sequences);
+
+/// <summary>A sequence of <c>hmmalign</c>; <c>Alignment</c> is null when no path of the profile can emit the sequence.</summary>
+public record HmmAlignItem(string Name, HmmAlignment? Alignment);
+
+/// <summary>Whole-sequence alignment to the profile; all coordinates are 1-based inclusive.</summary>
+public record HmmAlignment(
+    int AlignmentStart,
+    int AlignmentEnd,
+    int HmmFrom,
+    int HmmTo,
+    string StatePath,
+    string AlignedTarget,
+    string PosteriorProbabilities,
+    string MatchColumns);
+
 // ================================
 // SequenceComplexity Results
 // ================================

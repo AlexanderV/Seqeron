@@ -28,8 +28,8 @@ public sealed partial class Plan7ProfileHmm
             posterior = [];
             int m = _m;
             // p7_ReconfigLength, unihit (nj = 0); E->C = 0, E->J = -inf
-            float pmove = 2.0f / ((float)length + 2.0f), ploop = 1.0f - pmove;
-            float loop = (float)Math.Log(ploop), move = (float)Math.Log(pmove);
+            var lengthModel = SseLengthModel.For(length, multihit: false);
+            float loop = (float)Math.Log(lengthModel.Loop), move = (float)Math.Log(lengthModel.Move);
             const float NegInf = float.NegativeInfinity;
 
             // Node transitions exist for k = 1..M-1 only; entry B->M_k is the local entry score.
