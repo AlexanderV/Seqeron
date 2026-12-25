@@ -17,7 +17,7 @@ namespace SuffixTree.Esa;
 /// legacy collection</b> (<see cref="NotSupportedException"/> that says that the container has no separator between its documents and that it is rebuilt with <see cref="FastaOptions.Separator"/>), and so are the k-common substrings and the counting pass.</para>
 /// <para><b>Documents of a pattern.</b> <see cref="ListDocuments"/> lists them by the slice of the suffix array through the starts and a stamp array of r entries (O(occurrences)); <see cref="CountDocuments"/> counts them by the colour-counting pass of ADR-006 section 6 (Hui 1992), built on demand
 /// and kept for the life of the instance, and reads a count in O(1); the count equals the listing on every pattern.</para>
-/// <para><b>Memory (the gate A1: RssAnon at most 320 MB beyond the open index).</b> Count, locate and the walks keep O(1) beyond what the caller gives them, and a lookup of a document by binary search over the starts keeps 8 bytes a document (up to 4,194,304 documents; above it the map's own search, no array).
+/// <para><b>Memory (the gate A1: RssAnon at most 320 MB beyond the open index).</b> Count, locate and the walks keep O(1) beyond what the caller gives them, and the lookup of a document keeps the starts and a bucket table, at most 16 bytes a document (up to 4,194,304 documents; above it the map's own binary search, no array).
 /// A listing keeps a stamp array of 4 bytes a document for each call in flight (<b>refused by name above <see cref="MaxListedDocuments"/> documents</b>). The counting pass keeps <see cref="CountingBytes"/>: the stored counts at <c>ceil(log2(r + 1))</c> bits a rank, the bit vector of the
 /// starts (0.133 bytes a letter, dropped after the pass) and 8 bytes a document, and a stack of 32 bytes a level of nested repeats; <b>a collection whose pass would need more than the budget of the instance, or whose repeats nest deeper than the budget leaves room for, is refused by name</b>
 /// (<see cref="MaxCountingDocuments"/> states the largest number of documents at a length; <see cref="DefaultCountingBudgetBytes"/> is 280,000,000 bytes).</para>
@@ -44,7 +44,7 @@ public sealed partial class CollectionIndex
     private readonly long _separatorWidth;
     private readonly Lock _gate = new();
     private readonly Stack<StampState> _stamps = new();
-    private long[]? _starts;
+    private DocumentLocator? _locator;
     private PackedCounts? _counts;
 
     /// <summary>The index over <paramref name="documents"/>, the map of <paramref name="tree"/> (what <see cref="Open"/> calls; the tests of the package call it with the in-memory record table of S3.6).</summary>
@@ -157,7 +157,7 @@ public sealed partial class CollectionIndex
                 else
                 {
                     written = LocateStrand(pattern, Strand.Forward, skip, hits);
-                    keptSeen = written > 0 || skip == 0 ? skip + written : _tree.LongCount(pattern);
+                    keptSeen = written > 0 || skip == 0 ? skip + written : _tree.Index.LongCount(pattern);
                 }
 
                 if (mode == StrandMode.Forward || written == hits.Length) return written;
@@ -219,73 +219,54 @@ public sealed partial class CollectionIndex
 
     // ------------------------------------------------------------------------------------------------------------------------ the map from a position to its document
 
-    /// <summary>The starts of the documents as an array, or null for a collection of more than <see cref="StartsCacheLimit"/> documents (the lookups then go through the map).</summary>
-    private long[]? Starts()
+    /// <summary>The locator of positions, or null for a collection of more than <see cref="StartsCacheLimit"/> documents (the lookups then go through the map).</summary>
+    private DocumentLocator? Locator()
     {
-        long[]? starts = Volatile.Read(ref _starts);
-        if (starts is not null || _documentCount > StartsCacheLimit) return starts;
-        var built = new long[_documentCount];
-        for (long k = 0; k < built.Length; k++) built[k] = _map.Start(k);
-        return Interlocked.CompareExchange(ref _starts, built, null) ?? built;
+        DocumentLocator? locator = Volatile.Read(ref _locator);
+        if (locator is not null || _documentCount > StartsCacheLimit) return locator;
+        var built = new DocumentLocator(_map, _textLength, _separatorWidth);
+        return Interlocked.CompareExchange(ref _locator, built, null) ?? built;
     }
 
     /// <summary>The document that owns the letter at <paramref name="position"/>, the offset in it and its length; the position is one that the index produced, so it is a letter of a document.</summary>
-    private long DocumentOf(long position, long[]? starts, out long offset, out long length)
+    private long DocumentOf(long position, DocumentLocator? locator, out long offset, out long length)
     {
-        long document;
-        if (starts is null)
-        {
-            document = _map.DocumentOf(position, out offset);
-            length = document < 0 ? 0 : _map.Length(document);
-        }
-        else
-        {
-            int low = 0, size = starts.Length;
-            while (size > 1)
-            {
-                int half = size >> 1;
-                low = starts[low + half] <= position ? low + half : low;
-                size -= half;
-            }
-
-            document = low;
-            offset = position - starts[low];
-            long end = _textLength;
-            if (low + 1 < starts.Length) end = starts[low + 1] - _separatorWidth;
-            length = end - starts[low];
-        }
-
+        if (locator is not null) return locator.DocumentOf(position, out offset, out length);
+        long document = _map.DocumentOf(position, out offset);
+        length = document < 0 ? 0 : _map.Length(document);
         if ((ulong)offset >= (ulong)length) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the text position {position} is not a letter of a document of this collection (document {document}, offset {offset}, length {length}): the file is damaged"));
         return document;
     }
 
-    private CollectionHit HitOf(long position, long[]? starts, Strand strand, long length)
+    private CollectionHit HitOf(long position, DocumentLocator? locator, Strand strand, long length)
     {
-        long document = DocumentOf(position, starts, out long offset, out long documentLength);
+        long document = DocumentOf(position, locator, out long offset, out long documentLength);
         return new CollectionHit(document, offset, strand, strand == Strand.Forward ? offset : documentLength - (offset + length), length);
     }
 
     /// <summary>Widens a page of positions (the first longs of the memory of <paramref name="hits"/>) to hits, from the last to the first: hit <c>i</c> lies at the bytes <c>S i .. S i + S - 1</c> with <c>S</c> at least 8, a position still to be read, <c>j &lt; i</c>, at <c>8 j .. 8 j + 7</c> below it.</summary>
     private void Widen(Span<long> positions, Span<CollectionHit> hits, Strand strand, long length)
     {
-        long[]? starts = Starts();
+        DocumentLocator? locator = Locator();
         for (int i = hits.Length - 1; i >= 0; i--)
         {
             long p = positions[i];
-            hits[i] = HitOf(p, starts, strand, length);
+            hits[i] = HitOf(p, locator, strand, length);
         }
     }
 
     /// <summary>Fills <paramref name="hits"/> with the hits of <paramref name="searched"/> in a separated collection from the hit number <paramref name="skip"/> of that strand on (a page of any length: taken in chunks above 2^20 hits).</summary>
     private int LocateStrand(ReadOnlySpan<char> searched, Strand strand, long skip, Span<CollectionHit> hits)
     {
+        EsaIndex index = _tree.Index;
+        bool interval = index.TryMatch(searched, out long lo, out long hi);
         int total = 0;
         while (total < hits.Length)
         {
             Span<CollectionHit> rest = hits[total..];
             int take = Math.Min(rest.Length, ChunkHits);
             Span<long> positions = MemoryMarshal.Cast<CollectionHit, long>(rest[..take])[..take];
-            int got = _tree.Locate(searched, skip + total, positions);
+            int got = interval ? index.Locate(lo, hi, skip + total, positions) : 0;
             if (got > 0) Widen(positions[..got], rest[..got], strand, searched.Length);
             total += got;
             if (got < take) break;
@@ -298,19 +279,20 @@ public sealed partial class CollectionIndex
     private int LocateFiltered(ReadOnlySpan<char> searched, Strand strand, long skip, Span<CollectionHit> hits, out long keptSeen)
     {
         keptSeen = 0;
-        if (!_tree.TryFind(searched, out IndexLocus locus)) return 0;
-        long[]? starts = Starts();
-        Span<long> chunk = stackalloc long[Chunk];
+        EsaIndex index = _tree.Index;
+        if (!index.TryMatch(searched, out long lo, out long hi)) return 0;
+        DocumentLocator? locator = Locator();
+        Span<long> chunk = stackalloc long[(int)Math.Min(Chunk, hi - lo + 1)];
         int written = 0;
         long seen = 0;
-        for (long rank = locus.Lo; rank <= locus.Hi;)
+        for (long rank = lo; rank <= hi;)
         {
-            int got = MatchingStatistics.Locate(_tree, rank, locus.Hi, 0, chunk);
+            int got = index.Locate(rank, hi, 0, chunk);
             if (got == 0) break;
             rank += got;
             for (int i = 0; i < got; i++)
             {
-                long document = DocumentOf(chunk[i], starts, out long offset, out long length);
+                long document = DocumentOf(chunk[i], locator, out long offset, out long length);
                 if (offset + searched.Length > length) continue;
                 if (seen++ < skip) continue;
                 hits[written++] = new CollectionHit(document, offset, strand, strand == Strand.Forward ? offset : length - (offset + searched.Length), searched.Length);
@@ -329,23 +311,24 @@ public sealed partial class CollectionIndex
     /// <summary>The number of occurrences of <paramref name="searched"/> that lie inside one document of a legacy collection: the size of the slice when it is not larger than the border zones is read and filtered, else it is the size of the slice less the occurrences that cross a border, found by reading the letters before each border.</summary>
     private long CountFiltered(ReadOnlySpan<char> searched)
     {
-        if (!_tree.TryFind(searched, out IndexLocus locus)) return 0;
-        long total = locus.Hi - locus.Lo + 1;
+        EsaIndex index = _tree.Index;
+        if (!index.TryMatch(searched, out long lo, out long hi)) return 0;
+        long total = hi - lo + 1;
         long m = searched.Length;
         if (m <= 1) return total;
         long zone = (m - 1) * Math.Max(_documentCount - 1, 0);
         if (total > zone) return total - CrossingOccurrences(searched);
-        long[]? starts = Starts();
-        Span<long> chunk = stackalloc long[Chunk];
+        DocumentLocator? locator = Locator();
+        Span<long> chunk = stackalloc long[(int)Math.Min(Chunk, hi - lo + 1)];
         long kept = 0;
-        for (long rank = locus.Lo; rank <= locus.Hi;)
+        for (long rank = lo; rank <= hi;)
         {
-            int got = MatchingStatistics.Locate(_tree, rank, locus.Hi, 0, chunk);
+            int got = index.Locate(rank, hi, 0, chunk);
             if (got == 0) break;
             rank += got;
             for (int i = 0; i < got; i++)
             {
-                _ = DocumentOf(chunk[i], starts, out long offset, out long length);
+                _ = DocumentOf(chunk[i], locator, out long offset, out long length);
                 if (offset + m <= length) kept++;
             }
         }

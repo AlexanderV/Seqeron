@@ -62,15 +62,20 @@ internal sealed class StartsBitVector
         return Rank(position) - 1;
     }
 
-    /// <summary>The number of starts at or before <paramref name="position"/>.</summary>
+    /// <summary>The number of starts at or before <paramref name="position"/>: the count of the block, the words of the block before the word of the position (one cache line, summed without a loop that mispredicts) and the bits of that word up to the position.</summary>
     internal long Rank(long position)
     {
         long w = position >> 6;
         long block = w >> 3;
+        ReadOnlySpan<ulong> line = _words.AsSpan((int)(block << 3), BlockWords);
+        int k = (int)(w & 7);
         long ones = _blocks[block];
-        for (long i = block << 3; i < w; i++) ones += BitOperations.PopCount(_words[i]);
-        return ones + BitOperations.PopCount(_words[w] & (ulong.MaxValue >> (63 - (int)(position & 63))));
+        for (int i = 0; i < 7; i++) ones += BitOperations.PopCount(line[i]) & Full(i, k);
+        return ones + BitOperations.PopCount(line[k] & (ulong.MaxValue >> (63 - (int)(position & 63))));
     }
+
+    /// <summary>All ones (-1) when word <paramref name="i"/> lies before word <paramref name="k"/> of the block, else 0: a mask, so that the sum has no branch.</summary>
+    private static int Full(int i, int k) => ((k - i - 1) >> 31) ^ -1;
 }
 
 /// <summary>Unsigned numbers of a fixed width of bits in a packed array of words (the stored counts of the counting pass: <c>ceil(log2(r + 1))</c> bits per rank).</summary>
@@ -123,51 +128,192 @@ internal interface IColourSink
     void Interval(long first, long lb, long ell, long parentEll, long count);
 }
 
+/// <summary>One block of the ranks of the pass: for each rank the LCP value and the rank at which the document of its suffix last occurred (-1: never); the block that holds the last rank also holds the sentinel of rank n + 1, whose LCP value is -1.</summary>
+internal sealed class ColourBlock
+{
+    internal const int Ranks = 512;
+
+    internal readonly long[] Values = new long[Ranks + 1];
+    internal readonly long[] Previous = new long[Ranks + 1];
+
+    /// <summary>The rank of the first entry.</summary>
+    internal long Start;
+
+    /// <summary>The number of ranks of the text in the block (the sentinel is not counted).</summary>
+    internal int Real;
+
+    /// <summary>True for the last block, which carries the sentinel after its <see cref="Real"/> ranks.</summary>
+    internal bool Final;
+}
+
+/// <summary>
+/// Reads the ranks of the suffix array in order and makes the blocks of the pass: the suffix positions of a block (one bulk read), their LCP values, the document of each position (the bit vector of the starts: the random reads of a block are independent of each other and
+/// overlap) and the last rank of that document, which the block then updates. It keeps the last ranks (8 bytes a document); the state is its own, so that a thread of its own can run it ahead of the stack.
+/// </summary>
+internal sealed class ColourReader
+{
+    private readonly long _n;
+    private readonly SaView _sa;
+    private readonly StartsBitVector _lookup;
+    private readonly long[] _last;
+    private readonly long[] _positions = new long[ColourBlock.Ranks];
+    private readonly long[] _colours = new long[ColourBlock.Ranks];
+    private readonly long _none;
+    private CompactLcp.LongCursor _lcp;
+    private long _next = 1;
+
+    internal ColourReader(EsaIndex index, long documents, StartsBitVector lookup)
+    {
+        _n = index.TextLength;
+        _sa = index.Sa;
+        _lcp = index.Lcp.CreateLongCursor();
+        _lookup = lookup;
+        _none = documents;
+        _last = new long[documents + 1];
+        Array.Fill(_last, -1);
+    }
+
+    /// <summary>Fills <paramref name="block"/> with the next ranks; false when there are none left.</summary>
+    internal bool Fill(ColourBlock block)
+    {
+        if (_next > _n) return false;
+        long start = _next;
+        int real = (int)Math.Min(ColourBlock.Ranks, _n - start + 1);
+        _sa.CopyTo(start, _positions.AsSpan(0, real));
+        for (int j = 0; j < real; j++) block.Values[j] = _lcp.Get(start + j);
+        for (int j = 0; j < real; j++)
+        {
+            long colour = _lookup.Colour(_positions[j]);
+            _colours[j] = colour < 0 ? _none : colour;
+        }
+
+        for (int j = 0; j < real; j++)
+        {
+            long document = _colours[j];
+            block.Previous[j] = _last[document];
+            _last[document] = start + j;
+        }
+
+        block.Start = start;
+        block.Real = real;
+        block.Final = start + real > _n;
+        if (block.Final)
+        {
+            block.Values[real] = -1;
+            block.Previous[real] = -1;
+        }
+
+        _next = start + real;
+        return true;
+    }
+}
+
+/// <summary>
+/// The blocks of a <see cref="ColourReader"/> made on a thread of their own, a few blocks ahead of the pass that takes them (a ring of four): the reads of the suffix array, the LCP array and the bit vector, 20 of the 40 nanoseconds a rank costs, run beside the stack instead of
+/// before it. The pass waits for a block that is not ready and the reader for a slot that is not free, so the answer does not depend on the speed of either; <see cref="Dispose"/> stops the reader and waits for it (the calling thread holds the tree's reader gate until then). A
+/// failure of the reader is rethrown by <see cref="Take"/>.
+/// </summary>
+internal sealed class ColourPipeline : IDisposable
+{
+    private const int Slots = 4;
+
+    private readonly ColourReader _reader;
+    private readonly ColourBlock[] _ring = new ColourBlock[Slots];
+    private readonly SemaphoreSlim _filled = new(0);
+    private readonly SemaphoreSlim _free = new(Slots);
+    private readonly Thread _thread;
+    private volatile bool _stop;
+    private Exception? _failure;
+    private int _taken;
+
+    internal ColourPipeline(ColourReader reader)
+    {
+        _reader = reader;
+        for (int i = 0; i < Slots; i++) _ring[i] = new ColourBlock();
+        _thread = new Thread(Read) { IsBackground = true, Name = "collection-colour-reader" };
+        _thread.Start();
+    }
+
+    private void Read()
+    {
+#pragma warning disable CA1031 // a failure of any kind in the reader thread is recorded and rethrown, with its own type and stack, on the thread of the pass (an unhandled exception would end the process)
+        try
+        {
+            int slot = 0;
+            while (!_stop)
+            {
+                _free.Wait();
+                if (_stop) return;
+                bool more = _reader.Fill(_ring[slot]);
+                if (!more) _ring[slot].Real = -1;
+                _filled.Release();
+                if (!more) return;
+                slot = (slot + 1) % Slots;
+            }
+        }
+        catch (Exception e)
+        {
+            _failure = e;
+            _filled.Release();
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>The next block, or null after the last one.</summary>
+    internal ColourBlock? Take()
+    {
+        _filled.Wait();
+        if (_failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(_failure).Throw();
+        ColourBlock block = _ring[_taken % Slots];
+        if (block.Real < 0) return null;
+        _taken++;
+        return block;
+    }
+
+    /// <summary>Gives a block back to the reader.</summary>
+    internal void Release() => _free.Release();
+
+    public void Dispose()
+    {
+        _stop = true;
+        _free.Release(Slots);
+        _thread.Join();
+        _filled.Dispose();
+        _free.Dispose();
+    }
+}
+
 /// <summary>
 /// The colour-counting pass of ADR-006 section 6 (Hui 1992, the leaf-count approach): one pass over the ranks of the suffix array with a stack of the open lcp-intervals and the last rank of every document. The count of an interval is its leaves minus
 /// the duplicates charged to it: the leaf of rank <c>i</c> whose document last occurred at rank <c>p</c> is charged to the deepest open interval that holds both (a binary search over the stack by left border), and the duplicates of an interval are the
 /// charges of its subtree, which a closing interval hands to its parent. The leaves of the separator positions have one colour of their own, which only the intervals whose label starts with the separator hold (they are never asked for).
-/// <para>The state is O(r) (the last rank of every document) and the stack, 32 bytes a frame, of at most <c>maxFrames</c> frames: a text whose open repeats nest deeper is refused by name. The ranks are read in blocks of 512 so that the random reads of the colours overlap.</para>
+/// <para>The state is O(r) (the last rank of every document) and the stack, 32 bytes a frame, of at most <c>maxFrames</c> frames: a text whose open repeats nest deeper is refused by name. The ranks are read in blocks of 512, by a thread of their own for a text of at least 2^16 symbols
+/// when the machine has a second processor (<see cref="ColourPipeline"/>), so that the random reads overlap the stack; the result does not depend on it.</para>
 /// </summary>
 internal static class ColourPass
 {
-    private const int Block = 512;
+    private const long PipelineFrom = 1L << 16;
 
     internal static void Run<TSink>(EsaIndex index, long documents, StartsBitVector lookup, long maxFrames, ref TSink sink)
         where TSink : struct, IColourSink
     {
         long n = index.TextLength;
         if (n < 1) return;
-        SaView sa = index.Sa;
-        CompactLcp.LongCursor lcp = index.Lcp.CreateLongCursor();
-        long none = documents;
-        var last = new long[documents + 1];
-        Array.Fill(last, -1);
+        var reader = new ColourReader(index, documents, lookup);
+        using ColourPipeline? pipeline = n >= PipelineFrom && Environment.ProcessorCount > 1 ? new ColourPipeline(reader) : null;
+        ColourBlock? own = pipeline is null ? new ColourBlock() : null;
         int capacity = (int)Math.Max(1, Math.Min(maxFrames, 64));
         long[] ell = new long[capacity], lb = new long[capacity], dup = new long[capacity], first = new long[capacity];
         int top = 0;
-        var positions = new long[Block];
-        var values = new long[Block + 1];
-        var colours = new long[Block];
-        for (long start = 1; start <= n; start += Block)
+        while (true)
         {
-            int real = (int)Math.Min(Block, n - start + 1);
-            bool final = start + real > n;                                // the last block also carries the sentinel of rank n + 1, which closes every open interval
-            sa.CopyTo(start, positions.AsSpan(0, real));
-            for (int j = 0; j < real; j++) values[j] = lcp.Get(start + j);
-            for (int j = 0; j < real; j++)
-            {
-                long colour = lookup.Colour(positions[j]);
-                colours[j] = colour < 0 ? none : colour;
-            }
-
-            int total = real;
-            if (final)
-            {
-                values[real] = -1;
-                total = real + 1;
-            }
-
+            ColourBlock? block = own;
+            if (pipeline is not null) block = pipeline.Take();
+            else if (!reader.Fill(own!)) block = null;
+            if (block is null) break;
+            long start = block.Start;
+            int total = block.Final ? block.Real + 1 : block.Real;
+            long[] values = block.Values, previous = block.Previous;
             for (int j = 0; j < total; j++)
             {
                 long i = start + j;
@@ -212,30 +358,22 @@ internal static class ColourPass
                     first[top] = i;
                 }
 
-                long doc = colours[j];
-                long p = last[doc];
+                long p = previous[j];
                 if (p >= 0)
                 {
-                    if (lb[top] <= p)
+                    int lo = 0, size = top + 1;                           // the last frame whose left border is at or before p: a search without a branch on the comparison
+                    while (size > 1)
                     {
-                        dup[top]++;
+                        int half = size >> 1;
+                        lo = lb[lo + half] <= p ? lo + half : lo;
+                        size -= half;
                     }
-                    else
-                    {
-                        int lo = 0, hi = top;
-                        while (lo < hi)
-                        {
-                            int mid = (lo + hi + 1) >> 1;
-                            if (lb[mid] <= p) lo = mid;
-                            else hi = mid - 1;
-                        }
 
-                        dup[lo]++;
-                    }
+                    dup[lo]++;
                 }
-
-                last[doc] = i;
             }
+
+            pipeline?.Release();
         }
     }
 

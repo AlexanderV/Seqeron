@@ -86,7 +86,7 @@ public sealed partial class CollectionIndex
         WideMatching.ValidateOrder(order);
         if (mode != StrandMode.Forward) MatchingStatistics.RequireComplements(query, alphabet);
         RequireSeparated("The maximal exact matches per document");
-        var adapter = new MatchAdapter<TSink>(this, Starts(), sink);
+        var adapter = new MatchAdapter<TSink>(this, Locator(), sink);
         StrandSearch.FindMaximalExactMatches(_tree, query, minLength, mode, alphabet, ref adapter, order);
         sink = adapter.Inner;
     }
@@ -116,7 +116,7 @@ public sealed partial class CollectionIndex
         WideMatching.ValidateUniqueness(uniqueness);
         if (mode != StrandMode.Forward) MatchingStatistics.RequireComplements(query, alphabet);
         RequireSeparated("The maximal unique matches per document");
-        var adapter = new MatchAdapter<TSink>(this, Starts(), sink);
+        var adapter = new MatchAdapter<TSink>(this, Locator(), sink);
         StrandSearch.FindMaximalUniqueMatches(_tree, query, minLength, mode, alphabet, uniqueness, ref adapter);
         sink = adapter.Inner;
     }
@@ -157,14 +157,14 @@ public sealed partial class CollectionIndex
     }
 
     /// <summary>Hands the matches of a strand to a collection sink with the document and the offset of the text interval.</summary>
-    private struct MatchAdapter<TSink>(CollectionIndex owner, long[]? starts, TSink inner) : IStrandMatchSink
+    private struct MatchAdapter<TSink>(CollectionIndex owner, DocumentLocator? locator, TSink inner) : IStrandMatchSink
         where TSink : struct, ICollectionMatchSink
     {
         internal TSink Inner = inner;
 
         public void Add(in StrandMatch match)
         {
-            long document = owner.DocumentOf(match.TextStart, starts, out long offset, out _);
+            long document = owner.DocumentOf(match.TextStart, locator, out long offset, out _);
             Inner.Add(new CollectionMatch(match.Strand, document, offset, match.QueryStart, match.ForwardQueryStart, match.Length));
         }
     }

@@ -41,12 +41,18 @@ internal static class ListingProbe
             long occurrences = patterns.Sum(p => index.LongCount(p, StrandMode.Forward, StrandAlphabet.Dna));
             long sink = 0;
             var rounds = new List<double>();
+            var scanRounds = new List<double>();
             for (int round = 0; round < 7; round++)
             {
                 long t0 = Stopwatch.GetTimestamp();
                 foreach (string p in patterns) sink += index.ListDocuments(p, StrandMode.Forward, StrandAlphabet.Dna, 0, listed);
-                double ns = Stopwatch.GetElapsedTime(t0).TotalNanoseconds / occurrences;
-                if (round >= 2) rounds.Add(ns);
+                double list = Stopwatch.GetElapsedTime(t0).TotalNanoseconds;
+                t0 = Stopwatch.GetTimestamp();
+                foreach (string p in patterns) sink += index.LongCount(p, StrandMode.Forward, StrandAlphabet.Dna);
+                double descent = Stopwatch.GetElapsedTime(t0).TotalNanoseconds;
+                if (round < 2) continue;
+                rounds.Add(list / occurrences);
+                scanRounds.Add(Math.Max(0, list - descent) / occurrences);
             }
 
             int wrong = 0;
@@ -61,8 +67,9 @@ internal static class ListingProbe
             }
 
             rounds.Sort();
+            scanRounds.Sort();
             double median = rounds[rounds.Count / 2];
-            log(string.Create(CultureInfo.InvariantCulture, $"S37-LIST n={n} r={records} target={wanted} patterns={patterns.Count} occurrences={occurrences} median_ns_per_occurrence={median:F1} min_ns={rounds[0]:F1} max_ns={rounds[^1]:F1} rounds=5 wrong={wrong} sink={sink}"));
+            log(string.Create(CultureInfo.InvariantCulture, $"S37-LIST n={n} r={records} target={wanted} patterns={patterns.Count} occurrences={occurrences} median_ns_per_occurrence={median:F1} min_ns={rounds[0]:F1} max_ns={rounds[^1]:F1} scan_only_median_ns={scanRounds[scanRounds.Count / 2]:F1} rounds=5 wrong={wrong} sink={sink}"));
             cells.Add((wanted, median));
         }
 
