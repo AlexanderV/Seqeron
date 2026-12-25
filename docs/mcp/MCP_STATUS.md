@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 801 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 802 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 801 | 801 |
-| Schema+Binding tests | 801 | 801 |
-| Docs (.md + .mcp.json) | 801 | 801 |
+| Gold-standard binding | 802 | 802 |
+| Schema+Binding tests | 802 | 802 |
+| Docs (.md + .mcp.json) | 802 | 802 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 30 | 30/30 | 30/30 | 30/30 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 31 | 31/31 | 31/31 | 31/31 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -687,7 +687,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 30 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 31 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -706,21 +706,22 @@
 | 13 | `differential_abundance_aldex2` | ☑ | ☑ | ☑ |
 | 14 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
 | 15 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
-| 16 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
-| 17 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
-| 18 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
-| 19 | `find_point_mutations` | ☑ | ☑ | ☑ |
-| 20 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 21 | `find_significant_taxa` | ☑ | ☑ | ☑ |
-| 22 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 23 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 24 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 25 | `mann_whitney_u` | ☑ | ☑ | ☑ |
-| 26 | `predict_functions` | ☑ | ☑ | ☑ |
-| 27 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 28 | `taxonomic_profile` | ☑ | ☑ | ☑ |
-| 29 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
-| 30 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 16 | `find_amr_elements` | ☑ | ☑ | ☑ |
+| 17 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
+| 18 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 19 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 20 | `find_point_mutations` | ☑ | ☑ | ☑ |
+| 21 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 22 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 23 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 24 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 25 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 26 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 27 | `predict_functions` | ☑ | ☑ | ☑ |
+| 28 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 29 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 30 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 31 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

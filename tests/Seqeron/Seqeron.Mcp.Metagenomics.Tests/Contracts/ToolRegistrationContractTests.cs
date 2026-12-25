@@ -31,6 +31,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "differential_abundance_aldex2",
         "estimate_bin_quality",
         "estimate_bracken_abundance",
+        "find_amr_elements",
         "find_genome_specific_genes",
         "find_length_biased_pathway_enrichment",
         "find_pathway_enrichment",

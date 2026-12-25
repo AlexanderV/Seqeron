@@ -15,8 +15,10 @@ Two published detection methods over caller-supplied databases:
 1. **ResFinder** acquired-gene search of nucleotide contigs [1][2] — `FindAntibioticResistanceGenes`.
 2. **CARD RGI protein homolog model** on protein sequences [6] — `FindResistanceGenesByProteinHomology`.
 
+3. **AMRFinderPlus** classification of proteins and contigs (§2.5) — `FindAmrElements` / `ClassifyAmrHits`.
+
 `FindResistanceGenes` is the exact-marker special case of (1): identity 1, coverage 1, the whole motif as seed.
-Curated databases (ResFinder, CARD) are not bundled.
+Curated databases (ResFinder, CARD, AMRFinderPlus) are not bundled.
 
 ## 2. Scientific / Formal Basis
 
@@ -86,6 +88,24 @@ directory of the PointFinder database (`genes.txt`, `phenotypes.txt` or the lega
 - **Reports** — `PointFinder_results.txt` (known mutations), `PointFinder_table.txt` (per gene, with `-u` the
   unknown-mutation report) and the phenotype per antibiotic (`amr_resistant`).
 
+### 2.5 AMRFinderPlus (without `--organism`)
+
+NCBI AMRFinderPlus 4.2.22 (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`) [9].
+
+- **Searches** — `blastp -task blastp-fast` (proteins against `AMRProt.fa`) and `tblastn -task tblastn-fast -window_size 15
+  -threshold 100` (reference proteins against the contigs, genetic code 11), both `-word_size 5 -evalue 1e-10 -dbsize 10000
+  -comp_based_stats 0 -seg no`; `hmmsearch --cut_tc -Z 10000` of `AMR.LIB` against the proteins.
+- **Curated BLAST rules** — each hit starts at its family node in `fam.tsv` and takes the first node on the way to the root
+  whose rule it passes: identity >= the node's complete or partial identity (default 0.9), reference coverage >= 0.9
+  (complete) or `--coverage_min` 0.5 (partial; a shorter hit than 35 aa is dropped unless truncated by a contig end).
+  `--ident_min` replaces every curated identity.
+- **Method** — ALLELE, EXACT, BLAST, PARTIAL, PARTIAL_CONTIG_END (suffix P protein, X translated), INTERNAL_STOP,
+  FRAMESHIFT (HSPs of one reference merged as `Hsp::Merge`), HMM.
+- **HMM** — a hit is kept when the printed sequence and best-domain scores reach `hmm_tc1` / `hmm_tc2`; a protein BLAST hit
+  below 98 % identity needs the HMM of its family; an HMM of a more specific family overrides BLAST.
+- **Selection** — best hit per target and locus (protein and translated hits of one annotated gene compete), fusion
+  proteins joined (`::`), symbol, class, subclass and name from the matched node; core elements only unless `--plus`.
+
 ## 3. Contract
 
 | Method | Inputs | Output |
@@ -95,6 +115,8 @@ directory of the PointFinder database (`genes.txt`, `phenotypes.txt` or the lega
 | `FindResistanceGenesByProteinModels` | proteins, `RgiModel`s (homolog, variant, overexpression), includeLoose, includeNudge | `RgiModelHit` (category, nudged, mutation, bit score, E-value, coordinates) |
 | `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
 | `FindPointMutations` | contigs, `PointFinderDatabase` (`Parse` of the species files), identity 0.80, coverage 0.60, unknown / ignore-indels / ignore-stops switches, genes | `PointFinderResult`: regions (identity, coverage, coordinates), variants (name, type, position, codons, amino acids, known), phenotype per antibiotic, ResFinder's two text reports |
+| `FindAmrElements` | `AmrFinderDatabase` (`Parse` of fam.tsv, AMRProt.fa, AMR.LIB), proteins and/or contigs, annotation (required for both), `AmrFinderOptions` (Plus false, MinIdentity null, MinPartialCoverage 0.5, ReportAllEqual false, TranslationTable 11) | `AmrFinderHit` rows in `amrfinder` order; `ToAmrFinderTsv` |
+| `ClassifyAmrHits` | database, `AmrAlignment` HSPs of blastp / tblastn, `AmrHmmHit` rows, options, annotation, contig lengths | the same rows from precomputed searches (`amr_report`) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
@@ -115,6 +137,10 @@ therefore yields the HSPs `blastn` reports, e.g. two pieces for a gene interrupt
 `Blaster` selection of §2.1, including its hit key `contig:qstart..qend:gene:score` (HSPs sharing it are one entry, the
 later one replacing the earlier).
 
+AMRFinderPlus: `BlastProteinSearch` with word size 5 (compressed 15-letter alphabet) and `-dbsize`,
+`BlastTranslatedSearch` (six frames, sum statistics) and `Plan7ProfileHmm.HmmSearch` with trusted cut-offs; then the ports of
+`Hsp`, `Hsp::Merge` and `amr_report`.
+
 `FindResistanceGenes` is a plain exact containment test on both strands (no seeding or E-value).
 
 Protein: `BlastProteinSearch` with the `blastp` defaults (composition-based statistics mode 2, no SEG) against the
@@ -127,7 +153,8 @@ number of word hits).
 
 Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs` (ResFinder, markers, homolog entry point),
 `MetagenomicsAnalyzer.Rgi.cs` (RGI models) and `MetagenomicsAnalyzer.PointFinder*.cs` (PointFinder: database parser, mismatch caller,
-search and reports). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
+search and reports), `MetagenomicsAnalyzer.Amr*.cs` (AMRFinderPlus; searches in `BlastProteinSearch`,
+`BlastTranslatedSearch` of `Seqeron.Genomics.Alignment`). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
 
 ### 5.3 Conformance
@@ -149,19 +176,27 @@ compares genes found (coordinates, identity, coverage), variations, resistant an
 `PointFinder_results.txt` and `PointFinder_table.txt`: 1410 random cases of the current table format and 250 of the legacy format, 0 differ (about 23 000 variations). `pointfinder_fixture.py` prints the values locked in the unit
 tests.
 
+AMRFinderPlus: `tools/review/oracles/B17/amrfinder_oracle.py` runs the unmodified `amrfinder` 4.2.22 (database
+2026-10-29.1, BLAST+ 2.17.0, HMMER 3.4) on random proteins and contigs derived from the reference proteins
+(substitutions, truncations, indels, internal stops, fusions, frameshifts, contig ends, N runs) and compares the whole
+report, both for the classification of the BLAST+ / HMMER output (`files`) and for the library's own searches
+(`search`). BLAST+ 2.12.0 is not a usable reference for `tblastn -word_size 5 -threshold 100`: its compressed-alphabet
+lookup loses exact words (two residues of one group no longer match), which 2.17.0 does not. `amrfinder_fixture.py` builds the unit-test fixture and records its reports.
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
 |---|------|--------|
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 | 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
+| 4 | AMRFinderPlus without `--organism` | point mutations, susceptibility alleles, `POINT_DISRUPT` and organism-specific suppression are not reported; GFF files are not parsed (loci are given as objects) |
 | 3 | PointFinder defects of ResFinder 4.7.3 (kept by default, `CorrectReferenceDefects` removes them) | the drug string of a "stop codon" section and every drug / PMID of a legacy table is joined character by character (`R, i, f, a, ...`); a required mutation counts only when it lies in a gene searched earlier; `-g` drops the "excluded" section |
 
 ## 6. Limitations
 
 Databases and cut-offs are caller-supplied. Not covered: PointFinder on sequencing reads (KMA mapping) and ResFinder's HTML /
 JSON file layout (the results are returned as objects and as the two text reports), RGI ORF prediction from contigs, RGI's protein
-knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus curated HMM cut-offs.
+knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus `--organism` analyses (point mutations).
 
 ## 7. Example
 
@@ -169,7 +204,7 @@ knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus curate
 var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, resFinderGenes).ToList();
 ```
 
-Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `MetagenomicsAnalyzer_RgiModels_Tests`, `MetagenomicsAnalyzer_PointFinder_Tests`. Evidence:
+Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `MetagenomicsAnalyzer_RgiModels_Tests`, `MetagenomicsAnalyzer_PointFinder_Tests`, `MetagenomicsAnalyzer_AmrFinder_Tests`. Evidence:
 [META-RESIST-001-Evidence.md](../../../docs/Evidence/META-RESIST-001-Evidence.md).
 
 ## 8. References
@@ -182,3 +217,4 @@ Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `Metagenomics
 6. arpcard/rgi `app/HomologModel.py`, `app/Base.py`, `app/MainBase.py`. https://github.com/arpcard/rgi
 7. Zankari E, Allesøe R, Joensen KG, Cavaco LM, Lund O, Aarestrup FM. 2017. PointFinder: a novel web tool for WGS-based detection of antimicrobial resistance associated with chromosomal point mutations in bacterial pathogens. J Antimicrob Chemother 72(10):2764–2768.
 8. Bortolaia V, et al. 2020. ResFinder 4.0 for predictions of phenotypes from genotypes. J Antimicrob Chemother 75(12):3491–3500; PointFinder database (bitbucket.org/genomicepidemiology/pointfinder_db, 4.2.0).
+9. ncbi/amr, tag `amrfinder_v4.2.22` (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`, `seq.hpp`, `fasta_check.cpp`); AMRFinderPlus database 2026-10-29.1; Feldgarden M, et al. 2021. AMRFinderPlus and the Reference Gene Catalog. Sci Rep 11:12728.

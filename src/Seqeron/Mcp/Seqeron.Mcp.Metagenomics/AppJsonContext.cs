@@ -61,6 +61,8 @@ namespace Seqeron.Mcp.Metagenomics;
 [JsonSerializable(typeof(FunctionalDiversityResult))]
 [JsonSerializable(typeof(FindResistanceGenesResult))]
 [JsonSerializable(typeof(FindPointMutationsResult))]
+[JsonSerializable(typeof(FindAmrElementsResult))]
+[JsonSerializable(typeof(IReadOnlyList<MetagenomicsAnalyzer.AmrCodingSequence>))]
 [JsonSerializable(typeof(PointFinderDatabaseInput))]
 [JsonSerializable(typeof(PointFinderGeneFasta))]
 [JsonSerializable(typeof(PointFinderRegionItem))]

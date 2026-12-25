@@ -230,11 +230,11 @@ public static class BlastProteinExtension
         return maxScore;
     }
 
-    private static int ExtendTwoHit(byte[] q, byte[] s, int sLeftOff, int sRightOff, int qRightOff, int dropoff,
+    private static int ExtendTwoHit(byte[] q, byte[] s, int sLeftOff, int sRightOff, int qRightOff, int dropoff, int wordSize,
         out int hspQ, out int hspS, out int hspLen, out bool rightExtend, out int sLastOff)
     {
         int leftScore = 0, rightScore = 0, rightD = 0, score = 0;
-        for (int i = 0; i < WordSize; i++)
+        for (int i = 0; i < wordSize; i++)
         {
             score += Matrix[q[qRightOff + i], s[sRightOff + i]];
             if (score > leftScore) { leftScore = score; rightD = i + 1; }
@@ -258,7 +258,7 @@ public static class BlastProteinExtension
 
     private readonly record struct InitHsp(int QStart, int SStart, int Length, int Score, int QHit, int SHit);
 
-    private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff)
+    private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff, int wordSize)
     {
         int size = 1;
         while (size < q.Length + window) size <<= 1;
@@ -281,12 +281,12 @@ public static class BlastProteinExtension
                 int lastHit = last[d];
                 int diff = sOff - lastHit;
                 if (diff >= window) { last[d] = sOff; continue; }
-                if (diff < WordSize) continue;
-                int score = ExtendTwoHit(q, s, lastHit + WordSize, sOff, qOff, xdrop,
+                if (diff < wordSize) continue;
+                int score = ExtendTwoHit(q, s, lastHit + wordSize, sOff, qOff, xdrop, wordSize,
                     out int hq, out int hs, out int hl, out bool right, out int sLast);
                 if (score >= cutoff)
                     result.Add(new InitHsp(hq, hs, hl, score, qOff, sOff));
-                if (right) { flag[d] = true; last[d] = sLast - (WordSize - 1); }
+                if (right) { flag[d] = true; last[d] = sLast - (wordSize - 1); }
                 else last[d] = sOff;
             }
         }
@@ -471,9 +471,15 @@ public static class BlastProteinExtension
     /// Word hits must be in subject-scan order (subject offset ascending, then query offset ascending).
     /// </summary>
     public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window, Parameters p)
+        => PreliminaryFrame(query, subject, frame, wordHits, window, p, WordSize);
+
+    /// <summary><see cref="PreliminaryFrame(string, string, int, IEnumerable{ValueTuple{int, int}}, int, Parameters)"/> for word hits
+    /// of the given word length (<c>blastp-fast</c> / <c>tblastn-fast</c> use 5).</summary>
+    public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window,
+        Parameters p, int wordSize)
     {
         byte[] q = Codes(query), s = Codes(subject);
-        var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff);
+        var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff, wordSize);
         var list = new List<Hsp>();
         var tree = new HspTree();
         foreach (var ih in init)

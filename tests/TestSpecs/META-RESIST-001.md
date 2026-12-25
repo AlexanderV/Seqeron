@@ -94,10 +94,26 @@ resistant antibiotics, `PointFinder_results.txt` and `PointFinder_table.txt` (de
 | PF-M6 | Legacy `resistens-overview.txt` | drug and PMID strings joined character by character |
 | PF-M7 | `Genes`; `CorrectReferenceDefects`; invalid thresholds, unknown gene, missing reference, unreadable row, null arguments | text of `-g` run; drug listed by name; exceptions |
 
+### 4.z AMRFinderPlus (B17 WP20)
+
+`MetagenomicsAnalyzer_AmrFinder_Tests` (13 cases); expected reports and search rows are the output of `amrfinder` 4.2.22 /
+BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracles/B17/amrfinder_fixture.py`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| AMR-M1 | Proteins, contigs, both with annotation; `--plus` | report identical to `amrfinder --print_node` |
+| AMR-M2 | Core only (no `--plus`); `--ident_min 0.95 --coverage_min 0.8` | report identical |
+| AMR-M3 | Curated rule of aac(3)-IIa (98 %) failed at 95.10 % | named at the parent node aac(3)-II |
+| AMR-M4 | 89.72 % identity (below default 90 %) passing only the parent HMM | method HMM, NF000384.1 |
+| AMR-M5 | Classification of stored BLAST+ / HMMER output | report identical |
+| AMR-M6 | Word-size-5 blastp and tblastn searches | HSP rows identical to BLAST+ |
+| AMR-M7 | Invalid input and options; protein with > 20 X | exceptions; skipped |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
-- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`, `FindAmrElementsTests.cs`

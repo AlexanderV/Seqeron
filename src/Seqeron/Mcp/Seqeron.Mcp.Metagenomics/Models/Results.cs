@@ -360,3 +360,6 @@ public record FindPointMutationsResult(
     IReadOnlyList<PointFinderPhenotypeItem> Phenotypes,
     string Results,
     string Table);
+
+/// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>.</summary>
+public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report);

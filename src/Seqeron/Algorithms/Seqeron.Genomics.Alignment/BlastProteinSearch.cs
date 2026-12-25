@@ -1,8 +1,8 @@
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// A BLAST+ <c>blastp</c> database search (BLOSUM62, gap existence 11, extension 1, word size 3): neighbourhood-word lookup
-/// (<c>blast_aalookup.c</c>), two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>), composition-based
+/// A BLAST+ <c>blastp</c> database search (BLOSUM62, gap existence 11, extension 1, word size 3, or word size 5 on the
+/// compressed alphabet as <c>blastp-fast</c>): neighbourhood-word lookup (<c>blast_aalookup.c</c>), two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>), composition-based
 /// statistics (<see cref="BlastCompositionRedo.RedoOneProteinMatch"/>), optional SEG filtering of the query
 /// (<see cref="BlastSeg"/>) and Spouge E-values over the whole database (<see cref="BlastStatistics.SpougeEValue"/>).
 /// All HSPs of every subject are returned.
@@ -14,7 +14,6 @@ namespace Seqeron.Genomics.Alignment;
 /// </remarks>
 public static class BlastProteinSearch
 {
-    private const int WordLength = BlastProteinExtension.WordSize;
 
     /// <summary>Settings of a search; the defaults are the <c>blastp</c> defaults.</summary>
     public sealed record Options
@@ -37,6 +36,16 @@ public static class BlastProteinSearch
 
         /// <summary><c>-max_target_seqs</c>: largest number of subjects reported (default 500).</summary>
         public int MaxTargetSequences { get; init; } = 500;
+
+        /// <summary><c>-word_size</c>: 3 (default) or 5. Word size 5 uses the 15-letter compressed alphabet of
+        /// <c>blastp-fast</c> (whose <c>-threshold</c> default is 19.3: set <see cref="CompressedThreshold"/>).</summary>
+        public int WordSize { get; init; } = BlastProteinExtension.WordSize;
+
+        /// <summary><c>-threshold</c> of word size 5 (compressed alphabet; default 19.3).</summary>
+        public double CompressedThreshold { get; init; } = BlastCompressedWords.DefaultThreshold;
+
+        /// <summary><c>-dbsize</c>: database length used by the cut-offs and E-values; null = the length of the database.</summary>
+        public long? EffectiveDatabaseLength { get; init; }
     }
 
     /// <summary>One high-scoring segment pair; coordinates are 0-based and inclusive.</summary>
@@ -76,6 +85,23 @@ public static class BlastProteinSearch
         return new Database(database).Search(query, options);
     }
 
+    internal static (string Query, string Subject) AlignedRows(string query, string subject, BlastProteinExtension.Hsp h)
+    {
+        var queryRow = new System.Text.StringBuilder(h.Columns);
+        var subjectRow = new System.Text.StringBuilder(h.Columns);
+        int q = h.QStart, s = h.SStart;
+        foreach (var (op, n) in h.Script!)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                queryRow.Append(op == BlastProteinExtension.OpDel ? '-' : char.ToUpperInvariant(query[q++]));
+                subjectRow.Append(op == BlastProteinExtension.OpIns ? '-' : char.ToUpperInvariant(subject[s++]));
+            }
+        }
+
+        return (queryRow.ToString(), subjectRow.ToString());
+    }
+
     /// <summary>A protein database that can be searched by many queries.</summary>
     public sealed class Database
     {
@@ -100,8 +126,10 @@ public static class BlastProteinSearch
             options ??= new Options();
             Validate(options);
             query = SequenceCase.ToUpperAscii(query);
-            if (query.Length < WordLength || Length == 0)
+            int wordLength = options.WordSize;
+            if (query.Length < wordLength || Length == 0)
                 return [];
+            long databaseLength = options.EffectiveDatabaseLength ?? Length;
 
             var segments = options.SegFilterQuery
                 ? BlastSeg.FindSegments(BlastCompositionAdjustment.Encode(query),
@@ -119,8 +147,9 @@ public static class BlastProteinSearch
             // BlastHitSavingParametersUpdate: comp_based_stats 2/3 stretch the preliminary E-value by 5
             double stretch = mode is BlastCompositionAdjustment.Mode.Conditional or BlastCompositionAdjustment.Mode.Unconditional ? 5.0 : 1.0;
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, BlastProteinExtension.BlastSeqSrcMinLength,
-                Length, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked), stretch);
-            var index = BuildLookup(masked, excluded, options.NeighborhoodThreshold);
+                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked), stretch);
+            var index = wordLength == BlastProteinExtension.WordSize ? BuildLookup(masked, excluded, options.NeighborhoodThreshold) : null;
+            var compressed = index is null ? BlastCompressedWords.BuildLookup(masked, excluded, options.CompressedThreshold) : null;
             var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             byte[] queryCodes = BlastProteinExtension.Codes(query);
@@ -129,12 +158,13 @@ public static class BlastProteinSearch
             for (int s = 0; s < _sequences.Length; s++)
             {
                 string subject = _sequences[s];
-                if (subject.Length < WordLength)
+                if (subject.Length < wordLength)
                     continue;
 
-                var preliminary = BlastProteinExtension.PreliminaryFrame(masked, subject, 0, WordHits(subject, index),
-                    options.TwoHitWindow, parameters);
-                preliminary.RemoveAll(h => BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, Length)
+                var wordHits = index is null ? BlastCompressedWords.WordHits(subject, compressed!) : WordHits(subject, index);
+                var preliminary = BlastProteinExtension.PreliminaryFrame(masked, subject, 0, wordHits,
+                    options.TwoHitWindow, parameters, wordLength);
+                preliminary.RemoveAll(h => BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, databaseLength)
                     > options.MaxEValue * stretch);
                 if (preliminary.Count == 0)
                     continue;
@@ -144,7 +174,7 @@ public static class BlastProteinSearch
                 {
                     foreach (var h in BlastProteinExtension.Traceback(masked, preliminary, parameters))
                     {
-                        double eValue = BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, Length);
+                        double eValue = BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, databaseLength);
                         if (eValue <= options.MaxEValue)
                             Add(h, h.Score, eValue);
                     }
@@ -163,7 +193,7 @@ public static class BlastProteinSearch
                     foreach (var a in aligned)
                     {
                         double score = a.ScaledScore / (double)BlastCompositionRedo.ScalingFactor;
-                        double eValue = BlastStatistics.SpougeEValue(score, spouge, query.Length, subject.Length, Length);
+                        double eValue = BlastStatistics.SpougeEValue(score, spouge, query.Length, subject.Length, databaseLength);
                         if (eValue <= options.MaxEValue)
                             Add(a.Hsp, (int)Math.Round(score, MidpointRounding.AwayFromZero), eValue);
                     }
@@ -197,30 +227,19 @@ public static class BlastProteinSearch
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
         }
 
-        private static (string Query, string Subject) AlignedRows(string query, string subject, BlastProteinExtension.Hsp h)
-        {
-            var queryRow = new System.Text.StringBuilder(h.Columns);
-            var subjectRow = new System.Text.StringBuilder(h.Columns);
-            int q = h.QStart, s = h.SStart;
-            foreach (var (op, n) in h.Script!)
-            {
-                for (int k = 0; k < n; k++)
-                {
-                    queryRow.Append(op == BlastProteinExtension.OpDel ? '-' : char.ToUpperInvariant(query[q++]));
-                    subjectRow.Append(op == BlastProteinExtension.OpIns ? '-' : char.ToUpperInvariant(subject[s++]));
-                }
-            }
-
-            return (queryRow.ToString(), subjectRow.ToString());
-        }
-
         private static void Validate(Options options)
         {
             if (!(options.MaxEValue > 0))
                 throw new ArgumentOutOfRangeException(nameof(options), options.MaxEValue, "The E-value threshold must be positive.");
             if (options.NeighborhoodThreshold < 1)
                 throw new ArgumentOutOfRangeException(nameof(options), options.NeighborhoodThreshold, "The threshold must be positive.");
-            if (options.TwoHitWindow < WordLength)
+            if (options.WordSize is not (BlastProteinExtension.WordSize or BlastCompressedWords.WordSize))
+                throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3 or 5.");
+            if (!(options.CompressedThreshold > 0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.CompressedThreshold, "The threshold must be positive.");
+            if (options.EffectiveDatabaseLength is <= 0)
+                throw new ArgumentOutOfRangeException(nameof(options), options.EffectiveDatabaseLength, "The database length must be positive.");
+            if (options.TwoHitWindow < options.WordSize)
                 throw new ArgumentOutOfRangeException(nameof(options), options.TwoHitWindow, "The two-hit window must hold a word.");
             if (options.MaxTargetSequences < 1)
                 throw new ArgumentOutOfRangeException(nameof(options), options.MaxTargetSequences, "At least one target is needed.");
@@ -246,6 +265,7 @@ public static class BlastProteinSearch
                 }
             }
 
+            const int WordLength = BlastProteinExtension.WordSize;
             var neighbours = new Dictionary<int, List<int>>();
             for (int i = 0; i + WordLength <= q.Length; i++)
             {
@@ -280,6 +300,7 @@ public static class BlastProteinSearch
         // Word hits in subject-scan order (subject offset ascending, then query offset ascending).
         private static IEnumerable<(int S, int Q)> WordHits(string subject, List<int>?[] index)
         {
+            const int WordLength = BlastProteinExtension.WordSize;
             int letters = ProteinAligner.Labels.Length;
             byte[] s = BlastProteinExtension.Codes(subject);
             for (int j = 0; j + WordLength <= s.Length; j++)

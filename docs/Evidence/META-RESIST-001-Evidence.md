@@ -154,6 +154,11 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 
 ## Change History
 
+- **2026-12-25**: review B17 WP20: AMRFinderPlus classification. Opened: ncbi/amr tag `amrfinder_v4.2.22` (built from
+  source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 loses exact words of the
+  compressed lookup at `-threshold 100`), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,
+  `blast_parameters.c`, `blast_setup.c`, `blast_engine.c`). Oracle `tools/review/oracles/B17/amrfinder_oracle.py`.
+
 - **2026-12-25**: review B17 WP19: PointFinder (chromosomal point mutations) as ResFinder 4.7.3 reports them.
 
 - **2026-12-23**: review B17: gapped two-strand search and ResFinder selection; RGI homolog model.

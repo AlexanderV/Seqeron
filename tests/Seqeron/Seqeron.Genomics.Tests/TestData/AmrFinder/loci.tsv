@@ -1,0 +1,8 @@
+p01_allele	c01	151	1011	+
+p02_exact	c01	1102	1506	-
+p03_blast	c02	121	981	-
+p05_stop	c05	81	485	+
+p08_fusion	c06	101	1540	+
+p09_stx	c07	101	1060	+
+p10_stx	c07	1071	1340	+
+p06_curated_parent	c08	101	961	+

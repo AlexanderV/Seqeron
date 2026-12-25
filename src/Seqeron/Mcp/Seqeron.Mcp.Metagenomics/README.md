@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **30 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **31 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (30)
+## Tools (31)
 
 | Tool | Description |
 |------|-------------|
@@ -34,6 +34,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `differential_abundance_aldex2` | ALDEx2 compositional differential abundance from read counts (Dirichlet Monte-Carlo, log-ratios, Welch/Wilcoxon, effect sizes). |
 | `estimate_bin_quality` | CheckM-style completeness, contamination and strain heterogeneity from bin proteins (bundled or caller-supplied marker HMMs) or marker copy numbers. |
 | `estimate_bracken_abundance` | Bracken abundance re-estimation (`est_abundance.py`). |
+| `find_amr_elements` | AMRFinderPlus (without `--organism`): blastp / tblastn / hmmsearch against a caller-supplied database, curated identity and coverage cut-offs, HMM trusted cut-offs, family hierarchy, frameshifts and fusions. |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
 | `find_length_biased_pathway_enrichment` | GOseq pathway over-representation corrected for gene-length selection bias (Wallenius, resampling or hypergeometric). |
 | `find_pathway_enrichment` | Hypergeometric pathway over-representation with `p.adjust` adjustment and Storey q-values. |
