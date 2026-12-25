@@ -126,3 +126,5 @@ assembly 150 MB -> ~35 MB). Rules:
 - `spades_threads_real.py IN.jsonl[:N] OUT` (R22b, F1845): the same rows with `-t 1` and `-t 16`; corpus `spades_r22b_threads_real.jsonl.gz`.
 
 R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, adapter index), `sspace_tab_real_oracle.py OUT [CASES]` (SSPACE TAB libraries, evidence, dot), `velvet_binary_real_oracle.py SEED CASES OUT` (`velveth -create_binary`); gzip with `gzip_corpora.py`.
+- `cutadapt44_kernel_real_oracle.py SEED N OUT.jsonl.gz` (R32b, F2840-F2842; `3201 1500`): real cutadapt 4.4 for every adapter class incl. `;rightmost`, error counts up to 2000.
+- `cutadapt_kmer_filter_oracle.py SEED N OUT.tsv` (R32b, F2841; seeds 1-4 x 25000): real 4.4 `KmerFinder` and a transcription of the 5.2 shift-and finder; the test corpus is 3000 rows of rate >= 1.

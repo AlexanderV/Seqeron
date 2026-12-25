@@ -67,7 +67,7 @@ The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for
 | `infoFile` | boolean | No | cutadapt --info-file: return its text (read 1 of pairs). |
 | `restFile` | boolean | No | cutadapt --rest-file: return its text. |
 | `wildcardFile` | boolean | No | cutadapt --wildcard-file: return its text. |
-| `cutadapt44Scoring` | boolean | No | Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false. |
+| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false. |
 | `cutadapt44Index` | boolean | No | Build the adapter index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. |
 | `revcomp` | boolean | No | cutadapt --revcomp (not with pairAdapters): keep the orientation with the higher total adapter score; renamed reads get ' rc' unless rename is used. |
 | `polyA` | boolean | No | cutadapt --poly-a. |

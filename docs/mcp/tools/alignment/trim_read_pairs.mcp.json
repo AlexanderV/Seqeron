@@ -217,7 +217,7 @@
       },
       "cutadapt44Scoring": {
         "type": "boolean",
-        "description": "Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.",
+        "description": "Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.",
         "default": false
       },
       "cutadapt44Index": {

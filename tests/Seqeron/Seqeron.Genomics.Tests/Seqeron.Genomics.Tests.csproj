@@ -229,6 +229,8 @@
     <!-- ASSEMBLY-TRIM-001 (B10 R17-WP6, A23-7): real cutadapt 4.4 (apt) adapter / quality corpora (tools/review/oracles/B10/cutadapt44_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cutadapt44_real_adapters.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\cutadapt44_real_quality.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt44_kernel_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt_kmer_filter.tsv.gz" />
     <!-- KmerAnalyzer (B10 R17-WP5, A23-9): real jellyfish 2.3.1 / KMC 3.2.4 k-mer tables (tools/review/oracles/B10/kmer_counters_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\kmer_counters_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-GAPS-001 / STATS (B10 R17-WP5, A23-9): real seqtk 1.4 gap / comp (tools/review/oracles/B10/seqtk_real_oracle.py). -->

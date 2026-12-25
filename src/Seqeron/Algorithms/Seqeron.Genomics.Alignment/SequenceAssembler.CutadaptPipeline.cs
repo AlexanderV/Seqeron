@@ -129,8 +129,9 @@ public static partial class SequenceAssembler
         public string? Rename { get; init; }
         /// <summary><c>--gc-content</c> / 100, used for the expected counts of the report.</summary>
         public double GcContent { get; init; } = 0.5;
-        /// <summary>Score alignments as cutadapt 4.4 does (leading adapter deletions are not penalised) instead of the 5.x scoring of the port; this decides which of
-        /// several adapters wins for anchored and non-internal 5' adapters with indels. Default false.</summary>
+        /// <summary>Match as cutadapt 4.4 does instead of 5.x: leading adapter deletions are not penalised in the score (this decides which of several adapters
+        /// wins for anchored and non-internal 5' adapters with indels), and with error rates of 1 or more the k-mer pre-filter lets through the reads 4.4 aligns
+        /// (its shift-or finder matches empty k-mers, the 5.x shift-and finder does not). Default false.</summary>
         public bool Cutadapt44Scoring { get; init; }
         /// <summary><c>-o</c>: output path or template; <c>{name}</c> (with <c>{name}</c> in <c>-p</c> for pairs) demultiplexes by the adapter of read 1,
         /// <c>{name1}</c> and <c>{name2}</c> in both paths demultiplex combinatorially. The paths are only used as keys of <see cref="CutadaptPipelineResult.Files"/>.</summary>
@@ -886,39 +887,13 @@ public static partial class SequenceAssembler
         return space >= 0 && name.AsSpan(space + 1) is { Length: >= 4 } right && right[1..4] is ":Y:";
     }
 
-    private static readonly string[] CutadaptErrorProbabilityLiterals =
-    {
-        "1.0", "0.7943282347242815", "0.6309573444801932", "0.5011872336272722", "0.3981071705534972",
-        "0.31622776601683794", "0.251188643150958", "0.19952623149688797", "0.15848931924611134", "0.12589254117941673",
-        "0.1", "0.07943282347242814", "0.06309573444801933", "0.05011872336272722", "0.039810717055349734",
-        "0.03162277660168379", "0.025118864315095794", "0.0199526231496888", "0.015848931924611134", "0.012589254117941675",
-        "0.01", "0.007943282347242814", "0.00630957344480193", "0.005011872336272725", "0.003981071705534973",
-        "0.0031622776601683794", "0.0025118864315095794", "0.001995262314968879", "0.001584893192461114", "0.0012589254117941675",
-        "0.001", "0.0007943282347242813", "0.000630957344480193", "0.0005011872336272725", "0.00039810717055349735",
-        "0.00031622776601683794", "0.00025118864315095795", "0.00019952623149688788", "0.00015848931924611142", "0.00012589254117941674",
-        "0.0001", "7.943282347242822E-05", "6.309573444801929E-05", "5.011872336272725E-05", "3.9810717055349695E-05",
-        "3.1622776601683795E-05", "2.5118864315095822E-05", "1.9952623149688786E-05", "1.584893192461114E-05", "1.2589254117941661E-05",
-        "1E-05", "7.943282347242822E-06", "6.30957344480193E-06", "5.011872336272725E-06", "3.981071705534969E-06",
-        "3.162277660168379E-06", "2.5118864315095823E-06", "1.9952623149688787E-06", "1.584893192461114E-06", "1.2589254117941661E-06",
-        "1E-06", "7.943282347242822E-07", "6.30957344480193E-07", "5.011872336272725E-07", "3.981071705534969E-07",
-        "3.162277660168379E-07", "2.5118864315095823E-07", "1.9952623149688787E-07", "1.584893192461114E-07", "1.2589254117941662E-07",
-        "1E-07", "7.943282347242822E-08", "6.30957344480193E-08", "5.011872336272725E-08", "3.981071705534969E-08",
-        "3.162277660168379E-08", "2.511886431509582E-08", "1.9952623149688786E-08", "1.5848931924611143E-08", "1.2589254117941661E-08",
-        "1E-08", "7.943282347242822E-09", "6.309573444801943E-09", "5.011872336272715E-09", "3.981071705534969E-09",
-        "3.1622776601683795E-09", "2.511886431509582E-09", "1.9952623149688828E-09", "1.584893192461111E-09", "1.2589254117941663E-09",
-        "1E-09", "7.943282347242822E-10", "6.309573444801942E-10", "5.011872336272714E-10",
-    };
-
-    // expected_errors.h SCORE_TO_ERROR_RATE: the doubles nearest to 10^(-q/10) as printed there, q = 0..93
-    private static readonly double[] CutadaptErrorProbabilities = Enumerable.Range(0, 94)
-        .Select(q => double.Parse(CutadaptErrorProbabilityLiterals[q], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-
     // qualtrim.pyx expected_errors (base 33 whatever --quality-base says): expected_errors.h sums into four accumulators, four values per step, the rest into the
     // first one; the order decides the last bits and therefore reads exactly at a threshold.
     private static double ExpectedErrors(string quality)
     {
+        // expected_errors.h SCORE_TO_ERROR_RATE lists the doubles 10^(-q/10), q = 0..93: the Core conversion, bit for bit (tested).
         static double P(char c)
-            => c is >= (char)33 and <= (char)126 ? CutadaptErrorProbabilities[c - 33] : throw new ArgumentException($"Not a valid phred value {(int)c} for character {c}");
+            => c is >= (char)33 and <= (char)126 ? QualitySequence.PhredToErrorProbability((byte)(c - 33)) : throw new ArgumentException($"Not a valid phred value {(int)c} for character {c}");
         double e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
         int i = 0;
         for (; i < quality.Length - 3; i += 4)

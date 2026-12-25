@@ -290,3 +290,16 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `MaxAverageErrorRate_UsesFourAccumulatorSum_AndIsNotListedInTheReport` | `expected_errors.h` summation order, empty reads, FASTA, range (0, 1), report omission |
 | `Length2AndPairedInfo_NeedPairs_AndSideOutputsNeedTheirFilter` | `-L`, `--info-file-paired` without `--info-file`, refusals |
 | `R27bToolsTests` (MCP) | the new `trim_read_pairs` parameters; `action = crop` |
+
+## R32b: one cutadapt kernel (F2840-F2842)
+
+| Test (`SequenceAssembler_CutadaptKernel_R32b_Tests`) | Checks |
+|------|--------|
+| `TrimAdapters_HugeErrorCount_IsFastAndMatchesTheAdapterLength` | `-e` 7, 1e9, 1e18, infinity; bounded time |
+| `TrimAdapters_ErrorCountAboveTheLength_StillWidensTheQueryWindow` | no cap on the aligner's error count (anchored 5') |
+| `RunCutadaptPipeline_UnreportableErrorCount_Throws` | report list bound |
+| `TrimAdapters_EmptyKmers_FollowTheSelectedCutadaptVersion` | `GTN`, `T`, `A`: 5.x keeps, 4.4 empties |
+| `KmerFilter_MatchesBothCutadaptVersions` | 3,000 rows, both finders |
+| `TrimAdapters_RightmostFront_PartialAtTheStart`, `_RightmostBack_IsTheMirrorOfTheFrontAdapter` | rightmost k-mer roles |
+| `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets |
+| `PhredToErrorProbability_EqualsCutadaptsTable` | expected-errors constants |

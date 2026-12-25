@@ -74,6 +74,11 @@
         "type": "boolean",
         "description": "Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.",
         "default": false
+      },
+      "cutadapt44Scoring": {
+        "type": "boolean",
+        "description": "Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x).",
+        "default": false
       }
     },
     "required": [
