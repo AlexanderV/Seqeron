@@ -774,7 +774,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.CompareGenomes",
     "docPath": "docs/mcp/tools/analysis/compare_genomes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339"
   },
   {
     "tool": "compression_ratio",
@@ -826,6 +826,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L678"
   },
   {
+    "tool": "dcj_distance",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.CalculateDcjDistance",
+    "docPath": "docs/mcp/tools/analysis/dcj_distance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Dcj.cs"
+  },
+  {
     "tool": "detect_pseudoknots",
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.DetectPseudoknots",
@@ -837,7 +844,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.DetectRearrangements",
     "docPath": "docs/mcp/tools/analysis/detect_rearrangements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L777"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L886"
   },
   {
     "tool": "dinucleotide_frequencies",
@@ -938,6 +945,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
+    "tool": "find_conserved_genes",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.FindConservedGenesFromAlignments",
+    "docPath": "docs/mcp/tools/analysis/find_conserved_genes.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Tettelin.cs"
+  },
+  {
     "tool": "find_degenerate_motif",
     "server": "Analysis",
     "methodId": "MotifFinder.FindDegenerateMotif",
@@ -964,6 +978,13 @@
     "methodId": "MotifFinder.FindExactMotif",
     "docPath": "docs/mcp/tools/analysis/find_exact_motif.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs#L21"
+  },
+  {
+    "tool": "find_inparanoid_groups",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits",
+    "docPath": "docs/mcp/tools/analysis/find_inparanoid_groups.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs"
   },
   {
     "tool": "find_inverted_repeats",
@@ -1047,7 +1068,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.FindOrthologs",
     "docPath": "docs/mcp/tools/analysis/find_orthologs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L335"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L468"
   },
   {
     "tool": "find_palindromes",
@@ -1055,6 +1076,13 @@
     "methodId": "RepeatFinder.FindPalindromes",
     "docPath": "docs/mcp/tools/analysis/find_palindromes.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RepeatFinder.cs#L5826"
+  },
+  {
+    "tool": "find_paralogs",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.FindParalogs",
+    "docPath": "docs/mcp/tools/analysis/find_paralogs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
     "tool": "find_promoter_elements_by_matrix",
@@ -1173,7 +1201,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.FindSyntenicBlocks",
     "docPath": "docs/mcp/tools/analysis/find_syntenic_blocks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L129"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192"
   },
   {
     "tool": "find_tandem_repeats",
@@ -1729,6 +1757,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.PwmScoring.cs#L172"
   },
   {
+    "tool": "search_homology_hits",
+    "server": "Analysis",
+    "methodId": "ComparativeGenomics.SearchProteinHits / SearchNucleotideHits",
+    "docPath": "docs/mcp/tools/analysis/search_homology_hits.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs"
+  },
+  {
     "tool": "shared_motifs_significance",
     "server": "Analysis",
     "methodId": "MotifFinder.FindSharedMotifs",
@@ -1848,11 +1883,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L448"
   },
   {
+    "tool": "analyze_hairpindex",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.AnalyzeHairpIndex",
+    "docPath": "docs/mcp/tools/annotation/analyze_hairpindex.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.HairpIndex.cs#L101"
+  },
+  {
     "tool": "analyze_target_context",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.AnalyzeTargetContext",
     "docPath": "docs/mcp/tools/annotation/analyze_target_context.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3789"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3798"
   },
   {
     "tool": "annotate_dmrs",
@@ -1985,7 +2027,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.CalculateRandfoldPValue",
     "docPath": "docs/mcp/tools/annotation/calculate_randfold_pvalue.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3597"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3606"
   },
   {
     "tool": "calculate_size_factors",
@@ -2076,7 +2118,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ClassifyPreMiRna",
     "docPath": "docs/mcp/tools/annotation/classify_pre_mirna.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3540"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3549"
   },
   {
     "tool": "classify_pre_mirna_micropred",
@@ -2293,7 +2335,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.DinucleotideShuffle",
     "docPath": "docs/mcp/tools/annotation/dinucleotide_shuffle.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3659"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3668"
   },
   {
     "tool": "enrichment_score",
@@ -2524,7 +2566,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.FindSimilarMiRnas",
     "docPath": "docs/mcp/tools/annotation/find_similar_mirnas.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3879"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3888"
   },
   {
     "tool": "find_skipped_exon_events",
@@ -2569,6 +2611,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L140"
   },
   {
+    "tool": "find_three_prime_compensatory_sites",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.FindThreePrimeCompensatorySites",
+    "docPath": "docs/mcp/tools/annotation/find_three_prime_compensatory_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.GrimsonContext.cs#L303"
+  },
+  {
     "tool": "fisher_exact_test",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.FisherExactProbability",
@@ -2601,7 +2650,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.GenerateSeedVariants",
     "docPath": "docs/mcp/tools/annotation/generate_seed_variants.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3928"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3937"
   },
   {
     "tool": "genotype_sv",
@@ -2629,7 +2678,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.GroupBySeedFamily",
     "docPath": "docs/mcp/tools/annotation/group_by_seed_family.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3859"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3868"
   },
   {
     "tool": "horvath_anti_transform",
@@ -2846,7 +2895,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.PredictDroshaDicerCleavage",
     "docPath": "docs/mcp/tools/annotation/predict_drosha_dicer_cleavage.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3085"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3094"
   },
   {
     "tool": "predict_gene_structure",
@@ -2958,7 +3007,7 @@
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ScorePreMiRnaFeatures",
     "docPath": "docs/mcp/tools/annotation/score_pre_mirna_features.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3557"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3566"
   },
   {
     "tool": "score_target_site_context_plus_plus",
@@ -3812,7 +3861,14 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.AnalyzeAccessoryGenes",
     "docPath": "docs/mcp/tools/metagenomics/accessory_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L855"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1747"
+  },
+  {
+    "tool": "align_gene_sequences",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites",
+    "docPath": "docs/mcp/tools/metagenomics/align_gene_sequences.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs"
   },
   {
     "tool": "alpha_diversity",
@@ -3833,7 +3889,21 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.BinContigs",
     "docPath": "docs/mcp/tools/metagenomics/bin_contigs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L855"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs"
+  },
+  {
+    "tool": "binomial_mixture_estimate",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.EstimateBinomialMixture",
+    "docPath": "docs/mcp/tools/metagenomics/binomial_mixture_estimate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L331"
+  },
+  {
+    "tool": "build_bracken_distribution",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.BuildBrackenKmerDistribution",
+    "docPath": "docs/mcp/tools/metagenomics/build_bracken_distribution.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Bracken.cs#L71"
   },
   {
     "tool": "build_kmer_database",
@@ -3841,6 +3911,13 @@
     "methodId": "MetagenomicsAnalyzer.BuildKmerDatabase",
     "docPath": "docs/mcp/tools/metagenomics/build_kmer_database.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L363"
+  },
+  {
+    "tool": "chao_pan_genome_size",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.EstimatePanGenomeSizeChao",
+    "docPath": "docs/mcp/tools/metagenomics/chao_pan_genome_size.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L254"
   },
   {
     "tool": "classify_reads",
@@ -3854,56 +3931,119 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.ClusterGenes",
     "docPath": "docs/mcp/tools/metagenomics/cluster_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L210"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L249"
   },
   {
     "tool": "construct_pangenome",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.ConstructPanGenome",
     "docPath": "docs/mcp/tools/metagenomics/construct_pangenome.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L103"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L121"
   },
   {
     "tool": "core_gene_clusters",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.GetCoreGeneClusters",
     "docPath": "docs/mcp/tools/metagenomics/core_gene_clusters.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L810"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1655"
   },
   {
     "tool": "core_genome_alignment",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.CreateCoreGenomeAlignment",
     "docPath": "docs/mcp/tools/metagenomics/core_genome_alignment.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672"
   },
   {
     "tool": "differential_abundance",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
     "docPath": "docs/mcp/tools/metagenomics/differential_abundance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1594"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1791"
+  },
+  {
+    "tool": "differential_abundance_aldex2",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2",
+    "docPath": "docs/mcp/tools/metagenomics/differential_abundance_aldex2.md",
+    "sourceLink": ""
+  },
+  {
+    "tool": "estimate_bin_quality",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.AssessBinFromGenes",
+    "docPath": "docs/mcp/tools/metagenomics/estimate_bin_quality.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CheckM.cs#L126"
+  },
+  {
+    "tool": "estimate_bracken_abundance",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.EstimateBrackenAbundance",
+    "docPath": "docs/mcp/tools/metagenomics/estimate_bracken_abundance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Bracken.cs#L218"
+  },
+  {
+    "tool": "find_amr_elements",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindAmrElements",
+    "docPath": "docs/mcp/tools/metagenomics/find_amr_elements.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.AmrSearch.cs"
   },
   {
     "tool": "find_genome_specific_genes",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.FindGenomeSpecificGenes",
     "docPath": "docs/mcp/tools/metagenomics/find_genome_specific_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L870"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1765"
+  },
+  {
+    "tool": "find_length_biased_pathway_enrichment",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased",
+    "docPath": "docs/mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.LengthBias.cs"
+  },
+  {
+    "tool": "find_pathway_enrichment",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPathwayEnrichment",
+    "docPath": "docs/mcp/tools/metagenomics/find_pathway_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1724"
+  },
+  {
+    "tool": "find_point_mutations",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPointMutations",
+    "docPath": "docs/mcp/tools/metagenomics/find_point_mutations.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.PointFinder.cs"
   },
   {
     "tool": "find_resistance_genes",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
     "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1562"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs"
+  },
+  {
+    "tool": "find_significant_taxa",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindSignificantTaxa",
+    "docPath": "docs/mcp/tools/metagenomics/find_significant_taxa.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2079"
+  },
+  {
+    "tool": "fit_core_new_gene_decay",
+    "server": "Metagenomics",
+    "methodId": "PanGenomeAnalyzer.FitExponentialDecay",
+    "docPath": "docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L77"
   },
   {
     "tool": "fit_heaps_law",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.FitHeapsLaw",
     "docPath": "docs/mcp/tools/metagenomics/fit_heaps_law.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L588"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398"
   },
   {
     "tool": "functional_diversity",
@@ -3917,21 +4057,28 @@
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.CreatePresenceAbsenceMatrix",
     "docPath": "docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L352"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1223"
+  },
+  {
+    "tool": "mann_whitney_u",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.MannWhitneyU",
+    "docPath": "docs/mcp/tools/metagenomics/mann_whitney_u.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2030"
   },
   {
     "tool": "predict_functions",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.PredictFunctions",
     "docPath": "docs/mcp/tools/metagenomics/predict_functions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1114"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525"
   },
   {
     "tool": "select_phylogenetic_markers",
     "server": "Metagenomics",
     "methodId": "PanGenomeAnalyzer.SelectPhylogeneticMarkers",
     "docPath": "docs/mcp/tools/metagenomics/select_phylogenetic_markers.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L997"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L2118"
   },
   {
     "tool": "taxonomic_profile",
@@ -3939,6 +4086,20 @@
     "methodId": "MetagenomicsAnalyzer.GenerateTaxonomicProfile",
     "docPath": "docs/mcp/tools/metagenomics/taxonomic_profile.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L420"
+  },
+  {
+    "tool": "tetranucleotide_correlation",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation",
+    "docPath": "docs/mcp/tools/metagenomics/tetranucleotide_correlation.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1218"
+  },
+  {
+    "tool": "tetranucleotide_zscores",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.CalculateTetranucleotideZScores",
+    "docPath": "docs/mcp/tools/metagenomics/tetranucleotide_zscores.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1177"
   },
   {
     "tool": "analyze_oligo",

@@ -12,13 +12,20 @@ namespace Seqeron.Genomics.Analysis;
 /// <para><b>Unsigned genomes</b>: the problem is NP-hard (Caprara 1997). The distance is the minimum of
 /// the signed distance over all sign assignments; genes inside a strip of three or more consecutive genes
 /// can be given the strip's direction without losing optimality (Hannenhalli &amp; Pevzner 1996,
-/// "To cut … or not to cut"), and the remaining signs are searched by branch and bound. The answer is
-/// exact whenever the search completes; otherwise certified bounds are reported.</para>
-/// <para>Both genomes are linear; their ends are fixed (a reversal of the whole genome counts as one).</para>
+/// "To cut … or not to cut"), and the remaining signs are searched by branch and bound, pruned with Caprara's
+/// alternating-cycle bound <c>d ≥ b − c</c> in its linear programming relaxation (Caprara, Lancia &amp; Ng 2001).
+/// The answer is exact whenever the search completes; otherwise certified bounds are reported.</para>
+/// <para><b>Linear genomes</b> (default): the ends are fixed (a reversal of the whole genome counts as one).</para>
+/// <para><b>Circular genomes</b> (<c>circular: true</c>): a genome is a cyclic gene order, the same read from any
+/// gene and in either direction (all strands flipped in the other direction). Both genomes are linearised at one
+/// common gene, read in the direction that makes it agree with the second genome, and the other n − 1 genes are a
+/// linear instance (Meidanis, Walter &amp; Dias 2000; GRIMM <c>-C</c>). Unsigned: the gene carries no strand, so the
+/// distance is the smaller of the two reading directions.</para>
+/// <para>Each genome is one chromosome.</para>
 /// </remarks>
 public static partial class ComparativeGenomics
 {
-    /// <summary>Default node budget of the exact unsigned search (a few seconds of work at most).</summary>
+    /// <summary>Default node budget of the exact unsigned search (of the order of ten seconds of work at most).</summary>
     public const long DefaultReversalSearchNodes = 5_000_000;
 
     /// <summary>Bounds on the unsigned reversal distance.</summary>
@@ -36,6 +43,7 @@ public static partial class ComparativeGenomics
     /// </summary>
     /// <param name="permutation1">First gene order (distinct marker ids; the ids carry no strand).</param>
     /// <param name="permutation2">Second gene order over the same marker ids.</param>
+    /// <param name="circular">Both genomes are one circular chromosome.</param>
     /// <returns>The reversal distance.</returns>
     /// <exception cref="ArgumentNullException">An order is null.</exception>
     /// <exception cref="ArgumentException">Different lengths, repeated ids or different marker sets.</exception>
@@ -46,18 +54,23 @@ public static partial class ComparativeGenomics
     /// </exception>
     public static int CalculateReversalDistance(
         IReadOnlyList<int> permutation1,
-        IReadOnlyList<int> permutation2)
+        IReadOnlyList<int> permutation2,
+        bool circular = false)
     {
-        var bounds = CalculateReversalDistanceBounds(permutation1, permutation2);
+        var bounds = CalculateReversalDistanceBounds(permutation1, permutation2, circular: circular);
+        ThrowIfNotProven(bounds, DefaultReversalSearchNodes);
+        return bounds.UpperBound;
+    }
+
+    private static void ThrowIfNotProven(ReversalDistanceBounds bounds, long maxSearchNodes)
+    {
         if (!bounds.IsExact)
         {
             throw new InvalidOperationException(
-                $"Exact unsigned reversal distance not proven within {DefaultReversalSearchNodes} search nodes " +
+                $"Exact unsigned reversal distance not proven within {maxSearchNodes} search nodes " +
                 $"(it lies in [{bounds.LowerBound}, {bounds.UpperBound}]). Use CalculateReversalDistanceBounds " +
                 "with a larger budget, or CalculateSignedReversalDistance if gene strands are known.");
         }
-
-        return bounds.UpperBound;
     }
 
     /// <summary>
@@ -68,28 +81,120 @@ public static partial class ComparativeGenomics
     /// <param name="permutation1">First gene order (distinct marker ids).</param>
     /// <param name="permutation2">Second gene order over the same marker ids.</param>
     /// <param name="maxSearchNodes">
-    /// Search budget (≥ 0): a node costs one unit per started block of 128 genes. Genomes with more than
-    /// 4,000 genes whose sign is not fixed by a long strip are not searched (bounds only).
+    /// Search budget (≥ 0): a node costs one unit per started block of 128 genes, plus one unit per 500
+    /// elementary operations of its linear program. Genomes with more than 4,000 genes whose sign is not fixed
+    /// by a long strip are not searched (bounds only). The cycle bound at the root is computed whatever the
+    /// budget (up to 200 breakpoints), so <c>maxSearchNodes: 0</c> returns it as the lower bound.
     /// </param>
+    /// <param name="circular">Both genomes are one circular chromosome (each of the two reading directions gets
+    /// the full budget).</param>
     public static ReversalDistanceBounds CalculateReversalDistanceBounds(
         IReadOnlyList<int> permutation1,
         IReadOnlyList<int> permutation2,
+        long maxSearchNodes = DefaultReversalSearchNodes,
+        bool circular = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSearchNodes);
+        int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: false);
+        return SearchUnsigned(extended, maxSearchNodes, circular && permutation1.Count > 0).Bounds;
+    }
+
+    /// <summary>
+    /// Bounds of the unsigned search and the signed linear instance realising the upper bound, with the cut gene
+    /// and reading direction of a circular genome.
+    /// </summary>
+    private static (ReversalDistanceBounds Bounds, int[] Signed, int Cut, int Direction) SearchUnsigned(
+        int[] extended, long maxSearchNodes, bool circular)
+    {
+        if (!circular)
+        {
+            var search = new UnsignedReversalSearch(extended, maxSearchNodes);
+            var bounds = search.Run();
+            return (bounds, search.BestSigned, 0, 1);
+        }
+
+        int cut = CutPosition(extended);
+        var forward = new UnsignedReversalSearch(Linearize(extended, cut, +1), maxSearchNodes);
+        var backward = new UnsignedReversalSearch(Linearize(extended, cut, -1), maxSearchNodes);
+        var f = forward.Run();
+        var r = backward.Run();
+        var both = new ReversalDistanceBounds(
+            Math.Min(f.LowerBound, r.LowerBound),
+            Math.Min(f.UpperBound, r.UpperBound));
+        return f.UpperBound <= r.UpperBound
+            ? (both, forward.BestSigned, cut, 1)
+            : (both, backward.BestSigned, cut, -1);
+    }
+
+    /// <summary>One reversal of a sorting scenario of <see cref="SortByReversals"/>.</summary>
+    /// <param name="Start">0-based position of the first gene of the inverted segment.</param>
+    /// <param name="End">
+    /// 0-based position of its last gene (inclusive). On a circular genome the segment runs from
+    /// <paramref name="Start"/> forward to <paramref name="End"/> and wraps past the last position when
+    /// <c>End &lt; Start</c>.
+    /// </param>
+    /// <param name="Genome">The gene order after the reversal.</param>
+    public sealed record UnsignedReversal(int Start, int End, IReadOnlyList<int> Genome);
+
+    /// <summary>
+    /// An optimal sorting scenario by reversals between two <b>unsigned</b> gene orders: exactly
+    /// <see cref="CalculateReversalDistance"/> reversals that turn <paramref name="permutation1"/> into
+    /// <paramref name="permutation2"/>. The exact search finds the gene strands of minimum signed distance, and
+    /// that signed genome is sorted as by <see cref="SortBySignedReversals"/> (Hannenhalli &amp; Pevzner 1996,
+    /// 1999). It is one of the optimal scenarios, not the only one.
+    /// </summary>
+    /// <param name="permutation1">First gene order (distinct marker ids; the ids carry no strand).</param>
+    /// <param name="permutation2">Second gene order over the same marker ids.</param>
+    /// <param name="circular">
+    /// Both genomes are one circular chromosome; the last genome of the scenario is then
+    /// <paramref name="permutation2"/> up to rotation and reflection (the same circle).
+    /// </param>
+    /// <param name="maxSearchNodes">Search budget, as in <see cref="CalculateReversalDistanceBounds"/>.</param>
+    /// <returns>The reversals in order.</returns>
+    /// <exception cref="ArgumentNullException">An order is null.</exception>
+    /// <exception cref="ArgumentException">Different lengths, repeated ids or different marker sets.</exception>
+    /// <exception cref="InvalidOperationException">The distance was not proven within the budget.</exception>
+    public static IReadOnlyList<UnsignedReversal> SortByReversals(
+        IReadOnlyList<int> permutation1,
+        IReadOnlyList<int> permutation2,
+        bool circular = false,
         long maxSearchNodes = DefaultReversalSearchNodes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxSearchNodes);
         int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: false);
-        return new UnsignedReversalSearch(extended, maxSearchNodes).Run();
+        circular &= permutation1.Count > 0;
+        var (bounds, signed, cut, direction) = SearchUnsigned(extended, maxSearchNodes, circular);
+        ThrowIfNotProven(bounds, maxSearchNodes);
+
+        int[] genome = permutation1.ToArray();
+        return SortingReversals(signed, genome.Length, circular, cut, direction)
+            .Select(reversal =>
+            {
+                Reverse(genome, reversal.Start, reversal.Length);
+                return new UnsignedReversal(
+                    reversal.Start, (reversal.Start + reversal.Length - 1) % genome.Length, (int[])genome.Clone());
+            })
+            .ToList();
     }
 
     /// <summary>
     /// Breakpoint lower bound <c>⌈b/2⌉</c> on the unsigned reversal distance, where <c>b</c> counts the
     /// adjacent pairs of the extended relative permutation that are not consecutive (a reversal removes at
-    /// most two breakpoints; Kececioglu &amp; Sankoff 1995). Linear time; not the distance itself.
+    /// most two breakpoints; Kececioglu &amp; Sankoff 1995). Linear time; not the distance itself. With
+    /// <paramref name="circular"/> the adjacent pairs are those of the circle.
     /// </summary>
     public static int CalculateReversalDistanceLowerBound(
         IReadOnlyList<int> permutation1,
-        IReadOnlyList<int> permutation2)
-        => BreakpointLowerBound(RelativeExtendedPermutation(permutation1, permutation2, signed: false));
+        IReadOnlyList<int> permutation2,
+        bool circular = false)
+    {
+        int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: false);
+
+        // Cutting a circle at a common gene keeps its breakpoints, whichever way it is then read.
+        if (circular && permutation1.Count > 0)
+            extended = Linearize(extended, CutPosition(extended), +1);
+        return BreakpointLowerBound(extended);
+    }
 
     /// <summary>
     /// Exact reversal distance between two <b>signed</b> gene orders (Hannenhalli–Pevzner): each entry is a
@@ -97,6 +202,7 @@ public static partial class ComparativeGenomics
     /// </summary>
     /// <param name="permutation1">First gene order, e.g. <c>[-2, -3, 1, 6, -5, -4]</c>.</param>
     /// <param name="permutation2">Second gene order over the same genes, with their strands.</param>
+    /// <param name="circular">Both genomes are one circular chromosome.</param>
     /// <returns>The reversal distance. Linear in the number of genes (plus relabelling).</returns>
     /// <exception cref="ArgumentNullException">An order is null.</exception>
     /// <exception cref="ArgumentException">
@@ -104,8 +210,207 @@ public static partial class ComparativeGenomics
     /// </exception>
     public static int CalculateSignedReversalDistance(
         IReadOnlyList<int> permutation1,
-        IReadOnlyList<int> permutation2)
-        => SignedReversalDistance(RelativeExtendedPermutation(permutation1, permutation2, signed: true));
+        IReadOnlyList<int> permutation2,
+        bool circular = false)
+    {
+        int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: true);
+        if (circular && permutation1.Count > 0)
+        {
+            int cut = CutPosition(extended);
+            extended = Linearize(extended, cut, Math.Sign(extended[cut + 1]));
+        }
+
+        return SignedReversalDistance(extended);
+    }
+
+    /// <summary>One reversal of a sorting scenario of <see cref="SortBySignedReversals"/>.</summary>
+    /// <param name="Start">0-based position of the first gene of the inverted segment.</param>
+    /// <param name="End">
+    /// 0-based position of its last gene (inclusive). On a circular genome the segment runs from
+    /// <paramref name="Start"/> forward to <paramref name="End"/> and wraps past the last position when
+    /// <c>End &lt; Start</c>.
+    /// </param>
+    /// <param name="Genome">The gene order after the reversal (signed ids).</param>
+    public sealed record SignedReversal(int Start, int End, IReadOnlyList<int> Genome);
+
+    /// <summary>
+    /// An optimal sorting scenario by reversals between two <b>signed</b> gene orders: exactly
+    /// <see cref="CalculateSignedReversalDistance"/> reversals that turn <paramref name="permutation1"/> into
+    /// <paramref name="permutation2"/> (Hannenhalli &amp; Pevzner 1999). It is one of the optimal scenarios,
+    /// not the only one.
+    /// </summary>
+    /// <remarks>
+    /// While some genes <c>k</c>, <c>k+1</c> of the relative permutation have opposite strands, the reversal that
+    /// makes them adjacent and leaves the most such pairs is applied (Bergeron 2001; Bergeron, Mixtacki &amp; Stoye,
+    /// Theorem 10.21). Otherwise the remaining components are unoriented and one operation of an optimal cover of
+    /// their tree is applied: cutting one component or merging two (Propositions 10.18, 10.19, Theorem 10.25).
+    /// Reversals are produced on demand; each costs O(n²), a whole scenario O(n³).
+    /// </remarks>
+    /// <param name="permutation1">First gene order (non-zero gene ids, sign = strand).</param>
+    /// <param name="permutation2">Second gene order over the same genes, with their strands.</param>
+    /// <param name="circular">
+    /// Both genomes are one circular chromosome; the last genome of the scenario is then
+    /// <paramref name="permutation2"/> up to rotation and reflection (the same circle).
+    /// </param>
+    /// <returns>The reversals in order.</returns>
+    /// <exception cref="ArgumentNullException">An order is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// Different lengths, a zero id, a repeated gene or different gene sets.
+    /// </exception>
+    public static IEnumerable<SignedReversal> SortBySignedReversals(
+        IReadOnlyList<int> permutation1,
+        IReadOnlyList<int> permutation2,
+        bool circular = false)
+    {
+        int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: true);
+        return SortBySignedReversalsIterator(extended, permutation1.ToArray(), circular);
+    }
+
+    private static IEnumerable<SignedReversal> SortBySignedReversalsIterator(int[] p, int[] genome, bool circular)
+    {
+        int n = genome.Length;
+        int cut = 0, direction = 1;
+        if (circular && n > 0)
+        {
+            cut = CutPosition(p);
+            direction = Math.Sign(p[cut + 1]);
+            p = Linearize(p, cut, direction);
+        }
+
+        foreach (var (start, length) in SortingReversals(p, n, circular, cut, direction))
+        {
+            Reverse(genome, start, length);
+            for (int i = 0; i < length; i++)
+                genome[(start + i) % n] = -genome[(start + i) % n];
+            yield return new SignedReversal(start, (start + length - 1) % n, (int[])genome.Clone());
+        }
+    }
+
+    /// <summary>
+    /// The reversals sorting the signed linear instance <paramref name="p"/> (changed in place), as segments of a
+    /// genome of <paramref name="n"/> genes.
+    /// </summary>
+    private static IEnumerable<(int Start, int Length)> SortingReversals(
+        int[] p, int n, bool circular, int cut, int direction)
+    {
+        while (NextSortingReversal(p) is var (first, last))
+        {
+            int length = last - first + 1;
+            Reverse(p, first, length);
+            for (int i = first; i <= last; i++)
+                p[i] = -p[i];
+
+            // Position i of the linearised circle is genome position cut ± i; a reversal never moves the cut gene.
+            int start = first - 1;
+            if (circular)
+                start = (direction > 0 ? cut + first : cut - last + n) % n;
+            yield return (start, length);
+        }
+    }
+
+    /// <summary>Inverts <paramref name="length"/> entries from <paramref name="start"/>, cyclically.</summary>
+    private static void Reverse(int[] genome, int start, int length)
+    {
+        int n = genome.Length;
+        for (int i = 0, j = length - 1; i < j; i++, j--)
+        {
+            int left = (start + i) % n, right = (start + j) % n;
+            (genome[left], genome[right]) = (genome[right], genome[left]);
+        }
+    }
+
+    /// <summary>
+    /// Positions (first, last) of a reversal of the extended permutation that lowers the distance by one, or null
+    /// when it is the identity.
+    /// </summary>
+    private static (int First, int Last)? NextSortingReversal(int[] p)
+    {
+        int last = p.Length - 1;
+        var position = new int[p.Length];
+        for (int i = 0; i <= last; i++)
+            position[Math.Abs(p[i])] = i;
+
+        // Oriented pairs (k, k+1): invert the elementary interval of maximal score.
+        (int First, int Last)? best = null;
+        int bestScore = -1;
+        for (int k = 0; k < last; k++)
+        {
+            int a = position[k], b = position[k + 1];
+            if ((p[a] < 0) == (p[b] < 0))
+                continue;
+
+            int i = Math.Min(a, b), j = Math.Max(a, b);
+            var (from, to) = p[i] + p[j] == 1 ? (i, j - 1) : (i + 1, j);
+
+            // Score: oriented pairs after the reversal, which flips the strand of the genes in from…to.
+            int score = 0;
+            bool previous = false; // gene 0, a frame
+            for (int v = 1; v <= last; v++)
+            {
+                int at = position[v];
+                bool negative = (p[at] < 0) != (at >= from && at <= to);
+                if (negative != previous)
+                    score++;
+                previous = negative;
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = (from, to);
+            }
+        }
+
+        if (best is not null)
+            return best;
+
+        // Only unoriented components (and adjacencies) are left.
+        var cover = CoverUnorientedComponents(p, chooseOperation: true);
+        if (cover.Cost == 0)
+            return null;
+
+        int start = cover.First;
+        if (cover.Second < 0)
+        {
+            // Cut: the elementary interval of the component's left frame element v and v + 1.
+            int next = Array.IndexOf(p, p[start] + 1, start + 1);
+            return (start + 1, next - 1);
+        }
+
+        // Merge: one endpoint in each component, at the point after its left frame element.
+        return (Math.Min(start, cover.Second) + 1, Math.Max(start, cover.Second));
+    }
+
+    /// <summary>Position in permutation1 of the gene labelled ±1, the common gene at which circles are cut.</summary>
+    private static int CutPosition(int[] extended)
+    {
+        int i = 1;
+        while (Math.Abs(extended[i]) != 1)
+            i++;
+        return i - 1;
+    }
+
+    /// <summary>
+    /// Linear instance of a circular one: the genes other than the cut gene, read forward (+1) or backward (−1,
+    /// flipping the strands of a signed permutation) from it, relabelled 1…n−1 and framed.
+    /// </summary>
+    private static int[] Linearize(int[] extended, int cut, int direction)
+    {
+        int n = extended.Length - 2;
+
+        // Unsigned entries are all positive and stay so; a signed genome read backwards flips every strand.
+        bool flip = direction < 0 && Math.Sign(extended[cut + 1]) < 0;
+        var linear = new int[n + 1];
+        linear[n] = n;
+        for (int k = 1; k < n; k++)
+        {
+            int value = extended[1 + (cut + direction * k + n) % n];
+            int label = Math.Sign(value) * (Math.Abs(value) - 1);
+            linear[k] = flip ? -label : label;
+        }
+
+        return linear;
+    }
 
     /// <summary>
     /// Relabels permutation1 by permutation2 (which becomes +1..+n) and frames it with 0 and n+1.
@@ -173,7 +478,7 @@ public static partial class ComparativeGenomics
     private static int SignedReversalDistance(int[] p)
     {
         int last = p.Length - 1; // n + 1; also the number of points (adjacent pairs)
-        return last - CountBreakpointGraphCycles(p) + UnorientedCoverCost(p);
+        return last - CountBreakpointGraphCycles(p) + CoverUnorientedComponents(p, chooseOperation: false).Cost;
     }
 
     /// <summary>
@@ -218,10 +523,16 @@ public static partial class ComparativeGenomics
     }
 
     /// <summary>
-    /// The cost t of an optimal cover of the component tree (Bergeron–Mixtacki–Stoye Theorem 10.25; equals
-    /// hurdles plus the fortress term of Hannenhalli–Pevzner).
+    /// An optimal cover of the component tree: its cost t and, when asked, its first operation as the left frame
+    /// positions of the component to cut (<c>Second</c> −1) or of the two components to merge.
     /// </summary>
-    private static int UnorientedCoverCost(int[] p)
+    private readonly record struct ComponentCover(int Cost, int First = -1, int Second = -1);
+
+    /// <summary>
+    /// Optimal cover of the component tree (Bergeron–Mixtacki–Stoye Theorem 10.25; its cost equals hurdles plus
+    /// the fortress term of Hannenhalli–Pevzner).
+    /// </summary>
+    private static ComponentCover CoverUnorientedComponents(int[] p, bool chooseOperation)
     {
         int size = p.Length;
         int n = size - 1;
@@ -232,10 +543,12 @@ public static partial class ComparativeGenomics
         var neighbors = new List<List<int>>();
         var unoriented = new List<bool>();
         var signs = new List<int>(); // per round node: 0 = no breakpoint yet, ±1 = common sign, 2 = oriented
+        var starts = new List<int>(); // per round node: left frame position of the component (−1: square node)
         var open = new Stack<(int Node, int Chain, int End)>();
 
-        int AddNode(int parent)
+        int AddNode(int parent, int start = -1)
         {
+            starts.Add(start);
             int id = neighbors.Count;
             neighbors.Add(new List<int>(2));
             unoriented.Add(false);
@@ -259,7 +572,7 @@ public static partial class ComparativeGenomics
             {
                 int parent = open.Count > 0 ? open.Peek().Node : -1;
                 int chain = endedChain >= 0 ? endedChain : AddNode(parent);
-                open.Push((AddNode(chain), chain, componentEnd[i]));
+                open.Push((AddNode(chain, i), chain, componentEnd[i]));
             }
 
             // The point p[i]·p[i+1] belongs to the smallest component containing both elements.
@@ -300,18 +613,22 @@ public static partial class ComparativeGenomics
         }
 
         int leaves = 0;
-        bool shortBranch = false;
+        int shortLeaf = -1;
+        int longLeaf = -1, longEnd = -1; // a leaf and the farthest unoriented component of its branch
         for (int leaf = 0; leaf < count; leaf++)
         {
             if (removed[leaf] || degree[leaf] > 1)
                 continue;
 
             leaves++;
-            int onBranch = 0;
+            int onBranch = 0, farthest = leaf;
             for (int previous = -1, v = leaf; v >= 0 && degree[v] <= 2;)
             {
                 if (unoriented[v])
+                {
                     onBranch++;
+                    farthest = v;
+                }
 
                 int next = -1;
                 foreach (int u in neighbors[v])
@@ -324,10 +641,41 @@ public static partial class ComparativeGenomics
                 v = next;
             }
 
-            shortBranch |= onBranch == 1;
+            if (onBranch == 1)
+                shortLeaf = leaf;
+            else
+                (longLeaf, longEnd) = (leaf, farthest);
         }
 
-        return leaves % 2 == 0 || shortBranch ? leaves : leaves + 1;
+        int cost = leaves % 2 == 0 || shortLeaf >= 0 ? leaves : leaves + 1;
+        if (!chooseOperation || cost == 0)
+            return new ComponentCover(cost);
+
+        if (leaves % 2 != 0)
+        {
+            // Odd number of leaves: cut a short branch; in a fortress (none) merge the ends of a long branch.
+            return shortLeaf >= 0
+                ? new ComponentCover(cost, starts[shortLeaf])
+                : new ComponentCover(cost, starts[longLeaf], starts[longEnd]);
+        }
+
+        // Even: in depth-first order of the 2k leaves, the paths leaf i — leaf i+k cover the tree.
+        var order = new List<int>(leaves);
+        var stack = new Stack<(int Node, int Parent)>();
+        stack.Push((Array.IndexOf(removed, false), -1));
+        while (stack.Count > 0)
+        {
+            var (v, parent) = stack.Pop();
+            if (degree[v] <= 1)
+                order.Add(v);
+            foreach (int u in neighbors[v])
+            {
+                if (u != parent && !removed[u])
+                    stack.Push((u, v));
+            }
+        }
+
+        return new ComponentCover(cost, starts[order[0]], starts[order[leaves / 2]]);
     }
 
     /// <summary>Sign of the point a·b: +1 both positive, −1 both negative, 2 mixed.</summary>
@@ -405,12 +753,16 @@ public static partial class ComparativeGenomics
     /// Branch and bound over the signs of an unsigned extended permutation. Position i has the two slots
     /// 2i (left) and 2i+1 (right); black edges join slot 2i+1 to 2i+2, and a grey edge (k, k+1) is added as
     /// soon as both signs are known. A partial assignment is pruned when even the most cycles still possible
-    /// cannot beat the best distance found (d ≥ n + 1 − c).
+    /// cannot beat the best distance found (d ≥ n + 1 − c): first by a count of the open paths, then by the
+    /// linear program over the alternating cycles of the breakpoint graph in which the unsigned genes are single
+    /// vertices (<see cref="AlternatingCycleLp"/>; Caprara, Lancia &amp; Ng 2001, B&amp;P algorithm of Figure 3).
     /// </summary>
     private sealed class UnsignedReversalSearch
     {
         private const int MaxSearchDepth = 4_000;              // recursion depth = genes left to sign
         private const long MaxImprovementWork = 20_000_000;    // evaluations × genes of the first upper bound
+        private const int MaxProgramEdges = 200;               // breakpoints above which the linear program is skipped
+        private const long OperationsPerUnit = 500;            // linear-program work per unit of the search budget
         private readonly int[] _values;    // extended unsigned relative permutation
         private readonly int[] _position;  // position of each value
         private readonly int[] _sign;      // sign per value, 0 = not yet chosen
@@ -423,6 +775,9 @@ public static partial class ComparativeGenomics
         private int _closed;
         private int _best;
         private int _target;
+
+        /// <summary>A signing of the extended permutation whose distance is the upper bound of <see cref="Run"/>.</summary>
+        public int[] BestSigned { get; private set; } = Array.Empty<int>();
 
         public UnsignedReversalSearch(int[] extended, long maxNodes)
         {
@@ -458,6 +813,8 @@ public static partial class ComparativeGenomics
 
             lower = Math.Max(lower, _points - CycleBound());
             _best = Improve(free);
+            if (_best > lower && CycleProgram(double.PositiveInfinity, out _) is int programLower)
+                lower = Math.Max(lower, programLower);
             _target = lower;
             if (_best > _target)
             {
@@ -524,6 +881,7 @@ public static partial class ComparativeGenomics
             }
 
             int best = SignedReversalDistance(_signed);
+            BestSigned = (int[])_signed.Clone();
             long work = 0;
             for (bool improved = true; improved;)
             {
@@ -541,6 +899,7 @@ public static partial class ComparativeGenomics
                     {
                         best = d;
                         improved = true;
+                        _signed.CopyTo(BestSigned, 0);
                     }
                     else
                     {
@@ -559,12 +918,27 @@ public static partial class ComparativeGenomics
             {
                 for (int i = 0; i < _values.Length; i++)
                     _signed[i] = _sign[_values[i]] * _values[i];
-                _best = Math.Min(_best, SignedReversalDistance(_signed));
+                int d = SignedReversalDistance(_signed);
+                if (d < _best)
+                {
+                    _best = d;
+                    BestSigned = (int[])_signed.Clone();
+                }
+
                 return;
             }
 
-            // Try first the sign that closes more cycles.
-            int first = 1;
+            // Prune with the cycle program; otherwise branch on the sign carrying the most weight in it.
+            int first = 0;
+            if (CycleProgram(_best, out var preferred) is int bound)
+            {
+                if (bound >= _best)
+                    return;
+                if (preferred is var (gene, sign))
+                    (v, first) = (gene, sign);
+            }
+
+            // Otherwise try first the sign that closes more cycles.
             int undo = _undo.Count;
             Assign(v, 1);
             int boundPlus = CycleBound();
@@ -572,28 +946,134 @@ public static partial class ComparativeGenomics
             Assign(v, -1);
             int boundMinus = CycleBound();
             Unassign(v, undo);
-            if (boundMinus > boundPlus)
-                first = -1;
+            if (first == 0)
+                first = boundMinus > boundPlus ? -1 : 1;
 
             for (int k = 0; k < 2; k++)
             {
                 int sign = k == 0 ? first : -first;
                 if (_points - (sign > 0 ? boundPlus : boundMinus) >= _best)
                     continue;
-                long cost = 1 + _values.Length / 128;
-                if (_nodes < cost)
-                {
-                    _exhausted = true;
+                if (!Spend(1 + _values.Length / 128))
                     return;
-                }
 
-                _nodes -= cost;
                 Assign(v, sign);
                 Search();
                 Unassign(v, undo);
                 if (_exhausted || _best <= _target)
                     return;
             }
+        }
+
+        private bool Spend(long cost)
+        {
+            if (_nodes < cost)
+                _exhausted = true;
+            else
+                _nodes -= cost;
+            return !_exhausted;
+        }
+
+        /// <summary>
+        /// Caprara's lower bound on the distance of every completion of the current signs: the number of points
+        /// minus the adjacencies minus ⌊c⌋, with c the value of the cycle program on the breakpoint graph of the
+        /// remaining edges. Null when the graph is too large. The program stops once it is known whether the bound
+        /// reaches <paramref name="needed"/>; <paramref name="preferred"/> is then the unsigned gene and sign
+        /// with the largest weight in its solution.
+        /// </summary>
+        private int? CycleProgram(double needed, out (int Gene, int Sign)? preferred)
+        {
+            preferred = null;
+
+            // Vertices: one per unsigned gene, two (its slots) per signed gene.
+            var vertex = new int[2 * (_points + 1)];
+            int vertices = 0;
+            for (int i = 0; i <= _points; i++)
+            {
+                vertex[2 * i] = vertices++;
+                vertex[2 * i + 1] = _sign[_values[i]] == 0 ? vertex[2 * i] : vertices++;
+            }
+
+            // A black and a grey edge joining the same two vertices form a cycle of some maximum decomposition:
+            // count it and drop both, which leaves the breakpoint graph (black edges at breakpoints only).
+            var adjacent = new bool[_points];
+            var grey = new List<(int U, int V)>(_points);
+            var greyValue = new List<int>(_points);
+            int adjacencies = 0;
+            for (int k = 0; k < _points; k++)
+            {
+                int u = vertex[2 * _position[k] + (_sign[k] > 0 ? 1 : 0)];
+                int w = vertex[2 * _position[k + 1] + (_sign[k + 1] < 0 ? 1 : 0)];
+                int point = Math.Min(_position[k], _position[k + 1]);
+                if (Math.Abs(_position[k] - _position[k + 1]) == 1
+                    && Math.Min(u, w) == Math.Min(vertex[2 * point + 1], vertex[2 * point + 2])
+                    && Math.Max(u, w) == Math.Max(vertex[2 * point + 1], vertex[2 * point + 2]))
+                {
+                    adjacent[point] = true;
+                    adjacencies++;
+                }
+                else
+                {
+                    grey.Add((u, w));
+                    greyValue.Add(k);
+                }
+            }
+
+            if (grey.Count > MaxProgramEdges)
+                return null;
+            int rest = _points - adjacencies;
+            if (rest == 0)
+                return 0;
+
+            var black = new List<(int U, int V)>(grey.Count);
+            var blackPoint = new List<int>(grey.Count);
+            for (int i = 0; i < _points; i++)
+            {
+                if (!adjacent[i])
+                {
+                    black.Add((vertex[2 * i + 1], vertex[2 * i + 2]));
+                    blackPoint.Add(i);
+                }
+            }
+
+            // Pruning needs rest − ⌊c⌋ ≥ needed, i.e. c < rest − needed + 1.
+            double target = double.IsPositiveInfinity(needed) ? needed : rest - needed + 1;
+            if (target <= 0)
+                return null;
+
+            var program = new AlternatingCycleLp(vertices, black.ToArray(), grey.ToArray());
+            double cycles = program.Solve(double.IsPositiveInfinity(needed) ? double.NaN : target - 1e-6);
+            if (!double.IsPositiveInfinity(needed))
+                _nodes -= program.Work / OperationsPerUnit; // the next node finds the budget spent
+            int bound = double.IsPositiveInfinity(cycles) ? 0 : rest - (int)Math.Floor(cycles + 1e-7);
+
+            if (bound < needed && !double.IsPositiveInfinity(needed))
+            {
+                var weight = new Dictionary<(int, int), double>();
+                program.ForEachUsedTurn((b, g, value) =>
+                {
+                    int i = blackPoint[b], k = greyValue[g];
+                    for (int v = k; v <= k + 1; v++)
+                    {
+                        bool right = _position[v] == i;
+                        if (_sign[v] != 0 || (!right && _position[v] != i + 1))
+                            continue;
+
+                        // Positive strand: the right side of v carries the grey edge to v+1, the left to v−1.
+                        var key = (v, right == (k == v) ? 1 : -1);
+                        weight[key] = weight.GetValueOrDefault(key) + value;
+                    }
+                });
+
+                double most = 0;
+                foreach (var (key, value) in weight)
+                {
+                    if (value > most + 1e-9 || (value > most - 1e-9 && preferred is var (g, _) && key.Item1 < g))
+                        (preferred, most) = (key, value);
+                }
+            }
+
+            return bound;
         }
 
         /// <summary>The unassigned gene that extends an open path, so that cycles close early.</summary>

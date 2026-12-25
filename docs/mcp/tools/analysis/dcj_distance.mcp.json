@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "dcj_distance",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ComparativeGenomics.CalculateDcjDistance",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Dcj.cs",
+  "description": "Double-cut-and-join distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. Genes without an ortholog are removed first and not counted, unless countIndels: then the DCJ-indel distance (Braga, Willing & Stoye 2011).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genome1Genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        },
+        "minItems": 1
+      },
+      "genome2Genes": {
+        "type": "array",
+        "minItems": 1
+      },
+      "orthologMap": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "circularChromosomes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "includeScenario": {
+        "type": "boolean",
+        "default": false
+      },
+      "countIndels": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "genome1Genes",
+      "genome2Genes",
+      "orthologMap"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "distance": {
+        "type": "integer"
+      },
+      "scenario": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "cut": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "joined": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "segment": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "strand": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "strand"
+                ]
+              }
+            },
+            "genome": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "genes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "geneId": {
+                          "type": "string"
+                        },
+                        "strand": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "geneId",
+                        "strand"
+                      ]
+                    }
+                  },
+                  "isCircular": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "genes",
+                  "isCircular"
+                ]
+              }
+            }
+          },
+          "required": [
+            "type",
+            "cut",
+            "joined",
+            "genome"
+          ]
+        }
+      }
+    },
+    "required": [
+      "distance"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Genome 1 must contain at least one gene"
+    },
+    {
+      "code": 1001,
+      "message": "Genome 2 must contain at least one gene"
+    },
+    {
+      "code": 1001,
+      "message": "Ortholog map cannot be null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fusion of two chromosomes",
+      "input": {
+        "genome1Genes": [
+          {
+            "id": "a",
+            "genomeId": "c1",
+            "start": 0,
+            "end": 10,
+            "strand": "+"
+          },
+          {
+            "id": "b",
+            "genomeId": "c2",
+            "start": 0,
+            "end": 10,
+            "strand": "+"
+          }
+        ],
+        "genome2Genes": [
+          {
+            "id": "A",
+            "genomeId": "d1",
+            "start": 0,
+            "end": 10,
+            "strand": "+"
+          },
+          {
+            "id": "B",
+            "genomeId": "d1",
+            "start": 20,
+            "end": 30,
+            "strand": "+"
+          }
+        ],
+        "orthologMap": {
+          "a": "A",
+          "b": "B"
+        }
+      },
+      "output": {
+        "distance": 1
+      }
+    }
+  ]
+}

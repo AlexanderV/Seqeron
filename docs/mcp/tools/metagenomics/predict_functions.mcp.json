@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.PredictFunctions",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1114",
-  "description": "Predict functional annotations for proteins by motif containment against a function database, returning function/pathway/KO, BLAST bit-score/E-value, and inferred COG category. Best hit = lowest E-value.",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525",
+  "description": "Transfer function/pathway/KO/COG annotations to proteins, either by exact motif containment (functionDatabase; ungapped BLOSUM62 statistics over the database search space) or by protein database search (referenceProteins; blastp search with BLAST+ default settings). Best hit = lowest E-value.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,26 +15,103 @@
         "description": "Predicted proteins (gene id + amino-acid sequence).",
         "items": {
           "type": "object",
-          "properties": { "geneId": { "type": "string" }, "proteinSequence": { "type": "string" } },
-          "required": ["geneId", "proteinSequence"]
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "proteinSequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "geneId",
+            "proteinSequence"
+          ]
         }
       },
       "functionDatabase": {
         "type": "array",
-        "description": "Function database entries (motif key + function/pathway/KO).",
+        "description": "Motif database entries (motif + function/pathway/KO, optional COG category). Omit when referenceProteins is given.",
         "items": {
           "type": "object",
           "properties": {
-            "motif": { "type": "string" },
-            "function": { "type": "string" },
-            "pathway": { "type": "string" },
-            "ko": { "type": "string" }
+            "motif": {
+              "type": "string"
+            },
+            "function": {
+              "type": "string"
+            },
+            "pathway": {
+              "type": "string"
+            },
+            "ko": {
+              "type": "string"
+            },
+            "cogCategory": {
+              "type": "string"
+            }
           },
-          "required": ["motif", "function", "pathway", "ko"]
+          "required": [
+            "motif",
+            "function",
+            "pathway",
+            "ko"
+          ]
         }
+      },
+      "referenceProteins": {
+        "type": "array",
+        "description": "Reference proteins searched by alignment. Omit when functionDatabase is given.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "function": {
+              "type": "string"
+            },
+            "pathway": {
+              "type": "string"
+            },
+            "ko": {
+              "type": "string"
+            },
+            "cogCategory": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence",
+            "function",
+            "pathway",
+            "ko"
+          ]
+        }
+      },
+      "maxEValue": {
+        "type": "number",
+        "default": 10,
+        "description": "Largest E-value reported by the referenceProteins search."
+      },
+      "compositionBasedStatistics": {
+        "type": "integer",
+        "default": 2,
+        "description": "referenceProteins: blastp -comp_based_stats 0-3."
+      },
+      "segFilterQuery": {
+        "type": "boolean",
+        "default": false,
+        "description": "referenceProteins: mask low-complexity query segments when seeding (blastp -seg yes)."
       }
     },
-    "required": ["proteins", "functionDatabase"]
+    "required": [
+      "proteins"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -44,42 +121,121 @@
         "items": {
           "type": "object",
           "properties": {
-            "geneId": { "type": "string" },
-            "function": { "type": "string" },
-            "pathway": { "type": "string" },
-            "koNumber": { "type": "string" },
-            "cogCategory": { "type": "string" },
-            "eValue": { "type": "number", "description": "BLAST E-value K*m*n*e^(-lambda*S)." },
-            "bitScore": { "type": "number", "description": "BLAST bit score (lambda*S - ln K)/ln 2." }
+            "geneId": {
+              "type": "string"
+            },
+            "function": {
+              "type": "string"
+            },
+            "pathway": {
+              "type": "string"
+            },
+            "koNumber": {
+              "type": "string"
+            },
+            "cogCategory": {
+              "type": "string"
+            },
+            "eValue": {
+              "type": "number",
+              "description": "BLAST E-value K*m*n*e^(-lambda*S)."
+            },
+            "bitScore": {
+              "type": "number",
+              "description": "BLAST bit score (lambda*S - ln K)/ln 2."
+            }
           },
-          "required": ["geneId", "function", "pathway", "koNumber", "cogCategory", "eValue", "bitScore"]
+          "required": [
+            "geneId",
+            "function",
+            "pathway",
+            "koNumber",
+            "cogCategory",
+            "eValue",
+            "bitScore"
+          ]
         }
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
-    { "code": 1003, "message": "A required argument is null (ArgumentNullException)." }
+    {
+      "code": 1003,
+      "message": "A required argument is null (ArgumentNullException)."
+    },
+    {
+      "code": 1001,
+      "message": "Neither or both databases supplied, duplicate motif (ArgumentException), maxEValue not positive, or compositionBasedStatistics outside 0-3 (ArgumentOutOfRangeException)."
+    }
   ],
   "examples": [
     {
       "name": "Exact self-match WWW",
       "input": {
-        "proteins": [ { "geneId": "g1", "proteinSequence": "WWW" } ],
-        "functionDatabase": [ { "motif": "WWW", "function": "tryptophanase", "pathway": "Amino acid metabolism", "ko": "K01667" } ]
+        "proteins": [
+          {
+            "geneId": "g1",
+            "proteinSequence": "WWW"
+          }
+        ],
+        "functionDatabase": [
+          {
+            "motif": "WWW",
+            "function": "tryptophanase",
+            "pathway": "Amino acid metabolism",
+            "ko": "K01667"
+          }
+        ]
       },
-      "output": { "items": [ { "geneId": "g1", "function": "tryptophanase", "pathway": "Amino acid metabolism", "koNumber": "K01667", "bitScore": 18.0202932787533, "eValue": 3.3852730346546e-05 } ] }
+      "output": {
+        "items": [
+          {
+            "geneId": "g1",
+            "function": "tryptophanase",
+            "pathway": "Amino acid metabolism",
+            "koNumber": "K01667",
+            "bitScore": 18.0202932787533,
+            "eValue": 3.3852730346546e-05
+          }
+        ]
+      }
     },
     {
       "name": "Best hit is the lowest E-value match",
       "input": {
-        "proteins": [ { "geneId": "g1", "proteinSequence": "AAAAWW" } ],
+        "proteins": [
+          {
+            "geneId": "g1",
+            "proteinSequence": "AAAAWW"
+          }
+        ],
         "functionDatabase": [
-          { "motif": "AAAA", "function": "weakHit", "pathway": "PathA", "ko": "K00001" },
-          { "motif": "WW", "function": "strongHit", "pathway": "PathB", "ko": "K00002" }
+          {
+            "motif": "AAAA",
+            "function": "weakHit",
+            "pathway": "PathA",
+            "ko": "K00001"
+          },
+          {
+            "motif": "WW",
+            "function": "strongHit",
+            "pathway": "PathB",
+            "ko": "K00002"
+          }
         ]
       },
-      "output": { "items": [ { "geneId": "g1", "function": "strongHit", "eValue": 0.0014851955539388528 } ] }
+      "output": {
+        "items": [
+          {
+            "geneId": "g1",
+            "function": "strongHit",
+            "eValue": 0.004455586661816558
+          }
+        ]
+      }
     }
   ]
 }

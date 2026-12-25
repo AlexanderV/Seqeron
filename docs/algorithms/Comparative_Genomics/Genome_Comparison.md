@@ -6,7 +6,7 @@
 | Test Unit ID | COMPGEN-COMPARE-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
@@ -85,7 +85,7 @@ Both gene lists must be non-null (`ArgumentNullException` otherwise). A gene id 
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Default conserved-gene gate: reciprocal best 5-mer Jaccard hit ≥ `minOrthologIdentity`, k-mer coverage ≥ 0.5 [2] and, for nucleotide pairs of 50 nt or more, BLASTN-style E-value ≤ 1e-6 [2] (see Reciprocal_Best_Hits). It is not Tettelin's alignment criterion (≥ 50% conservation over ≥ 50% length) [1].
+- Default conserved-gene gate: reciprocal best 5-mer Jaccard hit ≥ `minOrthologIdentity`, k-mer coverage ≥ 0.5 [2] and, for nucleotide pairs of 50 nt or more, BLASTN-style E-value ≤ 1e-6 [2] (see Reciprocal_Best_Hits). It is not Tettelin's alignment criterion (≥ 50% conservation over ≥ 50% length) [1]; that rule is §4.4.
 - Syntenic-block report rule: MCScanX score ≥ 250 and E-value < 1e-5 [4] — so `OverallSynteny` is non-zero only with a significant run (7 or more isolated collinear orthologs).
 
 ### 4.3 Complexity
@@ -93,6 +93,23 @@ Both gene lists must be non-null (`ArgumentNullException` otherwise). A gene id 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | CompareGenomes | O(n·m·L) | O(n+m) | n,m = gene counts; L = per-pair k-mer similarity cost; dominated by all-vs-all RBH similarity. |
+
+### 4.4 Tettelin conservation (`FindConservedGenesFromAlignments`)
+
+Methods, "Shared and Strain-Specific Genes" [1]: each strain pair is compared by (i) `ssearch` (protein vs proteins),
+(ii) `fasta` (ORF DNA vs the other strain's complete DNA) and (iii) `tfasty` (protein vs the other strain's complete DNA),
+all FASTA 3.4; "a gene was considered conserved if at least one of these three methods produced an alignment with a minimum
+of 50% sequence conservation over 50% of the protein/gene length". The method applies this rule to the programs' tabular
+(`-m 8`) output, one strain pair and direction per call:
+
+- conserved ⇔ some single alignment has percent identity ≥ 50 and aligned query span |qend − qstart| + 1 ≥ 0.5 × query
+  length (protein length for (i)/(iii), DNA length for (ii); reverse-strand DNA rows have qend < qstart);
+- no E-value filter beyond the programs' own reporting limit; the paper states no program options;
+- "sequence conservation" is not defined in the paper: percent identity is used (`minPercentIdentity` is adjustable).
+
+The searches are external: FASTA's scoring heuristics, frameshift translation alignment and fitted E-value statistics are
+not ported. `ssearch36 -m 8 A.faa B.faa`, `fasta36 -m 8 A.genes.fna B.genome.fna`, `tfasty36 -m 8 A.faa B.genome.fna`
+(tested with FASTA 36.3.8i; the paper used 3.4, whose results can differ).
 
 ## 5. Implementation Notes
 
@@ -102,6 +119,7 @@ Both gene lists must be non-null (`ArgumentNullException` otherwise). A gene id 
 
 - `ComparativeGenomics.CompareGenomes(...)`: aggregator producing the core/dispensable partition, OverallSynteny, orthologs, blocks, and rearrangements. Second overload: same analysis on supplied ortholog pairs.
 - MCP `compare_genomes`: `orthologMethod` `kmer` (default) or `alignment` (proteins); `circularChromosomes`.
+- `ComparativeGenomics.FindConservedGenesFromAlignments` / `ParseFastaTabularAlignments` (§4.4, `ComparativeGenomics.Tettelin.cs`); MCP `find_conserved_genes`.
 - Delegates to `FindReciprocalBestHits`, `FindSyntenicBlocks`, `DetectRearrangements`.
 
 ### 5.2 Current Behavior
@@ -122,7 +140,7 @@ With the default overload the conserved set is the k-mer RBH matching. `GenomeSp
 
 **Not implemented:**
 
-- Tettelin's two genome-level searches (genes against the whole genome DNA, to find unannotated genes) [1]: the inputs are gene lists only.
+- Running Tettelin's three FASTA searches [1] in-library (their decision rule is implemented, §4.4; the alignments are supplied by the caller).
 - Multi-genome (≥3) pan-genome: see `PanGenomeAnalyzer`; this method is strictly pairwise.
 
 ### 5.4 Deviations and Assumptions

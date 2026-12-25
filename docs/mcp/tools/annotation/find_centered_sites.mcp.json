@@ -42,6 +42,10 @@
           "seedStart",
           "seedEnd"
         ]
+      },
+      "allowSingleMismatch": {
+        "type": "boolean",
+        "description": "Also report near-perfect 11-mers: 10 of 11 positions (nt 4-14 or 5-15) Watson-Crick, one interior mismatch or G:U wobble (Shin et al. 2010 Fig. S1D). Default false."
       }
     },
     "required": [

@@ -53,4 +53,19 @@ public class AlphaDiversityTests
                 "Chao1 = 5 + 2^2/(2*1) = 7 (Chao 1984).");
         });
     }
+
+    [Test]
+    public void AlphaDiversity_BiasCorrectedChao1_AndInvalidAbundance()
+    {
+        // scikit-bio chao1([1,1,2,5], bias_corrected=True) = 4.5; False = 6.
+        var counts = Ab(("a", 1), ("b", 1), ("c", 2), ("d", 5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MetagenomicsTools.AlphaDiversity(counts, true).Chao1Estimate, Is.EqualTo(4.5));
+            Assert.That(MetagenomicsTools.AlphaDiversity(counts).Chao1Estimate, Is.EqualTo(6.0));
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => MetagenomicsTools.AlphaDiversity(Ab(("a", -1))));
+        });
+    }
 }

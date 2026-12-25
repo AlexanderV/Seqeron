@@ -15,9 +15,9 @@ sources:
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
   - tests/TestSpecs/MIRNA-TARGET-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+source_commit: 8971c35adeee762d5332f684245cffa70fcbc147
 created: 2026-07-09
-updated: 2026-12-22
+updated: 2026-12-25
 graph:
   relationships:
     - predicate: relates_to
@@ -72,7 +72,7 @@ Sites are ranked by efficacy (8mer strongest). Let `seedRC = revcomp(m₂…m₈
 
 Worked oracle (**hsa-let-7a-5p**, seed `GAGGUAG` → `seedRC = CUACCUC`): 8mer `…CUACCUCA…`,
 7mer-m8 `…CUACCUC…`, 7mer-A1 `…UACCUCA…`, 6mer `…UACCUC…`. `FindTargetSites` never emits
-Centered sites (TargetScan 8 drops them); the opt-in `FindCenteredSites` does (Shin 2010). The
+Centered sites (TargetScan 8 drops them); the opt-in `FindCenteredSites` does (Shin 2010; drops candidates that are also 3'-compensatory by default). The opt-in `FindThreePrimeCompensatorySites` emits `ThreePrimeCompensatory` sites per Friedman 2009 (one G:U wobble / mismatch opposite nt 2-7 of a 7mer/8mer, 3'-pairing score >= 6.0 / 7.0; B13 F61); an optional conservation filter (Friedman Table 1 "branch length >= 1.0", per-site score from an alignment + tree via `CreateAlignedSiteBranchLengthScorer`, threshold a caller parameter because 1.0 belongs to Friedman's own tree, B13 F63; MCP `find_three_prime_compensatory_sites`). The
 `Supplementary` member was deleted: 3' pairing is a context term of seed sites, not a class (B13 F38/F45).
 
 ## 2. The finder — `FindTargetSites(mRnaSequence, miRna, minScore = 0.0)`
@@ -128,8 +128,8 @@ a seed has no TA/SPS row.
 
 A [[scientific-rigor|research-grade]] reference for canonical seed-site discovery, site-type
 classification and TargetScan-faithful efficacy scoring. Out of scope or blocked (B13.md): bulged and
-noncanonical sites; a numeric criterion for "no substantial 3' pairing" and 3'-compensatory sites
-(Bartel 2009 and Shin 2010 are descriptive only); transcript isoforms (single-isoform UTR length).
+noncanonical sites; a numeric criterion for Shin's "no substantial pairing to either end"
+(descriptive only; 3'-compensatory sites are defined by Friedman 2009 and implemented, F61); transcript isoforms (single-isoform UTR length).
 Bundled TargetScan tables are free for research with citation, cited in the generated headers.
 **No source contradictions** among Bartel 2009, Lewis 2005, Grimson 2007, Agarwal 2015, Garcia 2011,
 Friedman 2009 and TargetScan.

@@ -5,6 +5,8 @@
 //         TETRA. BMC Bioinformatics 5:163. doi:10.1186/1471-2105-5-163
 //         Teeling H et al. (2004). Environ Microbiol 6(9):938–947. doi:10.1111/j.1462-2920.2004.00624.x
 //         Schbath S (1997). J Comput Biol 4(2):189–192 (variance approximation).
+using Seqeron.Genomics.Core;
+
 namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 
 /// <summary>
@@ -22,32 +24,73 @@ namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 [TestFixture]
 [Category("Metagenomics")]
 [Category("META-BIN-001")]
+[Category("META-TETRA-001")]
 public class MetagenomicsAnalyzer_TetranucleotideZScore_Tests
 {
     #region CalculateTetranucleotideZScores
 
-    // M-Z1 — Hand-derived exact z-score from the TETRA formula.
-    // Sequence "ACGTACGTGGCC" extended by its reverse complement "GGCCACGTACGT" gives the
-    // 24-nt strand-symmetric string "ACGTACGTGGCCGGCCACGTACGT". Counting overlapping words:
-    //   N(ACGT)=4, N(ACG)=4 [n1n2n3], N(CGT)=4 [n2n3n4], N(CG)=5 [n2n3].
-    //   E   = 4·4/5 = 3.2
-    //   var = 3.2·(5−4)·(5−4)/5² = 3.2/25 = 0.128
-    //   z   = (4 − 3.2)/√0.128 = 0.8/√0.128 = √5 = 2.23606797749979...
-    // (0.8² / 0.128 = 0.64/0.128 = 5, so z = √5 exactly.) A wrong expected-count or variance
-    // formula cannot produce √5, so this asserts the formula, not the code's own output.
+    // M-Z1 — Hand-derived exact z-score from the TETRA formula. Counts are the sum over the two strands of
+    // "ACGTACGTTCGA" (forward and its reverse complement "TCGAACGTACGT", not joined):
+    //   N(ACGT)=4, N(ACG)=4 [n1n2n3], N(CGT)=4 [n2n3n4], N(CG)=6 [n2n3].
+    //   E   = 4·4/6 = 8/3
+    //   var = (8/3)·(6−4)·(6−4)/6² = 8/27
+    //   z   = (4 − 8/3)/√(8/27) = √6.
     [Test]
     public void CalculateTetranucleotideZScores_HandDerivedTetramer_MatchesTetraFormula()
     {
-        // Arrange
-        const string seq = "ACGTACGTGGCC";
-        double expectedZ = System.Math.Sqrt(5.0); // 2.2360679774997896
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTTCGA");
 
-        // Act
-        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(seq);
+        Assert.That(z["ACGT"], Is.EqualTo(System.Math.Sqrt(6.0)).Within(1e-10),
+            "z(ACGT) must equal (N−E)/√var = (4−8/3)/√(8/27) = √6 from the Teeling/Schbath formula.");
+    }
 
-        // Assert
-        Assert.That(z["ACGT"], Is.EqualTo(expectedZ).Within(1e-10),
-            "z(ACGT) must equal (N−E)/√var = (4−3.2)/√0.128 = √5 from the Teeling/Schbath formula.");
+    // M-Z10 — No word spans the junction of the two strands. "ACGTACGTGGCC" has N(CG)=4 = N(ACG) = N(CGT)
+    // over its two strands, so E = N(ACGT) = 4 and var = 0 → z = 0. (Counting on the concatenation
+    // forward+reverse-complement would add a fifth CG across the junction and give z = √5.)
+    [Test]
+    public void CalculateTetranucleotideZScores_DoesNotCountWordsAcrossStrandJunction()
+    {
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTGGCC");
+
+        Assert.That(z["ACGT"], Is.EqualTo(0.0));
+    }
+
+    // M-Z11 — Reference values (tools/review/oracles/B17/tetra_oracle.py: per-strand counting as pyani
+    // tetra.py, Teeling formula on all 256 words; correlation by pyani calculate_correlations).
+    // AAAA and ACGT include negative z of an unobserved and an under-represented word.
+    [Test]
+    public void CalculateTetranucleotideZScores_ReferenceSequences_MatchOracle()
+    {
+        const string x = "ATGGCGTACGCTTGAGGCTAAGCTTGCATGCCGGATCCGTAAACGT";
+        const string y = "TTGACCGGTAAGCCTTAGGCATCGATCGGATCCAAGCTTGCA";
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(x);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(z["ACGT"], Is.EqualTo(-0.6324555320336759).Within(1e-12));
+            Assert.That(z["AAAA"], Is.EqualTo(-0.5590169943749475).Within(1e-12));
+            Assert.That(z["AAGC"], Is.EqualTo(1.3693063937629155).Within(1e-12));
+            Assert.That(z["GCTT"], Is.EqualTo(1.3693063937629155).Within(1e-12));
+            Assert.That(z["ATGG"], Is.EqualTo(0.9128709291752769).Within(1e-12));
+            Assert.That(z["CGTA"], Is.EqualTo(0.0));
+            Assert.That(MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation(x, y),
+                Is.EqualTo(0.2756610759202066).Within(1e-12));
+        });
+    }
+
+    // M-Z12 — Contigs joined with N are pooled strand-wise: replacing one contig by its reverse complement
+    // leaves every count, hence the signature, unchanged.
+    [Test]
+    public void CalculateTetranucleotideZScores_NJoinedContigs_IndependentOfContigOrientation()
+    {
+        const string a = "ATGGCGTACGCTTGAGGCTAAGCTTGCATGCCGG";
+        const string b = "TTGACCGGTAAGCCTTAGGCATCGATCG";
+
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(a + "N" + b);
+        var flipped = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(
+            DnaSequence.GetReverseComplementString(a) + "N" + b);
+
+        Assert.That(flipped, Is.EqualTo(z));
     }
 
     // M-Z2 — Full 256-component signature is always returned (4^4 = 256, the TETRA dimensionality).
@@ -89,16 +132,14 @@ public class MetagenomicsAnalyzer_TetranucleotideZScore_Tests
     }
 
     // M-Z4 — Null / empty / single-base input returns an all-zero 256-entry map (no throw).
-    // Note: because TETRA extends by the reverse complement, even a 2-nt input ("AC" → "ACGT")
-    // already yields a tetramer; only null/empty/single-base inputs cannot form a 4-nt extended
-    // strand and therefore give an all-zero signature.
+    // An input shorter than 4 nt has no tetranucleotide on either strand.
     [Test]
     public void CalculateTetranucleotideZScores_NullEmptyOrSingleBase_ReturnsAllZeroSignature()
     {
         // Act
         var zNull = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(null!);
         var zEmpty = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("");
-        var zSingle = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("A"); // → "AT" (no tetramer)
+        var zSingle = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("A"); // no tetramer
 
         // Assert
         Assert.Multiple(() =>
@@ -107,7 +148,7 @@ public class MetagenomicsAnalyzer_TetranucleotideZScore_Tests
             Assert.That(zNull.Values.All(v => v == 0.0), Is.True, "Null input → all-zero z-scores.");
             Assert.That(zEmpty.Values.All(v => v == 0.0), Is.True, "Empty input → all-zero z-scores.");
             Assert.That(zSingle.Values.All(v => v == 0.0), Is.True,
-                "Single-base input cannot form a 4-nt extended strand → all-zero z-scores.");
+                "Single-base input has no tetranucleotide → all-zero z-scores.");
         });
     }
 
@@ -129,8 +170,8 @@ public class MetagenomicsAnalyzer_TetranucleotideZScore_Tests
     // by its reverse complement, a tetranucleotide w and its reverse complement rc(w) are pooled
     // into the SAME over-/under-representation signal, so z(w) == z(rc(w)) for ALL 256 words.
     // This is the defining "reverse-complement-merged counts identical" property and is derived
-    // from the method definition, not from the code's output. Hand-derivation: on the extended
-    // strand s+rc(s), every occurrence of w on one strand appears as rc(w) on the other, so the
+    // from the method definition, not from the code's output. Hand-derivation: over the two
+    // strands s and rc(s), every occurrence of w on one strand appears as rc(w) on the other, so the
     // observed/expected/variance inputs for w and rc(w) are equal counts → equal z.
     [Test]
     public void CalculateTetranucleotideZScores_IsReverseComplementSymmetric()

@@ -53,41 +53,45 @@ internally); zero-abundance entries dropped. Outputs:
 `beta_diversity`(sample1Name, sample1, sample2Name, sample2) with two `[{name,fraction}]` vectors:
 - **Bray-Curtis** `1 − 2·Σ min(aᵢ,bᵢ) / Σ(aᵢ+bᵢ)` — uses abundances.
 - **Jaccard distance** `1 − |shared|/|union|` — presence/absence, "present" = abundance `>0`.
-- `sharedSpecies`, `uniqueToSample1`, `uniqueToSample2`; `uniFracDistance` is **always 0** (no tree supplied).
-- Empty vectors → zero distances (no error).
+- `sharedSpecies`, `uniqueToSample1`, `uniqueToSample2`.
+- **UniFrac** (unweighted, weighted, normalized weighted; scikit-bio definitions) only with `treeNewick`
+  (rooted, tips include every species); without a tree the three fields are `null`.
+- Two empty vectors → `brayCurtis` null, `jaccardDistance` 0 (no error).
 
 For a **per-taxon test across two condition groups** (not a single pairwise distance), use
-`differential_abundance` instead of `beta_diversity`.
+`differential_abundance` instead of `beta_diversity`: Welch t-test per taxon, `foldChange` = log2 fold change
+(`"Infinity"`/`"-Infinity"` for a taxon absent from one condition), `pValue` and Benjamini-Hochberg
+`adjustedPValue`; `useAdjustedPValue=true` judges significance on the adjusted value.
 
-## Binning (`bin_contigs`) — ⚠ META-BIN-001, min mode `Moderate`
+## Binning (`bin_contigs`)
 
-Input `contigs=[{contigId,sequence,coverage}]`; optional `numBins` (=k, default 10),
-`minBinSize` (bp, default 500000), `expectedGenomeSize` (bp, default 4000000). Bins by **k-means over
-three features**: GC content, normalised coverage, and tetranucleotide (TETRA) frequency (Teeling
-2004, Pearson distance). Centroids are **deterministically seeded** across GC-sorted contigs →
-reproducible. Per bin with total length `≥ minBinSize`:
+MetaBAT 2 (port of 2.15, Kang 2019); the number of bins comes from the data. Input
+`contigs=[{contigId,sequence,coverage?,depths?,depthVariances?}]` or a `depthFile`
+(`jgi_summarize_bam_contig_depths`); `minContig` (default 2500), `minBinSize` (default 200000), `seed` (default 1).
+Output: bins (`contigIds`, `totalLength`, `gcContent`, `coverage`) and the `unbinned` / `tooShort` / `lowDepth`
+contigs. `completeness`/`contamination` are null: estimate them from marker genes. `predictedTaxonomy` is empty
+unless `kmerDatabase` + `taxonomy` are passed (BAT vote over the contigs' Kraken classifications; C#:
+`AssignBinTaxonomy`).
 
-- `completeness = min(totalLength / expectedGenomeSize × 100, 100)`
-- `contamination = min(stddev(GC)/0.5 × 100, 100)` (within-bin GC variance, CheckM-style, Parks 2014)
-- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy` is reserved/empty.
-- Bins below `minBinSize` are dropped; empty/all-small input → empty list.
-
-**Envelope / STOP rule.** `MetagenomicsAnalyzer.BinContigs` is guarded by **META-BIN-001** (domain-level
-CheckM completeness/contamination). Minimum access mode **`Moderate`** (the default): allowed under
-`Moderate`/`Permissive`, **throws `SeqeronLimitationException` under `Strict`**. If a binning call
-throws, **stop and report the limitation** — do not force output. In C#, only bootstrap
-`Moderate`/`Permissive` when the caller explicitly accepts the domain-level approximation. Always
-label completeness/contamination as *domain-level estimates*, not marker-based CheckM values.
+**Marker-gene quality (C# API only) — ⚠ META-BIN-001, min mode `Moderate`.**
+`EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` apply CheckM's formulas and hit rules to the
+bundled **domain-level** marker sets (or caller-supplied lineage sets) and **throw
+`SeqeronLimitationException` under `Strict`**: stop and report the limitation. `bin_contigs` itself is not guarded.
 Source of truth: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md);
 algorithm: [`docs/algorithms/Metagenomics/Genome_Binning.md`](../../../../docs/algorithms/Metagenomics/Genome_Binning.md).
 
 ## Function, resistance, functional diversity
 
-- **`predict_functions`** — predict functional annotations for a protein set; feed its output to
-  `functional_diversity`.
+- **`predict_functions`** — supply exactly one of `functionDatabase` (exact motif containment, ungapped
+  BLOSUM62 statistics) or `referenceProteins` (`blastp` search with BLAST+ default
+  settings, composition-based statistics 2, `maxEValue` default 10); best hit per protein. No databases are bundled.
+  Feed the output to `functional_diversity`.
 - **`functional_diversity`** — functional richness + Shannon over functions (an alpha-style index in
   function space rather than taxon space).
-- **`find_resistance_genes`** — screen genes for antibiotic-resistance markers
+- **`find_resistance_genes`** — supply exactly one of `resistanceDatabase` (exact marker motifs, either
+  strand), `referenceGenes` (ResFinder acquired-gene search of nucleotide contigs: identity 0.90 / coverage
+  0.60 defaults, genes shorter than `wordSize` 28 cannot be hit) or `proteinModels` (CARD RGI protein homolog
+  model: Perfect / Strict / Loose). Databases are caller-supplied; no mutation models
   ([`Antibiotic_Resistance_Detection.md`](../../../../docs/algorithms/Metagenomics/Antibiotic_Resistance_Detection.md)).
 
 ## Pan-genome (PanGenomeAnalyzer) — comparative multi-genome
@@ -107,7 +111,7 @@ pan-genome as **open** (new genes keep appearing) or **closed**. Background:
 | profile Shannon/Simpson | `alpha_diversity(speciesAbundance)` must reproduce them |
 | classification confidence | recompute C/Q = `matchedKmers`/`totalKmers` from the same item |
 | beta Jaccard | equals `1 − sharedSpecies/(sharedSpecies+uniqueToSample1+uniqueToSample2)` |
-| bin completeness | `totalLength / expectedGenomeSize` — sanity vs the reported percentage |
+| bin membership | contigs in bins + unbinned + tooShort + lowDepth = input contigs |
 | core vs accessory | core ∪ accessory clusters ≈ full pan-genome cluster set |
 
 ## Units & conventions (report explicitly)
@@ -115,7 +119,7 @@ pan-genome as **open** (new genes keep appearing) or **closed**. Background:
 - Abundances are **fractions in [0,1]** (or raw counts, normalised internally). Diversity indices are
   unitless; Shannon is in **nats** (natural log). Simpson higher = less diverse; inverse Simpson higher
   = more diverse.
-- Lengths (`totalLength`, `minBinSize`, `expectedGenomeSize`) are in **bp**; `completeness`/
+- Lengths (`totalLength`, `minBinSize`) are in **bp**; `completeness`/
   `contamination` are **percentages** (0–100).
 - `k` (k-mer length) must be **identical** for `build_kmer_database` and `classify_reads`.
 - State `classifiedReads/totalReads` whenever you report a profile — the abundance denominator excludes

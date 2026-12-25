@@ -5,78 +5,357 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.CompareGenomes",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1268",
-  "description": "Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1339",
+  "description": "Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for the alignment methods).",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "genome1Genes": { "type": "array", "description": "Genes of genome 1", "minItems": 1, "items": { "$ref": "#/$defs/gene" } },
-      "genome2Genes": { "type": "array", "description": "Genes of genome 2", "minItems": 1, "items": { "$ref": "#/$defs/gene" } },
-      "minOrthologIdentity": { "type": "number", "description": "Minimum 5-mer Jaccard similarity of a kmer hit", "default": 0.3 },
-      "minSyntenicBlockSize": { "type": "integer", "description": "MCScanX MATCH_SIZE for synteny blocks; blocks also need E-value < 1e-5", "default": 5 },
-      "orthologMethod": { "type": "string", "enum": ["kmer", "alignment"], "description": "kmer: alignment-free RBH (nucleotide); alignment: Smith-Waterman bit-score RBH (protein)", "default": "kmer" },
-      "circularChromosomes": { "type": ["array", "null"], "items": { "type": "string" }, "description": "genomeId values of circular chromosomes" }
-    },
-    "required": ["genome1Genes", "genome2Genes"],
-    "$defs": {
-      "gene": {
-        "type": "object",
-        "properties": {
-          "id": { "type": "string" },
-          "genomeId": { "type": "string" },
-          "start": { "type": "integer" },
-          "end": { "type": "integer" },
-          "strand": { "type": "string", "minLength": 1, "maxLength": 1 },
-          "sequence": { "type": ["string", "null"] }
+      "genome1Genes": {
+        "description": "Genes of genome 1.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "genome2Genes": {
+        "description": "Genes of genome 2.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "minOrthologIdentity": {
+        "description": "Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.",
+        "type": "number",
+        "default": 0.3
+      },
+      "minSyntenicBlockSize": {
+        "description": "MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value below syntenyMaxEValue.",
+        "type": "integer",
+        "default": 5
+      },
+      "orthologMethod": {
+        "description": "Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH), 'nucleotide_alignment' (nucleotide sequences: BLASTN bit-score RBH, DUST) or 'pairs' (use orthologPairs).",
+        "type": "string",
+        "default": "kmer"
+      },
+      "circularChromosomes": {
+        "description": "genomeId values that are circular chromosomes (default: all linear).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "required": ["id", "genomeId", "start", "end", "strand"]
+        "default": null
+      },
+      "compositionBasedStatistics": {
+        "description": "BLASTP -comp_based_stats of the protein search, orthologMethod 'alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.",
+        "type": "integer",
+        "default": 2
+      },
+      "minCoverage": {
+        "description": "Minimum coverage of an ortholog pair, computed orthologs only (default 0.5).",
+        "type": "number",
+        "default": 0.5
+      },
+      "maxEValue": {
+        "description": "Maximum E-value of an ortholog hit, alignment methods only (default 1e-6).",
+        "type": "number",
+        "default": 1e-06
+      },
+      "dust": {
+        "description": "BLASTN DUST soft masking, orthologMethod 'nucleotide_alignment' only (default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "maxGap": {
+        "description": "MCScanX MAX_GAPS: maximum intervening genes between synteny anchors (default 25).",
+        "type": "integer",
+        "default": 25
+      },
+      "syntenyMaxEValue": {
+        "description": "MCScanX E_VALUE of a syntenic block (default 1e-5).",
+        "type": "number",
+        "default": 1e-05
+      },
+      "overlapWindow": {
+        "description": "MCScanX OVERLAP_WINDOW for anchor collapsing (default 5).",
+        "type": "integer",
+        "default": 5
+      },
+      "orthologPairs": {
+        "description": "Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "gene1Id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gene2Id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "identity": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null
+            },
+            "coverage": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "default": null
+            },
+            "alignmentLength": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "gene1Id",
+            "gene2Id"
+          ]
+        },
+        "default": null
+      },
+      "searchAlgorithm": {
+        "description": "Protein search, orthologMethod 'alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp_sw_tback"
       }
-    }
+    },
+    "required": [
+      "genome1Genes",
+      "genome2Genes"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "syntenicBlocks": { "type": "array" },
-      "orthologs": { "type": "array" },
-      "rearrangements": { "type": "array" },
-      "overallSynteny": { "type": "number", "description": "Collinear genes of both genomes / all genes" },
-      "conservedGenes": { "type": "integer", "description": "Number of core genes (RBH ortholog pairs)" },
-      "genomeSpecificGenes1": { "type": "integer", "description": "Dispensable genes unique to genome 1" },
-      "genomeSpecificGenes2": { "type": "integer", "description": "Dispensable genes unique to genome 2" }
+      "syntenicBlocks": {
+        "type": "array",
+        "description": "identity = mean identity of the block's ortholog pairs"
+      },
+      "orthologs": {
+        "type": "array"
+      },
+      "rearrangements": {
+        "type": "array"
+      },
+      "overallSynteny": {
+        "type": "number",
+        "description": "Collinear genes of both genomes / all genes"
+      },
+      "conservedGenes": {
+        "type": "integer",
+        "description": "Number of core genes (RBH ortholog pairs)"
+      },
+      "genomeSpecificGenes1": {
+        "type": "integer",
+        "description": "Dispensable genes unique to genome 1"
+      },
+      "genomeSpecificGenes2": {
+        "type": "integer",
+        "description": "Dispensable genes unique to genome 2"
+      }
     },
-    "required": ["syntenicBlocks", "orthologs", "rearrangements", "overallSynteny", "conservedGenes", "genomeSpecificGenes1", "genomeSpecificGenes2"]
+    "required": [
+      "syntenicBlocks",
+      "orthologs",
+      "rearrangements",
+      "overallSynteny",
+      "conservedGenes",
+      "genomeSpecificGenes1",
+      "genomeSpecificGenes2"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Genome must contain at least one gene" }
+    {
+      "code": 1001,
+      "message": "Genome must contain at least one gene"
+    }
   ],
   "examples": [
     {
       "name": "One shared + one unique each",
       "input": {
         "genome1Genes": [
-          { "id": "a0", "genomeId": "G1", "start": 0, "end": 60, "strand": "+", "sequence": "ATGGCAAAGCTTGATCCGTACGGGTTAACCGGATCAGGTTCAAAGCTTGATCCGTACGGG" },
-          { "id": "a1", "genomeId": "G1", "start": 100, "end": 160, "strand": "+", "sequence": "CCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGG" }
+          {
+            "id": "a0",
+            "genomeId": "G1",
+            "start": 0,
+            "end": 60,
+            "strand": "+",
+            "sequence": "ATGGCAAAGCTTGATCCGTACGGGTTAACCGGATCAGGTTCAAAGCTTGATCCGTACGGG"
+          },
+          {
+            "id": "a1",
+            "genomeId": "G1",
+            "start": 100,
+            "end": 160,
+            "strand": "+",
+            "sequence": "CCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGG"
+          }
         ],
         "genome2Genes": [
-          { "id": "c0", "genomeId": "G2", "start": 0, "end": 60, "strand": "+", "sequence": "ATGGCAAAGCTTGATCCGTACGGGTTAACCGGATCAGGTTCAAAGCTTGATCCGTACGGG" },
-          { "id": "c1", "genomeId": "G2", "start": 100, "end": 160, "strand": "+", "sequence": "TTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGG" }
+          {
+            "id": "c0",
+            "genomeId": "G2",
+            "start": 0,
+            "end": 60,
+            "strand": "+",
+            "sequence": "ATGGCAAAGCTTGATCCGTACGGGTTAACCGGATCAGGTTCAAAGCTTGATCCGTACGGG"
+          },
+          {
+            "id": "c1",
+            "genomeId": "G2",
+            "start": 100,
+            "end": 160,
+            "strand": "+",
+            "sequence": "TTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGG"
+          }
         ]
       },
-      "output": { "conservedGenes": 1, "genomeSpecificGenes1": 1, "genomeSpecificGenes2": 1 }
+      "output": {
+        "conservedGenes": 1,
+        "genomeSpecificGenes1": 1,
+        "genomeSpecificGenes2": 1
+      }
     },
     {
       "name": "Disjoint content -> no core",
       "input": {
         "genome1Genes": [
-          { "id": "a0", "genomeId": "G1", "start": 0, "end": 60, "strand": "+", "sequence": "CCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGG" },
-          { "id": "a1", "genomeId": "G1", "start": 100, "end": 160, "strand": "+", "sequence": "GATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATT" }
+          {
+            "id": "a0",
+            "genomeId": "G1",
+            "start": 0,
+            "end": 60,
+            "strand": "+",
+            "sequence": "CCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGGTTTTTTAAAAAACCCCCCGGGGGG"
+          },
+          {
+            "id": "a1",
+            "genomeId": "G1",
+            "start": 100,
+            "end": 160,
+            "strand": "+",
+            "sequence": "GATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATT"
+          }
         ],
         "genome2Genes": [
-          { "id": "c0", "genomeId": "G2", "start": 0, "end": 60, "strand": "+", "sequence": "TTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGG" },
-          { "id": "c1", "genomeId": "G2", "start": 100, "end": 160, "strand": "+", "sequence": "ACGTAAACCCGGGTTTACGTAAACCCGGGTTTACGTAAACCCGGGTTTACGTAAACCCGG" }
+          {
+            "id": "c0",
+            "genomeId": "G2",
+            "start": 0,
+            "end": 60,
+            "strand": "+",
+            "sequence": "TTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGGAACCTTGG"
+          },
+          {
+            "id": "c1",
+            "genomeId": "G2",
+            "start": 100,
+            "end": 160,
+            "strand": "+",
+            "sequence": "ACGTAAACCCGGGTTTACGTAAACCCGGGTTTACGTAAACCCGGGTTTACGTAAACCCGG"
+          }
         ]
       },
-      "output": { "conservedGenes": 0, "genomeSpecificGenes1": 2, "genomeSpecificGenes2": 2 }
+      "output": {
+        "conservedGenes": 0,
+        "genomeSpecificGenes1": 2,
+        "genomeSpecificGenes2": 2
+      }
     }
   ]
 }

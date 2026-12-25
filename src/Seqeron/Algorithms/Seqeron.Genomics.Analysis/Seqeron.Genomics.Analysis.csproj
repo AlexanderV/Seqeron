@@ -31,9 +31,11 @@
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
   </ItemGroup>
 
-  <!-- Turner 1999 parameters generated from the NNDB (RNA-STRUCT-001). See Resources/README.md. -->
+  <!-- Turner 1999 parameters: ViennaRNA's rna_turner1999.par, under the ViennaRNA licence, NOT MIT (RNA-STRUCT-001).
+       See Resources/ViennaRNA/NOTICE.md; the notice, licence and author list ship in the package. -->
   <ItemGroup>
-    <EmbeddedResource Include="Resources\turner1999_nndb.par" />
+    <EmbeddedResource Include="Resources\ViennaRNA\rna_turner1999.par" />
+    <None Include="Resources\ViennaRNA\NOTICE.md;Resources\ViennaRNA\COPYING;Resources\ViennaRNA\AUTHORS" Pack="true" PackagePath="third-party\ViennaRNA\" />
   </ItemGroup>
 
   <!-- Bundled Pfam profile HMMs (CC0 / public domain; PROTMOTIF-DOMAIN-001). See Resources/README.md. -->

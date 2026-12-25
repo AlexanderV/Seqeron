@@ -5,79 +5,221 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.CreateCoreGenomeAlignment",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562",
-  "description": "Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672",
+  "description": "Core genome alignment: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). Returns the row of genomeId in 'result', or, without genomeId, the rows of all genomes in 'rows'.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "genomes": {
-        "type": "array",
         "description": "Genomes (id + ordered list of genes).",
+        "type": "array",
         "items": {
           "type": "object",
           "properties": {
-            "genomeId": { "type": "string" },
+            "genomeId": {
+              "type": "string"
+            },
             "genes": {
               "type": "array",
               "items": {
                 "type": "object",
-                "properties": { "geneId": { "type": "string" }, "sequence": { "type": "string" } },
-                "required": ["geneId", "sequence"]
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "sequence"
+                ]
               }
             }
           },
-          "required": ["genomeId", "genes"]
+          "required": [
+            "genomeId",
+            "genes"
+          ]
         }
       },
       "coreClusters": {
-        "type": "array",
         "description": "Core gene clusters (e.g. from core_gene_clusters).",
+        "type": "array",
         "items": {
           "type": "object",
           "properties": {
-            "clusterId": { "type": "string" },
-            "geneIds": { "type": "array", "items": { "type": "string" } },
-            "genomeIds": { "type": "array", "items": { "type": "string" } },
-            "genomeCount": { "type": "integer" },
-            "averageIdentity": { "type": "number" },
-            "consensusSequence": { "type": "string" }
-          },
-          "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]
+            "clusterId": {
+              "type": "string"
+            },
+            "geneIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "genomeIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "genomeCount": {
+              "type": "integer"
+            },
+            "averageIdentity": {
+              "type": "number"
+            },
+            "consensusSequence": {
+              "type": "string"
+            },
+            "geneStrands": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1
+              }
+            }
+          }
         }
       },
-      "genomeId": { "type": "string", "description": "Genome id to extract the alignment block for." }
+      "genomeId": {
+        "description": "Genome id to extract the alignment block for; omit for all genomes.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
     },
-    "required": ["genomes", "coreClusters", "genomeId"]
+    "required": [
+      "genomes",
+      "coreClusters"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "result": { "type": "string", "description": "The genome's row of the concatenated core alignment ('' if the genome is absent)." }
+      "result": {
+        "type": "string",
+        "description": "The genome's row of the concatenated core alignment ('' if the genome is absent)."
+      },
+      "rows": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "genomeId": {
+              "type": "string"
+            },
+            "alignment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "genomeId",
+            "alignment"
+          ]
+        }
+      }
     },
-    "required": ["result"]
+    "required": [
+      "result"
+    ]
   },
   "errors": [],
   "examples": [
     {
       "name": "Concatenate two core clusters of g1",
       "input": {
-        "genomes": [ { "genomeId": "g1", "genes": [ { "geneId": "gene1", "sequence": "ATGC" }, { "geneId": "gene2", "sequence": "GCTA" } ] } ],
+        "genomes": [
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "gene1",
+                "sequence": "ATGC"
+              },
+              {
+                "geneId": "gene2",
+                "sequence": "GCTA"
+              }
+            ]
+          }
+        ],
         "coreClusters": [
-          { "clusterId": "c1", "geneIds": ["gene1"], "genomeIds": ["g1"], "genomeCount": 1, "averageIdentity": 1.0, "consensusSequence": "ATGC" },
-          { "clusterId": "c2", "geneIds": ["gene2"], "genomeIds": ["g1"], "genomeCount": 1, "averageIdentity": 1.0, "consensusSequence": "GCTA" }
+          {
+            "clusterId": "c1",
+            "geneIds": [
+              "gene1"
+            ],
+            "genomeIds": [
+              "g1"
+            ],
+            "genomeCount": 1,
+            "averageIdentity": 1.0,
+            "consensusSequence": "ATGC"
+          },
+          {
+            "clusterId": "c2",
+            "geneIds": [
+              "gene2"
+            ],
+            "genomeIds": [
+              "g1"
+            ],
+            "genomeCount": 1,
+            "averageIdentity": 1.0,
+            "consensusSequence": "GCTA"
+          }
         ],
         "genomeId": "g1"
       },
-      "output": { "result": "ATGCGCTA" }
+      "output": {
+        "result": "ATGCGCTA"
+      }
     },
     {
       "name": "Nonexistent genome",
       "input": {
-        "genomes": [ { "genomeId": "g1", "genes": [ { "geneId": "gene1", "sequence": "ATGC" } ] } ],
-        "coreClusters": [ { "clusterId": "c1", "geneIds": ["gene1"], "genomeIds": ["g1"], "genomeCount": 1, "averageIdentity": 1.0, "consensusSequence": "ATGC" } ],
+        "genomes": [
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "gene1",
+                "sequence": "ATGC"
+              }
+            ]
+          }
+        ],
+        "coreClusters": [
+          {
+            "clusterId": "c1",
+            "geneIds": [
+              "gene1"
+            ],
+            "genomeIds": [
+              "g1"
+            ],
+            "genomeCount": 1,
+            "averageIdentity": 1.0,
+            "consensusSequence": "ATGC"
+          }
+        ],
         "genomeId": "nonexistent"
       },
-      "output": { "result": "" }
+      "output": {
+        "result": ""
+      }
     }
   ]
 }

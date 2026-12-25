@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_significant_taxa",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindSignificantTaxa",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2079",
+  "description": "Per-taxon Mann-Whitney U test between two sample groups (taxon absent from a sample = 0): U (larger of U1, U2), z, p-value, Benjamini-Hochberg adjusted p-value and a significance flag, ordered by p-value.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "profiles": {
+        "description": "Per-sample abundance vectors.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "fraction": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "fraction"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      },
+      "groups": {
+        "description": "Group (1 or 2) of each profile, same order.",
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "pThreshold": {
+        "description": "Significance threshold (default 0.05).",
+        "type": "number",
+        "default": 0.05
+      },
+      "alternative": {
+        "description": "\"two-sided\" (default), \"greater\" (more abundant in group 1) or \"less\".",
+        "type": "string",
+        "default": "two-sided"
+      },
+      "method": {
+        "description": "\"auto\" (default), \"exact\" or \"asymptotic\".",
+        "type": "string",
+        "default": "auto"
+      },
+      "useContinuityCorrection": {
+        "description": "Continuity correction of the normal approximation (default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "useAdjustedPValue": {
+        "description": "Judge significance on the adjusted p-value instead of the raw one (default false).",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "profiles",
+      "groups"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "taxon": {
+              "type": "string"
+            },
+            "u": {
+              "type": "integer"
+            },
+            "z": {
+              "type": "number"
+            },
+            "pValue": {
+              "type": "number"
+            },
+            "significant": {
+              "type": "boolean"
+            },
+            "adjustedPValue": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "taxon",
+            "u",
+            "z",
+            "pValue",
+            "significant",
+            "adjustedPValue"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    "Group labels other than 1/2, a missing group, unequal lengths, invalid abundances and duplicate taxon names are rejected."
+  ],
+  "examples": [
+    {
+      "name": "Which taxa differ between my two groups?",
+      "input": {
+        "profiles": [
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 19
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 22
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 16
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 29
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 24
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 20
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 11
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 17
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "name": "T",
+                "fraction": 12
+              }
+            ]
+          }
+        ],
+        "groups": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "taxon": "T",
+            "u": 17,
+            "z": 1.5921683328090657,
+            "pValue": 0.1111111111111111,
+            "significant": false,
+            "adjustedPValue": 0.1111111111111111
+          }
+        ]
+      }
+    }
+  ]
+}

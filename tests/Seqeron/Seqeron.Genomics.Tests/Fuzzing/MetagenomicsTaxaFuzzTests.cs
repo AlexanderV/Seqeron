@@ -124,7 +124,8 @@ public class MetagenomicsTaxaFuzzTests
     public void MannWhitneyU_ScipyWorkedExample_WithContinuity_MatchesZAndP()
     {
         // §7.1 with the default SciPy continuity correction (cc = 0.5).
-        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY); // cc = true by default
+        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY,
+            method: StatisticsHelper.RankTestMethod.Asymptotic); // cc = true by default
 
         r.Z.Should().BeApproximately(ScipyZContinuity, 1e-6,
             "§7.1: z = (17−10−0.5)/sqrt(200/12) = 1.5922");
@@ -136,7 +137,8 @@ public class MetagenomicsTaxaFuzzTests
     public void MannWhitneyU_ScipyWorkedExample_NoContinuity_MatchesZAndP()
     {
         // §7.1 without the continuity correction (cc = 0).
-        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false);
+        var r = MetagenomicsAnalyzer.MannWhitneyU(ScipyX, ScipyY, useContinuityCorrection: false,
+            method: StatisticsHelper.RankTestMethod.Asymptotic);
 
         r.Z.Should().BeApproximately(ScipyZNoContinuity, 1e-6,
             "§7.1: z = (17−10)/sqrt(200/12) = 1.7146");
@@ -318,8 +320,8 @@ public class MetagenomicsTaxaFuzzTests
         // FindSignificantTaxa reports U = max(U1,U2) = max(17,3) = 17 (§3.2).
         t.U.Should().BeApproximately(ScipyU1, 1e-9, "§3.2: reported U = max(U1,U2) = 17");
         t.Z.Should().BeApproximately(ScipyZContinuity, 1e-6, "§7.1: z ≈ 1.5922 (cc on by default)");
-        t.PValue.Should().BeApproximately(ScipyPContinuity, 1e-6, "§7.1: p ≈ 0.1113");
-        t.Significant.Should().BeFalse("p ≈ 0.1113 ≥ 0.05 ⇒ not significant — INV-04");
+        t.PValue.Should().BeApproximately(2.0 / 18, 1e-12, "no ties, n2 = 4: scipy method=\"auto\" exact p = 14/126");
+        t.Significant.Should().BeFalse("p ≈ 0.1111 ≥ 0.05 ⇒ not significant — INV-04");
     }
 
     [Test]

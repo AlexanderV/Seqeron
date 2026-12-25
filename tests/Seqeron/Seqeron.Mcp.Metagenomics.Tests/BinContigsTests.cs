@@ -4,13 +4,12 @@ using Seqeron.Mcp.Metagenomics.Tools;
 
 namespace Seqeron.Mcp.Metagenomics.Tests;
 
-// Wraps MetagenomicsAnalyzer.BinContigs (deterministic GC-sorted k-means init).
-// Reference values from Seqeron.Genomics.Tests MetagenomicsAnalyzer_GenomeBinning_Tests
-// (CheckM completeness/contamination; Teeling 2004 TETRA; Parks 2014).
+// Wraps MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned (partitions: Seqeron.Genomics.Tests
+// MetagenomicsAnalyzer_GenomeBinning_Tests / MetaBat2Binning_Tests, reference binary metabat2 2.15).
 [TestFixture]
 public class BinContigsTests
 {
-    // Repeating "GCTA" -> ~50% GC content.
+    // Repeating "GCTA" -> 50% GC content.
     private static string MidGc(int length)
     {
         const string pattern = "GCTA";
@@ -20,50 +19,84 @@ public class BinContigsTests
         return sb.ToString();
     }
 
-    private static ContigInput[] MidGcContigs(int count, int len, double coverage)
-        => Enumerable.Range(0, count)
-            .Select(i => new ContigInput($"contig_{i}", MidGc(len), coverage))
+    private static ContigInput[] RandomCommunity()
+    {
+        var random = new Random(7);
+        string Contig(string bases) => new(Enumerable.Range(0, 3000).Select(_ => bases[random.Next(bases.Length)]).ToArray());
+        return Enumerable.Range(0, 20)
+            .Select(i => new ContigInput($"c{i}", Contig(i < 10 ? "AAAATTTGC" : "GGGGCCCAT"), i < 10 ? 10 : 80))
             .ToArray();
+    }
 
     [Test]
     public void BinContigs_Schema_ValidatesCorrectly()
     {
         // Empty input is defined (no bins), not an error.
-        Assert.DoesNotThrow(() =>
-            MetagenomicsTools.BinContigs(System.Array.Empty<ContigInput>()));
+        var empty = MetagenomicsTools.BinContigs(System.Array.Empty<ContigInput>());
+        Assert.That(empty.Items, Is.Empty);
+        Assert.That(empty.Unbinned, Is.Empty);
 
-        // A well-formed call does not throw.
-        Assert.DoesNotThrow(() =>
-            MetagenomicsTools.BinContigs(MidGcContigs(10, 200000, 15.0), numBins: 1, minBinSize: 100000));
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(new[] { new ContigInput("c1", MidGc(10)) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MetagenomicsTools.BinContigs(RandomCommunity(), seed: -1));
     }
 
     [Test]
     public void BinContigs_Binding_InvokesSuccessfully()
     {
-        // Below minBinSize -> no bin reported.
-        var tooSmall = MetagenomicsTools.BinContigs(
-            new[] { new ContigInput("c1", MidGc(1000), 10.0) });
-        Assert.That(tooSmall.Items, Is.Empty,
-            "1000 bp < 500000 default minBinSize -> no bins.");
+        var contigs = RandomCommunity()
+            .Append(new ContigInput("tiny", MidGc(999), 10.0))
+            .Append(new ContigInput("faint", MidGc(3000), 0.5))
+            .ToArray();
 
-        // 10 x 200kb mid-GC contigs, numBins=1 -> a single bin.
-        // TotalLength 2,000,000; Completeness = 2M/4M * 100 = 50.0; uniform GC -> Contamination 0;
-        // GcContent = 0.5.
-        var result = MetagenomicsTools.BinContigs(
-            MidGcContigs(10, 200000, 15.0), numBins: 1, minBinSize: 100000);
+        var result = MetagenomicsTools.BinContigs(contigs, minBinSize: 10000);
+        var expected = Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned(
+            contigs.Select(c => new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MetaBatContig(
+                c.ContigId, c.Sequence, new[] { c.Coverage!.Value })),
+            new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MetaBat2Options { MinClusterSize = 10000 });
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Items, Has.Count.EqualTo(1));
-            var bin = result.Items[0];
-            Assert.That(bin.TotalLength, Is.EqualTo(2_000_000.0));
-            Assert.That(bin.Completeness, Is.EqualTo(50.0),
-                "Completeness = min(2M/4M * 100, 100) = 50.0 (CheckM/Parks 2014).");
-            Assert.That(bin.Contamination, Is.EqualTo(0.0),
-                "Uniform within-bin GC -> zero GC stddev -> contamination 0.");
-            Assert.That(bin.GcContent, Is.EqualTo(0.5).Within(1e-9));
-            Assert.That(bin.Coverage, Is.EqualTo(15.0).Within(1e-9));
-            Assert.That(bin.ContigIds, Has.Count.EqualTo(10));
+            Assert.That(result.Items.Select(b => string.Join(",", b.ContigIds)),
+                Is.EqualTo(expected.Bins.Select(b => string.Join(",", b.ContigIds))).And.Not.Empty);
+            Assert.That(result.Unbinned, Is.EqualTo(expected.Unbinned));
+            Assert.That(result.TooShort, Is.EqualTo(new[] { "tiny" }));
+            Assert.That(result.LowDepth, Is.EqualTo(new[] { "faint" }));
+            Assert.That(result.Items.Select(b => b.Completeness), Is.All.Null);
         });
+    }
+
+    [Test]
+    public void BinContigs_DepthFile_ReplacesContigDepths()
+    {
+        var contigs = RandomCommunity();
+        var direct = MetagenomicsTools.BinContigs(contigs, minBinSize: 10000);
+        var depth = "contigName\ts0\n" + string.Concat(contigs.Select(c => $"{c.ContigId}\t{c.Coverage}\n"));
+
+        var result = MetagenomicsTools.BinContigs(
+            contigs.Select(c => c with { Coverage = null }).ToArray(),
+            minBinSize: 10000, depthFile: depth, depthFileMeanOnly: true);
+
+        Assert.That(result.Items.Select(b => (string.Join(",", b.ContigIds), b.Coverage)),
+            Is.EqualTo(direct.Items.Select(b => (string.Join(",", b.ContigIds), b.Coverage))).And.Not.Empty);
+    }
+
+    [Test]
+    public void BinContigs_WithKmerDatabase_FillsPredictedTaxonomy()
+    {
+        var taxonomy = new[]
+        {
+            new TaxonNodeInput(1, "root", "no rank", 1),
+            new TaxonNodeInput(2, "Bacteria", "superkingdom", 1),
+        };
+        // One long contig is a bin of its own.
+        var contigs = new[] { new ContigInput("long", MidGc(200_000), 5.0) };
+        var database = MetagenomicsTools.BuildKmerDatabase(
+            new[] { new ReferenceGenomeInput(2, contigs[0].Sequence) }, taxonomy, k: 8).Entries;
+
+        var result = MetagenomicsTools.BinContigs(
+            contigs, kmerDatabase: database, taxonomy: taxonomy, k: 8);
+
+        Assert.That(result.Items.Single().PredictedTaxonomy, Is.EqualTo("Bacteria"));
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, kmerDatabase: database));
     }
 }

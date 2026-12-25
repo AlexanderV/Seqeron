@@ -47,7 +47,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// start, locally repeated anchors collapsed, anchors chained by dynamic programming in both orientations
 /// (intervening genes ≤ maxGap on both genomes; 50 per pair, −1 per gene), and a chain is REPORTED iff its
 /// score ≥ 50 × minAnchors and its E-value &lt; 1e-5 (a perfect isolated run needs 7 anchors). Each block
-/// carries Start1≤End1 / Start2≤End2, IsInverted, GeneCount, Score, EValue and Identity = 1.0. Invariants:
+/// carries Start1≤End1 / Start2≤End2, IsInverted, GeneCount, Score, EValue and Identity = null (anchors without identities). Invariants:
 ///   INV-01 every block has GeneCount ≥ minAnchors (≥ 5 by default);
 ///   INV-02 every block has MCScanX score ≥ 250 (default);
 ///   INV-03 within a block, consecutive anchors keep one genome-2 direction & gaps ≤ maxGap;
@@ -125,7 +125,7 @@ public class ComparativeSyntenyFuzzTests
             b.End1.Should().BeLessThanOrEqualTo(g1Hi, "INV-05: genome-1 span within parent genes");
             b.Start2.Should().BeGreaterThanOrEqualTo(g2Lo, "INV-05: genome-2 span within parent genes");
             b.End2.Should().BeLessThanOrEqualTo(g2Hi, "INV-05: genome-2 span within parent genes");
-            b.Identity.Should().Be(1.0, "anchor-level identity is fixed at 1.0 (§3.2)");
+            b.Identity.Should().BeNull("bare anchor ids carry no identity (§3.2)");
             totalGenes += b.GeneCount;
         }
 

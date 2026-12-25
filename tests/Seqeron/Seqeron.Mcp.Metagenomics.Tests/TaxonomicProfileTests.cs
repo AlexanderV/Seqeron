@@ -69,4 +69,23 @@ public class TaxonomicProfileTests
                 "All classified reads are Bacteria.");
         });
     }
+
+    [Test]
+    public void TaxonomicProfile_WithTaxonomy_ReturnsCladesKeyedByTaxonId()
+    {
+        var taxonomy = new[]
+        {
+            new TaxonNodeInput(1, "root", "no rank", 1),
+            new TaxonNodeInput(2, "Bacteria", "superkingdom", 1),
+            new TaxonNodeInput(100, "coli", "species", 2),
+        };
+
+        var profile = MetagenomicsTools.TaxonomicProfile(new[] { Classified("r1", "coli") }, taxonomy);
+
+        Assert.That(profile.Clades.Select(c => (c.Rank, c.TaxonId, c.Lineage, c.ReadCount)), Is.EqualTo(new[]
+        {
+            ("kingdom", (int?)2, "k__Bacteria", 1),
+            ("species", (int?)100, "k__Bacteria|s__coli", 1),
+        }));
+    }
 }

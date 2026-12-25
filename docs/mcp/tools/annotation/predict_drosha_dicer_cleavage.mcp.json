@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.PredictDroshaDicerCleavage",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3085",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3094",
   "description": "Predict the Drosha (basal) and Dicer (apical) cleavage sites and the 5p/3p products of a pri-miRNA hairpin.",
   "inputSchema": {
     "type": "object",
@@ -109,6 +109,15 @@
           },
           "hasBasalUgMotif": {
             "type": "boolean"
+          },
+          "hasApicalUguGugMotif": {
+            "type": "boolean"
+          },
+          "apicalUguGugStarts": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
           }
         }
       }

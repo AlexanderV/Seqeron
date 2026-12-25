@@ -1,0 +1,80 @@
+using NUnit.Framework;
+using Seqeron.Genomics.Alignment;
+
+namespace Seqeron.Genomics.Tests.Unit.Alignment;
+
+/// <summary>
+/// <see cref="BlastProteinSearch"/> against NCBI BLAST+ 2.12.0 <c>blastp -db</c> (values from the binary's XML output; the
+/// random cross-check is <c>tools/review/oracles/B17/blastp_oracle.py</c>). The query holds X, B and Z, the database holds
+/// the same protein twice, and every subject-query pair has several HSPs.
+/// </summary>
+[TestFixture]
+public class BlastProteinSearch_Tests
+{
+    private const string Query = "VHKTAPGRQDKSGMWDYGAEXXXBZNCVVPCCAAEEQQILEWEQEMIAKFQCHNLIVYAV";
+
+    private const string Duplicated =
+        "VHKTAPGRADKSGMWDYGAEGHQMQNCKVNCCAHEEQQNLEWEQVMIAKFQCRNLIVYFFKCRFICPVQTPSLSHISMCDMWQSLQNSHTVHKTAPGRQDSIGMADYGIEF" +
+        "HQMQNCVVPCCAAKEQQILYWEQEMAYKFQCSNCQVYAV";
+
+    private const string Other = "VNYEGKAKMHFDWKRWVIDIWTLYIKCFFYWKPCQVMYSEVHALAPYFQDKSQMIDYIASVHRMQWCSVHCCSAEEQQCWEWEKYAPAWFQCHNLIVMAV";
+
+    private static readonly string[] Database = [Duplicated, Other, Duplicated];
+
+    // -comp_based_stats 0 (X scores -1, B/Z as in the BLAST+ toolkit matrix) and the default 2.
+    [TestCase(BlastCompositionAdjustment.Mode.None, 249, 100.523, 8.83052e-34, 233, 94.3597, 2.34317e-31, 161, 66.6254, 5.32082e-21)]
+    [TestCase(BlastCompositionAdjustment.Mode.Conditional, 236, 95.5153, 7.88174e-32, 221, 89.7373, 1.30258e-29, 155, 64.3142, 4.2324e-20)]
+    public void Search_AllHsps_MatchBlastp(BlastCompositionAdjustment.Mode mode, int score1, double bits1, double e1,
+        int score2, double bits2, double e2, int score3, double bits3, double e3)
+    {
+        var hits = BlastProteinSearch.Search(Query, Database,
+            new BlastProteinSearch.Options { CompositionBasedStatistics = mode });
+
+        // BLAST+ lists subjects with equal E-value and score by descending database position (s_EvalueCompareHSPLists).
+        Assert.That(hits.Select(h => (h.SubjectIndex, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Identities)),
+            Is.EqualTo(new[]
+            {
+                (2, 0, 57, 0, 57, 46), (2, 0, 59, 90, 149, 44), (0, 0, 57, 0, 57, 46), (0, 0, 59, 90, 149, 44),
+                (1, 0, 59, 40, 99, 35),
+            }));
+        Assert.That(hits.Select(h => h.Score), Is.EqualTo(new[] { score1, score2, score1, score2, score3 }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits[0].BitScore, Is.EqualTo(bits1).Within(1e-3));
+            Assert.That(hits[0].EValue, Is.EqualTo(e1).Within(e1 * 1e-5));
+            Assert.That(hits[1].BitScore, Is.EqualTo(bits2).Within(1e-3));
+            Assert.That(hits[1].EValue, Is.EqualTo(e2).Within(e2 * 1e-5));
+            Assert.That(hits[4].BitScore, Is.EqualTo(bits3).Within(1e-3));
+            Assert.That(hits[4].EValue, Is.EqualTo(e3).Within(e3 * 1e-5));
+        });
+    }
+
+    [Test]
+    public void Search_LowerCaseAndLimits()
+    {
+        var lower = BlastProteinSearch.Search(Query.ToLowerInvariant(), Database);
+        Assert.That(lower, Is.EqualTo(BlastProteinSearch.Search(Query, Database)));
+        Assert.That(BlastProteinSearch.Search(Query, Database, new BlastProteinSearch.Options { MaxTargetSequences = 1 })
+            .Select(h => h.SubjectIndex), Is.EqualTo(new[] { 2, 2 }));
+        Assert.That(BlastProteinSearch.Search("MK", Database), Is.Empty);
+        Assert.That(BlastProteinSearch.Search(Query, []), Is.Empty);
+    }
+
+    [Test]
+    public void Search_InvalidArguments_Throw()
+    {
+        Assert.That(() => BlastProteinSearch.Search(null!, Database), NUnit.Framework.Throws.ArgumentNullException);
+        Assert.That(() => BlastProteinSearch.Search(Query, null!), NUnit.Framework.Throws.ArgumentNullException);
+        foreach (var options in new[]
+                 {
+                     new BlastProteinSearch.Options { MaxEValue = 0 },
+                     new BlastProteinSearch.Options { NeighborhoodThreshold = 0 },
+                     new BlastProteinSearch.Options { TwoHitWindow = 2 },
+                     new BlastProteinSearch.Options { MaxTargetSequences = 0 },
+                 })
+        {
+            Assert.That(() => BlastProteinSearch.Search(Query, Database, options),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+        }
+    }
+}

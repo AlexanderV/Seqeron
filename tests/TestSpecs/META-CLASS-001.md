@@ -106,3 +106,21 @@ fails C2 and C3. Both mutations were applied and confirmed to fail the suite.
 ## Open Questions / Decisions
 
 None. Algorithm rules are taken verbatim from Kraken (Wood & Salzberg 2014).
+
+## Confidence threshold and paired reads (2026-12-23, B17 F46)
+
+| ID | Test | Expected | Source |
+|----|------|----------|--------|
+| K1 | manual example, T = 0.76 / 0.77 / 0.96 | 562 / 561 / unclassified | Kraken 2 manual; kraken2 `ResolveTree`; `kraken-filter` |
+| K2 | T outside [0, 1] | `ArgumentOutOfRangeException` | kraken2 usage check |
+| K3 | read pair | mates pooled, no junction k-mer | `read_merger.pl`; kraken2 `ClassifySequence` |
+
+## Kraken 2 minimizer / spaced-seed mode (2026-12-23, B17 F64)
+
+| ID | Test (`MetagenomicsAnalyzer_KrakenMinimizer_Tests`) | Expected | Source |
+|----|------|----------|--------|
+| M1 | minimizer + ambiguity flag of every k-mer (3 parameter sets) | values of `mmscanner.cc` | kraken2 2.1.3 |
+| M2 | default options | k 35, l 31, 7 spaces, template `1×17 01×7` | `kraken2-build` |
+| M3 | minimizers per taxon of a two-species database | 10 / 19 / 19 | `build_db`, `kraken2-inspect` |
+| M4 | reads: defaults, confidence 0.6, 3 hit groups; paired | call, C, Q of `kraken2` | kraken2 2.1.3 |
+| M5 | l-mer text round trip; invalid parameters | exceptions | `build_db` usage checks |

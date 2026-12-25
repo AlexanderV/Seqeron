@@ -1,0 +1,4 @@
+# the lines of the test host output of kcommon_n100000000_r1000.txt with the S37 figures and the verdict lines only (the rest holds paths of the checkout)
+Passed KCommon_PeakRssAnon_IsReported [19 s]
+S37-KCOMMON n=100000000 r=1000 seconds=2.85 ns_per_symbol=28.5 peak_rssanon_mb=351.0 peak_above_open_mb=276.6 samples=283 l_1=590232 l_r=4
+Test Run Successful.

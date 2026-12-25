@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.AnalyzeAccessoryGenes",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L855",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1747",
   "description": "Summarise accessory gene clusters (present in more than one but not all genomes) with their genome membership and frequency = genomeCount / totalGenomes.",
   "inputSchema": {
     "type": "object",
@@ -21,6 +21,7 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number" },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene: '+' or '-' strand matched to the representative (optional)." },
             "consensusSequence": { "type": "string" }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]

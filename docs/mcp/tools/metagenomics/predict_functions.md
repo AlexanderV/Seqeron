@@ -14,22 +14,32 @@ Predict functional annotations for proteins.
 
 ## Description
 
-For each protein, scans the function database for signatures (motifs) contained in the protein
-sequence. Each match is scored with an ungapped BLOSUM62 self-alignment, converted to a BLAST
-bit score `(λ·S − ln K)/ln 2` and E-value `K·m·n·e^(−λ·S)` (λ = 0.3176, K = 0.134). The best
-hit — the lowest E-value — is transferred, carrying the entry's function, pathway, and KO plus
-an inferred COG category.
+Two search modes; supply exactly one database.
+
+- `functionDatabase` (motifs): every motif contained (case-insensitively) in the protein is a hit scored
+  with its BLOSUM62 self-score S (hits with S <= 0 are ignored): bit score `(λ·S − ln K)/ln 2`, E-value
+  `K·m·n·e^(−λ·S)` with λ = 0.3176, K = 0.134, m = protein length and n = total length of all motifs.
+- `referenceProteins`: `blastp` search of the references (BLOSUM62, gap 11/1, two-hit seeding, X-drop extensions,
+  composition-based statistics mode 2, no SEG — the BLAST+ defaults; E-value over the database length with the
+  Spouge finite-size correction). As `blastp`, it may report nothing for very short peptides or weak similarities.
+
+The hit with the lowest E-value is transferred with its function, pathway, KO and COG category
+(empty when the database entry has none).
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L1114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1114)
+- Source: [MetagenomicsAnalyzer.cs#L1525](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `proteins` | ProteinInput[] | Yes | `{ geneId, proteinSequence }` entries. |
-| `functionDatabase` | FunctionDatabaseEntry[] | Yes | `{ motif, function, pathway, ko }` entries. |
+| `functionDatabase` | FunctionDatabaseEntry[] | One of the two | `{ motif, function, pathway, ko, cogCategory? }` entries. |
+| `referenceProteins` | FunctionalReference[] | One of the two | `{ id, sequence, function, pathway, ko, cogCategory? }` entries. |
+| `maxEValue` | number | No (10) | E-value threshold of the `referenceProteins` search. |
+| `compositionBasedStatistics` | integer | No (2) | `referenceProteins`: `blastp -comp_based_stats` 0-3. |
+| `segFilterQuery` | boolean | No (false) | `referenceProteins`: `blastp -seg yes`. |
 
 ## Output Schema
 
@@ -37,7 +47,7 @@ an inferred COG category.
 |-------|------|-------------|
 | `items[].geneId` | string | Gene id. |
 | `items[].function` / `.pathway` / `.koNumber` | string | Transferred annotation. |
-| `items[].cogCategory` | string | Inferred COG category. |
+| `items[].cogCategory` | string | COG category of the database entry (may be empty). |
 | `items[].eValue` | number | BLAST E-value of the best hit. |
 | `items[].bitScore` | number | BLAST bit score of the best hit. |
 
@@ -46,6 +56,7 @@ an inferred COG category.
 | Code | Message |
 |------|---------|
 | 1003 | A required argument is null (`ArgumentNullException`). |
+| 1001 | Neither or both databases supplied, duplicate motif, `maxEValue` not positive, or `compositionBasedStatistics` outside 0-3. |
 
 ## Example
 

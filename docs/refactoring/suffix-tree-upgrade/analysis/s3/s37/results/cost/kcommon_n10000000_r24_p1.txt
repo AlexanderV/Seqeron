@@ -1,0 +1,2 @@
+S37-KCOMMON n=10000000 r=24 seconds=0.37 ns_per_symbol=36.8 peak_rssanon_mb=18.4 peak_above_open_mb=3.5 samples=37 l_1=1537422 l_r=8
+S37-KCOMMON-VERDICT n=10000000 r=24 ns_per_symbol=36.8 peak_above_open_mb=3.5 reported

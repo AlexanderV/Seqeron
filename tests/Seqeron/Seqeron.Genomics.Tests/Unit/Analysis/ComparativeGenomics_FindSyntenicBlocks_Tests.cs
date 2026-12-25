@@ -312,6 +312,96 @@ public class ComparativeGenomics_FindSyntenicBlocks_Tests
 
     #endregion
 
+    // M17 — Bare anchor ids carry no identity.
+    [Test]
+    public void FindSyntenicBlocks_AnchorsWithoutIdentity_IdentityIsNull()
+        => Assert.That(Find(7, 7, Map(7, i => i)).Single().Identity, Is.Null);
+
+    // M18 — Parameters MCScanX has no meaning for are rejected by the canonical chainer, also without anchors.
+    [TestCase(0, 25, 5)]
+    [TestCase(5, -1, 5)]
+    [TestCase(5, 25, -1)]
+    public void FindSyntenicBlocks_InvalidParameter_Throws(int minAnchors, int maxGap, int overlapWindow)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => ComparativeGenomics.FindSyntenicBlocks(
+            Genome1(0), Genome1(0), new Dictionary<string, string>(),
+            minAnchors, maxGap, overlapWindow: overlapWindow));
+
+    #region FindSyntenicBlocksWithinGenome — MCScanX -b 1
+
+    // Genes t0..t(n-1) of one chromosome, 100 bp apart.
+    private static List<ComparativeGenomics.Gene> Chromosome(string name, string prefix, int n)
+        => Enumerable.Range(0, n)
+            .Select(i => new ComparativeGenomics.Gene($"{prefix}{i}", name, i * 100, i * 100 + 50, '+'))
+            .ToList();
+
+    // W1 — A segment duplicated on the same chromosome and one copied to another chromosome, inverted.
+    // MCScanX -a -b 1: "score=400.0 e_value=1.2e-07 N=8 at1&at1 plus" and "score=350.0 e_value=4.6e-06 N=7
+    // at1&at2 minus". Pairs are given in both orders and once twice; a gene paired with itself is ignored.
+    [Test]
+    public void FindSyntenicBlocksWithinGenome_DuplicatedSegments_MatchMcScanX()
+    {
+        var genes = Chromosome("at2", "b", 20).Concat(Chromosome("at1", "a", 30)).ToList();
+        var pairs = Enumerable.Range(0, 8).Select(i => ($"a{15 + i}", $"a{i}"))
+            .Concat(Enumerable.Range(0, 7).Select(i => ($"b{10 - i}", $"a{20 + i}")))
+            .Append(("a0", "a15"))
+            .Append(("a3", "a3"));
+
+        var blocks = ComparativeGenomics.FindSyntenicBlocksWithinGenome(genes, pairs).ToList();
+
+        Assert.That(blocks, Has.Count.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That((blocks[0].Genome1Id, blocks[0].Start1, blocks[0].End1,
+                    blocks[0].Genome2Id, blocks[0].Start2, blocks[0].End2, blocks[0].IsInverted),
+                Is.EqualTo(("at1", 0, 750, "at1", 1500, 2250, false)));
+            Assert.That((blocks[0].GeneCount, blocks[0].Score), Is.EqualTo((8, 400d)));
+            Assert.That(blocks[0].EValue, Is.EqualTo(1.2e-07).Within(0.05e-07));
+            Assert.That((blocks[1].Genome1Id, blocks[1].Start1, blocks[1].End1,
+                    blocks[1].Genome2Id, blocks[1].Start2, blocks[1].End2, blocks[1].IsInverted),
+                Is.EqualTo(("at1", 2000, 2650, "at2", 400, 1050, true)));
+            Assert.That((blocks[1].GeneCount, blocks[1].Score), Is.EqualTo((7, 350d)));
+            Assert.That(blocks[1].EValue, Is.EqualTo(4.6e-06).Within(0.05e-06));
+            Assert.That(blocks[0].Identity, Is.Null);
+        });
+    }
+
+    // W2 — A tandem array (each gene paired with its near neighbours) is not a duplication: MCScanX
+    // check_overlap drops the chain whose two segments overlap (MCScanX: 0 alignments).
+    [Test]
+    public void FindSyntenicBlocksWithinGenome_TandemArray_IsNotABlock()
+    {
+        var pairs = Enumerable.Range(0, 10).Select(i => ($"a{i}", $"a{i + 6}"));
+
+        var blocks = ComparativeGenomics.FindSyntenicBlocksWithinGenome(Chromosome("at1", "a", 16), pairs);
+
+        Assert.That(blocks, Is.Empty);
+    }
+
+    // W3 — An inverted block whose segments do not overlap. MCScanX applies check_overlap to mirrored ranks
+    // there and drops it (0 alignments); the canonical chainer reports it (documented deviation).
+    [Test]
+    public void FindSyntenicBlocksWithinGenome_InvertedDuplication_IsReported()
+    {
+        var pairs = Enumerable.Range(0, 8).Select(i => ($"a{i}", $"a{19 - i}"));
+
+        var block = ComparativeGenomics.FindSyntenicBlocksWithinGenome(Chromosome("at1", "a", 20), pairs).Single();
+
+        Assert.That((block.IsInverted, block.GeneCount, block.Score, block.Start1, block.End1, block.Start2, block.End2),
+            Is.EqualTo((true, 8, 400d, 0, 750, 1200, 1950)));
+    }
+
+    // W4 — Null arguments.
+    [Test]
+    public void FindSyntenicBlocksWithinGenome_NullArgument_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => ComparativeGenomics.FindSyntenicBlocksWithinGenome(null!, []));
+        Assert.Throws<ArgumentNullException>(
+            () => ComparativeGenomics.FindSyntenicBlocksWithinGenome(Genome1(3), null!));
+    }
+
+    #endregion
+
     #region FindSyntenicBlocks — SHOULD Tests
 
     // S1 — One intervening gene costs one point (MCScanX: 8 anchors score=399, e_value=9.3e-08).

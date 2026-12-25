@@ -75,20 +75,39 @@ public class MetagenomicsAnalyzer_FindPathwayEnrichment_Tests
             "P(X≥1)=1−P(X=0)=1−C(5,0)C(5,5)/C(10,5)=251/252.");
     }
 
-    // M7 — Degenerate population: any of N, M, n ≤ 0 ⇒ P=1 (no success drawable). INV-03.
+    // M7 — No successes in the population or no draws: X = 0 surely, so P(X≥x) = 0 for x ≥ 1 and 1 for x ≤ 0.
+    // scipy.stats.hypergeom.sf(1, 10, 0, 5) = sf(1, 10, 5, 0) = 0.0; R phyper(1, 0, 0, 5, lower.tail=FALSE) = 0.
     [Test]
-    public void HypergeometricUpperTail_DegeneratePopulation_EqualsOne()
+    public void HypergeometricUpperTail_EmptyPopulationSuccessesOrDraws_IsZeroForPositiveOverlap()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 0, 5, 5), Is.EqualTo(1.0),
-                "N=0: empty population ⇒ p=1.");
-            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 10, 0, 5), Is.EqualTo(1.0),
-                "M=0: no successes in population ⇒ p=1.");
-            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 10, 5, 0), Is.EqualTo(1.0),
-                "n=0: no draws ⇒ p=1.");
+            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 0, 0, 0), Is.EqualTo(0.0), "N=0");
+            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 10, 0, 5), Is.EqualTo(0.0), "M=0");
+            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(2, 10, 5, 0), Is.EqualTo(0.0), "n=0");
+            Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(0, 10, 0, 5), Is.EqualTo(1.0), "x=0");
         });
     }
+
+    // M7c — Impossible parameters (SciPy returns NaN) are rejected.
+    [TestCase(1, -1, 0, 0)]
+    [TestCase(1, 10, -1, 3)]
+    [TestCase(1, 10, 11, 3)]
+    [TestCase(1, 10, 3, 11)]
+    public void HypergeometricUpperTail_ImpossibleParameters_Throws(int x, int bigN, int bigM, int n)
+        => Assert.Throws<ArgumentOutOfRangeException>(
+            () => MetagenomicsAnalyzer.HypergeometricUpperTail(x, bigN, bigM, n));
+
+    // Large populations: scipy.stats.hypergeom.sf(x−1, N, M, n), SciPy 1.18.1 (R 4.3.3 phyper agrees).
+    [TestCase(1, 20000, 1, 1, 5e-05)]
+    [TestCase(60, 20000, 500, 300, 9.326168529839885e-37)]
+    [TestCase(900, 20000, 10000, 1500, 4.0859540970930003e-16)]
+    [TestCase(2, 20000, 3, 2, 1.5000750037501874e-08)]
+    [TestCase(150, 20000, 2000, 200, 1.9890420693108377e-107)]
+    [TestCase(5, 20000, 19990, 10, 1.0)]
+    public void HypergeometricUpperTail_LargePopulation_MatchesSciPy(int x, int bigN, int bigM, int n, double expected)
+        => Assert.That(MetagenomicsAnalyzer.HypergeometricUpperTail(x, bigN, bigM, n),
+            Is.EqualTo(expected).Within(expected * 1e-11));
 
     // M7b — Infeasible overlap (x > min(M,n)): cannot draw more successes than exist ⇒ P=0.
     // N=10, M=3, n=5, x=4 → upper tail is empty (i ranges x..min(n,M)=3 < 4) ⇒ tail = 0.
@@ -232,6 +251,96 @@ public class MetagenomicsAnalyzer_FindPathwayEnrichment_Tests
                 "Same as M8 after de-duplication: P(X≥3) with N=10,M=5,n=3 = 1/12.");
         });
     }
+
+    #endregion
+
+    #region Conventions of the reference tools (tools/review/oracles/B17/pathway_enrichment_oracle.py)
+
+    private static readonly string[] OracleQuery = { "g1", "g2", "g3", "z1", "z2" };
+
+    private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> OracleDb() => Db(
+        ("P4", new[] { "g9", "g10" }),
+        ("P1", new[] { "g1", "g2", "g3", "g4", "g5" }),
+        ("P2", new[] { "g1", "g6", "g7" }),
+        ("P3", new[] { "g2", "g3", "g8", "y1" }));
+
+    private static readonly string[] OracleBackground = Enumerable.Range(1, 10).Select(i => $"g{i}").ToArray();
+
+    private static void AssertRows(
+        IReadOnlyList<MetagenomicsAnalyzer.PathwayEnrichment> actual, int n, int bigN,
+        params (string Id, int X, int M, double P, double Q)[] expected)
+    {
+        Assert.That(actual.Select(r => r.Pathway), Is.EqualTo(expected.Select(r => r.Id)));
+        Assert.Multiple(() =>
+        {
+            foreach (var (row, e) in actual.Zip(expected))
+            {
+                Assert.That((row.Overlap, row.PathwaySize, row.QuerySize, row.BackgroundSize),
+                    Is.EqualTo((e.X, e.M, n, bigN)), e.Id);
+                Assert.That(row.PValue, Is.EqualTo(e.P).Within(1e-12), e.Id);
+                Assert.That(row.AdjustedPValue, Is.EqualTo(e.Q).Within(1e-12), e.Id);
+            }
+        });
+    }
+
+    // Query genes outside the background (z1, z2) are discarded (GO::TermFinder, enricher, GOATOOLS, GSEApy);
+    // BH over the three pathways with a query gene (enricher).
+    [Test]
+    public void FindPathwayEnrichment_QueryOutsideBackground_DiscardedAndBhAdjusted()
+        => AssertRows(
+            MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb(), OracleBackground), n: 3, bigN: 10,
+            ("P1", 3, 5, 0.08333333333333333, 0.25),
+            ("P3", 2, 3, 0.18333333333333332, 0.27499999999999997),
+            ("P2", 1, 3, 0.7083333333333333, 0.7083333333333333),
+            ("P4", 0, 2, 1.0, 1.0));
+
+    // No background: the annotated genes (N = 11, incl. y1); unannotated query genes are discarded (enricher).
+    [Test]
+    public void FindPathwayEnrichment_DefaultBackground_IsAnnotatedGenes()
+        => AssertRows(
+            MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb()), n: 3, bigN: 11,
+            ("P1", 3, 5, 0.0606060606060606, 0.1818181818181818),
+            ("P3", 2, 4, 0.27878787878787875, 0.4181818181818181),
+            ("P2", 1, 3, 0.6606060606060606, 0.6606060606060606),
+            ("P4", 0, 2, 1.0, 1.0));
+
+    // clusterProfiler default for a supplied universe: intersect(annotated, universe).
+    [Test]
+    public void FindPathwayEnrichment_RestrictBackgroundToAnnotated_DropsUnannotatedGenes()
+    {
+        var background = OracleBackground.Concat(new[] { "u1", "u2", "u3" }).ToArray();
+
+        var asSupplied = MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb(), background);
+        var restricted = MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb(), background,
+            new MetagenomicsAnalyzer.PathwayEnrichmentOptions(RestrictBackgroundToAnnotated: true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asSupplied[0].BackgroundSize, Is.EqualTo(13));
+            Assert.That(restricted[0].BackgroundSize, Is.EqualTo(10));
+            Assert.That(restricted[0].PValue, Is.EqualTo(1.0 / 12.0).Within(1e-12));
+        });
+    }
+
+    // GOATOOLS family: BH over every pathway, zero-overlap ones included (m = 4).
+    [Test]
+    public void FindPathwayEnrichment_CorrectOverAllPathways_CountsZeroOverlapSets()
+        => AssertRows(
+            MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb(), OracleBackground,
+                new MetagenomicsAnalyzer.PathwayEnrichmentOptions(CorrectOverAllPathways: true)), n: 3, bigN: 10,
+            ("P1", 3, 5, 0.08333333333333333, 0.3333333333333333),
+            ("P3", 2, 3, 0.18333333333333332, 0.36666666666666664),
+            ("P2", 1, 3, 0.7083333333333333, 0.9444444444444443),
+            ("P4", 0, 2, 1.0, 1.0));
+
+    // minGSSize/maxGSSize act on the size within the background, before the correction.
+    [Test]
+    public void FindPathwayEnrichment_SizeLimits_FilterBeforeAdjustment()
+        => AssertRows(
+            MetagenomicsAnalyzer.FindPathwayEnrichment(OracleQuery, OracleDb(), OracleBackground,
+                new MetagenomicsAnalyzer.PathwayEnrichmentOptions(MinPathwaySize: 3, MaxPathwaySize: 4)), n: 3, bigN: 10,
+            ("P3", 2, 3, 0.18333333333333332, 0.36666666666666664),
+            ("P2", 1, 3, 0.7083333333333333, 0.7083333333333333));
 
     #endregion
 

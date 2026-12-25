@@ -275,7 +275,7 @@
 | ☑ | MIRNA-CONTEXT-001 | MiRNA | 2 | Agarwal et al. (2015) TargetScan context++ | [TestSpec](tests/TestSpecs/MIRNA-CONTEXT-001.md) | [TargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests.cs), [ContextPlusPlusKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusKernels_Tests.cs), [ContextScoreAssembly](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextScoreAssembly_Tests.cs), [ThreePrimePairing](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ThreePrimePairing_Tests.cs) |
 | ☑ | MIRNA-PCT-001 | MiRNA | 1 | Friedman et al. (2009) PCT, TargetScan | [TestSpec](tests/TestSpecs/MIRNA-PCT-001.md) | [PctTargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PctTargetScanParity_Tests.cs), [TargetScanAlignment](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TargetScanAlignment_Tests.cs) |
 | ☑ | MIRNA-CLASSIFY-001 | MiRNA | 1 | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI | [TestSpec](tests/TestSpecs/MIRNA-CLASSIFY-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [TripletSvm](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TripletSvm_Tests.cs), [MiPred](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiPred_Tests.cs) |
-| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs) |
+| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs), [HairpIndex](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_HairpIndex_Tests.cs) |
 | ☑ | REP-APPROX-001 | Repeats | 2 | Benson (1999) TRF | [TestSpec](tests/TestSpecs/REP-APPROX-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/RepeatFinder_ApproximateTandemRepeats_Tests.cs) |
 | ☑ | CHROM-ALPHASAT-001 | Chromosome | 2 | Waye & Willard (1987), Henikoff et al. (2001), CENP-B box motif | [TestSpec](tests/TestSpecs/CHROM-ALPHASAT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_AlphaSatellite_Tests.cs) |
 | ☑ | CHROM-HOR-001 | Chromosome | 1 | McNulty & Sullivan (2018), Alkan et al. (2007) | [TestSpec](tests/TestSpecs/CHROM-HOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs) |
@@ -1825,12 +1825,14 @@
 |-------|-------|-----|
 | `FindTargetSites(mRna, miRna, minScore)` | MiRnaAnalyzer | Canonical |
 | `ScoreTargetSiteGrimson(...)` | MiRnaAnalyzer | Scoring (TargetScan 5.0 / Grimson 2007 context score; `TargetSite.Score` = −ContextScore) |
+| `FindThreePrimeCompensatorySites(mRna, miRna, minScoreGu, minScoreMismatch, branchLengthScore, minBranchLength)` | MiRnaAnalyzer | Opt-in 3′-compensatory sites (Friedman 2009 Table 1) + optional conservation filter (F63; MCP `find_three_prime_compensatory_sites`) |
 
 **Site Types:**
 - [x] 8mer, 7mer-m8, 7mer-A1, 6mer
 - [x] Offset 6mer (positions 3-8)
 - [x] 3′-supplementary pairing — a Grimson/TargetScan context term inside the site Score (3P score), not a site class; `TargetSiteType.Supplementary` removed (B13 F37/F45)
 - [x] ~~Centered sites~~ (removed per TargetScan 8.0 / McGeary 2019)
+- [x] 3′-compensatory sites, opt-in (`FindThreePrimeCompensatorySites`, Friedman 2009; conservation filter threshold is a caller parameter, B13 F61 / F63)
 
 ---
 
@@ -2319,15 +2321,17 @@
 
 | Field | Value |
 |------|----------|
-| **Status** | ☑ Complete (MCScanX collinearity model; Wang et al. 2012, NAR 40(7):e49) |
 | **Canonical** | `ComparativeGenomics.FindSyntenicBlocks(...)` |
-| **Complexity** | O(n²) |
+| **Complexity** | O(a²) worst case for a anchors (DP within `maxGap`) |
 | **Class** | ComparativeGenomics |
+| **Status** | ☑ Complete (MCScanX collinearity model; Wang et al. 2012, NAR 40(7):e49) |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `FindSyntenicBlocks(genes1, genes2, orthologs)` | ComparativeGenomics | Canonical |
+| `FindSyntenicBlocks(genome1Genes, genome2Genes, orthologMap, minAnchors, maxGap, maxEValue, overlapWindow)` | ComparativeGenomics | Canonical |
+| `FindSyntenicBlocksFromAnchorPairs(genome1Genes, genome2Genes, anchorPairs, ...)` | ComparativeGenomics | Many-to-many anchors |
+| `FindSyntenicBlocksWithinGenome(genes, paralogPairs, ...)` | ComparativeGenomics | Duplicated segments of one genome (MCScanX `-b 1`) |
 | `VisualizeSynteny(blocks)` | ComparativeGenomics | Visualization |
 
 ---
@@ -2337,15 +2341,20 @@
 | Field | Value |
 |------|----------|
 | **Canonical** | `ComparativeGenomics.FindOrthologs(...)` |
-| **Complexity** | O(n × m) |
+| **Complexity** | O(n × m) pairs (k-mer); O(n × m × L²) (protein alignment) |
+| **Class** | ComparativeGenomics |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `FindOrthologs(genes1, genes2, minIdentity, minCoverage)` | ComparativeGenomics | Canonical (Reciprocal Best Hits) |
-| `FindParalogs(genes, minIdentity, minCoverage)` | ComparativeGenomics | Canonical (within-genome best hits / in-paralogs) |
+| `FindOrthologs(genome1Genes, genome2Genes, minIdentity, minCoverage)` | ComparativeGenomics | Canonical (reciprocal best 5-mer hits) |
+| `FindParalogs(genes, minIdentity, minCoverage)` | ComparativeGenomics | Mutual best hits inside one genome (not in-paralogs) |
+| `SearchProteinHits(queries, database, maxEValue)` | ComparativeGenomics | Smith-Waterman BLOSUM62 search |
+| `FindOrthologsByAlignment(genome1Genes, genome2Genes, maxEValue, minCoverage)` | ComparativeGenomics | Bit-score reciprocal best hits (Moreno-Hagelsieb & Latimer 2008) |
+| `FindOrthologsFromHits(hits1To2, hits2To1, ...)` | ComparativeGenomics | RBH from external hits |
+| `FindInParanoidGroups(...)` / `FindInParanoidGroupsFromHits(...)` | ComparativeGenomics | Ortholog groups with in-paralogs (Remm et al. 2001) |
 
-**Note:** No prior by-area Edge Cases list existed; canonical methods, signatures, invariants, and edge cases were derived from the Evidence (Tatusov 1997; Moreno-Hagelsieb & Latimer 2008; Fitch 1970; Remm et al. 2001). `FindOrthologs` was corrected from a one-directional best hit to the reciprocal (RBH) criterion; `FindParalogs` was newly implemented.
+**Note:** No prior by-area Edge Cases list existed; canonical methods, signatures, invariants, and edge cases were derived from the Evidence (Tatusov 1997; Moreno-Hagelsieb & Latimer 2008; Fitch 1970; Remm et al. 2001). `FindOrthologs` was corrected from a one-directional best hit to the reciprocal (RBH) criterion. In-paralogs in the sense of Remm et al. need a second species and come from `FindInParanoidGroups`, not from `FindParalogs`.
 
 ---
 
@@ -2355,12 +2364,15 @@
 |------|----------|
 | **Canonical** | `ComparativeGenomics.DetectRearrangements(...)` |
 | **Complexity** | O(n log n) |
+| **Class** | ComparativeGenomics |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `DetectRearrangements(blocks)` | ComparativeGenomics | Canonical |
-| `ClassifyRearrangement(event)` | ComparativeGenomics | Classification |
+| `DetectRearrangements(genome1Genes, genome2Genes, orthologMap, circularChromosomes)` | ComparativeGenomics | Canonical (breakpoints) |
+| `CalculateBreakpointDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)` | ComparativeGenomics | n − a − e/2 (Tannier et al. 2009) |
+| `FindUnsharedGeneSegments(genome1Genes, genome2Genes, orthologMap, circularChromosomes)` | ComparativeGenomics | Deleted / inserted gene segments (Braga, Willing & Stoye 2010) |
+| `ClassifyRearrangement(rearrangement)` | ComparativeGenomics | Classification |
 
 ---
 
@@ -2379,6 +2391,8 @@
 |-------|-------|-----|
 | `ConstructPanGenome(genomes, identityThreshold, coreFraction)` | PanGenomeAnalyzer | Canonical |
 | `GetCoreGeneClusters(clusters, totalGenomes, threshold)` | PanGenomeAnalyzer | Core genes (implements `IdentifyCoreGenes` referent) |
+| `AnalyzeAccessoryGenes(clusters, totalGenomes)` | PanGenomeAnalyzer | Accessory genes |
+| `FindGenomeSpecificGenes(genomes, clusters)` | PanGenomeAnalyzer | Genome-specific genes |
 
 ---
 
@@ -2392,10 +2406,12 @@
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `ClusterGenes(genomes, idThreshold)` | PanGenomeAnalyzer | Canonical |
+| `ClusterGenes(genomes, identityThreshold)` | PanGenomeAnalyzer | Canonical |
+| `ClusterGenes(genomes, identityThreshold, sequenceType)` | PanGenomeAnalyzer | Explicit nucleotide / protein |
+| `ClusterGenes(genomes, identityThreshold, sequenceType, emulateCdHitWordFilter)` | PanGenomeAnalyzer | CD-HIT word filter / candidate order |
 | `CreatePresenceAbsenceMatrix(genomes, clusters)` | PanGenomeAnalyzer | Matrix |
 
-> Note (PANGEN-CLUSTER-001): the matrix method ships as `CreatePresenceAbsenceMatrix` (sibling-consistent name), not `GeneratePresenceAbsenceMatrix`; API-naming only, see TestSpec §7. `ClusterGenes` was corrected from a k-mer Jaccard heuristic to CD-HIT global sequence identity (identical positions / shorter length) per Li & Godzik (2006).
+> Note (PANGEN-CLUSTER-001): the matrix method ships as `CreatePresenceAbsenceMatrix` (sibling-consistent name), not `GeneratePresenceAbsenceMatrix`; API-naming only, see TestSpec §7. `ClusterGenes` computes CD-HIT's identity on its k-mer-banded gapped alignment (identical residues / shorter length; Li & Godzik 2006, CD-HIT source).
 
 ---
 
@@ -2882,11 +2898,11 @@ F31 NNDB special-C 1-nt bulge). See MIRNA-PAIR-001 Evidence/TestSpec.
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `FitHeapsLaw(matrix \| genomes)` | PanGenomeAnalyzer | Canonical |
+| `FitHeapsLaw(matrix, permutations)` / `FitHeapsLaw(genomes, identityThreshold, permutations)` | PanGenomeAnalyzer | Canonical |
 | `CreatePresenceAbsenceMatrix(genomes, clusters)` | PanGenomeAnalyzer | Matrix |
 
 **Behavior (external evidence overrides checklist):** Heaps' law is the *new-gene-discovery
-decay* model `n(N) = K·N^(−alpha)` fit over permuted genome orderings (Tettelin et al. 2008;
+decay* model `n(N) = K·N^(−alpha)` fit over genome orderings (by default the exact mean over all orderings; Tettelin et al. 2008;
 micropan `heaps()`), NOT a cumulative pan-genome *size* growth `P=K·N^+gamma`. Open ⇔ alpha < 1,
 closed ⇔ alpha > 1. The prior implementation (log-log fit of cumulative size with a positive
 exponent, gene-id matching) was non-conforming and was rewritten to the micropan model.
@@ -2896,6 +2912,7 @@ exponent, gene-id matching) was non-conforming and was rewritten to the micropan
 - [x] First genome contributes no "new" count (curve uses N = 2..G).
 - [x] Binary presence: duplicate/over-counted presence collapses to 1.
 - [x] alpha bounded to [0,2], Intercept to [0,10000] (micropan optim box).
+- [x] Two genomes or no new genes → alpha = 1, not open (undetermined).
 - [x] Exact power-curve data → analytic (K, alpha) recovered.
 
 ---
@@ -2905,15 +2922,19 @@ exponent, gene-id matching) was non-conforming and was rewritten to the micropan
 | Field | Value |
 |------|----------|
 | **Canonical** | `PanGenomeAnalyzer.SelectPhylogeneticMarkers(...)` |
-| **Complexity** | O(n × g) |
+| **Complexity** | O(n × L²) per cluster of n members of length L (centre-star alignment) |
+| **Class** | PanGenomeAnalyzer |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `SelectPhylogeneticMarkers(clusters, criteria)` | PanGenomeAnalyzer | Canonical |
-| `GetCoreGeneClusters(clusters, threshold)` | PanGenomeAnalyzer | Core genes |
-| `CreateCoreGenomeAlignment(coreGenes)` | PanGenomeAnalyzer | Alignment |
-| `GetSingletonGenes(clusters)` | PanGenomeAnalyzer | Singletons |
+| `SelectPhylogeneticMarkers(genomes, coreClusters, totalGenomes, maxMarkers[, aligner, sequenceType])` | PanGenomeAnalyzer | Canonical |
+| `CountParsimonyInformativeSites(alignedSequences[, sequenceType])` | PanGenomeAnalyzer | Informative sites |
+| `AlignGeneSequences(sequences)` | PanGenomeAnalyzer | Centre-star alignment of cluster members |
+| `GetCoreGeneClusters(clusters, totalGenomes, threshold)` | PanGenomeAnalyzer | Core genes |
+| `CreateCoreGenomeAlignment(genomes, coreClusters, genomeId)` | PanGenomeAnalyzer | Alignment row of one genome |
+| `CreateCoreGenomeAlignments(genomes, coreClusters, aligner)` | PanGenomeAnalyzer | Core genome alignment |
+| `FindGenomeSpecificGenes(genomes, clusters)` | PanGenomeAnalyzer | Singletons |
 
 ---
 
@@ -3570,7 +3591,8 @@ See RNA-PAIR-001 Evidence/TestSpec.
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `CompareGenomes(genome1, genome2)` | ComparativeGenomics | Comprehensive comparison |
+| `CompareGenomes(genome1Genes, genome2Genes, minOrthologIdentity, minSyntenicBlockSize)` | ComparativeGenomics | Comprehensive comparison (k-mer RBH) |
+| `CompareGenomes(genome1Genes, genome2Genes, orthologs, minSyntenicBlockSize, circularChromosomes)` | ComparativeGenomics | Comparison on supplied ortholog pairs |
 
 ---
 
@@ -3579,24 +3601,25 @@ See RNA-PAIR-001 Evidence/TestSpec.
 | Field | Value |
 |------|----------|
 | **Canonical** | `ComparativeGenomics.CalculateReversalDistance(...)` |
-| **Complexity** | O(n log n) |
+| **Complexity** | Signed: linear; unsigned: NP-hard (branch and bound) |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `CalculateReversalDistance(geneOrder1, geneOrder2)` | ComparativeGenomics | Canonical (unsigned breakpoint lower bound) |
-
-**Note:** No prior by-area Edge Cases list existed; canonical method, invariants, and edge cases were derived from the Evidence (Bafna & Pevzner 1998 §2; Hunter College CompBio Lecture 16; Hübotter 2020). The method returns the **unsigned breakpoint lower bound** ⌈b/2⌉, NOT the exact signed Hannenhalli–Pevzner distance — documented as **Simplified**. The pre-existing implementation was correct as the unsigned bound but its XML doc wrongly claimed "signed permutations"; the doc was corrected and source-cited constants added. Actual complexity is **O(n)** (single pass + one hash map), not the O(n log n) listed above.
+| `CalculateReversalDistance(permutation1, permutation2)` | ComparativeGenomics | Canonical (exact unsigned distance) |
+| `CalculateSignedReversalDistance(permutation1, permutation2)` | ComparativeGenomics | Hannenhalli-Pevzner signed distance |
+| `CalculateReversalDistanceBounds(permutation1, permutation2, maxSearchNodes)` | ComparativeGenomics | Proven bounds under a search budget |
+| `CalculateReversalDistanceLowerBound(permutation1, permutation2)` | ComparativeGenomics | Breakpoint lower bound ⌈b/2⌉ |
 
 **Edge Cases:**
 - [x] Identity (perm1 == perm2) → 0
 - [x] Empty / single-element → 0
-- [x] Fully reversed → 1 (b=2)
-- [x] Unequal lengths → `ArgumentException`
+- [x] Fully reversed → 1
+- [x] Unequal lengths, repeated gene or different gene sets → `ArgumentException`
 - [x] Arbitrary (non 1..n) labels → relabelled to relative order
 - [x] Symmetry d(α,β) = d(β,α)
-- [x] Lower-bound property (result ≤ reversals actually applied)
-- [x] Deterministic / order-independent
+- [x] Lower-bound property (distance ≤ reversals actually applied)
+- [x] Exhausted search budget → `InvalidOperationException` with the bounds
 
 ---
 
@@ -3605,14 +3628,15 @@ See RNA-PAIR-001 Evidence/TestSpec.
 | Field | Value |
 |------|----------|
 | **Canonical** | `ComparativeGenomics.FindConservedClusters(...)` |
-| **Complexity** | O(n² × g) |
-| **Model** | Common intervals of permutations (Uno & Yagiura 2000; Heber & Stoye 2001; def. per Bui-Xuan, Habib & Paul 2013) — a cluster is a set of ortholog groups contiguous in every genome |
+| **Complexity** | O(K × n²) plus output size (K genomes) |
+| **Model** | `maxGap` 0: common intervals (Uno & Yagiura 2000; Heber & Stoye 2001; Schmidt & Stoye 2004); `maxGap` > 0: gene teams (He & Goldwasser 2005). Clusters never span chromosomes |
 | **Evidence** | [COMPGEN-CLUSTER-001-Evidence.md](docs/Evidence/COMPGEN-CLUSTER-001-Evidence.md) |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `FindConservedClusters(genomes)` | ComparativeGenomics | Multi-genome clusters (common intervals) |
+| `FindConservedClusters(genomes, orthologGroups, minClusterSize, maxGap)` | ComparativeGenomics | Multi-genome clusters |
+| `FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize)` | ComparativeGenomics | Max-gap clusters |
 
 **Edge Cases:**
 - [x] Fewer than two genomes → empty (family notion, K ≥ 2)
@@ -3620,6 +3644,7 @@ See RNA-PAIR-001 Evidence/TestSpec.
 - [x] Foreign ortholog group inside the window → breaks the cluster
 - [x] Repeated group labels (paralogs) → any matching window counts
 - [x] `minClusterSize` filters smaller clusters; null arguments → ArgumentNullException
+- [x] Negative `maxGap` → ArgumentOutOfRangeException
 
 ---
 
@@ -3628,12 +3653,14 @@ See RNA-PAIR-001 Evidence/TestSpec.
 | Field | Value |
 |------|----------|
 | **Canonical** | `ComparativeGenomics.CalculateANI(...)` |
-| **Complexity** | O(n × m) |
+| **Complexity** | Seed-and-extend (ANIb, BLASTN-style search of each fragment) |
 
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `CalculateANI(genome1, genome2)` | ComparativeGenomics | ANI calculation |
+| `CalculateANI(genome1, genome2, fragmentLength, minIdentity, minAlignableFraction, gapped)` | ComparativeGenomics | ANIb (Goris et al. 2007, as pyani) |
+| `CalculateAniForContigs(querySequences, referenceSequences, ...)` | ComparativeGenomics | Multi-record genomes |
+| `CalculateReciprocalAni(genomeA, genomeB, ...)` | ComparativeGenomics | Mean of both directions |
 
 ---
 
@@ -3647,7 +3674,8 @@ See RNA-PAIR-001 Evidence/TestSpec.
 **Methods:**
 | Method | Class | Type |
 |-------|-------|-----|
-| `GenerateDotPlot(seq1, seq2)` | ComparativeGenomics | Dot plot visualization |
+| `GenerateDotPlot(sequence1, sequence2, wordSize, stepSize)` | ComparativeGenomics | Word-match dot plot (EMBOSS `dottup`) |
+| `GenerateWindowedDotPlot(sequence1, sequence2, windowSize, threshold, substitutionScore)` | ComparativeGenomics | Windowed-score dot plot (EMBOSS `dotmatcher`) |
 
 ---
 
@@ -5041,6 +5069,8 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `ClusterGenes` | PANGEN-CLUSTER-001 |
 | `Complement` | SEQ-COMP-001 |
 | `ConstructPanGenome` | PANGEN-CORE-001 |
+| `AnalyzeAccessoryGenes` | PANGEN-CORE-001 |
+| `FindGenomeSpecificGenes` | PANGEN-CORE-001 |
 | `Contains` | PAT-EXACT-001 |
 | `ConvertEncoding` | QUALITY-PHRED-001 |
 | `CountKmers` | KMER-COUNT-001 |
@@ -5055,6 +5085,9 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `DetectCNV` | SV-CNV-001 |
 | `DetectPloidy` | CHROM-KARYO-001 |
 | `DetectRearrangements` | COMPGEN-REARR-001 |
+| `CalculateBreakpointDistance` | COMPGEN-REARR-001 |
+| `FindUnsharedGeneSegments` | COMPGEN-REARR-001 |
+| `ClassifyRearrangement` | COMPGEN-REARR-001 |
 | `DetectSVs` | SV-DETECT-001 |
 | `Digest` | RESTR-DIGEST-001 |
 | `EditDistance` | PAT-APPROX-002 |
@@ -5089,6 +5122,11 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `FindOrfs` | ANNOT-ORF-001 |
 | `PredictReplicationOrigin` | SEQ-GCSKEW-001 |
 | `FindOrthologs` | COMPGEN-ORTHO-001 |
+| `FindOrthologsByAlignment` | COMPGEN-ORTHO-001 |
+| `FindOrthologsFromHits` | COMPGEN-ORTHO-001 |
+| `SearchProteinHits` | COMPGEN-ORTHO-001 |
+| `FindInParanoidGroups` | COMPGEN-ORTHO-001 |
+| `FindInParanoidGroupsFromHits` | COMPGEN-ORTHO-001 |
 | `FindPalindromes` | REP-PALIN-001 |
 | `FindPamSites` | CRISPR-PAM-001 |
 | `FindParalogs` | COMPGEN-ORTHO-001 |
@@ -5099,13 +5137,16 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `FindSites` | RESTR-FIND-001 |
 | `FindStemLoops` | RNA-STEMLOOP-001 |
 | `FindSyntenicBlocks` | COMPGEN-SYNTENY-001 |
+| `FindSyntenicBlocksFromAnchorPairs` | COMPGEN-SYNTENY-001 |
+| `FindSyntenicBlocksWithinGenome` | COMPGEN-SYNTENY-001 |
+| `VisualizeSynteny` | COMPGEN-SYNTENY-001 |
 | `FindSyntenyBlocks` | CHROM-SYNT-001 |
 | `FindTandemRepeats` | REP-TANDEM-001 |
 | `FindTargetSites` | MIRNA-TARGET-001 |
 | `FindUniqueKmers` | KMER-FIND-001 |
 | `FindWithEdits` | PAT-APPROX-002 |
 | `FindWithMismatches` | PAT-APPROX-001 |
-| `GeneratePresenceAbsenceMatrix` | PANGEN-CLUSTER-001 |
+| `CreatePresenceAbsenceMatrix` | PANGEN-CLUSTER-001 |
 | `GenerateTaxonomicProfile` | META-PROF-001 |
 | `GetComplementBase` | SEQ-COMP-001 |
 | `GetKmerFrequencies` | KMER-FREQ-001 |
@@ -5212,7 +5253,10 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `SelectPhylogeneticMarkers` | PANGEN-MARKER-001 |
 | `GetCoreGeneClusters` | PANGEN-MARKER-001 |
 | `CreateCoreGenomeAlignment` | PANGEN-MARKER-001 |
-| `GetSingletonGenes` | PANGEN-MARKER-001 |
+| `FindGenomeSpecificGenes` | PANGEN-MARKER-001 |
+| `CreateCoreGenomeAlignments` | PANGEN-MARKER-001 |
+| `CountParsimonyInformativeSites` | PANGEN-MARKER-001 |
+| `AlignGeneSequences` | PANGEN-MARKER-001 |
 | `CalculateIHS` | POP-SELECT-001 |
 | `ScanForSelection` | POP-SELECT-001 |
 | `EstimateAncestry` | POP-ANCESTRY-001 |
@@ -5272,9 +5316,16 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | `FindReciprocalBestHits` | COMPGEN-RBH-001 |
 | `CompareGenomes` | COMPGEN-COMPARE-001 |
 | `CalculateReversalDistance` | COMPGEN-REVERSAL-001 |
+| `CalculateSignedReversalDistance` | COMPGEN-REVERSAL-001 |
+| `CalculateReversalDistanceBounds` | COMPGEN-REVERSAL-001 |
+| `CalculateReversalDistanceLowerBound` | COMPGEN-REVERSAL-001 |
 | `FindConservedClusters` | COMPGEN-CLUSTER-001 |
+| `FindGeneTeams` | COMPGEN-CLUSTER-001 |
 | `CalculateANI` | COMPGEN-ANI-001 |
+| `CalculateAniForContigs` | COMPGEN-ANI-001 |
+| `CalculateReciprocalAni` | COMPGEN-ANI-001 |
 | `GenerateDotPlot` | COMPGEN-DOTPLOT-001 |
+| `GenerateWindowedDotPlot` | COMPGEN-DOTPLOT-001 |
 | `DiscoverMotifs` | MOTIF-DISCOVER-001 |
 | `FindSharedMotifs` | MOTIF-SHARED-001 |
 | `FindRegulatoryElements` | MOTIF-REGULATORY-001 |
@@ -5405,7 +5456,7 @@ outlier/signature layer over caller-supplied reference cohorts and signatures.
 | CRISPR-OFF-001 | O(n × m) | ⚠️ | May be exponential with high mismatches |
 | RNA-STRUCT-001 | O(n³) | ✓ | Standard Nussinov/Zuker |
 | ASSEMBLY-OLC-001 | O(n² × m) | ⚠️ | Depends on overlap detection method |
-| PANGEN-CORE-001 | O(g² × s) | ✓ | All-vs-all k-mer clustering dominates (verified PANGEN-CORE-001) |
+| PANGEN-CORE-001 | O(g² × s) | ✓ | All-vs-all CD-HIT-style clustering dominates (verified PANGEN-CORE-001) |
 | SV-CNV-001 | O(n) | ✓ | One pass over depth + O(w log w) median over w windows (w << n) |
 
 ---
@@ -5810,12 +5861,12 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Canonical** | `PredictDroshaDicerCleavage` |
 | **Area** | MiRNA |
 | **Status** | ☑ Complete (Stage A ✅ PASS / Stage B 🟡 PASS-WITH-NOTES — CLEAN; B13 review: fold-based cut, 3p on the opposite arm (miRDeep2 find_star), F27–F30) |
-| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) |
-| **Source** | `MiRnaAnalyzer.cs` |
+| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) |
+| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.HairpIndex.cs` |
 
-**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG)
+**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG / apical UGU-GUG at P22–P24), `FindApicalUguGugMotifs`, `AnalyzeHairpIndex` (Roden 2017 HairpIndex: stem base / basal junction, apical UGUG-UGU, basal UG, CNNC; MCP `analyze_hairpindex`, F63)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`, `MiRnaAnalyzer_HairpIndex_Tests.cs`
 
 ---
 

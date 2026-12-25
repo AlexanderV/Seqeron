@@ -996,7 +996,7 @@ public record LempelZivComplexityResult(int Complexity, double Normalized);
 /// <summary>Gene input for comparative analyses.</summary>
 public record GeneInput(string Id, string GenomeId, int Start, int End, char Strand, string? Sequence = null);
 
-/// <summary>A syntenic block between two genomes.</summary>
+/// <summary>A syntenic block between two genomes; <c>Identity</c> is the mean identity of its anchor ortholog pairs, null when no identities were given.</summary>
 public record SyntenicBlockItem(
     string Genome1Id,
     int Start1,
@@ -1006,12 +1006,53 @@ public record SyntenicBlockItem(
     int End2,
     bool IsInverted,
     int GeneCount,
-    double Identity,
+    double? Identity,
     double Score = 0,
     double EValue = 0);
 
 /// <summary>Result of <c>find_syntenic_blocks</c>.</summary>
-public record FindSyntenicBlocksResult(SyntenicBlockItem[] Items);
+public record FindSyntenicBlocksResult(SyntenicBlockItem[] Items, string? Visualization = null);
+
+/// <summary>A synteny anchor: genome-1 gene id and genome-2 gene id.</summary>
+public record GenePairInput(string Gene1Id, string Gene2Id);
+
+/// <summary>An ortholog pair supplied to <c>compare_genomes</c>.</summary>
+public record OrthologPairInput(
+    string Gene1Id, string Gene2Id, double? Identity = null, double? Coverage = null, int? AlignmentLength = null);
+
+/// <summary>Result of <c>find_paralogs</c>.</summary>
+public record FindParalogsResult(OrthologPairItem[] Items);
+
+/// <summary>A homology hit (one HSP, or the combined HSPs) of one query / subject pair (BLAST-tabular style values);
+/// QueryStart / SubjectStart are 0-based.</summary>
+public record HomologyHitItem(
+    string QueryId,
+    string SubjectId,
+    double BitScore,
+    double EValue,
+    int QueryLength,
+    int SubjectLength,
+    int QueryMatchSpan,
+    int SubjectMatchSpan,
+    int QueryMatchLength,
+    int SubjectMatchLength,
+    int Identities,
+    int AlignmentColumns,
+    int? QueryStart = null,
+    int? SubjectStart = null);
+
+/// <summary>Result of <c>search_homology_hits</c>.</summary>
+public record SearchHomologyHitsResult(HomologyHitItem[] Items);
+
+/// <summary>A member of an InParanoid group.</summary>
+public record InParalogItem(string GeneId, double Confidence);
+
+/// <summary>An InParanoid ortholog group: seed pair, its score and the in-paralogs of both species.</summary>
+public record InParanoidGroupItem(
+    int Score, string SeedA, string SeedB, InParalogItem[] MembersA, InParalogItem[] MembersB);
+
+/// <summary>Result of <c>find_inparanoid_groups</c>.</summary>
+public record FindInParanoidGroupsResult(InParanoidGroupItem[] Items);
 
 /// <summary>An ortholog gene pair.</summary>
 public record OrthologPairItem(
@@ -1027,7 +1068,7 @@ public record FindOrthologsResult(OrthologPairItem[] Items);
 /// <summary>Result of <c>find_reciprocal_best_hits</c>.</summary>
 public record FindReciprocalBestHitsResult(OrthologPairItem[] Items);
 
-/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Deletion, Insertion, Duplication, Transposition).</summary>
+/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Transposition, Fusion, Fission, Deletion, Insertion).</summary>
 public record RearrangementEventItem(
     string Type,
     string GenomeId,
@@ -1037,6 +1078,23 @@ public record RearrangementEventItem(
 
 /// <summary>Result of <c>detect_rearrangements</c>.</summary>
 public record DetectRearrangementsResult(RearrangementEventItem[] Items, double BreakpointDistance = 0);
+
+/// <summary>A gene of an intermediate genome of a DCJ scenario: genome-2 gene id and strand ("+" or "-").</summary>
+public record DcjGeneItem(string GeneId, string Strand);
+
+/// <summary>A chromosome of an intermediate genome of a DCJ scenario.</summary>
+public record DcjChromosomeItem(DcjGeneItem[] Genes, bool IsCircular);
+
+/// <summary>
+/// One DCJ operation: type (Inversion, Translocation, Fusion, Fission, Circularization, Linearization, Excision,
+/// Integration, CircularFusion, CircularFission, and with indels Deletion, Insertion), adjacencies / telomeres cut and
+/// joined, the genome after it, and the genes removed or added by a Deletion / Insertion (else null).
+/// </summary>
+public record DcjOperationItem(
+    string Type, string[] Cut, string[] Joined, DcjChromosomeItem[] Genome, DcjGeneItem[]? Segment = null);
+
+/// <summary>Result of <c>dcj_distance</c>; <c>Scenario</c> is null unless requested.</summary>
+public record DcjDistanceResult(int Distance, DcjOperationItem[]? Scenario = null);
 
 /// <summary>Result of <c>compare_genomes</c>.</summary>
 public record CompareGenomesResult(
@@ -1048,8 +1106,29 @@ public record CompareGenomesResult(
     int GenomeSpecificGenes1,
     int GenomeSpecificGenes2);
 
-/// <summary>Result of <c>reversal_distance</c>.</summary>
-public record ReversalDistanceResult(int Distance);
+/// <summary>Conservation of one gene; <c>Searches</c> are ProteinVsProteins, GeneVsGenome, ProteinVsGenome.</summary>
+public record GeneConservationItem(string GeneId, bool Conserved, string[] Searches);
+
+/// <summary>Result of <c>find_conserved_genes</c>.</summary>
+public record FindConservedGenesResult(GeneConservationItem[] Items, int ConservedGenes);
+
+/// <summary>
+/// One reversal of a sorting scenario: 0-based inclusive positions of the inverted segment (on a circular genome it
+/// wraps when <c>End &lt; Start</c>) and the gene order after it (signed ids for a signed genome).
+/// </summary>
+public record ReversalItem(int Start, int End, int[] Genome);
+
+/// <summary>
+/// Result of <c>reversal_distance</c>; <c>Scenario</c> is null unless requested, the bounds are null unless
+/// <c>boundsOnly</c> (then <c>Distance</c> is the upper bound).
+/// </summary>
+public record ReversalDistanceResult(
+    int Distance,
+    ReversalItem[]? Scenario = null,
+    int? LowerBound = null,
+    int? UpperBound = null,
+    bool? IsExact = null,
+    int? BreakpointLowerBound = null);
 
 /// <summary>Result of <c>find_conserved_clusters</c>: each cluster is a list of ortholog-group IDs.</summary>
 public record FindConservedClustersResult(string[][] Clusters);

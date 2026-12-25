@@ -398,13 +398,20 @@ public class PanGenomeClusterFuzzTests
     {
         var genomes = OneGenome(
             ("a", "AAAAAAAAAA"),
-            ("b", "CCCCCCCCCC"),   // iden_no 0 vs a < required_aa1 1
-            ("c", "GGGGGGGGGG"));
+            ("b", "CCCCCCCCCC"),   // iden_no 0 vs a on both strands < required_aa1 1
+            ("c", "GGGGGGGGGG"));  // reverse complement of b
 
+        // Given strand only (cd-hit-est -r 0): three singletons.
+        var plusOnly = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.0, PanGenomeAnalyzer.GeneSequenceType.Nucleotide,
+            emulateCdHitWordFilter: false, compareBothStrands: false).ToList();
+        AssertWellFormedPartition(plusOnly, genomes, 0.0);
+        plusOnly.Should().HaveCount(3, "no pair has an identical aligned residue (iden_no 0 < required_aa1 1)");
+
+        // Both strands (cd-hit-est -r 1, the default): c is b on the minus strand.
         var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.0).ToList();
-
         AssertWellFormedPartition(clusters, genomes, 0.0);
-        clusters.Should().HaveCount(3, "no pair has an identical aligned residue (iden_no 0 < required_aa1 1)");
+        clusters.Select(x => x.GeneIds).Should().BeEquivalentTo(new[] { new[] { "a" }, new[] { "b", "c" } });
 
         var withShared = OneGenome(("c10", "CCCCCCCCCC"), ("mixed", "ACGTACGTAC"));
         var merged = PanGenomeAnalyzer.ClusterGenes(withShared, 0.0).ToList();

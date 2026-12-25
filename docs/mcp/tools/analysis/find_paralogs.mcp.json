@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_paralogs",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ComparativeGenomics.FindParalogs",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs",
+  "description": "Within-genome paralog pairs: genes that are each other's best 5-mer Jaccard hit inside the same genome. Reports only the closest mutual relative and cannot separate in-paralogs from out-paralogs (use find_inparanoid_groups with a second species). Requires Gene.sequence populated; gene ids unique.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "description": "Genes of one genome (with sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "minIdentity": {
+        "description": "Minimum 5-mer Jaccard identity (default 0.3).",
+        "type": "number",
+        "default": 0.3
+      },
+      "minCoverage": {
+        "description": "Minimum coverage (default 0.5).",
+        "type": "number",
+        "default": 0.5
+      }
+    },
+    "required": [
+      "genes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene1Id": {
+              "type": "string"
+            },
+            "gene2Id": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "number"
+            },
+            "alignmentLength": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "gene1Id",
+            "gene2Id",
+            "identity",
+            "coverage",
+            "alignmentLength"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    "Two genes with a sequence have the same id."
+  ],
+  "examples": [
+    {
+      "name": "Two identical genes and one unrelated gene",
+      "input": {
+        "genes": [
+          {
+            "id": "p1",
+            "genomeId": "G",
+            "start": 0,
+            "end": 16,
+            "strand": "+",
+            "sequence": "ACGTACGTTGCATGCA"
+          },
+          {
+            "id": "p2",
+            "genomeId": "G",
+            "start": 0,
+            "end": 16,
+            "strand": "+",
+            "sequence": "ACGTACGTTGCATGCA"
+          },
+          {
+            "id": "p3",
+            "genomeId": "G",
+            "start": 0,
+            "end": 16,
+            "strand": "+",
+            "sequence": "TTTTTTTTTTGGGGGG"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "gene1Id": "p1",
+            "gene2Id": "p2",
+            "identity": 1.0,
+            "coverage": 1.0,
+            "alignmentLength": 16
+          }
+        ]
+      }
+    }
+  ]
+}

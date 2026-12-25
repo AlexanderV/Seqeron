@@ -1,0 +1,821 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_inparanoid_groups",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs",
+  "description": "InParanoid ortholog groups with in-paralogs and confidence values for two proteomes (Remm et al. 2001; rules and defaults of InParanoid 4.1), optionally with an outgroup. By default the four searches are run here (InParanoid's two-pass BLASTP settings, database size 5,000,000, word-seeded blastp, non-overlapping HSPs of a pair summed). Alternatively pass all four hit lists (hitsAB, hitsBA, hitsAA, hitsBB, per query in decreasing score order, e.g. from search_homology_hits or BLASTP; HSPs with queryStart and subjectStart are summed per pair as InParanoid does); the gene sequences are then not needed. Bootstrap values are not computed.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "speciesA": {
+        "description": "Proteins of species A (sequence = amino acids; list order breaks ties).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "speciesB": {
+        "description": "Proteins of species B.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "outgroup": {
+        "description": "Outgroup proteins (built-in search only).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        },
+        "default": null
+      },
+      "hitsAB": {
+        "description": "Precomputed hits A\u2192B.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "hitsBA": {
+        "description": "Precomputed hits B\u2192A.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "hitsAA": {
+        "description": "Precomputed hits A\u2192A, including self hits.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "hitsBB": {
+        "description": "Precomputed hits B\u2192B, including self hits.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "hitsAOutgroup": {
+        "description": "Precomputed hits A\u2192outgroup (with precomputed hits only).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "hitsBOutgroup": {
+        "description": "Precomputed hits B\u2192outgroup (with precomputed hits only).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "queryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        },
+        "default": null
+      },
+      "bitScoreCutoff": {
+        "description": "Minimum bit score (default 40).",
+        "type": "number",
+        "default": 40
+      },
+      "sequenceOverlapCutoff": {
+        "description": "Minimum fraction of both sequences covered by the match span (default 0.5).",
+        "type": "number",
+        "default": 0.5
+      },
+      "segmentCoverageCutoff": {
+        "description": "Minimum fraction of both sequences covered by aligned segments (default 0.25).",
+        "type": "number",
+        "default": 0.25
+      },
+      "confidenceCutoff": {
+        "description": "Minimum in-paralog confidence (default 0.05).",
+        "type": "number",
+        "default": 0.05
+      },
+      "groupOverlapCutoff": {
+        "description": "Groups are merged above this confidence (default 0.5).",
+        "type": "number",
+        "default": 0.5
+      },
+      "greyZone": {
+        "description": "Score difference treated as equal (default 0).",
+        "type": "number",
+        "default": 0
+      },
+      "outgroupCutoff": {
+        "description": "A seed pair is rejected when an outgroup hit beats it by more than this many bits (default 50).",
+        "type": "number",
+        "default": 50
+      },
+      "twoPassBlast": {
+        "description": "InParanoid $blast_two_passes for the built-in search (default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "searchAlgorithm": {
+        "description": "Built-in search: 'blastp' (default, every HSP, as InParanoid), 'blastp_sw_tback' or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp"
+      }
+    },
+    "required": [
+      "speciesA",
+      "speciesB"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "integer"
+            },
+            "seedA": {
+              "type": "string"
+            },
+            "seedB": {
+              "type": "string"
+            },
+            "membersA": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "confidence"
+                ]
+              }
+            },
+            "membersB": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "confidence"
+                ]
+              }
+            }
+          },
+          "required": [
+            "score",
+            "seedA",
+            "seedB",
+            "membersA",
+            "membersB"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    "Species A / B must contain at least one protein.",
+    "Give all of hitsAB, hitsBA, hitsAA and hitsBB, or none.",
+    "Ids of one species are not unique."
+  ],
+  "examples": [
+    {
+      "name": "Two identical copies in species A",
+      "input": {
+        "speciesA": [
+          {
+            "id": "a1",
+            "genomeId": "A",
+            "start": 0,
+            "end": 79,
+            "strand": "+",
+            "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQ"
+          },
+          {
+            "id": "a2",
+            "genomeId": "A",
+            "start": 0,
+            "end": 79,
+            "strand": "+",
+            "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQ"
+          }
+        ],
+        "speciesB": [
+          {
+            "id": "b1",
+            "genomeId": "B",
+            "start": 0,
+            "end": 79,
+            "strand": "+",
+            "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQ"
+          }
+        ]
+      }
+    }
+  ]
+}

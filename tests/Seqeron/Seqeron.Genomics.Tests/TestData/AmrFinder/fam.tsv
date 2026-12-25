@@ -1,0 +1,36 @@
+#node_id	parent_node_id	gene_symbol	hmm_id	hmm_tc1	hmm_tc2	blastrule_complete_ident	blastrule_complete_wp_coverage	blastrule_complete_br_coverage	blastrule_partial_ident	blastrule_partial_wp_coverage	blastrule_partial_br_coverage	reportable	type	subtype	class	subclass	family_name
+blaTEM	bla-A	blaTEM	NF000531.2	625.00	625.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	BETA-LACTAM	BETA-LACTAM	TEM family class A beta-lactamase
+bla-A	bla	bla	NF033103.1	200.00	200.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	BETA-LACTAM	BETA-LACTAM	class A beta-lactamase
+bla	AMR	bla	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	BETA-LACTAM	BETA-LACTAM	beta-lactamase
+AMR	ALL	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	AMR	AMR			
+ALL		-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0					
+bleO	sequest	bleO	NF000027.1	275.00	275.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	BLEOMYCIN	BLEOMYCIN	bleomycin binding protein
+sequest	AMR	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	AMR	AMR	BLEOMYCIN	BLEOMYCIN	bleomycin binding protein
+qacG	qacCGHJ	qacG	NF000277.1	200.00	200.00	0.00	0.00	0.00	0.00	0.00	0.00	2	STRESS	BIOCIDE	QUATERNARY AMMONIUM	QUATERNARY AMMONIUM	quaternary ammonium compound efflux SMR transporter QacG
+qacCGHJ	SMR_efflux	qac	NF000384.1	160.00	160.00	0.00	0.00	0.00	0.00	0.00	0.00	2	STRESS	BIOCIDE	QUATERNARY AMMONIUM	QUATERNARY AMMONIUM	QacCGHJ group quaternary ammonium compound efflux SMR transporter
+SMR_efflux	BIOCIDE	qac	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	STRESS	BIOCIDE	QUATERNARY AMMONIUM	QUATERNARY AMMONIUM	SMR family small multidrug resistance efflux protein
+BIOCIDE	STRESS	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	STRESS	BIOCIDE			
+STRESS	ALL	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	STRESS	STRESS			
+aac(6')-Ie	aac(6')-Ie_fam	aac(6')-Ie	NF000507.1	450.00	420.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/KANAMYCIN/TOBRAMYCIN	aminoglycoside N-acetyltransferase AAC(6')-Ie
+aac(6')-Ie_fam	aac(6')	aac(6')-Ie	NF033693.0	340.00	340.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/KANAMYCIN/TOBRAMYCIN	AAC(6')-Ie family aminoglycoside N-acetyltransferase
+aac(6')	aac	aac(6')	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/KANAMYCIN	aminoglycoside 6'-N-acetyltransferase
+aac	AME	aac	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMINOGLYCOSIDE	aminoglycoside N-acetyltransferase
+AME	AMR	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	AMR	AMR			aminoglycoside modifying enzymes
+aph(2'')-Ia	aph(2'')-I_a_f_h	aph(2'')-Ia	NF000508.1	600.00	570.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/GENTAMICIN/KANAMYCIN/TOBRAMYCIN	aminoglycoside O-phosphotransferase APH(2'')-Ia
+aph(2'')-I_a_f_h	aph(2'')	aph(2'')-I	NF033692.1	475.00	475.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/GENTAMICIN/KANAMYCIN/TOBRAMYCIN	APH(2'')-Ia/If/Ih family aminoglycoside O-phosphotransferase
+aph(2'')	aph	aph(2'')	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMIKACIN/GENTAMICIN/KANAMYCIN/TOBRAMYCIN	APH(2'') family aminoglycoside O-phosphotransferase
+aph	AME	aph	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	AMINOGLYCOSIDE	aminoglycoside O-phosphotransferase
+aac(3)-IIa	aac(3)-II	aac(3)-IIa	-	0.00	0.00	98.00	97.00	97.00	99.00	97.00	50.00	2	AMR	AMR	AMINOGLYCOSIDE	GENTAMICIN	aminoglycoside N-acetyltransferase AAC(3)-IIa
+aac(3)-II	aac(3)	aac(3)-II	NF033080.0	480.00	480.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	GENTAMICIN	AAC(3)-II family aminoglycoside N-acetyltransferase
+aac(3)	aac(3)_gen	aac(3)	NF033082.0	270.00	270.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	GENTAMICIN	aminoglycoside 3-N-acetyltransferase
+aac(3)_gen	aac	aac(3)	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	AMINOGLYCOSIDE	GENTAMICIN	aminoglycoside 3-N-acetyltransferase
+stxA2a	stxA2_acd	stxA2	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE	STX2	stxA2a	Shiga toxin Stx2a subunit A
+stxA2_acd	stxA2	stxA2	NF041702.1	736.00	736.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE	STX2	stxA2	Shiga toxin Stx2 subunit A
+stxA2	stxA	stxA2	NF033661.1	600.00	600.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE	STX2	stxA2	Shiga toxin Stx2 subunit A
+stxA	stx	stxA	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE			Shiga toxin subunit A
+stx	VIRULENCE_Ecoli	stx	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE			Shiga toxin
+VIRULENCE_Ecoli	VIRULENCE	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	VIRULENCE	VIRULENCE			
+VIRULENCE	ALL	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	VIRULENCE	VIRULENCE			
+stxB2a	stxB2	stxB2	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE	STX2	stxB2a	Shiga toxin Stx2a subunit B
+stxB2	stxB	stxB2	NF033660.0	165.00	165.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE	STX2	stxB2	Shiga toxin Stx2 subunit B
+stxB	stx	stxB	-	0.00	0.00	0.00	0.00	0.00	0.00	0.00	0.00	1	VIRULENCE	VIRULENCE			Shiga toxin subunit B

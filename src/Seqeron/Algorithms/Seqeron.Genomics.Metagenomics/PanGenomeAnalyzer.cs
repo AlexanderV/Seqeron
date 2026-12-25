@@ -1,11 +1,13 @@
 using System.Text;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
 /// Provides algorithms for pan-genome analysis.
 /// </summary>
-public static class PanGenomeAnalyzer
+public static partial class PanGenomeAnalyzer
 {
     #region Records and Types
 
@@ -50,7 +52,17 @@ public static class PanGenomeAnalyzer
         IReadOnlyList<string> GenomeIds,
         int GenomeCount,
         double AverageIdentity,
-        string ConsensusSequence);
+        string ConsensusSequence)
+    {
+        /// <summary>
+        /// Strand on which each member of <see cref="GeneIds"/> (same order) matched the
+        /// representative: <c>'+'</c> as given, <c>'-'</c> its reverse complement (the
+        /// <c>+/</c> and <c>-/</c> of a cd-hit-est <c>.clstr</c> line; the representative and
+        /// every protein gene are <c>'+'</c>). Set by <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>;
+        /// null (all members read as given) for clusters built by the caller.
+        /// </summary>
+        public IReadOnlyList<char>? GeneStrands { get; init; }
+    }
 
     /// <summary>
     /// Represents a gene presence/absence matrix entry.
@@ -108,11 +120,37 @@ public static class PanGenomeAnalyzer
     /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → empty result.</param>
     /// <param name="identityThreshold">CD-HIT global identity cutoff for clustering (default 0.9).</param>
     /// <param name="coreFraction">Minimum occupancy fraction for a core cluster (Roary -cd, default 0.99).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is outside [0,1] or NaN.</exception>
     public static PanGenomeResult ConstructPanGenome(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = 0.9,
         double coreFraction = 0.99)
+        => ConstructPanGenome(
+            genomes, identityThreshold, coreFraction, GeneSequenceType.Auto,
+            emulateCdHitWordFilter: false, compareBothStrands: true);
+
+    /// <summary>
+    /// <see cref="ConstructPanGenome(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, double)"/>
+    /// with the clustering options of
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → empty result.</param>
+    /// <param name="identityThreshold">CD-HIT global identity cutoff for clustering.</param>
+    /// <param name="coreFraction">Minimum occupancy fraction for a core cluster.</param>
+    /// <param name="sequenceType">Alphabet of the genes (CD-HIT vs CD-HIT-EST).</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">Nucleotide genes: cd-hit-est <c>-r 1</c> (<c>false</c>: <c>-r 0</c>).</param>
+    public static PanGenomeResult ConstructPanGenome(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        double coreFraction,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
+        ArgumentGuard.ThrowIfNotFraction(coreFraction);
+
         if (genomes == null || genomes.Count == 0)
         {
             return new PanGenomeResult(
@@ -123,8 +161,10 @@ public static class PanGenomeAnalyzer
                 new PanGenomeStatistics(0, 0, 0, 0, 0, 0, 0, PanGenomeType.Closed));
         }
 
-        // Cluster genes into ortholog groups
-        var clusters = ClusterGenes(genomes, identityThreshold).ToList();
+        // Cluster genes into ortholog groups (the partition does not read the clusters' average identity)
+        var clusters = ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: false).ToList();
 
         int totalGenomes = genomes.Count;
 
@@ -214,7 +254,7 @@ public static class PanGenomeAnalyzer
 
         /// <summary>
         /// Nucleotide genes: CD-HIT-EST scoring (match 2, mismatch −2, gap opening −6, extension −1;
-        /// 4-mer band search; word length 10), forward strand only (cd-hit-est <c>-r 0</c>).
+        /// 4-mer band search; word length 10), both strands by default (cd-hit-est <c>-r 1</c>).
         /// </summary>
         Nucleotide,
 
@@ -236,6 +276,8 @@ public static class PanGenomeAnalyzer
     /// Global sequence-identity cutoff in [0,1]; a gene joins a cluster only when its
     /// identity to that cluster's representative is &gt;= this value (CD-HIT -c, default 0.9).
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="identityThreshold"/> is outside [0,1] or NaN
+    /// (checked by every overload). CD-HIT itself accepts 0.4-1.0 and cd-hit-est 0.8-1.0.</exception>
     public static IEnumerable<GeneCluster> ClusterGenes(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = DefaultIdentityThreshold)
@@ -266,10 +308,18 @@ public static class PanGenomeAnalyzer
     /// the first that passes wins). CD-HIT's short-word filter (word-table counts,
     /// <c>required_aan</c>/<c>required_aas</c>) and its word-hit order of candidates are reproduced
     /// only by the <c>emulateCdHitWordFilter</c> overload; the filter is a speed device that also
-    /// skips some pairs passing the alignment test. Genes are taken in coding orientation
-    /// (cd-hit-est <c>-r 0</c>; no reverse-strand pass). As in CD-HIT the identity is compared in
+    /// skips some pairs passing the alignment test. As in CD-HIT the identity is compared in
     /// single precision (<c>tiden_pc</c> is a float), so 9/10 does not reach a cutoff of 0.9 while
     /// 7/8 reaches 0.875.
+    /// </para>
+    /// <para>
+    /// Nucleotide genes are compared on both strands, as by cd-hit-est's default <c>-r 1</c>
+    /// (<c>CheckOneEST</c>): after the pass with the gene as given, its reverse complement
+    /// (A-T, C-G, U read as T, other letters stay N) is compared, and it takes the gene only
+    /// when it matches a representative of an earlier cluster than the one found on the plus
+    /// strand (or no plus match exists), so at equal cluster the plus strand is kept.
+    /// <see cref="GeneCluster.GeneStrands"/> reports the matched strand. Protein genes have no
+    /// strand. The overload with <c>compareBothStrands: false</c> is cd-hit-est <c>-r 0</c>.
     /// </para>
     /// </summary>
     /// <param name="genomes">Genome id → list of (gene id, sequence) entries.</param>
@@ -287,7 +337,7 @@ public static class PanGenomeAnalyzer
     /// <summary>
     /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType)"/>
     /// with an option to reproduce the CD-HIT program run itself (<c>cd-hit</c>, or
-    /// <c>cd-hit-est -r 0</c>, single thread, default options): with
+    /// <c>cd-hit-est</c> with its default <c>-r 1</c>, single thread, default options): with
     /// <paramref name="emulateCdHitWordFilter"/> the representatives are indexed by their
     /// words (length 10 for nucleotides; 5 for proteins, or the longest of 4..2 that CD-HIT's
     /// <c>Options::Validate</c> accepts for the cutoff), a query is compared only with the
@@ -312,6 +362,48 @@ public static class PanGenomeAnalyzer
         double identityThreshold,
         GeneSequenceType sequenceType,
         bool emulateCdHitWordFilter)
+        => ClusterGenes(genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands: true);
+
+    /// <summary>
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool)"/>
+    /// with cd-hit-est's strand option <c>-r</c>.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence) entries.</param>
+    /// <param name="identityThreshold">Global sequence-identity cutoff (CD-HIT -c).</param>
+    /// <param name="sequenceType">Alphabet (CD-HIT vs CD-HIT-EST); see <see cref="GeneSequenceType"/>.</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">
+    /// Nucleotide genes only: <c>true</c> (the default of the other overloads, cd-hit-est
+    /// <c>-r 1</c>) also compares each gene's reverse complement; <c>false</c> (<c>-r 0</c>)
+    /// compares the given strand only, e.g. for coding sequences known to be in coding orientation.
+    /// Ignored for proteins.
+    /// </param>
+    public static IEnumerable<GeneCluster> ClusterGenes(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
+    {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold); // at the call, not at the first MoveNext
+        return ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: true);
+    }
+
+    /// <summary>
+    /// The clustering of <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>.
+    /// With <paramref name="computeAverageIdentity"/> false (callers that use the partition only) the all-pairs
+    /// alignments are skipped and <see cref="GeneCluster.AverageIdentity"/> is NaN.
+    /// </summary>
+
+    private static IEnumerable<GeneCluster> ClusterGenesIterator(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands,
+        bool computeAverageIdentity)
     {
         if (genomes == null)
             yield break;
@@ -351,6 +443,8 @@ public static class PanGenomeAnalyzer
         // Each cluster keeps its representative's index plus its accumulated members.
         var representatives = new List<int>();
         var members = new List<List<int>>();
+        var strands = new char[allGenes.Count]; // matched strand of each gene
+        bool bothStrands = nucleotide && compareBothStrands;
 
         foreach (int idx in order)
         {
@@ -375,6 +469,31 @@ public static class PanGenomeAnalyzer
                 }
             }
 
+            strands[idx] = '+';
+
+            // CheckOneEST, comp = 1 (-r 1): the reverse complement may only move the query to
+            // an earlier cluster than the plus-strand match ("rep->cluster_id >=
+            // seq->cluster_id ... continue"), again the first candidate passing wins.
+            if (bothStrands)
+            {
+                int[] reverse = CdHitReverseComplement(query);
+                int earlier = joined >= 0 ? joined : representatives.Count;
+                IEnumerable<int> reverseCandidates = words != null
+                    ? CdHitCandidates(CdHitComplementWords(words, ctx.WordLength), wordTable!, required.Aan)
+                        .Where(c => c < earlier)
+                    : Enumerable.Range(0, earlier);
+
+                foreach (int c in reverseCandidates)
+                {
+                    if (IsCdHitRedundant(reverse, encoded[representatives[c]], ctx, required, words != null))
+                    {
+                        joined = c;
+                        strands[idx] = '-';
+                        break;
+                    }
+                }
+            }
+
             if (joined >= 0)
             {
                 members[joined].Add(idx);
@@ -388,30 +507,14 @@ public static class PanGenomeAnalyzer
             }
         }
 
+        var averager = computeAverageIdentity ? new CdHitAverageIdentity(encoded, strands, ctx) : null;
+
         int clusterId = 1;
         foreach (var clusterMembers in members)
         {
             var geneIds = clusterMembers.Select(m => allGenes[m].GeneId).ToList();
             var genomeIds = clusterMembers.Select(m => allGenes[m].GenomeId).Distinct().ToList();
-
-            // Average pairwise global identity within the cluster (1.0 for singletons, which
-            // are 100% identical to themselves). Members are in processing order (longest
-            // first), so the later member of each pair is CD-HIT's query (the shorter one).
-            double avgIdentity = 1.0;
-            if (clusterMembers.Count > 1)
-            {
-                double sum = 0;
-                int pairs = 0;
-                for (int a = 0; a < clusterMembers.Count; a++)
-                {
-                    for (int b = a + 1; b < clusterMembers.Count; b++)
-                    {
-                        sum += CdHitGlobalIdentity(encoded[clusterMembers[b]], encoded[clusterMembers[a]], ctx);
-                        pairs++;
-                    }
-                }
-                avgIdentity = pairs > 0 ? sum / pairs : 1.0;
-            }
+            double avgIdentity = averager?.Of(clusterMembers) ?? double.NaN;
 
             // The cluster representative (longest member, per CD-HIT) is its consensus.
             string consensus = allGenes[clusterMembers[0]].Sequence ?? string.Empty;
@@ -422,11 +525,68 @@ public static class PanGenomeAnalyzer
                 GenomeIds: genomeIds,
                 GenomeCount: genomeIds.Count,
                 AverageIdentity: avgIdentity,
-                ConsensusSequence: consensus);
+                ConsensusSequence: consensus)
+            {
+                GeneStrands = clusterMembers.Select(m => strands[m]).ToList(),
+            };
         }
     }
 
     #region CD-HIT pairwise global identity (port of weizhongli/cdhit cdhit-common.c++)
+
+    /// <summary>
+    /// Average pairwise CD-HIT global identity of a cluster (1.0 for a singleton, identical to itself). Members are in
+    /// processing order (longest first), so the later member of each pair is CD-HIT's query (the shorter one); members on
+    /// opposite strands are compared in the matched orientation. The identity depends on the two letter sequences only,
+    /// so each ordered pair of distinct sequences (per relative orientation) is aligned once.
+    /// </summary>
+    private sealed class CdHitAverageIdentity(List<int[]> encoded, char[] strands, CdHitContext ctx)
+    {
+        private readonly Dictionary<string, int> _sequenceIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<(int Later, int Earlier, bool Reversed), double> _identities = [];
+
+        public double Of(List<int> members)
+        {
+            if (members.Count < 2)
+                return 1.0;
+
+            var ids = members
+                .Select(m =>
+                {
+                    string key = string.Create(encoded[m].Length, encoded[m], static (span, codes) =>
+                    {
+                        for (int i = 0; i < span.Length; i++)
+                            span[i] = (char)codes[i];
+                    });
+                    if (!_sequenceIds.TryGetValue(key, out int id))
+                        _sequenceIds[key] = id = _sequenceIds.Count;
+                    return id;
+                })
+                .ToArray();
+
+            double sum = 0;
+            int pairs = 0;
+            for (int a = 0; a < members.Count; a++)
+            {
+                for (int b = a + 1; b < members.Count; b++)
+                {
+                    var pair = (ids[b], ids[a], strands[members[a]] != strands[members[b]]);
+                    if (!_identities.TryGetValue(pair, out double identity))
+                    {
+                        int[] later = encoded[members[b]];
+                        if (pair.Item3)
+                            later = CdHitReverseComplement(later);
+                        _identities[pair] = identity = CdHitGlobalIdentity(later, encoded[members[a]], ctx);
+                    }
+
+                    sum += identity;
+                    pairs++;
+                }
+            }
+
+            return sum / pairs;
+        }
+    }
 
     // Options defaults (cdhit-common.h Options()): -b band_width 20; word length NAA 5 (cd-hit)
     // and 10 (cd-hit-est main: options.NAA = 10).
@@ -513,6 +673,42 @@ public static class PanGenomeAnalyzer
                 codes.Add(table[char.ToUpperInvariant(ch) - 'A']);
         }
         return codes.ToArray();
+    }
+
+    // make_comp_iseq (cdhit-common.c++): c = {3,2,1,0,4,5} over the reversed na2idx codes.
+    private static int[] CdHitReverseComplement(int[] seq)
+    {
+        var reverse = new int[seq.Length];
+        for (int i = 0; i < seq.Length; i++)
+        {
+            int c = seq[seq.Length - 1 - i];
+            reverse[i] = c < 4 ? 3 - c : c;
+        }
+        return reverse;
+    }
+
+    /// <summary>
+    /// CheckOneEST's reverse-strand word list: every word of the sorted forward list is replaced
+    /// by its reverse complement (<c>aan_list_comp[j] = Comp_AAN_idx[word_encodes[j]]</c>; N words
+    /// stay −1). The list is not re-sorted, so CountWords visits the words in forward order.
+    /// </summary>
+    private static CdHitWords CdHitComplementWords(CdHitWords words, int naa)
+    {
+        var codes = new long[words.Sorted.Length];
+        for (int j = 0; j < codes.Length; j++)
+        {
+            long code = words.Sorted[j];
+            if (code < 0)
+            {
+                codes[j] = code;
+                continue;
+            }
+            long complement = 0;
+            for (int t = 0; t < naa; t++, code /= 32)
+                complement = complement * 32 + (3 - code % 32);
+            codes[j] = complement;
+        }
+        return words with { Sorted = codes };
     }
 
     // naa_stat[1] (cdhit-common.c++, "cover 0.95" block = default tolerance -t 2): per cutoff
@@ -652,9 +848,8 @@ public static class PanGenomeAnalyzer
         if (query.Length == 0 || rep.Length == 0)
             return (query.Length == 0 && rep.Length == 0 ? 1.0 : 0.0) >= ctx.Threshold;
 
-        var (aligned, identities, bestSum) = CdHitAlign(query, rep, ctx, required.Aa1);
-        if (wordFilter && bestSum < required.Aas)
-            return false;
+        // CheckOne/CheckOneEST: "if (best_sum < required_aas) continue;" before local_band_align.
+        var (aligned, identities) = CdHitAlign(query, rep, ctx, required.Aa1, wordFilter ? required.Aas : 0);
         if (!aligned)
             return false;
         if (identities < required.Aa1)
@@ -677,25 +872,27 @@ public static class PanGenomeAnalyzer
             return 1.0;
         if (query.Length == 0 || rep.Length == 0)
             return 0.0;
-        var (aligned, identities, _) = CdHitAlign(query, rep, ctx, CdHitRequiredBases(query, ctx).Aa1);
+        var (aligned, identities) = CdHitAlign(query, rep, ctx, CdHitRequiredBases(query, ctx).Aa1, requiredBestSum: 0);
         return aligned ? identities / (double)query.Length : 0.0;
     }
 
     /// <summary>
     /// diag_test_aapn (protein, dipeptides) / diag_test_aapn_est (nucleotide, 4-mers without N)
-    /// followed by local_band_align: whether the band alignment succeeded, its number of
-    /// identical aligned residues (iden_no = count3 under -G 1) and best_sum (k-mer hits in band).
+    /// followed by local_band_align: whether the band alignment succeeded and its number of
+    /// identical aligned residues (iden_no = count3 under -G 1). With fewer than
+    /// <paramref name="requiredBestSum"/> k-mer hits in the band (best_sum) nothing is aligned.
     /// </summary>
-    private static (bool Aligned, int Identities, int BestSum) CdHitAlign(
-        int[] query, int[] rep, CdHitContext ctx, int requiredAa1)
+    private static (bool Aligned, int Identities) CdHitAlign(
+        int[] query, int[] rep, CdHitContext ctx, int requiredAa1, int requiredBestSum)
     {
         int len1 = query.Length, len2 = rep.Length;
         int bandWidth = CdHitBandWidth < len1 + len2 - 2 ? CdHitBandWidth : len1 + len2 - 2;
 
         var (bandLeft, bandCenter, bandRight, bestSum) =
             CdHitDiagonalBand(query, rep, ctx.Nucleotide, bandWidth, requiredAa1, ctx.Threshold);
-        var (aligned, identities) = CdHitLocalBandAlign(query, rep, ctx.Nucleotide, bandLeft, bandCenter, bandRight);
-        return (aligned, identities, bestSum);
+        if (bestSum < requiredBestSum)
+            return (false, 0);
+        return CdHitLocalBandAlign(query, rep, ctx.Nucleotide, bandLeft, bandCenter, bandRight);
     }
 
     /// <summary>
@@ -1098,6 +1295,35 @@ public static class PanGenomeAnalyzer
     #region Gene Presence/Absence Matrix
 
     /// <summary>
+    /// Clusters <paramref name="genomes"/> as
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>
+    /// does and returns <see cref="CreatePresenceAbsenceMatrix"/> of the clusters. Cheaper than the two calls: the
+    /// clusters' average identities (an alignment of every pair of members), which the matrix does not hold, are not computed.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → no rows.</param>
+    /// <param name="identityThreshold">CD-HIT global identity cutoff (default 0.9).</param>
+    /// <param name="sequenceType">Alphabet (CD-HIT vs CD-HIT-EST).</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">Nucleotide genes: cd-hit-est <c>-r 1</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="identityThreshold"/> is outside [0,1] or NaN.</exception>
+    public static IReadOnlyList<GenePresenceRow> ClusterPresenceAbsence(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold = DefaultIdentityThreshold,
+        GeneSequenceType sequenceType = GeneSequenceType.Auto,
+        bool emulateCdHitWordFilter = false,
+        bool compareBothStrands = true)
+    {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
+        if (genomes == null || genomes.Count == 0)
+            return Array.Empty<GenePresenceRow>();
+
+        var clusters = ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: false).ToList();
+        return CreatePresenceAbsenceMatrix(genomes, clusters).ToList();
+    }
+
+    /// <summary>
     /// Creates a gene presence/absence matrix: one row per genome, one column per gene
     /// cluster. A cluster is present in a genome when at least one of its member genes
     /// comes from that genome, i.e. when the genome is listed in the cluster's
@@ -1338,12 +1564,11 @@ public static class PanGenomeAnalyzer
         double identityThreshold = DefaultIdentityThreshold,
         int permutations = AllGenomeOrderings)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
         if (genomes == null || genomes.Count == 0)
             return EmptyHeapsFit();
 
-        var clusters = ClusterGenes(genomes, identityThreshold).ToList();
-        var matrix = CreatePresenceAbsenceMatrix(genomes, clusters);
-        return FitHeapsLaw(matrix, permutations);
+        return FitHeapsLaw(ClusterPresenceAbsence(genomes, identityThreshold), permutations);
     }
 
     /// <summary>
@@ -1365,6 +1590,17 @@ public static class PanGenomeAnalyzer
     }
 
     /// <summary>
+    /// Element k is the number of clusters present in exactly k of the G genomes (k = 0..G).
+    /// </summary>
+    private static int[] ClustersByOccupancy(bool[][] presence)
+    {
+        var counts = new int[presence.Length + 1];
+        for (int c = 0; c < presence[0].Length; c++)
+            counts[presence.Count(row => row[c])]++;
+        return counts;
+    }
+
+    /// <summary>
     /// Mean number of new clusters at positions N = 2..G over all G! genome orderings.
     /// A cluster present in k of G genomes first appears at position N with probability
     /// C(G−N, k−1)/C(G, k) = [Π_{i=0}^{N−2} (G−k−i)/(G−i)] · k/(G−N+1).
@@ -1372,9 +1608,7 @@ public static class PanGenomeAnalyzer
     private static double[] ExpectedNewGeneCurve(bool[][] presence)
     {
         int genomeCount = presence.Length;
-        var clustersByOccupancy = new int[genomeCount + 1];
-        for (int c = 0; c < presence[0].Length; c++)
-            clustersByOccupancy[presence.Count(row => row[c])]++;
+        var clustersByOccupancy = ClustersByOccupancy(presence);
 
         var expected = new double[genomeCount - 1];
         for (int k = 1; k <= genomeCount; k++)
@@ -1542,11 +1776,13 @@ public static class PanGenomeAnalyzer
     /// (Roary core: "a gene being in at least 99% of samples"; Page et al., 2015). Same rule
     /// as the core partition of <see cref="ConstructPanGenome"/>. totalGenomes &lt;= 0 → none.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is outside [0,1] or NaN.</exception>
     public static IEnumerable<GeneCluster> GetCoreGeneClusters(
         IEnumerable<GeneCluster> clusters,
         int totalGenomes,
         double threshold = 0.99)
     {
+        ArgumentGuard.ThrowIfNotFraction(threshold);
         // Roary core definition (Page et al., 2015): present in at least `threshold` of the
         // genomes, i.e. occupancy/totalGenomes >= threshold (a fractional test, not
         // floor(threshold*totalGenomes)).
@@ -1941,7 +2177,8 @@ public static class PanGenomeAnalyzer
     // order; null when the cluster has paralogs or a gene id cannot be identified. An id that
     // occurs in one genome only identifies itself; an id shared by several genomes is read from
     // cluster.GenomeIds at the same position (ClusterGenes lists the two in parallel for
-    // single-copy clusters).
+    // single-copy clusters). A member on the '-' strand (cluster.GeneStrands) is returned as its
+    // reverse complement, so that the members are aligned in one orientation.
     private static List<(string GenomeId, string Sequence)>? ResolveSingleCopyMembers(
         GeneCluster cluster,
         Dictionary<string, Dictionary<string, string>> index,
@@ -1962,10 +2199,21 @@ public static class PanGenomeAnalyzer
 
             if (!index.TryGetValue(genomeId, out var genes) || !genes.TryGetValue(geneIds[i], out var sequence))
                 return null;
+            if (cluster.GeneStrands is { } strands && i < strands.Count && strands[i] == '-')
+                sequence = ReverseStrand(sequence);
             members.Add((genomeId, sequence));
         }
 
         return members;
+    }
+
+    // The other strand of a gene that matched as '-' (RNA input stays RNA).
+    private static string ReverseStrand(string sequence)
+    {
+        string reverse = SequenceExtensions.ReverseComplementKeepingCase(sequence);
+        return sequence.AsSpan().IndexOfAny('U', 'u') >= 0
+            ? reverse.Replace('T', 'U').Replace('t', 'u')
+            : reverse;
     }
 
     // Gene id → the genomes that have a gene with that id.

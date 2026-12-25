@@ -21,20 +21,28 @@ intervening genes), chains scoring ≥ 50×`minBlockSize` are kept if their coll
 `maxEValue`. `genomeId` names the chromosome; genes are ordered by `start`, and real coordinates are required
 by the E-value. With the defaults an isolated, perfectly collinear run needs 7 gene pairs (E = 4.6e-6).
 
+For duplicated segments inside one genome (MCScanX `-b 1`) use `find_collinear_blocks_within_genome`
+(Chromosome server).
+
+Anchors are `orthologMap` or the many-to-many `anchorPairs` (`{ gene1Id, gene2Id }`), not both. `includeVisualization` adds a one-line-per-block text rendering (`ComparativeGenomics.VisualizeSynteny`).
+
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L129](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L129)
+- Source: [ComparativeGenomics.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genome1Genes` | array of Gene | Yes | Genes of genome 1 |
-| `genome2Genes` | array of Gene | Yes | Genes of genome 2 |
-| `orthologMap` | object | Yes | `genome1 gene id → genome2 gene id` |
-| `minBlockSize` | integer | No | MCScanX `MATCH_SIZE`; score cutoff 50× (default 5) |
-| `maxGap` | integer | No | MCScanX `MAX_GAPS`, intervening genes (default 25) |
-| `maxEValue` | number | No | MCScanX `E_VALUE` (default 1e-5) |
+| `genome1Genes` | object[] | Yes | Genes of genome 1. |
+| `genome2Genes` | object[] | Yes | Genes of genome 2. |
+| `orthologMap` | object | No | Mapping from genome1 gene id to genome2 gene id (omit when anchorPairs is given). |
+| `minBlockSize` | integer | No | MCScanX MATCH_SIZE: chain-score cutoff is 50 × this (default 5). |
+| `maxGap` | integer | No | MCScanX MAX_GAPS: maximum intervening genes between anchors (default 25). |
+| `maxEValue` | number | No | MCScanX E_VALUE: keep blocks with E-value below this (default 1e-5). |
+| `anchorPairs` | object[] | No | Many-to-many anchors (gene1Id, gene2Id); a gene may occur in several pairs, unknown ids are ignored. Give this or orthologMap. |
+| `overlapWindow` | integer | No | MCScanX OVERLAP_WINDOW: matches sharing a gene within this many genes are collapsed to one anchor (default 5). |
+| `includeVisualization` | boolean | No | Also return a one-line-per-block text rendering (default false). |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence? }`.
 
@@ -42,7 +50,8 @@ A Gene is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity, score, eValue }` (`identity` is a constant 1.0 placeholder) |
+| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity, score, eValue }` (`identity` is null: an ortholog map carries no identities) |
+| `visualization` | string or null | Text rendering; null unless requested |
 
 ## Errors
 
@@ -50,7 +59,7 @@ None (empty inputs yield an empty result).
 
 ## Examples
 
-### Example 1: Five collinear anchors
+### Example 1: Seven collinear anchors
 
 **User Prompt:**
 > Find syntenic blocks for 7 genes g0..g6 mapping 1:1 to h0..h6 in the same order.
@@ -77,5 +86,6 @@ Seven adjacent collinear anchors form one forward block (MCScanX reports the sam
 ## See Also
 
 - [find_orthologs](find_orthologs.md)
+- `find_collinear_blocks_within_genome` (Chromosome server) — duplicated segments inside one genome
 - [detect_rearrangements](detect_rearrangements.md)
 - [reversal_distance](reversal_distance.md)
