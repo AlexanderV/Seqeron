@@ -480,7 +480,19 @@ public static partial class OncologyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(score), score, "MSI score must be a finite value in [0,1].");
         }
 
-        return score >= MsiHighScoreThreshold ? MsiStatus.MSI_High : MsiStatus.MSS;
+        return MsiStatusAtCutoff(score, MsiHighScoreThreshold);
+    }
+
+    // Binary MSI call on a continuous score; every cut-off (MSIsensor2, paired, tumor-only) is inclusive.
+    private static MsiStatus MsiStatusAtCutoff(double score, double cutoff) =>
+        score >= cutoff ? MsiStatus.MSI_High : MsiStatus.MSS;
+
+    private static void RequireMinimumCoverage(MsiSensorOptions options)
+    {
+        if (options.MinimumCoverage < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinimumCoverage, "MinimumCoverage must be ≥ 1.");
+        }
     }
 
     /// <summary>
@@ -713,11 +725,7 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(loci);
         options ??= new MsiSensorOptions();
-        if (options.MinimumCoverage < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.MinimumCoverage, "MinimumCoverage must be ≥ 1.");
-        }
-
+        RequireMinimumCoverage(options);
         if (!(options.ComentropyThreshold >= 0.0))
         {
             throw new ArgumentOutOfRangeException(
@@ -743,7 +751,7 @@ public static partial class OncologyAnalyzer
         MsiStatus? status = null;
         if (options.TumorOnlyMsiHighScoreThreshold is { } threshold)
         {
-            status = score >= threshold ? MsiStatus.MSI_High : MsiStatus.MSS;
+            status = MsiStatusAtCutoff(score, threshold);
         }
 
         return new MsiTumorOnlyResult(unstable, evaluated, score, status, results);
@@ -794,11 +802,7 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(loci);
         options ??= new MsiSensorOptions();
-        if (options.MinimumCoverage < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), options.MinimumCoverage, "MinimumCoverage must be ≥ 1.");
-        }
-
+        RequireMinimumCoverage(options);
         if (!(options.FdrThreshold >= 0.0 && options.FdrThreshold <= 1.0))
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.FdrThreshold, "FdrThreshold must be in [0,1].");
@@ -835,7 +839,7 @@ public static partial class OncologyAnalyzer
         }
 
         double score = CalculateMSIScore(unstable, evaluated.Length);
-        MsiStatus status = score >= options.MsiHighScoreThreshold ? MsiStatus.MSI_High : MsiStatus.MSS;
+        MsiStatus status = MsiStatusAtCutoff(score, options.MsiHighScoreThreshold);
         return new MsiSensorResult(new MsiResult(unstable, evaluated.Length, score, status), results);
     }
 

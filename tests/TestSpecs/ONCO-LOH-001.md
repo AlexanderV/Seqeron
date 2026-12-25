@@ -226,3 +226,4 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnal
 | G6 | LOH covering exactly 90% / 90% − 1 bp of an arm | excluded / included | SSED "≥ 90%" |
 | G7 | arm loss split by copy number | one excluded event | implementation convention (algorithm doc §2.6) |
 | G8 | nothing assessable; null; bad arguments | `null` percent; exceptions | contract |
+| G9 | `CallLoh` arm split, chr1-22 and X, GRCh38 and GRCh37 | p ends at the acen start, q starts at the acen end | UCSC cytoBand `acen` |

@@ -1,3 +1,5 @@
+using Seqeron.Genomics.IO;
+
 namespace Seqeron.Genomics.Oncology;
 
 public static partial class OncologyAnalyzer
@@ -33,8 +35,8 @@ public static partial class OncologyAnalyzer
         double normalVafThreshold = DefaultNormalVafThreshold)
     {
         ArgumentNullException.ThrowIfNull(variants);
-        ValidateThreshold(tumorVafThreshold, nameof(tumorVafThreshold));
-        ValidateThreshold(normalVafThreshold, nameof(normalVafThreshold));
+        ArgumentGuard.ThrowIfNotFraction(tumorVafThreshold);
+        ArgumentGuard.ThrowIfNotFraction(normalVafThreshold);
 
         var calls = new List<SomaticCall>();
         foreach (var variant in variants)
@@ -53,8 +55,8 @@ public static partial class OncologyAnalyzer
         double tumorVafThreshold = DefaultTumorVafThreshold,
         double normalVafThreshold = DefaultNormalVafThreshold)
     {
-        ValidateThreshold(tumorVafThreshold, nameof(tumorVafThreshold));
-        ValidateThreshold(normalVafThreshold, nameof(normalVafThreshold));
+        ArgumentGuard.ThrowIfNotFraction(tumorVafThreshold);
+        ArgumentGuard.ThrowIfNotFraction(normalVafThreshold);
 
         double tumorVaf = CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads);
         double normalVaf = CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
@@ -817,14 +819,24 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// P(observed base | allele) of one base call of Phred quality Q (ε = 10^(−Q/10)): 1 − ε for the allele it
+    /// matches, ε/3 for any other. Shared by the Mutect2 (Pair-HMM form) and Strelka likelihoods.
+    /// </summary>
+    private static (double Match, double Mismatch) BaseCallProbabilities(int baseQuality)
+    {
+        double epsilon = QualityScoreAnalyzer.PhredToErrorProbability(baseQuality);
+        return (1.0 - epsilon, epsilon / PairHmmTristateCorrection);
+    }
+
+    /// <summary>
     /// Log-likelihood row (ref, alt) of one base of quality Q: ln(1−ε) for the allele it matches, ln(ε/3)
     /// otherwise, floored by the global mismapping rate Q45.
     /// </summary>
     private static double[] Mutect2ReadLogLikelihoods(int baseQuality, bool supportsRef, bool supportsAlt)
     {
-        double epsilon = Math.Pow(10.0, -baseQuality / 10.0);
-        double match = Math.Log(1.0 - epsilon);
-        double mismatch = Math.Log(epsilon / PairHmmTristateCorrection);
+        (double matchProbability, double mismatchProbability) = BaseCallProbabilities(baseQuality);
+        double match = Math.Log(matchProbability);
+        double mismatch = Math.Log(mismatchProbability);
 
         double[] row = { supportsRef ? match : mismatch, supportsAlt ? match : mismatch };
         Mutect2ApplyMismappingFloor(row, DefaultMutect2GlobalReadMismappingRatePhred);
@@ -1013,15 +1025,8 @@ public static partial class OncologyAnalyzer
 
     private static void ValidateReadCounts(int refReads, int altReads)
     {
-        if (refReads < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "Ref read count cannot be negative.");
-        }
-
-        if (altReads < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(altReads), altReads, "Alt read count cannot be negative.");
-        }
+        RequireNonNegative(refReads, nameof(refReads));
+        RequireNonNegative(altReads, nameof(altReads));
     }
 
     private static void ValidateFiniteThreshold(double value, string paramName)
@@ -1330,14 +1335,20 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// The two factors of the joint frequency prior: ln(1 − γ) for f_t = f_n and ln[γ/(states − 1)] for each
+    /// f_t ≠ f_n.
+    /// </summary>
+    private static (double Same, double Different) StrelkaJointLogPriors(double somaticPrior, int stateCount)
+        => (Math.Log(1 - somaticPrior), Math.Log(somaticPrior) - Math.Log(stateCount - 1));
+
+    /// <summary>
     /// Unnormalised ln P of the non-somatic states (f_t = f_n) and, per normal state, of the somatic states, for
     /// the joint prior π(f_n)·(1−γ) if f_t = f_n, π(f_n)·γ/(states−1) otherwise.
     /// </summary>
     private static (double NonSomatic, double[] Somatic) StrelkaJointSums(
         double[] normalPrior, double[] normal, double[] tumor, double somaticPrior)
     {
-        double logSame = Math.Log(1 - somaticPrior);
-        double logDifferent = Math.Log(somaticPrior) - Math.Log(normal.Length - 1);
+        (double logSame, double logDifferent) = StrelkaJointLogPriors(somaticPrior, normal.Length);
         double nonSomatic = double.NegativeInfinity;
         var somatic = new double[normal.Length];
         for (int n = 0; n < normal.Length; n++)
@@ -1439,9 +1450,7 @@ public static partial class OncologyAnalyzer
         foreach (StrelkaRead read in reads)
         {
             int observed = StrelkaBaseIndex(read.Base, nameof(reads));
-            double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
-            double match = 1 - error;
-            double mismatch = error / 3;
+            (double match, double mismatch) = BaseCallProbabilities(read.BaseQuality);
             for (int b = 0; b < StrelkaBaseCount; b++)
             {
                 likelihood[b] += Math.Log(observed == b ? match : mismatch);
@@ -1486,9 +1495,7 @@ public static partial class OncologyAnalyzer
                 foreach (StrelkaRead read in reads)
                 {
                     int observed = StrelkaBaseIndex(read.Base, nameof(reads));
-                    double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
-                    double match = 1 - error;
-                    double mismatch = error / 3;
+                    (double match, double mismatch) = BaseCallProbabilities(read.BaseQuality);
                     double onStrand, offStrand;
                     if (observed == reference)
                     {
@@ -1524,7 +1531,7 @@ public static partial class OncologyAnalyzer
         double[] tumor = StrelkaLogLikelihoods(tumorReads);
         double[] normal = StrelkaLogLikelihoods(normalReads);
 
-        double logSame = Math.Log(1 - somaticPrior);
+        (double logSame, _) = StrelkaJointLogPriors(somaticPrior, StrelkaStateCount);
         (double nonSomatic, double[] somaticByNormal) = StrelkaJointSums(priors.Somatic, normal, tumor, somaticPrior);
         double somatic = somaticByNormal.Aggregate(double.NegativeInfinity, StatisticsHelper.LogAddExp);
 
@@ -2002,8 +2009,7 @@ public static partial class OncologyAnalyzer
     /// <summary>SGT: most probable joint state whose normal is a diploid genotype.</summary>
     private static string StrelkaSomaticGenotype(double[] prior, double[] normal, double[] tumor, double somaticPrior)
     {
-        double logSame = Math.Log(1 - somaticPrior);
-        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaIndelStateCount - 1);
+        (double logSame, double logDifferent) = StrelkaJointLogPriors(somaticPrior, StrelkaIndelStateCount);
         (int Normal, int Tumor) best = (0, 0);
         double bestValue = double.NegativeInfinity;
         for (int n = 0; n < StrelkaIndelGenotypeCount; n++)
@@ -2843,14 +2849,6 @@ public static partial class OncologyAnalyzer
         }
 
         return totalReads == 0 ? 0.0 : (double)altReads / totalReads;
-    }
-
-    private static void ValidateThreshold(double value, string paramName)
-    {
-        if (double.IsNaN(value) || value < 0.0 || value > 1.0)
-        {
-            throw new ArgumentOutOfRangeException(paramName, value, "Threshold must be in the range [0, 1].");
-        }
     }
 
     #endregion
