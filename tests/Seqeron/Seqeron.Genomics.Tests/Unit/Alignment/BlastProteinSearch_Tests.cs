@@ -143,4 +143,37 @@ public class BlastProteinSearch_Tests
             Is.EqualTo((score, 0, 110, 0, 112, 74)));
         Assert.That(hits[0].EValue, Is.EqualTo(eValue).Within(0.0051 * Math.Pow(10, Math.Floor(Math.Log10(eValue)))));
     }
+
+    private const string TieQuery =
+        "GGGGELSWSRGGAGSSWLIGVEPETGFSKNLGEWSDIGMCSYGTGGLGGVGGVGLGQFGDGCDGDAIRSGTRVG";
+
+    private const string TieSubject =
+        "FDSELIRAGHSRGQYGYLGTGQPQNFMNGGQGPMSKNVSGAHQPQFQLEEIQSDGQCGVLDGGEGGLKETIFTLDGGGKLGFEKGGPGGTNAATAGAHFN" +
+        "LTAVMMGLGDTARDKGPGLGLGWNCVTGAGPQASHSGPGLIGVGDRQAGGGLLDPGGPCKGEGRGGCTSYAFFVGGDDEATARKWAAEVGHSQLPASGPF" +
+        "NMGYTEYGTVGQGEDTVEGGGNSDKDGGFGDGFCGPSGGQTCGAADWGGFGGAGRPAEGVDGGGNAQAGDGTGGSSKEGLGAIGDQLGVDLSIDPVALVP" +
+        "HGCHAGTGLGGCAMEGSDLMKGGHINRAKVPTYNFRLANLNGFNSAKIRYGGKALEGDFPGILTGEGPAVWVLQLEGSGPVTGKQDLVVVGEGCMGEETL" +
+        "QENLPGGSMTKIGIAGILNGEQLNLGLSAPTDYQEWGKEDLEGGAQALLNHNGGLLIIRAMGGLQYYREGPQGDLGLNEKPGGTGACIFGSIDVGISGSI";
+
+    // BLAST+ 2.12.0 blastp -db -seg no -comp_based_stats 0 -dbsize 22869 -use_sw_tback: successive Smith-Waterman alignments of a
+    // subject with several preliminary HSPs; an equally scoring alignment inside another one is not reported.
+    [Test]
+    public void Search_SmithWatermanTraceback_AsBlastp()
+    {
+        var hits = BlastProteinSearch.Search(TieQuery, [TieSubject], new BlastProteinSearch.Options
+        {
+            CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None,
+            EffectiveDatabaseLength = 22869,
+            SmithWatermanTraceback = true,
+        });
+
+        Assert.That(hits.Select(h => (h.Score, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Identities, h.Columns)),
+            Is.EqualTo(new[]
+            {
+                (52, 2, 65, 218, 275, 22, 68), (44, 1, 15, 75, 89, 7, 15), (33, 40, 64, 133, 161, 12, 29),
+                (32, 30, 49, 47, 66, 8, 20), (31, 1, 62, 155, 214, 17, 64),
+            }));
+        Assert.That(hits[0].EValue, Is.EqualTo(0.013).Within(0.0005));
+        Assert.That(hits[0].AlignedQuery.Replace("-", string.Empty), Is.EqualTo(TieQuery.Substring(2, 64)));
+        Assert.That(hits[0].AlignedSubject.Replace("-", string.Empty), Is.EqualTo(TieSubject.Substring(218, 58)));
+    }
 }

@@ -30,6 +30,11 @@ public static class BlastProteinSearch
         /// <c>blastp</c>). Without <see cref="SegFilterQuery"/> it has no effect.</summary>
         public bool SoftMasking { get; init; }
 
+        /// <summary><c>-use_sw_tback</c>: the final alignments of a subject selected by the word-seeded preliminary search are
+        /// Smith-Waterman alignments (<see cref="BlastCompositionRedo.ProteinQuery"/>): one if the subject has one preliminary
+        /// HSP, else successive non-overlapping ones (default no).</summary>
+        public bool SmithWatermanTraceback { get; init; }
+
         /// <summary><c>-evalue</c>: largest reported E-value (default 10).</summary>
         public double MaxEValue { get; init; } = 10.0;
 
@@ -161,6 +166,8 @@ public static class BlastProteinSearch
             var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             byte[] queryCodes = BlastProteinExtension.Codes(query);
 
+            var smithWaterman = options.SmithWatermanTraceback ? new BlastCompositionRedo.ProteinQuery(masked, mode) : null;
+
             var subjects = new List<(double EValue, int Score, int Index, List<Hit> Hits)>();
             for (int s = 0; s < _sequences.Length; s++)
             {
@@ -178,7 +185,32 @@ public static class BlastProteinSearch
                     continue;
 
                 var hits = new List<Hit>();
-                if (mode == BlastCompositionAdjustment.Mode.None)
+                if (smithWaterman is not null)
+                {
+                    var best = preliminary.Order(Comparer<BlastProteinExtension.Hsp>.Create(BlastProteinExtension.CompareByScore)).First();
+                    var seed = new BlastCompositionRedo.ProteinAlignmentResult(best.Score, best.QStart, best.QEnd - 1,
+                        best.SStart, best.SEnd - 1, 0, 0);
+                    // Blast_RedoOneMatchSmithWaterman: the Karlin-Altschul E-value over the effective search space
+                    foreach (var (a, operations) in smithWaterman.Traceback(subject, seed,
+                        score => BlastStatistics.EValue(score, gapped, query.Length, databaseLength, _sequences.Length) < options.MaxEValue,
+                        preliminary.Count > 1))
+                    {
+                        double eValue = BlastStatistics.SpougeEValue(a.Score, spouge, query.Length, subject.Length, databaseLength);
+                        if (eValue > options.MaxEValue)
+                            continue;
+                        var h = new BlastProteinExtension.Hsp
+                        {
+                            QStart = a.QueryStart,
+                            QEnd = a.QueryEnd + 1,
+                            SStart = a.SubjectStart,
+                            SEnd = a.SubjectEnd + 1,
+                            Subject = BlastProteinExtension.Codes(subject),
+                            Script = RunLengths(operations),
+                        };
+                        Add(h, a.ReportedScore, eValue);
+                    }
+                }
+                else if (mode == BlastCompositionAdjustment.Mode.None)
                 {
                     foreach (var h in BlastProteinExtension.Traceback(masked, preliminary, parameters))
                     {
@@ -233,6 +265,20 @@ public static class BlastProteinSearch
                 return c != 0 ? c : y.Index.CompareTo(x.Index); // s_EvalueCompareHSPLists: larger oid first
             });
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
+        }
+
+        private static List<(byte Op, int Count)> RunLengths(List<byte> operations)
+        {
+            var script = new List<(byte Op, int Count)>();
+            foreach (byte op in operations)
+            {
+                if (script.Count > 0 && script[^1].Op == op)
+                    script[^1] = (op, script[^1].Count + 1);
+                else
+                    script.Add((op, 1));
+            }
+
+            return script;
         }
 
         private static void Validate(Options options)
