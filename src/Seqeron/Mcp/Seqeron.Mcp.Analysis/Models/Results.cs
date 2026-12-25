@@ -1048,6 +1048,12 @@ public record CompareGenomesResult(
     int GenomeSpecificGenes1,
     int GenomeSpecificGenes2);
 
+/// <summary>Conservation of one gene; <c>Searches</c> are ProteinVsProteins, GeneVsGenome, ProteinVsGenome.</summary>
+public record GeneConservationItem(string GeneId, bool Conserved, string[] Searches);
+
+/// <summary>Result of <c>find_conserved_genes</c>.</summary>
+public record FindConservedGenesResult(GeneConservationItem[] Items, int ConservedGenes);
+
 /// <summary>Result of <c>reversal_distance</c>.</summary>
 public record ReversalDistanceResult(int Distance);
 

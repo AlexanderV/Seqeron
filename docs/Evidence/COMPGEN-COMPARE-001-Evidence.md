@@ -146,3 +146,17 @@ Here S, S₀…S₄ are distinct ≥60-nt sequences each shared identically by b
   960 simulated pairs, decisions identical to BLAST+ 2.12.0 `blastn -task blastn -dust no -evalue 1e-6`.
 - **Co-orthologs.** Dispensable = absent from the other genome, so in-paralog copies are core; supply InParanoid or
   homology pairs to the second `CompareGenomes` overload.
+
+## Addendum 2026-12-25 (B18 WP8) — Tettelin three-search conservation
+
+- Source opened: PMC1216834 (full text), Methods "Shared and Strain-Specific Genes": pairwise comparison by (i) ssearch 3.4
+  on predicted proteins, (ii) fasta 3.4 of ORFs against the other strain's complete DNA, (iii) tfasty 3.4 of proteins against
+  the other strain's complete DNA; conserved if at least one produced an alignment with >= 50% sequence conservation over 50%
+  of the protein/gene length. No options, matrices or E-value cut-off are stated; "conservation" is not defined.
+- Reference program: Debian `fasta3` 36.3.8i (`ssearch36`, `fasta36`, `tfasty36`, `-m 8 -q`). Observed: reverse-strand DNA
+  query rows have qstart > qend; tfasty query coordinates are amino acids.
+- Constructed strain pair (6 genes of 90 aa; strain B: annotated copy; unannotated reverse-strand copy; two 1-nt deletions;
+  45% residue substitution; absent; first 35 codons only). Independent Python application of the rule to the program output:
+  annotated {ssearch, fasta, tfasty}, unannotated {fasta, tfasty}, frameshift {fasta, tfasty}, diverged {fasta} (48.89%
+  protein identity, 58.91% over 258/273 nt), absent {}, truncated {} (coverage). Locked by
+  `ComparativeGenomics_TettelinConservation_Tests`.

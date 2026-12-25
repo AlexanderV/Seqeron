@@ -66,6 +66,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_clumps",
         "find_common_regions",
         "find_conserved_clusters",
+        "find_conserved_genes",
         "find_degenerate_motif",
         "find_degenerate_repeats",
         "find_direct_repeats",

@@ -177,3 +177,11 @@
 - Added MUST cases (canonical test file): blocks sharing a gene (26/30), unequal genome sizes (14/107), co-orthologs
   are core (groups counted), circular chromosomes forwarded, unknown pair / repeated id throw, chance 5-mer
   similarity of unrelated 900-nt genes is not an ortholog (BLAST+ 2.12.0 reference). MCP: `orthologMethod`.
+
+## Addendum 2026-12-25 (B18 WP8) — Tettelin three-search conservation
+
+Canonical method `FindConservedGenesFromAlignments` (+ `ParseFastaTabularAlignments`), file
+`Unit/Analysis/ComparativeGenomics_TettelinConservation_Tests.cs`; source PMC1216834, reference FASTA 36.3.8i.
+MUST: per-gene search sets equal the independent application of the rule to real `ssearch36` / `fasta36` / `tfasty36`
+output; a protein-only search misses unannotated genes; 50% / 50% inclusive; alignments not added up; reverse-strand DNA
+coverage; `-m 8` comments skipped; invalid input throws. MCP `find_conserved_genes`: delegation and empty input.
