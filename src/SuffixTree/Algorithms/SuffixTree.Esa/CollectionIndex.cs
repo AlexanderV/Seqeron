@@ -11,9 +11,11 @@ namespace SuffixTree.Esa;
 /// readers; every method registers with the reader gate of the tree for the length of the call (as <see cref="DocumentMap"/>), so a disposed tree gives <see cref="ObjectDisposedException"/> and nothing reads an unmapped page.
 /// <para><b>A hit</b> is a <see cref="CollectionHit"/>: (document, offset in the document, strand). <b>Count and locate</b> are the strand layer (<see cref="StrandSearch"/>: the pattern is searched as itself and as its reverse complement against the one index, a palindrome is
 /// counted twice, <see cref="StrandMode.Both"/> is every forward hit and then every reverse hit) with the position mapped to its document. In a separated collection every occurrence of a pattern lies inside one document, because the pattern cannot hold the separator
-/// (<b>a pattern that holds it is refused by name</b>, as is <b>the empty pattern</b>: the oracles of S3.1 say so); in a legacy collection the answers are exact through the <b>border filter</b>: an occurrence is a hit only when it lies inside its document, the slice of the suffix array is
+/// (<b>a pattern that holds it is refused by name</b>, as is <b>the empty pattern</b>: the oracles of S3.1 say so; <b>the reverse strand of a pattern whose reverse complement holds the separator letter has no hit and is not refused</b>, because the separator may be a letter of
+/// the complement table, R or Y, K or M, S, W, N, and no document holds it: such a strand contributes nothing to the count, the locate, the listing and the count of the documents, which agree with the oracle that scans each document alone); in a legacy collection the answers are exact through the <b>border filter</b>: an occurrence is a hit only when it lies inside its document, the slice of the suffix array is
 /// read and each position is checked against the starts (<c>LongCount</c> costs O(min(count, m x r)) reads, m the pattern length, r the number of documents).</para>
-/// <para><b>The walks per document</b> (matching statistics, MEM, MUM, SMEM seeds: the walks of S3.3 - S3.5 over the whole text, which are exact with no filter because the query never holds the separator) give every match its document and offset; <b>they are refused by name in a
+/// <para><b>The walks per document</b> (matching statistics, MEM, MUM, SMEM seeds: the walks of S3.3 - S3.5 over the whole text, which are exact with no filter because <b>a query that holds the separator letter on a strand that is searched is refused by name</b>: the query itself in
+/// <see cref="StrandMode.Forward"/> and <see cref="StrandMode.Both"/>, its reverse complement, that is a query letter whose complement is the separator, in <see cref="StrandMode.Reverse"/> and <see cref="StrandMode.Both"/>; the message names the letter, its index in the query and the strand) give every match its document and offset; <b>they are refused by name in a
 /// legacy collection</b> (<see cref="NotSupportedException"/> that says that the container has no separator between its documents and that it is rebuilt with <see cref="FastaOptions.Separator"/>), and so are the k-common substrings and the counting pass.</para>
 /// <para><b>Documents of a pattern.</b> <see cref="ListDocuments"/> lists them by the slice of the suffix array through the starts and a stamp array of r entries (O(occurrences)); <see cref="CountDocuments"/> counts them by the colour-counting pass of ADR-006 section 6 (Hui 1992), built on demand
 /// and kept for the life of the instance, and reads a count in O(1); the count equals the listing on every pattern.</para>
@@ -89,7 +91,7 @@ public sealed partial class CollectionIndex
     // ------------------------------------------------------------------------------------------------------------------------ count and locate
 
     /// <summary>The number of hits of <paramref name="pattern"/> on the strands of <paramref name="mode"/>: the occurrences that lie inside one document, forward, of the reverse complement, or both (a palindrome counts twice).</summary>
-    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection.</param>
+    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection (refused by name). <b>The reverse strand of a pattern whose reverse complement holds the separator letter has no hit</b> (the separator may be a letter of the complement table: the pattern holds the letter whose complement it is, Y for the separator R): it adds nothing and is not refused.</param>
     /// <param name="mode">The strands.</param>
     /// <param name="alphabet">The alphabet of the complement (not read in <see cref="StrandMode.Forward"/>).</param>
     /// <returns>The count, at 64 bits.</returns>
@@ -102,14 +104,14 @@ public sealed partial class CollectionIndex
         using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
         CheckCall(mode, alphabet);
         CheckPattern(pattern, mode, alphabet);
-        if (_separator is not null) return StrandSearch.LongCount(_tree, pattern, mode, alphabet);
+        if (mode == StrandMode.Forward) return CountStrand(pattern);
         char[]? rented = null;
         try
         {
-            Span<char> stack = stackalloc char[mode != StrandMode.Forward && pattern.Length <= StackLetters ? pattern.Length : 0];
-            ReadOnlySpan<char> reverse = mode == StrandMode.Forward ? default : ReverseOf(pattern, stack, ref rented, alphabet);
-            long count = mode == StrandMode.Reverse ? 0 : CountFiltered(pattern);
-            if (mode != StrandMode.Forward) count += CountFiltered(reverse);
+            Span<char> stack = stackalloc char[pattern.Length <= StackLetters ? pattern.Length : 0];
+            ReadOnlySpan<char> reverse = ReverseOf(pattern, stack, ref rented, alphabet);
+            long count = mode == StrandMode.Reverse ? 0 : CountStrand(pattern);
+            if (!HoldsSeparator(reverse)) count += CountStrand(reverse);
             return count;
         }
         finally
@@ -123,7 +125,7 @@ public sealed partial class CollectionIndex
     /// reverse hits; the order within a strand is the engine's (suffix-array order), so paging with a growing <paramref name="skip"/> enumerates every hit once. In a legacy collection a hit that crosses a border is not one and is not counted by <paramref name="skip"/>; a page costs
     /// O(<paramref name="skip"/> + page + the occurrences that cross a border). Allocates nothing.
     /// </summary>
-    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection.</param>
+    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection (refused by name). The reverse strand of a pattern whose reverse complement holds the separator letter has no hit (see <see cref="LongCount"/>): nothing is written for it and it is not refused.</param>
     /// <param name="mode">The strands.</param>
     /// <param name="alphabet">The alphabet of the complement.</param>
     /// <param name="skip">How many hits to skip, over the concatenation of the strands (forward first).</param>
@@ -164,6 +166,7 @@ public sealed partial class CollectionIndex
                 reverseSkip = Math.Max(0, skip - keptSeen);
             }
 
+            if (HoldsSeparator(reverse)) return written;
             Span<CollectionHit> rest = hits[written..];
             int more = _separator is null ? LocateFiltered(reverse, Strand.Reverse, reverseSkip, rest, out _) : LocateStrand(reverse, Strand.Reverse, reverseSkip, rest);
             return written + more;
@@ -176,10 +179,38 @@ public sealed partial class CollectionIndex
 
     // ------------------------------------------------------------------------------------------------------------------------ the checks shared by the members
 
-    private static void CheckCall(StrandMode mode, StrandAlphabet alphabet)
+    internal static void CheckCall(StrandMode mode, StrandAlphabet alphabet)
     {
         ArgumentNullException.ThrowIfNull(alphabet);
         MatchingStatistics.ValidateMode(mode);
+    }
+
+    /// <summary>True when the collection is separated and <paramref name="letters"/> holds its separator letter: a strand that holds it has no hit, because no document holds the separator (a legacy collection has none).</summary>
+    private bool HoldsSeparator(ReadOnlySpan<char> letters) => _separator is { } separator && letters.Contains(separator);
+
+    /// <summary>The number of occurrences of one strand that are hits: the whole slice of a separated collection (an occurrence cannot cross a border), the occurrences inside one document of a legacy one.</summary>
+    private long CountStrand(ReadOnlySpan<char> searched) => _separator is null ? CountFiltered(searched) : _tree.Index.LongCount(searched);
+
+    /// <summary>
+    /// Refuses by name a query of a separated collection that holds the separator letter on a strand that a walk searches: the query itself on the forward strand (<see cref="StrandMode.Forward"/>, <see cref="StrandMode.Both"/>), its reverse complement on the reverse strand
+    /// (<see cref="StrandMode.Reverse"/>, <see cref="StrandMode.Both"/>), that is a query letter whose complement is the separator. A legacy collection has no separator: nothing is refused here. Called after the checks of the arguments and of the complement, before the legacy refusal of the walk.
+    /// </summary>
+    internal void CheckQuery(ReadOnlySpan<char> query, StrandMode mode, StrandAlphabet alphabet)
+    {
+        if (mode != StrandMode.Reverse) CheckForwardQuery(query);
+        if (mode == StrandMode.Forward || _separator is not { } separator) return;
+        for (int i = 0; i < query.Length; i++)
+        {
+            if (alphabet.TryComplement(query[i], out char complement) && complement == separator) throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The query holds the letter '{query[i]}' at index {i}, whose complement is the separator letter '{separator}': its reverse complement holds the separator on the reverse strand, no document holds it, a match that crosses a border is no match of a collection."), nameof(query));
+        }
+    }
+
+    /// <summary>Refuses by name a query of a separated collection that holds the separator letter on the forward strand (the check of the forward-only members).</summary>
+    internal void CheckForwardQuery(ReadOnlySpan<char> query)
+    {
+        if (_separator is not { } separator) return;
+        int at = query.IndexOf(separator);
+        if (at >= 0) throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"The query holds the separator letter '{separator}' at index {at} of the forward strand: no document holds it, a match that crosses a border is no match of a collection."), nameof(query));
     }
 
     private void CheckPattern(ReadOnlySpan<char> pattern, StrandMode mode, StrandAlphabet alphabet)
