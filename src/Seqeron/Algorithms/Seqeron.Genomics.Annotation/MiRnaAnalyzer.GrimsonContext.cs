@@ -162,15 +162,32 @@ public static partial class MiRnaAnalyzer
     /// (miRNA nt 2–7 are not all Watson–Crick paired) and instead pair the centre of the miRNA with at
     /// least 11 contiguous Watson–Crick pairs — nt 4–14, nt 5–15 or nt 4–15. G:U wobble does not count.
     /// </summary>
+    /// <param name="mRnaSequence">3'UTR / mRNA (DNA T → U applied internally).</param>
+    /// <param name="miRna">The query miRNA (at least 15 nt).</param>
+    /// <param name="excludeThreePrimeCompensatory">
+    /// Shin et al. define the class as lacking "both perfect seed pairing and 3'-compensatory pairing".
+    /// When <c>true</c> (default) a candidate that is also a 3'-compensatory site in the sense of
+    /// <see cref="FindThreePrimeCompensatorySites"/> (Friedman et al. 2009 thresholds) is not reported as
+    /// centered. Pass <c>false</c> for the bare 11-contiguous-pair rule.
+    /// </param>
+    /// <param name="allowSingleMismatch">
+    /// When <c>true</c> also reports the "near-perfect" 11-mer class analysed by Shin et al. 2010 (Fig. S1D/F legend):
+    /// 10 of the 11 positions of a window (nt 4–14 or nt 5–15) are Watson–Crick pairs and the remaining position is a
+    /// mismatch or G:U wobble. A defect at the first or the last position of the window is excluded, as in the paper
+    /// (those sites are perfect 10-mers). Default <c>false</c>: only perfect runs.
+    /// </param>
     /// <remarks>
     /// <see cref="TargetSite.Start"/>/<see cref="TargetSite.End"/> span the contiguous paired run (11 or 12 nt,
     /// <see cref="TargetSite.SeedMatchLength"/>); the duplex fields are built like those of
     /// <see cref="FindTargetSites"/>. TargetScan has no coefficients for centered sites, so
     /// <see cref="TargetSite.Score"/> is 0 and <see cref="TargetSite.ContextScore"/> is <c>null</c>.
     /// The miRNA must be at least 15 nt long (nt 4–15 are examined); a shorter miRNA yields no sites.
-    /// The additional Shin criterion "lacks 3'-compensatory pairing" is not tested.
+    /// The near-perfect class (<paramref name="allowSingleMismatch"/>) follows the Shin et al. supplement (Fig. S1D/F legend).
+    /// Shin's wording "without substantial pairing to either the 5' or the 3' ends" has no published
+    /// number and is not tested (see docs/Validation/review-2026-09/B13.md F61).
     /// </remarks>
-    public static IEnumerable<TargetSite> FindCenteredSites(string mRnaSequence, MiRna miRna)
+    public static IEnumerable<TargetSite> FindCenteredSites(
+        string mRnaSequence, MiRna miRna, bool excludeThreePrimeCompensatory = true, bool allowSingleMismatch = false)
     {
         if (string.IsNullOrEmpty(mRnaSequence) || string.IsNullOrEmpty(miRna.Sequence))
             yield break;
@@ -190,10 +207,14 @@ public static partial class MiRnaAnalyzer
                 seed = i + lastNt - nt < mrna.Length && Paired(nt);
             if (seed) continue;   // a canonical seed site, not a centered one
 
-            bool run4to14 = true, run5to15 = true;
-            for (int nt = 4; nt <= 14; nt++) run4to14 &= Paired(nt);
-            for (int nt = 5; nt <= 15; nt++) run5to15 &= Paired(nt);
+            bool run4to14 = CenteredWindowPairs(4, 14, Paired, allowSingleMismatch);
+            bool run5to15 = CenteredWindowPairs(5, 15, Paired, allowSingleMismatch);
             if (!run4to14 && !run5to15) continue;
+
+            if (excludeThreePrimeCompensatory
+                && ClassifyThreePrimeCompensatory(mrna, mirna, i + lastNt - 1,
+                    CompensatoryMinScoreGu, CompensatoryMinScoreMismatch) is not null)
+                continue;
 
             int ntFrom = run4to14 ? 4 : 5;
             int ntTo = run5to15 ? 15 : 14;
@@ -201,6 +222,111 @@ public static partial class MiRnaAnalyzer
             int length = ntTo - ntFrom + 1;
             yield return CreateTargetSite(mrna, start, length, i + lastNt - 1, mirna, miRna.Name, TargetSiteType.Centered, length);
         }
+    }
+
+    // True when nt from..to are all Watson–Crick pairs, or (allowSingleMismatch) exactly one interior position
+    // (not the first or last of the window) is a mismatch / wobble and the rest are Watson–Crick pairs.
+    private static bool CenteredWindowPairs(int from, int to, Func<int, bool> paired, bool allowSingleMismatch)
+    {
+        int defects = 0, defectNt = 0;
+        for (int nt = from; nt <= to; nt++)
+        {
+            if (paired(nt)) continue;
+            if (!allowSingleMismatch || ++defects > 1) return false;
+            defectNt = nt;
+        }
+        return defects == 0 || (defectNt != from && defectNt != to);
+    }
+
+    #endregion
+
+    #region 3'-compensatory sites (Friedman et al. 2009; Bartel 2009)
+
+    /// <summary>Friedman et al. 2009 Table 1: minimum 3'-pairing score of a 7mer/8mer site with one G:U wobble opposite miRNA nt 2–7.</summary>
+    public const double CompensatoryMinScoreGu = 6.0;
+
+    /// <summary>Friedman et al. 2009 Table 1: minimum 3'-pairing score of a 7mer/8mer site with one mismatch opposite miRNA nt 2–7.</summary>
+    public const double CompensatoryMinScoreMismatch = 7.0;
+
+    /// <summary>
+    /// Finds 3'-compensatory sites (Friedman et al. 2009, Genome Res 19:92; Bartel 2009, Cell 136:215): a 7mer-m8,
+    /// 7mer-A1 or 8mer seed match that carries exactly ONE imperfection — a G:U wobble or a single-nucleotide
+    /// mismatch — opposite miRNA nt 2–7, compensated by 3' pairing (Grimson et al. 2007 3'-pairing score) of at
+    /// least <paramref name="minScoreGu"/> / <paramref name="minScoreMismatch"/>.
+    /// </summary>
+    /// <param name="mRnaSequence">3'UTR / mRNA (DNA T → U applied internally).</param>
+    /// <param name="miRna">The query miRNA.</param>
+    /// <param name="minScoreGu">3'-pairing score cut-off for a G:U wobble site (default 6.0 = Friedman 2009 Table 1).</param>
+    /// <param name="minScoreMismatch">3'-pairing score cut-off for a mismatch site (default 7.0 = Friedman 2009 Table 1).</param>
+    /// <remarks>
+    /// Definition, as published: "A mismatch or G:U wobble must occur opposite miRNA seed nucleotides 2–7" (Fig. 3
+    /// legend); the site must otherwise be a 7mer or 8mer (nt 8 and/or the A opposite nt 1 present, nt 8 a
+    /// Watson–Crick pair); Table 1 lists "all 7mer and 8mer G:U wobble sites with 3'-pairing score ≥ 6.0" and
+    /// mismatched sites with a score ≥ 7.0 (bulged sites showed no conserved enrichment and are not emitted).
+    /// The score is <see cref="ThreePrimePairingRaw"/> in the register of the equivalent canonical site
+    /// (Friedman: ≥ 6.5 ≙ ≥ 9 contiguous 3' pairs centred on nt 13–17, all validated examples). The conservation
+    /// filter (branch length ≥ 1.0) of Table 1 is a separate step and is not applied here. TargetScan 7/8 distributes
+    /// the resulting sets as data only, so no reference code exists; the numbers above are the published definition.
+    /// Sites are returned as <see cref="TargetSiteType.ThreePrimeCompensatory"/>: Start/End as the canonical
+    /// site of the same shape, <see cref="TargetSite.SeedMatchLength"/> = number of Watson–Crick pairs in nt 2–8,
+    /// <see cref="TargetSite.Score"/> = 0 and <see cref="TargetSite.ContextScore"/> = null (no TargetScan coefficients).
+    /// <see cref="FindTargetSites"/> never returns them.
+    /// </remarks>
+    public static IEnumerable<TargetSite> FindThreePrimeCompensatorySites(
+        string mRnaSequence, MiRna miRna,
+        double minScoreGu = CompensatoryMinScoreGu, double minScoreMismatch = CompensatoryMinScoreMismatch)
+    {
+        if (string.IsNullOrEmpty(mRnaSequence) || string.IsNullOrEmpty(miRna.Sequence))
+            yield break;
+
+        string mrna = NormalizeSeed(mRnaSequence);
+        string mirna = NormalizeSeed(miRna.Sequence);
+        if (mirna.Length < 8) yield break;
+
+        // n1 = index of the mRNA base opposite miRNA nt 1 (may equal mrna.Length for a site flush with the end).
+        for (int n1 = 6; n1 <= mrna.Length; n1++)
+        {
+            var c = ClassifyThreePrimeCompensatory(mrna, mirna, n1, minScoreGu, minScoreMismatch);
+            if (c is null) continue;
+            yield return CreateTargetSite(mrna, c.Value.Start, c.Value.End - c.Value.Start + 1, n1, mirna,
+                miRna.Name, TargetSiteType.ThreePrimeCompensatory, c.Value.WcPairs);
+        }
+    }
+
+    private readonly record struct CompensatoryCandidate(int Start, int End, int WcPairs);
+
+    // Classification of the register with miRNA nt 1 opposite mrna[n1]; null unless a 3'-compensatory site.
+    private static CompensatoryCandidate? ClassifyThreePrimeCompensatory(
+        string mrna, string mirna, int n1, double minScoreGu, double minScoreMismatch)
+    {
+        if (mirna.Length < 8 || n1 < 6 || n1 > mrna.Length) return null;
+
+        int imperfect = 0;
+        bool wobble = false;
+        for (int nt = 2; nt <= 7; nt++)
+        {
+            int idx = n1 - (nt - 1);
+            char m = mrna[idx];
+            var type = RnaSecondaryStructure.GetBasePairType(mirna[nt - 1], m);
+            if (type == RnaSecondaryStructure.BasePairType.WatsonCrick) continue;
+            if (++imperfect > 1) return null;
+            wobble = type == RnaSecondaryStructure.BasePairType.Wobble;
+        }
+        if (imperfect != 1) return null;
+
+        bool hasPos8 = n1 - 7 >= 0 && IsWatsonCrick(mirna[7], mrna[n1 - 7]);
+        bool hasA1 = n1 < mrna.Length && mrna[n1] == 'A';
+        if (!hasPos8 && !hasA1) return null;   // 6mer-shaped: not a 7mer / 8mer
+
+        TargetSiteType shape = hasPos8 ? TargetSiteType.Seed7merM8 : TargetSiteType.Seed7merA1;
+        if (hasPos8 && hasA1) shape = TargetSiteType.Seed8mer;
+        int start = hasPos8 ? n1 - 7 : n1 - 6;
+        int end = hasA1 ? n1 : n1 - 1;
+
+        double score = ThreePrimePairingRaw(mrna, mirna, start, end, shape);
+        if (score < (wobble ? minScoreGu : minScoreMismatch)) return null;
+
+        return new CompensatoryCandidate(start, end, 5 + (hasPos8 ? 1 : 0));
     }
 
     // Watson-Crick (A-U, G-C) only: G:U wobble pairs do not count towards the centered-site runs.

@@ -1,5 +1,4 @@
 using System.Globalization;
-using SuffixTree.Indexing;
 
 namespace SuffixTree.Esa;
 
@@ -82,17 +81,18 @@ public sealed partial class CollectionIndex
         {
             Span<char> stack = stackalloc char[mode != StrandMode.Forward && pattern.Length <= StackLetters ? pattern.Length : 0];
             ReadOnlySpan<char> reverse = mode == StrandMode.Forward ? default : ReverseOf(pattern, stack, ref rented, alphabet);
-            IndexLocus forward = default, backward = default;
-            bool hasForward = mode != StrandMode.Reverse && _tree.TryFind(pattern, out forward);
-            bool hasBackward = mode != StrandMode.Forward && _tree.TryFind(reverse, out backward);
-            if (hasForward && hasBackward && (forward.Lo != backward.Lo || forward.Hi != backward.Hi))
+            EsaIndex index = _tree.Index;
+            long forwardLo = 0, forwardHi = 0, backwardLo = 0, backwardHi = 0;
+            bool hasForward = mode != StrandMode.Reverse && index.TryMatch(pattern, out forwardLo, out forwardHi);
+            bool hasBackward = mode != StrandMode.Forward && index.TryMatch(reverse, out backwardLo, out backwardHi);
+            if (hasForward && hasBackward && (forwardLo != backwardLo || forwardHi != backwardHi))
             {
                 RequireListable();
                 return Distinct(pattern, mode, alphabet, 0, default, out _);
             }
 
-            if (hasForward) return StoredCount(counts, forward);
-            return hasBackward ? StoredCount(counts, backward) : 0;
+            if (hasForward) return StoredCount(counts, forwardLo, forwardHi);
+            return hasBackward ? StoredCount(counts, backwardLo, backwardHi) : 0;
         }
         finally
         {
@@ -210,19 +210,20 @@ public sealed partial class CollectionIndex
     /// <summary>Reads the slice of <paramref name="searched"/> through the starts; false when <paramref name="output"/> is full.</summary>
     private bool ScanSlice(ReadOnlySpan<char> searched, uint[] marks, uint epoch, long skip, Span<long> output, ref long distinct, ref int written)
     {
-        if (!_tree.TryFind(searched, out IndexLocus locus)) return true;
-        long[]? starts = Starts();
+        EsaIndex index = _tree.Index;
+        if (!index.TryMatch(searched, out long lo, out long hi)) return true;
+        DocumentLocator? locator = Locator();
         bool filter = _separator is null;
         long m = searched.Length;
-        Span<long> chunk = stackalloc long[Chunk];
-        for (long rank = locus.Lo; rank <= locus.Hi;)
+        Span<long> chunk = stackalloc long[(int)Math.Min(Chunk, hi - lo + 1)];
+        for (long rank = lo; rank <= hi;)
         {
-            int got = MatchingStatistics.Locate(_tree, rank, locus.Hi, 0, chunk);
+            int got = index.Locate(rank, hi, 0, chunk);
             if (got == 0) break;
             rank += got;
             for (int i = 0; i < got; i++)
             {
-                long document = DocumentOf(chunk[i], starts, out long offset, out long length);
+                long document = DocumentOf(chunk[i], locator, out long offset, out long length);
                 if (filter && offset + m > length) continue;
                 if (marks[document] == epoch) continue;
                 marks[document] = epoch;
@@ -263,15 +264,14 @@ public sealed partial class CollectionIndex
     private NotSupportedException CountingRefused(long n, long r, long bytes)
         => new(string.Create(CultureInfo.InvariantCulture, $"counting the documents of a pattern for {r} documents over {n} letters needs {bytes} bytes (the counts take {PackedCounts.BitsFor(r)} bits a rank, the pass 0.133 bytes a letter and 8 bytes a document), more than the {_budget} bytes that this CollectionIndex may use; the largest number of documents at this length is {MaxCountingDocuments(n, _budget)}: list the documents with ListDocuments, or split the collection"));
 
-    private long StoredCount(PackedCounts counts, in IndexLocus locus)
+    private long StoredCount(PackedCounts counts, long lo, long hi)
     {
-        if (locus.Lo == locus.Hi) return 1;
+        if (lo == hi) return 1;
         EsaIndex index = _tree.Index;
-        long n = _textLength;
-        long after = locus.Hi + 1 <= n ? index.Lcp[locus.Hi + 1] : -1;
-        bool lastChild = after < index.Lcp[locus.Lo];
-        long first = index.Child.FirstLIndex(locus.Lo, locus.Hi, lastChild);
-        if (first <= locus.Lo || first > locus.Hi) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the first l-index {first} of the interval [{locus.Lo}, {locus.Hi}] is not inside it: the child table is damaged"));
+        long after = hi + 1 <= _textLength ? index.Lcp[hi + 1] : -1;
+        bool lastChild = after < index.Lcp[lo];
+        long first = index.Child.FirstLIndex(lo, hi, lastChild);
+        if (first <= lo || first > hi) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the first l-index {first} of the interval [{lo}, {hi}] is not inside it: the child table is damaged"));
         return counts.Get(first);
     }
 

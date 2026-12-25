@@ -228,6 +228,43 @@ public class MiRnaAnalyzer_GrimsonContext_Tests
         Assert.That(s2.SeedMatchLength, Is.EqualTo(11));
     }
 
+    // Shin 2010 Fig. S1D/F: near-perfect 11-mer = 10 of 11 positions paired, one interior mismatch or wobble.
+    // pair415[j] pairs miRNA nt 15 - j (let-7a nt 9 = U, partner A at j = 6).
+    private static string WithPartner(int nt, char partner)
+    {
+        char[] c = Rc(Let7a.Sequence.Substring(3, 12)).ToCharArray();
+        c[15 - nt] = partner;
+        return "GGGGGGGGGG" + new string(c) + "GGGGGGGGGG";
+    }
+
+    [Test]
+    public void FindCenteredSites_SingleInteriorMismatch_OnlyWhenAllowed()
+    {
+        string utr = WithPartner(9, 'C');   // nt 9 (U) opposite C: mismatch
+        Assert.That(FindCenteredSites(utr, Let7a), Is.Empty);
+        var site = FindCenteredSites(utr, Let7a, allowSingleMismatch: true).Single();
+        Assert.That(site.Type, Is.EqualTo(TargetSiteType.Centered));
+        Assert.That(site.SeedMatchLength, Is.EqualTo(12), "both windows nt 4-14 and 5-15 hold one interior defect");
+        Assert.That(FindCenteredSites(WithPartner(9, 'G'), Let7a, allowSingleMismatch: true).Single().SeedMatchLength, Is.EqualTo(12), "G:U wobble counts as the defect");
+    }
+
+    [Test]
+    public void FindCenteredSites_SingleMismatch_EdgePositionsAndTwoDefects()
+    {
+        // defect at nt 15 / nt 4: that window's end → the other window is a perfect 11-mer
+        var at15 = FindCenteredSites(WithPartner(15, 'A'), Let7a, allowSingleMismatch: true).Single();
+        Assert.That(at15.SeedMatchLength, Is.EqualTo(11));
+        var at4 = FindCenteredSites(WithPartner(4, 'A'), Let7a, allowSingleMismatch: true).Single();
+        Assert.That(at4.SeedMatchLength, Is.EqualTo(11));
+        // defect at nt 5 is interior to window 4-14 but the first position of 5-15 → 11-mer (4-14)
+        Assert.That(FindCenteredSites(WithPartner(5, 'A'), Let7a, allowSingleMismatch: true).Single().SeedMatchLength, Is.EqualTo(11));
+        // two defects inside nt 5-14 break both windows
+        string two = WithPartner(9, 'C').Replace("GGGGGGGGGG", "GGGGGGGGGG");
+        char[] c = Rc(Let7a.Sequence.Substring(3, 12)).ToCharArray();
+        c[15 - 9] = 'C'; c[15 - 11] = 'A';
+        Assert.That(FindCenteredSites("GGGGGGGGGG" + new string(c) + "GGGGGGGGGG", Let7a, allowSingleMismatch: true), Is.Empty);
+    }
+
     [Test]
     public void FindCenteredSites_10ntRun_NotACenteredSite()
     {
@@ -263,6 +300,97 @@ public class MiRnaAnalyzer_GrimsonContext_Tests
         string utr = new string('A', 40) + Rc(Let7a.Sequence.Substring(3, 12)) + new string('A', 40) + "CUACCUCA" + new string('A', 40);
         Assert.That(FindTargetSites(utr, Let7a, double.NegativeInfinity)
             .Any(s => s.Type == TargetSiteType.Centered), Is.False);
+    }
+
+    // ── F61: 3'-compensatory sites (Friedman et al. 2009; Bartel 2009) ───────────────────────────────
+    // Oracle = published definition (single G:U / mismatch opposite nt 2-7, 7mer/8mer shape, Grimson 3'-pairing
+    // score >= 6.0 G:U / 7.0 mismatch); hand-built targets, expected values derived from the definition.
+
+    // Target = reverse complement of let-7a nt 1..22 (an 8mer with extensive 3' pairing) with the partner of nt k replaced.
+    private static string Let7aTarget(params (int Nt, char Base)[] edits)
+    {
+        char[] t = Rc(Let7a.Sequence.Substring(0, 22)).ToCharArray();   // t[22 - k] pairs nt k
+        foreach (var (nt, b) in edits) t[22 - nt] = b;
+        return "AAAAAAAAAAAAAAAAAAAA" + new string(t) + "AAAAAAAAAAAAAAAAAAAA";
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_GuWobbleAtNt2_ExtensiveThreePrimePairing_Found()
+    {
+        // let-7a nt 2 = G; partner U instead of C is a G:U wobble. nt 8 (G -> C) and the A opposite nt 1 are intact.
+        var sites = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U')), Let7a).ToList();
+        var s = sites.Single();
+        Assert.That(s.Type, Is.EqualTo(TargetSiteType.ThreePrimeCompensatory));
+        Assert.That(s.Start, Is.EqualTo(20 + 22 - 8) );          // nt 8 partner
+        Assert.That(s.End, Is.EqualTo(20 + 22 - 1));             // A opposite nt 1
+        Assert.That(s.SeedMatchLength, Is.EqualTo(6));
+        Assert.That(s.Score, Is.EqualTo(0.0));
+        Assert.That(s.ContextScore, Is.Null);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_MismatchAtNt3_Found_AndThresholdIsEnforced()
+    {
+        string utr = Let7aTarget((3, 'A'));                      // A:A mismatch opposite nt 3
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a).Count(), Is.EqualTo(1));
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a, minScoreMismatch: 1000).Count(), Is.EqualTo(0));
+        // The G:U cut-off does not apply to a mismatch.
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a, minScoreGu: 1000).Count(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_NoThreePrimePairing_NotFound()
+    {
+        // seed region with one wobble but unpaired 3' end (all G opposite nt 9..22; no pair is formed with G for nt U/A...).
+        string seedPart = Rc(Let7a.Sequence.Substring(0, 8));
+        char[] c = seedPart.ToCharArray();
+        c[8 - 2] = 'U';
+        string utr = new string('G', 30) + new string(c) + new string('A', 20);
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a), Is.Empty);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_TwoImperfections_Perfect_Or6merShaped_NotFound()
+    {
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (4, 'U')), Let7a).Where(x => x.Start == 20 + 22 - 8), Is.Empty, "two imperfections");
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget(), Let7a), Is.Empty, "perfect seed is a canonical site");
+        // wobble at nt 2 but nt 8 broken and no A1: only a 6mer-shaped match, not a 7mer/8mer
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (8, 'G'), (1, 'C')), Let7a), Is.Empty);
+        // an imperfection at nt 8 (outside nt 2-7) is not a seed imperfection
+        Assert.That(FindThreePrimeCompensatorySites(Let7aTarget((8, 'A')), Let7a), Is.Empty);
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_7merA1AndM8Shapes()
+    {
+        // m8 shape: replace the A opposite nt 1 (nt 1 U pairs A; use C).
+        var m8 = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (1, 'C')), Let7a).Single();
+        Assert.That(m8.End, Is.EqualTo(20 + 22 - 2));
+        Assert.That(m8.End - m8.Start + 1, Is.EqualTo(7));
+        // A1 shape: break nt 8 partner (G opposite nt 8 'G' needs C; use A).
+        var a1 = FindThreePrimeCompensatorySites(Let7aTarget((2, 'U'), (8, 'A')), Let7a).ToList();
+        foreach (var x in a1) Assert.That(x.End - x.Start + 1, Is.EqualTo(7));
+    }
+
+    [Test]
+    public void FindThreePrimeCompensatorySites_NeverReturnedByFindTargetSites_AndEmptyInputs()
+    {
+        string utr = Let7aTarget((2, 'U'));
+        Assert.That(FindTargetSites(utr, Let7a, double.NegativeInfinity).Any(x => x.Type == TargetSiteType.ThreePrimeCompensatory), Is.False);
+        Assert.That(FindThreePrimeCompensatorySites("", Let7a), Is.Empty);
+        Assert.That(FindThreePrimeCompensatorySites(utr, CreateMiRna("x", "")), Is.Empty);
+        Assert.That(FindThreePrimeCompensatorySites(utr, CreateMiRna("short", "UGAGGUA")), Is.Empty);
+    }
+
+    [Test]
+    public void FindCenteredSites_ExcludesThreePrimeCompensatory_Unless_Disabled()
+    {
+        // nt 2 mismatch (G:G), nt 3..22 perfectly paired: an 11-12 pair run at 4-15 exists AND the site is a mismatch
+        // 3'-compensatory site (8mer shape, score >= 7): Shin's class lacks 3'-compensatory pairing.
+        string utr = Let7aTarget((2, 'G'));
+        Assert.That(FindThreePrimeCompensatorySites(utr, Let7a).Count(), Is.EqualTo(1));
+        Assert.That(FindCenteredSites(utr, Let7a), Is.Empty);
+        Assert.That(FindCenteredSites(utr, Let7a, excludeThreePrimeCompensatory: false).Count(), Is.GreaterThanOrEqualTo(1));
     }
 
     // ── A17: offset-6mer suppression independent of minScore ───────────────────────────────────────────

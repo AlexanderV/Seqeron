@@ -47,6 +47,25 @@ public class CollectionIndexExhaustiveTests
     }
 
     [Test]
+    public void ACollectionOfMoreDocumentsThanTheLocatorCaches_AnswersThroughTheMapsOwnSearch()
+    {
+        // 4,194,304 empty documents and one of ACGT after them: the text is that many separators and the letters; the lookup of a document goes through the map, not the table of the locator
+        const int Empties = 1 << 22;
+        string[] docs = new string[Empties + 1];
+        Array.Fill(docs, string.Empty, 0, Empties);
+        docs[Empties] = "ACGT";
+        using MemoryCollection mc = MemoryCollection.Of(docs, '#');
+        CollectionIndex index = mc.Index;
+        Assert.That(index.Documents.Count, Is.EqualTo(Empties + 1L));
+        Assert.That(index.LongCount("ACG", StrandMode.Both, StrandAlphabet.Dna), Is.EqualTo(2));
+        List<CollectionHit> hits = CollectionChecks.LocateAll(index, "ACG", StrandMode.Both, StrandAlphabet.Dna, 1);
+        Assert.That(hits.Select(h => (h.Document, h.Offset, h.Strand, h.StrandOffset)).Order(), Is.EqualTo(new[] { (Empties + 0L, 0L, Strand.Forward, 0L), (Empties + 0L, 1L, Strand.Reverse, 0L) }.Order()));
+        var listed = new long[4];
+        Assert.That(index.ListDocuments("CGT", StrandMode.Both, StrandAlphabet.Dna, 0, listed), Is.EqualTo(1));
+        Assert.That(listed[0], Is.EqualTo(Empties));
+    }
+
+    [Test]
     public void TheAllocationTest_At1e5Calls_InFiveWindows() => CollectionAllocationTests.Run(100_000, 5, allModes: true);
 
     [Test]

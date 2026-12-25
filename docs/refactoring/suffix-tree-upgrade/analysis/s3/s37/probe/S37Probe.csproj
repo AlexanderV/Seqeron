@@ -4,7 +4,7 @@
     S3.7, rows R3 and R4: a plain console program (not a test host) that runs the measurement code of the package outside the test project: the listing of documents per occurrence, the colour-counting pass per symbol and the peak of RssAnon of the pass
     (the sampler allocates nothing). The measurement code is the file CollectionIndexProbe.cs of the test project and the probe of S3.6 (the input maker, the cell, the sampler), compiled here by link.
       dotnet build -c Release S37Probe.csproj -o <out dir>
-      SEQERON_BENCH_DIR=<dir> dotnet <out dir>/S37Probe.dll list|count|memory --n <letters> --r <records> (S36_WORK names the directory of the containers)
+      SEQERON_BENCH_DIR=<dir> dotnet <out dir>/S37Probe.dll list, count, memory or walk, then the option n with the letters and the option r with the records (S36_WORK names the directory of the containers)
   -->
 
   <PropertyGroup>

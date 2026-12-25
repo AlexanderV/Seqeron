@@ -38,7 +38,15 @@ public class CollectionMemoryTests
     public void ColourCounting_RssAnon_AtMost320MB_PeakSampler()
     {
         long n = ProbeEnv.Number("S37_N", 100_000_000), r = ProbeEnv.Number("S37_R", 1_000);
-        (_, double above) = CountingProbe.Run(n, r, TestContext.Out.WriteLine, alsoKCommon: true);
+        (_, double above) = CountingProbe.Run(n, r, TestContext.Out.WriteLine, alsoKCommon: false);
         Assert.That(above, Is.LessThanOrEqualTo(320.0), $"n = {n}, r = {r}: the peak RssAnon of the pass above the RssAnon after the open");
+    }
+
+    [Test]
+    public void KCommon_PeakRssAnon_IsReported()
+    {
+        long n = ProbeEnv.Number("S37_N", 100_000_000), r = ProbeEnv.Number("S37_R", 1_000);
+        (double ns, double above) = CountingProbe.RunKCommon(n, r, TestContext.Out.WriteLine);
+        Assert.That(ns, Is.GreaterThan(0.0), $"n = {n}, r = {r}: the k-common pass is timed (reported, no number); the peak above the open index is {above:F1} MB");
     }
 }

@@ -2,6 +2,7 @@
 // analysis/s3/s37/probe (the figures of rows R3, R4 and R18 are read in a process that is not a test host). It reuses the input maker, the cell and the peak sampler of the probe of S3.6.
 using System.Diagnostics;
 using System.Globalization;
+using ProductMatch = SuffixTree.Esa.StrandMatch;
 using SuffixTree.Esa.Tests.S3.Collections;
 using SuffixTree.Esa.Tests.TestSupport;
 using SuffixTree.Indexing;
@@ -41,12 +42,18 @@ internal static class ListingProbe
             long occurrences = patterns.Sum(p => index.LongCount(p, StrandMode.Forward, StrandAlphabet.Dna));
             long sink = 0;
             var rounds = new List<double>();
+            var scanRounds = new List<double>();
             for (int round = 0; round < 7; round++)
             {
                 long t0 = Stopwatch.GetTimestamp();
                 foreach (string p in patterns) sink += index.ListDocuments(p, StrandMode.Forward, StrandAlphabet.Dna, 0, listed);
-                double ns = Stopwatch.GetElapsedTime(t0).TotalNanoseconds / occurrences;
-                if (round >= 2) rounds.Add(ns);
+                double list = Stopwatch.GetElapsedTime(t0).TotalNanoseconds;
+                t0 = Stopwatch.GetTimestamp();
+                foreach (string p in patterns) sink += index.LongCount(p, StrandMode.Forward, StrandAlphabet.Dna);
+                double descent = Stopwatch.GetElapsedTime(t0).TotalNanoseconds;
+                if (round < 2) continue;
+                rounds.Add(list / occurrences);
+                scanRounds.Add(Math.Max(0, list - descent) / occurrences);
             }
 
             int wrong = 0;
@@ -61,8 +68,9 @@ internal static class ListingProbe
             }
 
             rounds.Sort();
+            scanRounds.Sort();
             double median = rounds[rounds.Count / 2];
-            log(string.Create(CultureInfo.InvariantCulture, $"S37-LIST n={n} r={records} target={wanted} patterns={patterns.Count} occurrences={occurrences} median_ns_per_occurrence={median:F1} min_ns={rounds[0]:F1} max_ns={rounds[^1]:F1} rounds=5 wrong={wrong} sink={sink}"));
+            log(string.Create(CultureInfo.InvariantCulture, $"S37-LIST n={n} r={records} target={wanted} patterns={patterns.Count} occurrences={occurrences} median_ns_per_occurrence={median:F1} min_ns={rounds[0]:F1} max_ns={rounds[^1]:F1} scan_only_median_ns={scanRounds[scanRounds.Count / 2]:F1} rounds=5 wrong={wrong} sink={sink}"));
             cells.Add((wanted, median));
         }
 
@@ -135,5 +143,95 @@ internal static class CountingProbe
         }
 
         return (seconds / n * 1e9, above);
+    }
+
+    /// <summary>Row R4 (d): the k-common pass alone in a fresh process (no counting pass before it: an instance keeps its counts, which the figure must not include): the time per symbol and the peak of RssAnon above the RssAnon after the open.</summary>
+    internal static (double NsPerSymbol, double PeakAboveOpenMb) RunKCommon(long n, long records, Action<string> log)
+    {
+        using var cell = new CollectionCell(n, records, "count37");
+        _ = cell.Build("c", '#');
+        (string target, _) = cell.Paths("c");
+        using var sampler = new CollectionPeakSampler();
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(target, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        CollectionIndex index = CollectionIndex.Open(tree);
+        GC.Collect();
+        double afterOpen = sampler.ReadKb() * 1024.0 / 1e6;
+        sampler.Start();
+        long k0 = Stopwatch.GetTimestamp();
+        KCommonSubstrings k = index.KCommon();
+        double seconds = Stopwatch.GetElapsedTime(k0).TotalSeconds;
+        (double peak, long samples) = sampler.Stop();
+        log(string.Create(CultureInfo.InvariantCulture, $"S37-KCOMMON n={n} r={records} seconds={seconds:F2} ns_per_symbol={seconds / n * 1e9:F1} peak_rssanon_mb={peak:F1} peak_above_open_mb={peak - afterOpen:F1} samples={samples} l_1={k.Length(1)} l_r={k.Length(records)}"));
+        return (seconds / n * 1e9, peak - afterOpen);
+    }
+}
+
+/// <summary>Row R18: the walks per document keep the cost of the walks: the MEM walk through <see cref="CollectionIndex"/> against the same walk of the strand layer (A the member, B the collection, A' the null: alternating, 2 warm-ups and 5 timed rounds), and the bytes allocated per call of each.</summary>
+internal static class WalkCostProbe
+{
+    private struct StrandCount : IStrandMatchSink
+    {
+        internal long Matches;
+
+        public void Add(in ProductMatch match) => Matches += match.Length;
+    }
+
+    private struct CollectionCount : ICollectionMatchSink
+    {
+        internal long Matches;
+
+        public void Add(in CollectionMatch match) => Matches += match.Length + match.Document;
+    }
+
+    internal static double Run(long n, long records, Action<string> log)
+    {
+        using var cell = new CollectionCell(n, records, "walk37");
+        _ = cell.Build("w", '#');
+        (string target, _) = cell.Paths("w");
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(target, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        CollectionIndex index = CollectionIndex.Open(tree);
+        var rng = new SplitMix64(0x5337_3003UL);
+        const int QueryLength = 100_000;
+        var query = new char[QueryLength];
+        ((ISuffixIndex)tree).Text.CopyTo((long)(rng.Next() % (ulong)(n - QueryLength - 1)), query);
+        for (int i = 0; i < query.Length; i++)
+        {
+            if (query[i] == '#') query[i] = 'A';
+            else if (rng.NextInt(100) == 0) query[i] = "ACGT"[rng.NextInt(4)];
+        }
+
+        const int MinLength = 19;
+        var a = new List<double>();
+        var b = new List<double>();
+        var nul = new List<double>();
+        long sinkA = 0, sinkB = 0;
+        for (int round = 0; round < 7; round++)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            var sa = new StrandCount();
+            tree.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sa);
+            double ta = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            t0 = Stopwatch.GetTimestamp();
+            var sb = new CollectionCount();
+            index.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sb);
+            double tb = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            t0 = Stopwatch.GetTimestamp();
+            var sn = new StrandCount();
+            tree.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sn);
+            double tn = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            sinkA += sa.Matches + sn.Matches;
+            sinkB += sb.Matches;
+            if (round < 2) continue;
+            a.Add(ta);
+            b.Add(tb);
+            nul.Add(tn);
+        }
+
+        a.Sort();
+        b.Sort();
+        nul.Sort();
+        double ratio = b[b.Count / 2] / a[a.Count / 2];
+        log(string.Create(CultureInfo.InvariantCulture, $"S37-WALK n={n} r={records} query={QueryLength} min={MinLength} member_s={a[a.Count / 2]:F4} collection_s={b[b.Count / 2]:F4} null_s={nul[nul.Count / 2]:F4} ratio={ratio:F3} null_ratio={nul[nul.Count / 2] / a[a.Count / 2]:F3} sinks={sinkA}/{sinkB}"));
+        return ratio;
     }
 }
