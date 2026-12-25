@@ -23,17 +23,23 @@ fixed seed (`1` = the given genome order; larger values shuffle the genomes sort
 pan-genome is **open** when `Alpha < 1`. With only two genomes, or no new cluster at any N, the
 data do not determine α and `Alpha = 1` (not open) is returned.
 
+`sequenceType`, `emulateCdHitWordFilter` and `compareBothStrands` are the clustering options of [cluster_genes](cluster_genes.md). `presenceAbsence` (one row per genome, `{ genomeId, genePresence: [{ clusterId, present }] }`) replaces `genomes`; give exactly one of the two.
+
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L588](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L588)
+- Source: [PanGenomeAnalyzer.cs#L1398](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genomes` | GenomeInput[] | Yes | Genomes with ordered gene lists. |
-| `identityThreshold` | number | No | Ortholog-clustering identity (default 0.9). |
-| `permutations` | integer | No | 0 (default) = all orderings, exact; > 0 = number of sampled orderings. |
+| `genomes` | object[] | No | Genomes (id + ordered list of genes). |
+| `identityThreshold` | number | No | Sequence-identity threshold for ortholog clustering (default 0.9). |
+| `permutations` | integer | No | 0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order). |
+| `sequenceType` | string | No | Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit). |
+| `emulateCdHitWordFilter` | boolean | No | Reproduce the CD-HIT program's short-word filter and candidate order (default false). |
+| `compareBothStrands` | boolean | No | Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true). |
+| `presenceAbsence` | object[] | No | Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply. |
 
 ## Output Schema
 

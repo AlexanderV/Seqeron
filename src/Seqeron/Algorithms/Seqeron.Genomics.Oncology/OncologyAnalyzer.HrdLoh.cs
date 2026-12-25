@@ -427,6 +427,10 @@ public static partial class OncologyAnalyzer
     private static bool IsHrdExcludedSexChromosome(string chromosome)
         => StripChrPrefix(chromosome.AsSpan()) is "X" or "x" or "Y" or "y" or "23" or "24";
 
+    /// <summary>Total copy number major + minor, widened so that it cannot overflow.</summary>
+    private static long TotalCopies(in AlleleSpecificSegment segment)
+        => (long)segment.MajorCopyNumber + segment.MinorCopyNumber;
+
     /// <summary>
     /// Validates a segment (positive length, non-negative copy numbers) and returns it with the alleles
     /// ordered major ≥ minor. Source: scarHRD <c>preprocess.hrd</c> swaps the two allele columns whenever
@@ -477,12 +481,6 @@ public static partial class OncologyAnalyzer
     /// "LOH segments spanning ≥ 90% of a whole chromosome or chromosome arm" are excluded.
     /// </summary>
     public const double GenomicLohExclusionCoverage = 0.9;
-
-    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg38), used only by <see cref="CallLoh"/>.</summary>
-    private static readonly Centromere GRCh38ChrXCentromere = new(58_100_000L, 63_800_000L);
-
-    /// <summary>chrX centromere (UCSC cytoBand <c>acen</c>, hg19), used only by <see cref="CallLoh"/>.</summary>
-    private static readonly Centromere GRCh37ChrXCentromere = new(58_100_000L, 63_000_000L);
 
     /// <summary>Allelic state of a segment with respect to loss of heterozygosity.</summary>
     public enum LohCopyState
@@ -559,7 +557,7 @@ public static partial class OncologyAnalyzer
     public static LohCopyState ClassifyLohSegment(AlleleSpecificSegment segment)
     {
         var ordered = ValidateSegment(segment);
-        long total = (long)ordered.MajorCopyNumber + ordered.MinorCopyNumber;
+        long total = TotalCopies(ordered);
         if (total == 0)
         {
             return LohCopyState.HomozygousDeletion;
@@ -611,7 +609,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(armCutoff), armCutoff, "Arm cutoff must be in [0, 1].");
         }
 
-        _ = GetCentromeres(genome); // reject an unknown assembly even for empty input
+        _ = GetChromosomeArmLengths(genome); // reject an unknown assembly even for empty input
 
         var rows = new List<(int Number, LohSegmentCall Call)>();
         foreach (var group in GroupValidatedByChromosome(segments))
@@ -621,12 +619,12 @@ public static partial class OncologyAnalyzer
             int number;
             if (TryGetAutosomeNumber(name, out number))
             {
-                centromere = GetCentromeres(genome)[number - 1];
+                centromere = CentromereOf(genome, number);
             }
             else if (StripChrPrefix(name.AsSpan()) is "X" or "x" or "23")
             {
                 number = 23;
-                centromere = genome == ReferenceGenome.GRCh37 ? GRCh37ChrXCentromere : GRCh38ChrXCentromere;
+                centromere = CentromereOf(genome, number);
             }
             else
             {
@@ -646,13 +644,13 @@ public static partial class OncologyAnalyzer
 
                     long start = Math.Max(segment.Start, armStart);
                     long end = Math.Min(segment.End, armEnd);
-                    double fraction = RoundTwoDecimalsAsR((double)(end - start + 1) / armSize);
+                    double fraction = RRound((double)(end - start + 1) / armSize, 2);
                     rows.Add((number, new LohSegmentCall(
                         name,
                         start,
                         end,
                         arm,
-                        (long)segment.MajorCopyNumber + segment.MinorCopyNumber,
+                        TotalCopies(segment),
                         segment.MinorCopyNumber,
                         ClassifyLohSegment(segment),
                         fraction,
@@ -691,7 +689,7 @@ public static partial class OncologyAnalyzer
         ReferenceGenome genome = ReferenceGenome.GRCh38)
     {
         ArgumentNullException.ThrowIfNull(segments);
-        _ = GetCentromeres(genome);
+        _ = GetChromosomeArmLengths(genome);
 
         long loh = 0;
         long assessed = 0;
@@ -768,22 +766,6 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary>R (≥ 4.0) <c>round(x, 2)</c>: the two-decimal neighbour closest to x, ties to the even one.</summary>
-    private static double RoundTwoDecimalsAsR(double value)
-    {
-        double scaled = value * 100.0;
-        double down = Math.Floor(scaled) / 100.0;
-        double up = Math.Ceiling(scaled) / 100.0;
-        double below = value - down;
-        double above = up - value;
-        if (below != above)
-        {
-            return below < above ? down : up;
-        }
-
-        return Math.Floor(scaled) % 2.0 == 0.0 ? down : up;
-    }
-
     #endregion
 
 
@@ -819,88 +801,16 @@ public static partial class OncologyAnalyzer
     private readonly record struct Centromere(long Start, long End);
 
     /// <summary>
-    /// Centromere boundaries (chromosomes 1–22), GRCh38 / hg38. Embedded published reference data:
-    /// the two UCSC cytoBand <c>acen</c> bands per chromosome — centromere start = p11 <c>acen</c>
-    /// <c>chromStart</c>, centromere end = q11 <c>acen</c> <c>chromEnd</c>. Source: UCSC Genome Browser
-    /// cytoBand track for hg38 (https://api.genome.ucsc.edu/getData/track?genome=hg38;track=cytoBand,
-    /// retrieved 2026-06-23), cross-verified against the NCBI GRC modeled-centromere table
-    /// (https://www.ncbi.nlm.nih.gov/grc/human — CEN1 122,026,460–125,184,587 ≈ chr1 121.7–125.1 Mb;
-    /// CEN21 10,864,561–12,915,808 ≈ chr21 10.9–13.0 Mb, agreeing to cytoband resolution). scarHRD's
-    /// <c>chrominfo_grch38</c> derives from the same cytoBand <c>acen</c> regions. Indexed 0 = chr1 … 21 = chr22.
+    /// Centromere of chromosome <paramref name="number"/> (1–22, 23 = X): the outer bounds of the two UCSC cytoBand
+    /// <c>acen</c> bands (p-arm <c>chromStart</c> … q-arm <c>chromEnd</c>; scarHRD <c>chrominfo</c> columns), read
+    /// from the canonical arm table <see cref="GetChromosomeArmLengths"/>.
     /// </summary>
-    private static readonly Centromere[] GRCh38Centromeres =
-    {
-        new(121_700_000L, 125_100_000L), // chr1
-        new(91_800_000L, 96_000_000L),   // chr2
-        new(87_800_000L, 94_000_000L),   // chr3
-        new(48_200_000L, 51_800_000L),   // chr4
-        new(46_100_000L, 51_400_000L),   // chr5
-        new(58_500_000L, 62_600_000L),   // chr6
-        new(58_100_000L, 62_100_000L),   // chr7
-        new(43_200_000L, 47_200_000L),   // chr8
-        new(42_200_000L, 45_500_000L),   // chr9
-        new(38_000_000L, 41_600_000L),   // chr10
-        new(51_000_000L, 55_800_000L),   // chr11
-        new(33_200_000L, 37_800_000L),   // chr12
-        new(16_500_000L, 18_900_000L),   // chr13
-        new(16_100_000L, 18_200_000L),   // chr14
-        new(17_500_000L, 20_500_000L),   // chr15
-        new(35_300_000L, 38_400_000L),   // chr16
-        new(22_700_000L, 27_400_000L),   // chr17
-        new(15_400_000L, 21_500_000L),   // chr18
-        new(24_200_000L, 28_100_000L),   // chr19
-        new(25_700_000L, 30_400_000L),   // chr20
-        new(10_900_000L, 13_000_000L),   // chr21
-        new(13_700_000L, 17_400_000L),   // chr22
-    };
-
-    /// <summary>
-    /// Centromere boundaries (chromosomes 1–22), GRCh37 / hg19. Embedded published reference data: the two
-    /// UCSC cytoBand <c>acen</c> bands per chromosome (centromere start = p11 <c>acen</c> <c>chromStart</c>,
-    /// end = q11 <c>acen</c> <c>chromEnd</c>). Source: UCSC Genome Browser cytoBand track for hg19
-    /// (https://api.genome.ucsc.edu/getData/track?genome=hg19;track=cytoBand, retrieved 2026-06-23).
-    /// Indexed 0 = chr1 … 21 = chr22.
-    /// </summary>
-    private static readonly Centromere[] GRCh37Centromeres =
-    {
-        new(121_500_000L, 128_900_000L), // chr1
-        new(90_500_000L, 96_800_000L),   // chr2
-        new(87_900_000L, 93_900_000L),   // chr3
-        new(48_200_000L, 52_700_000L),   // chr4
-        new(46_100_000L, 50_700_000L),   // chr5
-        new(58_700_000L, 63_300_000L),   // chr6
-        new(58_000_000L, 61_700_000L),   // chr7
-        new(43_100_000L, 48_100_000L),   // chr8
-        new(47_300_000L, 50_700_000L),   // chr9
-        new(38_000_000L, 42_300_000L),   // chr10
-        new(51_600_000L, 55_700_000L),   // chr11
-        new(33_300_000L, 38_200_000L),   // chr12
-        new(16_300_000L, 19_500_000L),   // chr13
-        new(16_100_000L, 19_100_000L),   // chr14
-        new(15_800_000L, 20_700_000L),   // chr15
-        new(34_600_000L, 38_600_000L),   // chr16
-        new(22_200_000L, 25_800_000L),   // chr17
-        new(15_400_000L, 19_000_000L),   // chr18
-        new(24_400_000L, 28_600_000L),   // chr19
-        new(25_600_000L, 29_400_000L),   // chr20
-        new(10_900_000L, 14_300_000L),   // chr21
-        new(12_200_000L, 17_900_000L),   // chr22
-    };
-
-    /// <summary>
-    /// Returns the embedded per-chromosome centromere boundary table (chromosomes 1–22) for a reference
-    /// assembly, indexed 0 = chr1 … 21 = chr22. Source: UCSC cytoBand <c>acen</c> bands (see
-    /// <see cref="GRCh38Centromeres"/> / <see cref="GRCh37Centromeres"/>).
-    /// </summary>
-    /// <param name="genome">The reference assembly.</param>
-    /// <returns>The 22-element centromere table for the assembly.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genome"/> is not a defined value.</exception>
-    private static Centromere[] GetCentromeres(ReferenceGenome genome) => genome switch
+    private static Centromere CentromereOf(ReferenceGenome genome, int number)
     {
-        ReferenceGenome.GRCh38 => GRCh38Centromeres,
-        ReferenceGenome.GRCh37 => GRCh37Centromeres,
-        _ => throw new ArgumentOutOfRangeException(nameof(genome), genome, "Unknown reference genome."),
-    };
+        ChromosomeArms arms = GetChromosomeArmLengths(genome)[number - 1];
+        return new Centromere(arms.CentromereStart, arms.CentromereEnd);
+    }
 
     /// <summary>
     /// Returns the centromere (p-arm end / q-arm start) for an autosome of <paramref name="genome"/>, or
@@ -915,7 +825,7 @@ public static partial class OncologyAnalyzer
             return false;
         }
 
-        centromere = GetCentromeres(genome)[number - 1];
+        centromere = CentromereOf(genome, number);
         return true;
     }
 
@@ -932,7 +842,7 @@ public static partial class OncologyAnalyzer
         bool evenOrOne = chromosomePloidy == 1 || (chromosomePloidy % 2 == 0 && chromosomePloidy <= 200);
         return evenOrOne
             ? segment.MajorCopyNumber != segment.MinorCopyNumber
-            : !((long)segment.MajorCopyNumber + segment.MinorCopyNumber == chromosomePloidy
+            : !(TotalCopies(segment) == chromosomePloidy
                 && segment.MinorCopyNumber != 0);
     }
 
@@ -949,7 +859,7 @@ public static partial class OncologyAnalyzer
         var lengthByTotal = new Dictionary<long, long>();
         foreach (var segment in chromosomeSegments)
         {
-            long total = (long)segment.MajorCopyNumber + segment.MinorCopyNumber;
+            long total = TotalCopies(segment);
             lengthByTotal[total] = lengthByTotal.GetValueOrDefault(total) + segment.Length;
         }
 
@@ -1025,7 +935,7 @@ public static partial class OncologyAnalyzer
             chromosomes.Add((centromere, merged));
             foreach (var segment in merged)
             {
-                long total = (long)segment.MajorCopyNumber + segment.MinorCopyNumber;
+                long total = TotalCopies(segment);
                 if (seenTotals.Add(total))
                 {
                     sampleTotals.Add(total);

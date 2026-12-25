@@ -24,7 +24,7 @@ public class PanGenomeAnalyzer_ConstructPanGenome_Tests
     private const string SeqShared2 = "TTACGGCATTACGGCATTACGGCATTACGG"; // shared by two genomes
     private const string SeqU1 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string SeqU2 = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
-    private const string SeqU3 = "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG";
+    private const string SeqU3 = "TAGCGCAGGATTTACCCGTGTCTACTCGTG"; // SeqU1..SeqU3 are pairwise unrelated on both strands (cd-hit-est -r 1: poly-G would join poly-C).
 
     #region ConstructPanGenome — Partition (Tettelin 2005/2008; Page 2015)
 
@@ -240,8 +240,8 @@ public class PanGenomeAnalyzer_ConstructPanGenome_Tests
     {
         const string A = "ACACACACACACACACACACACACACACAC";
         const string B = "AGAGAGAGAGAGAGAGAGAGAGAGAGAGAG";
-        const string C = "CTCTCTCTCTCTCTCTCTCTCTCTCTCTCT";
-        const string D = "GTGTGTGTGTGTGTGTGTGTGTGTGTGTGT";
+        const string C = "CATAAGGCAGGCGTGGCCAGAGTGCTGCCA";
+        const string D = "TGACTGGTATCCAACGACTAAGGGGTCACT";
         var genomes = Genomes(
             ("g1", new[] { ("c1", SeqCore), ("b1", B), ("cc1", C), ("d1", D) }),
             ("g2", new[] { ("c2", SeqCore), ("a2", A), ("cc2", C), ("d2", D) }),
@@ -273,13 +273,13 @@ public class PanGenomeAnalyzer_ConstructPanGenome_Tests
         var g2 = ("g2", baseGenes.Concat(new[]
         {
             ("n1", "ACACACACACACACACACACACACACACAC"), ("n2", "AGAGAGAGAGAGAGAGAGAGAGAGAGAGAG"),
-            ("n3", "ATATATATATATATATATATATATATATAT"), ("n4", "CTCTCTCTCTCTCTCTCTCTCTCTCTCTCT"),
+            ("n3", "ATATATATATATATATATATATATATATAT"), ("n4", "TGGTCTTCTGACTCGGCAAATGTATACCCA"),
         }).ToArray());
         var g3 = ("g3", baseGenes.Concat(new[]
         {
-            ("m1", "GAGAGAGAGAGAGAGAGAGAGAGAGAGAGA"), ("m2", "GTGTGTGTGTGTGTGTGTGTGTGTGTGTGT"),
+            ("m1", "ATTCGTGGAAATTAGTCAAGTTAACCAGTT"), ("m2", "TCGCATCTACCATTCGCTTATTGCCTGACG"),
         }).ToArray());
-        var g4 = ("g4", baseGenes.Concat(new[] { ("p1", "TCTCTCTCTCTCTCTCTCTCTCTCTCTCTC") }).ToArray());
+        var g4 = ("g4", baseGenes.Concat(new[] { ("p1", "TCGATATGGGGTATTTATCACGTTAGGTTG") }).ToArray());
 
         var forward = PanGenomeAnalyzer.ConstructPanGenome(Genomes(g1, g2, g3, g4), coreFraction: 1.0).Statistics;
         var reversed = PanGenomeAnalyzer.ConstructPanGenome(Genomes(g4, g3, g2, g1), coreFraction: 1.0).Statistics;

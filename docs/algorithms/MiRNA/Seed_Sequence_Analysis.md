@@ -123,7 +123,7 @@ Seeds are first normalised as TargetScan does (`targetscan_70.pl`: `s/T/U/gi; uc
 
 - Family clustering of noncanonical seed models or isomiRs; **users should rely on:** [Target_Site_Prediction.md](../../../docs/algorithms/MiRNA/Target_Site_Prediction.md) for canonical site classes and external miRNA annotation resources for broader family curation.
 
-Offset 6mer sites are found by `FindTargetSites` and centered sites (Shin et al. 2010; ≥ 11 contiguous Watson–Crick pairs at miRNA nt 4–15) by `FindCenteredSites`. **3′-compensatory sites are not implemented, with proof:** Bartel 2009 (PMC3794896) and Shin 2010 (PMC2942757) were opened and define them only descriptively (“≥ 9 contiguous pairs centred on nt 13–17 for all validated examples”; “without substantial pairing”), with no numeric threshold; TargetScan has no implementation and there is no oracle.
+Offset 6mer sites are found by `FindTargetSites` and centered sites (Shin et al. 2010; ≥ 11 contiguous Watson–Crick pairs at miRNA nt 4–15) by `FindCenteredSites`. **3′-compensatory sites** are implemented by the opt-in `FindThreePrimeCompensatorySites` from the numeric definition of Friedman et al. 2009 (Genome Res 19:92: one G:U wobble or mismatch opposite miRNA nt 2–7 of a 7mer/8mer, Grimson 3′-pairing score ≥ 6.0 / ≥ 7.0; Bartel 2009 gives the ≥ 9-contiguous-pair rationale); `FindCenteredSites` excludes them by default (Shin 2010: the class lacks 3′-compensatory pairing). Only Shin's “without substantial pairing to either end” has no number and is not tested (B13 F61).
 
 ## 6. Edge Cases and Limitations
 

@@ -27,6 +27,7 @@
 | `create_pwm` | Analysis | `MotifFinder.CreatePwm` | [doc](../../../../docs/mcp/tools/analysis/create_pwm.md) |
 | `cumulative_gc_skew` | Analysis | `GcSkewCalculator.CalculateCumulativeGcSkew` | [doc](../../../../docs/mcp/tools/analysis/cumulative_gc_skew.md) |
 | `dangling_end_energy` | Analysis | `RnaSecondaryStructure.GetDanglingEndEnergy` | [doc](../../../../docs/mcp/tools/analysis/dangling_end_energy.md) |
+| `dcj_distance` | Analysis | `ComparativeGenomics.CalculateDcjDistance` | [doc](../../../../docs/mcp/tools/analysis/dcj_distance.md) |
 | `detect_pseudoknots` | Analysis | `RnaSecondaryStructure.DetectPseudoknots` | [doc](../../../../docs/mcp/tools/analysis/detect_pseudoknots.md) |
 | `detect_rearrangements` | Analysis | `ComparativeGenomics.DetectRearrangements` | [doc](../../../../docs/mcp/tools/analysis/detect_rearrangements.md) |
 | `dinucleotide_frequencies` | Analysis | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../../../docs/mcp/tools/analysis/dinucleotide_frequencies.md) |
@@ -43,10 +44,12 @@
 | `find_clumps` | Analysis | `KmerAnalyzer.FindClumps` | [doc](../../../../docs/mcp/tools/analysis/find_clumps.md) |
 | `find_common_regions` | Analysis | `GenomicAnalyzer.FindCommonRegions` | [doc](../../../../docs/mcp/tools/analysis/find_common_regions.md) |
 | `find_conserved_clusters` | Analysis | `ComparativeGenomics.FindConservedClusters` | [doc](../../../../docs/mcp/tools/analysis/find_conserved_clusters.md) |
+| `find_conserved_genes` | Analysis | `ComparativeGenomics.FindConservedGenesFromAlignments` | [doc](../../../../docs/mcp/tools/analysis/find_conserved_genes.md) |
 | `find_degenerate_motif` | Analysis | `MotifFinder.FindDegenerateMotif` | [doc](../../../../docs/mcp/tools/analysis/find_degenerate_motif.md) |
 | `find_degenerate_repeats` | Analysis | `RepeatFinder.FindDegenerateRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_degenerate_repeats.md) |
 | `find_direct_repeats` | Analysis | `RepeatFinder.FindDirectRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_direct_repeats.md) |
 | `find_exact_motif` | Analysis | `MotifFinder.FindExactMotif` | [doc](../../../../docs/mcp/tools/analysis/find_exact_motif.md) |
+| `find_inparanoid_groups` | Analysis | `ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits` | [doc](../../../../docs/mcp/tools/analysis/find_inparanoid_groups.md) |
 | `find_inverted_repeats` | Analysis | `RepeatFinder.FindInvertedRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_inverted_repeats.md) |
 | `find_inverted_repeats_scored` | Analysis | `RepeatFinder.FindInvertedRepeatsScored` | [doc](../../../../docs/mcp/tools/analysis/find_inverted_repeats_scored.md) |
 | `find_known_motifs` | Analysis | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../../../docs/mcp/tools/analysis/find_known_motifs.md) |
@@ -60,6 +63,7 @@
 | `find_open_reading_frames` | Analysis | `GenomicAnalyzer.FindOpenReadingFrames` | [doc](../../../../docs/mcp/tools/analysis/find_open_reading_frames.md) |
 | `find_orthologs` | Analysis | `ComparativeGenomics.FindOrthologs` | [doc](../../../../docs/mcp/tools/analysis/find_orthologs.md) |
 | `find_palindromes` | Analysis | `RepeatFinder.FindPalindromes` | [doc](../../../../docs/mcp/tools/analysis/find_palindromes.md) |
+| `find_paralogs` | Analysis | `ComparativeGenomics.FindParalogs` | [doc](../../../../docs/mcp/tools/analysis/find_paralogs.md) |
 | `find_promoter_elements_by_matrix` | Analysis | `MotifFinder.FindPromoterElementsByMatrix` | [doc](../../../../docs/mcp/tools/analysis/find_promoter_elements_by_matrix.md) |
 | `find_protein_domains` | Analysis | `ProteinMotifFinder.FindDomains` | [doc](../../../../docs/mcp/tools/analysis/find_protein_domains.md) |
 | `find_protein_domains_hmm` | Analysis | `ProteinMotifFinder.FindDomainHitsByHmm` | [doc](../../../../docs/mcp/tools/analysis/find_protein_domains_hmm.md) |
@@ -156,6 +160,7 @@
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
+| `search_homology_hits` | Analysis | `ComparativeGenomics.SearchProteinHits / SearchNucleotideHits` | [doc](../../../../docs/mcp/tools/analysis/search_homology_hits.md) |
 | `shared_motifs_significance` | Analysis | `MotifFinder.FindSharedMotifs` | [doc](../../../../docs/mcp/tools/analysis/shared_motifs_significance.md) |
 | `spaced_word_distance` | Analysis | `KmerAnalyzer.SpacedWordDistance` | [doc](../../../../docs/mcp/tools/analysis/spaced_word_distance.md) |
 | `standardize_repeat_motif` | Analysis | `RepeatFinder.GetStandardMotif` | [doc](../../../../docs/mcp/tools/analysis/standardize_repeat_motif.md) |

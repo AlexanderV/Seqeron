@@ -1,0 +1,2 @@
+S37-WALK n=10000000 r=1000 query=100000 min=19 member_s=0.1556 collection_s=0.1562 null_s=0.1548 ratio=1.004 null_ratio=0.995 sinks=1375612/2468284
+S37-WALK-VERDICT n=10000000 r=1000 ratio=1.004 met

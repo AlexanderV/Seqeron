@@ -12,11 +12,11 @@ namespace Seqeron.Genomics.Analysis;
 /// <item><see cref="Turner2004"/> (the default of every method without this argument): NNDB Turner 2004 with the NNDB
 /// loop rules.</item>
 /// <item><see cref="Turner1999"/>: Turner 1999 (Mathews, Sabina, Zuker &amp; Turner 1999, J Mol Biol 288:911) as
-/// published on the Nearest Neighbor Database, bundled as a parameter file generated from those pages
-/// (<c>tools/review/oracles/B12/gen_turner1999_par.py</c>).</item>
+/// distributed with the ViennaRNA Package: its <c>rna_turner1999.par</c>, bundled unchanged. That file is under the
+/// ViennaRNA licence, not this library's MIT licence (<c>Resources/ViennaRNA/NOTICE.md</c>: authors, citation,
+/// conditions).</item>
 /// <item><see cref="ParseViennaRnaParameterFile"/>: any caller-supplied parameter file in the ViennaRNA
-/// "RNAfold parameter file v2.0" format (for example ViennaRNA's own <c>rna_turner1999.par</c>, which is not
-/// redistributed with this library).</item>
+/// "RNAfold parameter file v2.0" format.</item>
 /// </list>
 /// <para>
 /// <see cref="Turner1999"/> and every parsed set are evaluated with the loop rules of the ViennaRNA 2.x energy model
@@ -26,16 +26,10 @@ namespace Seqeron.Genomics.Analysis;
 /// a + b·unpaired + c·branches. Temperatures other than 37 °C rescale every term with its enthalpy,
 /// ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K (a term whose enthalpy is 0 is purely entropic).
 /// </para>
-/// <para>
-/// Bundled 1999 enthalpies: Watson–Crick and G·U stacks (Xia et al. 1998; Mathews et al. 1999), dangling ends and
-/// terminal mismatches (Serra &amp; Turner 1995) and the terminal A·U/G·U term, as tabulated by the NNDB; the NNDB tabulates
-/// no 1999 enthalpy for loop initiation, the internal-loop tables, multiloop terms or tetraloop bonuses, so those
-/// are 0.
-/// </para>
 /// </remarks>
 public sealed class RnaEnergyParameters
 {
-    private const string Turner1999Resource = "Seqeron.Genomics.Analysis.Resources.turner1999_nndb.par";
+    private const string Turner1999Resource = "Seqeron.Genomics.Analysis.Resources.ViennaRNA.rna_turner1999.par";
     private const int CacheLimit = 16;
 
     private static readonly Lazy<RnaEnergyParameters> Turner2004Set = new(() => new RnaEnergyParameters("turner2004", null));
@@ -56,7 +50,7 @@ public sealed class RnaEnergyParameters
     /// <summary>The NNDB Turner 2004 set and rules: the default model of the library.</summary>
     public static RnaEnergyParameters Turner2004 => Turner2004Set.Value;
 
-    /// <summary>The Turner 1999 set of the NNDB, evaluated with the ViennaRNA 2.x loop rules (see the class remarks).</summary>
+    /// <summary>The Turner 1999 set of ViennaRNA (see the class remarks for its licence), evaluated with the ViennaRNA 2.x loop rules (see the class remarks).</summary>
     public static RnaEnergyParameters Turner1999 => Turner1999Set.Value;
 
     /// <summary>"turner2004", "turner1999", or the name given to <see cref="ParseViennaRnaParameterFile"/>.</summary>
@@ -154,10 +148,12 @@ internal sealed class ViennaParameterTables
         int[] ninio = Take("NINIO", 3);
         int[] ml = Take("ML_params", 6);
 
-        if (!sections.Remove("Misc", out var misc) || misc.Count < 5)
+        if (!sections.Remove("Misc", out var misc) || misc.Count < 4)
             throw new FormatException("Parameter file: section '# Misc' is missing or short.");
-        // DuplexInit, dH, TerminalAU, dH, lxc [, dH]: the intermolecular initiation is not used by single-strand folding.
-        if (!double.TryParse(misc[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double lxc) || !double.IsFinite(lxc))
+        // DuplexInit, dH, TerminalAU, dH [, lxc [, dH]]: the intermolecular initiation is not used by single-strand folding.
+        // ViennaRNA's distributed rna_turner2004.par has no lxc; its reader then keeps the built-in lxc37.
+        double lxc = 107.856; // dcal/mol, ViennaRNA energy_const.h lxc37
+        if (misc.Count > 4 && (!double.TryParse(misc[4], NumberStyles.Float, CultureInfo.InvariantCulture, out lxc) || !double.IsFinite(lxc)))
             throw new FormatException($"Parameter file: invalid lxc value '{misc[4]}'.");
 
         var special = new List<(string, int, int)>();
@@ -239,6 +235,8 @@ internal sealed class ViennaParameterTables
     }
 
     // /* comments */ replaced by a space, in one linear pass; an unterminated comment is kept (and then rejected).
+    // Comments are /* … */ and may span lines, but never a section header: ViennaRNA reads line by line and skips text
+    // outside the sections, so its dna_mathews2004.par, with a comment line ending in "/*", loses nothing there.
     private static string StripComments(string content)
     {
         var text = new System.Text.StringBuilder(content.Length);
@@ -246,10 +244,13 @@ internal sealed class ViennaParameterTables
         while (true)
         {
             int open = content.IndexOf("/*", from, StringComparison.Ordinal);
-            int close = open < 0 ? -1 : content.IndexOf("*/", open + 2, StringComparison.Ordinal);
-            if (close < 0) break;
+            if (open < 0) break;
+            int close = content.IndexOf("*/", open + 2, StringComparison.Ordinal);
+            int header = content.IndexOf("\n# ", open + 2, StringComparison.Ordinal);
+            bool endsAtLine = header >= 0 && (close < 0 || header < close);
+            if (close < 0 && !endsAtLine) break; // unterminated: left in place, and rejected by the reader
             text.Append(content, from, open - from).Append(' ');
-            from = close + 2;
+            from = endsAtLine ? content.IndexOf('\n', open) : close + 2;
         }
         return text.Append(content, from, content.Length - from).ToString();
     }

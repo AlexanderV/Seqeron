@@ -2035,7 +2035,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict Drosha and Dicer cleavage sites and the 5p/3p products of a pri-miRNA hairpin.</summary>
     [McpServerTool(Name = "predict_drosha_dicer_cleavage", Title = "miRNA — Predict Drosha/Dicer Cleavage", ReadOnly = true)]
-    [Description("Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). droshaRule: BasalJunction (default; ~11 bp from the basal junction, Han 2006) or ApicalJunction (~22 bp from the loop-stem junction, Zeng 2005). dicerRule: FivePrimeCounting (default; 22-nt 5p product, Park 2011) or ThreePrimeCounting (22-nt 3p product). Also reports the Auyeung 2013 CNNC and basal UG motifs. dotBracket (optional) is the stem structure to measure on; default = canonical Turner 2004 MFE fold. predicted=false when the junction is not a 5'-arm stem base or the stem is too short.")]
+    [Description("Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). droshaRule: BasalJunction (default; ~11 bp from the basal junction, Han 2006) or ApicalJunction (~22 bp from the loop-stem junction, Zeng 2005). dicerRule: FivePrimeCounting (default; 22-nt 5p product, Park 2011) or ThreePrimeCounting (22-nt 3p product). Also reports the Auyeung 2013 CNNC, basal UG and apical UGU/GUG motifs (a UGU or GUG starting at P22-P24 counted from the 5p cut, Fig. S7F; apicalUguGugStarts = their 0-based start indices). dotBracket (optional) is the stem structure to measure on; default = canonical Turner 2004 MFE fold. predicted=false when the junction is not a 5'-arm stem base or the stem is too short.")]
     public static PredictDroshaDicerCleavageResult PredictDroshaDicerCleavage(
         [Description("pri-miRNA nucleotide sequence (RNA or DNA)")] string sequence,
         [Description("0-based index of the 5'-arm base of the basal junction pair (first base pair of the stem)")] int basalJunction,
@@ -2063,21 +2063,112 @@ public partial class AnnotationTools
             v.BasalJunction, v.ApicalJunction, v.DroshaCut5Prime, v.DroshaCut3Prime,
             v.MatureStart, v.MatureEnd, v.StarStart, v.StarEnd, v.MatureSequence, v.StarSequence,
             v.Sequence, v.Structure, v.ThreePrimeOverhang, v.HasCnncMotif, v.HasBasalUgMotif,
-            v.DicerRule.ToString(), v.DroshaRule.ToString()));
+            v.DicerRule.ToString(), v.DroshaRule.ToString(), v.HasApicalUguGugMotif, v.ApicalUguGugStarts));
     }
 
     /// <summary>Find centered miRNA target sites (Shin et al. 2010).</summary>
     [McpServerTool(Name = "find_centered_sites", Title = "miRNA — Find Centered Sites", ReadOnly = true)]
-    [Description("Find centered miRNA target sites (Shin et al. 2010, Mol Cell 38:789): sites without perfect seed pairing (miRNA nt 2-7 not all Watson-Crick) that pair the miRNA centre with >= 11 contiguous Watson-Crick pairs (nt 4-14, 5-15 or 4-15; G:U wobble does not count). Start/End (0-based inclusive) span the paired run (11 or 12 nt = seedMatchLength). TargetScan has no coefficients for centered sites, so score is 0. The 3'-compensatory-pairing exclusion is not tested.")]
+    [Description("Find centered miRNA target sites (Shin et al. 2010, Mol Cell 38:789): sites without perfect seed pairing (miRNA nt 2-7 not all Watson-Crick) that pair the miRNA centre with >= 11 contiguous Watson-Crick pairs (nt 4-14, 5-15 or 4-15; G:U wobble does not count). Start/End (0-based inclusive) span the paired run (11 or 12 nt = seedMatchLength). TargetScan has no coefficients for centered sites, so score is 0. Candidates that are also 3'-compensatory sites (Friedman et al. 2009: one G:U/mismatch opposite nt 2-7 with 3'-pairing score >= 6.0 / 7.0) are excluded, as Shin et al. define the class; 'no substantial pairing to either end' has no published number and is not tested.")]
     public static FindCenteredSitesResult FindCenteredSites(
         [Description("mRNA nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
-        [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna)
+        [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna,
+        [Description("Also report near-perfect 11-mers: 10 of 11 positions (nt 4-14 or 5-15) Watson-Crick, one interior mismatch or G:U wobble (Shin et al. 2010 Fig. S1D). Default false.")] bool allowSingleMismatch = false)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         RequireMiRna(miRna);
 
-        var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna)).Select(ToDto).ToList();
+        var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna), allowSingleMismatch: allowSingleMismatch).Select(ToDto).ToList();
         return new FindCenteredSitesResult(sites);
+    }
+
+    private const int MaxHairpIndexFoldLength = 1000;
+    private const int MaxHairpIndexLength = 10000;
+    private const int MaxHairpIndexParameter = 100000;
+
+    /// <summary>Annotate the hairpins of a folded RNA with the HairpIndex algorithm (Roden et al. 2017).</summary>
+    [McpServerTool(Name = "analyze_hairpindex", Title = "miRNA — HairpIndex Hairpin Annotation", ReadOnly = true)]
+    [Description("HairpIndex hairpin annotation (Roden et al. 2017, RNA 23:1216; literal port of the authors' MATLAB code, 99.6-100 % agreement with their Supplemental Table S1 on ViennaRNA MFE folds). For every hairpin of a folded RNA (at least minStemLength nt in the shorter stem arm) it returns the apical pair (apicalLoopStart/End, 0-based; the 5' base of the apical pair is where apical UGU/UGUG must start), the stem arm lengths, the stem base basalJunction5/3 (the ssRNA-dsRNA basal junction, basal-most pair), hasApicalUgug / hasApicalUgu, the basal UG (basalUgStart, -1 if none: a U unpaired just 5' of the stem base followed by the paired G) and the CNNC distances (CNNC starting 3-12 nt 3' of the stem base). Structure: the supplied dotBracket (balanced, only '(' ')' '.', same length) or the canonical MFE fold (Turner 2004; the authors used RNAfold 2.1.9, so results can differ where the folds differ: with the library fold 98.8 % of hairpin counts and 94 % of apical-loop indices agree). HairpIndex is a hairpin ANNOTATOR, not a Drosha cut locator (stem base + 11 bp equals the miRBase 5p start in only 5.4 % of hairpins); apical UGU/GUG relative to a Drosha cut is predict_drosha_dicer_cleavage. The seven constants default to the published values (largeBubble 5, combinedBubble 5, distanceToTop 30, minStemLength 15, superBubble 12, closeDistance 6, cactusBreak 2). Input sequence A/C/G/U/T only, at most 1000 nt when folded here, 10000 with a supplied structure; sequences below 8 nt have no hairpin. Result: hairpins in 5'->3' order (possibly empty).")]
+    public static AnalyzeHairpIndexResult AnalyzeHairpIndex(
+        [Description("RNA or DNA sequence (A/C/G/U/T, case-insensitive; T read as U), typically a pri-miRNA with its flanks")] string sequence,
+        [Description("Optional structure in '().' notation (balanced, same length); default = canonical MFE fold")] string? dotBracket = null,
+        [Description("lrg_bub: unpaired bulge size on one side that breaks the stem (>= 1; default 5)")] int largeBubble = 5,
+        [Description("cmbnd_bub: bulge size on both sides combined that breaks the stem (>= 1; default 5)")] int combinedBubble = 5,
+        [Description("dtt: bulges closer than this many pairs to the apical loop are ignored unless they reach superBubble (>= 1; default 30)")] int distanceToTop = 30,
+        [Description("minLength: minimum stem length (shorter arm, nt) to keep a hairpin (>= 1; default 15)")] int minStemLength = 15,
+        [Description("super_bub: combined bulge size acted on regardless of position (>= 1; default 12)")] int superBubble = 12,
+        [Description("close_dist: maximum non-G:U pairs between the apical loop and a breakable bulge (>= 1; default 6)")] int closeDistance = 6,
+        [Description("cactus_break: side-branch stems of at most this many pairs are dissolved (>= 0; default 2)")] int cactusBreak = 2)
+    {
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        int cap = dotBracket is null ? MaxHairpIndexFoldLength : MaxHairpIndexLength;
+        if (sequence.Length > cap)
+            throw new ArgumentOutOfRangeException(nameof(sequence),
+                $"sequence must be at most {cap} nt{(dotBracket is null ? " when folded here (supply dotBracket for up to " + MaxHairpIndexLength + " nt)" : "")}");
+        foreach (char c in sequence)
+            if (c is not ('A' or 'C' or 'G' or 'U' or 'T' or 'a' or 'c' or 'g' or 'u' or 't'))
+                throw new ArgumentException($"sequence contains '{c}'; only A/C/G/U/T are allowed", nameof(sequence));
+        foreach (var (name, value, min) in new[]
+        {
+            (nameof(largeBubble), largeBubble, 1), (nameof(combinedBubble), combinedBubble, 1), (nameof(distanceToTop), distanceToTop, 1),
+            (nameof(minStemLength), minStemLength, 1), (nameof(superBubble), superBubble, 1), (nameof(closeDistance), closeDistance, 1),
+            (nameof(cactusBreak), cactusBreak, 0)
+        })
+            if (value < min || value > MaxHairpIndexParameter)
+                throw new ArgumentOutOfRangeException(name, value, $"{name} must be in [{min}, {MaxHairpIndexParameter}]");
+
+        var parameters = new MiRnaAnalyzer.HairpIndexParameters(
+            largeBubble, combinedBubble, distanceToTop, minStemLength, superBubble, closeDistance, cactusBreak);
+        var hairpins = MiRnaAnalyzer.AnalyzeHairpIndex(sequence, dotBracket, parameters)
+            .Select(h => new HairpIndexHairpinDto(h.ApicalLoopStart, h.ApicalLoopEnd, h.LoopSize, h.Stem5Length, h.Stem3Length, h.StemLength,
+                h.BasalJunction5, h.BasalJunction3, h.HasApicalUgug, h.HasApicalUgu, h.BasalUgStart, h.HasBasalUg, h.CnncDistances.ToList()))
+            .ToList();
+        return new AnalyzeHairpIndexResult(hairpins.Count, hairpins);
+    }
+
+    /// <summary>Find 3'-compensatory miRNA target sites (Friedman et al. 2009), optionally filtered by conservation.</summary>
+    [McpServerTool(Name = "find_three_prime_compensatory_sites", Title = "miRNA — Find 3'-Compensatory Sites", ReadOnly = true)]
+    [Description("Find 3'-compensatory miRNA target sites (Friedman et al. 2009 Genome Res 19:92 Table 1; Bartel 2009): a 7mer-m8, 7mer-A1 or 8mer site with exactly ONE G:U wobble or single mismatch opposite miRNA nt 2-7 (the other five Watson-Crick) whose 3'-pairing score (Grimson et al. 2007, TargetScan 5.0 register of the equivalent canonical site) is >= minScoreGu (default 6.0, wobble) / >= minScoreMismatch (default 7.0, mismatch). Bulged sites are not emitted. Start/End (0-based inclusive) = the canonical site of the same shape; seedMatchLength = Watson-Crick pairs in nt 2-8; score 0 (no TargetScan coefficients). Optional conservation filter of Table 1 (branch length >= 1.0): give alignedUtrs (species -> aligned 3'UTR, '-' gaps; the referenceSpecies row with gaps removed must equal mRnaSequence) and exactly one of newick / targetScanBin; a site is kept when the branch-length score (compute_branch_length_score) of the species whose aligned letters spell exactly the site is >= minBranchLength; branchLengthScores then lists the score of every returned site. CAUTION: the default minBranchLength 1.0 is defined for Friedman's own tree (UCSC 28-genome vertebrate alignments, DNAML branch lengths; 22 non-fish genomes in the UTR analysis); the bundled TargetScan trees (targetScanBin) have a different scale, so choose minBranchLength for the tree you give. The legend of Table 1 attaches the branch-length criterion to the G:U list; here it is applied to every returned site. No TargetScan 14-nt masking is applied in the conservation step.")]
+    public static FindThreePrimeCompensatorySitesResult FindThreePrimeCompensatorySites(
+        [Description("mRNA / 3'UTR nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
+        [Description("Query miRNA (>= 8 nt)")] MiRnaDto miRna,
+        [Description("Minimum 3'-pairing score of a G:U wobble site (>= 0; default 6.0 = Friedman 2009 Table 1)")] double minScoreGu = MiRnaAnalyzer.CompensatoryMinScoreGu,
+        [Description("Minimum 3'-pairing score of a mismatch site (>= 0; default 7.0 = Friedman 2009 Table 1)")] double minScoreMismatch = MiRnaAnalyzer.CompensatoryMinScoreMismatch,
+        [Description("Optional multi-species aligned 3'UTRs (species id = tree leaf name -> aligned UTR, '-' gaps) enabling the conservation filter")] Dictionary<string, string>? alignedUtrs = null,
+        [Description("Species of mRnaSequence (key of alignedUtrs; must be a tree leaf; used with alignedUtrs only)")] string referenceSpecies = "9606",
+        [Description("Newick tree for the branch lengths (multi-line accepted); exclusive with targetScanBin; with alignedUtrs only")] string? newick = null,
+        [Description("Bundled TargetScan 7.0 bin tree 1-10; exclusive with newick; with alignedUtrs only (scale differs from Friedman's tree)")] int? targetScanBin = null,
+        [Description("Minimum branch-length score of a kept site (>= 0; default 1.0 = Friedman Table 1 on Friedman's tree); with alignedUtrs only")] double minBranchLength = MiRnaAnalyzer.CompensatoryMinBranchLength)
+    {
+        RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
+        RequireMiRna(miRna);
+        if (!double.IsFinite(minScoreGu) || minScoreGu < 0)
+            throw new ArgumentOutOfRangeException(nameof(minScoreGu), minScoreGu, "minScoreGu must be a finite value >= 0");
+        if (!double.IsFinite(minScoreMismatch) || minScoreMismatch < 0)
+            throw new ArgumentOutOfRangeException(nameof(minScoreMismatch), minScoreMismatch, "minScoreMismatch must be a finite value >= 0");
+        if (!double.IsFinite(minBranchLength) || minBranchLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minBranchLength), minBranchLength, "minBranchLength must be a finite value >= 0");
+
+        Func<MiRnaAnalyzer.TargetSite, double>? scorer = null;
+        var scores = new Dictionary<(int Start, int End), double>();
+        if (alignedUtrs is null)
+        {
+            if (!string.IsNullOrEmpty(newick) || targetScanBin.HasValue)
+                throw new ArgumentException("newick / targetScanBin are used only together with alignedUtrs");
+        }
+        else
+        {
+            RequireAlignedUtrs(alignedUtrs);
+            RequireNotEmpty(referenceSpecies, nameof(referenceSpecies), "referenceSpecies");
+            var tree = ResolveTree(newick, targetScanBin);
+            var basis = MiRnaAnalyzer.CreateAlignedSiteBranchLengthScorer(mRnaSequence, alignedUtrs, referenceSpecies, tree);
+            scorer = site => scores[(site.Start, site.End)] = basis(site);
+        }
+
+        var found = MiRnaAnalyzer.FindThreePrimeCompensatorySites(
+            mRnaSequence, FromDto(miRna), minScoreGu, minScoreMismatch, scorer, minBranchLength).ToList();
+        return new FindThreePrimeCompensatorySitesResult(
+            found.Select(ToDto).ToList(),
+            scorer is null ? null : found.Select(f => scores[(f.Start, f.End)]).ToList());
     }
 
     /// <summary>TargetScan 5.0 / Grimson 2007 context score of a seed site.</summary>

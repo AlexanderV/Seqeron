@@ -54,12 +54,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///         any gene (the signature loop never matches). — §6.1 (Empty database).
 ///       – empty-string signatures are skipped (IsNullOrEmpty(signature) guard,
 ///         line 927) — an empty signature must NOT vacuously "match" every protein.
-///   • UNKNOWN GENES (BE/MC): residues outside the 20-letter BLOSUM62 alphabet
-///     (X, B, Z, J, U, *, digits, gaps) contribute 0 to the raw self-score
-///     (Blosum62SelfScore, unknown residue ⇒ TryGetValue miss ⇒ +0, line 969–970).
-///     A signature of all-unknown residues therefore scores S = 0 ⇒ bit score
-///     S' = (−ln K)/ln 2 = 2.899… and a *defined, finite* E-value — never a crash,
-///     never NaN/Infinity. Such a gene is still annotated IF the signature matches.
+///   • UNKNOWN GENES (BE/MC): residues are scored by the NCBI BLOSUM62 matrix
+///     (B 4, Z 4, X −1, * 1; letters outside it score as X). A signature with a
+///     non-positive self-score (e.g. "XX") is never a hit.
 ///   • NO DB HIT (BE): a perfectly valid protein whose sub-sequences are none of
 ///     the database signatures → no signature ever satisfies string.Contains ⇒
 ///     best stays null ⇒ NO annotation emitted for that gene (not a fabricated
@@ -130,8 +127,8 @@ public class MetagenomicsFunctionalFuzzTests
         // Bit score and E-value derived independently from the BLAST formulas (§7.1).
         annotation.BitScore.Should().BeApproximately(WwwBitScore, 1e-9,
             "S' = (λ·33 − ln K)/ln 2 with λ = 0.3176, K = 0.134 — §2.A worked example");
-        annotation.EValue.Should().BeApproximately(WwwEValue, 1e-15,
-            "E = K·m·n·e^(−λ·33) with m = n = 3 — §2.A worked example");
+        annotation.EValue.Should().BeApproximately(0.134 * 3 * 7 * Math.Exp(-0.3176 * 33), 1e-15,
+            "E = K·m·n·e^(−λ·33), m = 3, n = 7 (all database letters: WWW + CC + MK)");
         annotation.BitScore.Should().BeGreaterThan(0.0).And.NotBe(double.NaN);
         annotation.EValue.Should().BeGreaterThan(0.0).And.BeLessThan(1.0);
     }
@@ -139,7 +136,7 @@ public class MetagenomicsFunctionalFuzzTests
     // ───────────────────────────────────────────────────────────────────────
     // Best-hit rule: among several signatures present in one protein, the
     // annotation of the LOWEST E-value (most significant) hit is transferred.
-    // In "WWW" both "WWW" (S = 33, E = 3.39e-5) and "WW" (S = 22, E = 7.43e-4)
+    // In "WWW" both "WWW" (S = 33) and "WW" (S = 22)
     // occur; "WWW" must win. — Functional_Prediction.md INV-06, §4.A.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
@@ -155,8 +152,9 @@ public class MetagenomicsFunctionalFuzzTests
         var annotation = MetagenomicsAnalyzer.PredictFunctions(proteins, db).Single();
 
         annotation.Function.Should().Be("best-hit",
-            "the lowest-E-value (WWW: 3.39e-5 < WW: 7.43e-4) annotation is transferred — INV-06");
-        annotation.EValue.Should().BeApproximately(WwwEValue, 1e-15);
+            "the lowest-E-value (WWW, S = 33 > WW, S = 22) annotation is transferred — INV-06");
+        annotation.EValue.Should().BeApproximately(0.134 * 3 * 5 * Math.Exp(-0.3176 * 33), 1e-15,
+            "n = 5 (all database letters: WW + WWW)");
     }
 
     #endregion
@@ -263,22 +261,17 @@ public class MetagenomicsFunctionalFuzzTests
             "homology transfer needs a hit; a protein matching no signature gets no annotation (§6.1)");
     }
 
-    // ───────────────────────────────────────────────────────────────────────
-    // Case-sensitivity of matching (MC adjacent to NO-HIT): signature matching
-    // is ordinal/case-sensitive (source line 927, StringComparison.Ordinal).
-    // A lower-case "www" therefore does NOT contain upper-case signature "WWW"
-    // ⇒ no hit. — Functional_Prediction.md §3.3 (case-sensitive ordinal).
+    // Case (MC adjacent to NO-HIT): residues are case-insensitive, as in BLAST.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
-    public void PredictFunctions_LowerCaseProteinAgainstUpperSignature_NoMatch()
+    public void PredictFunctions_LowerCaseProteinAgainstUpperSignature_Matches()
     {
         var db = BuildDatabase();
         var proteins = new[] { ("lower", "www") };
 
-        var results = MetagenomicsAnalyzer.PredictFunctions(proteins, db).ToList();
+        var annotation = MetagenomicsAnalyzer.PredictFunctions(proteins, db).Single();
 
-        results.Should().BeEmpty(
-            "signature matching is case-sensitive ordinal: 'www' does not contain 'WWW' (§3.3)");
+        annotation.BitScore.Should().BeApproximately(WwwBitScore, 1e-9);
     }
 
     #endregion
@@ -313,33 +306,18 @@ public class MetagenomicsFunctionalFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: SIGNATURE OF ALL-UNKNOWN RESIDUES (BE).
-    // A database signature made entirely of unknown residues scores raw S = 0
-    // (every TryGetValue misses ⇒ +0). The bit score and E-value must still be
-    // DEFINED and finite: S' = (λ·0 − ln K)/ln 2 = −ln(0.134)/ln 2 = 2.899…,
-    // a finite positive bit score, and E = K·m·n·e^0 = K·m·n, finite. Never a
-    // crash, never NaN. — Blosum62SelfScore unknown-residue rule + §2.A.
+    // BLOSUM62 X:X = −1, so "XX" has raw score −2: not a high-scoring segment,
+    // hence never a hit (no crash, no fabricated annotation).
     // ───────────────────────────────────────────────────────────────────────
     [Test]
-    public void PredictFunctions_AllUnknownResidueSignature_DefinedFiniteZeroRawScore()
+    public void PredictFunctions_AllUnknownResidueSignature_IsNotAHit()
     {
-        // "XX" — both residues unknown to BLOSUM62 ⇒ raw self-score 0.
         var db = new Dictionary<string, (string, string, string)>
         {
             ["XX"] = ("unknown-fn", "none", "K0"),
         };
-        var proteins = new[] { ("g", "AAXXAA") }; // contains "XX"
 
-        var annotation = MetagenomicsAnalyzer.PredictFunctions(proteins, db).Single();
-
-        // Independently-derived: S = 0 ⇒ S' = −ln(0.134)/ln 2, E = K·m·n (m = 6, n = 2).
-        double expectedBit = (-Math.Log(0.134)) / Math.Log(2.0);
-        double expectedE = 0.134 * 6 * 2; // e^0 = 1
-        annotation.BitScore.Should().BeApproximately(expectedBit, 1e-9,
-            "raw S = 0 ⇒ S' = −ln K/ln 2, a finite positive bit score (no NaN)");
-        annotation.EValue.Should().BeApproximately(expectedE, 1e-9,
-            "raw S = 0 ⇒ E = K·m·n·e^0 = K·m·n, finite (no crash, no NaN)");
-        annotation.BitScore.Should().NotBe(double.NaN);
-        annotation.EValue.Should().NotBe(double.NaN);
+        MetagenomicsAnalyzer.PredictFunctions(new[] { ("g", "AAXXAA") }, db).Should().BeEmpty();
     }
 
     #endregion

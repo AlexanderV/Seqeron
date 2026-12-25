@@ -23,6 +23,42 @@ public class PredictFunctionsTests
     }
 
     [Test]
+    public void PredictFunctions_ReferenceProteins_SearchesByAlignment()
+    {
+        var reference = new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.FunctionalReference(
+            "ub", "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG",
+            "ubiquitin", "Protein turnover", "K08770", "O");
+
+        var hit = MetagenomicsTools.PredictFunctions(
+            new[] { new ProteinInput("g1", reference.Sequence) }, referenceProteins: new[] { reference }).Items.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.KoNumber, Is.EqualTo("K08770"));
+            Assert.That(hit.CogCategory, Is.EqualTo("O"));
+            Assert.That(hit.EValue, Is.LessThan(1e-40));
+        });
+    }
+
+    [Test]
+    public void PredictFunctions_InvalidDatabaseArguments_Throw()
+    {
+        var proteins = new[] { new ProteinInput("g1", "WWW") };
+        var entry = new FunctionDatabaseEntry("WWW", "f", "p", "k", "E");
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.PredictFunctions(proteins));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.PredictFunctions(
+                proteins, new[] { entry },
+                Array.Empty<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.FunctionalReference>()));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.PredictFunctions(proteins, new[] { entry, entry }));
+            Assert.That(MetagenomicsTools.PredictFunctions(proteins, new[] { entry }).Items.Single().CogCategory,
+                Is.EqualTo("E"));
+        });
+    }
+
+    [Test]
     public void PredictFunctions_Binding_InvokesSuccessfully()
     {
         // Exact self-match "WWW": BitScore = 18.0202932787533, EValue = 3.3852730346546e-5.
@@ -56,7 +92,7 @@ public class PredictFunctionsTests
         {
             Assert.That(best.Function, Is.EqualTo("strongHit"),
                 "Best hit is the higher-scoring 'WW' (lower E-value).");
-            Assert.That(best.EValue, Is.EqualTo(0.0014851955539388528).Within(1e-15));
+            Assert.That(best.EValue, Is.EqualTo(0.004455586661816558).Within(1e-15));
         });
     }
 }

@@ -5,12 +5,12 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-PROF-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Reference |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Taxonomic profiling aggregates read-level classifications into a community-level summary of taxon abundance. In metagenomics, this converts per-read labels into a sample profile that can be interpreted biologically and summarized with diversity indices. The repository implementation generates abundance maps for selected taxonomic ranks and computes Shannon and Simpson diversity from species-level abundances. It is simplified in that the output record stores only kingdom, phylum, genus, and species abundances even though the upstream classification record contains additional intermediate ranks.
+Taxonomic profiling aggregates read-level classifications into a community-level summary of taxon abundance. In metagenomics, this converts per-read labels into a sample profile that can be interpreted biologically and summarized with diversity indices. The repository implementation generates abundance maps for selected taxonomic ranks and computes Shannon and Simpson diversity from species-level abundances. It reports all seven standard ranks by name, and per-taxon clade counts keyed by lineage (and taxon id) as Kraken / MetaPhlAn reports do.
 
 ## 2. Scientific / Formal Basis
 
@@ -42,7 +42,7 @@ $$
 
 from the species-abundance map. Because the diversity helpers renormalise by the map's sum, $p_i = c_i / \sum_{species} c$ — i.e. diversity is computed on the species-level count table (reads that carry a species), exactly as scikit-bio `alpha.shannon` (natural log) and `alpha.dominance` on those counts (cross-checked 2026-09-28, scikit-bio 0.7.4: counts [5,3,2] → H = 1.0296530140645737, λ = 0.38). The value reported as `SimpsonDiversity` is Simpson's concentration λ, not Gini–Simpson 1 − λ.
 
-**Denominator convention.** Relative abundances divide by classified reads (MetaPhlAn/Bracken-style relative abundance), not by total reads as in a Kraken report (`100·clade_count/total_seqs`, kraken2 `src/reports.cc`). Reads resolved only to a higher rank are not redistributed downward (no Bracken re-estimation), so lower-rank maps have clade-rooted (Kraken-report-like) semantics and may sum to less than 1.
+**Denominator convention.** Relative abundances divide by classified reads (MetaPhlAn/Bracken-style relative abundance), not by total reads as in a Kraken report (`100·clade_count/total_seqs`, kraken2 `src/reports.cc`). The profile itself does not redistribute reads resolved only to a higher rank, so its lower-rank maps have clade-rooted (Kraken-report-like) semantics and may sum to less than 1; `EstimateBrackenAbundance` (section 5.4) does the Bracken re-estimation.
 
 ### 2.4 Properties and Invariants
 
@@ -67,6 +67,8 @@ from the species-abundance map. Because the diversity helpers renormalise by the
 |-------|------|-------------|
 | `KingdomAbundance` | `IReadOnlyDictionary<string, double>` | Relative abundances by kingdom |
 | `PhylumAbundance` | `IReadOnlyDictionary<string, double>` | Relative abundances by phylum |
+| `ClassAbundance`, `OrderAbundance`, `FamilyAbundance` | `IReadOnlyDictionary<string, double>` | Relative abundances by class, order, family |
+| `Clades` | `IReadOnlyList<CladeAbundance>` | One row per distinct taxon and rank: `Rank`, `Name`, `Lineage` (MetaPhlAn `k__…\|p__…` form), `TaxonId` (with a taxonomy), `ReadCount`, `Abundance` |
 | `GenusAbundance` | `IReadOnlyDictionary<string, double>` | Relative abundances by genus |
 | `SpeciesAbundance` | `IReadOnlyDictionary<string, double>` | Relative abundances by species |
 | `ShannonDiversity` | `double` | Shannon diversity computed from species abundances |
@@ -84,14 +86,14 @@ Empty input returns a profile with `TotalReads = 0`, `ClassifiedReads = 0`, empt
 
 1. Materialize the input classifications and count them as `TotalReads`.
 2. Filter out records whose kingdom is `Unclassified` or empty.
-3. Count classified reads by kingdom, phylum, genus, and species.
+3. Count classified reads by each of the seven standard ranks (by name), and by distinct taxon (lineage, plus taxon id when a taxonomy is supplied).
 4. Convert each rank count dictionary into relative abundances using `ClassifiedReads` as the denominator.
 5. Compute Shannon and Simpson diversity from the species-abundance values.
 6. Return the aggregated `TaxonomicProfile` record.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The implementation stores four abundance maps: kingdom, phylum, genus, and species. Empty rank strings are skipped when building phylum, genus, and species maps. To avoid division by zero, the code uses `1` as an internal denominator when `ClassifiedReads = 0`, but the corresponding count dictionaries are empty in that case, so the emitted abundance maps remain empty.
+The implementation stores seven name-keyed abundance maps and the `Clades` list. Empty rank strings are skipped. To avoid division by zero, the code uses `1` as an internal denominator when `ClassifiedReads = 0`, but the corresponding count dictionaries are empty in that case, so the emitted abundance maps remain empty.
 
 ### 4.3 Complexity
 
@@ -105,11 +107,13 @@ The implementation stores four abundance maps: kingdom, phylum, genus, and speci
 
 **Implementation location:** [MetagenomicsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
 
-- `MetagenomicsAnalyzer.GenerateTaxonomicProfile(IEnumerable<TaxonomicClassification>)`: Aggregates read-level classifications into a `TaxonomicProfile`.
+- `MetagenomicsAnalyzer.GenerateTaxonomicProfile(IEnumerable<TaxonomicClassification>)`: Aggregates read-level classifications into a `TaxonomicProfile`; clades keyed by lineage.
+- `MetagenomicsAnalyzer.GenerateTaxonomicProfile(IEnumerable<TaxonomicClassification>, TaxonomyTree)`: the same, clades keyed by taxon id (ranks taken from the taxonomy).
+- MCP `taxonomic_profile` (optional `taxonomy`).
 
 ### 5.2 Current Behavior
 
-The current implementation filters reads on the `Kingdom` field only and then aggregates four stored ranks: kingdom, phylum, genus, and species. Although `TaxonomicClassification` includes class, order, and family fields, those ranks are not exposed in the `TaxonomicProfile` output record. Because empty phylum, genus, and species values are skipped before counting but the denominator remains `ClassifiedReads`, lower-rank abundance maps can sum to less than `1` when some retained reads are missing that rank. Diversity metrics are computed exclusively from species-level abundances, and Shannon uses the natural logarithm through the shared helper method.
+The current implementation filters reads on the `Kingdom` field only and then aggregates the seven standard ranks. Species diversity is computed over the distinct species clades, so homonymous species are not merged. Because empty lower-rank values are skipped before counting but the denominator remains `ClassifiedReads`, lower-rank abundance maps can sum to less than `1` when some retained reads are missing that rank. Diversity metrics are computed exclusively from species-level abundances, and Shannon uses the natural logarithm through the shared helper method.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -121,12 +125,24 @@ The current implementation filters reads on the `Kingdom` field only and then ag
 
 **Intentionally simplified:**
 
-- The output profile stores kingdom, phylum, genus, and species abundances only; **consequence:** class, order, and family summaries must be computed elsewhere even though the upstream classification record contains those ranks.
 - Diversity is computed only at the species level; **consequence:** the API does not expose analogous diversity metrics for higher taxonomic ranks.
 
 **Not implemented:**
 
 - (none)
+
+### 5.4 Bracken re-estimation
+
+Lu et al. 2017 (PeerJ Comput. Sci. 3:e104), ported from jenniferlu717/Bracken:
+
+1. `BuildBrackenKmerDistribution(references, database, taxonomy, k, readLength)` (`kmer2read_distr` + `generate_kmer_distribution.py`): every read-length window of every reference is classified as Kraken would, giving P(node | genome). `ParseBrackenKmerDistribution` reads an existing `databaseNmers.kmer_distrib` file.
+2. `EstimateBrackenAbundance(directReads, taxonomy, distribution, level = "S", threshold = 10)` (`est_abundance.py`): level taxa with fewer than `threshold` clade reads are dropped; reads at each higher node t are split over the genomes G below the level with P(G | t) ∝ P(t | G)·P(G), P(G) ∝ G's direct reads / P(G | G); shares are summed to the level. `level: null` is `--estimate`. It returns the abundance table and the re-estimated report.
+
+`directReads` are the reads assigned to each taxon id, e.g. `classifications.Where(c => c.MatchedKmers > 0).GroupBy(c => c.TaxonId)`.
+
+Behaviour reproduced from the reference: a node deeper than the level whose lineage has no node of the level is assigned to the preceding level taxon in report order; sibling order is clade reads descending, then taxon id (Kraken does not define the tie order). Upstream `-e` with an explicit `-t` crashes (string comparison); here both work together.
+
+Cross-check (`tools/review/oracles/B17/bracken_oracle.py`, unmodified upstream programs): 150 databases (24705 distribution records), 1079 estimations (3830 rows, 16860 report lines): 0 mismatches; 121 inputs on which the script fails also fail here. MCP tools: `build_bracken_distribution`, `estimate_bracken_abundance`.
 
 ## 6. Edge Cases and Limitations
 
@@ -137,11 +153,12 @@ The current implementation filters reads on the `Kingdom` field only and then ag
 | Empty input | `TotalReads = 0`, `ClassifiedReads = 0`, empty abundance maps, zero diversity | Early return through empty count dictionaries and zero diversity helpers |
 | All reads unclassified | `ClassifiedReads = 0`, empty abundance maps, zero diversity | All records are removed by the kingdom filter |
 | Single species after filtering | `ShannonDiversity = 0`, `SimpsonDiversity = 1` | One-category species distribution |
+| Same name at the same rank in two lineages | Summed in the name-keyed maps, separate rows in `Clades` | Kraken / Bracken report per taxon id |
 | Missing phylum, genus, or species values | Missing rank is excluded from that rank's abundance map, so that map can sum to less than `1` | Empty keys are filtered before each map is materialized while the denominator remains `ClassifiedReads` |
 
 ### 6.2 Limitations
 
-The profile is only as informative as the upstream classifications and the stored rank set. Because the current output record omits class, order, and family abundance maps, this API is not a full rank-by-rank profile container. It also computes diversity only from species-level abundances rather than exposing diversity summaries for every rank. Taxa are keyed by name within each rank, so homonymous taxa at the same rank (e.g. the genus name *Bacillus*, used for both a bacterial and a stick-insect genus) are merged. The profile's classified/unclassified split depends on the `Kingdom` field produced upstream by `ClassifyReads`.
+The profile is only as informative as the upstream classifications. It computes diversity only from species-level abundances rather than exposing diversity summaries for every rank. Intermediate (non-standard) ranks are not reported. The clade counts and lineage rows equal KrakenTools `make_kreport.py` / `kreport2mpa.py` on 150 random taxonomies with homonyms (8124 clades, 0 mismatches; `tools/review/oracles/B17/profile_oracle.py`). The profile's classified/unclassified split depends on the `Kingdom` field produced upstream by `ClassifyReads`.
 
 ## 7. Examples and Related Material
 

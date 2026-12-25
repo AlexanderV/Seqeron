@@ -5,17 +5,126 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindOrthologs",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L335",
-  "description": "Reciprocal-best-hit ortholog pairs between two genomes by k-mer (5-mer Jaccard) similarity. Requires each gene's sequence to be populated. Returns pairs with identity, coverage and alignment length.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L468",
+  "description": "Ortholog pairs between two genomes as reciprocal best hits. method 'kmer' (default): 5-mer Jaccard ranking (alignment-free; suited to closely related sequences, not diverged proteins). 'protein_alignment' (amino acids, BLASTP scoring) and 'nucleotide_alignment' (BLASTN) rank by bit score with E-value and coverage filters, as find_reciprocal_best_hits. For in-paralogs use find_inparanoid_groups. Requires Gene.sequence populated.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "genome1Genes": { "type": "array", "description": "Genes of genome 1 (with sequence)" },
-      "genome2Genes": { "type": "array", "description": "Genes of genome 2 (with sequence)" },
-      "minIdentity": { "type": "number", "description": "Minimum identity (default 0.3)", "default": 0.3 },
-      "minCoverage": { "type": "number", "description": "Minimum coverage (default 0.5)", "default": 0.5 }
+      "genome1Genes": {
+        "description": "Genes of genome 1 (with sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "genome2Genes": {
+        "description": "Genes of genome 2 (with sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "minIdentity": {
+        "description": "Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).",
+        "type": "number",
+        "default": 0.3
+      },
+      "minCoverage": {
+        "description": "Minimum coverage (default 0.5).",
+        "type": "number",
+        "default": 0.5
+      },
+      "method": {
+        "description": "'kmer' (default), 'protein_alignment' or 'nucleotide_alignment'.",
+        "type": "string",
+        "default": "kmer"
+      },
+      "maxEValue": {
+        "description": "Maximum E-value, alignment methods only (default 1e-6).",
+        "type": "number",
+        "default": 1e-06
+      },
+      "compositionBasedStatistics": {
+        "description": "BLASTP -comp_based_stats (0-3, default 2), method 'protein_alignment' only.",
+        "type": "integer",
+        "default": 2
+      },
+      "dust": {
+        "description": "BLASTN DUST soft masking of the query, method 'nucleotide_alignment' only (default true).",
+        "type": "boolean",
+        "default": true
+      }
     },
-    "required": ["genome1Genes", "genome2Genes"]
+    "required": [
+      "genome1Genes",
+      "genome2Genes"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -25,24 +134,94 @@
         "items": {
           "type": "object",
           "properties": {
-            "gene1Id": { "type": "string" },
-            "gene2Id": { "type": "string" },
-            "identity": { "type": "number" },
-            "coverage": { "type": "number" },
-            "alignmentLength": { "type": "integer" }
+            "gene1Id": {
+              "type": "string"
+            },
+            "gene2Id": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "number"
+            },
+            "alignmentLength": {
+              "type": "integer"
+            }
           },
-          "required": ["gene1Id", "gene2Id", "identity", "coverage", "alignmentLength"]
+          "required": [
+            "gene1Id",
+            "gene2Id",
+            "identity",
+            "coverage",
+            "alignmentLength"
+          ]
         }
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [],
   "examples": [
     {
       "name": "Two mutual best hits",
-      "input": { "genome1Genes": [ { "id": "a1", "genomeId": "G1", "start": 0, "end": 14, "strand": "+", "sequence": "ACGTACGTACGTAC" }, { "id": "a2", "genomeId": "G1", "start": 0, "end": 16, "strand": "+", "sequence": "TTTTGGGGCCCCAAAA" } ], "genome2Genes": [ { "id": "b1", "genomeId": "G2", "start": 0, "end": 14, "strand": "+", "sequence": "ACGTACGTACGTAC" }, { "id": "b2", "genomeId": "G2", "start": 0, "end": 16, "strand": "+", "sequence": "TTTTGGGGCCCCAAAA" } ] },
-      "output": { "items": [ { "gene1Id": "a1", "gene2Id": "b1", "identity": 1.0, "coverage": 1.0 }, { "gene1Id": "a2", "gene2Id": "b2", "identity": 1.0, "coverage": 1.0 } ] }
+      "input": {
+        "genome1Genes": [
+          {
+            "id": "a1",
+            "genomeId": "G1",
+            "start": 0,
+            "end": 14,
+            "strand": "+",
+            "sequence": "ACGTACGTACGTAC"
+          },
+          {
+            "id": "a2",
+            "genomeId": "G1",
+            "start": 0,
+            "end": 16,
+            "strand": "+",
+            "sequence": "TTTTGGGGCCCCAAAA"
+          }
+        ],
+        "genome2Genes": [
+          {
+            "id": "b1",
+            "genomeId": "G2",
+            "start": 0,
+            "end": 14,
+            "strand": "+",
+            "sequence": "ACGTACGTACGTAC"
+          },
+          {
+            "id": "b2",
+            "genomeId": "G2",
+            "start": 0,
+            "end": 16,
+            "strand": "+",
+            "sequence": "TTTTGGGGCCCCAAAA"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "gene1Id": "a1",
+            "gene2Id": "b1",
+            "identity": 1.0,
+            "coverage": 1.0
+          },
+          {
+            "gene1Id": "a2",
+            "gene2Id": "b2",
+            "identity": 1.0,
+            "coverage": 1.0
+          }
+        ]
+      }
     }
   ]
 }

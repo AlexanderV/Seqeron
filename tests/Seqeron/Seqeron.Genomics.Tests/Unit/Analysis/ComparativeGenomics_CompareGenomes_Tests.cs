@@ -250,6 +250,21 @@ public class ComparativeGenomics_CompareGenomes_Tests
         Assert.That(result.OverallSynteny, Is.EqualTo(14.0 / 107.0).Within(1e-12));
     }
 
+    // Block identity = mean OrthologPair.Identity over the block's anchors: identities 0.50, 0.55, ..., 0.80 -> 0.65.
+    // A repeated pair counts once (the first occurrence).
+    [Test]
+    public void CompareGenomes_BlockIdentity_IsMeanOfAnchorPairIdentities()
+    {
+        var pairs = Enumerable.Range(0, 7)
+            .Select(i => new ComparativeGenomics.OrthologPair($"a{i}", $"b{i}", 0.50 + 0.05 * i, 1, 60))
+            .Append(new ComparativeGenomics.OrthologPair("a0", "b0", 0.99, 1, 60))
+            .ToList();
+
+        var result = ComparativeGenomics.CompareGenomes(Ordered("a", "A", 7), Ordered("b", "B", 7), pairs);
+
+        Assert.That(result.SyntenicBlocks.Single().Identity, Is.EqualTo(0.65).Within(1e-12));
+    }
+
     // Tettelin (2005): dispensable = absent from the other genome. Two in-paralogs a0, a1 of b0 are both present in
     // genome B (co-orthologs, one group); only single-copy pairs are rearrangement markers.
     [Test]

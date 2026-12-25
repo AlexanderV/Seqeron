@@ -111,6 +111,10 @@
 | R4 | lower case + non-letters | read as CD-HIT (1 cluster at c 1.0) | Source 6 |
 | R5 | word-filter emulation, s1/s2/s3 | {s2,s3},{s1}; s3 40/41 (cd-hit-est .clstr) | Source 6 |
 | R6 | default mode, same input | {s2,s1,s3} (s1 37/41 passes the alignment test) | Source 6 |
+| R7 | reverse-complemented 100-nt copy, c 0.9 | one cluster, strands `+ -`, identity 1.0; `compareBothStrands: false`: two clusters | cd-hit-est 4.8.1 `-r 1` / `-r 0` |
+| R8 | minus match (96 %) to an earlier cluster vs plus match (93 %) to a later one (emulated and default) | joins the earlier cluster on `-`; `-r 0` joins the later on `+` | cd-hit-est 4.8.1 |
+| R9 | reverse-complement palindrome | strand `+` | cd-hit-est 4.8.1 |
+| R10 | core genome alignment with a `-` member (DNA and RNA) | member reverse-complemented; identical rows | `GeneStrands` |
 
 ---
 
@@ -209,7 +213,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Forward strand only (cd-hit-est `-r 0`); default mode without CD-HIT's short-word filter (emulation optional) | ClusterGenes |
+| 1 | Default mode without CD-HIT's short-word filter (emulation optional) | ClusterGenes |
 | 2 | Homolog clustering only (no paralog/synteny splitting) | ClusterGenes scope |
 
 ---

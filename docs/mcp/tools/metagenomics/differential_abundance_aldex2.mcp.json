@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "differential_abundance_aldex2",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Compositional.cs#L213",
+  "description": "ALDEx2 compositional differential abundance of two conditions from integer read counts: Monte-Carlo Dirichlet instances (counts + 0.5), log-ratio transform, expected Welch and Wilcoxon p-values with their Benjamini-Hochberg values, and effect sizes. Differences are condition 2 minus condition 1 (log2). Reproducible for a seed; a Monte-Carlo estimate of the R package's values.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "condition1Samples": {
+        "type": "array",
+        "description": "Read-count vectors of the samples of condition 1 (at least 2).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "fraction": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "fraction"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      },
+      "condition2Samples": {
+        "type": "array",
+        "description": "Read-count vectors of the samples of condition 2 (at least 2).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "fraction": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "fraction"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items"
+          ]
+        }
+      },
+      "monteCarloSamples": {
+        "type": "integer",
+        "description": "Monte-Carlo Dirichlet instances per sample (default 128).",
+        "default": 128
+      },
+      "denominator": {
+        "type": "string",
+        "enum": [
+          "all",
+          "iqlr",
+          "zero",
+          "lvha",
+          "median"
+        ],
+        "description": "Log-ratio denominator (default all = CLR).",
+        "default": "all"
+      },
+      "paired": {
+        "type": "boolean",
+        "description": "Paired design: sample i of condition 1 pairs with sample i of condition 2.",
+        "default": false
+      },
+      "gamma": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Scale uncertainty of ALDEx2's default scale model; omit for none. The denominator is then not used.",
+        "default": null
+      },
+      "denominatorTaxa": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Taxa forming the denominator; overrides denominator.",
+        "default": null
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the Monte-Carlo draws (default 1).",
+        "default": 1
+      }
+    },
+    "required": [
+      "condition1Samples",
+      "condition2Samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "taxon": {
+              "type": "string",
+              "description": "Taxon name."
+            },
+            "medianClr": {
+              "type": "number",
+              "description": "Median log-ratio over all samples and instances (rab.all)."
+            },
+            "medianClrCondition1": {
+              "type": "number",
+              "description": "Median log-ratio of condition 1 (rab.win)."
+            },
+            "medianClrCondition2": {
+              "type": "number",
+              "description": "Median log-ratio of condition 2 (rab.win)."
+            },
+            "differenceBetween": {
+              "type": "number",
+              "description": "Median difference between conditions, condition 2 minus 1 (diff.btw)."
+            },
+            "differenceWithin": {
+              "type": "number",
+              "description": "Median of the largest difference within a condition (diff.win)."
+            },
+            "effect": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "Median of between / within difference (effect)."
+            },
+            "effectLow": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "2.5 % quantile of the effect (effect.low)."
+            },
+            "effectHigh": {
+              "type": [
+                "number",
+                "string"
+              ],
+              "description": "97.5 % quantile of the effect (effect.high)."
+            },
+            "overlap": {
+              "type": "number",
+              "description": "Expected proportion of the effect distribution crossing 0 (overlap)."
+            },
+            "welchPValue": {
+              "type": "number",
+              "description": "Expected Welch (or paired) t-test p-value (we.ep)."
+            },
+            "welchAdjustedPValue": {
+              "type": "number",
+              "description": "Expected Benjamini-Hochberg value (we.eBH)."
+            },
+            "wilcoxonPValue": {
+              "type": "number",
+              "description": "Expected Wilcoxon p-value (wi.ep)."
+            },
+            "wilcoxonAdjustedPValue": {
+              "type": "number",
+              "description": "Expected Benjamini-Hochberg value (wi.eBH)."
+            }
+          },
+          "required": [
+            "taxon",
+            "medianClr",
+            "medianClrCondition1",
+            "medianClrCondition2",
+            "differenceBetween",
+            "differenceWithin",
+            "effect",
+            "effectLow",
+            "effectHigh",
+            "overlap",
+            "welchPValue",
+            "welchAdjustedPValue",
+            "wilcoxonPValue",
+            "wilcoxonAdjustedPValue"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [],
+  "examples": []
+}

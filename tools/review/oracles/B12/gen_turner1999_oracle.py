@@ -2,8 +2,8 @@
 """ViennaRNA oracle for the Turner 1999 / parameter-file energy models of Seqeron's RnaSecondaryStructure.
 
 Oracle: ViennaRNA 2.8.0 (python package RNA), dangles = 2, noLP off, 37 C.
-Parameter sets (no ViennaRNA parameter number is stored in the repository):
-  nndb       Resources/turner1999_nndb.par of the library (the built-in Turner 1999 set, from NNDB / papers);
+Parameter sets (the synthetic file derives from the bundled ViennaRNA file, ViennaRNA licence):
+  turner1999 ViennaRNA's own params_load_RNA_Turner1999() (the library bundles rna_turner1999.par);
   synthetic  that file with every free-energy value perturbed by a seeded random offset (plus special loops of
              all three sizes), written next to the corpus; it exercises every table cell of the file reader.
 
@@ -81,7 +81,7 @@ def special_loop_cases(par_text, seed):
 
 def child(model, par_path):
     """One ViennaRNA process per parameter set (params_load edits the global defaults in place)."""
-    assert RNA.params_load(par_path)
+    assert RNA.params_load_RNA_Turner1999() if model == "turner1999" else RNA.params_load(par_path)
     with open(par_path) as handle:
         par_text = handle.read()
     md = RNA.md()
@@ -90,13 +90,20 @@ def child(model, par_path):
     md_bt = RNA.md()
     md_bt.dangles = 2
     md_bt.uniq_ML = 1
-    mfe_count = 2400 if model == "nndb" else 800
-    for seq in sequences(101 if model == "nndb" else 202, mfe_count, 10, 300 if model == "nndb" else 200):
+    mfe_count = 2400 if model == "turner1999" else 800
+    for seq in sequences(101 if model == "turner1999" else 202, mfe_count, 10, 300 if model == "turner1999" else 200):
         structure, energy = RNA.fold_compound(seq, md).mfe()
         print(json.dumps({"model": model, "kind": "mfe", "seq": seq, "db": structure, "e": round(energy, 2)}))
+    # Unknown / IUPAC bases and lower case (ViennaRNA: non-ACGU never pairs; DNA T is left out, ViennaRNA's
+    # special-hairpin lookup does not read it as U).
+    rng = random.Random(505 if model == "turner1999" else 606)
+    for _ in range(300):
+        seq = "".join(rng.choice("GCGCAUACGUNRYacgu") for _ in range(rng.randint(10, 120)))
+        structure, energy = RNA.fold_compound(seq, md).mfe()
+        print(json.dumps({"model": model, "kind": "mfe_other", "seq": seq, "db": structure, "e": round(energy, 2)}))
     cases = list(special_loop_cases(par_text, 7))
     RNA.init_rand(12345)
-    for seq in sequences(303 if model == "nndb" else 404, 600, 10, 150):
+    for seq in sequences(303 if model == "turner1999" else 404, 600, 10, 150):
         fc = RNA.fold_compound(seq, md_bt)
         fc.pf()
         cases.append((seq, fc.pbacktrack()))
@@ -107,7 +114,7 @@ def child(model, par_path):
 
 def main(root):
     assert RNA.__version__ == "2.8.0", RNA.__version__
-    built_in = os.path.join(root, "src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/turner1999_nndb.par")
+    built_in = os.path.join(root, "src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/rna_turner1999.par")
     out_dir = os.path.join(root, "tests/Seqeron/Seqeron.Genomics.Tests/TestData/RnaStructure")
     with open(built_in) as handle:
         synthetic = perturb(handle.read(), 1999)
@@ -118,7 +125,7 @@ def main(root):
         with open(synthetic_path, "w") as handle:
             handle.write(synthetic)
         rows = b""
-        for model, path in (("nndb", built_in), ("synthetic", synthetic_path)):
+        for model, path in (("turner1999", built_in), ("synthetic", synthetic_path)):
             rows += subprocess.run([sys.executable, os.path.abspath(__file__), "--child", model, path],
                                    check=True, capture_output=True).stdout
     with gzip.GzipFile(os.path.join(out_dir, "turner1999_oracle.jsonl.gz"), "wb", mtime=0) as handle:

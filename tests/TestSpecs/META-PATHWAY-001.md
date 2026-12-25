@@ -5,7 +5,7 @@
 **Algorithm:** Metabolic Pathway Enrichment (Over-Representation Analysis, hypergeometric test)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -30,7 +30,7 @@
 ### 1.3 Documented Corner Cases
 
 - x = 0: empty upper sum ⇒ P = 1 (no over-representation possible) — PNNL §8.2.
-- Degenerate population (N, M, or n = 0): P(X ≥ x) = 1 — derived from the formula.
+- M = 0 or n = 0: P(X ≥ x) = 0 for x ≥ 1 — SciPy `hypergeom.sf`, R `phyper`.
 - Infeasible partial tables (i > M or n−i > N−M): C(·,·) = 0, contribute 0 — sampling-without-replacement constraint.
 
 ### 1.4 Known Failure Modes / Pitfalls
@@ -49,13 +49,20 @@
 
 ---
 
+`FindPathwayEnrichmentLengthBiased` / `FitProbabilityWeightingFunction` (GOseq, Young et al. 2010; goseq 1.54.0) are
+covered by `MetagenomicsAnalyzer_LengthBiasEnrichment_Tests` (reference weights and p-values from goseq; decreasing
+trend against goseq with an exact constrained solve; Wallenius values from BiasedUrn) and the differential oracle
+`tools/review/oracles/B17/goseq_oracle.R`. Algorithm and declared deviations: Pathway_Enrichment_ORA.md §9.
+
+---
+
 ## 3. Invariants
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | 0 ≤ p-value ≤ 1 for all inputs | Yes | Probability axiom; formula (Boyle 2004) |
 | INV-2 | x = 0 ⇒ p-value = 1 (empty upper sum) | Yes | PNNL §8.2 corner case |
-| INV-3 | Degenerate population (N, M, or n ≤ 0) ⇒ p-value = 1 | Yes | Derived from formula |
+| INV-3 | M = 0 or n = 0 ⇒ P(X ≥ x≥1) = 0; impossible counts throw | Yes | SciPy / R |
 | INV-4 | P(X ≥ x) is symmetric under swapping (M ↔ n) | Yes | Hypergeometric symmetry |
 | INV-5 | Results are returned ascending by p-value | Yes | Boyle 2004 (term ranking by p-value) |
 | INV-6 | PathwayEnrichment fields (Overlap, PathwaySize, QuerySize, BackgroundSize) equal the counts used | Yes | Implementation contract |
@@ -74,7 +81,7 @@
 | M4 | Partial overlap | `HypergeometricUpperTail(1, 4, 2, 2)` | 5/6 = 0.8333333333 | Formula (exact) |
 | M5 | x = 0 corner | `HypergeometricUpperTail(0, 10, 5, 5)` | 1.0 | PNNL §8.2 corner case |
 | M6 | At least one | `HypergeometricUpperTail(1, 10, 5, 5)` | 251/252 = 0.9960317460 | Formula (exact) |
-| M7 | Degenerate population | `HypergeometricUpperTail(2, 0, 5, 5)` and N/M/n=0 variants | 1.0 | INV-3 / formula |
+| M7 | Degenerate population | `HypergeometricUpperTail(2, 0, 5, 5)` and N/M/n=0 variants | 0.0 for x ≥ 1, 1.0 for x = 0 | INV-3 / SciPy |
 | M8 | FindPathwayEnrichment end-to-end | query {g1,g2,g3}, pathway P1={g1,g2,g3,g4,g5}, explicit background of 10 genes | Overlap=3, PathwaySize=5, QuerySize=3, BackgroundSize=10, p = HypergeometricUpperTail(3,10,5,3) = 1/12 | Formula (exact) |
 | M9 | Sorting + multi-pathway | two pathways, one enriched, one not | results ascending by p-value (INV-5) | Boyle 2004 |
 | M10 | Field correctness | M8 result fields | match counts (INV-6) | Implementation contract |
@@ -87,7 +94,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Default background | `FindPathwayEnrichment(query, db)` with no background | background = union(pathways ∪ query); p computed against that N | ASSUMPTION (background defaulting) |
+| S1 | Default background | `FindPathwayEnrichment(query, db)` with no background | background = union(pathways); unannotated query genes discarded | ASSUMPTION (background defaulting) |
 | S2 | Duplicate genes in query | query with repeated gene ids | de-duplicated; QuerySize counts distinct | Set semantics |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -180,9 +187,23 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Default background = union(pathway members ∪ query) when none supplied | S1 |
+| 1 | Default background = union(pathway members) when none supplied (enricher) | S1 |
 
 ---
+
+## 6a. Added 2026-12-23 (B17 review)
+
+Oracle: `tools/review/oracles/B17/pathway_enrichment_oracle.py`.
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| M7c | impossible counts | ArgumentOutOfRangeException (SciPy NaN) |
+| R1 | large-N tails (N = 20000) | SciPy `hypergeom.sf` |
+| R2 | query genes outside the background; BH over overlapping sets | enrichit / SciPy |
+| R3 | default background = annotated genes | enrichit |
+| R4 | RestrictBackgroundToAnnotated | enrichit `intersect(annotated, universe)` |
+| R5 | CorrectOverAllPathways | SciPy `false_discovery_control` (GOATOOLS family) |
+| R6 | size limits before correction | enrichit `minGSSize`/`maxGSSize` |
 
 ## 7. Open Questions / Decisions
 

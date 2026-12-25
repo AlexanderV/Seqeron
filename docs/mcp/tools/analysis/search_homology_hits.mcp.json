@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "search_homology_hits",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ComparativeGenomics.SearchProteinHits / SearchNucleotideHits",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Orthology.cs",
+  "description": "Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): as blastp (BLOSUM62, 11+k gaps, composition-based statistics), searchAlgorithm 'blastp_sw_tback' (default: word-seeded, Smith-Waterman final alignment, blastp -use_sw_tback), 'blastp' (word-seeded, X-drop, every HSP) or 'exhaustive' (every pair aligned by Smith-Waterman; slow). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "queries": {
+        "description": "Query genes (with sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "database": {
+        "description": "Database genes (with sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "genomeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "genomeId",
+            "start",
+            "end",
+            "strand"
+          ]
+        }
+      },
+      "method": {
+        "description": "'protein' (default) or 'nucleotide'.",
+        "type": "string",
+        "default": "protein"
+      },
+      "maxEValue": {
+        "description": "Maximum E-value (BLAST default 10).",
+        "type": "number",
+        "default": 10
+      },
+      "compositionBasedStatistics": {
+        "description": "BLASTP -comp_based_stats (0-3, default 2), method 'protein' only.",
+        "type": "integer",
+        "default": 2
+      },
+      "dust": {
+        "description": "BLASTN DUST soft masking of the query, method 'nucleotide' only (default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "searchAlgorithm": {
+        "description": "Protein search, method 'protein' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp_sw_tback"
+      }
+    },
+    "required": [
+      "queries",
+      "database"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "queryId": {
+              "type": "string"
+            },
+            "subjectId": {
+              "type": "string"
+            },
+            "bitScore": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "subjectLength": {
+              "type": "integer"
+            },
+            "queryMatchSpan": {
+              "type": "integer"
+            },
+            "subjectMatchSpan": {
+              "type": "integer"
+            },
+            "queryMatchLength": {
+              "type": "integer"
+            },
+            "subjectMatchLength": {
+              "type": "integer"
+            },
+            "identities": {
+              "type": "integer"
+            },
+            "alignmentColumns": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "subjectStart": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "queryId",
+            "subjectId",
+            "bitScore",
+            "eValue",
+            "queryLength",
+            "subjectLength",
+            "queryMatchSpan",
+            "subjectMatchSpan",
+            "queryMatchLength",
+            "subjectMatchLength",
+            "identities",
+            "alignmentColumns"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    "Unknown method (expected 'protein' or 'nucleotide').",
+    "comp_based_stats is 0, 1, 2 or 3.",
+    "Unknown searchAlgorithm (expected 'blastp_sw_tback', 'blastp' or 'exhaustive')."
+  ],
+  "examples": []
+}

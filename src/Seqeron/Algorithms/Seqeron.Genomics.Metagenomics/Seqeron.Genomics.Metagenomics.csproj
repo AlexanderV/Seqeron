@@ -21,6 +21,8 @@
     <ProjectReference Include="..\Seqeron.Genomics.Analysis\Seqeron.Genomics.Analysis.csproj" />
     <!-- META-BETA-001 UniFrac: PhyloNode and the canonical Newick parser. -->
     <ProjectReference Include="..\Seqeron.Genomics.Phylogenetics\Seqeron.Genomics.Phylogenetics.csproj" />
+    <!-- META-FUNC-001: BLOSUM62 aligner and Karlin-Altschul statistics. -->
+    <ProjectReference Include="..\Seqeron.Genomics.Alignment\Seqeron.Genomics.Alignment.csproj" />
   </ItemGroup>
 
   <ItemGroup>

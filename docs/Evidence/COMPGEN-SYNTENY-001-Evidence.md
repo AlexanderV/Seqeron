@@ -143,6 +143,17 @@ Two adjacent runs of anchors separated by â‰¥ 25 intervening genes in genome2 â†
 
 ---
 
+## Review 2026-12-25 (B18 WP1) - delegation, identity, intra-genome mode
+
+- Source opened: `raw.githubusercontent.com/wyp1125/MCScanX/master` (`mcscan.cc`, `read_data.cc`, `dagchainer.cc`,
+  `permutation.cc`, `struct.h`, `out_utils.cc`), compiled with g++ -O2.
+- Differential run, random inputs: 1500 two-genome (`-a -b 2`) and 1500 one-genome (`-a -b 1`) cases. With the
+  chain-head tie order fixed in the reference, 2932 and 1670 blocks identical; extra blocks only where MCScanX
+  yields NaN (single anchor, `-s 1`) or applies `check_overlap` to mirrored ranks (160 inverted blocks).
+- Fixtures of tests W1-W3 (genes 100 bp apart, `-a -b 1`): W1 "score=400.0 e_value=1.2e-07 N=8 at1&at1 plus",
+  "score=350.0 e_value=4.6e-06 N=7 at1&at2 minus"; W2 and W3 no alignment.
+- Block identity has no MCScanX counterpart: it is the arithmetic mean of the supplied ortholog-pair identities.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

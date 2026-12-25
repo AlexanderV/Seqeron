@@ -25,17 +25,18 @@ Given a per-species abundance vector, computes:
 - **Pielou's evenness** `J = H / ln(S)` (0 when `S ≤ 1`)
 
 Abundances are normalised internally, so raw counts or fractions are both accepted.
-Zero-abundance entries are dropped.
+Zero-abundance entries are dropped; negative or non-finite abundances are rejected.
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L480](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L480)
+- Source: [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L480)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `abundances` | AbundanceItem[] | Yes | Per-species `{ name, fraction }` entries. |
+| `biasCorrectedChao1` | boolean | No | Bias-corrected Chao1 `S + F1(F1-1)/(2(F2+1))` (scikit-bio default) instead of the classic one (default false). |
 
 ## Output Schema
 
@@ -50,7 +51,7 @@ Zero-abundance entries are dropped.
 
 ## Errors
 
-None. An empty vector yields all-zero metrics.
+A negative, NaN or infinite abundance raises `ArgumentOutOfRangeException`; a duplicate name raises `ArgumentException`. An empty vector yields all-zero metrics.
 
 ## Example
 

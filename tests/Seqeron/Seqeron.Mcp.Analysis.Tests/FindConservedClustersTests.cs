@@ -77,4 +77,24 @@ public class FindConservedClustersTests
             Assert.That(gapped, Is.EqualTo(new[] { new[] { "g1", "g2", "g3" } }));
         });
     }
+
+    [Test]
+    public void FindConservedClusters_CircularChromosome_FindsClusterAcrossTheEnd()
+    {
+        // G() puts every gene on one chromosome name; here genome 1 = A, X, Y, B on "c1", genome 2 = A, B on "c2".
+        static GeneInput On(string chromosome, string id, int start) => G(id, start) with { GenomeId = chromosome };
+        var genomes = new[]
+        {
+            new[] { On("c1", "A", 0), On("c1", "X", 20), On("c1", "Y", 40), On("c1", "B", 60) },
+            new[] { On("c2", "a", 0), On("c2", "b", 20) }
+        };
+        var groups = new Dictionary<string, string> { ["A"] = "g1", ["B"] = "g2", ["a"] = "g1", ["b"] = "g2" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.FindConservedClusters(genomes, groups, 2).Clusters, Is.Empty);
+            Assert.That(AnalysisTools.FindConservedClusters(genomes, groups, 2, circularChromosomes: ["c1"]).Clusters,
+                Is.EqualTo(new[] { new[] { "g1", "g2" } }));
+        });
+    }
 }

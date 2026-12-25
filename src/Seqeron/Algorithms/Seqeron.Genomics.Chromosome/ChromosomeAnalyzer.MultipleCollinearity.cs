@@ -18,7 +18,7 @@ public static partial class ChromosomeAnalyzer
     /// <param name="Columns">Blocks beside the gene; null where a column is empty. Columns after the last block are missing.</param>
     public sealed record CollinearRow(string Chromosome, int Start, string Gene, IReadOnlyList<CollinearCell?> Columns)
     {
-        /// <summary>Number of blocks that contain the gene (the duplication depth of MCScanX).</summary>
+        /// <summary>Number of filled columns (the duplication depth of MCScanX): the blocks beside the gene.</summary>
         public int Depth => Columns.Count(c => c is not null);
     }
 
@@ -28,8 +28,11 @@ public static partial class ChromosomeAnalyzer
     /// </summary>
     /// <remarks>
     /// Both segments of every block are laid beside the genes they cover, by their start, each in the first column that is free
-    /// at its first gene. Segments that start at the same position are placed in the order of the blocks, first segment first;
-    /// MCScanX leaves that order open.
+    /// at its first gene. Segments are taken by their first gene (chromosome, start, name), and those with the same first gene in
+    /// the order of the blocks, first segment first (MCScanX leaves that order open).
+    /// <para>One difference from MCScanX: <c>msa.cc</c> orders segments by start only, so where two genes share a start the
+    /// block of the later gene can be overwritten by one that starts at the earlier gene and disappears beside some genes.
+    /// Here no block is lost.</para>
     /// </remarks>
     /// <param name="blocks">Blocks of <see cref="FindCollinearBlocks"/> or <see cref="FindCollinearBlocksWithinGenome"/>, or both.</param>
     /// <param name="genes">All genes of the genomes. Names must be unique.</param>
@@ -44,6 +47,8 @@ public static partial class ChromosomeAnalyzer
         var (ordered, ranks) = RankAllGenes(genes);
 
         var columns = Array.ConvertAll(ordered, _ => new List<CollinearCell?>());
+        // Segments in the order of their first gene (chromosome, start, name). msa.cc compares only chromosome and start, so
+        // where genes share a start a later segment can overwrite the column of an earlier one there; this order cannot.
         foreach (var segment in Segments(blocks, ranks).OrderBy(s => s.First))
         {
             int column = columns[segment.First].IndexOf(null);
@@ -67,7 +72,7 @@ public static partial class ChromosomeAnalyzer
     /// </summary>
     /// <param name="homologousPairs">Homologous gene pairs.</param>
     /// <param name="genes">All genes of the genomes. Names must be unique.</param>
-    /// <returns>The tandem pairs in input order.</returns>
+    /// <returns>The tandem pairs in input order, each pair of genes once (its first occurrence, in either order).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">Two genes have the same name, or a gene of a pair is missing.</exception>
     public static IReadOnlyList<(string Gene1, string Gene2)> FindTandemPairs(
@@ -76,10 +81,12 @@ public static partial class ChromosomeAnalyzer
     {
         ArgumentNullException.ThrowIfNull(homologousPairs);
         var (ordered, ranks) = RankAllGenes(genes);
+        var seen = new HashSet<(int, int)>();
         return homologousPairs.Where(pair =>
         {
             int rank1 = RankOf(ranks, pair.Gene1), rank2 = RankOf(ranks, pair.Gene2);
-            return Math.Abs(rank1 - rank2) == 1 && ordered[rank1].Chromosome == ordered[rank2].Chromosome;
+            return Math.Abs(rank1 - rank2) == 1 && ordered[rank1].Chromosome == ordered[rank2].Chromosome
+                && seen.Add((Math.Min(rank1, rank2), Math.Max(rank1, rank2)));
         }).ToList();
     }
 
