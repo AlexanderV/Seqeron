@@ -241,3 +241,9 @@ removed private `Percentile`; the estimator itself is covered by `StatisticsHelp
 | `NumPyRandom_Tests` | `MersenneTwister19937.FromState`, `NextInteger`, `Choice(n, count)`, `Shuffle`, argument checks of `NumPyDistributions` | NumPy 2.5.3 and R 4.3.3, executed (`numpy_random_oracle.py`) |
 
 In four `likelihood` fits (cases 164 and 9002) sigminer's result depends on rounding errors; there the expected value is that of sigminer with costs rounded to 9 decimals (lines `EXACT`).
+
+## 11. Review B23, WP24 and WP27 (2026-12-25): chain test
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 5 and 6 of the chain, on the catalog that step 1 made from the variants and with five fixed COSMIC references: the NNLS and the sum-constrained refit, the binomial bootstrap replicates with their refits, mean and percentile interval | scipy `nnls`, sigminer 2.4.1 `sig_fit`, MSA `run_NNLS.py`, `numpy.percentile`, executed |

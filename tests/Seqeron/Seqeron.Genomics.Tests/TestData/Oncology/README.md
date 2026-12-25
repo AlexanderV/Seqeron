@@ -90,12 +90,19 @@ It writes `deconstructsigs_signatures_cosmic_v2.tsv` and `deconstructsigs_whichs
 ## SigProfilerExtractor
 
     pip download --no-deps SigProfilerExtractor==1.6.1 SigProfilerAssignment==1.1.6 sigProfilerPlotting==1.6.0    # unpack the three wheels into <site>
-    python3 -I sigprofiler_selectrank_oracle.py <site> <work>/sigprofiler_selectrank_oracle.jsonl.gz 5 10 27 37 39 53 56 61 73 78 82 86 89 90 101 107 110 114 118 119 127 129 130 137 139 142 144 150 174 178 184 187 192 193 203 204 208 213 216 225 229 231 235 237 248 266 279 292
+    python3 -I sigprofiler_selectrank_oracle.py <site> <work>/sigprofiler_selectrank_oracle.jsonl.gz 5 10 27 37 39 53 56 61 73 78 82 86 89 90 101 107 110 114 118 119 127 129 130 137 139 142 144 150 174 178 184 187 192 193 203 204 208 213 216 225 229 231 235 237 248 266 279 292 515 561 609 765 1013 1022 1153 1213 10191
 
-It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.5.3, scipy 1.18.1, scikit-learn 1.10.0 and pandas 3.0.5 (about 35 seconds) and writes one JSON object per case: the
-input, the factors `w` (rank, replicate, signature, channel), the last replicate matrix, the solution of every rank and the selected rank. The header of the script lists what is replaced; PyTorch is
-not needed. The 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the rank choice occurs at least three times (as often as
-there are, if fewer). Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.
+It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.5.3, scipy 1.18.1, scikit-learn 1.10.0 and pandas 3.0.5 (about a minute) and writes one JSON object per case: the
+input, the factors `w` (rank, replicate, signature, channel) and `h` (rank, replicate, signature, sample), the last replicate matrix, the solution of every rank, the selected rank, and
+
+- `spread`, per rank: the standard errors of `signatures` and `exposures` (what `*_SEM_Error.txt` prints with 3 digits) and `replicates`, the rows of `*_NMF_Convergence_Information.txt` before they
+  are rounded. The last value of a row is the number of iterations of the stand-in for the factorisation;
+- `choices`: rank and `P-value` column of `stabVsRError` for the defaults, `allow_stability_drop=True`, `exome=True`, and both (`null` if it raises). These are four calls on the tables of one
+  run; for ten cases the whole program was run with each of the four settings and gave the same.
+
+The header of the script lists what is replaced; PyTorch is not needed. The first 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the
+rank choice occurs at least three times (as often as there are, if fewer). In the cases 515 to 1213 one of the two options changes the rank or the ranks that are compared. Case 10191 has eight signatures,
+and its average stability has another second decimal when the eight values are added from left to right. Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.
 
 ## SigProfilerMatrixGenerator
 
