@@ -4025,6 +4025,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs"
   },
   {
+    "tool": "find_resistance_alleles_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RgiBwtReport",
+    "docPath": "docs/mcp/tools/metagenomics/find_resistance_alleles_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs"
+  },
+  {
     "tool": "find_resistance_genes",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",

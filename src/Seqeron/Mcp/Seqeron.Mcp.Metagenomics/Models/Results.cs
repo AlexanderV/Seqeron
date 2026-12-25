@@ -507,3 +507,8 @@ public record RunResFinderResult(
     ResFinderFilesItem? DisinFinderFiles,
     string? PointFinderResults,
     string? PointFinderTable);
+
+/// <summary>The report files of <c>rgi bwt</c> (find_resistance_alleles_in_reads).</summary>
+public record FindResistanceAllelesInReadsResult(
+    string AlleleMappingData, string GeneMappingData, string AlleleMappingJson, string ReferenceMappingStats,
+    string OverallMappingStats, string ArtifactsMappingStats, string? BaitsMappingStats);

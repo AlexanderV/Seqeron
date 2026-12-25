@@ -33,7 +33,8 @@ public static partial class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="database">The templates (FASTA header, sequence); templates of at most 16 bp are not indexed.</param>
     /// <param name="reads">With <paramref name="mates"/> the first reads (<c>-ipe</c>), else an interleaved file
-    /// (<c>-int</c>): consecutive reads are a pair. <see cref="KmaRead.Name"/> is the SAM query name.</param>
+    /// (<c>-int</c>): consecutive reads are a pair. <see cref="KmaRead.Name"/> is the SAM query name (without one,
+    /// "read1", "read2", ... per pair).</param>
     /// <param name="mates">The second reads of the pairs, in the same order.</param>
     public static KmaSamResult KmaMapReadsToSam(
         IEnumerable<(string Name, string Sequence)> database,
@@ -62,13 +63,8 @@ public static partial class MetagenomicsAnalyzer
         var settings = new KmaSettings { EValue = 0.05, GapOpen = KmaDefaultGapOpen, Exhaustive = true };
         var input = KmaReadInput(first, second, settings.MinQuality);
         var index = KmaIndex.Build(database);
-        // The name of a read, or its 1-based number in its file.
-        string Name(int i, bool isMate)
-        {
-            var read = isMate ? second[i] : first[i];
-            int interleaved = 2 * i + (isMate ? 1 : 0);
-            return read.Name ?? $"read{(mates is null ? interleaved : i) + 1}";
-        }
+        // The name of a read; without one both reads of a pair are "read<n>" (n: the pair, from 1), as fixmate needs.
+        string Name(int i, bool isMate) => (isMate ? second[i] : first[i]).Name ?? $"read{i + 1}";
 
         return new KmaRun(index, settings).RunSam(input, Name);
     }

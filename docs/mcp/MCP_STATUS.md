@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 818 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 819 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 818 | 818 |
-| Schema+Binding tests | 818 | 818 |
-| Docs (.md + .mcp.json) | 818 | 818 |
+| Gold-standard binding | 819 | 819 |
+| Schema+Binding tests | 819 | 819 |
+| Docs (.md + .mcp.json) | 819 | 819 |
 
 ## Per-server summary
 
@@ -694,7 +694,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 40 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 41 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -722,22 +722,23 @@
 | 22 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
 | 23 | `find_point_mutations` | ☑ | ☑ | ☑ |
 | 24 | `find_point_mutations_in_reads` | ☑ | ☑ | ☑ |
-| 25 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 26 | `find_resistance_genes_in_contigs` | ☑ | ☑ | ☑ |
-| 27 | `find_resistance_genes_in_reads` | ☑ | ☑ | ☑ |
-| 28 | `find_significant_taxa` | ☑ | ☑ | ☑ |
-| 29 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
-| 30 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 31 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 32 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 33 | `mann_whitney_u` | ☑ | ☑ | ☑ |
-| 34 | `predict_functions` | ☑ | ☑ | ☑ |
-| 35 | `run_resfinder` | ☑ | ☑ | ☑ |
-| 36 | `run_resfinder_on_reads` | ☑ | ☑ | ☑ |
-| 37 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 38 | `taxonomic_profile` | ☑ | ☑ | ☑ |
-| 39 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
-| 40 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 25 | `find_resistance_alleles_in_reads` | ☑ | ☑ | ☑ |
+| 26 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 27 | `find_resistance_genes_in_contigs` | ☑ | ☑ | ☑ |
+| 28 | `find_resistance_genes_in_reads` | ☑ | ☑ | ☑ |
+| 29 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 30 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
+| 31 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 32 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 33 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 34 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 35 | `predict_functions` | ☑ | ☑ | ☑ |
+| 36 | `run_resfinder` | ☑ | ☑ | ☑ |
+| 37 | `run_resfinder_on_reads` | ☑ | ☑ | ☑ |
+| 38 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 39 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 40 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 41 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

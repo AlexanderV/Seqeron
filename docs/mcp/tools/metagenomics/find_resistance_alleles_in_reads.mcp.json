@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_resistance_alleles_in_reads",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.RgiBwtReport",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs",
+  "description": "CARD RGI on sequencing reads (rgi bwt): allele and gene mapping reports with read counts, coverage, MAPQ, mate-pair linkage and CARD annotation. Give either the reads and the CARD reference FASTA (then they are mapped in process as by KMA 1.4.14 -mem_mode -ex_mode -1t1 -vcf -sam, rgi's default aligner kma), or the SAM of an alignment of your own (aligner kma with its .res/.fsa/.vcf, bowtie2 or bwa; bowtie2 and bwa are not ported). The reports follow RGI's app/BWT.py.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cardJson": {
+        "description": "Content of CARD's card.json.",
+        "type": "string"
+      },
+      "reads": {
+        "description": "First reads of the pairs, or with mates omitted an interleaved file (consecutive reads are a pair). Omit when sam is given.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "mates": {
+        "description": "Second reads of the pairs, in the same order.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "referenceFasta": {
+        "description": "Content of the CARD reference FASTA (card_reference.fasta or a variant of it) the reads are mapped to.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "sam": {
+        "description": "SAM of an alignment of the reads against the CARD reference, as the aligner wrote it (instead of reads).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "aligner": {
+        "description": "Aligner that wrote sam: kma (default), bowtie2 or bwa.",
+        "type": "string",
+        "default": "kma"
+      },
+      "kmaRes": {
+        "description": "Content of KMA's .res file (with sam and aligner kma).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "kmaFsa": {
+        "description": "Content of KMA's .fsa file.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "kmaVcf": {
+        "description": "Content of KMA's .vcf file (uncompressed).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "wildcardIndex": {
+        "description": "RGI --include_wildcard: content of index-for-model-sequences.txt.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "includeOtherModels": {
+        "description": "RGI --include_other_models: the gene table also lists genes without a protein homolog model.",
+        "type": "boolean",
+        "default": false
+      },
+      "baitsToGenesSam": {
+        "description": "RGI --include_baits: bowtie2 SAM of the baits against the gene reference (with readsToBaitsSam).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "readsToBaitsSam": {
+        "description": "RGI --include_baits: bowtie2 SAM of the reads against the baits.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "cardJson"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    "Rejected: both or neither of reads and sam; reads without referenceFasta or with another aligner than kma; a kma SAM without its .res/.fsa/.vcf; only one bait SAM; an unknown aligner."
+  ],
+  "examples": [
+    {
+      "input": {
+        "cardJson": "{\"1\": {\"model_id\": \"1\", \"ARO_accession\": \"3000001\", \"model_name\": \"tet(A)\", \"model_type\": \"protein homolog model\", \"ARO_category\": {}}}",
+        "reads": [
+          {
+            "sequence": "ATGACCGTTAGCAGGTTCAAGCTGATCCGTAACGGTCACTGGATCCAGTTGGACAAGCCGTATGCTAGCT"
+          },
+          {
+            "sequence": "ATGACCGTTAGCAGGTTCAAGCTGATCCGTAACGGTCACTGGATCCAGTTGGACAAGCCGTATGCTAGCT"
+          }
+        ],
+        "mates": [
+          {
+            "sequence": "TTATCGAATTGCCATGCAGTCTAGAGCCTGTTAACCGGTTCGATGCCTAAGCTAGCATACGGCTTGTCC"
+          },
+          {
+            "sequence": "TTATCGAATTGCCATGCAGTCTAGAGCCTGTTAACCGGTTCGATGCCTAAGCTAGCATACGGCTTGTCC"
+          }
+        ],
+        "referenceFasta": ">gb|X|+|0-120|ARO:3000001|tet(A)\nATGACCGTTAGCAGGTTCAAGCTGATCCGTAACGGTCACTGGATCCAGTTGGACAAGCCGTATGCTAGCTTAGGCATCGAACCGGTTAACAGGCTCTAGACTGCATGGCAATTCGATAA\n"
+      },
+      "output": {
+        "alleleMappingData": "Reference Sequence\tARO Term\tARO Accession\tReference Model Type\tReference DB\tReference Allele Source\tResistomes & Variants: Observed in Genome(s)\tResistomes & Variants: Observed in Plasmid(s)\tResistomes & Variants: Observed Pathogen(s)\tCompletely Mapped Reads\tMapped Reads with Flanking Sequence\tAll Mapped Reads\tPercent Coverage\tLength Coverage (bp)\tAverage MAPQ (Completely Mapped Reads)\tMate Pair Linkage\tReference Length\tAMR Gene Family\tDrug Class\tResistance Mechanism\tDepth\tSNPs\tConsensus Sequence DNA\tConsensus Sequence Protein\r\ngb|X|+|0-120|ARO:3000001|tet(A)\ttet(A)\t3000001\tprotein homolog model\tCARD\tCARD curation\tno data\tno data\t\t4\t0\t4\t100.00\t119\t169.00\t\t119\t\t\t\t2.34\t\t\t\r\n",
+        "geneMappingData": "ARO Term\tARO Accession\tReference Model Type\tReference DB\tAlleles with Mapped Reads\tReference Allele(s) Identity to CARD Reference Protein (%)\tResistomes & Variants: Observed in Genome(s)\tResistomes & Variants: Observed in Plasmid(s)\tResistomes & Variants: Observed Pathogen(s)\tCompletely Mapped Reads\tMapped Reads with Flanking Sequence\tAll Mapped Reads\tAverage Percent Coverage\tAverage Length Coverage (bp)\tAverage MAPQ (Completely Mapped Reads)\tNumber of Mapped Baits\tNumber of Mapped Baits with Reads\tAverage Number of reads per Bait\tNumber of reads per Bait Coefficient of Variation (%)\tNumber of reads mapping to baits and mapping to complete gene\tNumber of reads mapping to baits and mapping to complete gene (%)\tMate Pair Linkage (# reads)\tReference Length\tAMR Gene Family\tDrug Class\tResistance Mechanism\r\ntet(A)\t3000001\tprotein homolog model\tCARD\t1\t100.0\tno data\tno data\t\t4.00\t0.00\t4.00\t100.00\t119.00\t169.00\t0\t0\t0\t0\tN/A\tN/A\t\t119\t\t\t\r\n",
+        "alleleMappingJson": "[{\"alignments\": [{\"flag\": \"99\", \"mapq\": \"169\", \"mrnm\": \"=\", \"pos\": \"1\", \"qname\": \"read2\", \"rname\": \"gb|X|+|0-120|ARO:3000001|tet(A)\"}, {\"flag\": \"99\", \"mapq\": \"169\", \"mrnm\": \"=\", \"pos\": \"1\", \"qname\": \"read1\", \"rname\": \"gb|X|+|0-120|ARO:3000001|tet(A)\"}, {\"flag\": \"147\", \"mapq\": \"169\", \"mrnm\": \"=\", \"pos\": \"51\", \"qname\": \"read2\", \"rname\": \"gb|X|+|0-120|ARO:3000001|tet(A)\"}, {\"flag\": \"147\", \"mapq\": \"169\", \"mrnm\": \"=\", \"pos\": \"51\", \"qname\": \"read1\", \"rname\": \"gb|X|+|0-120|ARO:3000001|tet(A)\"}], \"aro_accession\": \"3000001\", \"average_bait_coverage\": 0, \"bait_coverage_coefficient_of_variation\": 0, \"consensus_sequence_dna\": \"\", \"consensus_sequence_protein\": \"\", \"cvterm_name\": \"tet(A)\", \"database\": \"CARD\", \"depth\": \"2.34\", \"id\": \"gb|X|+|0-120|ARO:3000001|tet(A)\", \"length_coverage\": {\"covered\": \"119\", \"uncovered\": \"0\"}, \"mapq_average\": \"169.00\", \"mate_pair\": [], \"model_type\": \"protein homolog model\", \"mutation\": \"N/A\", \"number_of_mapped_baits\": 0, \"number_of_mapped_baits_with_reads\": 0, \"observed_in_genomes\": \"no data\", \"observed_in_pathogens\": [], \"observed_in_plasmids\": \"no data\", \"percent_coverage\": {\"covered\": \"100.00\", \"uncovered\": \"0.00\"}, \"predicted_pathogen\": \"N/A\", \"range_of_reference_allele_source\": 100.0, \"reads\": {\"all\": \"4\", \"mapped\": \"4\", \"unmapped\": \"0\"}, \"reference\": {\"sequence_length\": \"119\"}, \"reference_allele_source\": \"CARD curation\", \"resistomes\": {\"AMR Gene Family\": [], \"Drug Class\": [], \"Resistance Mechanism\": []}, \"snps\": \"\"}]",
+        "referenceMappingStats": "**********************************************\nStats for Reference: \n**********************************************\n\nhow many reference terms (or ARO terms): 1\n\n",
+        "overallMappingStats": "\n**********************************************\nStats for BAM file(s): \n**********************************************\n\nTotal reads:       4\nMapped reads:      4\t(100%)\nForward strand:    2\t(50%)\nReverse strand:    2\t(50%)\nFailed QC:         0\t(0%)\nDuplicates:        0\t(0%)\nPaired-end reads:  4\t(100%)\n'Proper-pairs':    4\t(100%)\nBoth pairs mapped: 4\t(100%)\nRead 1:            2\nRead 2:            2\nSingletons:        0\t(0%)\n\n",
+        "artifactsMappingStats": "**********************************************\nStats for Artifacts: \n**********************************************\n\n4 + 0 in total (QC-passed reads + QC-failed reads)\n4 + 0 primary\n0 + 0 secondary\n0 + 0 supplementary\n0 + 0 duplicates\n0 + 0 primary duplicates\n4 + 0 mapped (100.00% : N/A)\n4 + 0 primary mapped (100.00% : N/A)\n4 + 0 paired in sequencing\n2 + 0 read1\n2 + 0 read2\n4 + 0 properly paired (100.00% : N/A)\n4 + 0 with itself and mate mapped\n0 + 0 singletons (0.00% : N/A)\n0 + 0 with mate mapped to a different chr\n0 + 0 with mate mapped to a different chr (mapQ>=5)\n"
+      }
+    }
+  ]
+}

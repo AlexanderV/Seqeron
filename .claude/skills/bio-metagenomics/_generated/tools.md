@@ -30,6 +30,7 @@
 | `find_pathway_enrichment` | Metagenomics | `MetagenomicsAnalyzer.FindPathwayEnrichment` | [doc](../../../../docs/mcp/tools/metagenomics/find_pathway_enrichment.md) |
 | `find_point_mutations` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutations` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations.md) |
 | `find_point_mutations_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutationsInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md) |
+| `find_resistance_alleles_in_reads` | Metagenomics | `MetagenomicsAnalyzer.RgiBwtReport` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_alleles_in_reads.md) |
 | `find_resistance_genes` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) |
 | `find_resistance_genes_in_contigs` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) |
 | `find_resistance_genes_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md) |

@@ -35,6 +35,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "estimate_bin_quality",
         "estimate_bracken_abundance",
         "find_amr_elements",
+        "find_resistance_alleles_in_reads",
         "find_point_mutations_in_reads",
         "run_resfinder",
         "run_resfinder_on_reads",
