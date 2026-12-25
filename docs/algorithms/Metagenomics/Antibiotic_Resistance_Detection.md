@@ -229,7 +229,14 @@ SAM, `.res`, `.fsa` and `.vcf` are written. The report step repeats what `rgi` d
 (`bedtools genomecov`: deletions are not covered, skipped regions are), MAPQ and mate-pair linkage, CARD annotation
 from `card.json` (and `index-for-model-sequences.txt` for `--include_wildcard`), KMA's depth, consensus and SNPs, the
 gene table and, with `--include_baits`, the bait statistics. The reference FASTA, `card.json` and the bait files are
-caller-supplied; a Bowtie2 or BWA SAM is accepted, those aligners are not ported.
+caller-supplied; a Bowtie2 SAM is accepted, that aligner is not ported.
+
+With `-a bwa` the reads are mapped by `BwaMapReadsToSam`: the `BWT.py` command lines `bwa mem` (two files, pairs) and
+`bwa mem -M` (one file, unpaired reads; a shorter hit of a split read is then secondary, 0x100, not supplementary) over
+the library's BWA 0.7.17 port (`Seqeron.Genomics.Alignment.BwaMemIndex`: SMEMs with re-seeding, chaining, chain
+filtering, banded extension with Z-drop, mate rescue, pairing, MAPQ, XA / SA tags). Reference and read names end at the
+first white space, reads without a partner at the end of the longer file are ignored, and `threads` (`rgi --threads`)
+sets the 10,000,000-bases-per-thread batches of the insert-size estimate. An externally written BWA SAM is accepted too.
 
 ## 3. Contract
 
@@ -289,7 +296,7 @@ search and reports), `MetagenomicsAnalyzer.Amr*.cs` (AMRFinderPlus; searches in 
 `BlastTranslatedSearch` of `Seqeron.Genomics.Alignment`). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
 Read input: `MetagenomicsAnalyzer.KmaMapping.cs` (index, k-mer mapping), `.KmaAlignment.cs` (seeds, chaining, NW),
 `.Kma.cs` (input, ConClave, assembly, statistics), `.KmaSam.cs` (`rgi bwt`'s command line: memory mode, SAM, VCF),
-`.ReadResistance.cs` (ResFinder / PointFinder) and `.RgiBwt.cs` (`rgi bwt` reports). KMA's scoring
+`.ReadResistance.cs` (ResFinder / PointFinder), `.BwaSam.cs` (`rgi bwt -a bwa`) and `.RgiBwt.cs` (`rgi bwt` reports). KMA's scoring
 (affine gaps, its own seed chaining and tie rules) differs from the repository's aligners, whose results it must not
 change, so it is a port; PointFinder's mismatch caller, report and phenotype code are shared with the contig path.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
@@ -341,6 +348,13 @@ samtools 1.19.2, bamtools 2.5.2 and bedtools 2.31.1 on synthetic CARD data: over
 tables byte for byte), 0 differ. `kma_sam_fixture.py` builds the unit-test values. `rgi` runs its tools with several
 threads, where the order of KMA's records can differ; the oracle and the port use the single-thread order.
 
+`rgi bwt -a bwa` (B17 WP29): `rgi_bwa_sam_oracle.py` compares the SAM (all but `@PG`) of `bwa` 0.7.17-r1188, run with
+`BWT.py`'s command lines, with `BwaMapReadsToSam` on stress inputs (repeats, ambiguity codes, chimeric and long reads,
+FASTA reads, unequal files, batches over 10,000,000 bases): 604 cases, 470 724 records; 596 cases identical. The other 8
+(149 records: XS, XA / SA lists, choice among equally placed alignments) come from the chain container of `BwaMem.cs`
+differing from bwa's B-tree; with `tools/review/oracles/B17/bwamem_kbtree.patch` all 604 are identical.
+`rgi_bwt_oracle.py` with in-process mapping: 150 cases (54 171 records), SAM and 900 report files, 0 differ.
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
@@ -359,8 +373,9 @@ Databases and cut-offs are caller-supplied. In the JSON file database versions /
 `unknown`, the software record has no command line, random key suffixes are `;;2`, …, and where ResFinder's order
 depends on Python's hash seed (phenotype column, panel rows) the order of first appearance is used. Not covered:
 ResFinder's HTML output, KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
-knock-out / efflux meta-models; of RGI `bwt` the Bowtie2 and BWA aligners (Bowtie2 is GPL-3.0+; BWA is not ported —
-give their SAM), the database preparation (`card_annotation`, `wildcard_annotation`, `load`) and `rgi heatmap`.
+knock-out / efflux meta-models; of RGI `bwt` the Bowtie2 aligner (GPL-3.0+; give its SAM). With `-a bwa`, chains of seeds with equal reference
+positions (tandem repeats) can be ordered differently from bwa's B-tree, changing XS, XA / SA or which of equally good
+alignments is reported (8 of 604 stress cases; fix prepared for `BwaMem.cs`). Also not covered: the database preparation (`card_annotation`, `wildcard_annotation`, `load`) and `rgi heatmap`.
 
 ## 7. Example
 

@@ -189,6 +189,15 @@ files of `TestData/AmrGff` (`tools/review/oracles/B17/amrfinder_gff_oracle.py fi
 | BWT2 | `RgiBwtReport_GivesTheReportsOfRgi` (6 cases: KMA, Bowtie2 with and without baits, BWA) | every report file of `BWT.py` |
 | BWT3 | `KmaMapReadsToSam_ThenRgiBwtReport_CountsTheReadsOfTheAllele` | one allele, four records |
 
+`MetagenomicsAnalyzer_RgiBwtBwa_Tests` (B17 WP29, `rgi bwt -a bwa`); expected values are `bwa` 0.7.17-r1188 SAM and
+`BWT.py`'s reports (`TestData/RgiBwt/bwa_mem_cases.json.gz`, built by `tools/review/oracles/B17/rgi_bwa_fixture.py`).
+
+| ID | Test | Expected |
+|----|------|----------|
+| BWA1 | `BwaMapReadsToSam_GivesTheSamOfBwaMem` (7 cases: proper pairs, supplementary, XA, unpaired with `-M` secondary, FASTA reads, unequal files, ambiguity codes) | SAM lines of `bwa mem` |
+| BWA2 | `RgiBwtReport_ReadsMappedByBwa_GivesTheReportsOfRgi` (paired, unpaired) | report files of `BWT.py` |
+| BWA3 | `BwaMapReadsToSam_NamesAndUnpairedReads`, `..._WrongInput_Throws` | name cutting (kseq, `/1`), errors |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)

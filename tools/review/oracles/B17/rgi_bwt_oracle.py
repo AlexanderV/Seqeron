@@ -2,7 +2,9 @@
 """Reference for MetagenomicsAnalyzer.RgiBwtReport: RGI's unmodified app/BWT.py (arpcard/rgi c3b6446) run on synthetic CARD data.
 
 Needs kma 1.4.14, bowtie2, bwa, samtools 1.19, bamtools, bedtools and the Python packages biopython and dask[dataframe].
-  python3 -I rgi_bwt_oracle.py <rgi dir holding app/{__init__,settings,BWT}.py> <new work dir> <cases> [seed]
+  python3 -I rgi_bwt_oracle.py <rgi dir holding app/{__init__,settings,BWT}.py> <new work dir> <cases> [seed] [aligner]
+For bwa cases the C# side also maps the reads itself (BwaMapReadsToSam, the in-process `rgi bwt -a bwa`): its SAM must equal
+bwa's (except @PG) and the reports are computed from it.
   dotnet run -c Release rgi_bwt_driver.cs -- <work dir>/cases.txt
   python3 -I rgi_bwt_oracle.py --compare <work dir>
 The only change made to BWT is at run time: as_completed is replaced by the submission order, because the row order of the
@@ -19,10 +21,23 @@ REPORTS = ["allele_mapping_data.json", "allele_mapping_data.txt", "gene_mapping_
            "overall_mapping_stats.txt", "artifacts_mapping_stats.txt", "baits_mapping_stats.txt"]
 
 
+def sam_lines(path):
+    # the @PG line holds the command line; bwa writes no @HD
+    return [line for line in open(path, "rb").read().split(b"\n") if not line.startswith(b"@PG")]
+
+
 def compare(work):
-    bad = files = rows = 0
+    bad = files = rows = sams = records = 0
     kinds = {}
     for case in open(os.path.join(work, "cases.txt")).read().split():
+        if os.path.exists(os.path.join(case, "actual.sam")):
+            a, b = sam_lines(os.path.join(case, "out.temp.sam")), sam_lines(os.path.join(case, "actual.sam"))
+            sams += 1
+            records += sum(1 for line in a if line and not line.startswith(b"@"))
+            if a != b:
+                bad += 1
+                i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+                print("DIFFER SAM", case, len(a), len(b), "\n  ", a[i:i + 1], "\n  ", b[i:i + 1])
         for name in REPORTS:
             expected = os.path.join(case, "out." + name)
             actual = os.path.join(case, "actual." + name)
@@ -41,7 +56,7 @@ def compare(work):
                 bad += 1
                 i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
                 print("DIFFER", actual, len(a), len(b), "\n  ", a[max(0, i - 150):i + 100], "\n  ", b[max(0, i - 150):i + 100])
-    print(f"{files} report files, {rows} allele rows {kinds}, {bad} differ")
+    print(f"{sams} bwa SAM files with {records} records; {files} report files, {rows} allele rows {kinds}; {bad} differ")
 
 
 if sys.argv[1] == "--compare":
@@ -50,6 +65,7 @@ if sys.argv[1] == "--compare":
 
 rgi, work, cases = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), int(sys.argv[3])
 seed = int(sys.argv[4]) if len(sys.argv) > 4 else 1
+only = sys.argv[5] if len(sys.argv) > 5 else None
 os.makedirs(work)
 
 
@@ -178,7 +194,7 @@ sys.path.insert(0, rgi)
 done = []
 for n in range(cases):
     r = random.Random(seed * 100000 + n)
-    aligner = ["kma", "bowtie2", "bwa"][n % 3]
+    aligner = only or ["kma", "bowtie2", "bwa"][n % 3]
     paired = r.random() < 0.7
     wildcard, other, baits = r.random() < 0.6, r.random() < 0.4, aligner == "bowtie2" and r.random() < 0.7
     paired = paired or baits
@@ -212,6 +228,8 @@ for n in range(cases):
         fasta(os.path.join(data, "baits_reference.fasta"), probes)
         open(os.path.join(data, "baits-probes-with-sequence-info.txt"), "w").write("ProbeID,GeneID,TaxaID,ARO,a,b,c,d\n")
 
+    if aligner == "bwa":
+        shutil.copy(os.path.join(data, reference_name + ".fasta"), os.path.join(case, "reference.fasta"))
     os.environ["DATA_PATH"], os.environ["DB_PATH"] = data, db
     for module in ("app.settings", "app.BWT", "app"):
         sys.modules.pop(module, None)

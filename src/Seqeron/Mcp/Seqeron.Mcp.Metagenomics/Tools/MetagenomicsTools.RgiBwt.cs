@@ -9,10 +9,10 @@ public partial class MetagenomicsTools
 {
     /// <summary>CARD RGI on sequencing reads (<c>rgi bwt</c>).</summary>
     [McpServerTool(Name = "find_resistance_alleles_in_reads", Title = "Metagenomics — CARD Alleles from Reads (rgi bwt)", ReadOnly = true)]
-    [Description("CARD RGI on sequencing reads (rgi bwt): allele and gene mapping reports with read counts, coverage, MAPQ, mate-pair linkage and CARD annotation. Give either the reads and the CARD reference FASTA (then they are mapped in process as by KMA 1.4.14 -mem_mode -ex_mode -1t1 -vcf -sam, rgi's default aligner kma), or the SAM of an alignment of your own (aligner kma with its .res/.fsa/.vcf, bowtie2 or bwa; bowtie2 and bwa are not ported). The reports follow RGI's app/BWT.py.")]
+    [Description("CARD RGI on sequencing reads (rgi bwt): allele and gene mapping reports with read counts, coverage, MAPQ, mate-pair linkage and CARD annotation. Give either the reads and the CARD reference FASTA (then they are mapped in process: aligner kma, rgi's default, as KMA 1.4.14 -mem_mode -ex_mode -1t1 -vcf -sam; aligner bwa as BWA 0.7.17 bwa mem, with mates paired, without mates unpaired with -M), or the SAM of an alignment of your own (aligner kma with its .res/.fsa/.vcf, bowtie2 or bwa; bowtie2 is not ported). The reports follow RGI's app/BWT.py.")]
     public static FindResistanceAllelesInReadsResult FindResistanceAllelesInReads(
         [Description("Content of CARD's card.json.")] string cardJson,
-        [Description("First reads of the pairs, or with mates omitted an interleaved file (consecutive reads are a pair). Omit when sam is given.")] IReadOnlyList<SequencingReadInput>? reads = null,
+        [Description("First reads of the pairs; with mates omitted an interleaved file for kma (consecutive reads are a pair) and unpaired reads for bwa. Omit when sam is given.")] IReadOnlyList<SequencingReadInput>? reads = null,
         [Description("Second reads of the pairs, in the same order.")] IReadOnlyList<SequencingReadInput>? mates = null,
         [Description("Content of the CARD reference FASTA (card_reference.fasta or a variant of it) the reads are mapped to.")] string? referenceFasta = null,
         [Description("SAM of an alignment of the reads against the CARD reference, as the aligner wrote it (instead of reads).")] string? sam = null,
@@ -23,7 +23,8 @@ public partial class MetagenomicsTools
         [Description("RGI --include_wildcard: content of index-for-model-sequences.txt.")] string? wildcardIndex = null,
         [Description("RGI --include_other_models: the gene table also lists genes without a protein homolog model.")] bool includeOtherModels = false,
         [Description("RGI --include_baits: bowtie2 SAM of the baits against the gene reference (with readsToBaitsSam).")] string? baitsToGenesSam = null,
-        [Description("RGI --include_baits: bowtie2 SAM of the reads against the baits.")] string? readsToBaitsSam = null)
+        [Description("RGI --include_baits: bowtie2 SAM of the reads against the baits.")] string? readsToBaitsSam = null,
+        [Description("rgi --threads, used when bwa maps the reads: it estimates the insert sizes per batch of 10,000,000 bases per thread.")] int threads = 1)
     {
         ArgumentNullException.ThrowIfNull(cardJson);
         if (!Enum.TryParse<MetagenomicsAnalyzer.RgiBwtAligner>(aligner, ignoreCase: true, out var used) || !Enum.IsDefined(used))
@@ -36,12 +37,20 @@ public partial class MetagenomicsTools
         MetagenomicsAnalyzer.RgiBwtKmaFiles? files = null;
         if (reads is not null)
         {
-            if (used != MetagenomicsAnalyzer.RgiBwtAligner.Kma || referenceFasta is null)
-                throw new ArgumentException("Reads are mapped with kma and need referenceFasta.", nameof(referenceFasta));
-            var run = MetagenomicsAnalyzer.KmaMapReadsToSam(FastaRecords(referenceFasta).ToList(), ToReads(reads),
-                mates is null ? null : ToReads(mates));
-            sam = run.Sam;
-            files = new MetagenomicsAnalyzer.RgiBwtKmaFiles(run.Res, run.Fsa, run.Vcf);
+            if (used == MetagenomicsAnalyzer.RgiBwtAligner.Bowtie2 || referenceFasta is null)
+                throw new ArgumentException("Reads are mapped with kma or bwa and need referenceFasta.", nameof(referenceFasta));
+            var database = FastaRecords(referenceFasta).ToList();
+            var second = mates is null ? null : ToReads(mates);
+            if (used == MetagenomicsAnalyzer.RgiBwtAligner.Bwa)
+            {
+                sam = MetagenomicsAnalyzer.BwaMapReadsToSam(database, ToReads(reads), second, threads);
+            }
+            else
+            {
+                var run = MetagenomicsAnalyzer.KmaMapReadsToSam(database, ToReads(reads), second);
+                sam = run.Sam;
+                files = new MetagenomicsAnalyzer.RgiBwtKmaFiles(run.Res, run.Fsa, run.Vcf);
+            }
         }
         else if (used == MetagenomicsAnalyzer.RgiBwtAligner.Kma)
         {

@@ -47,7 +47,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_point_mutations_in_reads` | The same PointFinder analysis directly from sequencing reads (ResFinder 4.7.3 read input: KMA 1.4.14 mapping, incl. `--nanopore`), over one caller-supplied species database. |
 | `run_resfinder` | The whole ResFinder 4.7.3 analysis of assembled contigs: acquired (and DisinFinder) genes, optional PointFinder mutations, predicted phenotype per antibiotic, JSON result, phenotype tables and text files. |
 | `run_resfinder_on_reads` | The same ResFinder 4.7.3 analysis directly from sequencing reads (KMA 1.4.14 mapping). |
-| `find_resistance_alleles_in_reads` | CARD RGI on reads (`rgi bwt`): allele / gene mapping reports, from reads (KMA 1.4.14 in process) or from a KMA / Bowtie2 / BWA SAM. |
+| `find_resistance_alleles_in_reads` | CARD RGI on reads (`rgi bwt`): allele / gene mapping reports, from reads (KMA 1.4.14 or BWA-MEM 0.7.17 in process) or from a KMA / Bowtie2 / BWA SAM. |
 | `find_resistance_genes_in_reads` | Acquired resistance genes directly from sequencing reads (ResFinder 4.7.3 read input: one KMA database per antibiotic class; depth, coverage, identity, consensus). |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
 | `find_resistance_genes_in_contigs` | CARD RGI on contigs: Prodigal ORF calling, protein models with the Strict-to-Perfect nudge, rRNA models. |

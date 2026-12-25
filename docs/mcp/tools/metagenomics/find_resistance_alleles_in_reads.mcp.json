@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.RgiBwtReport",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs",
-  "description": "CARD RGI on sequencing reads (rgi bwt): allele and gene mapping reports with read counts, coverage, MAPQ, mate-pair linkage and CARD annotation. Give either the reads and the CARD reference FASTA (then they are mapped in process as by KMA 1.4.14 -mem_mode -ex_mode -1t1 -vcf -sam, rgi's default aligner kma), or the SAM of an alignment of your own (aligner kma with its .res/.fsa/.vcf, bowtie2 or bwa; bowtie2 and bwa are not ported). The reports follow RGI's app/BWT.py.",
+  "description": "CARD RGI on sequencing reads (rgi bwt): allele and gene mapping reports with read counts, coverage, MAPQ, mate-pair linkage and CARD annotation. Give either the reads and the CARD reference FASTA (then they are mapped in process: aligner kma, rgi's default, as KMA 1.4.14 -mem_mode -ex_mode -1t1 -vcf -sam; aligner bwa as BWA 0.7.17 bwa mem, with mates paired, without mates unpaired with -M), or the SAM of an alignment of your own (aligner kma with its .res/.fsa/.vcf, bowtie2 or bwa; bowtie2 is not ported). The reports follow RGI's app/BWT.py.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,7 +15,7 @@
         "type": "string"
       },
       "reads": {
-        "description": "First reads of the pairs, or with mates omitted an interleaved file (consecutive reads are a pair). Omit when sam is given.",
+        "description": "First reads of the pairs; with mates omitted an interleaved file for kma (consecutive reads are a pair) and unpaired reads for bwa. Omit when sam is given.",
         "type": [
           "array",
           "null"
@@ -151,6 +151,11 @@
           "null"
         ],
         "default": null
+      },
+      "threads": {
+        "description": "rgi --threads, used when bwa maps the reads: it estimates the insert sizes per batch of 10,000,000 bases per thread.",
+        "type": "integer",
+        "default": 1
       }
     },
     "required": [
@@ -161,7 +166,7 @@
     "type": "object"
   },
   "errors": [
-    "Rejected: both or neither of reads and sam; reads without referenceFasta or with another aligner than kma; a kma SAM without its .res/.fsa/.vcf; only one bait SAM; an unknown aligner."
+    "Rejected: both or neither of reads and sam; reads without referenceFasta or with aligner bowtie2; threads below 1 with aligner bwa; a kma SAM without its .res/.fsa/.vcf; only one bait SAM; an unknown aligner."
   ],
   "examples": [
     {

@@ -14,18 +14,18 @@ CARD RGI on sequencing reads (`rgi bwt`): allele and gene mapping reports.
 
 ## Description
 
-The reports of RGI's `app/BWT.py`: per reference allele the completely mapped / flanking / all mapped reads, coverage, average MAPQ, mate-pair linkage, CARD annotation and (KMA) depth, consensus and SNPs; the gene table; and the reference, overall, artifact and bait statistics. Reads are mapped in process as by KMA 1.4.14 `-mem_mode -ex_mode -1t1 -vcf -sam`; a SAM from KMA, Bowtie2 or BWA can be given instead. Algorithm: [Antibiotic_Resistance_Detection](../../../algorithms/Metagenomics/Antibiotic_Resistance_Detection.md).
+The reports of RGI's `app/BWT.py`: per reference allele the completely mapped / flanking / all mapped reads, coverage, average MAPQ, mate-pair linkage, CARD annotation and (KMA) depth, consensus and SNPs; the gene table; and the reference, overall, artifact and bait statistics. Reads are mapped in process as by KMA 1.4.14 `-mem_mode -ex_mode -1t1 -vcf -sam` (`aligner` kma) or BWA 0.7.17 `bwa mem` (`aligner` bwa: pairs with `mates`, else unpaired with `-M`); a SAM from KMA, Bowtie2 or BWA can be given instead. Algorithm: [Antibiotic_Resistance_Detection](../../../algorithms/Metagenomics/Antibiotic_Resistance_Detection.md).
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.RgiBwt.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs), [MetagenomicsAnalyzer.KmaSam.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.KmaSam.cs)
+- Source: [MetagenomicsAnalyzer.RgiBwt.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs), [MetagenomicsAnalyzer.KmaSam.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.KmaSam.cs), [MetagenomicsAnalyzer.BwaSam.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.BwaSam.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `cardJson` | string | Yes | Content of CARD's card.json. |
-| `reads` | array | No | First reads of the pairs, or with mates omitted an interleaved file (consecutive reads are a pair). Omit when sam is given. |
+| `reads` | array | No | First reads of the pairs; with mates omitted an interleaved file for kma (consecutive reads are a pair) and unpaired reads for bwa. Omit when sam is given. |
 | `mates` | array | No | Second reads of the pairs, in the same order. |
 | `referenceFasta` | string | No | Content of the CARD reference FASTA (card_reference.fasta or a variant of it) the reads are mapped to. |
 | `sam` | string | No | SAM of an alignment of the reads against the CARD reference, as the aligner wrote it (instead of reads). |
@@ -37,6 +37,7 @@ The reports of RGI's `app/BWT.py`: per reference allele the completely mapped / 
 | `includeOtherModels` | boolean | No | RGI --include_other_models: the gene table also lists genes without a protein homolog model. |
 | `baitsToGenesSam` | string | No | RGI --include_baits: bowtie2 SAM of the baits against the gene reference (with readsToBaitsSam). |
 | `readsToBaitsSam` | string | No | RGI --include_baits: bowtie2 SAM of the reads against the baits. |
+| `threads` | integer | No | rgi --threads (default 1), used when bwa maps the reads: it estimates the insert sizes per batch of 10,000,000 bases per thread. |
 
 ## Output Schema
 
@@ -46,11 +47,11 @@ The reports of RGI's `app/BWT.py`: per reference allele the completely mapped / 
 
 ## Errors
 
-Rejected: both or neither of `reads` and `sam`; reads without `referenceFasta` or with another aligner than `kma`; a KMA SAM without its `.res` / `.fsa` / `.vcf`; only one bait SAM; an unknown aligner.
+Rejected: both or neither of `reads` and `sam`; reads without `referenceFasta` or with aligner `bowtie2`; `threads` below 1 with aligner `bwa`; a KMA SAM without its `.res` / `.fsa` / `.vcf`; only one bait SAM; an unknown aligner.
 
 ## Limitations
 
-The CARD files are caller-supplied; none is bundled. Bowtie2 and BWA are not ported: give their SAM. The `rgi card_annotation` / `wildcard_annotation` preparation of the reference FASTA is not part of the tool.
+The CARD files are caller-supplied; none is bundled. Bowtie2 is not ported: give its SAM. With `bwa`, chains of seeds with equal reference positions (tandem repeats) can be ordered differently from BWA, changing XS, XA / SA or the choice among equally good alignments. The `rgi card_annotation` / `wildcard_annotation` preparation of the reference FASTA is not part of the tool.
 
 ## Example
 

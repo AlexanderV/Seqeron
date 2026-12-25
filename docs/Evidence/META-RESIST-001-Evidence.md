@@ -179,6 +179,11 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 
 ## Change History
 
+- **2026-12-25**: review B17 WP29: `rgi bwt -a bwa`. Opened: arpcard/rgi c3b6446 `app/BWT.py`
+  (`align_bwa_single_end_mapping`, `align_bwa_paired_end_mapping`, `create_index`, `run`); lh3/bwa v0.7.17 `bwamem.c`
+  (`mem_chain`, `test_and_merge`), `kbtree.h`, `fastmap.c` (batch size per thread). Reference binary: apt `bwa` 0.7.17-7.
+  Oracles `tools/review/oracles/B17/rgi_bwa_sam_oracle.py`, `rgi_bwt_oracle.py` (bwa mode); fixture `rgi_bwa_fixture.py`.
+
 - **2026-12-25**: review B17 WP27: `rgi bwt`. Opened: arpcard/rgi c3b6446 `app/BWT.py`, `app/MainBase.py`; KMA 1.4.14
   sources (memory mode, k-mer mapping, ConClave, assembly, SAM, VCF); samtools 1.19.2, htslib 1.19.1, bedtools 2.31.1,
   bamtools 2.5.2 sources. Oracles `tools/review/oracles/B17/kma_sam_oracle.py` (kma 1.4.14) and `rgi_bwt_oracle.py`

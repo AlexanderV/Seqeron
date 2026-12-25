@@ -26,7 +26,29 @@ foreach (string dir in File.ReadAllLines(args[0]))
             ? new MetagenomicsAnalyzer.RgiBwtBaits(Text("baits_genes.sam"), Text("reads_baits.sam"))
             : null,
     };
-    var r = MetagenomicsAnalyzer.RgiBwtReport(Text("out.temp.sam"), Text("card.json"), kma, options);
+    var sam = Text("out.temp.sam");
+    if (aligner == MetagenomicsAnalyzer.RgiBwtAligner.Bwa && File.Exists(Path.Combine(dir, "reference.fasta")))
+    {
+        // In-process rgi bwt -a bwa: map the reads, keep the SAM for --compare and report from it.
+        var database = Text("reference.fasta").Split('>', StringSplitOptions.RemoveEmptyEntries)
+            .Select(record => record.Split('\n', 2))
+            .Select(p => (p[0].TrimEnd('\r'), p[1].Replace("\n", "").Replace("\r", ""))).ToList();
+        List<MetagenomicsAnalyzer.KmaRead>? Fastq(string name)
+        {
+            if (!File.Exists(Path.Combine(dir, name)))
+                return null;
+            var lines = File.ReadAllLines(Path.Combine(dir, name));
+            return Enumerable.Range(0, lines.Length / 4)
+                .Select(i => new MetagenomicsAnalyzer.KmaRead(lines[4 * i + 1], lines[4 * i + 3]) { Name = lines[4 * i][1..] })
+                .ToList();
+        }
+
+        int threads = int.Parse(o.GetValueOrDefault("threads", "1"));
+        sam = MetagenomicsAnalyzer.BwaMapReadsToSam(database, Fastq("r1.fq")!, Fastq("r2.fq"), threads);
+        File.WriteAllText(Path.Combine(dir, "actual.sam"), sam);
+    }
+
+    var r = MetagenomicsAnalyzer.RgiBwtReport(sam, Text("card.json"), kma, options);
     void Write(string name, string? content)
     {
         if (content is not null)

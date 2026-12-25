@@ -4,7 +4,7 @@ using Seqeron.Mcp.Metagenomics.Tools;
 
 namespace Seqeron.Mcp.Metagenomics.Tests;
 
-// Wraps MetagenomicsAnalyzer.KmaMapReadsToSam and RgiBwtReport (their values: the unit tests of the library).
+// Wraps MetagenomicsAnalyzer.KmaMapReadsToSam, BwaMapReadsToSam and RgiBwtReport (their values: the unit tests of the library).
 [TestFixture]
 public class FindResistanceAllelesInReadsTests
 {
@@ -38,12 +38,26 @@ public class FindResistanceAllelesInReadsTests
     }
 
     [Test]
+    public void FindResistanceAllelesInReads_ReadsWithBwa_GivesRgiReports()
+    {
+        var result = MetagenomicsTools.FindResistanceAllelesInReads(Card, Reads, Mates, Reference, aligner: "bwa");
+
+        var rows = result.AlleleMappingData.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Length.EqualTo(2));
+            Assert.That(rows[1], Does.Contain("tet(A)").And.Contain("3000001"));
+        });
+    }
+
+    [Test]
     public void FindResistanceAllelesInReads_WrongInput_Throws()
     {
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindResistanceAllelesInReads(Card));
             Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindResistanceAllelesInReads(Card, Reads, Mates));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindResistanceAllelesInReads(Card, Reads, Mates, Reference, aligner: "bowtie2"));
             Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindResistanceAllelesInReads(Card, sam: "@HD\n"));
             Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindResistanceAllelesInReads(Card, sam: "@HD\n", aligner: "star"));
         });
