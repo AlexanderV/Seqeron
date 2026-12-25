@@ -66,6 +66,7 @@ stored file. The seeds are in the script.
 | `frames` | `OncologyAnalyzer_ArribaFrameOracle_Tests.cs` | `gen5.py`, `harness5.cpp`, `select5.py` |
 | `biopython` | `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests.cs` | `bio5.py` (Biopython, not Arriba) |
 | `transcripts` | `fusion_transcripts_arriba_agfusion_oracle.tsv.gz` | `gen13.py`, `harness13.cpp`, `agf13.py`, `select13.py`, `combine13.py` |
+| `strands` | `fusion_transcripts_strands_arriba_oracle.tsv.gz` | `gen13.py` with `STRANDS=1`, `harness13.cpp`, `combine13.py` |
 | `pfam` | `arriba_protein_domains_pfam_oracle.tsv.gz` | `real13.py`, `domreal13.cpp`, `combine13.py` |
 | `eml4_alk` | `eml4_alk_ensembl116_arriba_oracle.tsv.gz` | `real13.py`, `harness13.cpp`, `combine13.py` |
 
@@ -76,6 +77,8 @@ stored file. The seeds are in the script.
 - `output` is the same program with `rows` as last argument: lists of tags (`-t`) and protein domains (`-p`), the options `-X` and `-I`, and the lines of `fusions.tsv` and `fusions.discarded.tsv` (`ROW`, `DROW`). The cases from 2000000 on are made for these files; 3000000 is made by hand (`two_isoforms`: two isoforms of the 5' gene and no 3' isoform). For 28 cases of `pipeline` the stored file holds only
   what `rows` adds; `ArribaPipelineOracle.cs` puts both together. The allocator of the harness leaves a gap between two blocks here, because `get_fusion_transcript_sequence` compares the iterators of two lists.
   Of the cases from 2000000 on only those are offered to `select19.py` in which the variant that is ordered by transcript id (see `transcripts`) writes the same lines as the unmodified program.
+- `strands` holds only cases and results; the genes, the genome and the domains are those of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`. The directions and the strand of the 5' gene are random, the strand of the 3' gene follows as in `predict_fusion_strands`. Where the strand is not
+  that of the side of the breakpoint, the harness puts `...` on both sides of the junction, as `get_fusion_transcript_sequence` does for an event without split reads (the two differ only if no split read passed the filters, see `predict_transcript_start`).
 - `find_fusions` and `pipeline` print the events in the order of Arriba's `unordered_map`, i.e. that of the C++ library of GCC.
 
 ## deconstructSigs

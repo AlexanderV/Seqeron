@@ -293,7 +293,7 @@ public static partial class OncologyAnalyzer
 
     // `toupper` of the C locale. Arriba converts the reference to upper case when it reads the FastA file (load_assembly, assembly.cpp), so soft-masked bases are ordinary bases. Here the caller's
     // sequences are used as they are (no copy of whole chromosomes); every comparison with a reference base folds the case instead. Read bases are in upper case already (ArribaAlignment.Sequence).
-    private static char ArribaUpper(char c) => char.IsAsciiLetterLower(c) ? (char)(c - 'a' + 'A') : c;
+    private static char ArribaUpper(char c) => SequenceCase.ToUpperAscii(c);
 
     // ---------------------------------------------------------------------------------------------------------------
     // filter_homologs.cpp
@@ -365,10 +365,9 @@ public static partial class OncologyAnalyzer
     /// <summary><c>dna_to_complement</c> of <c>assembly.hpp</c> (IUPAC codes map to themselves; <c>[</c>/<c>]</c> swap) — differs from the IUPAC complement.</summary>
     private static char ArribaComplement(char c) => c switch
     {
-        'a' => 't', 't' => 'a', 'c' => 'g', 'g' => 'c',
-        'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C',
         '[' => ']', ']' => '[',
-        _ => c
+        'a' or 'c' or 'g' or 't' => SequenceCase.ToLowerAscii(SequenceExtensions.GetComplementBase(c)),
+        _ => SequenceExtensions.ComplementAcgt(c)
     };
 
     /// <summary>
@@ -429,13 +428,7 @@ public static partial class OncologyAnalyzer
         string smallSeq = ArribaSubstr(smallReference, smallStart, (int)small.Length);
         if (small.ForwardStrand != big.ForwardStrand)
         {
-            char[] rc = new char[smallSeq.Length];
-            for (int i = 0; i < smallSeq.Length; i++)
-            {
-                rc[i] = ArribaComplement(smallSeq[smallSeq.Length - 1 - i]);
-            }
-
-            smallSeq = new string(rc);
+            smallSeq = ArribaReverseComplement(smallSeq);
         }
 
         var (bigSeq, bigStart) = reference.Locate(big);

@@ -211,7 +211,7 @@ public static partial class OncologyAnalyzer
         internal long[] ExonBoundaries(string normalizedContig) => _exonBoundaries.GetValueOrDefault(normalizedContig, []);
     }
 
-    /// <summary>Options of <see cref="ResolveFusionTranscripts"/>.</summary>
+    /// <summary>Options of <see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene, FusionGenomicBreakpoint, FusionGene, FusionGenomicBreakpoint, FusionTranscriptOptions)"/>.</summary>
     /// <param name="ReferenceSequence">
     /// Returns the forward-strand reference bases of <c>(chromosome, start, end)</c> (1-based, inclusive), or <see langword="null"/> when
     /// the contig is unknown. The chromosome is passed as written in the gene annotation. Without it neither the fusion peptide nor the
@@ -336,18 +336,19 @@ public static partial class OncologyAnalyzer
             Breakpoint with { FivePrimeCodingBases = FivePrimeCdsLength, ThreePrimeStartPhase = ThreePrimeCdsOffset };
     }
 
-    /// <summary>Result of <see cref="ResolveFusionTranscripts"/>.</summary>
+    /// <summary>Result of <see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene, FusionGenomicBreakpoint, FusionGene, FusionGenomicBreakpoint, FusionTranscriptOptions)"/>.</summary>
     /// <param name="Site5Prime">Arriba site of the 5' breakpoint over all isoforms of the gene.</param>
     /// <param name="Site3Prime">Arriba site of the 3' breakpoint over all isoforms of the gene.</param>
-    /// <param name="FivePrimeSense">The retained 5' part is the 5' part of the gene (transcription in sense orientation).</param>
-    /// <param name="ThreePrimeSense">The retained 3' part is the 3' part of the gene.</param>
+    /// <param name="FivePrimeSense">The strand of the 5' gene is transcribed. Then the retained 5' part is the 5' part of the gene, unless a strand was given that contradicts the side of the breakpoint.</param>
+    /// <param name="ThreePrimeSense">The strand of the 3' gene is transcribed; the retained 3' part is the 3' part of the gene.</param>
     /// <param name="Pairs">
     /// Every isoform combination (AGFusion <c>noncanonical</c>), largest coding length first on both sides (then genomic length, then
-    /// annotation order: Arriba's order). Empty when either gene is fused in antisense orientation.
+    /// annotation order: Arriba's order). Empty when either gene is fused in antisense orientation or a given strand contradicts the side of its breakpoint.
     /// </param>
     /// <param name="Selected">
     /// The combination Arriba reports: among the isoforms that match the transcribed bases best, the first in-frame pair, otherwise the
     /// pair of the largest ones. <see langword="null"/> when no 5' isoform is transcribed (Arriba <c>transcript_id1 = .</c>).
+    /// When a given strand contradicts the side of its breakpoint, the pair only names the isoforms and their sites: no frame, no coding bases, no peptide.
     /// </param>
     /// <param name="FrameStatus">Arriba <c>reading_frame</c> of the fusion (that of <paramref name="Selected"/>).</param>
     public sealed record FusionTranscriptResolution(
@@ -357,7 +358,14 @@ public static partial class OncologyAnalyzer
         bool ThreePrimeSense,
         IReadOnlyList<FusionTranscriptPair> Pairs,
         FusionTranscriptPair? Selected,
-        BreakpointFrameStatus FrameStatus);
+        BreakpointFrameStatus FrameStatus)
+    {
+        /// <summary>
+        /// The isoform of the 3' gene that Arriba reports (<c>transcript_id2</c>): that of <see cref="Selected"/> or, when no 5' isoform is transcribed, the largest one that matches the transcribed bases best.
+        /// <see langword="null"/> when there is none.
+        /// </summary>
+        public FusionTranscript? ThreePrimeTranscript { get; init; }
+    }
 
     /// <summary>Arriba <c>removeChr</c>: contig names are compared without the <c>chr</c> prefix, <c>M</c> = <c>MT</c>.</summary>
     private static string NormalizeContig(string contig)
@@ -776,6 +784,10 @@ public static partial class OncologyAnalyzer
     /// bases; AGFusion (<see cref="FusionTranscriptPair.Protein"/>) splices them out. For a transcript-level breakpoint (RNA-seq) use the
     /// Arriba values, for a DNA breakpoint inside an intron the AGFusion values.
     /// </para>
+    /// <para>
+    /// The transcribed strands follow from the sides of the breakpoints: the 5' part of a transcript ends at its breakpoint, the 3' part starts there. Arriba predicts the same strands, except when it cannot tell
+    /// them and for some read-through events without split reads; use the overload with <see cref="FusionTranscribedStrand"/> for its events.
+    /// </para>
     /// </summary>
     /// <param name="annotation">Gene models that contain both genes.</param>
     /// <param name="gene5Prime">5' fusion partner.</param>
@@ -794,6 +806,41 @@ public static partial class OncologyAnalyzer
         FusionGenomicBreakpoint breakpoint5Prime,
         FusionGene gene3Prime,
         FusionGenomicBreakpoint breakpoint3Prime,
+        FusionTranscriptOptions? options = null) =>
+        ResolveFusionTranscripts(annotation, gene5Prime, breakpoint5Prime, TranscribedStrandAt(breakpoint5Prime, isFivePrimePartner: true),
+            gene3Prime, breakpoint3Prime, TranscribedStrandAt(breakpoint3Prime, isFivePrimePartner: false), options);
+
+    /// <summary>
+    /// The same for given transcribed strands, e.g. those of an event of <see cref="FindArribaFusions"/>: as in Arriba only the strand decides whether a gene is transcribed in sense orientation and has isoforms.
+    /// <para>
+    /// Arriba's strands differ from the sides of the breakpoints in two situations. If it cannot predict them (<see cref="FusionTranscribedStrand.Unknown"/>), it reports no isoforms and no reading frame. And for a
+    /// read-through event without split reads it can guess that the gene with the lower coordinates is the 5' gene although this gene is on the reverse strand, so that the reads show its end and not its start. Then
+    /// it reports the isoforms that fit the reads, and so does this function. The reading frame is <see cref="BreakpointFrameStatus.NotPredicted"/> here, because the position where the 5' part ends is unknown. Arriba
+    /// prints no frame either, unless filters have discarded split reads of the event: then it takes the far end of the reads for the junction, or non-template bases for the whole 5' part, for which it names no
+    /// isoform. <see cref="GetArribaOutputRows"/> does the same as Arriba.
+    /// </para>
+    /// </summary>
+    /// <param name="annotation">Gene models that contain both genes.</param>
+    /// <param name="gene5Prime">5' fusion partner.</param>
+    /// <param name="breakpoint5Prime">Breakpoint in the 5' partner.</param>
+    /// <param name="transcribedStrand5Prime">Strand that is transcribed in the 5' partner, e.g. <see cref="ArribaFusionEvent.TranscribedStrand1"/>.</param>
+    /// <param name="gene3Prime">3' fusion partner.</param>
+    /// <param name="breakpoint3Prime">Breakpoint in the 3' partner.</param>
+    /// <param name="transcribedStrand3Prime">Strand that is transcribed in the 3' partner.</param>
+    /// <param name="options">Reference sequence, transcribed segments, non-template bases.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A breakpoint is on another contig than its gene, a transcribed segment is not on the retained side of the breakpoint, or the
+    /// reference callback returns a sequence of the wrong length.
+    /// </exception>
+    public static FusionTranscriptResolution ResolveFusionTranscripts(
+        FusionGeneAnnotation annotation,
+        FusionGene gene5Prime,
+        FusionGenomicBreakpoint breakpoint5Prime,
+        FusionTranscribedStrand transcribedStrand5Prime,
+        FusionGene gene3Prime,
+        FusionGenomicBreakpoint breakpoint3Prime,
+        FusionTranscribedStrand transcribedStrand3Prime,
         FusionTranscriptOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
@@ -803,64 +850,63 @@ public static partial class OncologyAnalyzer
         RequireSameContig(gene3Prime, breakpoint3Prime, nameof(breakpoint3Prime));
         options ??= new FusionTranscriptOptions();
 
-        bool sense5 = IsSenseOrientation(gene5Prime, breakpoint5Prime, fivePrimeEnd: true);
-        bool sense3 = IsSenseOrientation(gene3Prime, breakpoint3Prime, fivePrimeEnd: false);
+        bool sense5 = IsSenseOrientation(gene5Prime, transcribedStrand5Prime), sense3 = IsSenseOrientation(gene3Prime, transcribedStrand3Prime);
         BreakpointSite site5 = ClassifyArribaSite(gene5Prime.Transcripts, gene5Prime, breakpoint5Prime.Position);
         BreakpointSite site3 = ClassifyArribaSite(gene3Prime.Transcripts, gene3Prime, breakpoint3Prime.Position);
-        if (!sense5)
-        {
-            return new FusionTranscriptResolution(site5, site3, sense5, sense3, [], null, BreakpointFrameStatus.NotPredicted);
-        }
 
-        var sides5 = SortByArribaSize(gene5Prime.Transcripts)
-            .ToDictionary(t => t, t => new FusionSide(gene5Prime, t, breakpoint5Prime.Position, true, options.ReferenceSequence));
-        var sides3 = !sense3 ? [] : SortByArribaSize(gene3Prime.Transcripts)
-            .ToDictionary(t => t, t => new FusionSide(gene3Prime, t, breakpoint3Prime.Position, false, options.ReferenceSequence));
+        // If a gene is transcribed in sense orientation but retains the wrong end, the breakpoint is not where its part of the transcript ends or starts.
+        bool isJunctionKnown = (!sense5 || transcribedStrand5Prime == TranscribedStrandAt(breakpoint5Prime, isFivePrimePartner: true))
+            && (!sense3 || transcribedStrand3Prime == TranscribedStrandAt(breakpoint3Prime, isFivePrimePartner: false));
+        Dictionary<FusionTranscript, FusionSide> SidesOf(FusionGene gene, long position, bool isFivePrime) =>
+            gene.Transcripts.ToDictionary(t => t, t => new FusionSide(gene, t, position, isFivePrime, options.ReferenceSequence));
+        Dictionary<FusionTranscript, FusionSide> sides5 = sense5 ? SidesOf(gene5Prime, breakpoint5Prime.Position, true) : [];
+        Dictionary<FusionTranscript, FusionSide> sides3 = sense5 && sense3 ? SidesOf(gene3Prime, breakpoint3Prime.Position, false) : [];
 
         var pairs = new List<FusionTranscriptPair>(sides5.Count * sides3.Count);
         var byTranscripts = new Dictionary<(FusionTranscript, FusionTranscript), FusionTranscriptPair>();
-        foreach (FusionTranscript t5 in SortByArribaSize(gene5Prime.Transcripts))
+        foreach ((FusionTranscript t5, FusionTranscript t3) in isJunctionKnown ? SortByArribaSize(sides5.Keys).SelectMany(_ => SortByArribaSize(sides3.Keys), (a, b) => (a, b)) : [])
         {
-            foreach (FusionTranscript t3 in sense3 ? SortByArribaSize(gene3Prime.Transcripts) : [])
+            FusionTranscriptPair pair = BuildPair(gene5Prime, sides5[t5], gene3Prime, sides3[t3], options.NonTemplateBases);
+            pairs.Add(pair);
+            byTranscripts.Add((t5, t3), pair);
+        }
+
+        List<FusionTranscript> best5 = sense5 ? SelectTranscripts(annotation, gene5Prime, breakpoint5Prime, options.TranscribedSegments5Prime, isFivePrime: true) : [];
+        List<FusionTranscript> best3 = sense3 ? SelectTranscripts(annotation, gene3Prime, breakpoint3Prime, options.TranscribedSegments3Prime, isFivePrime: false) : [];
+        FusionTranscriptPair? selected = SelectIsoformPair(best5, best3, (t5, t3) => (t5, t3) switch
+        {
+            (null, _) => null,
+            _ when !isJunctionKnown => BuildPairWithoutJunction(gene5Prime, sides5[t5], gene3Prime, t3 is null ? null : sides3[t3], site3),
+            (_, null) => BuildUnannotatedThreePrimePair(gene5Prime, sides5[t5], gene3Prime, breakpoint3Prime, site3, options),
+            _ => byTranscripts[(t5, t3)]
+        }, p => p?.FrameStatus == BreakpointFrameStatus.InFrame);
+
+        return new FusionTranscriptResolution(site5, site3, sense5, sense3, pairs, selected, selected?.FrameStatus ?? BreakpointFrameStatus.NotPredicted)
+        {
+            ThreePrimeTranscript = selected?.ThreePrime ?? best3.FirstOrDefault()
+        };
+    }
+
+    /// <summary>
+    /// The loop of <c>write_fusions_to_file</c> over the isoforms that fit the transcript best: they are tried until a pair is in frame, otherwise the last pair counts, which has the largest isoforms
+    /// (<see cref="BestArribaTranscripts"/>). A gene without isoform takes part as <see langword="null"/>; without a 3' isoform only the first 5' isoform is tried.
+    /// </summary>
+    private static T SelectIsoformPair<T>(List<FusionTranscript> fivePrime, List<FusionTranscript> threePrime, Func<FusionTranscript?, FusionTranscript?, T> evaluate, Func<T, bool> isInFrame)
+    {
+        T result = default!;
+        foreach (FusionTranscript? five in fivePrime.DefaultIfEmpty().Take(threePrime.Count == 0 ? 1 : int.MaxValue))
+        {
+            foreach (FusionTranscript? three in threePrime.DefaultIfEmpty())
             {
-                FusionTranscriptPair pair = BuildPair(gene5Prime, sides5[t5], gene3Prime, sides3[t3], options.NonTemplateBases);
-                pairs.Add(pair);
-                byTranscripts.Add((t5, t3), pair);
+                result = evaluate(five, three);
+                if (isInFrame(result))
+                {
+                    return result;
+                }
             }
         }
 
-        // write_fusions_to_file: try the best matching isoforms until a pair is in-frame; the last pair tried is reported.
-        IReadOnlyList<FusionTranscript> best5 = SelectTranscripts(annotation, gene5Prime, breakpoint5Prime, options.TranscribedSegments5Prime,
-            breakpointIsHighestSenseBase: true);
-        IReadOnlyList<FusionTranscript> best3 = !sense3 ? [] : SelectTranscripts(annotation, gene3Prime, breakpoint3Prime,
-            options.TranscribedSegments3Prime, breakpointIsHighestSenseBase: false);
-        FusionTranscriptPair? selected = null;
-        if (best5.Count > 0 && best3.Count == 0)
-        {
-            selected = BuildUnannotatedThreePrimePair(gene5Prime, sides5[best5[0]], gene3Prime, breakpoint3Prime, site3, options);
-        }
-        else
-        {
-            foreach (FusionTranscript t5 in best5)
-            {
-                foreach (FusionTranscript t3 in best3)
-                {
-                    selected = byTranscripts[(t5, t3)];
-                    if (selected.FrameStatus == BreakpointFrameStatus.InFrame)
-                    {
-                        break;
-                    }
-                }
-
-                if (selected?.FrameStatus == BreakpointFrameStatus.InFrame)
-                {
-                    break;
-                }
-            }
-        }
-
-        return new FusionTranscriptResolution(site5, site3, sense5, sense3, pairs, selected,
-            selected?.FrameStatus ?? BreakpointFrameStatus.NotPredicted);
+        return result;
     }
 
     private static void RequireSameContig(FusionGene gene, FusionGenomicBreakpoint breakpoint, string parameter)
@@ -871,10 +917,6 @@ public static partial class OncologyAnalyzer
                 $"The breakpoint is on contig '{breakpoint.Chromosome}', gene {gene.GeneName} on '{gene.Chromosome}'.", parameter);
         }
     }
-
-    /// <summary>A 5' partner retains its transcript start, a 3' partner its transcript end, when it is transcribed in sense orientation.</summary>
-    private static bool IsSenseOrientation(FusionGene gene, FusionGenomicBreakpoint breakpoint, bool fivePrimeEnd) =>
-        IsSenseOrientation(gene, TranscribedStrandAt(breakpoint, fivePrimeEnd));
 
     private static bool IsSenseOrientation(FusionGene gene, FusionTranscribedStrand strand) =>
         strand == (gene.OnForwardStrand ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse);
@@ -947,10 +989,13 @@ public static partial class OncologyAnalyzer
     /// <summary><c>get_transcripts</c> (<see cref="BestArribaTranscripts"/>) for transcribed bases that are given as genome intervals.</summary>
     private static List<FusionTranscript> SelectTranscripts(
         FusionGeneAnnotation annotation, FusionGene gene, FusionGenomicBreakpoint breakpoint,
-        IReadOnlyList<(long Start, long End)>? segments, bool breakpointIsHighestSenseBase)
+        IReadOnlyList<(long Start, long End)>? segments, bool isFivePrime)
     {
         long[] transcribed = TranscribedPositions(breakpoint, segments);
-        int breakpointIndex = breakpointIsHighestSenseBase == gene.OnForwardStrand ? transcribed.Length - 1 : 0;
+
+        // The base next to the junction. As in get_fusion_transcript_sequence the 5' part is read in the direction of the transcribed strand and the 3' part away from its breakpoint.
+        bool isLast = isFivePrime ? gene.OnForwardStrand : breakpoint.Direction == BreakpointDirection.Downstream;
+        int breakpointIndex = isLast ? transcribed.Length - 1 : 0;
         long[] boundaries = annotation.ExonBoundaries(NormalizeContig(gene.Chromosome));
         var exons = gene.Transcripts
             .SelectMany(t => Enumerable.Range(0, t.Exons.Count).Where(i => t.ExonRecords[i].Gene == gene.Order).Select(i => (Transcript: t, Number: i))).ToList();
@@ -1147,6 +1192,11 @@ public static partial class OncologyAnalyzer
         return new FusionTranscriptPair(side5.Transcript, null, breakpoint, frame, peptide, side5.Location,
             FusionJunctionLocation.OutsideTranscript, false, (int)side5.CdsJunction, 0, side5.Cds, null, null);
     }
+
+    /// <summary>The isoforms of an event whose junction is not known, because a gene retains the end that the strand contradicts.</summary>
+    private static FusionTranscriptPair BuildPairWithoutJunction(FusionGene gene5, FusionSide side5, FusionGene gene3, FusionSide? side3, BreakpointSite site3) =>
+        new(side5.Transcript, side3?.Transcript, new FusionBreakpoint(gene5.GeneName, gene3.GeneName, side5.Site, side3?.Site ?? site3, 0, 0, ThreePrimeCodingBases: 0), BreakpointFrameStatus.NotPredicted, null,
+            side5.Location, side3?.Location ?? FusionJunctionLocation.OutsideTranscript, false, 0, 0, side5.Cds, side3?.Cds, null);
 
     private static BreakpointFrameStatus CallFrame(FusionSide side5, FusionBreakpoint breakpoint, string? peptide)
     {
@@ -1439,10 +1489,7 @@ public static partial class OncologyAnalyzer
                 }
 
                 startsWithAtg = Read([(CodingStart, CodingStart + CodonLength - 1)])?.Sequence == "ATG";
-                for (int i = CodonLength - 1; i < coding.Positions.Length; i += CodonLength)
-                {
-                    protein[coding.Positions[i]] = TranslateArribaCodon(coding.Sequence.AsSpan(i - CodonLength + 1, CodonLength));
-                }
+                protein = TranslateArribaReference(coding);
 
                 if (_stop.Length == CodonLength && Read(_stop.Select(p => (p, p))) is { } stop
                     && (Transcript.StopCodon.Count > 0 || TranslateArribaCodon(stop.Sequence) == StopCodonSymbol))
@@ -1559,6 +1606,19 @@ public static partial class OncologyAnalyzer
                 peptide.Append('|');
             }
         }
+    }
+
+    /// <summary><c>translate_reference_protein</c>: the residues of the wild-type protein by the sense coordinate of the last base of their codon.</summary>
+    /// <param name="coding">The coding bases as <see cref="ReadTranscribedBases"/> returns them.</param>
+    private static Dictionary<long, char> TranslateArribaReference((string Sequence, long[] Positions) coding)
+    {
+        var protein = new Dictionary<long, char>();
+        for (int i = CodonLength - 1; i < coding.Positions.Length; i += CodonLength)
+        {
+            protein[coding.Positions[i]] = TranslateArribaCodon(coding.Sequence.AsSpan(i - CodonLength + 1, CodonLength));
+        }
+
+        return protein;
     }
 
     /// <summary>Arriba <c>dna_to_protein</c>: standard genetic code; <c>?</c> when an unknown base leaves the residue open (<c>GC?</c> is alanine).</summary>

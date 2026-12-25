@@ -486,7 +486,7 @@ public static partial class OncologyAnalyzer
         }
 
         SortedList<int, List<int>> regions = exons.Regions(gene.Contig);
-        int first = ArribaRegionIndex.LowerBound(regions, positions[from]);
+        int first = SortedSearch.LowerBound(regions, positions[from]);
         return BestArribaTranscripts(i => positions[i] + 1L, from, to, breakpoint, Enumerable.Range(first, regions.Count - first).Select(k => (
             regions.Keys[k] + 1L, k > 0 ? regions.Keys[k - 1] + 1L : (long?)null,
             regions.Values[k].Select(e => exons.Exons[e]).Where(e => ReferenceEquals(e.Gene, gene) && e.Source is not null).Select(e => e.Source!.Value))));
@@ -759,25 +759,13 @@ public static partial class OncologyAnalyzer
         return [.. exons.Select(e => forward ? ((int)e.CodingStart - 1, (int)e.CodingEnd - 1) : ((int)e.CodingEnd - 1, (int)e.CodingStart - 1))];
     }
 
-    /// <summary><c>translate_reference_protein</c>: the residues of the wild-type protein by the position of the last base of their codon.</summary>
-    private static Dictionary<int, char> TranslateArribaReference(FusionTranscript transcript, bool forward, string contig)
+    /// <summary>The residues of the wild-type protein by the 0-based position of the last base of their codon.</summary>
+    private static Func<int, char> ArribaWildTypeResidues(FusionTranscript transcript, bool forward, string contig)
     {
-        var protein = new Dictionary<int, char>();
-        var codon = new StringBuilder(CodonLength);
-        foreach ((int First, int Last) exon in ArribaCodingRegion(transcript, forward, adjacent: false))
-        {
-            for (int position = exon.First; IsBetween(position, exon); position += forward ? 1 : -1)
-            {
-                codon.Append(forward ? contig[position] : ArribaComplement(char.ToUpperInvariant(contig[position])));
-                if (codon.Length == CodonLength)
-                {
-                    protein[position] = TranslateArribaCodon(codon.ToString());
-                    codon.Clear();
-                }
-            }
-        }
-
-        return protein;
+        long Sense(int position) => forward ? position + 1L : -(position + 1L);
+        Dictionary<long, char> protein = TranslateArribaReference(ReadTranscribedBases((_, start, end) => contig[(int)(start - 1)..(int)end], "", forward,
+            ArribaCodingRegion(transcript, forward, adjacent: false).Select(e => (Sense(e.First), Sense(e.Last))))!.Value);
+        return position => protein.GetValueOrDefault(Sense(position));
     }
 
     /// <summary>
@@ -810,8 +798,8 @@ public static partial class OncologyAnalyzer
         }
 
         int frame3 = part3.Gene.ForwardStrand == part3.Forward ? GetArribaReadingFrame(positions, start3, end3, part3.Transcript, part3.Gene.ForwardStrand, contig3, out _) : -1;
-        Dictionary<int, char> protein5 = TranslateArribaReference(part5.Transcript, part5.Gene.ForwardStrand, contig5);
-        Dictionary<int, char> protein3 = frame3 == -1 ? new() : TranslateArribaReference(part3.Transcript!, part3.Gene.ForwardStrand, contig3);
+        Func<int, char> protein5 = ArribaWildTypeResidues(part5.Transcript, part5.Gene.ForwardStrand, contig5);
+        Func<int, char> protein3 = frame3 == -1 ? _ => '\0' : ArribaWildTypeResidues(part3.Transcript!, part3.Gene.ForwardStrand, contig3);
 
         int start = start5 + (frame5 == 0 ? 0 : CodonLength - frame5);
         while (start < end3 && (positions[start] == -1 || (part5.Gene.ForwardStrand ? positions[start] < startCodon : positions[start] > startCodon)))
@@ -819,7 +807,7 @@ public static partial class OncologyAnalyzer
             start++;
         }
 
-        return TranslateArribaTranscript(sequence, start, end5, start3, end3, i => (i <= end5 ? protein5 : protein3).GetValueOrDefault(positions[i]));
+        return TranslateArribaTranscript(sequence, start, end5, start3, end3, i => (i <= end5 ? protein5 : protein3)(positions[i]));
     }
 
     #endregion

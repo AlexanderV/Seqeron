@@ -122,6 +122,7 @@ for g in coding:
             dom.append(f"{c}\tpfam\tprotein_domain\t{a+1}\t{b+1}\t0\t{'+' if g['plus'] else '-'}\t.\t{';'.join(attrs)}")
 open(f"{out}/domains.gff3", "w").write("\n".join(dom) + "\n")
 # cases
+STRANDS = os.environ.get("STRANDS") == "1"
 LANDMARKS = os.environ.get("LANDMARKS") == "1"    # junctions on the first / last base of CDS and UTRs and in introns
 def landmark(g):
     t = rng.choice([t for t in g["trs"] if t["cds"] and t["stop"]] or g["trs"]); ps = [q for a, b in sorted(t["ex"]) for q in range(a, b + 1)]
@@ -157,6 +158,9 @@ for ci in range(ncase):
     if b["nc"] and rng.random() < .8: b = rng.choice([g for g in coding if g is not a])
     p5, p3 = pick(a), pick(b); s5 = int(rng.random() > .04); s3 = int(rng.random() > .04)
     d5 = (a["plus"] == bool(s5)); d3 = (b["plus"] != bool(s3))   # downstream = lower coordinates retained
+    strands = []
+    if STRANDS:                                                  # any directions and predicted strands; as in predict_fusion_strands the second strand follows from the first
+        d5, d3 = rng.random() < .5, rng.random() < .5; x5 = rng.choice("+-+-."); strands = [x5, x5 if x5 == "." or d5 != d3 else "-" if x5 == "+" else "+"]
     nt = "" if rng.random() < .8 else rnd(rng.randint(1, 7))
-    cases.append("\t".join(map(str, (ci, a["name"], b["name"], p5, p3, int(d5), int(d3), segments(a, p5, d5), segments(b, p3, d3), nt or "."))))
+    cases.append("\t".join(map(str, [ci, a["name"], b["name"], p5, p3, int(d5), int(d3), segments(a, p5, d5), segments(b, p3, d3), nt or "."] + strands)))
 open(f"{out}/cases.tsv", "w").write("\n".join(cases) + "\n")
