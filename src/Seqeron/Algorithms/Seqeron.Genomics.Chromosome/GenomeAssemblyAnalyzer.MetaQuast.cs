@@ -64,7 +64,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="assembly">Contigs.</param>
     /// <param name="options">QUAST options; null = <see cref="QuastOptions.Meta"/>.</param>
     /// <param name="uniqueMapping">QUAST <c>--unique-mapping</c>.</param>
-    /// <param name="extend">As in <see cref="FindReferenceAlignments"/>.</param>
+    /// <param name="extend">As in <see cref="FindReferenceAlignments"/>. The combined run anchors on all maximal matches
+    /// (<c>nucmer --maxmatch</c>) so that sequence shared between genomes is aligned to each; with <c>extend = false</c>
+    /// the MUM-cluster blocks are <c>--mumreference</c> and such shared sequence is not aligned.</param>
     /// <exception cref="ArgumentException">No reference, a reference without sequences, or duplicate names / ids.</exception>
     public static MetaQuastReport AnalyzeAssemblyAgainstReferences(
         IReadOnlyList<MetaQuastReference> references,
@@ -77,7 +79,10 @@ public static partial class GenomeAssemblyAnalyzer
         var combined = CombineReferences(references);
         var contigs = assembly.ToList();
         var o = options ?? QuastOptions.Meta;
-        var alignments = FindReferenceAlignments(combined.Sequences, contigs.Where(c => (c.Sequence?.Length ?? 0) >= o.MinContig), extend: extend);
+        // QUAST's combined run reports every copy of a sequence shared by several genomes (minimap2 -N 100 --mask-level 1); with
+        // nucmer that needs all maximal matches (--maxmatch): under --mumreference a shared segment has no unique anchor at all.
+        var alignments = FindReferenceAlignments(combined.Sequences, contigs.Where(c => (c.Sequence?.Length ?? 0) >= o.MinContig),
+            extend: extend, nucmer: new NucmerOptions { MaxMatch = true });
         return EvaluateMeta(combined, contigs, alignments, o, uniqueMapping,
             (sequences, subset) => FindReferenceAlignments(sequences, subset.Where(c => c.Sequence.Length >= o.MinContig), extend: extend));
     }

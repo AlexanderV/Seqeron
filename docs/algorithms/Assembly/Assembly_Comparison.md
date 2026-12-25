@@ -167,7 +167,7 @@ MCP: `evaluate_assembly_reference` (computes or accepts alignments) and, for cal
 3. **Partition** (`partition_contigs`): a contig belongs to every reference it has a used alignment to; the rest are "not aligned". Each reference with contigs is evaluated alone (own alignments, ambiguity usage `one`); with caller-supplied alignments the alignments of that reference are reused (`--reuse-combined-alignments`).
 4. **Summary**: the reference x reference interspecies-translocation matrix and, per reference, its row sum plus its possible misassemblies (`save_combined_ref_stats`).
 
-Defaults are metaquast's: minimum identity 90, minimum contig 500 (`QuastOptions.Meta`). Alignments come from the nucmer pipeline (QUAST >= 5 uses minimap2), as for the single-reference evaluation.
+Defaults are metaquast's: minimum identity 90, minimum contig 500 (`QuastOptions.Meta`). Alignments come from the nucmer pipeline (QUAST >= 5 uses minimap2). The combined run uses all maximal matches (`nucmer --maxmatch`): QUAST runs minimap2 there with `-N 100 --mask-level 1` so that every copy is reported, and under `--mumreference` a segment shared by two genomes would have no anchor and count as unaligned. The per-reference runs are the single-reference evaluation.
 
 **Verification.** `quast_misassembly_oracle.py genmeta` (the Python port extended with the combined-reference rules, transcribed separately from the C#): 3000 random multi-genome cases (1091 interspecies translocations, 3051 potentially misassembled contigs, 24 fragmented fake translocations) equal in every field, partition, matrix and per-reference report; 160 of them are locked as `TestData/Assembly/quast_meta_oracle.jsonl.gz`. QUAST itself was not executed (no distribution package).
 

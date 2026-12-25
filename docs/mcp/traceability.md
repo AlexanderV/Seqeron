@@ -498,7 +498,7 @@
 | scaffold_contigs | Alignment | SequenceAssembler.Scaffold | Alignment/SequenceAssembler.cs#L2520 | 0/0 | – | – | Build-Ready |
 | semi_global_align | Alignment | SequenceAligner.SemiGlobalAlign | Alignment/SequenceAligner.cs#L412 | 0/0 | – | – | Build-Ready |
 | sequence_identity | Alignment | SequenceAssembler.CalculateIdentity | Alignment/SequenceAssembler.cs#L742 | 0/0 | – | – | Build-Ready |
-| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L325 | 0/0 | – | – | Build-Ready |
+| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L347 | 0/0 | – | – | Build-Ready |
 | align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
 | align_read_multi | Alignment | SequenceAssembler.AlignReadMulti | Alignment/SequenceAssembler.Bowtie2Multi.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3436 | 0/0 | – | – | Build-Ready |
@@ -518,6 +518,7 @@
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
 | process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
 | assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |
+| sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L329 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L263 | 0/0 | – | – | Build-Ready |
@@ -528,7 +529,7 @@
 | estimate_insert_size | Alignment | SequenceAssembler.EstimateInsertSize | Seqeron.Genomics.Alignment/SequenceAssembler.BesstEstimators.cs#L115 | 0/0 | – | – | Build-Ready |
 | find_all_overlaps_gapped | Alignment | SequenceAssembler.FindAllOverlapsGapped | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L84 | 0/0 | – | – | Build-Ready |
 | find_overlap_gapped | Alignment | SequenceAssembler.FindOverlapGapped | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L54 | 0/0 | – | – | Build-Ready |
-| merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133 | 0/0 | – | – | Build-Ready |
+| merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |

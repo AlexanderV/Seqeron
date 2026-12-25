@@ -1,4 +1,9 @@
+using System.Reflection;
+using System.Text.Json;
+using ModelContextProtocol.Server;
+using NUnit.Framework;
 using Seqeron.Genomics.Chromosome;
+using Seqeron.Mcp.Chromosome.Models;
 using Seqeron.Mcp.Chromosome.Tools;
 using SourceGa = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
 
@@ -60,9 +65,31 @@ public class MetaQuastAndNucmerAnchorToolsTests
         string reference = Seq(4, 6000);
         var report = ChromosomeTools.EvaluateAssemblyReference(
             [new("r", reference)], [new("c", reference[..1000] + reference[3500..4500])], circularReference: false);
-        string json = System.Text.Json.JsonSerializer.Serialize(report,
-            typeof(SourceGa.ReferenceMisassemblyReport), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        string json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         string gff = System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("misassembliesGff").GetString()!;
         Assert.That(gff, Does.StartWith("c\tQUAST\tpossible_assembly_error\t1000\t1001\t.\t.\t.\tName=Extensive misassembly;type=relocation"));
+    }
+
+    [TestCase("evaluate_assembly_metaquast")]
+    [TestCase("nucmer_align_assemblies")]
+    public void ToolDoc_MatchesAdvertisedSchema(string tool)
+    {
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Seqeron.sln")))
+            dir = dir.Parent;
+        using var doc = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(dir!.FullName, "docs", "mcp", "tools", "chromosome", tool + ".mcp.json")));
+
+        var method = typeof(ChromosomeTools).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.GetCustomAttribute<McpServerToolAttribute>()?.Name == tool);
+        var advertised = McpServerTool.Create(method, target: null, new McpServerToolCreateOptions { Name = tool }).ProtocolTool.InputSchema;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name),
+                Is.EqualTo(advertised.GetProperty("properties").EnumerateObject().Select(p => p.Name)));
+            Assert.That(doc.RootElement.GetProperty("description").GetString(),
+                Is.EqualTo(method.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description));
+        });
     }
 }

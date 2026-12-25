@@ -686,4 +686,8 @@
   </ItemGroup>
 
   <ItemGroup><Compile Remove="Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
+  <PropertyGroup><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Helpers/**/*.cs;TestData/**/*.cs;Unit/Chromosome/**/*.cs;*.cs;Properties/AssemblyProperties*.cs;Properties/ChromosomeProperties.cs;Properties/RepeatFinderProperties.cs;Metamorphic/AssemblyMetamorphicTests.cs;Metamorphic/ChromosomeMetamorphicTests.cs;Metamorphic/RepeatsMetamorphicTests.cs" />
+  </ItemGroup>
 </Project>
