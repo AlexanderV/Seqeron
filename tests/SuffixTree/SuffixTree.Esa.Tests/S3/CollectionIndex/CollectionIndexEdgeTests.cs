@@ -74,6 +74,16 @@ public class CollectionIndexEdgeTests
             }
         }
 
+        foreach ((string pattern, int at) in new[] { ("#", 0), ("#AC", 0), ("AC#", 2), ("A#C#", 1) })
+        {
+            foreach (StrandMode mode in CollectionChecks.Modes)
+            {
+                ArgumentException e = Assert.Throws<ArgumentException>(() => separated.Index.LongCount(pattern, mode, Dna))!;
+                Assert.That(e.ParamName, Is.EqualTo("pattern"));
+                Assert.That(e.Message, Does.Contain("'#'").And.Contain($"index {at}:"), $"{pattern}: the first separator is named, at the start, in the middle and at the end");
+            }
+        }
+
         using MemoryCollection other = MemoryCollection.Of(["ACGT", "GGA"], '$');
         Assert.That(other.Index.LongCount("AC#GT", StrandMode.Forward, Dna), Is.Zero, "another letter is an ordinary letter of the pattern");
         Assert.That(Assert.Throws<ArgumentException>(() => other.Index.LongCount("AC$GT", StrandMode.Forward, Dna))!.Message, Does.Contain("'$'"));
@@ -338,6 +348,7 @@ public class CollectionIndexEdgeTests
         EsaSuffixTree tree = CollectionSupport.Open(CollectionSupport.Build(dir, ["ACGTACGT", "GGTTAACC", "TTGA"], '#', tag: "dispose").Target);
         CollectionIndex index = CollectionIndex.Open(tree);
         index.PrepareCounting();
+        KCommonSubstrings kCommon = index.KCommon();
         var hits = new CollectionHit[2];
         var documents = new long[2];
         var statistic = new StrandMatchingStatistic(Strand.Forward, 0, 0, 1, 1, 1);
@@ -362,11 +373,14 @@ public class CollectionIndexEdgeTests
             ("CreateSeedFinder", () => index.CreateSeedFinder(new SeedOptions(3))),
             ("Locate(seed)", () => index.Locate(seed, 0, hits)),
             ("KCommon", () => index.KCommon()),
+            ("Substrings", () => kCommon.Substrings(2)),
+            ("Substrings of count 1", () => kCommon.Substrings(1)),
         ];
         foreach ((string name, Action call) in calls) Assert.Throws<ObjectDisposedException>(() => call(), name);
         Assert.Throws<ObjectDisposedException>(() => CollectionIndex.Open(tree));
         Assert.That((index.IsLegacy, index.Separator), Is.EqualTo((false, (char?)'#')), "the properties are fields and do not throw");
         Assert.That(index.Documents, Is.Not.Null);
+        Assert.That((kCommon.Documents, kCommon.Length(2)), Is.EqualTo((3L, 2L)), "the lengths are in the object: no read of the tree");
     }
 
     [Test]
@@ -519,5 +533,42 @@ public class CollectionIndexEdgeTests
         long stated = CollectionIndex.MaxCountingDocuments(100_000_000);
         TestContext.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"S37-REPORT definition=MaxCountingDocuments n=100000000 largest_r={stated} bytes_at_largest={CollectionIndex.CountingBytes(100_000_000, stated)} budget={CollectionIndex.DefaultCountingBudgetBytes}"));
         Assert.That(stated, Is.GreaterThanOrEqualTo(100_000), "the largest r at n = 10^8 is at least the r of the gate cell");
+    }
+
+    [Test]
+    public void Locate_WithNoRoomForAHit_WritesNothing_AndRefusesNothingElse_InASeparatedAndInALegacyCollection()
+    {
+        foreach (char? separator in new char?[] { '#', null })
+        {
+            using MemoryCollection c = MemoryCollection.Of(["ACGTACGT", "GGTTAACC", "ACGT"], separator);
+            foreach (StrandMode mode in new[] { StrandMode.Forward, StrandMode.Reverse, StrandMode.Both })
+            {
+                Assert.That(c.Index.Locate("AC", mode, Dna, 0, Span<CollectionHit>.Empty), Is.EqualTo(0), $"separator {separator}, {mode}");
+                Assert.That(c.Index.Locate("AC", mode, Dna, 5, Span<CollectionHit>.Empty), Is.EqualTo(0), $"separator {separator}, {mode}, a skip");
+                Assert.That(c.Index.ListDocuments("AC", mode, Dna, 0, Span<long>.Empty), Is.EqualTo(0), $"separator {separator}, {mode}");
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => c.Index.Locate("AC", StrandMode.Both, Dna, -1, Span<CollectionHit>.Empty), "a negative skip is refused even when there is no room");
+        }
+    }
+
+    [Test]
+    public void TheRefusalOfAnOutOfRangeQ_CarriesTheValue_AndNamesTheRange()
+    {
+        using MemoryCollection mc = MemoryCollection.Of(["ACGT", "GGA", "TTAC"], '#');
+        KCommonSubstrings k = mc.Index.KCommon();
+        Assert.That(k.Documents, Is.EqualTo(3));
+        foreach (long q in new long[] { 0, -3, 4, 100, long.MinValue, long.MaxValue })
+        {
+            foreach (Action call in new Action[] { () => k.Length(q), () => k.Substrings(q) })
+            {
+                ArgumentOutOfRangeException e = Assert.Throws<ArgumentOutOfRangeException>(() => call())!;
+                Assert.That(e.ParamName, Is.EqualTo("q"));
+                Assert.That(e.ActualValue, Is.EqualTo(q));
+                Assert.That(e.Message, Does.Contain("1 to 3"), "the range is named");
+            }
+        }
+
+        for (long q = 1; q <= 3; q++) Assert.That(k.Length(q), Is.GreaterThanOrEqualTo(0), $"q = {q} is in range");
     }
 }
