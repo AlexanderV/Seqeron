@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **35 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **37 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (35)
+## Tools (37)
 
 | Tool | Description |
 |------|-------------|
@@ -46,6 +46,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |
 | `fit_core_new_gene_decay` | Tettelin 2005 exponential decay fits of the core genome and of the new genes per genome. |
 | `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
+| `genome_fluidity` | Genome fluidity with its jackknife variance (Kislyuk et al. 2011). |
+| `fit_pan_genome_power_law` | Pan-genome size power law P(N) = κ·N^γ fitted to the median sizes (Tettelin et al. 2008). |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
 | `mann_whitney_u` | Mann-Whitney U test of two samples (two-sided or one-sided), as SciPy. |

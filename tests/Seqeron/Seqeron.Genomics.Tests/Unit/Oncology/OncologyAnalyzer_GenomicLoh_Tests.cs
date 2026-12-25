@@ -172,4 +172,76 @@ public class OncologyAnalyzer_GenomicLoh_Tests
             Assert.That(() => CalculateGenomicLoh(null!), NUnit.Framework.Throws.ArgumentNullException);
         });
     }
+
+    // UCSC cytoBand acen bounds (p-arm chromStart, q-arm chromEnd), hg38 and hg19. CallLoh splits a segment that
+    // spans the whole chromosome at exactly these two positions.
+    private static readonly (string Chromosome, long Start, long End)[] AcenGRCh38 =
+    {
+        ("1", 121_700_000L, 125_100_000L),
+        ("2", 91_800_000L, 96_000_000L),
+        ("3", 87_800_000L, 94_000_000L),
+        ("4", 48_200_000L, 51_800_000L),
+        ("5", 46_100_000L, 51_400_000L),
+        ("6", 58_500_000L, 62_600_000L),
+        ("7", 58_100_000L, 62_100_000L),
+        ("8", 43_200_000L, 47_200_000L),
+        ("9", 42_200_000L, 45_500_000L),
+        ("10", 38_000_000L, 41_600_000L),
+        ("11", 51_000_000L, 55_800_000L),
+        ("12", 33_200_000L, 37_800_000L),
+        ("13", 16_500_000L, 18_900_000L),
+        ("14", 16_100_000L, 18_200_000L),
+        ("15", 17_500_000L, 20_500_000L),
+        ("16", 35_300_000L, 38_400_000L),
+        ("17", 22_700_000L, 27_400_000L),
+        ("18", 15_400_000L, 21_500_000L),
+        ("19", 24_200_000L, 28_100_000L),
+        ("20", 25_700_000L, 30_400_000L),
+        ("21", 10_900_000L, 13_000_000L),
+        ("22", 13_700_000L, 17_400_000L),
+        ("X", 58_100_000L, 63_800_000L),
+    };
+
+    private static readonly (string Chromosome, long Start, long End)[] AcenGRCh37 =
+    {
+        ("1", 121_500_000L, 128_900_000L),
+        ("2", 90_500_000L, 96_800_000L),
+        ("3", 87_900_000L, 93_900_000L),
+        ("4", 48_200_000L, 52_700_000L),
+        ("5", 46_100_000L, 50_700_000L),
+        ("6", 58_700_000L, 63_300_000L),
+        ("7", 58_000_000L, 61_700_000L),
+        ("8", 43_100_000L, 48_100_000L),
+        ("9", 47_300_000L, 50_700_000L),
+        ("10", 38_000_000L, 42_300_000L),
+        ("11", 51_600_000L, 55_700_000L),
+        ("12", 33_300_000L, 38_200_000L),
+        ("13", 16_300_000L, 19_500_000L),
+        ("14", 16_100_000L, 19_100_000L),
+        ("15", 15_800_000L, 20_700_000L),
+        ("16", 34_600_000L, 38_600_000L),
+        ("17", 22_200_000L, 25_800_000L),
+        ("18", 15_400_000L, 19_000_000L),
+        ("19", 24_400_000L, 28_600_000L),
+        ("20", 25_600_000L, 29_400_000L),
+        ("21", 10_900_000L, 14_300_000L),
+        ("22", 12_200_000L, 17_900_000L),
+        ("X", 58_100_000L, 63_000_000L),
+    };
+
+    [TestCase(ReferenceGenome.GRCh38)]
+    [TestCase(ReferenceGenome.GRCh37)]
+    public void CallLoh_EveryChromosome_SplitsAtUcscAcenBounds(ReferenceGenome genome)
+    {
+        var expected = genome == ReferenceGenome.GRCh38 ? AcenGRCh38 : AcenGRCh37;
+        var segments = expected.Select(e => new AlleleSpecificSegment(e.Chromosome, 0, 250_000_000L, 1, 1));
+
+        var rows = CallLoh(segments, genome);
+
+        Assert.That(rows.Select(r => (r.Chromosome, r.Arm, r.Start, r.End)), Is.EqualTo(expected.SelectMany(e => new[]
+        {
+            (e.Chromosome, ChromosomeArm.P, 0L, e.Start),
+            (e.Chromosome, ChromosomeArm.Q, e.End, 250_000_000L),
+        })));
+    }
 }

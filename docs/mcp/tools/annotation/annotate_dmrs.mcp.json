@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.AnnotateDMRs",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L915",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L945",
   "description": "Replace the annotation of every DMR (e.g. from find_dmrs) that overlaps a feature with the id of the first overlapping feature; features are half-open [start, end), DMRs inclusive [start, end]. Other regions are returned unchanged.",
   "inputSchema": {
     "type": "object",

@@ -81,6 +81,7 @@ is simply recorded instead of chased.
 - B14 NOT RUNNING (correction to the line above): auto mode in the B14 session denied launching the round-7 audit subagent (reason given: Undermining Oversight); it was not retried or worked around, no B14 code work has been done since the resumption; waiting for the owner's approval in that session.
 - B14 RUNNING again (2026-12-25): the owner approved resuming in the B14 session (audit, duplication sweep without waiting for the TMHMM run, heavy tier once).
 - B21 NOT RUNNING (2026-12-24, correction to the line above): auto mode in the B21 session denied launching the resume subagent; no B21 code work has been done; waiting for the owner's approval in that session.
+- B21 RESUMED 2026-12-25 14:54 UTC: the owner approved the resumption directly in the B21 session; this replaces the NOT RUNNING line above.
 - B17 RESUMED by the owner 2026-12-24 23:44 UTC (scheduled task "Resume B17"): full fast tier on the merged head first, then push and continue the audit loop.
 
 ## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
