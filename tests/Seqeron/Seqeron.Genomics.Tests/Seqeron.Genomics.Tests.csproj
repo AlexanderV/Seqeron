@@ -144,6 +144,9 @@
     <EmbeddedResource Include="TestData\Assembly\abyss_popbubbles_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_popbubbles_many_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_pe_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_p_np1_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_pe_long_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_pe_libs_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_tools_r25a_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_scaffold_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_filtergraph_real_oracle.jsonl.gz" />

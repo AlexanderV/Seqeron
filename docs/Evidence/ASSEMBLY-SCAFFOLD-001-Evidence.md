@@ -519,3 +519,16 @@ Observed binary behaviour (all reproduced): `abyss-pe` without `np=`/`B=` but wi
 Sources opened (text of apt sspace 2.1.1+dfsg-7): `SSPACE_Basic.pl`, `bin/readLibFiles.pl`, `bin/ExtendOrFormatContigs.pl`, `bin/PairingAndScaffolding.pl` (`parseTabFile`, `parseEvidenceFile`, `updateContigs`, `pairContigs`, `readBowtieMultThread`), `dotlib/DotLib.pm`.
 
 Oracle: `tools/review/oracles/B10/sspace_tab_real_oracle.py` (real sspace 2.1.1 + bowtie 1.3.1), frozen `TestData/Assembly/sspace_tab_real_oracle.jsonl.gz`: 150 runs (50 cases, 1-3 libraries, TAB and read libraries, orientations FR/RF/FF/RR, `-k 1-5`, `-a 0.3-0.9`, `-n 10-40`, `-T 2/4`, `-p 1`, `-x 1`). Port: final scaffolds, `.final.evidence`, `.dot` and the nine "READ PAIRS STATS" numbers per library equal on 150/150. `-T`: 96 further real runs of read libraries with `-T 2`/`-T 4` give the same files as `-T 1`.
+
+## R27c addendum: `abyss-pe` libraries, mate pairs, FASTQ, `long=`, `np=1`, statistics (F2580-F2585)
+
+Sources read as text (raw files of bcgsc/abyss tag 2.3.7): `DataLayer/FastaReader.cpp`, `Map/map.cc`, `Graph/{todot.cc,GraphIO.h,ContigGraph.h,DotIO.h,SAMIO.h}`, `Common/{Estimate.h,SAM.h,Alignment.h}`, `DistanceEst/DistanceEst.cpp`, `Scaffold/longseqdist.cpp`, `Parallel/{NetworkSequenceCollection,MessageBuffer,CommLayer}.cpp`, `Assembly/{DBG,BranchGroup,BubbleAlgorithm,TrimAlgorithm,LoadAlgorithm}.h`, `ABYSS/abyss.cc`; `/usr/bin/abyss-pe`, `/usr/lib/abyss/abyss-tabtomd`.
+
+| Oracle | Runs | Result |
+|--------|------|--------|
+| `abyss_pe_libs_real_oracle.py` (several libraries, mate pairs, FASTQ; seeds 2700000-2700119) | 120 (6 fail) | every file equal, failures throw; 40 frozen |
+| the same with `long` (seeds 2800000-2800099) | 100 (9 fail) | every file equal; 19 frozen |
+| `abyss_p_np1_real_oracle.py` (seeds 2900000-2900399) | 400 | contigs, bubbles, histogram equal; 24 differ from `ABYSS`; 44 frozen |
+| R25a corpus with `np=1` added (frozen 78) | 78 | real `np=1` differs from serial in 1 (seed 2500028, unitig order) |
+
+Observed: a mate-pair-only library with the default `N=15-20` makes real `abyss-pe` fail (`DistanceEst: invalid option: -n15-20`). A library named `b` or `lr` collides with the make variable of that name.

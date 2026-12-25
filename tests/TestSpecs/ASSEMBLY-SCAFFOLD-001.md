@@ -407,3 +407,10 @@ MCP: `AssemblyToolsR25aTests` (`abyss_pe`, `abyss_adj_list`, `abyss_convert_grap
 | `...ParseSspaceTabFile_ReadsSixTabColumns_AndRejectsShortLines` | TAB format |
 | `...RunSspace_TabLibrary_RefusesZFilterAndUnknownContig` | SSPACE's refusals |
 | `R25bToolsTests.SspaceScaffold_TabLibrary_ReturnsScaffoldsEvidenceAndDotGraph` | MCP wrapper |
+
+## R27c tests (F2580-F2585): `abyss-pe` libraries, mate pairs, FASTQ, long sequences, `np=1`
+
+`SequenceAssembler_AbyssPeReal_Tests` (real-binary corpora): `AbyssPe_EveryOutputFileEqualsRealAbyssPe` (now including `.md`),
+`AbyssPe_SeveralLibrariesMatePairsAndFastq_EveryOutputFileEqualsRealAbyssPe`, `AbyssPe_LongSequenceScaffolding_EveryOutputFileEqualsRealAbyssPe`,
+`AssembleAbyss_MpiOneProcess_MatchesRealAbyssPWithOneProcess`, `TrimAbyssRead_FollowsTheAbyssFastaReader`.
+MCP (`AssemblyToolsR25aTests`): `AbyssPe_FurtherAndLongLibraries_ReturnTheFilesOfTheRealPipeline`, `AbyssPe_LibraryArguments_AreValidated`.

@@ -13,11 +13,14 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="MinKmerMultiplicity"><c>--kc</c>: remove k-mers with multiplicity below this.</param>
 /// <param name="BubbleLength"><c>-b</c>: pop bubbles shorter than this many bases (null = 3k, 0 = off).</param>
 /// <param name="StrandSpecific"><c>--SS</c>: strand-specific mode (no reverse-complement merging; reads named …/1 are reverse complemented).</param>
+/// <param name="MpiOneProcess">Behave as <c>mpirun -np 1 ABYSS-P</c> (the assembler of <c>abyss-pe np=1</c>) instead of <c>ABYSS</c>: the k-mer table starts with 2^31 buckets, is not
+/// shrunk after tip trimming or bubble popping (only where ABYSS-P calls <c>cleanup</c>), and bubbles are first all discovered on the unchanged graph and then
+/// popped in discovery order, skipping those no longer ambiguous at their origin.</param>
 /// <param name="BinaryContigOrder">Return the contigs in the order (and with the ids) of the binary's output FASTA, the iteration order of its
 /// k-mer hash table, instead of sorted by sequence.</param>
 public sealed record AbyssAssemblyOptions(
     int? Erode = null, int? ErodeStrand = null, int? TrimLength = null, double? Coverage = null,
-    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false, bool BinaryContigOrder = false);
+    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false, bool BinaryContigOrder = false, bool MpiOneProcess = false);
 
 /// <summary>A contig of the ABySS k-mer assembler: the sequence and the summed k-mer multiplicity (the third header field of the contig FASTA).</summary>
 public sealed record AbyssContig(string Sequence, long KmerCoverage);
@@ -71,7 +74,7 @@ public static partial class SequenceAssembler
                 r = ReverseComplementAbyss(r);
             g.LoadRead(r);
         }
-        g.InitialiseHashOrder();
+        g.InitialiseHashOrder(options.MpiOneProcess);
         if (g.Count == 0) return new AbyssAssemblyResult(Array.Empty<AbyssContig>(), 0, 0, 0, 0, CalculateStats(Array.Empty<string>(), reads.Count, 0));
         int loaded = g.Count;
 
@@ -91,11 +94,12 @@ public static partial class SequenceAssembler
         {
             if (erode > 0)
             {
+                int before = g.LiveCount;
                 g.ErodeEnds(erode, erodeStrand);
-                g.Cleanup();
+                if (!options.MpiOneProcess || g.LiveCount != before) g.Cleanup();
             }
             g.PerformTrim(trimLen);
-            g.Cleanup();
+            if (!options.MpiOneProcess || coverage > 0) g.Cleanup();
             if (coverage > 0)
             {
                 g.MarkAmbiguous();
@@ -108,7 +112,7 @@ public static partial class SequenceAssembler
             }
             break;
         }
-        if (bubbleLen > 0) g.PopBubbles(bubbleLen);
+        if (bubbleLen > 0) g.PopBubbles(bubbleLen, discoverFirst: options.MpiOneProcess);
         g.MarkAmbiguous();
         var contigs = g.Assemble(0, write: true);
         if (!options.BinaryContigOrder) contigs.Sort((a, b) => string.CompareOrdinal(a.Sequence, b.Sequence));
@@ -267,10 +271,10 @@ public static partial class SequenceAssembler
         private int[] order = [];       // the live entries in bucket order
         private long buckets;
 
-        /// <summary>The table after loading: 2^30 buckets (<c>rehash(1&lt;&lt;29)</c>), maximum load 0.4, minimum load 0.2, then <c>shrink()</c>.</summary>
-        public void InitialiseHashOrder()
+        /// <summary>The table after loading: 2^30 buckets (<c>rehash(1&lt;&lt;29)</c>), maximum load 0.4, minimum load 0.2, then <c>shrink()</c> (ABYSS-P: 2^31 buckets).</summary>
+        public void InitialiseHashOrder(bool mpi)
         {
-            buckets = 1L << 30;
+            buckets = mpi ? 1L << 31 : 1L << 30; // ABYSS-P: rehash(2^30) at the default maximum load gives 2^31 buckets
             var entries = Enumerable.Range(0, seq.Count).ToArray();
             order = Place(entries, buckets);
             ShrinkHashTable();
@@ -717,8 +721,12 @@ public static partial class SequenceAssembler
             }
         }
 
-        public void PopBubbles(int bubbleLen)
+        /// <summary>The k-mers that are not marked deleted.</summary>
+        public int LiveCount => order.Count(i => !Deleted(i));
+
+        public void PopBubbles(int bubbleLen, bool discoverFirst)
         {
+            var discovered = new List<(int Origin, BranchGroup Group)>();
             const int maxNumBranches = 3;
             uint maxLength = (uint)(bubbleLen - k + 1);
             foreach (int i in order)
@@ -747,12 +755,24 @@ public static partial class SequenceAssembler
                         if (status is 3 or 4 or 1) stop = true;
                         else if (status == 2)
                         {
-                            WriteBubble(group);
-                            CollapseJoinedBranches(group);
+                            if (discoverFirst) discovered.Add((i, group));
+                            else
+                            {
+                                WriteBubble(group);
+                                CollapseJoinedBranches(group);
+                            }
+
                             stop = true;
                         }
                     }
                 }
+            }
+
+            foreach (var (origin, group) in discovered)
+            {
+                if (Deleted(origin) || !Ambiguous(ext[origin][group.Dir])) continue;
+                WriteBubble(group);
+                CollapseJoinedBranches(group);
             }
         }
 

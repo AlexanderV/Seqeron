@@ -335,7 +335,7 @@ Not ported: `--db`, the verbose output of all tools, the OpenMP `-j > 1` edge in
 
 ### 5.16 ABySS 2.3.7 `AdjList`, `MergeContigs`, `abyss-map`, `Overlap`, `SimpleGraph`, the graph formats and the whole `abyss-pe` pipeline (R25a, F2300-F2306)
 
-`SequenceAssembler.AbyssPe` composes one forward-reverse paired-end library exactly as `abyss-pe name=N k=K lib=L L="p1 p2" [se=S] scaffolds scaffolds-graph stats` runs it when neither `np` nor `B` is given (the single-process `ABYSS`; `np=1` runs `ABYSS-P`, which is not ported):
+`SequenceAssembler.AbyssPe` composes one forward-reverse paired-end library exactly as `abyss-pe name=N k=K lib=L L="p1 p2" [se=S] scaffolds scaffolds-graph stats` runs it when neither `np` nor `B` is given (the single-process `ABYSS`; `np=1`, `mp=`, several libraries and `long=` are section 5.17):
 
 | Stage | Tool | Port |
 |-------|------|------|
@@ -357,7 +357,22 @@ Behaviour of the binaries that decides the output and is reproduced: `ABYSS` vis
 
 Verification (apt abyss 2.3.7): 184 generated libraries (64 plus 120 option variants: k 21-64, graph dot/adj/gfa1/gfa2/asqg, `ss=1`, `se=`, diploid genomes, `a b p d G e E t c kc m s n l S N`), every output file byte for byte, 44 runs that the real pipeline aborts fail here too; per tool 181 `AdjList`, 238 `abyss-todot`, 204 `MergeContigs`, 160 `abyss-map`, 240 `Overlap`, 233 `SimpleGraph` and 136 `abyss-scaffold` (GFA / ASQG / SAM / FASTA / dot graph inputs) runs equal, and every aborted run fails. Oracles `tools/review/oracles/B10/abyss_pe_real_oracle.py`, `abyss_tools_r25a_real_oracle.py`.
 
-Not ported: `ABYSS-P` / `abyss-bloom-dbg` assemblies, `abyss-rresolver`, `mp=` / several libraries, long reads (`long=`, `lr=`), `cs`, `--db`, verbose output, FASTQ quality trimming (`-q`), and the `.md` / `.html` statistics tables.
+Further variables: section 5.17.
+
+### 5.17 `abyss-pe` with several libraries, mate pairs, FASTQ, long sequences and `np=1` (R27c, F2580-F2585)
+
+`SequenceAssembler.AbyssPeWithLibraries(libraries, options, singleReads, longLibraries)`:
+
+- **Libraries** (`lib` / `pe` / `mp`). `ABYSS` reads the paired-end libraries file by file, then `se`; each paired-end library gets its own `abyss-map` / `abyss-fixmate` / `DistanceEst`, and `abyss-todot --dist -e` merges the estimates (`BetterDistanceEst`: smaller standard deviation, then larger distance; pair counts added). Each mate-pair library gets its own `-6` estimate and `abyss-scaffold` reads them all. `mp=` given implies `m=0`. A mate-pair-only library uses `l=L`, `s` = the start of `S`, `n=N`; with a range `N` (the default `15-20`) real `DistanceEst` stops with `invalid option`, so this throws.
+- **FASTQ** (`TrimAbyssRead`): `ABYSS` drops unchaste reads, trims lower-case ends, trims the ends below `q` (default 3; an all-poor read keeps one base) and masks bases below `Q`; `abyss-map` aligns the untrimmed reads.
+- **`long=`**: `bwa mem -a -S -P -k l` against the scaffolds (the `BwaMem` port), `abyss-longseqdist` (`AbyssLongSeqDist`), `abyss-scaffold -n1`, `PathConsensus`, `MergeContigs`, `PathOverlap`; one file per library (two files are aligned as pairs).
+- **`np=1`** (`AbyssPeOptions.Np1`, `AbyssAssemblyOptions.MpiOneProcess`): `ABYSS-P` with one process. Differences from `ABYSS` in the source and reproduced: 2^31 initial buckets, no table shrink after tip trimming unless the coverage pass follows, none after an erosion that removes nothing, bubbles all discovered first and then popped in discovery order. `np>1` is not offered: the output depends on MPI message timing (6 distinct outputs in 12 runs of `-np 2` on one input).
+- **Statistics**: `-stats.md` (`abyss-tabtomd`) and `-stats.html` (pandoc 3.1 table writer).
+- **`v=-v`**: only stderr and the `@PG` command line of the `.sam.gz` alignments change.
+
+Verification (apt abyss 2.3.7, bwa 0.7.17, pandoc 3.1.3): 120 runs with libraries / mate pairs / FASTQ, 100 `long=` runs and the 184 earlier runs, every returned file equal (`abyss_pe_libs_real_oracle.py`); `ABYSS-P -np 1` 400 / 400 libraries (`abyss_p_np1_real_oracle.py`, 24 of them differ from `ABYSS`).
+
+Not ported: `B=` (`abyss-bloom-dbg`, `abyss-rresolver-short`; both deterministic with `j=1`, so portable), `K=`, `cs` (`KAligner`, `Consensus`), `db=` (SQLite statistics database; its rows carry wall-clock timestamps, the counters are portable), `lr=` (the `tigmint` and `ARCS` programs are not part of ABySS, not installed and not in the apt sources here; only its `abyss-scaffold` step is available), aligners other than `map`.
 
 ## 6. Edge Cases and Limitations
 
