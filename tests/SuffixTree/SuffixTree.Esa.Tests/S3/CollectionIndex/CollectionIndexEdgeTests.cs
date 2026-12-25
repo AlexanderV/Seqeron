@@ -656,4 +656,36 @@ public class CollectionIndexEdgeTests
             }
         }
     }
+
+    [Test]
+    public void AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk()
+    {
+        using MemoryCollection legacy = MemoryCollection.Of(["ACGT", "GGA"], null);
+        var ms = new MsStrandListSink([]);
+        var sink = new MatchCountSink();
+        var hits = new CollectionHit[2];
+        var statistic = new StrandMatchingStatistic(Strand.Forward, 0, 0, 1, 1, 1);
+        var seed = new Seed(Strand.Forward, 0, 1, 1, 1, 1, false);
+        (Action Call, Type Type, string Name)[] refused =
+        [
+            (() => legacy.Index.StreamMatchingStatistics("ACGT", (StrandMode)5, Dna, ref ms), typeof(ArgumentOutOfRangeException), "mode"),
+            (() => legacy.Index.StreamMatchingStatistics("ACGT", StrandMode.Forward, null!, ref ms), typeof(ArgumentNullException), "alphabet"),
+            (() => legacy.Index.Locate(statistic, -1, hits), typeof(ArgumentOutOfRangeException), "skip"),
+            (() => legacy.Index.Locate(seed, -1, hits), typeof(ArgumentOutOfRangeException), "skip"),
+            (() => legacy.Index.FindMaximalExactMatches("ACGT", 0, StrandMode.Forward, Dna, ref sink), typeof(ArgumentOutOfRangeException), "minLength"),
+            (() => legacy.Index.FindMaximalExactMatches("ACGT", 1, StrandMode.Forward, Dna, ref sink, (MatchOrder)9), typeof(ArgumentOutOfRangeException), "order"),
+            (() => legacy.Index.FindMaximalUniqueMatches("ACGT", -1, StrandMode.Forward, Dna, MumUniqueness.Both, ref sink), typeof(ArgumentOutOfRangeException), "minLength"),
+            (() => legacy.Index.FindMaximalUniqueMatches("ACGT", 1, StrandMode.Forward, Dna, (MumUniqueness)5, ref sink), typeof(ArgumentOutOfRangeException), "uniqueness"),
+            (() => legacy.Index.CreateSeedFinder(null!), typeof(ArgumentNullException), "options"),
+        ];
+        foreach ((Action call, Type type, string name) in refused)
+        {
+            Exception e = Assert.Throws(type, () => call(), name)!;
+            Assert.That(e is ArgumentException { ParamName: { } p } && p == name, Is.True, $"{type.Name} for {name}: a legacy container is not what is refused first");
+        }
+
+        Assert.Throws<NotSupportedException>(() => legacy.Index.Locate(statistic, 0, hits), "with valid arguments the container is refused");
+        Assert.Throws<NotSupportedException>(() => legacy.Index.Locate(seed, 0, hits));
+        Assert.Throws<NotSupportedException>(() => legacy.Index.CreateSeedFinder(new SeedOptions(3)));
+    }
 }

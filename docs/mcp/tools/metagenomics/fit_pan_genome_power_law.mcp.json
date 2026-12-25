@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_pan_genome_power_law",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PanGenomeAnalyzer.FitPanGenomePowerLaw",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L353",
+  "description": "Fit the pan-genome size power law P(N) = Kappa · N^Gamma (Heaps' law; Tettelin et al. 2008) by least squares to the median pan-genome size of N = 1..G genomes over the genome combinations. Open when Gamma > 0 (any growth of the medians gives Gamma > 0; check fit_heaps_law Alpha too). Converged is false (values null) with fewer than 2 genomes or no genes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genomes": {
+        "description": "Genomes (id + ordered list of genes).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "geneId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sequence": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "sequence"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genes"
+          ]
+        },
+        "default": null
+      },
+      "identityThreshold": {
+        "description": "Sequence-identity threshold for ortholog clustering (default 0.9).",
+        "type": "number",
+        "default": 0.9
+      },
+      "maxCombinations": {
+        "description": "Largest number of genome combinations evaluated per N; above it that many random combinations are drawn (fixed seed, default 1000).",
+        "type": "integer",
+        "default": 1000
+      },
+      "sequenceType": {
+        "description": "Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).",
+        "type": "string",
+        "default": "auto"
+      },
+      "emulateCdHitWordFilter": {
+        "description": "Reproduce the CD-HIT program's short-word filter and candidate order (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "compareBothStrands": {
+        "description": "Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "presenceAbsence": {
+        "description": "Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genePresence": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "clusterId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "present": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "clusterId",
+                  "present"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genePresence"
+          ]
+        },
+        "default": null
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "kappa": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "κ."
+      },
+      "gamma": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "γ."
+      },
+      "kappaStandardError": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Asymptotic standard error of κ (needs 3 genomes)."
+      },
+      "gammaStandardError": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Asymptotic standard error of γ."
+      },
+      "rSquared": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Of the fitted medians; null for a constant curve."
+      },
+      "isOpen": {
+        "type": "boolean",
+        "description": "γ > 0."
+      },
+      "converged": {
+        "type": "boolean",
+        "description": "False with fewer than 2 genomes or no genes."
+      },
+      "medianCurve": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Median pan-genome size for N = 1..G."
+      }
+    },
+    "required": [
+      "kappa",
+      "gamma",
+      "kappaStandardError",
+      "gammaStandardError",
+      "rSquared",
+      "isOpen",
+      "converged",
+      "medianCurve"
+    ]
+  },
+  "errors": [
+    "`maxCombinations` < 1, invalid input (both or neither of `genomes` / `presenceAbsence`) or `identityThreshold` outside [0, 1] is rejected."
+  ],
+  "examples": [
+    {
+      "name": "Four genomes",
+      "input": {
+        "genomes": [
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "g1_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g1_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g2",
+            "genes": [
+              {
+                "geneId": "g2_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g2_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g3",
+            "genes": [
+              {
+                "geneId": "g3_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g3_1",
+                "sequence": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+              }
+            ]
+          },
+          {
+            "genomeId": "g4",
+            "genes": [
+              {
+                "geneId": "g4_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "kappa": 1.8435167952673968,
+        "gamma": 0.36116486438320217,
+        "kappaStandardError": 0.2882897924716021,
+        "gammaStandardError": 0.1460589057913148,
+        "rSquared": 0.7715250682716268,
+        "isOpen": true,
+        "converged": true,
+        "medianCurve": [
+          2,
+          2,
+          3,
+          3
+        ]
+      }
+    }
+  ]
+}

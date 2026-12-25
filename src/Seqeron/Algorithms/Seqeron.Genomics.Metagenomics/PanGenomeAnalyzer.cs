@@ -200,8 +200,8 @@ public static partial class PanGenomeAnalyzer
         int totalGenes = clusters.Count;
         double coreFrac = totalGenes > 0 ? (double)coreGenes.Count / totalGenes : 0;
 
-        // Calculate genome fluidity
-        double fluidity = CalculateGenomeFluidity(genomes, clusters);
+        // Genome fluidity (Kislyuk et al., 2011) of the clusters' presence/absence matrix
+        double fluidity = EstimateGenomeFluidity(CreatePresenceAbsenceMatrix(genomes, clusters)).Fluidity;
 
         // Determine if pan-genome is open or closed
         var type = DeterminePanGenomeType(genomes, clusters);
@@ -1369,66 +1369,6 @@ public static partial class PanGenomeAnalyzer
     #endregion
 
     #region Pan-Genome Statistics
-
-    /// <summary>
-    /// Genome fluidity (Kislyuk et al., 2011):
-    /// <c>φ = [2/(N(N−1))]·Σ_{k&lt;l} (U_k + U_l)/(M_k + M_l)</c>, where U_k is the number of
-    /// gene clusters of genome k absent from genome l and M_k the number of clusters in k.
-    /// A pair of two empty genomes (M_k + M_l = 0) has an undefined term (micropan
-    /// <c>fluidity()</c> would yield NaN); such pairs are excluded from the average, which is
-    /// then taken over the defined pairs only. N &lt; 2 (no pairs) gives 0.
-    /// </summary>
-    private static double CalculateGenomeFluidity(
-        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
-        IEnumerable<GeneCluster> clusters)
-    {
-        var genomeList = genomes.Keys.ToList();
-        if (genomeList.Count < 2)
-            return 0;
-
-        var clusterList = clusters.ToList();
-
-        // Build genome to cluster map
-        var genomeToClusterIds = new Dictionary<string, HashSet<string>>();
-        foreach (var genomeId in genomeList)
-        {
-            genomeToClusterIds[genomeId] = new HashSet<string>();
-        }
-
-        foreach (var cluster in clusterList)
-        {
-            foreach (var genomeId in cluster.GenomeIds)
-            {
-                if (genomeToClusterIds.TryGetValue(genomeId, out HashSet<string>? value))
-                {
-                    value.Add(cluster.ClusterId);
-                }
-            }
-        }
-
-        double totalFluidity = 0;
-        int pairCount = 0;
-
-        for (int i = 0; i < genomeList.Count; i++)
-        {
-            for (int j = i + 1; j < genomeList.Count; j++)
-            {
-                var set1 = genomeToClusterIds[genomeList[i]];
-                var set2 = genomeToClusterIds[genomeList[j]];
-
-                int unique = set1.Except(set2).Count() + set2.Except(set1).Count();
-                int total = set1.Count + set2.Count;
-
-                if (total > 0)
-                {
-                    totalFluidity += (double)unique / total;
-                    pairCount++;
-                }
-            }
-        }
-
-        return pairCount > 0 ? totalFluidity / pairCount : 0;
-    }
 
     // The Heaps decay exponent is only identifiable when the pooled new-gene curve has at
     // least two distinct abscissae N = 2, 3 (micropan heaps() fits x = 2:ng). With fewer

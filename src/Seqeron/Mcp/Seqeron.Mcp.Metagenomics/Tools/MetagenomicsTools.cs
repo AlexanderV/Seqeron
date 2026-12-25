@@ -637,6 +637,52 @@ public partial class MetagenomicsTools
     }
 
     /// <summary>
+    /// Genome fluidity with its jackknife variance (Kislyuk et al. 2011); delegates to
+    /// <see cref="PanGenomeAnalyzer.EstimateGenomeFluidity(IEnumerable{PanGenomeAnalyzer.GenePresenceRow})"/>.
+    /// </summary>
+    [McpServerTool(Name = "genome_fluidity", Title = "Pan-genome — Genome Fluidity", ReadOnly = true)]
+    [Description("Genome fluidity (Kislyuk et al. 2011): mean over genome pairs of the unique gene families divided by all gene families of the pair, with the jackknife (leave-one-genome-out) variance and standard error (null with fewer than 3 genomes).")]
+    public static GenomeFluidityDto GenomeFluidity(
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
+    {
+        var estimate = PanGenomeAnalyzer.EstimateGenomeFluidity(PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+            sequenceType, emulateCdHitWordFilter, compareBothStrands));
+        return new GenomeFluidityDto(estimate.Fluidity,
+            double.IsFinite(estimate.Variance) ? estimate.Variance : null,
+            double.IsFinite(estimate.StandardError) ? estimate.StandardError : null,
+            estimate.GenomeCount);
+    }
+
+    /// <summary>
+    /// Tettelin et al. 2008 pan-genome size power law; delegates to
+    /// <see cref="PanGenomeAnalyzer.FitPanGenomePowerLaw(IEnumerable{PanGenomeAnalyzer.GenePresenceRow}, int)"/>.
+    /// </summary>
+    [McpServerTool(Name = "fit_pan_genome_power_law", Title = "Pan-genome — Fit Size Power Law", ReadOnly = true)]
+    [Description("Fit the pan-genome size power law P(N) = Kappa · N^Gamma (Heaps' law; Tettelin et al. 2008) by least squares to the median pan-genome size of N = 1..G genomes over the genome combinations. Open when Gamma > 0 (any growth of the medians gives Gamma > 0; check fit_heaps_law Alpha too). Converged is false (values null) with fewer than 2 genomes or no genes.")]
+    public static PanGenomePowerLawDto FitPanGenomePowerLaw(
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput>? genomes = null,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Largest number of genome combinations evaluated per N; above it that many random combinations are drawn (fixed seed, default 1000).")] int maxCombinations = 1000,
+        [Description("Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).")] string sequenceType = "auto",
+        [Description("Reproduce the CD-HIT program's short-word filter and candidate order (default false).")] bool emulateCdHitWordFilter = false,
+        [Description("Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).")] bool compareBothStrands = true,
+        [Description("Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.")]
+        IReadOnlyList<PresenceAbsenceRowInput>? presenceAbsence = null)
+    {
+        var fit = PanGenomeAnalyzer.FitPanGenomePowerLaw(PresenceMatrix(genomes, presenceAbsence, identityThreshold,
+            sequenceType, emulateCdHitWordFilter, compareBothStrands), maxCombinations);
+        static double? Defined(double value) => double.IsFinite(value) ? value : null;
+        return new PanGenomePowerLawDto(Defined(fit.Kappa), Defined(fit.Gamma), Defined(fit.KappaStandardError),
+            Defined(fit.GammaStandardError), Defined(fit.RSquared), fit.IsOpen, fit.Converged, fit.MedianCurve);
+    }
+
+    /// <summary>
     /// micropan chao() pan-genome size; delegates to <see cref="PanGenomeAnalyzer.EstimatePanGenomeSizeChao"/>.
     /// </summary>
     [McpServerTool(Name = "chao_pan_genome_size", Title = "Pan-genome — Chao Size Estimate", ReadOnly = true)]

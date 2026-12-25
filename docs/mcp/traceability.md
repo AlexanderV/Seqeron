@@ -568,10 +568,10 @@
 | alpha_diversity | Metagenomics | MetagenomicsAnalyzer.CalculateAlphaDiversity | MetagenomicsAnalyzer.cs#L297 | 0/0 | – | – | Build-Ready |
 | beta_diversity | Metagenomics | MetagenomicsAnalyzer.CalculateBetaDiversity | MetagenomicsAnalyzer.cs#L389 | 0/0 | – | – | Build-Ready |
 | bin_contigs | Metagenomics | MetagenomicsAnalyzer.BinContigs | MetagenomicsAnalyzer.cs#L464 | 0/0 | – | – | Build-Ready |
-| binomial_mixture_estimate | Metagenomics | PanGenomeAnalyzer.EstimateBinomialMixture | PanGenomeAnalyzer.SizeEstimators.cs#L331 | 0/0 | – | – | Build-Ready |
+| binomial_mixture_estimate | Metagenomics | PanGenomeAnalyzer.EstimateBinomialMixture | PanGenomeAnalyzer.SizeEstimators.cs#L655 | 0/0 | – | – | Build-Ready |
 | build_bracken_distribution | Metagenomics | MetagenomicsAnalyzer.BuildBrackenKmerDistribution | MetagenomicsAnalyzer.Bracken.cs#L71 | 0/0 | – | – | Build-Ready |
 | build_kmer_database | Metagenomics | MetagenomicsAnalyzer.BuildKmerDatabase | MetagenomicsAnalyzer.cs#L180 | 0/0 | – | – | Build-Ready |
-| chao_pan_genome_size | Metagenomics | PanGenomeAnalyzer.EstimatePanGenomeSizeChao | PanGenomeAnalyzer.SizeEstimators.cs#L254 | 0/0 | – | – | Build-Ready |
+| chao_pan_genome_size | Metagenomics | PanGenomeAnalyzer.EstimatePanGenomeSizeChao | PanGenomeAnalyzer.SizeEstimators.cs#L578 | 0/0 | – | – | Build-Ready |
 | classify_reads | Metagenomics | MetagenomicsAnalyzer.ClassifyReads | MetagenomicsAnalyzer.cs#L110 | 0/0 | – | – | Build-Ready |
 | cluster_genes | Metagenomics | PanGenomeAnalyzer.ClusterGenes | PanGenomeAnalyzer.cs#L153 | 0/0 | – | – | Build-Ready |
 | construct_pangenome | Metagenomics | PanGenomeAnalyzer.ConstructPanGenome | PanGenomeAnalyzer.cs#L83 | 0/0 | – | – | Build-Ready |
@@ -588,8 +588,10 @@
 | find_point_mutations | Metagenomics | MetagenomicsAnalyzer.FindPointMutations | MetagenomicsAnalyzer.PointFinder.cs | 0/0 | – | – | Build-Ready |
 | find_resistance_genes | Metagenomics | MetagenomicsAnalyzer.FindResistanceGenes | MetagenomicsAnalyzer.Resistance.cs | 0/0 | – | – | Build-Ready |
 | find_significant_taxa | Metagenomics | MetagenomicsAnalyzer.FindSignificantTaxa | MetagenomicsAnalyzer.cs#L2079 | 0/0 | – | – | Build-Ready |
-| fit_core_new_gene_decay | Metagenomics | PanGenomeAnalyzer.FitExponentialDecay | PanGenomeAnalyzer.SizeEstimators.cs#L77 | 0/0 | – | – | Build-Ready |
+| fit_core_new_gene_decay | Metagenomics | PanGenomeAnalyzer.FitExponentialDecay | PanGenomeAnalyzer.SizeEstimators.cs#L80 | 0/0 | – | – | Build-Ready |
 | fit_heaps_law | Metagenomics | PanGenomeAnalyzer.FitHeapsLaw | PanGenomeAnalyzer.cs#L378 | 0/0 | – | – | Build-Ready |
+| genome_fluidity | Metagenomics | PanGenomeAnalyzer.EstimateGenomeFluidity | PanGenomeAnalyzer.SizeEstimators.cs#L231 | 0/0 | – | – | Build-Ready |
+| fit_pan_genome_power_law | Metagenomics | PanGenomeAnalyzer.FitPanGenomePowerLaw | PanGenomeAnalyzer.SizeEstimators.cs#L353 | 0/0 | – | – | Build-Ready |
 | functional_diversity | Metagenomics | MetagenomicsAnalyzer.CalculateFunctionalDiversity | MetagenomicsAnalyzer.cs#L733 | 0/0 | – | – | Build-Ready |
 | gene_presence_absence_matrix | Metagenomics | PanGenomeAnalyzer.CreatePresenceAbsenceMatrix | PanGenomeAnalyzer.cs#L265 | 0/0 | – | – | Build-Ready |
 | mann_whitney_u | Metagenomics | MetagenomicsAnalyzer.MannWhitneyU | MetagenomicsAnalyzer.cs#L2030 | 0/0 | – | – | Build-Ready |

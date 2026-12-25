@@ -553,6 +553,7 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
     <EmbeddedResource Include="TestData\Oncology\fusion_transcripts_arriba_agfusion_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\eml4_alk_ensembl116_arriba_oracle.tsv.gz" />
