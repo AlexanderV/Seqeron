@@ -37,3 +37,24 @@ Research only; UA `Seqeron-review/1.0`; downloads in scratchpad/research_apical/
 - Oracle for cut positions: MirGeneDB 3.0 pri/pre FASTA (30-nt flanks), tests could compare `PredictDroshaDicerCleavage` 5'/3' cuts given a junction inferred from the oracle itself -> only validates ruler arithmetic, not detection. Effort ~0.5 day for a 500-hairpin (Hsa) test fixture; licence CC BY 4.0 (MirGeneDB) to be checked before bundling.
 - If the owner accepts a data-derived (non-published) descriptor: expose `ApicalJunction` neighbourhood UGU/GUG counts [-4,0] as a documented heuristic; must be labelled unsourced (violates "sourced fixes only") -> not recommended.
 - Remaining route to genuinely close item 1: obtain Auyeung 2013 Fig S7F / Fang&Bartel Table S4 / Roden Supplemental Code through a human-held institutional download (the owner), then implement; expected effort 1 day.
+
+
+## Second search 2026-12-25 (F60; owner asked to find a source, implement and close) - verdict unchanged: NOT OBTAINABLE
+Tools: WebSearch/WebFetch, curl with UA `Seqeron-review/1.0` into an isolated dir, pdftotext only (nothing executed). 17 queries/sources.
+| # | Source | Result |
+|---|---|---|
+| 1 | Fang & Bartel 2015 Mol Cell, Bartel-lab reprint PDF (full, 18 pp) | Intro: "5'-UGU-3'/5'-GUG-3' motif in the apical loop"; CNNC 16-18 nt from the Drosha cut; designed library: stem pos 1 = G of basal UG, pos 35 = first U of apical UGU, stem 35 +/- 1 bp; "basal UG and apical UGU primary-sequence preferences at the junctions of single-stranded and double-stranded RNA regions". No natural-pri-miRNA window; Table S3/S4 in supplement |
+| 2 | Auyeung 2013 PMC3707628 (re-read, two passes) | numbering: negative = upstream of 5p cut, "P" = from 5' end of pre-miRNA; wild-type mir-30a UGUG at P24-27; UGU/GUG enriched "in this region of the loop" (p < 1e-5 human, zebrafish), absent in C. elegans; basal UG at -14/-13; CNNC starts 17-18 nt after the cut; no effect size, region = Fig S7F (supplement) |
+| 3 | Auyeung supplement via PMC bin (2 URL forms), Europe PMC, cell.com | HTML wall / 403 / Cloudflare |
+| 4 | Roden 2017 PMC5340965 | UGU/UGUG counted present/absent; rule in Supplemental Methods/code; Genome Res PDF URL = wall |
+| 5 | PMC6009577 (DGCR8 dimer / UGU) | "UGU motif located at the apical loop"; basal junction = ssRNA-dsRNA junction, catalytic centre ~11 bp from it; no GUG, no nt window |
+| 6 | PMC7334207 | apical junction / basal junction defined only by connectivity; UGU vs noUGU classification criterion not stated |
+| 7 | PMC8582997 | qualitative only ("UGU motif at the apical junction"); DROSHA cuts 11 bp from the basal junction |
+| 8 | PMC10270192 | names motifs, no coordinates, no scoring |
+| 9 | PMC9509664 (Microprocessor cryo-EM) | motifs "contribute additively"; scoring algorithm only for GHG; no UGU window |
+| 10 | Nguyen 2015 Cell (abstract via HKU repository, press summary, PubMed) | 11 bp from basal junction; apical UGU recognised by DGCR8 dimer; no window |
+| 11 | Reviews (snippets) | "UGU about 22 nt from the cleavage sites", "UG at -14", "UGU at +22 to +24"/"P22-P44" - secondary, mutually inconsistent, not primary |
+| 12 | PMC7174388, Cell Rep MapToCleave PDF, Mol Cell 2020 (Functional Atlas) / 2024 (SHAPE-MaP atlas) | browser check / 403 / HTML wall |
+| 13 | GitHub / web search for a pri-miRNA motif-processing predictor | none found (only ML cut-site predictors, see first search) |
+Why the window cannot be derived: on mir-30a the three coordinate systems disagree (stem pos 35 = P22 by the -14/-13 UG convention, Auyeung P24-27, reviews ~+22 from the cut); Fang & Bartel's library fixes the motif at the stem end of a perfect 35-bp stem where the first U is paired, whereas Auyeung/Nguyen place it in the loop. Choosing one would be an invented rule; the basal-junction detector has no published algorithm at all.
+Verdict: no implementation, no data bundled, no `THIRD_PARTY_DATA.md` entry. Unblock: human-held download of Auyeung Fig S7F / Fang & Bartel Table S4 / Roden supplemental code.
