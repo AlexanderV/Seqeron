@@ -20,7 +20,7 @@ Given two per-species abundance vectors, computes:
 - **Jaccard distance** `1 - |shared| / |union|` on presence/absence (Jaccard 1901)
 - **Shared / unique species** counts (a species is "present" when its abundance is `> 0`)
 
-With `treeNewick` (a rooted tree with branch lengths) it also computes unweighted, raw weighted and normalized weighted **UniFrac** (Lozupone & Knight 2005; Lozupone et al. 2007; scikit-bio definitions). Without a tree the three UniFrac fields are `null`.
+With `treeNewick` (a rooted tree with a branch length on every non-root node) it also computes unweighted, raw weighted and normalized weighted **UniFrac** (Lozupone & Knight 2005; Lozupone et al. 2007; scikit-bio definitions). Without a tree the three UniFrac fields are `null`.
 
 ## Core Documentation Reference
 
@@ -52,7 +52,7 @@ With `treeNewick` (a rooted tree with branch lengths) it also computes unweighte
 
 ## Errors
 
-Negative or non-finite abundances, duplicate species names in a vector, and unusable trees (unrooted, duplicate tips, missing species, no branch lengths) are rejected. Two empty vectors give `brayCurtis` null and `jaccardDistance` 0.
+Negative or non-finite abundances, duplicate species names in a vector, and unusable trees (unrooted, duplicate tips, missing species, a non-root node without a branch length) are rejected. Two empty vectors give `brayCurtis` null and `jaccardDistance` 0.
 
 ## Example
 

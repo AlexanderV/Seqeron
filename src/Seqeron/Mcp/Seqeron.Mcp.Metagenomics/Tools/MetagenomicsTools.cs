@@ -184,7 +184,7 @@ public partial class MetagenomicsTools
         [Description("Sample 1 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample1,
         [Description("Name/identifier of sample 2.")] string sample2Name,
         [Description("Sample 2 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample2,
-        [Description("Optional rooted Newick tree with branch lengths whose tip names include every species of both samples; enables UniFrac.")]
+        [Description("Optional rooted Newick tree with a branch length on every non-root node, whose tip names include every species of both samples; enables UniFrac.")]
         string? treeNewick = null)
     {
         var first = ToAbundanceDict(sample1);
