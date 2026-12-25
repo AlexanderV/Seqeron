@@ -114,4 +114,33 @@ public class BlastProteinSearch_Tests
             Assert.That(hits[0].EValue, Is.EqualTo(9.23e-9).Within(0.005e-9));
         }
     }
+
+    private const string LowComplexityQuery =
+        "NGNQEPIVNREQQDKEYFLTELVIAENNGLDETEGSSTRTTRIVEEEDGNPRSNGANHAY" +
+        "LGGDANTTTTTTTTTTTTTTTRYNINFGDEERTLAVTVAITLNLYSPNMDSH";
+
+    private const string LowComplexitySubject =
+        "NVNQRPRLNREQQDTSKLTEAVDLRNMGLDQPEGSATPIDRIVEEEDGNPALNGANETYL" +
+        "VGYANTTTTTTTTTTTTTPTRYAVIESANIPFDLEQRNNDVTVAITLNSNMDSS";
+
+    // BLAST+ 2.12.0 blastp -db -seg yes, -soft_masking false (default) / true, -comp_based_stats 0 and 2: with soft masking the
+    // SEG segment (the poly-T run) is only left out of the lookup table, so it is scored in the alignment.
+    [TestCase(false, BlastCompositionAdjustment.Mode.None, 218, 3.67e-29)]
+    [TestCase(true, BlastCompositionAdjustment.Mode.None, 302, 6.53e-42)]
+    [TestCase(false, BlastCompositionAdjustment.Mode.Conditional, 205, 3.08e-27)]
+    [TestCase(true, BlastCompositionAdjustment.Mode.Conditional, 219, 2.30e-29)]
+    public void Search_SoftMasking_AsBlastp(bool soft, BlastCompositionAdjustment.Mode mode, int score, double eValue)
+    {
+        var hits = BlastProteinSearch.Search(LowComplexityQuery, [LowComplexitySubject], new BlastProteinSearch.Options
+        {
+            SegFilterQuery = true,
+            SoftMasking = soft,
+            CompositionBasedStatistics = mode,
+        });
+
+        Assert.That(hits, Has.Count.EqualTo(1));
+        Assert.That((hits[0].Score, hits[0].QueryStart, hits[0].QueryEnd, hits[0].SubjectStart, hits[0].SubjectEnd, hits[0].Identities),
+            Is.EqualTo((score, 0, 110, 0, 112, 74)));
+        Assert.That(hits[0].EValue, Is.EqualTo(eValue).Within(0.0051 * Math.Pow(10, Math.Floor(Math.Log10(eValue)))));
+    }
 }

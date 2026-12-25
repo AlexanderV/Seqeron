@@ -25,6 +25,11 @@ public static class BlastProteinSearch
         /// not seeded (default no).</summary>
         public bool SegFilterQuery { get; init; }
 
+        /// <summary><c>-soft_masking true</c>: the segments found by <see cref="SegFilterQuery"/> are only left out of the word
+        /// lookup table; the statistics, extensions and alignments use the unmasked query (default false: hard masking, as
+        /// <c>blastp</c>). Without <see cref="SegFilterQuery"/> it has no effect.</summary>
+        public bool SoftMasking { get; init; }
+
         /// <summary><c>-evalue</c>: largest reported E-value (default 10).</summary>
         public double MaxEValue { get; init; } = 10.0;
 
@@ -136,8 +141,10 @@ public static class BlastProteinSearch
                     new SegOptions { Compatibility = SegCompatibility.BlastPlus })
                 : [];
             char[] residues = query.ToCharArray();
-            foreach (var (begin, end) in segments)
-                Array.Fill(residues, 'X', begin, end - begin + 1);
+            if (!options.SoftMasking)
+                foreach (var (begin, end) in segments)
+                    Array.Fill(residues, 'X', begin, end - begin + 1);
+            // blast_setup.c BLAST_MainSetUp: with mask_at_hash the query keeps its residues and only the lookup segments shrink
             string masked = segments.Count == 0 ? query : new string(residues);
             var excluded = new bool[query.Length];
             foreach (var (begin, end) in segments)
