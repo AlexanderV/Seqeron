@@ -521,7 +521,7 @@ def query_item(rnd, t, name):
     return attrs, value, files, extra
 
 
-def make(rnd, family, types):
+def make(rnd, family, types, query=None):
     prog = rnd.choice(PROGRAMS[family])
     t = rnd.choice(types)
     name = base_name(rnd)
@@ -540,7 +540,7 @@ def make(rnd, family, types):
             value = name.replace('.', '?', 1) if '.' in name else name + '*'
         stdin_data = text is not None and rnd.random() < 0.1
     else:
-        attrs, value, data, qualifiers = query_item(rnd, t, name)
+        attrs, value, data, qualifiers = (query or query_item)(rnd, t, name)
         files.update(data)
         text = data.get(name)
         stdin_data = value == 'stdin'

@@ -6,7 +6,7 @@ EMBOSS cons scoring-matrix plurality consensus of an alignment.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `generate_emboss_consensus` |
 | **Method ID** | `MotifFinder.GenerateEmbossConsensus` |
 | **Version** | 1.0.0 |

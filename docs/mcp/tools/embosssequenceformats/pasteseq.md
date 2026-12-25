@@ -6,7 +6,7 @@ EMBOSS 6.6.0 pasteseq: Inserts one sequence into another, as pasteseq of EMBOSS 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `pasteseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

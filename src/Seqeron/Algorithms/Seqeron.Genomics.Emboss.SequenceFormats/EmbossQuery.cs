@@ -41,6 +41,12 @@ public sealed class EmbossQuery
 
     public string Qlinks = "", SingleField = "", QryString = "", QryFields = "", Filename = "";
 
+    /// <summary>The link operators have been assigned at least once: <c>ajQueryClear</c> empties a string that exists, a query that never had one prints <c>&lt;null&gt;</c>.</summary>
+    public bool HasLinks;
+
+    /// <summary>The link operators as a message prints them.</summary>
+    public string LinksText => HasLinks ? Qlinks : "<null>";
+
     /// <summary>The database of the query (<c>ajNamDbData</c>): its name as typed, the type (<c>Nucleotide</c> ...), the access method, the data directory, the files (a wildcard) and those excluded, the format of the entries.</summary>
     public string DbName = "", DbType = "", Method = "", Directory = "", Exclude = "", Formatstr = "";
 
@@ -163,6 +169,7 @@ public sealed class EmbossQuery
             "refseq" or "unknown" or "text" => ("|", "id"),                    // the library has no fields for reference sequences and takes those of a text input
             _ => ("|", "id acc"),
         };
+        HasLinks = true;
     }
 }
 
@@ -427,12 +434,13 @@ public static class EmbossQueryParse
             if (regstat)
             {
                 queryDb = m.Groups[1].Value;
-                if (DbFind(ref queryDb, env, qry, findFormat, out dbstat, out drcatstat))
+                if (DbFind(ref queryDb, env, qry, findFormat, context, out dbstat, out drcatstat, out bool reparsed))
                 {
-                    qry.SingleField = m.Groups[3].Value;
-                    braceopen = m.Groups[4].Value;
-                    qry.QryFields = m.Groups[5].Value;
-                    braceclose = m.Groups[6].Value;
+                    // the parts are taken from the expression after the catalogue has been asked: a reparse has used it for a query that does not match it
+                    qry.SingleField = reparsed ? "" : m.Groups[3].Value;
+                    braceopen = reparsed ? "" : m.Groups[4].Value;
+                    qry.QryFields = reparsed ? "" : m.Groups[5].Value;
+                    braceclose = reparsed ? "" : m.Groups[6].Value;
                     braceopen = braceopen.TrimStart(':');
                 }
                 else
@@ -450,7 +458,7 @@ public static class EmbossQueryParse
                     braceopen = m.Groups[5].Value;
                     qry.QryFields = m.Groups[6].Value;
                     braceclose = m.Groups[7].Value;
-                    regstat = DbFind(ref queryDb, env, qry, findFormat, out dbstat, out drcatstat);
+                    regstat = DbFind(ref queryDb, env, qry, findFormat, context, out dbstat, out drcatstat, out _);
                 }
             }
         }
@@ -562,7 +570,7 @@ public static class EmbossQueryParse
                     {
                         if (iquery > 0 && (qry.Qlinks.Length == 0 || qry.Qlinks.IndexOfAny(lastoper.ToCharArray()) < 0))
                         {
-                            context.Error($"Query link operator '{lastoper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.Qlinks}'");
+                            context.Error($"Query link operator '{lastoper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.LinksText}'");
                             return new ReadResult(false, null, "", false);
                         }
 
@@ -580,7 +588,7 @@ public static class EmbossQueryParse
                     {
                         if (oper.Length > 0 && (qry.Qlinks.Length == 0 || qry.Qlinks.IndexOfAny(oper.ToCharArray()) < 0))
                         {
-                            context.Error($"Query link operator '{oper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.Qlinks}'");
+                            context.Error($"Query link operator '{oper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.LinksText}'");
                             return new ReadResult(false, null, "", false);
                         }
 
@@ -601,7 +609,7 @@ public static class EmbossQueryParse
 
                         if (iquery > 0 && (qry.Qlinks.Length == 0 || qry.Qlinks.IndexOfAny(lastoper.ToCharArray()) < 0))
                         {
-                            context.Error($"Query link operator '{lastoper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.Qlinks}'");
+                            context.Error($"Query link operator '{lastoper}' not supported by access method '{qry.Method}' for {Target(qry, dbstat)} allowed links are '{qry.LinksText}'");
                             return new ReadResult(false, null, "", false);
                         }
 
@@ -637,8 +645,19 @@ public static class EmbossQueryParse
         if (qry.SetWildFlag() && qry.QueryType == EmbossQueryType.Entry)
             qry.QueryType = EmbossQueryType.Query;
 
-        // a database definition that restricts its entries: a query of everything becomes a query of the restriction
-        if (qry.QueryType == EmbossQueryType.All && qry.Namespace.Length > 0 && qry.DataType != "sequence")
+        // a database definition that restricts its entries: a query of everything becomes a query of the restriction (first the organisms, by the field org or tax, then the namespaces)
+        if (qry.QueryType == EmbossQueryType.All && qry.Organisms.Length > 0)
+        {
+            qry.QueryType = EmbossQueryType.Query;
+            if (qry.KnownField("org"))
+                qry.AddOr("org", qry.Organisms);
+            else if (qry.KnownField("tax"))
+                qry.AddOr("tax", qry.Organisms);
+            else
+                context.Error($"Query '{pqry}' query field 'org' or 'tax' not defined for {Target(qry, dbstat)}");
+        }
+
+        if (qry.QueryType == EmbossQueryType.All && qry.Namespace.Length > 0)
         {
             qry.QueryType = EmbossQueryType.Query;
             if (qry.KnownField("namespace"))
@@ -658,27 +677,7 @@ public static class EmbossQueryParse
         }
 
         if (dbstat)
-        {
-            switch (qry.Method)
-            {
-                case "direct":
-                    return TextAccessDirect(qry, env, context);
-                case "emboss":
-                    return EmbossIndexAccess.Emboss(qry, env, context);
-                case "embosstax" when qry.DataType == "taxon":
-                    return EmbossIndexAccess.Emboss(qry, env, context, references: true);
-                case "urlonly" when qry.DataType == "url":
-                    // urlAccessUrlonly: nothing is fetched; a query without fields is refused
-                    return new ReadResult(qry.Fields.Count > 0, null, "", false, qry.DbName);
-                case "emblcd":
-                    return EmbossCdAccess.Access(qry, env, context);
-                case "url":
-                    // the entry of the data resource catalogue is fetched from its URL (ajHttpGet): this port has no network, the fetch fails and the library reports that it could not read the sequence
-                    return new ReadResult(false, null, "", false);
-                default:
-                    throw new NotSupportedException($"The database access method '{qry.Method}' is not implemented by this port.");
-            }
-        }
+            return Access(qry, env, context);
 
         // a file name that ends with '|' is a command the library runs and reads the output of
         if (queryDb.EndsWith('|'))
@@ -731,7 +730,8 @@ public static class EmbossQueryParse
             return output;
         string program = command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
         var executable = EmbossRunEnvironment.Current.ExecutablePrograms;
-        if (program.Length > 0 && (executable?.Contains(program, StringComparer.Ordinal) ?? !program.Contains(':', StringComparison.Ordinal)))
+        bool missing = EmbossRunEnvironment.Current.MissingPrograms?.Contains(program, StringComparer.Ordinal) ?? false;
+        if (!missing && program.Length > 0 && (executable?.Contains(program, StringComparer.Ordinal) ?? !program.Contains(':', StringComparison.Ordinal)))
             throw new NotSupportedException($"The input name '{name}' ends with '|': the library runs it as a command, which this port does not do; give what it writes in {nameof(EmbossRunEnvironment)}.{nameof(EmbossRunEnvironment.CommandOutputs)}.");
         context.Error($"ajSysCreateInpipeC: execvp ('{command}', NULL) failed: 'No such file or directory'\n");
         return "";
@@ -750,7 +750,7 @@ public static class EmbossQueryParse
         string dir = qry.Directory.Length > 0 ? qry.Directory : ".";
         if (!dir.EndsWith('/'))
             dir += "/";
-        var names = env.Directory(dir.TrimEnd('/'));
+        var names = env.Directory(dir.TrimEnd('/')) ?? InstallationListing(dir, qry.Filename, env);
         if (names is null)
             return new ReadResult(false, null, "", false);
         var accepted = new List<string>();
@@ -778,6 +778,25 @@ public static class EmbossQueryParse
         if (texts.Count == 0)
             return new ReadResult(false, null, "", false);
         return new ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts, Names = paths };
+    }
+
+    // a directory of the installation: what the caller gives is its content, together with the two files the port holds; without it a definition has to name files that the port holds
+    private static List<string>? InstallationListing(string dir, string include, EmbossQueryEnv env)
+    {
+        if (!dir.StartsWith(EmbossObo.InstallationDirectory, StringComparison.Ordinal))
+            return null;
+        if (EmbossRunEnvironment.Current.InstallationFiles is { } given)
+        {
+            string below = dir[EmbossObo.InstallationDirectory.Length..];
+            string[] held = below == "data/" ? ["DRCAT.dat", "EDAM.obo"] : [];
+            var entries = given.Keys.Where(k => k.StartsWith(below, StringComparison.Ordinal) && k.IndexOf('/', below.Length) < 0).Select(k => k[below.Length..]);
+            return [.. entries.Union(held).Order(StringComparer.Ordinal)];
+        }
+
+        List<string> names = [.. include.Split([' ', '\t', ',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries)];
+        if (names.Count == 0 || names.Exists(n => n.AsSpan().IndexOfAny('*', '?') >= 0 || env.Files(dir + n) is null))
+            throw new NotSupportedException($"The database reads the files '{include}' of the installation directory '{dir}', which are not all part of this port: give them in {nameof(EmbossRunEnvironment)}.{nameof(EmbossRunEnvironment.InstallationFiles)}.");
+        return names;
     }
 
     // ajFilenameTestExclude: the name matches a pattern of the include list and none of the exclude list (patterns separated by blanks, commas, semicolons)
@@ -938,6 +957,7 @@ public static class EmbossQueryParse
         string tmp = "";
         DbAttr(env, db, "method", ref qry.Method);
         DbAttr(env, db, "app", ref qry.Application);
+        DbAttr(env, db, "url", ref qry.DbUrl);
         DbAttr(env, db, "directory", ref qry.IndexDir);
         DbAttr(env, db, "indexdirectory", ref qry.IndexDir);
         DbAttr(env, db, "indexdirectory", ref qry.Directory);
@@ -986,40 +1006,42 @@ public static class EmbossQueryParse
         _ => dataType,
     };
 
-    // ajNamDbQuery / ajNamFileQuery for a query that has fields
-    private static void SetQuery(EmbossQuery qry, bool dbstat, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    // ajNamDbQuery / ajNamFileQuery for a query that has fields; false when the library reports a definition it cannot use
+    private static bool SetQuery(EmbossQuery qry, bool dbstat, EmbossQueryEnv env, EmbossFeatureReadContext context)
     {
         if (!dbstat)
         {
             qry.SetFileQuery();
-            return;
+            return true;
         }
 
         if (qry.SetQuery)
-            return;
+            return true;
         qry.SetQuery = true;
         if (qry.InDrcat)
-            return;
+            return true;
         var db = env.Names!.Database(qry.DbName);
         if (db is null)
-            return;
-        string tmp = "";
+            return true;
         if (qry.DbType.Length == 0 && !NamDbData(qry, env, context, _ => true))
-            return;
+            return false;
         if (qry.QueryType == EmbossQueryType.All || (qry.QueryType == EmbossQueryType.Unknown && qry.Fields.Count == 0))
         {
             DbAttr(env, db, "methodall", ref qry.Method);
             DbAttr(env, db, "formatall", ref qry.Formatstr);
+            DbAttr(env, db, "appall", ref qry.Application);
             qry.QueryType = EmbossQueryType.All;
         }
         else
         {
             DbAttr(env, db, "methodquery", ref qry.Method);
             DbAttr(env, db, "formatquery", ref qry.Formatstr);
+            DbAttr(env, db, "appquery", ref qry.Application);
             if (qry.QueryType != EmbossQueryType.Query && !qry.SetWildFlag())
             {
                 DbAttr(env, db, "methodentry", ref qry.Method);
                 DbAttr(env, db, "formatentry", ref qry.Formatstr);
+                DbAttr(env, db, "appentry", ref qry.Application);
                 qry.QueryType = EmbossQueryType.Entry;
             }
             else
@@ -1028,33 +1050,66 @@ public static class EmbossQueryParse
             }
         }
 
-        _ = tmp;
         if (qry.Formatstr.Length == 0)
         {
             context.Error($"No format defined for database '{qry.DbName}'");
-            return;
+            return false;
         }
 
         if (qry.Method.Length == 0)
         {
             context.Error($"No access method for database '{qry.DbName}'");
-            return;
+            return false;
         }
 
-        if ((qry.Method == "embosstax" && qry.DataType == "taxon") || (qry.Method == "urlonly" && qry.DataType == "url"))
+        if (EmbossAccessMethods.Qlinks(qry.Method, qry.DataType) is not { } links)
         {
-            qry.Qlinks = "";
-            return;
+            context.Error($"Unknown access method '{qry.Method}' for database '{qry.DbName}'");
+            return false;
         }
 
-        if (qry.Method is not ("direct" or "emboss" or "emblcd" or "url"))
+        (qry.Qlinks, qry.HasLinks) = (links, true);
+        return true;
+    }
+
+    // the access method of the database of a query (textDbMethods and the methods of the data type)
+    private static ReadResult Access(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    {
+        switch (qry.Method)
+        {
+            case "direct":
+                return TextAccessDirect(qry, env, context);
+            case "emboss":
+                return EmbossIndexAccess.Emboss(qry, env, context);
+            case "embosstax" when qry.DataType == "taxon":
+                return EmbossIndexAccess.Emboss(qry, env, context, references: true);
+            case "urlonly" when qry.DataType == "url":
+                // urlAccessUrlonly: nothing is fetched; a query without fields is refused
+                return new ReadResult(qry.Fields.Count > 0, null, "", false, qry.DbName);
+            case "emblcd":
+                return EmbossCdAccess.Access(qry, env, context);
+            case "app" or "external":
+                return EmbossTextAccess.Application(qry, context);
+            case "srs" or "srsfasta":
+                return EmbossTextAccess.Srs(qry, context);
+            case "url":
+                return EmbossTextAccess.Url(qry, context);
+        }
+
+        // the methods of a text database that ask a server or read an OBDA index (a sequence or feature database has readers of its own)
+        if (qry.DataType is not ("sequence" or "features") && EmbossTextAccess.Remote(qry, env, context) is { } remote)
+            return remote;
+
+        if (EmbossAccessMethods.Qlinks(qry.Method, qry.DataType) is not null || qry.DataType is "unknown" or "text")
             throw new NotSupportedException($"The database access method '{qry.Method}' is not implemented by this port.");
-        qry.Qlinks = qry.Method switch
+        if (qry.DataType == "sequence")
         {
-            "url" => "",
-            "direct" when qry.DataType != "sequence" => qry.DataType == "assembly" ? "" : "|",
-            _ => "|&!^=",
-        };
+            context.Error($"sequence access method '{qry.Method}' not found");
+            return new ReadResult(false, null, "", false);
+        }
+
+        // the reader of a data type looks its method up and calls what it finds without a test
+        throw new InvalidOperationException($"The reference program dies by a fault here: the database '{qry.DbName}' has no access method '{qry.Method}' for its data.");
     }
 
     // the end of the messages about a query: "database 'name'" or "datatype 'sequence'"
@@ -1091,11 +1146,62 @@ public static class EmbossQueryParse
         }
     }
 
+    // ajResourceNewDrcat: the entry of the data resource catalogue with the identifier or alternative identifier "name", read through the database drcat of the configuration (ajResourceinNewDrcat forces the method
+    // emboss; methodquery replaces it). When the access fails before it has answered the query, the reader parses "drcat:name" once more and calls the method again: reparsed.
+    private static EmbossResource? NewDrcat(string name, EmbossQueryEnv env, EmbossFeatureReadContext context, out bool reparsed)
+    {
+        reparsed = false;
+        var names = env.Names ?? EmbossObo.Standard;
+        var catalogue = new EmbossQueryEnv
+        {
+            Files = file => env.Files(file) ?? EmbossObo.File(file),
+            Names = names,
+            IsDatabase = names.IsDatabase,
+            IsServer = names.IsServerName,
+            Directory = env.Directory,
+            Matching = env.Matching,
+        };
+        var input = new EmbossDataInput("resource", new EmbossDataEnvironment
+        {
+            Query = catalogue,
+            Context = context,
+            Files = catalogue.Files,
+            Matching = pattern => catalogue.Matching?.Invoke(pattern) ?? [],
+            SequenceLength = _ => null,
+        });
+        var qry = input.Textin.Query;
+        qry.DataType = "resource";
+        qry.DbName = "drcat";
+        input.Textin.Qry = "drcat:" + name;
+        if (!NamDbData(qry, catalogue, context, _ => true))
+            throw new EmbossFatalException($"Died: ajResourceinNewDrcat '{name}' failed to find drcat");
+        qry.AddOr("id", name);
+        qry.AddOr("acc", name);
+        qry.Formatstr = input.Textin.Formatstr = "drcat";
+        qry.Method = "emboss";
+        if (!SetQuery(qry, true, catalogue, context))
+            throw new EmbossFatalException($"Died: ajResourceinNewDrcat '{name}' failed to set querytype");
+
+        int before = context.Messages.Count;
+        var result = Access(qry, catalogue, context);
+        if (result.Ok)
+            return input.ReadAccessed(result) ? input.Entry.Resource : null;
+        if (qry.QryDone)
+            return null;                                                    // the reader parses no query that is done
+
+        reparsed = true;
+        // the second call of the method: an index that has been opened answers nothing more, the others report what they reported before
+        if (qry.Method != "emboss" && !(qry.Method == "emblcd" && qry.IndexDir.Length > 0))
+            context.Messages.AddRange(context.Messages.Skip(before).ToList());
+        return null;
+    }
+
     // queryDbfind: a defined database, an existing file, else the data resource catalogue (DRCAT): the entry must have a query line whose format the reader knows (ajResourceGetDbdata)
-    private static bool DbFind(ref string db, EmbossQueryEnv env, EmbossQuery qry, Func<string, bool> findFormat, out bool dbstat, out bool drcatstat)
+    private static bool DbFind(ref string db, EmbossQueryEnv env, EmbossQuery qry, Func<string, bool> findFormat, EmbossFeatureReadContext context, out bool dbstat, out bool drcatstat, out bool reparsed)
     {
         dbstat = false;
         drcatstat = false;
+        reparsed = false;
         bool ret = false;
         if (RegDb.IsMatch(db))
         {
@@ -1114,7 +1220,14 @@ public static class EmbossQueryParse
                 }
                 else
                 {
-                    var drcat = EmbossDrcat.Lookup(db);
+                    var drcat = NewDrcat(db, env, context, out reparsed);
+                    if (reparsed)
+                    {
+                        // the query "drcat:name" has been parsed in between: the statics of the parser now name the catalogue
+                        db = "drcat";
+                        env.QueryChr = ":";
+                    }
+
                     if (drcat is not null && GetDbdata(drcat, qry, findFormat))
                         drcatstat = true;
                     else

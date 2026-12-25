@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'twofeat': pairs of features of a sequence in a required relation (
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `twofeat` |
 | **Method ID** | `EmbossTwofeatProgram.Twofeat` |
 | **Version** | 1.0.0 |

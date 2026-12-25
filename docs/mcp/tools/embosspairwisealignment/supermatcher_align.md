@@ -6,7 +6,7 @@ EMBOSS 6.6 supermatcher: Rabin-Karp word seeds and a banded Smith-Waterman of la
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `supermatcher_align` |
 | **Method ID** | `SequenceAligner.Supermatcher` |
 | **Version** | 1.0.0 |

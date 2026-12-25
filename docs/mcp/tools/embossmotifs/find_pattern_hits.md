@@ -6,7 +6,7 @@ EMBOSS fuzznuc pattern search (classes, exclusions, repeats, ranges, anchors, mi
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `find_pattern_hits` |
 | **Method ID** | `GenomicAnalyzer.FindPatternHits` |
 | **Version** | 1.0.0 |

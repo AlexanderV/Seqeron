@@ -99,6 +99,8 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_dreg.r13b_oracle.jsonl.gz" />
     <!-- ALIGN-MULTI-001 (B09 WP113, A5-8c3h-db): dbtell / showdb / drfinddata over user configuration files (.embossrc) -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.userdb_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP113d, R15-13d): the queries on the catalogues edam, drcat and taxon through user databases of these names (drfinddata, dbtell, seqret); scripts/alignment/generate_emboss_prog_wp113d_oracle.py -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.catalogue_oracle.jsonl.gz" />
     <!-- B09 WP112w: the default output file names of the programs that write sequences -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.outname_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.u_oracle.jsonl.gz" />

@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'featreport': the first feature table of a feature file reported fo
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `featreport` |
 | **Method ID** | `EmbossFeatreportProgram.Featreport` |
 | **Version** | 1.0.0 |

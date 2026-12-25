@@ -6,7 +6,7 @@ Waterman–Eggert (1987, J Mol Biol 197:723) declumping: the best local alignmen
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `matcher_align` |
 | **Method ID** | `SequenceAligner.LocalAlignTopN` |
 | **Version** | 1.0.0 |

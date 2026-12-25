@@ -6,7 +6,7 @@ EMBOSS 6.6.0 notab: Replaces the tabs of a text file with blanks, as notab of EM
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `notab` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

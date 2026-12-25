@@ -6,7 +6,7 @@ EMBOSS seqmatchall: all-against-all comparison of a set of sequences by exact wo
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossRepeats |
 | **Tool Name** | `seqmatchall` |
 | **Method ID** | `GenomicAnalyzer.SeqMatchAll` |
 | **Version** | 1.0.0 |

@@ -6,7 +6,7 @@ placeholder
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `featmerge` |
 | **Method ID** | `EmbossFeaturePrograms.Featmerge` |
 | **Version** | 1.0.0 |

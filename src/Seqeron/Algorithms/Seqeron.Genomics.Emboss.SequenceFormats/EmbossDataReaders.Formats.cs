@@ -58,7 +58,7 @@ internal sealed partial class EmbossDataInput
         var saved = new StringBuilder();
         bool incomplete = false, comment = false, obsolete = false;
         bool hasName = false, hasNamespace = false, hasDefinition = false, hasComment = false;
-        string id = "";
+        string id = "", db = "";
         bool hasId = false;                                       // the library prints "<null>" for the string it has not made yet
         uint count = 0;
         while (ok)
@@ -125,7 +125,17 @@ internal sealed partial class EmbossDataInput
                 case "id":
                     Multiple(id.Length > 0);
                     int colon = rest.LastIndexOf(':');
-                    id = colon < 0 ? rest : rest[(colon + 1)..];
+                    if (colon < 0)
+                    {
+                        id = rest;
+                    }
+                    else
+                    {
+                        // ajStrAssignSubS: an end before the start of the text is its end, a start behind the text is its last character
+                        db = colon == 0 ? rest : rest[..colon];
+                        id = colon == rest.Length - 1 ? ":" : rest[(colon + 1)..];
+                    }
+
                     hasId = true;
                     break;
                 case "name":
@@ -156,6 +166,7 @@ internal sealed partial class EmbossDataInput
         }
 
         Entry.Id = id;
+        Entry.Db = db;
         buffer.Clear(ok ? 1 : 0);
         return true;
     }
@@ -277,26 +288,10 @@ internal sealed partial class EmbossDataInput
     private bool ReadDrcat(EmbossDataBuffer buffer)
     {
         Entry = new EmbossDataEntry();
-        bool ok = buffer.Read(out string line);
-        while (ok && !line.StartsWith("ID      ", StringComparison.Ordinal))
-            ok = buffer.Read(out line);
-        if (!ok)
+        if (EmbossDrcat.ReadRecord(buffer) is not { } record)
             return false;
-        buffer.Clear(1);
-        ok = buffer.Read(out line);
-        Entry.Id = TrimWhite(Word(line).Tail);
-        if (ok)
-            ok = buffer.Read(out line);
-        uint count = 0;
-        while (ok && line.Length > 1)
-        {
-            count++;
-            if (count > 1 && Word(line).Word == "ID")
-                break;
-            ok = buffer.Read(out line);
-        }
-
-        buffer.Clear(ok ? 1 : 0);
+        Entry.Id = record.Id;
+        Entry.Resource = record;
         return true;
     }
 

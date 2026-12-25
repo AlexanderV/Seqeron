@@ -6,7 +6,7 @@ EMBOSS 6.6.0 checktrans: Reports the STOP codons and the open reading frames of 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossOpenReadingFrames |
 | **Tool Name** | `checktrans` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

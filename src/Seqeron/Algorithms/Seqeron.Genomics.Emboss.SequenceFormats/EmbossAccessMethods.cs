@@ -79,6 +79,46 @@ public static class EmbossAccessMethods
         return result;
     }
 
+    // the link operators of the text access methods (the tables textAccess of ajtextdb.c; "DATA" = those of the data type, namDatatype2Qlinks)
+    private static readonly Dictionary<string, string> TextLinks = new(StringComparer.Ordinal)
+    {
+        ["dbfetch"] = "|",
+        ["wsdbfetch"] = "|",
+        ["ebeye"] = "|&!",
+        ["emboss"] = "|&!^=",
+        ["emblcd"] = "|&!^=",
+        ["entrez"] = "",
+        ["seqhound"] = "",
+        ["mrs"] = "",
+        ["mrs4"] = "",
+        ["mrs3"] = "",
+        ["obda"] = "|&!^=",
+        ["srs"] = "|&!=",
+        ["srsfasta"] = "|&!=",
+        ["srswww"] = "|&!=",
+        ["url"] = "",
+        ["app"] = "",
+        ["external"] = "",
+    };
+
+    private static readonly Dictionary<string, Dictionary<string, string>> ByTypeLinks = new(StringComparer.Ordinal)
+    {
+        ["sequence"] = new(StringComparer.Ordinal) { ["gcg"] = "|&!^=", ["embossgcg"] = "|&!^=", ["blast"] = "", ["biomart"] = "", ["sql"] = "", ["ensembl"] = "", ["ensemblgenomes"] = "", ["das"] = "|" },
+        ["features"] = new(StringComparer.Ordinal) { ["das"] = "&", ["chado"] = "", ["gcg"] = "|&!^=", ["embossgcg"] = "|&!^=" },
+        ["taxon"] = new(StringComparer.Ordinal) { ["embosstax"] = "" },
+        ["url"] = new(StringComparer.Ordinal) { ["urlonly"] = "" },
+    };
+
+    /// <summary><c>namMethod2Qlinks</c>: the link operators a query of the method may use for the data type; null when the data type has no such method (<c>Unknown access method</c>).</summary>
+    internal static string? Qlinks(string method, string dataType)
+    {
+        if (method == "direct")
+            return dataType switch { "sequence" => "|&!^=", "assembly" => "", _ => "|" };
+        if (TextLinks.TryGetValue(method, out string? links))
+            return links;
+        return ByTypeLinks.TryGetValue(dataType, out var table) && table.TryGetValue(method, out links) ? links : null;
+    }
+
     internal static bool HasEntry(int scope) => (scope & Entry) != 0;
 
     internal static bool HasQuery(int scope) => (scope & Query) != 0;

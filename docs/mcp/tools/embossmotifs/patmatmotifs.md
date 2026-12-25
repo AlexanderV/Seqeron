@@ -6,7 +6,7 @@ EMBOSS 6.6.0 patmatmotifs: Scans a protein sequence with the patterns of the PRO
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `patmatmotifs` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

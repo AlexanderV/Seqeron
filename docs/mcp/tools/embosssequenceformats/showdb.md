@@ -6,7 +6,7 @@ EMBOSS 6.6.0 showdb: the table of the databases of the standard EMBOSS configura
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `showdb` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

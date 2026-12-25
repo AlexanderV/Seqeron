@@ -6,7 +6,7 @@ EMBOSS 6.6.0 drfinddata: finds the data resources of the DRCAT catalogue by the 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `drfinddata` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |
@@ -14,7 +14,7 @@ EMBOSS 6.6.0 drfinddata: finds the data resources of the DRCAT catalogue by the 
 
 ## Description
 
-EMBOSS 6.6.0 drfinddata: the data resources of the catalogue DRCAT whose EDAM data terms match the keywords of query (comma separated; the identifier, the accession or a word of the name or a synonym of a term of the ontology edam; * is a wildcard): every term found and, with subclasses (default), all its descendants (is_a); every catalogue entry that lists such a term as EDAMdat is written once, in the order the indexes of the installation return them, in the outputFormat drcat (the entries as in DRCAT.dat), basic (identifier, name and URL) or list (drcat:IDENTIFIER). The EDAM ontology and the DRCAT catalogue are those of the EMBOSS 6.6.0 installation, embedded in the library. With files the configuration of the user's .embossrc is read first (its messages, databases of other names than the catalogue's). Equals the installed program on 863 runs (standard output, error stream, exit status and written files byte for byte); an output directory, or an output file in a directory that does not exist (the reference program dies by a segmentation fault), is refused. B09 WP67, F309.
+EMBOSS 6.6.0 drfinddata: the data resources of the catalogue DRCAT whose EDAM data terms match the keywords of query (comma separated; the identifier, the accession or a word of the name or a synonym of a term of the ontology edam; * is a wildcard): every term found and, with subclasses (default), all its descendants (is_a); every catalogue entry that lists such a term as EDAMdat is written once, in the order the indexes of the installation return them, in the outputFormat drcat (the entries as in DRCAT.dat), basic (identifier, name and URL) or list (drcat:IDENTIFIER). The EDAM ontology and the DRCAT catalogue are those of the EMBOSS 6.6.0 installation, embedded in the library. With files the configuration of the user's .embossrc is read first: a database edam or drcat that it defines replaces the catalogue, as in the program - its type, format, access method (emboss: index files of dbxobo / dbxresource, direct, emblcd; app, external and srs run a command that is not there), fields, restrictions and files (given in files, or those of the installation that it names) decide what the queries read and what the library reports; a walk over the subclasses that never ends is refused. wsdbfetch and ebeye give the messages of the program (the installed library has no SOAP). A database whose entries a server holds (url, dbfetch, srswww, seqhound or mrs with a url; entrez) or that is read through an OBDA index is refused. Equals the installed program on 1203 runs (standard output, error stream, exit status and written files byte for byte); an output directory, or an output file in a directory that does not exist (the reference program dies by a segmentation fault), is refused. B09 WP67 (F309), WP113d (F622).
 
 ## Core Documentation Reference
 
@@ -29,7 +29,8 @@ EMBOSS 6.6.0 drfinddata: the data resources of the catalogue DRCAT whose EDAM da
 | `query` | string | Yes | The keywords, comma separated: an EDAM identifier (1300 or EDAM_data:1300), a word of a term name (transcript) or a pattern with * (Al*); upper or lower case. |
 | `subclasses` | boolean | No | Also find the descendants of the terms (-subclasses, default true; false = -nosubclasses). (default: true) |
 | `outputFormat` | string | No | The output format (-oformat): drcat (default), basic or list. |
-| `files` | object | No | Configuration files of the user by name (file name -> text): .embossrc and the files it includes. |
+| `files` | object | No | Configuration files of the user by name (file name -> text): .embossrc and the files it includes, and the data or index files of a database that it defines. |
+| `installationFiles` | object | No | Files of the installation's directory /usr/share/EMBOSS by path below it (path -> text), e.g. data/OBO/so.obo: needed when a database definition of the user names a file of the installation other than those of edam and drcat. |
 
 ## Output Schema
 

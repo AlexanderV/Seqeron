@@ -6,7 +6,7 @@ EMBOSS 6.6.0 trimseq: Trims the ambiguity characters and gaps from the ends of s
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `trimseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

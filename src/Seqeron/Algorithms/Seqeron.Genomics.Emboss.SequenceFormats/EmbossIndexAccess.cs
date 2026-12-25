@@ -326,15 +326,16 @@ public static class EmbossIndexAccess
         return ret;
     }
 
-    // textEmbossQryNamespace: the hits are restricted to the entries of the namespaces of the database definition (words of the attribute: the hits of the field ns for each of them, in one table)
-    private static void Namespace(EmbossHitTable results, EmbossQuery qry, string alias, EmbossBtreeCache idcache, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    // textEmbossQryOrganisms / textEmbossQryNamespace: the hits are restricted to the entries of the organisms (field org) or namespaces (field ns) of the database definition (words of the attribute: the hits of the field
+    // for each of them, in one table)
+    private static void Restrict(EmbossHitTable results, string words, string fieldName, EmbossQuery qry, string alias, EmbossBtreeCache idcache, EmbossQueryEnv env, EmbossFeatureReadContext context)
     {
-        var nscache = EmbossBtreeCache.OpenRead(alias, EmbossBtreeCache.FieldExtension("ns"), qry.IndexDir, env.Files, context);
+        var nscache = EmbossBtreeCache.OpenRead(alias, EmbossBtreeCache.FieldExtension(fieldName), qry.IndexDir, env.Files, context);
         if (nscache is null)
-            throw new InvalidOperationException("The index of the field ns of a database with a namespace attribute cannot be opened: the reference program fails.");
+            throw new InvalidOperationException($"The index of the field {fieldName} of a database that restricts its entries cannot be opened: the reference program fails.");
         var nslist = new List<EmbossBtHit>();
         ulong fdhits = 0;
-        foreach (string nsqry in qry.Namespace.Split([' ', '\t', ',', ';', '|'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (string nsqry in words.Split(['\t', ',', ';', '|', .. fieldName == "ns" ? " " : ""], StringSplitOptions.RemoveEmptyEntries))
         {
             if (nscache.Secondary)
             {
@@ -368,8 +369,6 @@ public static class EmbossIndexAccess
             return fail;
         }
 
-        if (qry.Organisms.Length > 0)
-            throw new NotSupportedException("The organisms attribute of a database definition (textEmbossQryOrganisms) is not read by this port.");
         string alias = qry.DbAlias.Length > 0 ? qry.DbAlias : qry.DbName.ToLowerInvariant();
         if (qry.QueryType == EmbossQueryType.All)
         {
@@ -389,6 +388,13 @@ public static class EmbossIndexAccess
             return new EmbossQueryParse.ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts };
         }
 
+        // the words that restrict the entries of a text database (textEmbossQry...) are its organisms and namespaces; a sequence or feature database has its organisms only (seqEmbossQry...), a taxonomy neither (taxEmbossQry...)
+        var restrictions = new List<(string Words, string Field)>();
+        if (!references && qry.Organisms.Length > 0)
+            restrictions.Add((qry.Organisms, "org"));
+        if (!references && qry.Namespace.Length > 0 && qry.DataType is not ("sequence" or "features"))
+            restrictions.Add((qry.Namespace, "ns"));
+
         // textEmbossQryOpen: the id index and the index of every field of the query (the words of the query are lower case)
         var idcache = EmbossBtreeCache.OpenRead(alias, EmbossBtreeCache.FieldExtension("id"), qry.IndexDir, env.Files, context);
         if (idcache is null)
@@ -402,6 +408,10 @@ public static class EmbossIndexAccess
                 return fail;
             caches.Add(c);
         }
+
+        // textEmbossQryQuery: the query is done as soon as the indexes are open, whatever they answer (an entry only when there is one)
+        if (qry.QueryType != EmbossQueryType.Entry)
+            qry.QryDone = !qry.CaseId;
 
         var hits = new List<EmbossBtHit>();
         var wild = new string[qry.Fields.Count];
@@ -420,13 +430,13 @@ public static class EmbossIndexAccess
                     caches[i].IdentFetchHit(wild[i], hits, context, references);
             }
 
-            if (qry.Namespace.Length > 0)
+            // textEmbossQryEntry: the hits go into the results table (hash order), restricted to the organisms and then to the namespaces
+            foreach (var (words, fieldName) in restrictions)
             {
-                // textEmbossQryEntry: the hits go into the results table (hash order), restricted to the namespace
                 var rt = new EmbossHitTable(100);
                 foreach (var h in hits)
                     rt.Put(h);
-                Namespace(rt, qry, alias, idcache, env, context);
+                Restrict(rt, words, fieldName, qry, alias, idcache, env, context);
                 hits = rt.Values();
             }
         }
@@ -486,8 +496,8 @@ public static class EmbossIndexAccess
                 lasthits = fdhits;
             }
 
-            if (qry.Namespace.Length > 0)
-                Namespace(table, qry, alias, idcache, env, context);
+            foreach (var (words, fieldName) in restrictions)
+                Restrict(table, words, fieldName, qry, alias, idcache, env, context);
             hits.AddRange(table.Values());
         }
 
@@ -502,7 +512,7 @@ public static class EmbossIndexAccess
                 skip[i] = !Included(dbfiles[i], qry.Exclude, qry.Filename);
         }
 
-        var hitTexts = new List<string>();
+        var places = new List<(string Text, int Start)>();
         foreach (var h in hits)
         {
             if (h.Dbno < skip.Length && skip[h.Dbno])
@@ -510,14 +520,38 @@ public static class EmbossIndexAccess
             string? t = h.Dbno < dbfiles.Count ? env.Files(dbfiles[(int)h.Dbno]) : null;
             if (t is null)
                 break;
-            // an ontology term or a catalogue entry is read from its offset up to its end: the first 32 KB hold it (the entries of EDAM.obo and DRCAT.dat are under 6 KB); a sequence reader reads on to the following entries
-            int start = (int)Math.Min(h.Offset, (ulong)t.Length);
-            hitTexts.Add(qry.DataType == "sequence" ? t[start..] : t.Substring(start, Math.Min(32768, t.Length - start)));
+            places.Add((t, (int)Math.Min(h.Offset, (ulong)t.Length)));
         }
 
+        // an ontology term or a catalogue entry that the query has selected is read from its offset up to its end: the first 32 KB hold it (the entries of EDAM.obo and DRCAT.dat are under 6 KB). A sequence
+        // reader reads on to the following entries, and so does any reader that tests the query itself (identifiers that are case sensitive)
+        var hitTexts = new EmbossHitTexts(places, qry.DataType == "sequence" || qry.CaseId ? int.MaxValue : 32768);
         if (hitTexts.Count == 0)
             return fail;
         qry.QryDone = !qry.CaseId;
         return new EmbossQueryParse.ReadResult(true, hitTexts[0], qry.Filename, false, qry.DbName) { HitTexts = hitTexts };
     }
+}
+
+/// <summary>The texts of the entries an index has found, each from its offset on (at most a given length), made when they are read.</summary>
+internal sealed class EmbossHitTexts(IReadOnlyList<(string Text, int Start)> places, int length) : IReadOnlyList<string>
+{
+    public int Count => places.Count;
+
+    public string this[int index]
+    {
+        get
+        {
+            var (text, start) = places[index];
+            return text.Substring(start, Math.Min(length, text.Length - start));
+        }
+    }
+
+    public IEnumerator<string> GetEnumerator()
+    {
+        for (int i = 0; i < places.Count; i++)
+            yield return this[i];
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }

@@ -6,7 +6,7 @@ EMBOSS 6.6.0 prosextract: Builds the PROSITE motif database for patmatmotifs fro
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `prosextract` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

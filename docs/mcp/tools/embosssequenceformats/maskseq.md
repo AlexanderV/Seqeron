@@ -6,7 +6,7 @@ EMBOSS 6.6.0 maskseq: Masks regions of a sequence with a character or lower case
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `maskseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

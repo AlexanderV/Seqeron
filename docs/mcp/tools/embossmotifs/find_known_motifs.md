@@ -6,7 +6,7 @@ Search a DNA sequence for a set of known motifs simultaneously (exact, or IUPAC 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `find_known_motifs` |
 | **Method ID** | `GenomicAnalyzer.FindKnownMotifs` |
 | **Version** | 1.0.0 |

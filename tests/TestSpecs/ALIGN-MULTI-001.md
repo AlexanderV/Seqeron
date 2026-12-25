@@ -1370,3 +1370,9 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `EmbossDbtellServer_Tests` (11; F615, F617, F619, F621): the installation files the caller supplies (and the refusal without them), the site file `emboss.default`, an installation without cache files, the output of a configuration or input command the caller supplies (and the refusal without it), the type `<null>` of a database without type.
 - `EmbossDataProgramToolsTests.Dbtell_ReadsTheCacheFileOfAServer`, `DataTools_ReadTheConfigurationFileOfTheUser` (`Seqeron.Mcp.EmbossSequenceFormats.Tests`; F620): the parameters `server`, `files`, `installationFiles` of the MCP tools.
 
+
+## Audit R15-13d (B09 WP113d, F622 - F627): catalogue queries against a user database of the catalogue's name
+
+- `EmbossPrograms_Oracle_Tests.Program_EqualsTheInstalledProgram_AllRows("drfinddata.catalogue" / "dbtell.catalogue" / "seqret.catalogue")` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`; F622 - F625): 340 + 340 + 460 rows of the installed EMBOSS 6.6.0 with own ontology, catalogue, taxonomy and sequence data and their indexes, user definitions of `edam`, `edam_data`, `edam_format`, `drcat`, `taxon` (`scripts/alignment/generate_emboss_prog_wp113d_oracle.py`); standard output, error stream, status and written files; runs that die by a signal or never end must be refused.
+- `EmbossCatalogueDatabase_Tests` (13; F623, F626): the files of the installation the caller supplies (a file and a wildcard), the refusal of a file that is not given, of the database methods whose entries a server holds and of an OBDA index.
+- `scripts/docs/test_sync_mcp_tool_docs.py`, class `ServerOfTheFolder` (4; F627): a wrong or missing server name in a tool document is reported and rewritten.

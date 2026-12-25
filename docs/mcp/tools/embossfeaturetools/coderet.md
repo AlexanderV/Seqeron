@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'coderet': the coding sequences, messenger RNAs, translations and n
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `coderet` |
 | **Method ID** | `EmbossCoderetProgram.Coderet` |
 | **Version** | 1.0.0 |

@@ -1132,3 +1132,10 @@ Sources: PCRE 7.9 as bundled with EMBOSS 6.6.0 (`ajax/pcre/pcre_compile.c`, `pcr
 
 Sources: EMBOSS 6.6.0 `emboss/dbtell.c`, `ajax/core/ajnam.c`, `ajfile.c`, `ajfmt.c`, `ajtime.c`, read as text (the port is in the LGPL library assembly and the GPL program files), and the installed programs as the oracle. Recorded results on own configuration and cache files: 1 340 rows (`dbtell.server` 600, `dbtell.config` 420, `showdb.config` 320). The `server.*` cache files of the installation are third-party data: none is committed, and the generator hides them from every run.
 
+
+## B09 WP113d (F622 - F627): the catalogue queries against a user database of the catalogue's name
+
+- Reference: the installed EMBOSS 6.6.0 `drfinddata`, `dbtell`, `seqret` and the sources of `ajax` (`ajtextdb.c`, `ajquery.c`, `ajnam.c`, `ajresource.c`, `ajobo.c`). Every run of the generator is in a private mount and network namespace with `/usr/share/EMBOSS` read-only; the data and the indexes are our own (`dbxobo`, `dbxresource`, `dbxtax`, `dbxflat`).
+- 1 140 rows (`drfinddata.catalogue` 340, `dbtell.catalogue` 340, `seqret.catalogue` 460), 0 differences. Observed and reproduced: a database of the name replaces the one of `emboss.standard` for every lookup; type / format / method messages repeat at every lookup; an unknown access method is reported and the parse goes on with `<null>` link operators; a method the data type has no reader for is a segmentation fault; `wsdbfetch` warns that the library has no Axis2C, `ebeye` dies with `is not a known server`; a definition without `url` of a server method gives `no URL defined`.
+- Not covered (row R15-13f): results that a server or an OBDA index holds.
+- F627: 184 tool documents named a server their tools are not in; `sync_mcp_tool_docs.py` compares the name with the folder.

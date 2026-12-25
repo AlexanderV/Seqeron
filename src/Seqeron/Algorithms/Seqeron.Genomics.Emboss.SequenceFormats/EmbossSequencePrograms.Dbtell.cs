@@ -196,10 +196,21 @@ public static partial class EmbossSequencePrograms
             }
             else
             {
-                var messages = new List<string>();
-                if (EmbossObo.Query($"drcat:{dbname}", "resource", messages).Count > 0)
-                    sb.Append($"DBNAME {dbname} [\n   comment: \"defined in DRCAT\"\n]\n");
-                stderr += EmbossRunResult.Join(messages);
+                var context = new EmbossFeatureReadContext { Program = "dbtell" };
+                var drcat = new EmbossDataInput("resource", EmbossObo.CatalogueEnvironment(files, names, context));
+                drcat.SetQuery($"drcat:{dbname}");
+                try
+                {
+                    if (drcat.Read())
+                        sb.Append($"DBNAME {dbname} [\n   comment: \"defined in DRCAT\"\n]\n");
+                }
+                catch (EmbossFatalException e)
+                {
+                    // ajDie of a query of the catalogue that the library cannot make
+                    return WriteOutfile(outfile, "", stderr + EmbossRunResult.Join(context.Messages.Append(e.Message))) with { ExitCode = 1 };
+                }
+
+                stderr += EmbossRunResult.Join(context.Messages);
             }
 
             return WriteOutfile(outfile, sb.ToString(), stderr);

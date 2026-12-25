@@ -6,7 +6,7 @@ EMBOSS 6.6.0 makenucseq: Creates random nucleotide sequences, as makenucseq of E
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `makenucseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

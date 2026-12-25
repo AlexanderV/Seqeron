@@ -6,7 +6,7 @@ EMBOSS merger: merge two overlapping nucleotide sequences.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `merger` |
 | **Method ID** | `SequenceAligner.Merger` |
 | **Version** | 1.0.0 |

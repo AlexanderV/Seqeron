@@ -6,7 +6,7 @@ RSAT oligo-analysis k-mer over-representation with binomial significance.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | OverrepresentedWords |
 | **Tool Name** | `oligo_analysis` |
 | **Method ID** | `OverrepresentedWordAnalyzer.DiscoverMotifs` |
 | **Version** | 1.0.0 |

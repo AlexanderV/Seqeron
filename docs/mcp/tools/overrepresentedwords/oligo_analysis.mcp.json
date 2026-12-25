@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "oligo_analysis",
-  "serverName": "Analysis",
+  "serverName": "OverrepresentedWords",
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "OverrepresentedWordAnalyzer.DiscoverMotifs",

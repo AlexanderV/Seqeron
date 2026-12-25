@@ -6,7 +6,7 @@ EMBOSS 6.6.0 degapseq: Removes the gap characters from sequences, as degapseq of
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `degapseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

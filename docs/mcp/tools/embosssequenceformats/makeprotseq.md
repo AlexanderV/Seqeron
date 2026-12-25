@@ -6,7 +6,7 @@ EMBOSS 6.6.0 makeprotseq: Creates random protein sequences, as makeprotseq of EM
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `makeprotseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

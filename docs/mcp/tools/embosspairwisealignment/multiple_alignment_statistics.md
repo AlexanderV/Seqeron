@@ -6,7 +6,7 @@ Statistics of a gapped multiple alignment: per-sequence comparison with a refere
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `multiple_alignment_statistics` |
 | **Method ID** | `MultipleAlignmentStatistics.Calculate` |
 | **Version** | 1.0.0 |

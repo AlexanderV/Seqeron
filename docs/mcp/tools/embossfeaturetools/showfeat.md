@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'showfeat': the features of the sequences of a file as lines of ASC
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `showfeat` |
 | **Method ID** | `EmbossShowfeatProgram.Showfeat` |
 | **Version** | 1.0.0 |

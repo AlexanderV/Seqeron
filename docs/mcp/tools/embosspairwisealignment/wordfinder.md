@@ -6,7 +6,7 @@ EMBOSS 6.6.0 wordfinder: Matches large sequences against one or more other seque
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `wordfinder` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

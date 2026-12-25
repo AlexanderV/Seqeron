@@ -6,7 +6,7 @@ EMBOSS 6.6.0 showorf: Displays a nucleotide sequence and its translations in pre
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `showorf` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

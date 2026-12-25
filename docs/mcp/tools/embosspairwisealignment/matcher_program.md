@@ -6,7 +6,7 @@ EMBOSS 6.6.0 matcher as the program runs it: the best N non-intersecting local a
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `matcher_program` |
 | **Method ID** | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` |
 | **Version** | 1.0.0 |

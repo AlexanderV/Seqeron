@@ -6,7 +6,7 @@ EMBOSS 6.6.0 splitter: Splits sequences into smaller sequences, as splitter of E
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `splitter` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

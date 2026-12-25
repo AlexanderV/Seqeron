@@ -6,7 +6,7 @@ EMBOSS 6.6.0 marscan: Finds matrix/scaffold recognition (MRS) signatures in DNA 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `marscan` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

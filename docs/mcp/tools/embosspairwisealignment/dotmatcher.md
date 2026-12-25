@@ -6,7 +6,7 @@ EMBOSS dotmatcher: dot plot segments of two sequences.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `dotmatcher` |
 | **Method ID** | `DotMatcher.Compute` |
 | **Version** | 1.0.0 |

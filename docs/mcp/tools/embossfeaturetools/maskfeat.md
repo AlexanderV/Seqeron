@@ -6,7 +6,7 @@ EMBOSS 6.6.0 maskfeat: the regions of the features of the wanted types are maske
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `maskfeat` |
 | **Method ID** | `EmbossMaskfeatPrograms.Maskfeat` |
 | **Version** | 1.0.0 |

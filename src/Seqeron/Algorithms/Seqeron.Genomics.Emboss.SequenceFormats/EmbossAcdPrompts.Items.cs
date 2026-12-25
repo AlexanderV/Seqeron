@@ -1506,28 +1506,7 @@ internal static partial class EmbossAcdPrompts
 
     // what a data input reads: the files of the run, the files of the installation that the databases name, the standard input and the sequences of a reference sequence
     private static EmbossDataEnvironment DataEnvironment(State s, EmbossFeatureReadContext context)
-    {
-        var names = s.Settings.Names?.Invoke();
-        string? Text(string name) => EmbossSeqall.RunFileText(s.Files, name) ?? EmbossObo.File(name);
-        var query = new EmbossQueryEnv
-        {
-            Files = name => name == "stdin" ? s.Stdin : Text(name),
-            Names = names,
-            IsDatabase = name => names?.IsDatabase(name) ?? false,
-            IsServer = name => names?.IsServerName(name) ?? false,
-            Directory = dir => EmbossSeqall.ListDirectory(s.Files, dir),
-            Matching = pattern => EmbossSeqall.Matching(s.Files, pattern),
-        };
-        return new EmbossDataEnvironment
-        {
-            Query = query,
-            Context = context,
-            Files = Text,
-            Matching = pattern => EmbossSeqall.Matching(s.Files, pattern),
-            Stdin = s.Stdin,
-            SequenceLength = usa => SequenceLength(s, usa, context),
-        };
-    }
+        => EmbossObo.DataEnvironment(s.Files, s.Settings.Names?.Invoke(), s.Stdin, context, usa => SequenceLength(s, usa, context));
 
     // the sequence that a range of a reference sequence names, read as ajSeqRead reads it; what the reading reports goes in front of the message of the reference sequence reader
     private static long? SequenceLength(State s, string usa, EmbossFeatureReadContext context)

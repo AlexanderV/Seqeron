@@ -6,7 +6,7 @@ EMBOSS 6.6.0 maskambigprot: Masks all ambiguity amino acid codes with X, as mask
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `maskambigprot` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

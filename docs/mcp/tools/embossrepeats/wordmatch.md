@@ -6,7 +6,7 @@ EMBOSS 6.6.0 wordmatch: every exact match of at least wordSize symbols between a
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossRepeats |
 | **Tool Name** | `wordmatch` |
 | **Method ID** | `GenomicAnalyzer.Wordmatch` |
 | **Version** | 1.0.0 |

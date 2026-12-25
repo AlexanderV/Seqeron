@@ -4,6 +4,9 @@
 SOURCE OF TRUTH: the `[McpServerTool(Name)]` + `[Description]` attributes of `src/Seqeron/Mcp/**/Tools/*.cs`, read by REFLECTION (scripts/docs/McpToolDump: tool name, description, every parameter with its
 type, default value and `[Description]`), never by text matching.
 
+SERVER (B09 WP113d, F627): in EVERY folder of docs/mcp/tools (not only those of the tools above, and with no dump needed) the server that a document names - the `| **Server** | X |` row of the .md and `serverName` of the
+.mcp.json - is the server of the folder (the assembly src/Seqeron/Mcp/Seqeron.Mcp.<X> or src/SuffixTree/Mcp/SuffixTree.Mcp.<X>); a document without the row and a folder without a server are differences too.
+
 WRITES (only what the code defines; everything else in the documents - output schema, examples, errors, worked example - is hand text and stays):
   docs/mcp/tools/<server>/<tool>.mcp.json : `description`, `inputSchema.properties` (names, order, type, `default`, `description`; `items` of a new array parameter), `inputSchema.required`
   docs/mcp/tools/<server>/<tool>.md       : the tool description (under the title and under "## Description") and the rows of the "## Input Schema" table (a row of a parameter the code no longer
@@ -28,6 +31,11 @@ import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir))
 TOOLS = os.path.join(ROOT, 'docs', 'mcp', 'tools')
+# the server assemblies: <directory>/<prefix><Name>; the server is named <Name>
+ASSEMBLIES = ((os.path.join(ROOT, 'src', 'Seqeron', 'Mcp'), 'Seqeron.Mcp.'), (os.path.join(ROOT, 'src', 'SuffixTree', 'Mcp'), 'SuffixTree.Mcp.'))
+# the rows that name the server: the Server row of the .md header table, "serverName" of the .mcp.json (both replaced in place: the layout of the document is kept)
+MD_SERVER = re.compile(r'^(\|[ \t]*\*\*Server\*\*[ \t]*\|[ \t]*)([^|\r\n]*?)([ \t]*\|)', re.M)
+JSON_SERVER = re.compile(r'("serverName"[ \t]*:[ \t]*")([^"]*)(")')
 DUMPER = os.path.join(ROOT, 'scripts', 'docs', 'McpToolDump')
 B09_CLASSES = ('EmbossReportPrograms.', 'SequenceAligner.', 'GenomicAnalyzer.', 'MultipleAlignment', 'AnchorBasedAligner.', 'DotMatcher.', 'Minimap2Chaining.', 'NucmerClusters.', 'Ksw2Aligner.', 'AlignmentFormats.', 'MashCommands.', 'MashTaxScreen.', 'MotifFinder.GenerateEmbossAmbiguousConsensus', 'Mummer', 'PromerProgram.', 'EmbossEst2genomePrograms.', 'EmbossFeaturePrograms.', 'EmbossSeqretPrograms.', 'EmbossMaskfeatPrograms.', 'EmbossDescseqPrograms.', 'EmbossUnionProgram.', 'EmbossEntretProgram.', 'EmbossExtractfeatProgram.', 'EmbossCoderetProgram.', 'EmbossShowfeatProgram.', 'EmbossFeatreportProgram.', 'EmbossTwofeatProgram.', 'EmbossProgramRunner.', 'SummaryInfo', 'ConservationScores', 'CodonAligner.', 'MultipleSeqAlignment')
 
@@ -69,6 +77,41 @@ def dump_problems(tools, servers, tools_dir=TOOLS, owned=OWNED_SERVERS):
             if n not in names[s]:
                 problems.append('document %s/%s.mcp.json: the code has no tool of this name' % (s, n))
     return problems
+
+
+def server_folders(assemblies=ASSEMBLIES):
+    """lower-case document folder -> name of the server, from the server assemblies"""
+    return {d[len(prefix):].lower(): d[len(prefix):] for root, prefix in assemblies for d in os.listdir(root) if d.startswith(prefix) and os.path.isdir(os.path.join(root, d))}
+
+
+def server_drift(check, tools_dir=TOOLS, names=None, servers=None, only=None):
+    """The documents whose server is not that of their folder: a list of (path relative to tools_dir, difference). Without `check` the server of the folder is written into them.
+    `servers` / `only`: the folders / tool names to look at (default: all). What cannot be repaired (no server of the folder, no row) is listed in both modes, with a leading '!'."""
+    names = server_folders() if names is None else names
+    drift = []
+    for folder in sorted(os.listdir(tools_dir)):
+        d = os.path.join(tools_dir, folder)
+        if not os.path.isdir(d) or (servers and folder not in servers):
+            continue
+        name = names.get(folder)
+        if name is None:
+            drift.append((folder, '!no server assembly has this folder'))
+            continue
+        for suffix, pattern, what in (('.md', MD_SERVER, 'Server row'), ('.mcp.json', JSON_SERVER, 'serverName')):
+            for path in sorted(glob.glob(os.path.join(d, '*' + suffix))):
+                if only and os.path.basename(path)[:-len(suffix)] not in only:
+                    continue
+                with open(path, encoding='utf-8', newline='') as f:
+                    text = f.read()
+                found = pattern.search(text)
+                if not found:
+                    drift.append((folder + '/' + os.path.basename(path), '!no %s' % what))
+                elif found.group(2) != name:
+                    drift.append((folder + '/' + os.path.basename(path), '%s is "%s", the folder is of the server %s' % (what, found.group(2), name)))
+                    if not check:
+                        with open(path, 'w', encoding='utf-8', newline='') as f:
+                            f.write(text[:found.start(2)] + name + text[found.end(2):])
+    return drift
 
 
 def style_of(raw, data):
@@ -209,6 +252,11 @@ def main():
     ap.add_argument('--all-owned', action='store_true', help='(default) every Alignment tool + the Analysis tools of the B09 classes')
     ap.add_argument('--all', action='store_true', help='every tool of the selected servers, whatever its owner')
     a = ap.parse_args()
+    # the server rows first: the documents that are rewritten below are read after them
+    drift = server_drift(a.check, servers=a.server, only=a.tool)
+    for path, difference in drift:
+        print('%s %s: %s' % ('STALE' if a.check or difference.startswith('!') else 'updated', path, difference.lstrip('!')))
+    wrong = [p for p, difference in drift if a.check or difference.startswith('!')]
     servers = a.server or list(DEFAULT_SERVERS)
     tools = json.load(open(a.dump, encoding='utf-8')) if a.dump else run_dump([SERVER_NAMES[s] for s in servers])
     changed, stale = 0, []
@@ -260,9 +308,11 @@ def main():
             return 1
     if a.check:
         print('%d stale tool document(s) (%d tools of %d servers read)' % (len(stale), len(tools), len({t['server'] for t in tools})))
-        return 1 if stale else 0
+        if wrong:
+            print('%d document(s) name a wrong server or none' % len(wrong))
+        return 1 if stale or wrong else 0
     print('%d tool document(s) regenerated' % changed)
-    return 0
+    return 1 if wrong else 0
 
 
 if __name__ == '__main__':

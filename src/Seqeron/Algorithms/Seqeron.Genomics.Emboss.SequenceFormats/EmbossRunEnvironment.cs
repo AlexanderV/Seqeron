@@ -80,7 +80,7 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     public string? RcHome { get; init; }
 
     /// <summary>
-    /// The files of the installation directory <c>/usr/share/EMBOSS</c> of the run, by their path relative to it (<c>server.ensembl</c>): the cache files of the servers that <c>dbtell -server</c> reads are third-party data of the installation and
+    /// The files of the installation directory <c>/usr/share/EMBOSS</c> of the run, by their path relative to it (<c>server.ensembl</c>, <c>index/so.xid</c>, <c>data/OBO/so.obo</c>): the cache files of the servers that <c>dbtell -server</c> reads, and the data and index files that a database definition names beyond those of <c>edam</c> and <c>drcat</c>, are third-party data of the installation and
     /// are not part of the port (B09 WP113c). null = not given: a run that needs a file that a standard installation holds is refused; a dictionary (also an empty one) is the content of the directory: a file that is not in it does not exist.
     /// <c>emboss.standard</c> is part of the port and is always there.
     /// </summary>

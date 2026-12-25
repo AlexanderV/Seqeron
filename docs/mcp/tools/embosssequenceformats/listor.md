@@ -6,7 +6,7 @@ EMBOSS 6.6.0 listor: Writes a list file of the logical OR / AND / XOR / NOT of t
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `listor` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

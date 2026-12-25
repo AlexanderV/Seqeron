@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'entret': the full text of the entries of a sequence file (or of th
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `entret` |
 | **Method ID** | `EmbossEntretProgram.Entret` |
 | **Version** | 1.0.0 |

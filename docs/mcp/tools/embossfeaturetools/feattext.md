@@ -6,7 +6,7 @@ placeholder
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `feattext` |
 | **Method ID** | `EmbossFeaturePrograms.Feattext` |
 | **Version** | 1.0.0 |

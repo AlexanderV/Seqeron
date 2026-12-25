@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "seqretsplit",
-  "serverName": "Analysis",
+  "serverName": "EmbossSequenceFormats",
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EmbossSeqretPrograms.Seqretsplit",

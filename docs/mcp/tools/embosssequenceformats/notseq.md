@@ -6,7 +6,7 @@ EMBOSS 6.6.0 notseq: Writes the sequences that are not on a list, as notseq of E
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `notseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

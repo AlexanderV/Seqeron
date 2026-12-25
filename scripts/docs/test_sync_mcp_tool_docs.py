@@ -81,5 +81,48 @@ class MarkdownRows(unittest.TestCase):
         self.assertEqual(old, new)
 
 
+class ServerOfTheFolder(unittest.TestCase):
+    """B09 WP113d (F627): the server a document names is that of its folder."""
+    NAMES = {'embosssequenceformats': 'EmbossSequenceFormats', 'analysis': 'Analysis'}
+
+    def folder(self, files, name='embosssequenceformats'):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, name))
+        for f, text in files.items():
+            with open(os.path.join(d, name, f), 'w', encoding='utf-8', newline='') as out:
+                out.write(text)
+        return d
+
+    def read(self, d, f, name='embosssequenceformats'):
+        with open(os.path.join(d, name, f), encoding='utf-8', newline='') as text:
+            return text.read()
+
+    MD = '# t\r\n\r\n| Property | Value |\r\n|---|---|\r\n| **Server** | %s |\r\n| **Method ID** | `C.M` |\r\n'
+    JSON = '{\n  "toolName": "t",\n  "serverName": "%s"\n}'
+
+    def test_a_wrong_server_is_stale_and_left_alone_by_check(self):
+        d = self.folder({'t.md': self.MD % 'Analysis', 't.mcp.json': self.JSON % 'Seqeron.Mcp.EmbossSequenceFormats'})
+        drift = sync.server_drift(True, d, self.NAMES)
+        self.assertEqual(['embosssequenceformats/t.md', 'embosssequenceformats/t.mcp.json'], [p for p, _ in drift])
+        self.assertEqual(self.MD % 'Analysis', self.read(d, 't.md'))
+
+    def test_regeneration_writes_the_server_of_the_folder_and_keeps_the_layout(self):
+        d = self.folder({'t.md': self.MD % 'Analysis', 't.mcp.json': self.JSON % 'Alignment'})
+        self.assertEqual(2, len(sync.server_drift(False, d, self.NAMES)))
+        self.assertEqual(self.MD % 'EmbossSequenceFormats', self.read(d, 't.md'))
+        self.assertEqual(self.JSON % 'EmbossSequenceFormats', self.read(d, 't.mcp.json'))
+        self.assertEqual([], sync.server_drift(True, d, self.NAMES))
+
+    def test_a_document_without_a_server_and_a_folder_without_a_server_cannot_be_repaired(self):
+        d = self.folder({'t.md': '# t\n', 't.mcp.json': '{}'})
+        self.assertEqual(['!no Server row', '!no serverName'], [m for _, m in sync.server_drift(False, d, self.NAMES)])
+        d = self.folder({'t.md': self.MD % 'Gone'}, name='gone')
+        self.assertEqual(['gone'], [p for p, _ in sync.server_drift(False, d, self.NAMES)])
+
+    def test_the_documents_of_the_repository_name_their_server(self):
+        self.assertEqual([], sync.server_drift(True))
+        self.assertGreaterEqual(len(sync.server_folders()), len([f for f in os.listdir(sync.TOOLS) if os.path.isdir(os.path.join(sync.TOOLS, f))]))
+
+
 if __name__ == '__main__':
     unittest.main()

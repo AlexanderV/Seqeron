@@ -6,7 +6,7 @@ EMBOSS 6.6.0 infoseq: Displays basic information about sequences, as infoseq of 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `infoseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

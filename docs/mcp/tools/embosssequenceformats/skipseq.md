@@ -6,7 +6,7 @@ EMBOSS 6.6.0 skipseq: Reads and writes sequences, skipping the first n, as skips
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `skipseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

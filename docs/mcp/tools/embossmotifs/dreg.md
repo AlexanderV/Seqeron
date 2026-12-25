@@ -6,7 +6,7 @@ EMBOSS 6.6.0 dreg: the matches of a regular expression in nucleotide sequences. 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `dreg` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

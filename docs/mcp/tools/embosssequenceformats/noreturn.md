@@ -6,7 +6,7 @@ EMBOSS 6.6.0 noreturn: Changes the line ends of a text file, as noreturn of EMBO
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `noreturn` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

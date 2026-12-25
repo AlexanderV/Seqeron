@@ -6,7 +6,7 @@ Write an alignment in an EMBOSS -aformat output format (pair, markx0-10, srspair
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `write_alignment` |
 | **Method ID** | `EmbossAlignmentWriter.Format` |
 | **Version** | 1.0.0 |

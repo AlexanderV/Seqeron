@@ -6,7 +6,7 @@ EMBOSS 6.6.0 'extractfeat': the features of the sequences of a file (any input f
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `extractfeat` |
 | **Method ID** | `EmbossExtractfeatProgram.Extractfeat` |
 | **Version** | 1.0.0 |

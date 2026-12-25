@@ -6,7 +6,7 @@ EMBOSS 6.6.0 dbtell: the definition of a database of the standard EMBOSS configu
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `dbtell` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |
@@ -14,7 +14,7 @@ EMBOSS 6.6.0 dbtell: the definition of a database of the standard EMBOSS configu
 
 ## Description
 
-EMBOSS 6.6.0 dbtell: the definition of the database as the configuration holds it (the standard configuration of the installation: the ontologies chebi, eco, edam, edam_data, edam_format, edam_identifier, edam_operation, edam_topic, go, go_component, go_function, go_process, pw, ro, so, swo, the data resource catalogue drcat and the taxonomy taxon; with files also the user's .embossrc and the files it includes): the file that defines it, the access levels (id, query, all), the attributes and, with full, the aliases; an alias is reported as such; a name that only the DRCAT catalogue defines (embl, uniprot, pdb ...) gives the line 'defined in DRCAT'; any other name gives no output. With server the database is that of the cache file of the server (a standard server: srs, dkfz, ensembl, ensemblgenomes, das, biomart, mrs, mrs3, mrs4, entrez, ebeye, wsdbfetch, dbfetch; or a SERVER block of .embossrc): the attribute cachefile, by default server.NAME, read from files (.embossdata/server.NAME) or from installationFiles, the newer by the date in its first line, as the program chooses; attributes the database does not have are those of the server. The cache files of the installation are third-party data that Seqeron does not ship: give them in installationFiles (a run that needs one without them is refused). Equals the installed program on 1952 runs (standard output, error stream, exit status and written files byte for byte). B09 WP67 (F309), WP113 (F490), WP113c (F615 - F621).
+EMBOSS 6.6.0 dbtell: the definition of the database as the configuration holds it (the standard configuration of the installation: the ontologies chebi, eco, edam, edam_data, edam_format, edam_identifier, edam_operation, edam_topic, go, go_component, go_function, go_process, pw, ro, so, swo, the data resource catalogue drcat and the taxonomy taxon; with files also the user's .embossrc and the files it includes): the file that defines it, the access levels (id, query, all), the attributes and, with full, the aliases; an alias is reported as such; a name that only the DRCAT catalogue defines (embl, uniprot, pdb ...) gives the line 'defined in DRCAT'; any other name gives no output. A database drcat of the user replaces the catalogue that such a name is looked up in (its type, format, access method, fields and files, with their messages). With server the database is that of the cache file of the server (a standard server: srs, dkfz, ensembl, ensemblgenomes, das, biomart, mrs, mrs3, mrs4, entrez, ebeye, wsdbfetch, dbfetch; or a SERVER block of .embossrc): the attribute cachefile, by default server.NAME, read from files (.embossdata/server.NAME) or from installationFiles, the newer by the date in its first line, as the program chooses; attributes the database does not have are those of the server. The cache files of the installation are third-party data that Seqeron does not ship: give them in installationFiles (a run that needs one without them is refused). Equals the installed program on 2292 runs (standard output, error stream, exit status and written files byte for byte). B09 WP67 (F309), WP113 (F490), WP113c (F615 - F621), WP113d (F622).
 
 ## Core Documentation Reference
 
@@ -30,7 +30,7 @@ EMBOSS 6.6.0 dbtell: the definition of the database as the configuration holds i
 | `full` | boolean | No | Verbose output (-full): the aliases of the database follow its definition. (default: false) |
 | `server` | string | No | The name of a server (-server): the database is looked up in the cache file of this server. |
 | `files` | object | No | Configuration files of the user by name (file name -> text): .embossrc (DBNAME, SERVER, ALIAS, SET, IF, INCLUDE definitions), the files it includes, and server cache files as .embossdata/server.NAME (first line '# NAME 2024-05-01', then DBNAME and ALIAS definitions). |
-| `installationFiles` | object | No | Files of the installation's data directory /usr/share/EMBOSS by name (file name -> text), e.g. server.ensembl (needed for the cache files of the standard servers) or the site file emboss.default. An empty object means an installation without such files. |
+| `installationFiles` | object | No | Files of the installation's data directory /usr/share/EMBOSS by path below it (path -> text), e.g. server.ensembl (needed for the cache files of the standard servers), the site file emboss.default or a data or index file that a database definition names. An empty object means an installation without such files. |
 
 ## Output Schema
 

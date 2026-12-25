@@ -6,7 +6,7 @@ Pairwise distance matrix of a multiple alignment as EMBOSS 6.6.0 distmat (every 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `alignment_distance_matrix` |
 | **Method ID** | `MultipleAlignmentStatistics.CalculateDistanceMatrix` |
 | **Version** | 1.0.0 |

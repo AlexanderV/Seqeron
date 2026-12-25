@@ -6,7 +6,7 @@ EMBOSS 6.6.0 union: the sequences of a file (any input format of seqret) are joi
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `union` |
 | **Method ID** | `EmbossUnionProgram.Union` |
 | **Version** | 1.0.0 |

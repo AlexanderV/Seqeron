@@ -6,7 +6,7 @@ EMBOSS 6.6.0 msbar: Mutates sequences with point, codon and block mutations, as 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `msbar` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

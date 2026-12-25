@@ -6,7 +6,7 @@ EMBOSS 6.6.0 yank: Writes the USA (the universal sequence address) of a sequence
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `yank` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

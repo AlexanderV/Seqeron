@@ -6,7 +6,7 @@ RSAT matching-sequence significance of k-mers shared by several sequences.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | OverrepresentedWords |
 | **Tool Name** | `shared_motifs_significance` |
 | **Method ID** | `OverrepresentedWordAnalyzer.FindSharedMotifs` |
 | **Version** | 1.0.0 |

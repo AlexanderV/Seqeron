@@ -6,7 +6,7 @@ placeholder
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossFeatureTools |
 | **Tool Name** | `featcopy` |
 | **Method ID** | `EmbossFeaturePrograms.Featcopy` |
 | **Version** | 1.0.0 |

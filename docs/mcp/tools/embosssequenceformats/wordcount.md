@@ -6,7 +6,7 @@ EMBOSS 6.6.0 wordcount: Counts the words of a given size in sequences, as wordco
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `wordcount` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

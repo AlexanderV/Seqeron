@@ -6,7 +6,7 @@ EMBOSS 6.6.0 plotcon: the similarity of a multiple alignment along its length (t
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `plotcon` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

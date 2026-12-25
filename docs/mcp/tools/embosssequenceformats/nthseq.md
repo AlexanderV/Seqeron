@@ -6,7 +6,7 @@ EMBOSS 6.6.0 nthseq: Writes the n-th sequence of a file, as nthseq of EMBOSS 6.6
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `nthseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

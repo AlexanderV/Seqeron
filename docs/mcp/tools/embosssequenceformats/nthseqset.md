@@ -6,7 +6,7 @@ EMBOSS 6.6.0 nthseqset: Writes the n-th set of sequences of an input of several 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `nthseqset` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

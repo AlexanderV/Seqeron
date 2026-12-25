@@ -6,7 +6,7 @@ Exact motif occurrences in a DNA sequence (ascending, forward strand).
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `find_motif` |
 | **Method ID** | `GenomicAnalyzer.FindMotif` |
 | **Version** | 1.0.0 |

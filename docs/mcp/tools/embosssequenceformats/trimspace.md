@@ -6,7 +6,7 @@ EMBOSS 6.6.0 trimspace: Cleans up whitespace in a text file, as trimspace of EMB
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `trimspace` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

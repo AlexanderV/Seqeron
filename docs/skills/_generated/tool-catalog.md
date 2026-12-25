@@ -650,7 +650,7 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Analysis (10 tools)
+## EmbossFeatureTools (10 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -665,7 +665,7 @@
 | `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
 | `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
 
-## Analysis (19 tools)
+## EmbossMotifs (19 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -689,7 +689,7 @@
 | `tfscan` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../mcp/tools/embossmotifs/tfscan.md) |
 | `vectorstrip` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("vectorstrip")` | [doc](../../mcp/tools/embossmotifs/vectorstrip.md) |
 
-## Analysis (5 tools)
+## EmbossOpenReadingFrames (5 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -745,7 +745,7 @@
 | `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
 
-## Analysis (47 tools)
+## EmbossSequenceFormats (47 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -964,7 +964,7 @@
 | `primer_dimer` | `PrimerDesigner.HasPrimerDimer` | [doc](../../mcp/tools/oligothermodynamics/primer_dimer.md) |
 | `validate_probe` | `ThermodynamicProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/oligothermodynamics/validate_probe.md) |
 
-## Analysis (3 tools)
+## OverrepresentedWords (3 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|

@@ -6,7 +6,7 @@ EMBOSS megamerger: merge two large overlapping DNA sequences by word-match ancho
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `megamerger` |
 | **Method ID** | `GenomicAnalyzer.MegaMerge` |
 | **Version** | 1.0.0 |

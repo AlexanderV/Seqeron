@@ -6,7 +6,7 @@ EMBOSS consambig: ambiguity-code consensus of an alignment.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `consambig` |
 | **Method ID** | `MotifFinder.GenerateEmbossAmbiguousConsensus` |
 | **Version** | 1.0.0 |

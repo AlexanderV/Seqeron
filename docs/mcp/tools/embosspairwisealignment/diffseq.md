@@ -6,7 +6,7 @@ EMBOSS 6.6.0 diffseq: the regions of difference between two nearly identical seq
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `diffseq` |
 | **Method ID** | `GenomicAnalyzer.Diffseq` |
 | **Version** | 1.0.0 |

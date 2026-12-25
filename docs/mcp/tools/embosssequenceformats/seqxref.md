@@ -6,7 +6,7 @@ EMBOSS 6.6.0 seqxref: Reports the database cross-references of sequence entries,
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `seqxref` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

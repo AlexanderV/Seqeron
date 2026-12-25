@@ -6,7 +6,7 @@ EMBOSS 6.6.0 getorf: Finds and extracts the open reading frames (ORFs) of nucleo
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossOpenReadingFrames |
 | **Tool Name** | `getorf` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

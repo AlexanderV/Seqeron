@@ -6,7 +6,7 @@ EMBOSS fuzzpro: protein pattern search (PROSITE-like patterns, exact).
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `fuzzpro` |
 | **Method ID** | `GenomicAnalyzer.FindProteinPatternHits` |
 | **Version** | 1.0.0 |

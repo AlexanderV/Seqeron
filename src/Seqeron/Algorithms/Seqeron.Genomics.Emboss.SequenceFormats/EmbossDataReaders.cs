@@ -111,6 +111,12 @@ internal sealed class EmbossDataBuffer
 internal sealed class EmbossDataEntry
 {
     public string Id = "", Name = "", Definition = "";
+
+    /// <summary><c>obo-&gt;Db</c>: the prefix of the identifier of an ontology term, else the database it was read from.</summary>
+    public string Db = "";
+
+    /// <summary>The entry of a data resource catalogue file.</summary>
+    public EmbossResource? Resource;
 }
 
 /// <summary>What the data readers need from the run.</summary>
@@ -153,6 +159,11 @@ internal sealed partial class EmbossDataInput
 
     // the data resource catalogue entry of a url query (urlin->Resource)
     private EmbossResource? _queryResource;
+
+    // the entries an index has found (textin->Single): every read after the first takes the next one
+    private IReadOnlyList<string>? _hits;
+    private int _nextHit;
+    private string _hitName = "";
 
     // the contigs of an assembly and the references it did not know: the object keeps them from one read to the next
     private readonly List<string> _contigs = [];
@@ -202,6 +213,7 @@ internal sealed partial class EmbossDataInput
             _env.StdinOpen = false;
         _buffer = null;
         _stdin = false;
+        _hits = null;
     }
 
     // what the buffer has read of the standard input is gone; the file stays open while the buffer exists
@@ -220,7 +232,7 @@ internal sealed partial class EmbossDataInput
         bool fromList = false, ok;
         if (_buffer is not null)
         {
-            ok = Load();
+            ok = (_hits is null || NextHit()) && Load();
         }
         else if (_list.Count > 0)
         {
@@ -288,10 +300,35 @@ internal sealed partial class EmbossDataInput
         _format = format;
     }
 
+    // the access method is called again: it opens the next entry it has found
+    private bool NextHit()
+    {
+        if (_nextHit >= _hits!.Count)
+            return false;
+        _buffer = new EmbossDataBuffer([(_hitName, new EmbossLineFile(_hits[_nextHit++]))]);
+        return true;
+    }
+
+    /// <summary>The data of an access that has been made (<c>ajResourceinRead</c> of an input that is open already): the first entry that answers the query.</summary>
+    public bool ReadAccessed(EmbossQueryParse.ReadResult result)
+    {
+        if (result.DbName is { } database)
+            Textin.Db = database;
+        FindFormat(Textin.Formatstr, out _format);
+        Open(result);
+        return Load();
+    }
+
     // ajXxxinformatFind: a name of the type (any case) or an EDAM identifier it lists; the readers of every type but text report the other names
     private bool FindFormat(string format, out int index)
     {
         var (names, obo) = EmbossNamTables.InputFormats[Kind];
+        if (format.Length == 0)                                     // no format is no unknown format
+        {
+            index = 0;
+            return false;
+        }
+
         for (index = 0; index < names.Length; index++)
         {
             if (string.Equals(names[index], format, StringComparison.OrdinalIgnoreCase) || (index < obo.Length && obo[index] == format && format != "0000"))
@@ -360,7 +397,10 @@ internal sealed partial class EmbossDataInput
         else if (result.HitTexts is { } hits)
         {
             if (hits.Count > 0)
+            {
                 files.Add((result.Filename, new EmbossLineFile(hits[0])));
+                (_hits, _nextHit, _hitName) = (hits, 1, result.Filename);
+            }
         }
         else if (result.DbName is null or "" && result.Names is { } names)
         {
@@ -549,6 +589,8 @@ internal sealed partial class EmbossDataInput
         string name = EmbossNamTables.InputFormats[Kind].Names[format];
         if (ReadEntry(buffer, name))
         {
+            if (Entry.Db.Length == 0)
+                Entry.Db = Textin.Db;                                   // ajStrAssignEmptyS of the database of the input
             _dataread = true;
             _format = format;
             Textin.Formatstr = name;

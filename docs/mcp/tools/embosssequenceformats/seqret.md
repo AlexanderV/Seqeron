@@ -6,7 +6,7 @@ EMBOSS 6.6.0 seqret: the sequences of a file are read by the sequence readers of
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `seqret` |
 | **Method ID** | `EmbossSeqretPrograms.Seqret` |
 | **Version** | 1.0.0 |

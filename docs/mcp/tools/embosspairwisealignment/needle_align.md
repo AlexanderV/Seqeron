@@ -6,7 +6,7 @@ EMBOSS 6.6 needle: global alignment with the program's single-precision arithmet
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `needle_align` |
 | **Method ID** | `SequenceAligner.NeedleAlign` |
 | **Version** | 1.0.0 |

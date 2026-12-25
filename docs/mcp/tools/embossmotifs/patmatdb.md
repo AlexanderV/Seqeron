@@ -6,7 +6,7 @@ EMBOSS 6.6.0 patmatdb: Searches protein sequences with a PROSITE sequence motif,
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `patmatdb` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

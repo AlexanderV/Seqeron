@@ -6,7 +6,7 @@ EMBOSS 6.6.0 plotorf: Plots the potential open reading frames of a nucleotide se
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossOpenReadingFrames |
 | **Tool Name** | `plotorf` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

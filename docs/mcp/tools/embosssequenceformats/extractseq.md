@@ -6,7 +6,7 @@ EMBOSS 6.6.0 extractseq: Extracts regions of a sequence, as extractseq of EMBOSS
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `extractseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

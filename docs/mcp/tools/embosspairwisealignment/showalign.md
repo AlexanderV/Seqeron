@@ -6,7 +6,7 @@ EMBOSS showalign: pretty display of a multiple alignment.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `showalign` |
 | **Method ID** | `MultipleAlignmentDisplay.ShowAlign` |
 | **Version** | 1.0.0 |

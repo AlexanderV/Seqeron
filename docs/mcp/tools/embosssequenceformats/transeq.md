@@ -6,7 +6,7 @@ EMBOSS 6.6.0 transeq: Translates nucleotide sequences to protein in the chosen f
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `transeq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

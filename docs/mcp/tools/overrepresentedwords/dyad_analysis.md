@@ -6,7 +6,7 @@ RSAT dyad-analysis: over-represented spaced dyads (monad pairs with a fixed spac
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | OverrepresentedWords |
 | **Tool Name** | `dyad_analysis` |
 | **Method ID** | `OverrepresentedWordAnalyzer.AnalyzeDyads` |
 | **Version** | 1.0.0 |

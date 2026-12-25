@@ -6,7 +6,7 @@ EMBOSS 6.6.0 maskambignuc: Masks all ambiguity nucleotide codes with N, as maska
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `maskambignuc` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

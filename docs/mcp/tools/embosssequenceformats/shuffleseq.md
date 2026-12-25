@@ -6,7 +6,7 @@ EMBOSS 6.6.0 shuffleseq: Shuffles sequences keeping their composition, as shuffl
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `shuffleseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

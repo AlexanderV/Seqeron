@@ -6,7 +6,7 @@ EMBOSS 6.6.0 nospace: Removes whitespace from a text file, as nospace of EMBOSS 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `nospace` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

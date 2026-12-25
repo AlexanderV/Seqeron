@@ -12,38 +12,25 @@ using Seqeron.Genomics.Analysis;
 
 public static partial class EmbossSequencePrograms
 {
-    // the identifier of an obo term as ajOboinRead sets it: Fullid "EDAM_data:2201" gives the database "EDAM_data" (the text before the last colon) and the identifier "2201" (the text after it)
-    private static (string Db, string Id) OboFullId(string entry)
+    // ajOboGetTree: the descendants of a term (the terms that name it in is_a, each followed by its own descendants), asked from the database of the term's own prefix (EDAM_data, EDAM_format ...). There is no guard against
+    // a term that is its own descendant: the reference asks the same query again and again until its stack is full
+    private static void OboTree(EmbossDataEnvironment env, (string Db, string Id) term, List<(string Db, string Id)> list, HashSet<(string, string)> open)
     {
-        int pos = 0;
-        while (pos < entry.Length)
+        if (!open.Add(term))
+            throw new InvalidOperationException($"The reference program never stops here: the term '{term.Id}' of the database '{term.Db}' is found again among its own descendants.");
+        var input = new EmbossDataInput("obo", env);
+        input.SetQuery($"{term.Db}-isa:{term.Id}");
+        while (input.Read())
         {
-            int nl = entry.IndexOf('\n', pos);
-            string l = (nl < 0 ? entry[pos..] : entry[pos..nl]).TrimEnd('\r');
-            pos = nl < 0 ? entry.Length : nl + 1;
-            if (l.StartsWith("id:", StringComparison.Ordinal))
-            {
-                string v = l[3..].Trim();
-                int bang = v.IndexOf('!');
-                if (bang >= 0)
-                    v = v[..bang].Trim();
-                int colon = v.LastIndexOf(':');
-                return colon < 0 ? ("", v) : (v[..colon], v[(colon + 1)..]);
-            }
-        }
-
-        return ("", "");
-    }
-
-    // ajOboGetTree: the descendants of a term (the terms that name it in is_a, each followed by its own descendants), asked from the database of the term's own prefix (EDAM_data, EDAM_format ...)
-    private static void OboTree(string db, string id, List<(string Db, string Id)> list)
-    {
-        foreach (string entry in EmbossObo.Query($"{db}-isa:{id}", "obo"))
-        {
-            var child = OboFullId(entry);
+            var child = (input.Entry.Db, input.Entry.Id);
             list.Add(child);
-            OboTree(child.Db, child.Id, list);
+            // the reference keeps every term of the walk (a term of many parents is walked once for each): a walk this long does not end in a usable time
+            if (list.Count > 100_000)
+                throw new InvalidOperationException("The reference program runs for a very long time here: the descendants of a term are more than 100000.");
+            OboTree(env, child, list, open);
         }
+
+        open.Remove(term);
     }
 
     /// <summary>
@@ -55,6 +42,8 @@ public static partial class EmbossSequencePrograms
     {
         var ctx = EmbossProgramBase.Context("drfinddata");
         string name = "";
+        var sb = new StringBuilder();
+        var context = new EmbossFeatureReadContext { Program = "drfinddata" };
         try
         {
             string query = a.String("query", "");
@@ -92,8 +81,8 @@ public static partial class EmbossSequencePrograms
 
             var obotable = new HashSet<string>(StringComparer.Ordinal);
             var found = new HashSet<string>(StringComparer.Ordinal);
-            var sb = new StringBuilder();
-            var messages = new List<string>();
+            var env = EmbossObo.CatalogueEnvironment(files, EmbossRunEnvironment.Current.Configuration, context);
+            EmbossDataInput oboin = new("obo", env), resourcein = new("resource", env);              // the two inputs of the program: each keeps the format of its first read
             foreach (string q in query.Split(','))
             {
                 if (query.Length == 0)
@@ -102,34 +91,42 @@ public static partial class EmbossSequencePrograms
                     throw new InvalidOperationException($"drfinddata -query '{q}': a wildcard keyword with fewer than three other characters matches most of the ontology; the reference program runs for minutes (hang), the result is not defined for the port.");
                 foreach (string field in new[] { "id", "acc", "nam" })
                 {
-                    foreach (string entry in EmbossObo.Query($"edam-{field}:{q}", "obo", messages))
+                    oboin.SetQuery($"edam-{field}:{q}");
+                    while (oboin.Read())
                     {
-                        var first = OboFullId(entry);
+                        var first = (oboin.Entry.Db, oboin.Entry.Id);
                         var list = new List<(string Db, string Id)> { first };
                         if (subclasses)
-                            OboTree(first.Db, first.Id, list);
+                            OboTree(env, first, list, []);
                         foreach (var (_, term) in list)
                         {
                             if (!obotable.Add(term))
                                 continue;
-                            foreach (string rtext in EmbossObo.Query($"drcat-edat:{term}", "resource"))
+                            resourcein.SetQuery($"drcat-edat:{term}");
+                            while (resourcein.Read())
                             {
-                                var parsed = EmbossDrcat.Parse(rtext, 1);
-                                if (parsed.Count == 0 || !found.Add(parsed[0].Id))
+                                var res = resourcein.Entry.Resource!;
+                                if (!found.Add(res.Id))
                                     continue;
-                                var res = parsed[0];
-                                sb.Append(format switch { "list" => $"drcat:{res.Id}\n", "basic" => BasicEntry(res), _ => res.Write() });
+                                string db = resourcein.Textin.Db;
+                                sb.Append(format switch { "list" => db.Length > 0 ? $"{db}:{res.Id}\n" : $"{res.Id}\n", "basic" => BasicEntry(res), _ => res.Write() });
                             }
                         }
                     }
                 }
             }
 
-            return EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(ctx.Messages.Concat(messages)));
+            return EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(ctx.Messages.Concat(context.Messages)));
         }
         catch (EmbossAcdDieException e)
         {
             return EmbossProgramBase.Died(ctx, e) with { Files = EmbossProgramBase.OpenedFiles(name) };
+        }
+        catch (EmbossFatalException e)
+        {
+            // a query of the catalogue that the library cannot make (ajDie): what has been written stays in the output
+            var partial = EmbossProgramBase.TextOutcome(name, sb.ToString(), EmbossRunResult.Join(ctx.Messages.Concat(context.Messages).Append(e.Message)));
+            return partial with { ExitCode = 1 };
         }
     }
 

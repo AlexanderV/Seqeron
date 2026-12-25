@@ -6,7 +6,7 @@ EMBOSS 6.6.0 tcode: Identifies protein-coding regions of a nucleotide sequence w
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossOpenReadingFrames |
 | **Tool Name** | `tcode` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

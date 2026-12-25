@@ -6,7 +6,7 @@ EMBOSS 6.6.0 revseq: Reverses and complements nucleotide sequences, as revseq of
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `revseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

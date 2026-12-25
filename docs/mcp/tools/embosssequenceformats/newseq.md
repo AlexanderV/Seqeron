@@ -6,7 +6,7 @@ EMBOSS 6.6.0 newseq: Makes a sequence from a name, a description, a type and the
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `newseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

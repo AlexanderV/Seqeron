@@ -6,7 +6,7 @@ EMBOSS 6.6 stretcher: Myers-Miller linear-space global alignment with integer sc
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `stretcher_align` |
 | **Method ID** | `SequenceAligner.StretcherAlign` |
 | **Version** | 1.0.0 |

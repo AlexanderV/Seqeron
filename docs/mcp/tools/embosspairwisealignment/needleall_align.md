@@ -6,7 +6,7 @@ EMBOSS 6.6 needleall: global alignment of every sequence of one set against ever
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `needleall_align` |
 | **Method ID** | `SequenceAligner.NeedleAll` |
 | **Version** | 1.0.0 |

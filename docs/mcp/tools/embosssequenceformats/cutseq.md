@@ -6,7 +6,7 @@ EMBOSS 6.6.0 cutseq: Removes a section from a sequence, as cutseq of EMBOSS 6.6.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `cutseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

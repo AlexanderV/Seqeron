@@ -6,7 +6,7 @@ EMBOSS 6.6 water: local (Smith-Waterman-Gotoh) alignment as the program reports 
 
 | Property | Value |
 |----------|-------|
-| **Server** | Alignment |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `water_align` |
 | **Method ID** | `SequenceAligner.WaterAlign` |
 | **Version** | 1.0.0 |

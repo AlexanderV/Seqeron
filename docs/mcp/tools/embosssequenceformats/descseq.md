@@ -6,7 +6,7 @@ EMBOSS 6.6.0 descseq: the name and / or the description of the FIRST sequence of
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `descseq` |
 | **Method ID** | `EmbossDescseqPrograms.Descseq` |
 | **Version** | 1.0.0 |

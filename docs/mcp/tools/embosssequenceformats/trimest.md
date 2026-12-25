@@ -6,7 +6,7 @@ EMBOSS 6.6.0 trimest: Removes the poly-A tails of EST sequences, as trimest of E
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `trimest` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

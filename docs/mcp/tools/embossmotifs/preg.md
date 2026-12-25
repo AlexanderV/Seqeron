@@ -6,7 +6,7 @@ EMBOSS 6.6.0 preg: the matches of a regular expression in protein sequences. The
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `preg` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

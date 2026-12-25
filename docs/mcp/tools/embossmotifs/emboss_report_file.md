@@ -6,7 +6,7 @@ The whole report FILE of the EMBOSS 6.6.0 programs fuzznuc, fuzzpro, fuzztran, e
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `emboss_report_file` |
 | **Method ID** | `EmbossReportPrograms.Fuzznuc` |
 | **Version** | 1.0.0 |

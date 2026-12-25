@@ -6,7 +6,7 @@ EMBOSS etandem / equicktandem tandem-repeat programs (diagonal-score models), po
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossRepeats |
 | **Tool Name** | `find_tandem_repeats_emboss` |
 | **Method ID** | `GenomicAnalyzer.FindTandemRepeatsEtandem` |
 | **Version** | 1.0.0 |

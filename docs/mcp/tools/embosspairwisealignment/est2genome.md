@@ -6,7 +6,7 @@ EMBOSS 6.6.0 est2genome: the spliced alignment of ESTs to a genomic sequence (ex
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossPairwiseAlignment |
 | **Tool Name** | `est2genome` |
 | **Method ID** | `EmbossEst2genomePrograms.Run` |
 | **Version** | 1.0.0 |

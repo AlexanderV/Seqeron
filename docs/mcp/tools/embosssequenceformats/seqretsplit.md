@@ -6,7 +6,7 @@ EMBOSS 6.6.0 seqretsplit: the sequences of a file (any input format of seqret) a
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `seqretsplit` |
 | **Method ID** | `EmbossSeqretPrograms.Seqretsplit` |
 | **Version** | 1.0.0 |

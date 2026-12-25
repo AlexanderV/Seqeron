@@ -520,6 +520,9 @@ public static class EmbossCdAccess
         }
 
         var ix = new Index { Division = division, Entries = new EmbossCdFile(Encoding.Latin1.GetBytes(entText)), Skip = skip, Query = qry, Env = env };
+        // textCdQryQuery: the query is done as soon as the index is open, whatever it answers
+        if (qry.QueryType != EmbossQueryType.Entry)
+            qry.QryDone = !qry.CaseId;
         bool ok = qry.QueryType == EmbossQueryType.Entry ? QryEntry(ix) : QryQuery(ix);
         _ = ok;
         if (ix.Results.Count == 0)

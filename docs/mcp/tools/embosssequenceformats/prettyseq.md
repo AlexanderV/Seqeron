@@ -6,7 +6,7 @@ EMBOSS 6.6.0 prettyseq: Writes a nucleotide sequence and its translation, as pre
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `prettyseq` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |

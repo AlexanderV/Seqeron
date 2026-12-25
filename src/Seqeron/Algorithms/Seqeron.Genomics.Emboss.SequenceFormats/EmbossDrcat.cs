@@ -115,128 +115,127 @@ public static class EmbossDrcat
 
     private static IReadOnlyList<EmbossResource> Load() => Parse(ReadResource("DRCAT.dat.gz"));
 
-    // ajStrRemoveWhiteExcess: leading and trailing white space removed, runs of white space reduced to one blank
-    internal static string WhiteExcess(string s)
-    {
-        var sb = new StringBuilder();
-        bool space = false;
-        foreach (char c in s)
-        {
-            if (c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v')
-            {
-                space = sb.Length > 0;
-                continue;
-            }
-
-            if (space)
-                sb.Append(' ');
-            space = false;
-            sb.Append(c);
-        }
-
-        return sb.ToString();
-    }
-
     /// <summary><c>resourceinReadDrcat</c> over a whole file: a record starts at a line that begins with <c>ID      </c> and ends at the first line that is empty or at the next <c>ID</c> line.</summary>
-    internal static IReadOnlyList<EmbossResource> Parse(string text) => Parse(text, int.MaxValue);
-
-    /// <summary>The first <paramref name="max"/> records of the text from its start (the reader of a query reads one record from the offset of a hit).</summary>
-    internal static IReadOnlyList<EmbossResource> Parse(string text, int max)
+    internal static IReadOnlyList<EmbossResource> Parse(string text)
     {
         var all = new List<EmbossResource>();
-        EmbossResource? cur = null;
-        int linecnt = 0;
-        int pos = 0;
-        while (pos < text.Length)
-        {
-            int nl = text.IndexOf('\n', pos);
-            string line0 = nl < 0 ? text[pos..] : text[pos..nl];
-            pos = nl < 0 ? text.Length : nl + 1;
-            string line = line0.TrimEnd('\r');
-            if (cur is null)
-            {
-                if (!line.StartsWith("ID      ", StringComparison.Ordinal))
-                    continue;
-                if (all.Count >= max)
-                    break;
-                cur = new EmbossResource { Id = line["ID      ".Length..].Trim() };
-                all.Add(cur);
-                linecnt = 0;
-                continue;
-            }
-
-            if (line.Length <= 1)
-            {
-                cur = null;
-                continue;
-            }
-
-            linecnt++;
-            int sp = line.IndexOfAny([' ', '\t']);
-            string name = sp < 0 ? line : line[..sp];
-            string rest = sp < 0 ? "" : line[sp..].Trim();
-            if (linecnt > 1 && name == "ID")
-            {
-                cur = new EmbossResource { Id = rest };
-                all.Add(cur);
-                linecnt = 0;
-                continue;
-            }
-
-            if (rest == "None")
-                continue;
-            switch (name)
-            {
-                case "IDalt": cur.Idalt.Add(rest); break;
-                case "Acc": cur.Acc = rest; break;
-                case "Name": cur.Name = rest; break;
-                case "Desc": cur.Desc = rest; break;
-                case "URL": cur.Url = rest; break;
-                case "URLlink": cur.Urllink = rest; break;
-                case "URLrest": cur.Urlrest = rest; break;
-                case "URLsoap": cur.Urlsoap = rest; break;
-                case "Cat":
-                    foreach (string t in rest.Split(';'))
-                        cur.Cat.Add(WhiteExcess(t));
-                    break;
-                case "EDAMtpc": cur.Edamtpc.Add(Term(rest)); break;
-                case "EDAMdat": cur.Edamdat.Add(Term(rest)); break;
-                case "EDAMid": cur.Edamid.Add(Term(rest)); break;
-                case "EDAMfmt": cur.Edamfmt.Add(Term(rest)); break;
-                case "Taxon": cur.Taxon.Add(Term(rest)); break;
-                case "Xref":
-                {
-                    var t = Term(rest);
-                    cur.Xref.Add(new EmbossResLink(t.Id, t.Name));
-                    break;
-                }
-
-                case "Query":
-                {
-                    string[] parts = rest.Split('|');
-                    string datatype = WhiteExcess(parts[0]);
-                    string format = parts.Length > 1 ? WhiteExcess(parts[1]) : "";
-                    string formatTerm = "";
-                    foreach (var f in cur.Edamfmt)
-                        if (f.Name == format)
-                            formatTerm = f.Id;
-                    string term = parts.Length > 2 ? WhiteExcess(parts[2]) : "";
-                    string url = parts.Length > 3 ? WhiteExcess(string.Join("|", parts[3..])) : "";
-                    cur.Query.Add(new EmbossResQuery(datatype, format, formatTerm, term, url));
-                    break;
-                }
-
-                case "Example": cur.Example.Add(rest); break;
-            }
-        }
-
+        var buffer = new EmbossDataBuffer([("", new EmbossLineFile(text))]);
+        while (ReadRecord(buffer) is { } record)
+            all.Add(record);
         return all;
     }
 
-    // the first token up to '|' and the rest, each reduced as ajStrRemoveWhiteExcess does
+    /// <summary><c>resourceinReadDrcat</c>: the next record of the file; null when no line that begins with <c>ID      </c> is left.</summary>
+    internal static EmbossResource? ReadRecord(EmbossDataBuffer buffer)
+    {
+        bool ok = buffer.Read(out string line);
+        while (ok && !line.StartsWith("ID      ", StringComparison.Ordinal))
+            ok = buffer.Read(out line);
+        if (!ok)
+            return null;
+        buffer.Clear(1);
+        ok = buffer.Read(out line);
+        string name = "", rest = "";
+        ExtractFirst(line, ref name, ref rest);
+        var record = new EmbossResource { Id = rest = TrimWhite(rest) };
+        if (ok)
+            ok = buffer.Read(out line);
+        int count = 0;
+        while (ok && line.Length > 1)                                       // the line with its end of line: only an empty one ends the record
+        {
+            count++;
+            ExtractFirst(line, ref name, ref rest);
+            rest = TrimWhite(rest);
+            if (count > 1 && name == "ID")
+                break;
+            if (rest != "None")
+                Field(record, name, rest);
+            ok = buffer.Read(out line);
+        }
+
+        buffer.Clear(ok ? 1 : 0);
+        return record;
+    }
+
+    // ajStrExtractFirst: the word at the start of the line and what follows the white space behind it; a line that starts with white space leaves both as they were (the library then takes the last field once more)
+    private static void ExtractFirst(string line, ref string word, ref string rest)
+    {
+        if (line.Length == 0 || EmbossSeqFeatureTable.IsCSpace(line[0]))
+            return;
+        int end = 0;
+        while (end < line.Length && !EmbossSeqFeatureTable.IsCSpace(line[end]))
+            end++;
+        int next = end;
+        while (next < line.Length && EmbossSeqFeatureTable.IsCSpace(line[next]))
+            next++;
+        word = line[..end];
+        rest = line[next..];
+    }
+
+    // ajStrTrimWhite
+    private static string TrimWhite(string text) => text.Trim('\t', ' ', '\n', '\r');
+
+    private static void Field(EmbossResource record, string name, string rest)
+    {
+        switch (name)
+        {
+            case "IDalt": record.Idalt.Add(rest); break;
+            case "Acc": record.Acc = rest; break;
+            case "Name": record.Name = rest; break;
+            case "Desc": record.Desc = rest; break;
+            case "URL": record.Url = rest; break;
+            case "URLlink": record.Urllink = rest; break;
+            case "URLrest": record.Urlrest = rest; break;
+            case "URLsoap": record.Urlsoap = rest; break;
+            case "Cat":
+                for (var parts = new StrTok(rest, ";"); parts.Next(out string category);)
+                    record.Cat.Add(EmbossLabelledMatrix.RemoveWhiteExcess(category));
+                break;
+            case "EDAMtpc": record.Edamtpc.Add(Term(rest)); break;
+            case "EDAMdat": record.Edamdat.Add(Term(rest)); break;
+            case "EDAMid": record.Edamid.Add(Term(rest)); break;
+            case "EDAMfmt": record.Edamfmt.Add(Term(rest)); break;
+            case "Taxon": record.Taxon.Add(Term(rest)); break;
+            case "Xref":
+            {
+                var link = Term(rest);
+                record.Xref.Add(new EmbossResLink(link.Id, link.Name));
+                break;
+            }
+
+            case "Query":
+            {
+                var parts = new StrTok(rest, "|");
+                string datatype = Word(parts), format = Word(parts), formatTerm = "";
+                foreach (var f in record.Edamfmt)
+                {
+                    if (f.Name == format)
+                        formatTerm = f.Id;
+                }
+
+                string term = Word(parts);
+                parts.Rest(out string url);
+                record.Query.Add(new EmbossResQuery(datatype, format, formatTerm, term, EmbossLabelledMatrix.RemoveWhiteExcess(url)));
+                break;
+            }
+
+            case "Example": record.Example.Add(rest); break;
+        }
+    }
+
+    // ajStrTokenNextParse and ajStrRemoveWhiteExcess
+    private static string Word(StrTok parts)
+    {
+        parts.Next(out string word);
+        return EmbossLabelledMatrix.RemoveWhiteExcess(word);
+    }
+
+    // the first part up to '|' and the rest behind the bars
     private static EmbossResTerm Term(string rest)
     {
-        int bar = rest.IndexOf('|');
-        return bar < 0 ? new EmbossResTerm(WhiteExcess(rest), "") : new EmbossResTerm(WhiteExcess(rest[..bar]), WhiteExcess(rest[(bar + 1)..]));
+        var parts = new StrTok(rest, "|");
+        string id = Word(parts);
+        parts.Rest(out string name);
+        return new EmbossResTerm(id, EmbossLabelledMatrix.RemoveWhiteExcess(name));
     }
 }

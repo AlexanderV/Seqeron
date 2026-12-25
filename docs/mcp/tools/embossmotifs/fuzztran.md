@@ -6,7 +6,7 @@ EMBOSS fuzztran: protein pattern search after translation of the chosen frames.
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossMotifs |
 | **Tool Name** | `fuzztran` |
 | **Method ID** | `GenomicAnalyzer.FindTranslatedPatternHits` |
 | **Version** | 1.0.0 |

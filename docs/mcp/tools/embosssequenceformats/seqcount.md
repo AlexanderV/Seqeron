@@ -6,7 +6,7 @@ EMBOSS 6.6.0 seqcount: Counts the sequences of a file, as seqcount of EMBOSS 6.6
 
 | Property | Value |
 |----------|-------|
-| **Server** | Analysis |
+| **Server** | EmbossSequenceFormats |
 | **Tool Name** | `seqcount` |
 | **Method ID** | `EmbossProgramRunner.Run` |
 | **Version** | 1.0.0 |
