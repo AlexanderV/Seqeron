@@ -183,12 +183,10 @@ MCP: the `model` argument (`turner2004` default, `turner1999`) of `minimum_free_
 `rna_window_mfe`, `rna_structure_energy`, `rna_loop_energy`.
 
 - `Turner2004` — the default described above.
-- `Turner1999` — `Resources/turner1999_nndb.par`, written by `tools/review/oracles/B12/gen_turner1999_par.py` from the
-  NNDB Turner 1999 free-energy tables, the multiloop constants of Mathews et al. 1999 (a = 3.4, b = 0, c = 0.4) and the
-  NNDB Watson-Crick / mismatch / dangle enthalpies. It approximates the set of
-  ViennaRNA 1.x (measured differences below); exact reproduction needs the parameter file.
+- `Turner1999` — ViennaRNA's `rna_turner1999.par`, bundled unchanged under the **ViennaRNA licence, not MIT**
+  (authors, citation, conditions: `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md`).
 - `ParseViennaRnaParameterFile(content)` — a caller-supplied ViennaRNA 2.x "parameter file v2.0"
-  (for example `rna_turner1999.par` from a ViennaRNA installation; it is not redistributed with this library).
+  (any such file).
 
 **Loop rules of the 1999 / file models** are those of ViennaRNA 2.x `-d2`: special hairpins are total energies; no
 all-C hairpin term, no special GU closure, no special-C bulge, no bulge degeneracy, no GGUC/CUGG three-pair stack, no
@@ -205,15 +203,7 @@ about 0.4 kcal/mol (measured on 10–200-nt structures at 0–60 °C; with trunc
 
 | Library model | ViennaRNA parameters | Result |
 |---|---|---|
-| parsed `rna_turner1999.par` | `params_load_RNA_Turner1999()` | energy equal 3 000 / 3 000 (10–300 nt); structure identical 2 933, the other 67 equal-energy alternatives |
-| `Turner1999` | the same built-in file | energies equal (committed corpus, 2 400 sequences) |
-| `Turner1999` | `params_load_RNA_Turner1999()` | **not** equal: energy equal 1 077 / 3 000, structure identical 2 091; energy difference mean abs 0.34, 95th percentile 1.42, maximum 4.8 kcal/mol |
-
-The built-in set differs from ViennaRNA's `rna_turner1999.par` in parameters the NNDB does not publish or states
-differently: 35 of 96 hairpin mismatches (and with them 3 of 30 tetraloop totals), 18 of 96 1×(n−1) mismatches,
-loop-initiation extrapolation beyond 9 nucleotides (≤ 0.1 kcal/mol) and most mismatch / int21 / int22 / tetraloop and
-some dangle enthalpies.
-Use the parsed file when bit-level parity with ViennaRNA's 1999 model is required.
+| `Turner1999` (= parsed `rna_turner1999.par`) | `params_load_RNA_Turner1999()` | energy equal 3 000 / 3 000 (10–300 nt); structure identical 2 933, the other 67 equal-energy alternatives; committed corpus 2 400 + 300 sequences and the evaluation rows |
 
 The partition function, the pseudoknot predictor, `FindStemLoops`, `PredictStructure` and the single-term public
 functions remain Turner 2004 only.

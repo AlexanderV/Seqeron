@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.GroupBySeedFamily",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3859",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3868",
   "description": "Group miRNAs by identical seed sequence (seed family).",
   "inputSchema": {
     "type": "object",

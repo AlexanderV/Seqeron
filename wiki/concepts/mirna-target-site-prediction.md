@@ -15,7 +15,7 @@ sources:
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
   - tests/TestSpecs/MIRNA-TARGET-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+source_commit: 8971c35adeee762d5332f684245cffa70fcbc147
 created: 2026-07-09
 updated: 2026-12-25
 graph:
@@ -72,7 +72,7 @@ Sites are ranked by efficacy (8mer strongest). Let `seedRC = revcomp(m₂…m₈
 
 Worked oracle (**hsa-let-7a-5p**, seed `GAGGUAG` → `seedRC = CUACCUC`): 8mer `…CUACCUCA…`,
 7mer-m8 `…CUACCUC…`, 7mer-A1 `…UACCUCA…`, 6mer `…UACCUC…`. `FindTargetSites` never emits
-Centered sites (TargetScan 8 drops them); the opt-in `FindCenteredSites` does (Shin 2010; drops candidates that are also 3'-compensatory by default). The opt-in `FindThreePrimeCompensatorySites` emits `ThreePrimeCompensatory` sites per Friedman 2009 (one G:U wobble / mismatch opposite nt 2-7 of a 7mer/8mer, 3'-pairing score >= 6.0 / 7.0; B13 F61). The
+Centered sites (TargetScan 8 drops them); the opt-in `FindCenteredSites` does (Shin 2010; drops candidates that are also 3'-compensatory by default). The opt-in `FindThreePrimeCompensatorySites` emits `ThreePrimeCompensatory` sites per Friedman 2009 (one G:U wobble / mismatch opposite nt 2-7 of a 7mer/8mer, 3'-pairing score >= 6.0 / 7.0; B13 F61); an optional conservation filter (Friedman Table 1 "branch length >= 1.0", per-site score from an alignment + tree via `CreateAlignedSiteBranchLengthScorer`, threshold a caller parameter because 1.0 belongs to Friedman's own tree, B13 F63; MCP `find_three_prime_compensatory_sites`). The
 `Supplementary` member was deleted: 3' pairing is a context term of seed sites, not a class (B13 F38/F45).
 
 ## 2. The finder — `FindTargetSites(mRnaSequence, miRna, minScore = 0.0)`

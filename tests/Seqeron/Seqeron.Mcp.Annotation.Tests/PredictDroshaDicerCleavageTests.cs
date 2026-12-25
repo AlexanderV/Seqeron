@@ -82,10 +82,32 @@ public class PredictDroshaDicerCleavageTests
                 Assert.That(c.ApicalJunction, Is.EqualTo(d.ApicalJunction));
                 Assert.That(c.HasCnncMotif, Is.EqualTo(d.HasCnncMotif));
                 Assert.That(c.HasBasalUgMotif, Is.EqualTo(d.HasBasalUgMotif));
+                Assert.That(c.HasApicalUguGugMotif, Is.EqualTo(d.HasApicalUguGugMotif));
+                Assert.That(c.ApicalUguGugStarts, Is.EqualTo(d.ApicalUguGugStarts));
                 Assert.That(c.DicerRule, Is.EqualTo(dicer.ToString()));
                 Assert.That(c.DroshaRule, Is.EqualTo(drosha.ToString()));
             });
         }
+    }
+
+    // Auyeung 2013 Fig. S7F window through the tool: perfect 30-bp stem (explicit dot-bracket), basal 11-bp ruler -> cut at index 11 (P1),
+    // so P22 = index 32; the loop CCUG followed by the first U of the 3' arm gives UGU starting there.
+    [Test]
+    public void PredictDroshaDicerCleavage_ReportsApicalUguGugWindow()
+    {
+        const string arm5 = "GCAUCGGCAUGCCGAUCGAUCGGCAUCGGA";
+        string rc = new(arm5.Reverse().Select(ch => ch switch { 'A' => 'U', 'U' => 'A', 'G' => 'C', _ => 'G' }).ToArray());
+        string fold = new string('(', 30) + "...." + new string(')', 30) + new string('.', 20);
+        var hit = AnnotationTools.PredictDroshaDicerCleavage(arm5 + "CCUG" + rc + new string('A', 20), 0, fold);
+        var miss = AnnotationTools.PredictDroshaDicerCleavage(arm5 + "CCAC" + rc + new string('A', 20), 0, fold);
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.Cleavage!.DroshaCut5Prime, Is.EqualTo(11));
+            Assert.That(hit.Cleavage.HasApicalUguGugMotif, Is.True);
+            Assert.That(hit.Cleavage.ApicalUguGugStarts, Is.EqualTo(new[] { 32 }));
+            Assert.That(miss.Cleavage!.HasApicalUguGugMotif, Is.False);
+            Assert.That(miss.Cleavage.ApicalUguGugStarts, Is.Empty);
+        });
     }
 
     [Test]
