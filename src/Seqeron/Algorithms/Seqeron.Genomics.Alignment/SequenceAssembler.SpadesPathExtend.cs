@@ -223,9 +223,10 @@ public static partial class SequenceAssembler
     /// <b>ScaffoldingPathExtender</b> per library (<c>ScaffoldingExtensionChooser</c> over the scaffolding index, <c>CompositeGapAnalyzer</c> = local alignment (SSW) + Hamming overlap),
     /// loop-resolving <b>SimpleExtender</b> (<c>investigate_short_loops</c>); then <c>Deduplicate</c>, <c>OverlapRemover</c> (<c>MarkOverlaps</c> + <c>PathSplitter</c>), interstrand-bulge filtering, uncovered edges,
     /// the <c>PathPolisher</c> (<c>DijkstraGapCloser</c>), <c>LoopTraverser</c>, the same finalisation again; the contigs are the scaffolds broken at gaps (<c>ScaffoldBreaker</c>) and deduplicated.
-    /// <para><b>Declared deviations:</b> edge ids are those of <see cref="SpadesGraphEdge"/> (SPAdes: ids of its own numbering), so ties SPAdes resolves by id (path order of equal length, the canonical edge of a pair, the order of the outgoing edges of a vertex,
-    /// the vertex order of the loop traverser) follow this numbering; for a dataset of mate-pair libraries only (<c>HasOnlyMP</c>) the reads of every library with an estimated insert size are also single-read paths with their own extender;
-    /// the RNA / meta / plasmid / moleculo pipelines, strand-specific selection and path filtration (<c>path_cleaning_presets ""</c> in base mode) are not part of the stage;
+    /// <para>Edge ids are those of <see cref="SpadesGraphEdge"/> (the reference's ids with the default <see cref="SpadesEdgeIdOrder.KmerIndex"/>), so ties SPAdes resolves by id (path order of equal length, the canonical edge
+    /// of a pair, the vertex order of the loop traverser) follow them; for a dataset of mate-pair libraries only (<c>HasOnlyMP</c>) the reads of every library with an estimated insert size are also single-read paths with their own extender.</para>
+    /// <para><b>Declared deviations:</b> the outgoing edges of a vertex are visited in edge-id order (reference: the order of the vertex adjacency list);
+    /// the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage;
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
     /// <param name="distances">Result of <see cref="EstimateSpadesDistances"/> (clustered index and scaffolding index per library).</param>

@@ -18,7 +18,7 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L210](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L210)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L212](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L212)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema
@@ -40,6 +40,7 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 | `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (`kmer_heuristic.py`; default true = the real tool, verified against cutadapt 4.4). It skips an adapter when none of its required k-mers occurs at the required read position, which also rejects a few alignable reads (a read lying completely inside a `-b` adapter; a 5' insertion shifting the second chunk out of its window). false = plain aligner. (default: true) |
 | `adapterIndex` | boolean | No | cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last. |
 | `cutadapt44Index` | boolean | No | Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. |
+| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x). |
 
 ## Output Schema
 

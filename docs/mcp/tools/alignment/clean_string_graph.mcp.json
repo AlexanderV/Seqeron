@@ -77,6 +77,10 @@
       "removeDuplicateEdges": {
         "type": "boolean",
         "description": "SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true)"
+      },
+      "containedReads": {
+        "type": "array",
+        "description": "SGA SGContainRemoveVisitor (exact mode): per read, true = the read is contained in another; it is removed with all its edges before the clean-up. Omit when contained reads are already gone."
       }
     },
     "required": [

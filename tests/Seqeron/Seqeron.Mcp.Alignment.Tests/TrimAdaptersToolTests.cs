@@ -119,4 +119,19 @@ public class TrimAdaptersToolTests
         Assert.That(f.Reads[0].Sequence, Is.EqualTo("GGGG"));
         Assert.That(f.Reads[0].Matches.Single().AdapterIndex, Is.EqualTo(1));
     }
+
+    // cutadapt 4.4 finds the empty k-mer of an error count >= 1 (real 4.4 empties GTN with -a AC -e 2 -O 8); 5.x keeps the read.
+    [Test]
+    public void TrimAdapters_Cutadapt44Scoring_SelectsTheKmerFinderOfThatVersion()
+    {
+        var adapters = new[] { new AdapterInput("AC") };
+        var standard = AlignmentTools.TrimAdapters(new[] { "GTN" }, adapters, errorRate: 2, minOverlap: 8);
+        var legacy = AlignmentTools.TrimAdapters(new[] { "GTN" }, adapters, errorRate: 2, minOverlap: 8, cutadapt44Scoring: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(standard.Reads[0].Sequence, Is.EqualTo("GTN"));
+            Assert.That(legacy.Reads[0].Sequence, Is.EqualTo(""));
+            Assert.That(AlignmentTools.FindAdapterMatch("GTN", adapters, errorRate: 2, minOverlap: 8, cutadapt44Scoring: true).Match, Is.Not.Null);
+        });
+    }
 }
