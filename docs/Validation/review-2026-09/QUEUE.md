@@ -106,6 +106,7 @@ is simply recorded instead of chased.
 
 ## State (2026-12-24) — B14-B23 resumed on the owner's word ("Запусти від B14 до B24")
 - 2026-12-24 23:44 UTC: the owner's word lifted the pause for the range B14 to B24. Resumed with a poke-only scheduled task into the existing session (message: resume from your own pause note, merge the branch first, same rules, one State line "RESUMED by the owner"): B14, B15 (R2-A8 next), B17 (decision: run the full test set, then push), B18 (the InParanoid comparison stays an open request to the owner, not waited for), B21 (the 5 failing `Mc_*` annotation fuzz tests reported by B19 first), B22, B23.
+- B23 RESUMED by the owner 2026-12-25 14:43 UTC (the owner's own word in the session, "Відновити B23"): next = WP20 (rest), WP25, WP21–WP24, then full fast tier, audit round 3, duplication sweep, final audit, heavy tier.
 - Not resumed because finished: B16, B19, B20 (reports with `## Leftovers`, zero DOABLE). B24 is not run (finished 2026-10-10; the owner's earlier decision "Ні, не запускати" stands). **Still paused by the owner's earlier word and not in this range: B25, B26 and the build batches B27 to B34 (B28 not launched).** They wait for the owner.
 
 ## State (2026-12-22, later) — B14-B23 launched together on the owner's word (all 10 at once)
