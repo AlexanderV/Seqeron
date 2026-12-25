@@ -6,7 +6,8 @@ namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
 /// Chromosomal point mutations conferring resistance (META-RESIST-001): PointFinder as run by ResFinder 4.7.3 with
-/// BLAST on an assembly (<c>run_resfinder.py --point -ifa</c>).
+/// BLAST on an assembly (<c>run_resfinder.py --point -ifa</c>); the read-input path is in
+/// <see cref="FindPointMutationsInReads"/>.
 /// </summary>
 public static partial class MetagenomicsAnalyzer
 {
@@ -69,7 +70,11 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="QueryEnd">1-based end on the contig.</param>
     public sealed record PointFinderRegion(
         string Gene, string ReferenceId, string ContigId, double PercentIdentity, double Coverage, int AlignmentLength,
-        int ReferenceLength, int ReferenceStart, int ReferenceEnd, int QueryStart, int QueryEnd);
+        int ReferenceLength, int ReferenceStart, int ReferenceEnd, int QueryStart, int QueryEnd)
+    {
+        /// <summary>Mean read depth (read input only; see <see cref="FindPointMutationsInReads"/>).</summary>
+        public double? Depth { get; init; }
+    }
 
     /// <summary>One sequence variation (ResFinder <c>seq_variations</c>).</summary>
     /// <param name="Gene">Gene of <c>genes.txt</c>.</param>
@@ -125,7 +130,8 @@ public static partial class MetagenomicsAnalyzer
     /// nucleotide by nucleotide for the genes of <c>RNA_genes.txt</c> and for the promoter part of
     /// <c>…-promoter-size-Nbp</c> genes.</para>
     /// <para>The output is ResFinder 4.7.3's, defects included (see <see cref="PointFinderOptions.CorrectReferenceDefects"/>
-    /// to correct them). Read mapping (KMA) and the HTML/JSON file layout are not provided.</para>
+    /// to correct them). For sequencing reads use <see cref="FindPointMutationsInReads"/>. The HTML/JSON file layout is not
+    /// provided.</para>
     /// </remarks>
     /// <param name="contigs">Assembled contigs (id, nucleotide sequence).</param>
     /// <param name="database">Species database (<see cref="PointFinderDatabase.Parse"/>).</param>
@@ -198,6 +204,13 @@ public static partial class MetagenomicsAnalyzer
         public int ReferenceLength { get; } = referenceLength;
 
         public List<PointMismatch> Mismatches { get; set; } = [];
+
+        // Read input: the values KMA prints (the BLAST ones are derived from the HSP).
+        public double? PercentIdentity { get; init; }
+
+        public double? PercentCoverage { get; init; }
+
+        public double? Depth { get; init; }
     }
 
     // Blaster with cut_off = False, min_cov = 1 % and allowed_overlap = 0, one database per gene.
@@ -313,14 +326,16 @@ public static partial class MetagenomicsAnalyzer
         private readonly StringBuilder _table;
         private readonly StringBuilder _unknown = new();
 
-        public PointFinderReport(PointFinderDatabase database, PointFinderOptions options, List<string> genes)
+        public PointFinderReport(PointFinderDatabase database, PointFinderOptions options, List<string> genes,
+            string method = "blast")
         {
             _database = database;
             _options = options;
             _table = new StringBuilder("Chromosomal point mutations - Results\nSpecies: ").Append(options.Species)
                 .Append("\nGenes: ").AppendJoin(", ", genes)
-                .Append("\nMapping methode: blast\n\n\nKnown Mutations\n");
-            if (options.Genes is null || options.CorrectReferenceDefects)
+                .Append("\nMapping methode: ").Append(method).Append("\n\n\nKnown Mutations\n");
+            // With reads the "excluded" heading stands where the entry does in ResFinder's result dictionary.
+            if (method == "blast" && (options.Genes is null || options.CorrectReferenceDefects))
                 _table.Append("\nexcluded\n");
         }
 
@@ -329,6 +344,12 @@ public static partial class MetagenomicsAnalyzer
         public string Table => _options.IncludeUnknownMutations
             ? _table + "\n\nUnknown Mutations \n" + _unknown
             : _table.ToString();
+
+        // With reads ResFinder looks the whole template name up in the RNA gene list, which never matches a
+        // "gene_copy_accession" name: RNA genes get the protein table layout.
+        public bool RnaByWholeName { get; init; }
+
+        public void Heading(string name) => _table.Append('\n').Append(name).Append('\n');
 
         public void Excluded(string gene, string reason)
             => _table.Append('\n').Append(gene.Split('_')[0]).Append('\n').Append(reason).Append('\n');
@@ -356,7 +377,7 @@ public static partial class MetagenomicsAnalyzer
 
         private void Mutations(string gene, string name, List<PointMismatch> mismatches, int referenceLength)
         {
-            bool rna = _database.RnaGeneSet.Contains(gene.Split('_')[0]);
+            bool rna = _database.RnaGeneSet.Contains(RnaByWholeName ? gene : gene.Split('_')[0]);
             var known = new List<string>();
             var unknown = new List<string>();
             var all = new List<string>();
@@ -579,8 +600,11 @@ public static partial class MetagenomicsAnalyzer
                 _regionKeys.Add(key);
                 geneRegions.Add((key, header));
                 Regions.Add(new PointFinderRegion(gene, header, contigs[h.Contig].ContigId,
-                    100.0 * h.Identities / h.Length, 100.0 * h.Coverage, h.Length, hit.ReferenceLength,
-                    h.SubjectStart, h.SubjectEnd, h.QueryStart, h.QueryEnd));
+                    hit.PercentIdentity ?? 100.0 * h.Identities / h.Length, hit.PercentCoverage ?? 100.0 * h.Coverage,
+                    h.Length, hit.ReferenceLength, h.SubjectStart, h.SubjectEnd, h.QueryStart, h.QueryEnd)
+                {
+                    Depth = hit.Depth,
+                });
 
                 string regionName = PointFinderPhenotypeTable.RenamePromoter(geneRegions[0].Header.Replace("_", ";;"));
                 string regionIds = string.Join(";;", geneRegions.Select(r => r.Key));
