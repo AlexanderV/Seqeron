@@ -59,6 +59,10 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_env_oracle.jsonl.gz" />
     <!-- B09 WP110d (F434): the command of clustalw in the configuration files (.embossrc of the home directory and of EMBOSSRC; EMMA_CLUSTALW_RC=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_rc_oracle.jsonl.gz" />
+    <!-- B09 WP112z2: inputs named as a user writes them (R15-12u) and ACD files without an item the program reads (R15-12v); generate_emboss_prog_wp112z2_oracle.py emma / missingemma. -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2acd_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2regexp_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

@@ -131,7 +131,7 @@ public static class EmbossShowfeatProgram
             r = r with { Width = 0 };
         }
 
-        var annotation = EmbossRangeSpec.Parse(r.Annotation);
+        var annotation = EmbossRangeSpec.Parse(r.Annotation, readFile: name => EmbossSeqall.NamedFileText(r.Files, name));             // "@file" is a file of the run
         var sb = new StringBuilder();
         r.Written?.Invoke(sb.ToString);
         int count = 0;

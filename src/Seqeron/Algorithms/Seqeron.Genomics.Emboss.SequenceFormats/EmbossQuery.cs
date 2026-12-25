@@ -347,8 +347,11 @@ public static class EmbossQueryParse
     /// <summary>The result of <see cref="ParseRead"/>: success, the text of the file the query reads from (null for a database query) and the offset in it.</summary>
     public sealed record ReadResult(bool Ok, string? Text, string Filename, bool Asis, string? DbName = null)
     {
-        /// <summary>The files of a database in reading order (one text for a file).</summary>
+        /// <summary>The files of a database or of a wildcard name in reading order (one text for a file).</summary>
         public IReadOnlyList<string>? Texts { get; init; }
+
+        /// <summary>The names of the files of <see cref="Texts"/> (the files a wildcard stands for, the files of a database directory).</summary>
+        public IReadOnlyList<string>? Names { get; init; }
 
         /// <summary>The method of the database reads one entry at a time (<c>textin-&gt;Single</c>): the text of the file from the offset of each hit, in the order of the hits.</summary>
         public IReadOnlyList<string>? HitTexts { get; init; }
@@ -685,10 +688,14 @@ public static class EmbossQueryParse
         }
 
         // a file name with a possible query
-        if (env.Matching is { } matching && queryDb.AsSpan().IndexOfAny('*', '?') >= 0 && matching(queryDb).Count > 0)
+        if (env.Matching?.Invoke(queryDb) is { Count: > 0 } matched)
         {
+            // ajTextinAccessFile (ajTextinAccessOffset) of a wildcard: the files are read one after the other as one list file; the input keeps the wildcard as its file name
             qry.Filename = queryDb;
-            return new ReadResult(true, null, queryDb, false) { Texts = [.. matching(queryDb).Select(n => env.Files(n.Contains('/', StringComparison.Ordinal) ? n : "./" + n) ?? "")] };       // the name the messages print
+            if (qry.Fpos != 0)
+                qry.QryFields = "";
+            List<string> found = [.. matched.Select(n => env.Files(n) ?? "")];
+            return new ReadResult(true, found[0], queryDb, false) { Texts = found, Names = matched };
         }
 
         string? text = env.Files(queryDb);
@@ -753,16 +760,21 @@ public static class EmbossQueryParse
         }
 
         var texts = new List<string>();
+        var paths = new List<string>();
         foreach (string n in accepted)
         {
-            string? t = env.Files(dir == "./" ? n : dir + n);
+            string path = dir == "./" ? n : dir + n;
+            string? t = env.Files(path);
             if (t is not null)
+            {
                 texts.Add(t);
+                paths.Add(path);
+            }
         }
 
         if (texts.Count == 0)
             return new ReadResult(false, null, "", false);
-        return new ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts };
+        return new ReadResult(true, texts[0], qry.Filename, false, qry.DbName) { Texts = texts, Names = paths };
     }
 
     // ajFilenameTestExclude: the name matches a pattern of the include list and none of the exclude list (patterns separated by blanks, commas, semicolons)
@@ -1108,7 +1120,7 @@ public static class EmbossQueryParse
         if (dbstat || ret)
             return true;
         // ajFilewildnameExists: the standard input and the output of a command (a name that ends with '|') always exist
-        if (db == "stdin" || db.EndsWith('|') || env.Files(db) is not null || (env.Matching is { } matching && db.AsSpan().IndexOfAny('*', '?') >= 0 && matching(db).Count > 0))
+        if (db == "stdin" || db.EndsWith('|') || env.Files(db) is not null || env.Matching?.Invoke(db) is { Count: > 0 })
         {
             ret = true;
             dbstat = false;

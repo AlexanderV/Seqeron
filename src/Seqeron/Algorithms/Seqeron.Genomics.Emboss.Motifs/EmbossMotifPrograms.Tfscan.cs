@@ -26,7 +26,8 @@ public static partial class EmbossMotifPrograms
             return EmbossProgramBase.Died(ctx);
         EmbossReportArgs.Opened? report;
         char cp;
-        string dataText = "", dataName = "";
+        string dataText = "";
+        EmbossProgramFatalException? unreadable = null;                    // a custom file that is a directory: opened by the ACD, the run ends when the program reads it
         int mismatch, minlength;
         try
         {
@@ -46,14 +47,18 @@ public static partial class EmbossMotifPrograms
             {
                 string name = custom ?? "tfscan.dat";
                 string? text = DataFileText(files, name);
-                if (text is null && EmbossMatrixf.IsUnheldDataFile(name))
-                    throw new NotSupportedException($"tfscan -custom {name}: a file of the data directory of the installation is not held by the port.");
-                if (text is null)
+                var directory = text is null ? EmbossSeqall.DirectoryRead(files, name) : null;
+                if (text is null && directory is null)
+                {
+                    if (EmbossMatrixf.IsUnheldDataFile(name))
+                        throw new NotSupportedException($"tfscan -custom {name}: a file of the data directory of the installation is not held by the port.");
                     throw a.Die("custom", $"Error: Unable to open data file '{name}' for input");
+                }
+
                 if (cp == 'C')
                 {
-                    dataText = text;
-                    dataName = name;
+                    dataText = text ?? "";
+                    unreadable = directory;
                 }
             }
 
@@ -69,6 +74,8 @@ public static partial class EmbossMotifPrograms
 
         if (report is null)
             return EmbossProgramBase.Died(ctx, "outfile");
+        if (unreadable is not null)
+            throw unreadable;
 
         string pname = "";
         if (cp != 'C')
@@ -86,7 +93,6 @@ public static partial class EmbossMotifPrograms
             dataText = text;
         }
 
-        _ = dataName;
         var lines = EmbossPat.Lines(dataText);
         var crs = dataText.Split('\n').Select(x => x.EndsWith('\r')).ToList();
         var buffer = new TfLineBuffer();

@@ -38,7 +38,7 @@ public static partial class EmbossPairwisePrograms
             name = a.String("name", "");
             comment = a.String("comment", "");
             append = a.Bool("append", false);
-            string baseName = EmbossOutPath.DefaultBaseName("", a.Raw("sequences") ?? "");
+            string baseName = EmbossOutPath.DefaultBaseName("", set.Usa);
             var admission = new EmbossAlignArgs.AlignAdmission
             {
                 MinSequences = pairs ? 2 : set.Seqs.Count,

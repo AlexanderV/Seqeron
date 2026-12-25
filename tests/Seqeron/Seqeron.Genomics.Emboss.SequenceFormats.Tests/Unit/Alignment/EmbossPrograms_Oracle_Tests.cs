@@ -105,6 +105,19 @@ public class EmbossPrograms_Oracle_Tests
     public void Wp112zGroup_HasAtLeast200Rows(string group)
         => Assert.That(RowsPerProgram(group, ".z").Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
 
+    // the groups of B09 WP112z2 (the sets .z2; every row names its program): sequence and data inputs named by wildcards, lists and directories (wildin, datain: R15-12u), the files that a run leaves when it stops
+    // (outfail), edited ACD files without an item the program reads or with one of another type, a bad attribute value or syntax faults (acdmissing, acdparse: R15-12v), a regexp item (acdregexp: R15-12t4)
+    // and a graph output with the name of an input (graphin: R15-12v)
+    [TestCase("wildin")]
+    [TestCase("datain")]
+    [TestCase("outfail")]
+    [TestCase("acdregexp")]
+    [TestCase("acdmissing")]
+    [TestCase("acdparse")]
+    [TestCase("graphin")]
+    public void Wp112z2Group_HasAtLeast200Rows(string group)
+        => Assert.That(RowsPerProgram(group, ".z2").Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+
     // the rows of a group of the families run in this test project; the family emma (ProgressiveAlignment.Tests) is run by EmbossEmma_Oracle_Tests
     [TestCaseSource(nameof(Groups))]
     public void Group_HasAtLeast200Rows(string group)
@@ -348,8 +361,8 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r5 = program.EndsWith(".r5", StringComparison.Ordinal);
         // the sets .u (B09 WP112u) and .y (B09 WP112y) hold few rows of every program of a family
         bool wp112u = program.EndsWith(".u", StringComparison.Ordinal) || program.EndsWith(".y", StringComparison.Ordinal);
-        bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal) || program.EndsWith(".z", StringComparison.Ordinal);       // B09 WP112y2 / WP112z: the rows name their programs
-        bool plot = program.Contains(".plot", StringComparison.Ordinal);
+        bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal) || program.EndsWith(".z", StringComparison.Ordinal) || program.EndsWith(".z2", StringComparison.Ordinal);       // B09 WP112y2 / WP112z / WP112z2: the rows name their programs
+        bool plot = program.Contains(".plot", StringComparison.Ordinal) || program.StartsWith("graphin_", StringComparison.Ordinal);       // the sets whose rows draw graphs
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
         int rows = 0, nonEmpty = 0, died = 0, refused = 0;

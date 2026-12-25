@@ -34,7 +34,7 @@ public static partial class EmbossSequencePrograms
         var sets = EmbossSeqset.ReadAll("nthseqset", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", features);
         if (sets is null)
             return EmbossProgramBase.Died(ctx);
-        a.SaveInput("", a.Raw("sequence") ?? "");                 // the file of the set names an output that is given no value (acdOutFilename)
+        a.SaveInput("", sets[0].Usa);                             // the file of the set names an output that is given no value (acdOutFilename)
         int n;
         EmbossOutseqOptions outOptions;
         try
@@ -82,7 +82,7 @@ public static partial class EmbossSequencePrograms
         try
         {
             op = a.List("operator", "OR", ListorValues, 1, 1, ",")[0];
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "listor", "firstsequences", "", "list"), files);      // the set is named by its file
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", seq1.Usa) + ".list", files);                  // the set is named by its file
         }
         catch (EmbossAcdDieException e)
         {

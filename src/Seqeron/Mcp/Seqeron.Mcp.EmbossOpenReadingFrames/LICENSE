@@ -8,7 +8,7 @@ Every source file of the assembly carries an SPDX-License-Identifier header.
 
 The other Seqeron assemblies are licensed under the MIT licence (the LICENSE file at the repository root). They do not reference,
 load or call this assembly. This assembly references them; it is distributed under the licence stated here, not under the MIT licence.
-The embedded PCRE (Motifs assembly, University of Cambridge licence: acknowledgement sentence and marking of altered versions) and the zlib deflate port (SequenceFormats assembly, zlib licence) keep their own terms.
+The embedded PCRE (SequenceFormats assembly, University of Cambridge licence: acknowledgement sentence and marking of altered versions) and the zlib deflate port (SequenceFormats assembly, zlib licence) keep their own terms.
 See docs/Validation/review-2026-09/LICENSES.md for the inventory of third-party programs and the licence of every assembly.
 
 ----------------------------------------------------------------------------------------------------

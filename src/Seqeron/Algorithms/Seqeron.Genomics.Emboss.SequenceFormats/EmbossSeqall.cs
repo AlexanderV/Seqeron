@@ -48,6 +48,14 @@ public sealed class EmbossSeqall
     // the sequence object of the stream is one object that every read refills (ajSeqClear does not reset Offset and Offend: they stay from the sequence before; B09 WP61, F280)
     private EmbossSeq? _last;
     private bool _exhausted;
+    private bool _set;                                  // the stream reads a set (ajSeqsetRead, ajSeqsetallRead)
+    private int _openBegin, _openEnd;                   // the range of the input when its first entry is opened (a list: that of the first entry of the list)
+
+    /// <summary><c>seqin-&gt;Input-&gt;Qry</c>: the USA being read (an entry of a list file has its own).</summary>
+    internal string CurrentUsa => _textin.Qry;
+
+    /// <summary>The USA being read when the input was opened: <c>ajSeqsetGetUsa</c> of a set, <c>ajSeqallGetUsa</c> of a stream in front of its second sequence.</summary>
+    public string FirstUsa { get; private set; } = "";
 
     /// <summary>The name of the configuration file in the messages of the library (the generator of the oracles replaces the path of the work directory by this name).</summary>
     internal const string ConfigName = "<WORK>/.embossrc";
@@ -62,6 +70,7 @@ public sealed class EmbossSeqall
             Names = names,
             IsServer = name => names?.IsServerName(name) ?? false,
             Directory = dir => ListDirectory(files, dir),
+            Matching = pattern => Matching(files, pattern),
         };
     }
 
@@ -77,23 +86,90 @@ public sealed class EmbossSeqall
     internal static string? RunFileText(IReadOnlyDictionary<string, string> files, string name)
         => InputText(files, name) ?? InputText(files, EmbossOutPath.Listed(name), name);
 
-    // the text of an ACD infile item: ajFileNewInNamePathS gives a name without a path the current directory ("./name"), which is the name the file messages print
+    // the text of an ACD infile item: ajFileNewInNamePathS gives a name without a path the current directory ("./name"), which is the name the file messages print; a wildcard stands for the first of its files
     internal static string? InfileText(IReadOnlyDictionary<string, string> files, string name)
-        => InputText(files, name, name.Contains('/', StringComparison.Ordinal) ? name : "./" + name);
+    {
+        if (IsWildName(name))
+            return NamedFileText(files, name);
+        return InputText(files, name, name.Contains('/', StringComparison.Ordinal) ? name : "./" + name)
+            ?? InputText(files, EmbossOutPath.Listed(name), name);
+    }
 
     // the text of an input file of the run; null when there is none. A directory opens as a file (fopen), and the first read of it ends the run
     internal static string? InputText(IReadOnlyDictionary<string, string> files, string name, string? printed = null)
     {
         if (files.TryGetValue(name, out string? text))
             return text;
-        if (name.Length > 0 && EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), name))
-            throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{printed ?? name}' ferror:1 21: Is a directory\n");
-        return null;
+        return DirectoryRead(files, name, printed) is { } fatal ? throw fatal : null;
+    }
+
+    /// <summary>
+    /// The end of the run when a file that the program reads is a directory of the run <paramref name="files"/>: <c>fopen</c> opens a directory, and the first read of it is fatal (<c>ajfileio.c</c>);
+    /// <paramref name="printed"/> is the name of the message when it is not <paramref name="name"/>.
+    /// </summary>
+    /// <returns>The exception of the fatal error; null when the name is no directory.</returns>
+    public static EmbossProgramFatalException? DirectoryRead(IReadOnlyDictionary<string, string> files, string name, string? printed = null)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Length > 0 && EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), name)
+            ? EmbossProgramFatalException.UnreadableDirectory(printed ?? name)
+            : null;
+    }
+
+    // ajFileNewInNameS / ajFilewildnameExists take a name as a wildcard when its last part holds '*' or '?' (directory names are taken as written)
+    internal static bool IsWildName(string name) => name.AsSpan(name.LastIndexOf('/') + 1).IndexOfAny('*', '?') >= 0;
+
+    // ajFileNewListinPathWild: the files and subdirectories a wildcard name stands for, each named by the directory of the pattern as written ("./" when it has none) and the name of the entry; the outputs that are open
+    // are files of their directory too. The library lists the directory, so the order is the one of the file system: this port takes the ordinal order. Empty when the name is no wildcard or nothing matches
+    internal static IReadOnlyList<string> Matching(IReadOnlyDictionary<string, string> files, string pattern)
+    {
+        if (!IsWildName(pattern))
+            return [];
+        int slash = pattern.LastIndexOf('/');
+        string written = pattern[..(slash + 1)], name = pattern[(slash + 1)..];
+        string directory = EmbossOutPath.Listed(written);
+        if (directory.Length > 0 && !directory.EndsWith('/'))
+            directory += "/";
+        IEnumerable<string> keys = EmbossAcdArgs.CurrentRun is { } run ? files.Keys.Union(run.Disk.OutputNames, StringComparer.Ordinal) : files.Keys;
+        string prefix = written.Length == 0 ? "./" : written;
+        return [.. Entries(keys, directory, entry => EmbossWild.Match(entry, name)).Select(path => prefix + path[directory.Length..])];
+    }
+
+    /// <summary>
+    /// The file <c>ajFileNewInNameS</c> opens for <paramref name="name"/> in the run <paramref name="files"/>: the first file a wildcard stands for (its directory as written, or "./", and the entry), else the name of a file or of
+    /// a directory ("./name" is the file "name"); null when nothing can be opened.
+    /// </summary>
+    public static string? OpenedName(IReadOnlyDictionary<string, string> files, string name)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(name);
+        if (IsWildName(name))
+            return Matching(files, name) is [var first, ..] ? first : null;
+        bool there = files.ContainsKey(name) || files.ContainsKey(EmbossOutPath.Listed(name)) || EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), name);
+        return there ? name : null;
+    }
+
+    /// <summary>
+    /// <c>ajFileNewInNameS</c> of a file of the run <paramref name="files"/> that is read line by line (<c>ajReadline</c>: a list file, a pattern file, an infile, a feature table): the first of the files a wildcard stands for
+    /// (<c>ajReadline</c> goes to no further file), else the file of the name ("./name" is the file "name"); <c>stdin</c> is the standard input of the run.
+    /// </summary>
+    /// <returns>The text of the file; null when it cannot be opened.</returns>
+    /// <exception cref="EmbossProgramFatalException">The name is a directory: it opens, and the first read of it ends the run.</exception>
+    public static string? NamedFileText(IReadOnlyDictionary<string, string> files, string name)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(name);
+        if (name == "stdin")
+            return EmbossRunEnvironment.Current.Stdin ?? "";
+        if (IsWildName(name))
+            return Matching(files, name) is [var first, ..] ? RunFileText(files, first) ?? "" : null;
+        return RunFileText(files, name);
     }
 
     // the entries of a directory that match a wildcard name (files and subdirectories, as the keys of the run name them), in ordinal order; "directory" is empty or ends in '/'
-    internal static IEnumerable<string> Entries(IReadOnlyDictionary<string, string> files, string directory, Func<string, bool> matches)
-        => files.Keys
+    internal static IEnumerable<string> Entries(IEnumerable<string> paths, string directory, Func<string, bool> matches)
+        => paths
             .Where(key => key.StartsWith(directory, StringComparison.Ordinal))
             .Select(key => key.IndexOf('/', directory.Length) is var end && end < 0 ? key : key[..end])
             .Where(entry => matches(entry[directory.Length..]))
@@ -126,8 +202,16 @@ public sealed class EmbossSeqall
     /// <param name="storeText">The readers store the text of every entry (the ACD attribute <c>entry: Y</c> of <c>entret</c>).</param>
     /// <param name="definitions">The texts of the configuration files (<c>.embossrc</c>) that define databases for the USAs <c>db:id</c>; null = none.</param>
     public static EmbossSeqall? Open(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, bool features, EmbossFeatureReadContext context, string sequenceType = "gapany", bool single = false, IReadOnlyList<string>? definitions = null, bool storeText = false)
+        => Open(program, spec, files, q, features, context, sequenceType, single, definitions, storeText, set: false);
+
+    // the input of an ACD seqset or seqsetall: its reader keeps the range of an entry of a list file for every member
+    internal static EmbossSeqall? OpenSet(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, bool features, EmbossFeatureReadContext context, string sequenceType)
+        => Open(program, spec, files, q, features, context, sequenceType, single: false, definitions: null, storeText: false, set: true);
+
+    private static EmbossSeqall? Open(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, bool features, EmbossFeatureReadContext context, string sequenceType, bool single, IReadOnlyList<string>? definitions, bool storeText, bool set)
     {
         context.Program = program;
+        int reported = context.Messages.Count;
         // a command-line run has read its configuration files and printed their messages; a typed call gives the definitions
         EmbossNames? names = definitions is null ? EmbossRunEnvironment.Current.Configuration : null;
         bool read = names is not null;
@@ -144,7 +228,7 @@ public sealed class EmbossSeqall
             }
         }
 
-        var all = new EmbossSeqall(context, files, names);
+        var all = new EmbossSeqall(context, files, names) { _set = set };
         var o = all._opt;
         // ajSeqinUsa, then the associated qualifiers
         all._textin.Qry = spec;
@@ -194,6 +278,11 @@ public sealed class EmbossSeqall
             context.Fatal = true;
             return null;
         }
+        catch (EmbossProgramFatalException e) when (context.Messages.Count > reported)
+        {
+            // what the opening has reported goes in front of the fatal message (ajFatal ends the run wherever the input is opened: on the command line and at a prompt)
+            throw new EmbossProgramFatalException(string.Join('\n', context.Messages.Skip(reported).Append(e.Message)));
+        }
         finally
         {
             context.ObjectFormat = o.ObjectFormat;
@@ -205,6 +294,7 @@ public sealed class EmbossSeqall
             return null;
         }
 
+        all.FirstUsa = all.CurrentUsa;
         if (single)
         {
             // acdSetSeq: the range comes with the sequence (the begin and end of the USA), -sbegin / -send replace it; a nucleotide sequence that is to be reversed is reversed at once
@@ -224,16 +314,16 @@ public sealed class EmbossSeqall
             return all;
         }
 
-        // now the begin, end and reverse options
+        // now the begin, end and reverse options (ajSeqsetRead takes the range of a set before it reads the first entry)
+        int begin = set ? all._openBegin : o.Begin, end = set ? all._openEnd : o.End;
+        if (begin != 0)
+            all._begin = begin;
         if (o.Begin != 0)
-        {
-            all._begin = first.Begin = o.Begin;
-        }
-
+            first.Begin = o.Begin;
+        if (end != 0)
+            all._end = end;
         if (o.End != 0)
-        {
-            all._end = first.End = o.End;
-        }
+            first.End = o.End;
 
         if (first.Type == "N" && q.Reverse)
         {
@@ -338,7 +428,12 @@ public sealed class EmbossSeqall
 
         _input?.MarkFormatSet();                                                // ajSeqsetRead: seqinFormatSet on the next sequence object
         if (applyRange)
-            EmbossSeqRange.SetRange(seq!, _begin, _end);                        // ajSeqsetallRead does not set the range of the members
+        {
+            // ajSeqsetRead (ajSeqsetallRead does neither): the position of a list entry holds for one member, then the range of the set fills what a member has not
+            if (_usalist is not null)
+                ClearPos();
+            EmbossSeqRange.SetRange(seq!, _begin, _end);
+        }
         return seq;
     }
 
@@ -397,8 +492,10 @@ public sealed class EmbossSeqall
         EmbossSeq? t = null;
         if (_input is null)
         {
-            if (!UsaProcess() && !UsalistAny)
+            // ajSeqsetRead opens the input itself: the set is not read when that fails, also when a list has more entries (ajSeqRead goes on to them)
+            if (!UsaProcess() && (_set || !UsalistAny))
                 return null;
+            (_openBegin, _openEnd) = (_opt.Begin, _opt.End);
             if (UsalistAny)
                 listdata = true;
             ClearNewfile();
@@ -421,7 +518,8 @@ public sealed class EmbossSeqall
             return null;
         }
 
-        if (_usalist is not null)
+        // ajSeqAllRead clears the position of a list entry after the first sequence; a set clears it when it takes the member (NextMember: ajSeqsetRead does, ajSeqsetallRead does not)
+        if (_usalist is not null && !_set)
             ClearPos();
         return t;
     }
@@ -498,7 +596,7 @@ public sealed class EmbossSeqall
             // seqRead with textin->Single: the access method is called again for the next hit; a hit that cannot be read ends the read
             if (_hitTexts.Count == 0)
                 return false;
-            Func<string, string?> lookup = name => _files.TryGetValue(name, out string? s) ? s : null;
+            Func<string, string?> lookup = name => NamedFileText(_files, name);
             t = new EmbossSeqin(_hitTexts.Dequeue(), _opt, _context, lookup).Next();
             if (t is null)
                 _hitTexts.Clear();
@@ -521,7 +619,20 @@ public sealed class EmbossSeqall
         EmbossQueryParse.ParseRange(ref qrystr, ref _opt.Begin, ref _opt.End, ref _opt.Rev);
         if (EmbossQueryParse.ParseListfile(ref qrystr))
             return ListProcess(qrystr);
-        var r = EmbossQueryParse.ParseRead(ref qrystr, _textin, FormatKnown, _env, _context);
+        EmbossQueryParse.ReadResult r;
+        try
+        {
+            r = EmbossQueryParse.ParseRead(ref qrystr, _textin, FormatKnown, _env, _context);
+        }
+        catch (EmbossProgramFatalException)
+        {
+            // the port reads a file where the query is parsed; the library opens it there (a directory opens) and sets the format (with its message for an unknown one) before the first read fails
+            _opt.Format = _textin.Formatstr.Length > 0 ? _textin.Formatstr : null;
+            _opt.PrefixFormat = null;
+            _ = new EmbossSeqin("", _opt, _context, _ => null);
+            throw;
+        }
+
         if (!r.Ok)
             return false;
         // seqinFormatSet: the format named for the input (an unknown one is reported by the reader, which then tries the formats in turn)
@@ -529,6 +640,7 @@ public sealed class EmbossSeqall
         _opt.PrefixFormat = null;
         _opt.Filename = r.Filename;
         string text = r.Text!;
+        var texts = r.Texts is { Count: > 1 } several ? several : null;
         if (r.DbName is not null)
             _opt.Db = r.DbName;                                     // textAccessDirect: the sequences of a database carry its name
         long fpos = _textin.Query.Fpos;
@@ -538,8 +650,10 @@ public sealed class EmbossSeqall
         {
             _opt.FullText = text;
             text = fpos < text.Length ? text[(int)fpos..] : "";
+            if (texts is not null)
+                texts = [text, .. texts.Skip(1)];                  // ajTextinAccessOffset positions the first file only
         }
-        Func<string, string?> lookup = name => _files.TryGetValue(name, out string? s) ? s : null;
+        Func<string, string?> lookup = name => NamedFileText(_files, name);
         _hitTexts = null;
         if (r.HitTexts is { } hits)
         {
@@ -548,9 +662,9 @@ public sealed class EmbossSeqall
             return true;
         }
 
-        _input = r.Texts is { Count: > 1 } texts ? new EmbossSeqin(texts, _opt, _context, lookup) : new EmbossSeqin(text, _opt, _context, lookup);
-        if (r.Texts is null or { Count: <= 1 } && !r.Asis && fpos <= 0)
-            EmbossAcdArgs.CurrentRun?.Disk.Read(r.Filename, _input.Lines, text);
+        _input = texts is not null ? new EmbossSeqin(texts, _opt, _context, lookup) : new EmbossSeqin(text, _opt, _context, lookup);
+        if (texts is null && !r.Asis && fpos <= 0)
+            EmbossAcdArgs.CurrentRun?.Disk.Read(r.Names is [var only] ? only : r.Filename, _input.Lines, text);
         return true;
     }
 
@@ -566,7 +680,8 @@ public sealed class EmbossSeqall
         if (_expansions[listfile] > 2000)
             throw new InvalidOperationException("The reference program never stops on this input: a list file names itself.");
         var list = new List<UsaNode>();
-        if (!_files.TryGetValue(listfile, out string? text))
+        string? text = NamedFileText(_files, listfile);
+        if (text is null)
         {
             _context.Error($"Failed to open list file '{listfile}'");
             _depth--;

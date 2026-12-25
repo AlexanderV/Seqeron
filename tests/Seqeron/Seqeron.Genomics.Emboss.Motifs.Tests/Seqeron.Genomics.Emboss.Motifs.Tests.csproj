@@ -48,10 +48,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- B09 WP67 (F306): PCRE 7 (libepcre of EMBOSS 6.6.0) compile errors and matches of the expressions the PROSITE conversion can write; scripts/alignment/generate_emboss_pcre_oracle.py. -->
-    <EmbeddedResource Include="TestData\Alignment\emboss_pcre_oracle.tsv.gz" />
-    <!-- B09 WP113 (F488): the compiler and the DFA matcher of PCRE 7.9 (pcre_dfa_exec, the vector of AJAX); scripts/alignment/generate_emboss_pcre_dfa_oracle.py. -->
-    <EmbeddedResource Include="TestData\Alignment\emboss_pcre_dfa_oracle.tsv.gz" />
     <!-- B09 WP67 (F306): patmatmotifs 6.6.0 on the real PROSITE release 2026_04 (85 runs of the user-run Docker package handoff/WP62-patmatmotifs-prosite); scripts/alignment/convert_patmatmotifs_prosite_returned.py. -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prosite_returned_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prosite_release_data.json.gz" />

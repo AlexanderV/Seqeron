@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Port of the EMBOSS 6.6.0 AJAX / NUCLEUS libraries (library source files carry the GNU Lesser General Public License, version 2.1 or later).
-// Part of Seqeron.Genomics.Emboss.Motifs, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
+// Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 #pragma warning disable S3776, S107, S1854, S1066, S3358, S1125, S127, S1905, S2681, S1121, S3376, S3871, S1994, S2325, S3923, S1694
-namespace Seqeron.Genomics.Emboss.Motifs;
+namespace Seqeron.Genomics.Emboss.SequenceFormats;
 
 using Seqeron.Genomics.Analysis;
 
@@ -21,7 +21,7 @@ public sealed class EmbossPcreException(string message, int position) : Exceptio
 /// <c>(*CR)</c> ... <c>(*BSR_UNICODE)</c> settings at the start. Two matchers run over the same tree: the Perl-compatible backtracking matcher (<see cref="Exec"/>: the constructs of PROSITE expressions and the ordinary ones; recursion and verbs are
 /// not ported there) and the DFA matcher <c>pcre_dfa_exec</c> (<see cref="ExecDfa"/>, <c>EmbossPcre.Dfa.cs</c>: every match from the leftmost start, the items the DFA algorithm does not know end the search with its error).
 /// </summary>
-internal sealed partial class EmbossPcre
+public sealed partial class EmbossPcre
 {
     private abstract class Node
     {
@@ -411,10 +411,12 @@ internal sealed partial class EmbossPcre
     }
 
     /// <summary>The result of a search: the offset of the match in the subject and its length (<c>ajRegOffset</c>, <c>ajRegLenI(0)</c>).</summary>
-    internal readonly record struct Match(int Offset, int Length);
+    /// <param name="Offset">The offset of the match (<c>ajRegOffset</c>).</param>
+    /// <param name="Length">The length of the match (<c>ajRegLenI(0)</c>).</param>
+    public readonly record struct Match(int Offset, int Length);
 
     /// <summary><c>pcre_exec</c> of the subject <paramref name="s"/> from its first character: the first match found in the order of Perl (a start position tried after another), or null.</summary>
-    internal Match? Exec(string s)
+    public Match? Exec(string s)
     {
         var m = new Matcher(s, this);
         for (int start = 0; start <= s.Length; start++)
@@ -430,7 +432,7 @@ internal sealed partial class EmbossPcre
     }
 
     /// <summary><c>pcre_dfa_exec</c> as the PROSITE programs use it: the matches of the first start (longest first), or null when there is no match or the DFA matcher stops with an error.</summary>
-    internal List<Match>? ExecAll(string s)
+    public List<Match>? ExecAll(string s)
     {
         var r = ExecDfa(s);
         return r.Pairs.Count > 0 ? [.. r.Pairs.Select(p => new Match(p.Start, p.End - p.Start))] : null;
@@ -438,5 +440,5 @@ internal sealed partial class EmbossPcre
 
     /// <summary><c>pcre_compile</c> with no options.</summary>
     /// <exception cref="EmbossPcreException">The expression is refused (the message and the offset of PCRE).</exception>
-    internal static EmbossPcre Compile(string pattern) => new Syntax(pattern).Compile();
+    public static EmbossPcre Compile(string pattern) => new Syntax(pattern).Compile();
 }

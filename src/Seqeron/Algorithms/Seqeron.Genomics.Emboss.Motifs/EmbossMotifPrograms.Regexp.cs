@@ -14,121 +14,6 @@ using Seqeron.Genomics.Analysis;
 /// <summary>The command lines of <c>preg</c> and <c>dreg</c> of EMBOSS 6.6.0 (<c>emboss/preg.c</c>, <c>dreg.c</c>): regular expression search of protein and nucleotide sequences with the DFA matcher of the PCRE of the installation (B09 WP113, F489).</summary>
 public static partial class EmbossMotifPrograms
 {
-    /// <summary>A pattern of the regular expression list (<c>AjPPatternRegex</c>): the compiled expression is made when the list is read (<c>ajPatternRegexNewList</c>), a refused expression stays in the list without it.</summary>
-    private sealed class RegexEntry(string name, string pattern, EmbossPcre? compiled)
-    {
-        public string Name { get; } = name;
-        public string Pattern { get; } = pattern;
-        public EmbossPcre? Compiled { get; } = compiled;
-    }
-
-    /// <summary><c>ajPatternRegexNewList</c>: an empty pattern is no entry; a name that is empty is <c>regex&lt;n&gt;</c> (n = the entries of the list + 1); the pattern is compiled (the library prints why it fails).</summary>
-    private static void RegexAdd(List<RegexEntry> list, string name, string pattern, EmbossFeatureReadContext ctx)
-    {
-        if (pattern.Length == 0)
-            return;
-        if (name.Length == 0)
-            name = "regex" + (list.Count + 1).ToString(CultureInfo.InvariantCulture);
-        EmbossPcre? compiled = null;
-        try
-        {
-            compiled = EmbossPcre.Compile(pattern);
-        }
-        catch (EmbossPcreException e)
-        {
-            ctx.Error($"Failed to compile regular expression '{pattern}' at position {e.Position.ToString(CultureInfo.InvariantCulture)}: {e.Message}");
-        }
-
-        list.Add(new RegexEntry(name, pattern, compiled));
-    }
-
-    /// <summary><see cref="ReadRegexpItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
-    internal static void ReadRegexpValue(EmbossAcdArgs args, string item, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context)
-        => _ = ReadRegexpItem(args, args.Raw(item) ?? "", context, files, item);
-
-    /// <summary><c>acdSetRegexp</c> and <c>ajPatlistRegexRead</c> (upper case): the pattern item with <c>-pname</c> and <c>-pformat</c>; a pattern file is read from <paramref name="files"/>.</summary>
-    private static List<RegexEntry> ReadRegexpItem(EmbossAcdArgs a, string spec, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files, string item = "pattern")
-    {
-        string patname = a.RawAssoc(item, "pname") ?? "", format = a.RawAssoc(item, "pformat") ?? "";
-        string namestr = patname.Length > 0 ? patname : "regex";
-        int ifmt = 0;
-        if (format.Length > 0)
-        {
-            if (format.Equals("unknown", StringComparison.OrdinalIgnoreCase))
-                ifmt = 0;
-            else if (format.Equals("simple", StringComparison.OrdinalIgnoreCase))
-                ifmt = 1;
-            else if (format.Equals("fasta", StringComparison.OrdinalIgnoreCase))
-                ifmt = 2;
-            else
-                ctx.Error($"Unrecognized regular expression file format '{format}'");
-        }
-
-        var list = new List<RegexEntry>();
-        if (spec.Length == 0 || spec[0] != '@')
-        {
-            RegexAdd(list, namestr, EmbossStrOps.Upper(spec), ctx);
-            return list;
-        }
-
-        string path = spec[1..];
-        string? text = DataFileOnly(files, path);
-        if (text is null)
-        {
-            ctx.Error($"Unable to open regular expression file '{path}'");
-            throw a.Die(item, $"Error: Bad regular expression pattern:\n   '{spec}'");
-        }
-
-        var lines = text.Split('\n').ToList();
-        if (lines.Count > 0 && lines[^1].Length == 0)
-            lines.RemoveAt(lines.Count - 1);
-        for (int i = 0; i < lines.Count; i++)
-            lines[i] = lines[i].TrimEnd('\r');
-        if (ifmt == 0)
-            ifmt = lines.Count > 0 && lines[0].StartsWith('>') ? 2 : 1;
-        if (ifmt == 1)
-        {
-            uint npat = 0;
-            foreach (string line in lines)
-            {
-                npat++;
-                RegexAdd(list, namestr + npat.ToString(CultureInfo.InvariantCulture), EmbossStrOps.Upper(line), ctx);
-            }
-
-            return list;
-        }
-
-        // the FASTA style: a line with a '>' anywhere is a header (its first character is cut); the text before the first header goes into the first pattern; the last pattern is added without case change and with the name of -pname
-        string name = "", pat = "";
-        uint n = 0;
-        foreach (string line in lines)
-        {
-            if (line.Contains('>'))
-            {
-                n++;
-                if (name.Length > 0)
-                {
-                    RegexAdd(list, name, EmbossStrOps.Upper(pat), ctx);
-                    name = "";
-                    pat = "";
-                }
-
-                name = line[1..];
-                if (name.Length == 0)
-                    name = namestr + n.ToString(CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                pat += line;
-            }
-        }
-
-        if (name.Length == 0)
-            name = patname;
-        RegexAdd(list, name, pat, ctx);
-        return list;
-    }
-
     /// <summary>
     /// The pattern list as <c>embPatlistRegexSearchAll</c> walks it with its iterator: a pattern that did not compile is removed (<c>ajPatlistRegexRemoveCurrent</c>: <c>ajListIterRemove</c> and <c>ajListIterGetBack</c>) and the iterator steps back, so
     /// the pattern in front of it is searched AGAIN (same node structure and end test as the list of the sequence patterns, see <c>FuzzList</c>).
@@ -137,13 +22,13 @@ public static partial class EmbossMotifPrograms
     {
         private sealed class Node
         {
-            public RegexEntry? Item;
+            public EmbossRegexEntry? Item;
             public Node? Prev, Next;
         }
 
         private Node _first;
 
-        public RegexList(IReadOnlyList<RegexEntry> patterns)
+        public RegexList(IReadOnlyList<EmbossRegexEntry> patterns)
         {
             var sentinel = new Node();
             _first = sentinel;
@@ -155,7 +40,7 @@ public static partial class EmbossMotifPrograms
             }
         }
 
-        public void Each(Action<RegexEntry> search)
+        public void Each(Action<EmbossRegexEntry> search)
         {
             Node here = _first;
             bool back = false;
@@ -164,7 +49,7 @@ public static partial class EmbossMotifPrograms
                 bool done = !back ? here.Next is null : here.Next!.Next is null || here.Next.Next.Next is null;
                 if (done)
                     return;
-                RegexEntry entry;
+                EmbossRegexEntry entry;
                 if (!back)
                 {
                     entry = here.Item!;
@@ -207,7 +92,7 @@ public static partial class EmbossMotifPrograms
     }
 
     /// <summary><c>embPatternRegexSearchAll</c>: the matches of the DFA search at every start position of the sequence range, the longest first, as features (all those of a start have the start of the first).</summary>
-    private static void RegexSearchAll(List<EmbossFeature> features, string program, EmbossSeq seq, RegexEntry pat, bool protein, EmbossFeatureReadContext ctx)
+    private static void RegexSearchAll(List<EmbossFeature> features, string program, EmbossSeq seq, EmbossRegexEntry pat, bool protein, EmbossFeatureReadContext ctx)
     {
         string full = seq.SeqText;
         int seqlen = full.Length;
@@ -269,11 +154,11 @@ public static partial class EmbossMotifPrograms
         if (all is null)
             return EmbossProgramBase.Died(ctx);
         EmbossReportArgs.Opened? report;
-        List<RegexEntry> patterns;
+        List<EmbossRegexEntry> patterns;
         try
         {
             string spec = a.StringChecked("pattern", "", 1, int.MaxValue, null);
-            patterns = ReadRegexpItem(a, spec, ctx, files);
+            patterns = EmbossRegexpList.Read(a, spec, ctx, files);
             report = EmbossReportArgs.Open(a, ctx, "outfile", program, "seqtable", [new("str", "pat", "Pattern")], 3, "Pattern: " + spec + "\n", a.Raw("outfile"), BaseNameOf(all, a),
                 EmbossRunEnvironment.Current.RunDate ?? DateTime.Now, files);
         }

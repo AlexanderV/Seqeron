@@ -31,6 +31,9 @@ public class EmbossEmma_Oracle_Tests
     private const string RealResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdreal_emma_oracle.jsonl.gz";
     private const string OutnameResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.outname_oracle.jsonl.gz";
     private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
+    private const string WrittenInputResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.z2_oracle.jsonl.gz";
+    private const string AcdItemsResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.z2acd_oracle.jsonl.gz";
+    private const string RegexpItemResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma.z2regexp_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
 
@@ -260,6 +263,43 @@ public class EmbossEmma_Oracle_Tests
         Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
         Assert.That(aligned, Is.GreaterThan(30), "complete runs");
         Assert.That(died, Is.GreaterThan(rows / 3), "runs that end at a prompt");
+    }
+
+    /// <summary>
+    /// B09 WP112z2 (R15-12u): the sequences of <c>emma</c> named by a wildcard, "./", a subdirectory, a directory, a list file, a format prefix, an entry name or a range: the rows of
+    /// TestData/Alignment/emboss_prog_emma.z2_oracle.jsonl.gz (generate_emboss_prog_wp112z2_oracle.py emma) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_InputsAsTheyAreWritten_EqualTheInstalledProgram()
+    {
+        var (rows, aligned, died, _) = Compare(WrittenInputResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(aligned, Is.GreaterThan(rows / 2), "complete runs");
+        Assert.That(died, Is.GreaterThan(30), "runs that cannot read the input");
+    }
+
+    /// <summary>
+    /// B09 WP112z2 (R15-12v): edited ACD files of <c>emma</c> without an item the program reads, with one of another type or with a variable in its place: the rows of
+    /// TestData/Alignment/emboss_prog_emma.z2acd_oracle.jsonl.gz (generate_emboss_prog_wp112z2_oracle.py missingemma) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_AcdFilesWithoutAnItem_EqualTheInstalledProgram()
+    {
+        var (rows, _, died, _) = Compare(AcdItemsResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(died, Is.GreaterThan(rows / 2), "runs that end at an item");
+    }
+
+    /// <summary>
+    /// B09 WP112z2 (R15-12t4): a <c>regexp</c> item in an edited ACD file of <c>emma</c>: the rows of <c>emma</c> of the group acdregexp (generate_emboss_prog_wp112z2_oracle.py regexp: every program has its share, the others are in
+    /// the set acdregexp_all.z2 of the SequenceFormats tests).
+    /// </summary>
+    [Test]
+    public void Emma_RegexpItemOfAnAcdFile_EqualsTheInstalledProgram()
+    {
+        var (rows, _, died, _) = Compare(RegexpItemResource);
+        Assert.That(rows, Is.EqualTo(5), "the share of emma of the 420 runs");
+        Assert.That(died, Is.EqualTo(4), "runs that end at a prompt; the fifth is refused");
     }
 
     private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)

@@ -32,7 +32,7 @@ public static partial class EmbossMotifPrograms
             return EmbossProgramBase.Died(ctx);
         string baseName = EmbossOutPath.DefaultBaseName(all.Peek().Name, a.Raw("sequence") ?? "");
         bool readfile, besthits, allsequences;
-        string? vectorText = null;
+        string? vectorText = null, vectorDirectory = null;
         int threshold;
         string fiveprime, threeprime, outfile = "";
         EmbossOutseqOptions outOptions = null!;
@@ -41,11 +41,11 @@ public static partial class EmbossMotifPrograms
         {
             // the items in the order of the ACD file
             readfile = a.Bool("readfile", true);
-            string? vname = a.Raw("vectorsfile");
-            if (!string.IsNullOrEmpty(vname))
+            if (!string.IsNullOrEmpty(a.Raw("vectorsfile")))
             {
-                if (!files.TryGetValue(vname, out vectorText))
-                    throw a.Die("vectorsfile", $"Error: Unable to open file '{vname}' for input");
+                if (EmbossProgramBase.OpenInfile(ctx, a, files, "vectorstrip", "vectorsfile", out string text, out vectorDirectory) is { } died)
+                    return died;
+                vectorText = vectorDirectory is null ? text : null;
             }
 
             threshold = a.Int("mismatch", 10);
@@ -72,6 +72,8 @@ public static partial class EmbossMotifPrograms
         var vectors = new List<VectorEntry>();
         if (readfile)
         {
+            if (vectorDirectory is not null)
+                return EmbossProgramBase.Fatal(ctx, EmbossProgramFatalException.UnreadableDirectory(vectorDirectory).Message) with { Files = openedFiles };
             if (vectorText is null)
                 return EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in vectorstrip.c at line 179:\nvectors file not found") with { Files = openedFiles };
             ReadVectorData(vectorText, vectors);

@@ -12,6 +12,9 @@ using Seqeron.Genomics.Analysis;
 public sealed class EmbossAcdDieException(IReadOnlyList<string> messages) : Exception("The EMBOSS program died on a command-line value.")
 {
     public IReadOnlyList<string> Messages { get; } = messages;
+
+    /// <summary>The library ends the program where the error is found (<c>acdError</c>: <c>ajExitBad</c>): the reply that was being read is not followed by another one and there is no <c>Died:</c> line.</summary>
+    public bool Exits { get; init; }
 }
 
 /// <summary>
@@ -112,6 +115,9 @@ public sealed class EmbossAcdArgs
         // an empty value of a nullok and nulldefault output is the default name (acdDefinedEmpty)
         return given is null || (given.Length == 0 && FileFlag(name, "nullok") && FileFlag(name, "nulldefault")) ? FileOutput?.Invoke(name) ?? given : given;
     }
+
+    /// <summary>Whether the ACD file of the run holds the item <paramref name="name"/>.</summary>
+    internal bool HasFileItem(string name) => FileOfRun?.List.Any(n => !n.Assoc && n.IsQtype && n.Name == name) == true;
 
     /// <summary>Whether the item <paramref name="name"/> of the ACD file of the run sets the flag attribute <paramref name="attribute"/> (<c>nullok</c>, <c>nulldefault</c>).</summary>
     public bool FileFlag(string name, string attribute)
@@ -651,7 +657,7 @@ public sealed class EmbossAcdArgs
     private static readonly HashSet<string> LateTypes = ["infile", "datafile", "filelist", "string"];
 
     /// <summary>The inputs read after the outputs are open whose name an output of the command line carries too are read empty (<see cref="EmbossRunDisk.ReadLate"/>).</summary>
-    internal void NoteLateInputs()
+    internal void NoteLateInputs(IReadOnlyDictionary<string, string> files)
     {
         var outputs = new HashSet<string>(StringComparer.Ordinal);
         foreach (var output in _profile.List.Where(i => i.Master is null && OutputTypes.Contains(i.Type)))
@@ -669,7 +675,9 @@ public sealed class EmbossAcdArgs
         {
             if (_line.Given(item) is not { Length: > 0 } value || (item.Type == "string" && !value.StartsWith('@')))
                 continue;
-            string name = EmbossOutPath.Listed(value.TrimStart('@'));
+            string given = value.TrimStart('@');
+            // a wildcard is opened in front of the outputs: it stands for the first of the files that are there then
+            string name = EmbossOutPath.Listed(EmbossSeqall.IsWildName(given) && EmbossSeqall.Matching(files, given) is [var first, ..] ? first : given);
             if (outputs.Contains(name))
                 Disk.ReadLate(name);
         }

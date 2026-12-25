@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Seqeron.Genomics.Emboss.Motifs</RootNamespace>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
-    <Description>Port of the EMBOSS 6.6.0 pattern and motif programs (fuzznuc, fuzzpro, fuzztran, patmatmotifs, patmatdb, prosextract, marscan, consambig, PCRE). Licensed under GPL-2.0-or-later.</Description>
+    <Description>Port of the EMBOSS 6.6.0 pattern and motif programs (fuzznuc, fuzzpro, fuzztran, patmatmotifs, patmatdb, prosextract, marscan, consambig). Licensed under GPL-2.0-or-later.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -53,7 +53,7 @@ public static partial class EmbossPairwisePrograms
             refseq = a.String("refseq", "0");
             plurality = a.FloatClamped("plurality", 50.0f, 0.0f, 100.0f, ctx);
             identity = a.FloatClamped("identity", 0.0f, 0.0f, 100.0f, ctx);
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".infoalign", files);
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", set.Usa) + ".infoalign", files);
             html = a.Bool("html", false);
             only = a.Bool("only", false);
             heading = a.Bool("heading", !only);

@@ -314,6 +314,7 @@ public static partial class EmbossOrfPrograms
             return EmbossProgramBase.Died(ctx);
         var first = all.Peek();
         string dataText;
+        EmbossProgramFatalException? unreadable = null;                    // a data file that is a directory: opened by the ACD, the run ends when the program reads it
         int window, step;
         bool plot;
         EmbossReportArgs.Opened? report = null;
@@ -330,6 +331,8 @@ public static partial class EmbossOrfPrograms
             }
             else if (files.TryGetValue(dataName, out string? dt))
                 dataText = dt;
+            else if ((unreadable = EmbossSeqall.DirectoryRead(files, dataName)) is not null)
+                dataText = "";
             else
             {
                 ctx.Error($"Unable to open data file '{dataName}' for input");
@@ -364,9 +367,11 @@ public static partial class EmbossOrfPrograms
             return EmbossProgramBase.Died(ctx, e);
         }
 
+        if (unreadable is not null)
+            throw unreadable;
         var table = new TestcodeTable();
         if (!TcodeReadData(table, dataText))
-            return EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in tcode.c at line 164:\nIncorrect format Testcode data file");
+            return EmbossProgramBase.Fatal(ctx, "\n   EMBOSS An error in tcode.c at line 153:\nIncorrect format Testcode data file");
         var tables = new List<EmbossReport>();
         if (report is not null)
             EmbossReportArgs.Live(report, tables);

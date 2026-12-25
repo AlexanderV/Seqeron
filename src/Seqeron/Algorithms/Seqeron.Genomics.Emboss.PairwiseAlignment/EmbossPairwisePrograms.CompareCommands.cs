@@ -193,6 +193,9 @@ public static partial class EmbossPairwisePrograms
         var side1 = DiffseqSideOf(seqA, !protein);
         var side2 = DiffseqSideOf(seqB, !protein);
         var rq = EmbossReportArgs.Qualifiers(a, "outfile");
+        // embWordBuildMatchTable: a second sequence shorter than the word is a warning of the library and no match (the word table of the first one is made: a first sequence shorter than the word has none, without a message)
+        if (seqA.SeqText.Length >= wordsize && seqB.SeqText.Length < wordsize)
+            ctx.Warn($"ERROR: Sequence {UsaOf(seqB)} length {seqB.SeqText.Length.ToString(CultureInfo.InvariantCulture)} less than word length {wordsize.ToString(CultureInfo.InvariantCulture)}");
         var c = EmbossDiffseqPrograms.Compute(side1, side2, wordsize, global, rq.ShowUsa, out1.Index, out2.Index, date, CancellationToken.None);
         if (c.Result is null)
         {
@@ -354,7 +357,7 @@ public static partial class EmbossPairwisePrograms
             position = a.Int("position", 123);
             calculateA = a.Bool("calculatea", false);
             parameterA = a.Float("parametera", 1.0f);
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".distmat", files);
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", set.Usa) + ".distmat", files);
         }
         catch (EmbossAcdDieException e)
         {

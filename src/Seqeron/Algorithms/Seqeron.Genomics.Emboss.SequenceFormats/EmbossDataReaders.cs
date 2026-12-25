@@ -362,12 +362,13 @@ internal sealed partial class EmbossDataInput
             if (hits.Count > 0)
                 files.Add((result.Filename, new EmbossLineFile(hits[0])));
         }
-        else if (result.DbName is null or "" && result.Filename.AsSpan().IndexOfAny('*', '?') >= 0)
+        else if (result.DbName is null or "" && result.Names is { } names)
         {
-            foreach (string name in _env.Matching(result.Filename))
+            // the files of a wildcard, each named as the messages print it; an offset positions the first one
+            for (int i = 0; i < names.Count; i++)
             {
-                string printed = name.Contains('/', StringComparison.Ordinal) ? name : "./" + name;               // the name the messages print
-                files.Add((printed, new EmbossLineFile(_env.Files(printed) ?? "")));
+                string text = result.Texts![i];
+                files.Add((names[i], new EmbossLineFile(text, i == 0 ? (int)Math.Clamp(Textin.Query.Fpos, 0, text.Length) : 0)));
             }
         }
         else if (result.Texts is { } texts)

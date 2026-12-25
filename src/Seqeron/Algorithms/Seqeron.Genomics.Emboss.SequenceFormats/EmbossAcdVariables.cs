@@ -106,7 +106,7 @@ internal static class EmbossAcdVariables
         if (found is null)
         {
             messages.Add($"Error: File {file} line {line}: Failed to resolve variable '{name}'\n");
-            throw new EmbossAcdDieException(messages);
+            throw new EmbossAcdDieException(messages) { Exits = true };
         }
 
         // the value of an item is set when the library processes it (ValStr); the application, today, acdprotein and the variables of the ACD file are set from the start
@@ -114,7 +114,7 @@ internal static class EmbossAcdVariables
         if (found.Item is not null && index >= here)
         {
             messages.Add($"Error: File {file} line {line}: Variable '{name}' not yet defined\n");
-            throw new EmbossAcdDieException(messages);
+            throw new EmbossAcdDieException(messages) { Exits = true };
         }
 
         if (found.Item is null)

@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Port of the EMBOSS 6.6.0 AJAX / NUCLEUS libraries (library source files carry the GNU Lesser General Public License, version 2.1 or later).
-// Part of Seqeron.Genomics.Emboss.Motifs, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
+// Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 #pragma warning disable S3776, S107, S1854, S1066, S3358, S1125, S127, S1905, S2681, S1121, S1541, S138, S3376, S3871, S1994, S2325, S3923, S1694
-namespace Seqeron.Genomics.Emboss.Motifs;
+namespace Seqeron.Genomics.Emboss.SequenceFormats;
 
-internal sealed partial class EmbossPcre
+public sealed partial class EmbossPcre
 {
     /// <summary>
     /// The result of <c>pcre_dfa_exec</c> with the ovector of AJAX: <see cref="Code"/> is the return value (the number of matches, 0 when they do not fit the ovector, -1 no match, or the negative error code of the items
     /// the DFA algorithm does not know); <see cref="Pairs"/> are all the matches of the first start that matches, longest first (start, end).
     /// </summary>
-    internal sealed record DfaResult(int Code, List<(int Start, int End)> Pairs)
+    /// <param name="Code">The return value of <c>pcre_dfa_exec</c>.</param>
+    /// <param name="Pairs">The matches (start, end), longest first.</param>
+    public sealed record DfaResult(int Code, List<(int Start, int End)> Pairs)
     {
+        /// <summary>The number of matches (0 for an error code).</summary>
         public int Count => Code > 0 ? Code : 0;
     }
 
@@ -290,7 +293,7 @@ internal sealed partial class EmbossPcre
     private static int FirstAssertedChar(CharNode ch, bool inAssert) => !inAssert ? -1 : ch.C | (ch.Caseless ? ReqCaselessFlag : 0);
 
     /// <summary>The matches of the DFA algorithm (every end position that a thread reaches) from the first start position that has a match; the whole call stops with an error code when a thread reaches an item the algorithm does not know.</summary>
-    internal DfaResult ExecDfa(string s)
+    public DfaResult ExecDfa(string s)
     {
         var ev = new DfaEval(this, s);
         int n = s.Length;

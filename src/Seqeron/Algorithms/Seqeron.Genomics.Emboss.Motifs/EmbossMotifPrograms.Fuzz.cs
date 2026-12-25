@@ -33,21 +33,18 @@ public static partial class EmbossMotifPrograms
         if (spec.StartsWith('@'))
         {
             string path = spec[1..];
-            if (DataFileOnly(files, path) is null)
+            if (EmbossSeqall.NamedFileText(files, path) is null)
             {
                 ctx.Error($"Unable to open pattern file '{path}'");
                 throw a.Die(item, $"Error: Bad pattern definition:\n   '{spec}'");
             }
         }
 
-        return EmbossPatternList.Read(spec, name, format, mismatch, p => DataFileOnly(files, p) ?? "");
+        return EmbossPatternList.Read(spec, name, format, mismatch, p => EmbossSeqall.NamedFileText(files, p) ?? "");
     }
 
     /// <summary><see cref="ReadPatternItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
     internal static void ReadPatternValue(EmbossAcdArgs args, string item, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context) => _ = ReadPatternItem(args, context, files, item);
-
-    // ajFilebuffNewNameS: the file of the work directory
-    private static string? DataFileOnly(IReadOnlyDictionary<string, string> files, string name) => files.TryGetValue(name, out string? text) ? text : null;
 
     /// <summary>A pattern of the list (<c>AjPPatternSeq</c>): the compiled form is made when the program first searches with it (<c>embPatternSeqCompile</c>).</summary>
     private sealed class FuzzEntry(EmbossProgramPattern pattern)

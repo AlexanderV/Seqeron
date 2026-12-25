@@ -55,7 +55,7 @@ public static partial class EmbossPairwisePrograms
             plurality = a.Float("plurality", half);
             identity = a.IntLimited("identity", 0, 0, int.MaxValue, ctx);
             setcase = a.Float("setcase", half);
-            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            outOptions = a.Seqout("outseq", set.Usa) with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
             name = a.String("name", "");
         }
         catch (EmbossAcdDieException e)

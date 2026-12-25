@@ -51,6 +51,10 @@
 
   <ItemGroup>
     <!-- B09 WP67 (F309): USAs of the data resource catalogue (DRCAT) through seqret / entret; scripts/alignment/generate_emboss_drcat_usa_oracle.py. -->
+    <!-- B09 WP67 (F306): PCRE 7 (libepcre of EMBOSS 6.6.0) compile errors and matches of the expressions the PROSITE conversion can write; scripts/alignment/generate_emboss_pcre_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_pcre_oracle.tsv.gz" />
+    <!-- B09 WP113 (F488): the compiler and the DFA matcher of PCRE 7.9 (pcre_dfa_exec, the vector of AJAX); scripts/alignment/generate_emboss_pcre_dfa_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_pcre_dfa_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_drcat_usa_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_drcat_returned_rows.jsonl.gz" />
     <!-- A5-8 (B09 F176): the gff / excel feature reports of fuzznuc, fuzzpro, fuzztran, etandem, equicktandem; scripts/alignment/generate_emboss_report_oracle.py. -->
@@ -101,6 +105,8 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.y2_oracle.jsonl.gz" />
     <!-- B09 WP112z: what a $(...) reference of an edited ACD file gives (R15-12t3) and a directory as the value of a data input -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.z_oracle.jsonl.gz" />
+    <!-- B09 WP112z2: inputs named by wildcards, lists and directories, the files of a run that stops, missing items, syntax faults and regexp items of edited ACD files, graph outputs named like an input (R15-12t4 / u / v) -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.z2_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.plot*_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_sequenceformats_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_repeats_oracle.jsonl.gz" />

@@ -310,20 +310,20 @@ public static partial class EmbossSequencePrograms
         var all = EmbossProgramBase.Open("seqcount", a, files, ctx, "gapany");
         if (all is null)
             return EmbossProgramBase.Died(ctx);
-        string firstName = all.Peek().Name;
-        uint count = 0;
-        while (EmbossSeqretPrograms.TryNext(all, ctx, out _))
-            count++;
         string outfile;
         try
         {
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "seqcount", "sequence", firstName), files);
+            // the ACD opens the file before the program reads the further sequences
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, "seqcount", "sequence", all.Peek().Name), files);
         }
         catch (EmbossAcdDieException e)
         {
             return EmbossProgramBase.Died(ctx, e);
         }
 
+        uint count = 0;
+        while (EmbossSeqretPrograms.TryNext(all, ctx, out _))
+            count++;
         return OutfileResult(ctx, outfile, count.ToString(CultureInfo.InvariantCulture) + "\n");
     }
 
@@ -478,7 +478,7 @@ public static partial class EmbossSequencePrograms
         EmbossOutseqOptions outOptions;
         try
         {
-            regions = Ranges(a, "regions", ctx);
+            regions = EmbossProgramBase.Ranges(a, "regions", files);
             tolower = a.Bool("tolower", false);
             maskchar = a.Raw("maskchar") ?? (EmbossSeqType.IsProt(seq.Type, seq.SeqText) ? "X" : "N");
             if (a.Raw("maskchar") is not null && maskchar.Length < 1)
@@ -571,24 +571,10 @@ public static partial class EmbossSequencePrograms
 
     internal static EmbossRunResult Maskambigprot(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files) => Maskambig(a, files, "maskambigprot", "gapproteinsimple");
 
-    // the default name of an output file (acdOutFilename of the saved name acdInFName): the name of the first sequence in lower case (acdInFileSave of the object name, trimmed by ajFilenameTrimAll), for an input that is no sequence
-    // the base name of the first input file (up to the last dot); the extension is the program
+    // the default name of an output file (acdOutFilename of the saved name acdInFName): the name of the first sequence in lower case (acdInFileSave of the object name, trimmed by ajFilenameTrimAll), for an input without a name
+    // (a list file) the value as typed, trimmed the same way; the extension is the program
     internal static string DefaultOutfile(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, string inputParameter, string? firstSequenceName = null, string? extension = null)
-    {
-        string input = a.Raw(inputParameter) ?? "";
-        if (firstSequenceName is not null)
-            return EmbossOutPath.DefaultBaseName(firstSequenceName, input) + "." + (extension ?? program);
-        int colon = input.IndexOf("::", StringComparison.Ordinal);
-        if (colon >= 0)
-            input = input[(colon + 2)..];
-        int bracket = input.IndexOf('[', StringComparison.Ordinal);
-        if (bracket > 0)
-            input = input[..bracket];
-        string slashless = input[(input.LastIndexOf('/') + 1)..];
-        int dot2 = slashless.LastIndexOf('.');
-        string baseName = dot2 > 0 ? slashless[..dot2] : slashless;
-        return baseName + "." + program;
-    }
+        => EmbossOutPath.DefaultBaseName(firstSequenceName ?? "", a.Raw(inputParameter) ?? "") + "." + (extension ?? program);
 
     // ---------------------------------------------------------------------------------------------------------------- text programs: trimspace, nospace, notab, noreturn
 
@@ -613,20 +599,21 @@ public static partial class EmbossSequencePrograms
         return lines;
     }
 
-    // acdSetInfile of the parameter infile (the file must exist) and acdSetOutfile (the default name <input base>.<program>)
-    private static EmbossRunResult? TextOpen(EmbossFeatureReadContext ctx, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, out string text, out string outfile)
+    // acdSetInfile of the parameter infile (the file must exist). A directory opens as a file and ends the run when the program reads it, which is after the output is open: unreadable
+    private static EmbossRunResult? TextOpen(EmbossFeatureReadContext ctx, EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, out string text, out EmbossProgramFatalException? unreadable)
     {
         text = "";
-        outfile = "";
+        unreadable = null;
         string infile = a.Raw("infile") ?? "";
         string? t;
         try
         {
-            t = EmbossSeqall.InfileText(files, infile);                  // a directory opens and ends the run when it is read
+            t = EmbossSeqall.InfileText(files, infile);
         }
         catch (EmbossProgramFatalException e)
         {
-            return EmbossProgramBase.Fatal(ctx, e.Message);
+            unreadable = e;
+            return null;
         }
 
         if (t is null)
@@ -642,7 +629,7 @@ public static partial class EmbossSequencePrograms
     private static EmbossRunResult TextProgram(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files, string program, Func<EmbossAcdArgs, EmbossFeatureReadContext, Func<string, string>?> options)
     {
         var ctx = EmbossProgramBase.Context(program);
-        var died = TextOpen(ctx, a, files, program, out string text, out _);
+        var died = TextOpen(ctx, a, files, program, out string text, out var unreadable);
         if (died is not null)
             return died;
         Func<string, string>? line;
@@ -650,12 +637,16 @@ public static partial class EmbossSequencePrograms
         try
         {
             line = options(a, ctx);
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", DefaultOutfile(a, files, program, "infile"), files);
+            // acdOutFilename: <input name>.<program> (acdInFileSave of the infile: ajFilenameTrimAll of the value as typed, lower case)
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", a.Raw("infile") ?? "") + "." + program, files);
         }
         catch (EmbossAcdDieException e)
         {
             return EmbossProgramBase.Died(ctx, e);
         }
+
+        if (unreadable is not null)
+            throw unreadable;                                       // the outputs keep what they hold: nothing
 
         // the output file is opened (and truncated) by the ACD before the program reads: a file that is its own input is read empty
         if (outfile is not ("stdout" or "stderr") && !outfile.StartsWith("/dev/", StringComparison.Ordinal) && OutfileKey(outfile) == OutfileKey(a.Raw("infile") ?? ""))

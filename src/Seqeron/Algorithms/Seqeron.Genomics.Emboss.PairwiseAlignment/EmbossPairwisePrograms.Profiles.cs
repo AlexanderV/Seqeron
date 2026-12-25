@@ -387,7 +387,7 @@ public static partial class EmbossPairwisePrograms
     }
 
     private static EmbossRunResult ProfileDirectoryResult(EmbossFeatureReadContext ctx, string directory, string? outfile)
-        => ProfileFatalResult(ctx, new EmbossProgramFatalException(FatalMessage("ajfileio.c", 289, $"Error reading from file '{directory}' ferror:1 21: Is a directory\n")), outfile);
+        => ProfileFatalResult(ctx, EmbossProgramFatalException.UnreadableDirectory(directory), outfile);
 
     // ------------------------------------------------------------------------------------------------------------ prophecy
 
@@ -437,7 +437,7 @@ public static partial class EmbossPairwisePrograms
             thresh = a.IntLimited("threshold", 75, 1, 100, ctx);
             gapopen = a.Float("open", 3.0f);
             gapextend = a.Float("extension", 0.3f);
-            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".prophecy", files);
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", set.Usa) + ".prophecy", files);
         }
         catch (EmbossAcdDieException e)
         {

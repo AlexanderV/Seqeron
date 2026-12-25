@@ -86,22 +86,6 @@ public static partial class EmbossSequencePrograms
 
     // ---------------------------------------------------------------------------------------------------------------- transeq
 
-    /// <summary>The ranges of an ACD <c>range</c> item (<c>ajRangeNewString</c>): the warning and the error of the library when the text is bad.</summary>
-    internal static IReadOnlyList<EmbossRangeElement> Ranges(EmbossAcdArgs a, string name, EmbossFeatureReadContext ctx)
-    {
-        string? raw = a.Raw(name);
-        if (raw is null)
-            return [];
-        try
-        {
-            return EmbossRangeSpec.Parse(raw);
-        }
-        catch (ArgumentException e)
-        {
-            throw a.Die(name, "Warning: " + System.Text.RegularExpressions.Regex.Replace(e.Message, @" \(Parameter '[^']*'\)$", ""), $"Error: Bad range specification '{raw}'");
-        }
-    }
-
     /// <summary><c>transeq</c>: the translation of the frames of the sequences (<c>-frame</c> 1 2 3 F -1 -2 -3 R 6, <c>-table</c>, <c>-regions</c>, <c>-trim</c>, <c>-clean</c>, <c>-alternative</c>, <c>-methionine</c>).</summary>
     internal static EmbossRunResult Transeq(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
@@ -133,7 +117,7 @@ public static partial class EmbossSequencePrograms
             }
 
             table = int.Parse(a.Menu("table", "0", EmbossTrn.TableCodes()), CultureInfo.InvariantCulture);
-            regions = Ranges(a, "regions", ctx);
+            regions = EmbossProgramBase.Ranges(a, "regions", files);
             trim = a.Bool("trim", false);
             clean = a.Bool("clean", false);
             alternative = a.Bool("alternative", false);
@@ -223,7 +207,7 @@ public static partial class EmbossSequencePrograms
             if (a.Raw("regions") is null)
                 regions = [new EmbossRangeElement(EmbossSeqRange.GetBegin(seq), EmbossSeqRange.GetEnd(seq), "")];     // default: $(sequence.begin)-$(sequence.end)
             else
-                regions = Ranges(a, "regions", ctx);
+                regions = EmbossProgramBase.Ranges(a, "regions", files);
             separate = a.Bool("separate", false);
             outOptions = a.Seqout("outseq", false, files);
         }
@@ -597,8 +581,8 @@ public static partial class EmbossSequencePrograms
         else
         {
             string name = exclude.TrimStart('@');                                    // ajStrTrimC(&filename, "@")
-            if (!files.TryGetValue(name, out string? text))
-                return EmbossProgramBase.Fatal(ctx, $"Cannot open the file of sequence names: '{name}'");
+            if (EmbossSeqall.NamedFileText(files, name) is not { } text)
+                throw new EmbossProgramFatalException($"\n   EMBOSS An error in notseq.c at line 126:\nCannot open the file of sequence names: '{name}'");
             var sb = new StringBuilder();
             foreach (string raw in text.Split('\n'))
             {

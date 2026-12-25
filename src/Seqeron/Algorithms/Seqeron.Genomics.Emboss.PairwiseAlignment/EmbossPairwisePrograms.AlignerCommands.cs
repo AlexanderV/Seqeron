@@ -275,7 +275,7 @@ public static partial class EmbossPairwisePrograms
             brief = a.Bool("brief", true);
             string fmtName = a.RawAssoc("outfile", "aformat") ?? "score";
             bool plain = EmbossAlignmentWriter.TryParseFormat(fmtName, out var parsed) && parsed is EmbossAlignFormat.Match or EmbossAlignFormat.Score;
-            align = EmbossAlignArgs.Open(a, ctx, "outfile", "needleall", "score", EmbossOutPath.DefaultBaseName("", a.Raw("asequence") ?? ""), date, files, plain ? null : matrix, plain ? null : (double)gapopen, plain ? null : (double)gapextend, scoring: plain ? null : scoring);
+            align = EmbossAlignArgs.Open(a, ctx, "outfile", "needleall", "score", EmbossOutPath.DefaultBaseName("", setA.Usa), date, files, plain ? null : matrix, plain ? null : (double)gapopen, plain ? null : (double)gapextend, scoring: plain ? null : scoring);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
             errfile = EmbossOutPath.OpenOutfile(a, "errfile", "needleall.error", files);

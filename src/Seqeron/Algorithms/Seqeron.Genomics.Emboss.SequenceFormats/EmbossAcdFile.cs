@@ -148,7 +148,7 @@ internal sealed class AcdFile
     /// <summary>The ACD text of <paramref name="program"/> in the files of a run, or null.</summary>
     public static string? TextOf(string program, IReadOnlyDictionary<string, string> files) => files.TryGetValue(Key(program), out string? text) ? text : null;
 
-    private int _lineNum, _keywordLine;
+    private int _keywordLine;
     private Func<string, string?> _named = _ => null;
     private string _stage = "";
     private AcdNode? _current;
@@ -158,8 +158,8 @@ internal sealed class AcdFile
 
     private Exception Error(string text)
     {
-        // acdError: the line of the word that was read last
-        int line = _lineNum > 0 ? _lineNum : _current?.LineNum ?? 0;
+        // acdError: acdLineNum, the line of the statement that is parsed (of its `type:` word; a word that is not read as a statement is reported at the statement before it), not that of the last word read
+        int line = _keywordLine > 0 || _words.Count == 0 ? _keywordLine : _words[0].Line - 1;
         return new EmbossAcdFileException([$"Error: File {FileName} line {line}: {text}"]);
     }
 
@@ -210,7 +210,6 @@ internal sealed class AcdFile
         if (_pos < _words.Count)
         {
             word = _words[_pos].Word;
-            _lineNum = _words[_pos].Line;
             _pos++;
             return true;
         }
@@ -232,7 +231,7 @@ internal sealed class AcdFile
     }
 
     private static bool IsAlpha(string s) => s.Length > 0 && s.All(char.IsAsciiLetter);
-    private static bool IsAlnum(string s) => s.Length > 0 && s.All(char.IsAsciiLetterOrDigit);
+    private static bool IsAlnum(string s) => s.Length > 0 && s.All(c => c == '_' || char.IsAsciiLetterOrDigit(c));       // ajStrIsAlnum takes '_' too
 
     private bool NextName(out string word)
     {
@@ -560,7 +559,7 @@ internal sealed class AcdFile
 
         // acdTestUnknown: the name and the token must be new; a name that starts like a known one is reported (acdFindAcdTest)
         if (FindTest(name, token) is { } known)
-            throw ErrorAcd(known, name == token ? $"Name '{name}' not unique at line {_lineNum}\n" : $"Name/Alias '{name}'/'{token}' not unique at line {_lineNum}\n");
+            throw ErrorAcd(known, name == token ? $"Name '{name}' not unique at line {_keywordLine}\n" : $"Name/Alias '{name}'/'{token}' not unique at line {_keywordLine}\n");
 
         var acd = NewNode(name, token);
         acd.Level = AcdLevel.Qual;
@@ -593,7 +592,7 @@ internal sealed class AcdFile
         string prefToken = token.Length > Unique ? token[..Unique] : token;
         bool useToken = name != token;
         AcdNode? found = null;
-        void Warn(string text) => Warnings.Add($"Warning: File {FileName} line {_lineNum}: {text}");
+        void Warn(string text) => Warnings.Add($"Warning: File {FileName} line {_keywordLine}: {text}");
         foreach (var pa in List)
         {
             if (pa.IsStype || pa.Level is AcdLevel.Appl or AcdLevel.Var)
@@ -660,16 +659,15 @@ internal sealed class AcdFile
     private void ParseWords()
     {
         _pos = 0;
-        _lineNum = 0;
         int count = 0;
         while (_pos < _words.Count)
         {
-            if (!NextName(out string type))
-                throw Error($"Unrecognized token '{type}'\n");
+            // acdParse: a name that is not of letters is a statement as well (no keyword and no type): the line counter stands at its word
+            bool isName = NextName(out string type);
             count++;
-            _keywordLine = _lineNum;
+            _keywordLine = _words[_pos - 1].Line;          // the line of the word that was read
             // acdStage: the keywords, then the item types (a type name or an unambiguous abbreviation)
-            string stage = Stage(type);
+            string stage = isName ? Stage(type) : "";
             if (count == 1 && stage != "application")
                 throw Error("Application definition required at start");
             switch (stage)
@@ -731,10 +729,11 @@ internal sealed class AcdFile
                         _stage = "endsection";
                         string name = ParseName("endsection");
                         NewKey("endsection", name, AcdLevel.EndSection);
-                        if (_sections.Count > 0 && _sections.Peek() == name)
-                            _sections.Pop();
-                        else
-                            throw Error($"Endsection '{name}' does not match the section '{(_sections.Count > 0 ? _sections.Peek() : "")}'");
+                        if (_sections.Count == 0)
+                            throw Error($"Bad endsection '{name}', not in a section");
+                        string open = _sections.Pop();
+                        if (open != name)
+                            throw Error($"Bad endsection '{name}', current section is '{open}'");
                         break;
                     }
 
@@ -762,14 +761,13 @@ internal sealed class AcdFile
             }
         }
 
-        _lineNum = _words.Count > 0 ? _words[^1].Line : 0;
         if (_sections.Count > 0)
         {
             var msgs = new List<string>();
             while (_sections.Count > 0)
                 msgs.Add($"Error: Section '{_sections.Pop()}' has no endsection");
-            msgs.Add($"Error: File {FileName} line {_lineNum}: Unclosed sections in ACD file");
-            msgs.Add("");
+            // acdParse: the line counter stands behind the line of the last statement (of the word counts it has passed), not at the end of the file
+            msgs.Add($"Error: File {FileName} line {_keywordLine + 1}: Unclosed sections in ACD file");
             throw new EmbossAcdFileException(msgs);
         }
     }

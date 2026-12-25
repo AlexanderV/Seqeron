@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Tests of the port of EMBOSS 6.6.0 (the GNU General Public License, version 2 or later).
-// Part of Seqeron.Genomics.Emboss.Motifs, licensed under the GNU General Public License, version 2 or (at your option) any later version (see LICENSE in the project directory).
+// Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU General Public License, version 2 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
-using Seqeron.Genomics.Emboss.Motifs;
+using Seqeron.Genomics.Emboss.SequenceFormats;
 using System.IO.Compression;
 using System.Reflection;
 using System.Text;

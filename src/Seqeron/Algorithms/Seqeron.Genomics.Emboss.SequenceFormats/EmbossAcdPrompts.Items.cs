@@ -265,6 +265,7 @@ internal static partial class EmbossAcdPrompts
     {
         string type = node.Type!.Name;
         s.TypedDefault = s.Parsed.Typed(node.Name);
+        s.Values.CheckSetterAttributes(node);
         // the attributes of the limits are read before the item is asked (acdSetInt, acdSetFloat)
         AcdValues.NumberLimits? limits = type is "integer" or "float" ? s.Values.Limits(node) : null;
         s.Flush();
@@ -625,50 +626,67 @@ internal static partial class EmbossAcdPrompts
         string def = s.Parsed.Raw(node.Name) ?? (node.DefStr![AcdNode.DefDefault].Length > 0 ? ReplyDefault(s, node) : string.Join(' ', Enumerable.Repeat(CFormat.Fixed(sum / size, precision), size)));
         s.Flush();
         Store(s, node, def);
-        List<float> stored = [];
+        // the values the item holds (val): kept from one try to the next, ajFloatParse overwrites the first of them and never shortens the array
+        var held = new List<float>();
+        int length = 0;
+        bool truemin = s.BoolAttribute(node, "trueminimum", false);
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
-            stored = [];
             var errors = new List<string[]>();
             var values = Regex.Matches(reply, "[+-]?[0-9.]+", RegexOptions.CultureInvariant).Select(m => CStr.ToFloat(m.Value, out float t) ? t : 0f).ToList();
-            var messages = new List<string>();
-            if (values.Count == 0)
-                errors.Add([$"Error: Invalid array value '{reply}', please try again"]);
-            else if (values.Count != size)
-                errors.Add([$"Error: Bad array value, expected {size} values, found {values.Count}", $"Error: Invalid array value '{reply}', please try again"]);
-            if (errors.Count > 0)
-                return errors;
+            while (held.Count < Math.Max(size, values.Count))
+                held.Add(0f);
+            for (int i = 0; i < values.Count; i++)
+                held[i] = values[i];
+            length = Math.Max(length, values.Count);
+            string invalid = $"Error: Invalid array value '{reply}', please try again";
+            if (values.Count > 0 && length != size)
+                errors.Add([$"Error: Bad array value, expected {size} values, found {length}", invalid]);
+            else if (values.Count == 0)
+                errors.Add([invalid]);
+            // a required item goes on behind a refused reply (acdBadVal returns): the limits and the sum of what the array holds are checked
+            var warnings = new List<string>();
             float total = 0;
             for (int i = 0; i < size; i++)
             {
-                float v = values[i];
-                if (v < min)
-                {
-                    messages.Add($"Warning: floating point value [{i + 1}] out of range {CFormat.Fixed(v, precision)} less than (reset to) {CFormat.Fixed(min, precision)}");
-                    v = min;
-                }
-
-                if (v > max)
-                {
-                    messages.Add($"Warning: floating point value [{i + 1}] out of range {CFormat.Fixed(v, precision)} more than (reset to) {CFormat.Fixed(max, precision)}");
-                    v = max;
-                }
-
-                total += v;
-                stored.Add(v);
+                // trueminimum: the maximum is applied first
+                if (!truemin && held[i] < min)
+                    Below(i);
+                if (held[i] > max)
+                    Above(i);
+                if (truemin && held[i] < min)
+                    Below(i);
+                total += held[i];
             }
 
-            if (warnrange)
+            if (warnrange && warnings.Count > 0)
             {
-                foreach (string message in messages)
-                    s.Say(message, true);
+                if (errors.Count > 0)
+                    errors.Add([.. warnings]);
+                else
+                {
+                    foreach (string message in warnings)
+                        s.Say(message, true);
+                }
             }
 
             if (sumtest && Math.Abs(total - sum) > tolerance)
-                errors.Add([$"Warning: Bad total {CFormat.Fixed(total, precision)}, required total is {CFormat.Fixed(sum, precision)} with tolerance {CFormat.Fixed(tolerance, precision)}", $"Error: Invalid array value '{reply}', please try again"]);
+                errors.Add([$"Warning: Bad total {CFormat.Fixed(total, precision)}, required total is {CFormat.Fixed(sum, precision)} with tolerance {CFormat.Fixed(tolerance, precision)}", invalid]);
             return errors;
+
+            void Below(int i)
+            {
+                warnings.Add($"Warning: floating point value [{i + 1}] out of range {CFormat.Fixed(held[i], precision)} less than (reset to) {CFormat.Fixed(min, precision)}");
+                held[i] = min;
+            }
+
+            void Above(int i)
+            {
+                warnings.Add($"Warning: floating point value [{i + 1}] out of range {CFormat.Fixed(held[i], precision)} more than (reset to) {CFormat.Fixed(max, precision)}");
+                held[i] = max;
+            }
         });
-        s.Values.Record(node, string.Join(' ', stored.Select(v => CFormat.Fixed(v, precision))));       // ajFloatStr
+        s.Values.Record(node, string.Join(' ', held.Take(length).Select(v => CFormat.Fixed(v, precision))));       // ajFloatStr
         if (typed)
             s.Reply(node, text);
     }
@@ -694,7 +712,7 @@ internal static partial class EmbossAcdPrompts
             string? warning;
             try
             {
-                var ranges = EmbossRangeSpec.Parse(reply, unchecked((int)min), max, name => s.Files.TryGetValue(name, out string? t) ? t : null);
+                var ranges = EmbossRangeSpec.Parse(reply, unchecked((int)min), max, name => EmbossSeqall.NamedFileText(s.Files, name));
                 warning = RangeSize(2 * ranges.Count, size, minsize);
                 if (warning is null)
                     return [];
@@ -821,7 +839,7 @@ internal static partial class EmbossAcdPrompts
                 return nullok ? [] : [["Error: Input file is required"]];
             bool path = reply.Contains('/', StringComparison.Ordinal);
             string opened = !path && directory.Length > 0 ? EmbossOutPath.FixDirectory(directory) + reply : reply;
-            if (reply == "stdin" || s.Files.ContainsKey(opened) || IsDirectory(s.Files, opened) || (nullok && trydefault && reply == def))
+            if (reply == "stdin" || EmbossSeqall.OpenedName(s.Files, opened) is not null || (nullok && trydefault && reply == def))
                 return [];
             string shown = directory.Length > 0 && !path ? directory + "/" + reply : reply;
             return [[$"Error: Unable to open file '{shown}' for input"]];
@@ -884,7 +902,7 @@ internal static partial class EmbossAcdPrompts
                     foreach (string message in context.Messages)
                         s.Say(message, true);
                 }
-                catch (EmbossAcdDieException e)
+                catch (EmbossAcdDieException e) when (!e.Exits)
                 {
                     errors.Add([.. context.Messages, .. e.Messages.Where(m => !m.StartsWith("Died: ", StringComparison.Ordinal))]);
                 }
@@ -892,12 +910,10 @@ internal static partial class EmbossAcdPrompts
                 return errors;
             }
 
-            if (type == "regexp")
-                throw Unsupported("the regular expressions of this program have no reader");
             string? format = s.Parsed.RawAssoc(node.Name, "pformat");
             if (!string.IsNullOrEmpty(format) && !format.Equals("fasta", StringComparison.OrdinalIgnoreCase) && !format.Equals("simple", StringComparison.OrdinalIgnoreCase))
                 s.Say($"Error: Unrecognized pattern file format '{format}'", true);
-            if (reply.StartsWith('@') && !s.Files.ContainsKey(reply[1..]))
+            if (reply.StartsWith('@') && EmbossSeqall.NamedFileText(s.Files, reply[1..]) is null)
                 errors.Add([$"Error: Unable to open pattern file '{reply[1..]}'", $"Error: Bad pattern definition:\n   '{reply}'"]);
             return errors;
         });
@@ -932,7 +948,7 @@ internal static partial class EmbossAcdPrompts
                 else
                     s.Values.ReadSet(node);
             }
-            catch (EmbossAcdDieException e)
+            catch (EmbossAcdDieException e) when (!e.Exits)
             {
                 return [[.. e.Messages.Where(m => !m.StartsWith("Died: ", StringComparison.Ordinal))]];
             }
@@ -1033,14 +1049,14 @@ internal static partial class EmbossAcdPrompts
         {
             var (reply, typed) = required && !s.Settings.Auto ? UserGet(s, node, std, def) : (def, false);
             var context = new EmbossFeatureReadContext { Program = s.Program };
-            var table = EmbossFeatureUfo.Read(reply, format, openFile, "", name => EmbossSeqall.InputText(s.Files, name), context);
+            var table = EmbossFeatureUfo.Read(reply, format, openFile, "", name => EmbossSeqall.NamedFileText(s.Files, name), context);
             foreach (string message in context.Messages)
                 s.Say(message, table is not null);
             if (table is null)
             {
                 // the query of the input opens the file of the reply, behind its "format::"
                 string named = Regex.Match(reply, "^[A-Za-z0-9][A-Za-z0-9]+:+(.*)$", RegexOptions.CultureInvariant | RegexOptions.Singleline) is { Success: true } m ? m.Groups[1].Value : reply;
-                if (!s.Files.ContainsKey(named))
+                if (EmbossSeqall.OpenedName(s.Files, named) is null)
                     s.Say($"Error: Failed to open filename '{named}'", false);
                 continue;
             }
@@ -1239,6 +1255,10 @@ internal static partial class EmbossAcdPrompts
             {
                 name = openFile;
             }
+
+            // featoutUfoProcess reports a format that is none when the output is opened (the program's own writer reports the same line: it is not printed twice)
+            if (!sequences && (split.Success && format.Length > 0 ? format : s.Parsed.RawAssoc(node.Name, "offormat")) is { Length: > 0 } featureFormat && EmbossReportWriter.FeatureFormatIndex(featureFormat) < 0)
+                s.Say($"Error: unknown output feature format '{featureFormat}' will write as gff3 instead\n", true);
 
             if (name is "stdout" or "stderr" or "")
                 return [];
@@ -1496,26 +1516,17 @@ internal static partial class EmbossAcdPrompts
             IsDatabase = name => names?.IsDatabase(name) ?? false,
             IsServer = name => names?.IsServerName(name) ?? false,
             Directory = dir => EmbossSeqall.ListDirectory(s.Files, dir),
-            Matching = pattern => Matching(s.Files, pattern),
+            Matching = pattern => EmbossSeqall.Matching(s.Files, pattern),
         };
         return new EmbossDataEnvironment
         {
             Query = query,
             Context = context,
             Files = Text,
-            Matching = pattern => Matching(s.Files, pattern),
+            Matching = pattern => EmbossSeqall.Matching(s.Files, pattern),
             Stdin = s.Stdin,
             SequenceLength = usa => SequenceLength(s, usa, context),
         };
-    }
-
-    // the files a name with wildcards stands for (the order of a directory is that of the file system: the port takes the ordinal order)
-    private static IReadOnlyList<string> Matching(IReadOnlyDictionary<string, string> files, string pattern)
-    {
-        int slash = pattern.LastIndexOf('/');
-        string directory = pattern[..(slash + 1)], name = pattern[(slash + 1)..];
-        // the run fails when a matching subdirectory is read
-        return [.. EmbossSeqall.Entries(files, directory, entry => EmbossWild.MatchCase(entry, name))];
     }
 
     // the sequence that a range of a reference sequence names, read as ajSeqRead reads it; what the reading reports goes in front of the message of the reference sequence reader

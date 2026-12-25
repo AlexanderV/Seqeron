@@ -165,7 +165,7 @@ public static partial class EmbossPairwisePrograms
                 setLen = unchecked(setLen - (uint)begin);
         }
 
-        graph.AppendTitle(a.Raw("sequences") ?? "");
+        graph.AppendTitle(set.Usa);
 
         if (setLen > (1u << 24))
             throw new InvalidOperationException("The length of the set is below zero as an unsigned number: the allocation of the arrays of prettyplot depends on the memory of the machine.");

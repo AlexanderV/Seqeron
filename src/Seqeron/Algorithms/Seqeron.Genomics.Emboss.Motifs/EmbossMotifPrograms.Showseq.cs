@@ -60,7 +60,8 @@ public static partial class EmbossMotifPrograms
             if (mfileName.Length == 0)
                 throw a.Die("mfile", "Error: Input file is required");
             methylText = DataFileText(files, mfileName) ?? EmbossRebaseData.MethylFileText(mfileName);
-            if (methylText is null && !EmbossMatrixf.IsUnheldDataFile(mfileName))                // a file of the installation is found whatever the data directory is
+            // a directory opens as the data file, and the run ends when the methylation sites are read from it
+            if (methylText is null && EmbossSeqall.DirectoryRead(files, mfileName) is null && !EmbossMatrixf.IsUnheldDataFile(mfileName))     // a file of the installation is found whatever the data directory is
                 throw a.Die("mfile", $"Error: Unable to open data file '{mfileName}' for input");
             formatname = a.List("format", "2", ShowseqFormats, 1, 1, ",")[0];
             things = a.List("things", "B,N,T,S,A,F", ShowseqThings, 1, 100, ",");
@@ -135,7 +136,7 @@ public static partial class EmbossMotifPrograms
         if (enzymes.StartsWith('@'))
         {
             string fname = enzymes.TrimStart('@');
-            if (!files.TryGetValue(fname, out string? names))
+            if (EmbossSeqall.NamedFileText(files, fname) is not { } names)
                 throw new InvalidOperationException("showseq passes a pointer to a string to ajFatal where a string is expected (Assertion failed at ajfmt.c): the reference program dies by a signal.");
             var sb = new StringBuilder();
             foreach (string line in EmbossPat.Lines(names))
@@ -227,6 +228,8 @@ public static partial class EmbossMotifPrograms
                 if (restrictFormat)
                 {
                     string? methylContent = methylText;
+                    if (methyl && methylContent is null && EmbossSeqall.DirectoryRead(files, mfileName) is { } unreadable)
+                        throw unreadable;
                     if (methyl && methylContent is null && Array.IndexOf(EmbossRebaseData.MethylCrashFiles, mfileName) >= 0)
                         throw new InvalidOperationException($"'{mfileName}' is a file of the data directory of EMBOSS that showseq reads as the methylation file: the reference program dies by a signal on it (surveyed with the installed program): it has no defined result.");
                     if (methyl && methylContent is null)

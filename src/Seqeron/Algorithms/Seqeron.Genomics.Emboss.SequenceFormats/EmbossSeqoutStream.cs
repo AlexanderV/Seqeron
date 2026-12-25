@@ -75,6 +75,14 @@ public sealed class EmbossSeqoutStream
     /// <summary>The output file could not be opened (the program dies).</summary>
     public bool OpenFailed { get; }
 
+    // "format::file" (or "format:file") as the value of a sequence output
+    internal static readonly System.Text.RegularExpressions.Regex UsaPrefix = new("^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+
+    private static string PrefixFormat(System.Text.RegularExpressions.Match prefix) => prefix.Groups[1].Value.Length == 0 ? "unknown" : prefix.Groups[1].Value;
+
+    /// <summary><c>ajSeqoutUsaProcess</c>: a "format::" prefix that names no output format is a value the library cannot write to, so no file is opened for it.</summary>
+    internal static bool NamesNoFormat(string outseq) => UsaPrefix.Match(outseq) is { Success: true } prefix && EmbossSeqWrite.Find(PrefixFormat(prefix)) is null;
+
     /// <summary>The format of the output is the BAM writer.</summary>
     public bool IsBam => _format is { Writer: "Bam" };
 
@@ -102,10 +110,10 @@ public sealed class EmbossSeqoutStream
         }
 
         // ajSeqoutUsaProcess: "format::file" names the output format (an empty format is "unknown")
-        var um = System.Text.RegularExpressions.Regex.Match(_outName, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+        var um = UsaPrefix.Match(_outName);
         if (um.Success)
         {
-            _formatName = um.Groups[1].Value.Length == 0 ? "unknown" : um.Groups[1].Value;
+            _formatName = PrefixFormat(um);
             _outName = um.Groups[2].Value;
         }
 
@@ -150,11 +158,16 @@ public sealed class EmbossSeqoutStream
 
         // the file is emptied now: an input of the same name reads what this stream writes (in whole blocks) from here on
         if (!options.Single)
+        {
             EmbossAcdArgs.CurrentRun?.Disk.Open(_mainPath, () => EmbossRunDisk.Blocks(_seqOut));
+            EmbossAcdArgs.CurrentRun?.Disk.Keep(_mainPath, _seqOut.ToString);
+        }
 
         // ajSeqoutOpen: the feature output is set up when the sequence output is open
         if (options.Features)
+        {
             _features = new EmbossSeqoutFeatures(program, context, options, _outName);
+        }
     }
 
     private int _taken;
@@ -329,6 +342,7 @@ public sealed class EmbossSeqoutStream
             {
                 _lastSingle = path;
                 _singles[path] = target.ToString();
+                EmbossAcdArgs.CurrentRun?.Disk.Keep(path, () => _singles[path]);
             }
         }
 

@@ -253,7 +253,10 @@ public static class EmbossProgramRunner
                 parsed.AcdMessages.Clear();
                 items = SetItems(program, args, files, environment, configuration, acd, app, parsed.Bool("options", false), autoRun, parsed.Bool("filter", false), doc, readers);
                 if (items?.End is { } end)
-                    return end with { Stderr = early + end.Stderr };
+                {
+                    var ended = WithoutFatal(end, app);
+                    return ended with { Stderr = early + ended.Stderr };
+                }
                 if (items is not null)
                 {
                     // the program reads what the pass of acdSetAll has set: the values of the references and of the entries
@@ -300,8 +303,11 @@ public static class EmbossProgramRunner
         try
         {
             parsed.Disk = disk;
-            parsed.NoteLateInputs();
-            result = run(parsed, parsed.Disk.View(files));
+            parsed.NoteLateInputs(files);
+            // an ACD file of the run that does not give the program an item it reads ends it at that call (ajDie): the items have been set, the program has written nothing
+            result = acd is not null && EmbossProgramReads.Failure(program, acd, parsed) is { } missing
+                ? new EmbossRunResult("", missing + "\n", 1, new Dictionary<string, string>())
+                : run(parsed, parsed.Disk.View(files));
             if (result.ExitCode == 0 && items is not null)
             {
                 // acdDelPhyloFreq writes a line of the debugging of its author when the program frees its items: the address of the data (of the heap of the run; the port writes ffffffff), 0 without data
@@ -321,10 +327,17 @@ public static class EmbossProgramRunner
             // plexit: the messages of the plplot library (on the error stream, in the order they were printed), status 1
             result = new EmbossRunResult(e.Stdout, e.Stderr, 1, e.Files);
         }
+        catch (EmbossStreamFatalException e)
+        {
+            // ajFatal while a further sequence is read: the outputs keep what they hold (the standard error output of the program is in front of the fatal message)
+            var written = parsed.Disk.Written();
+            result = new EmbossRunResult(written.Stdout, written.Stderr + EmbossRunResult.Join([.. e.Messages, e.Message]), 1, written.Files);
+        }
         catch (EmbossProgramFatalException e)
         {
-            // ajFatal of the library that the program did not catch: the run ends at once
-            result = new EmbossRunResult("", EmbossRunResult.Join(parsed.PrintedMessages) + e.Message, 1, new Dictionary<string, string>());
+            // ajFatal of the library that the program did not catch: the run ends at once (ajFatal ends every message with a new line); the files the outputs have opened are there with what they hold
+            var written = parsed.Disk.Written();
+            result = new EmbossRunResult(written.Stdout, written.Stderr + EmbossRunResult.Join([.. parsed.PrintedMessages, e.Message]), 1, written.Files);
         }
         catch (EmbossAcdDieException e)
         {
@@ -357,6 +370,7 @@ public static class EmbossProgramRunner
             result = result with { Stderr = EmbossRunResult.Join(parsed.AcdMessages) + result.Stderr };
         result = result with { Stderr = parsed.OrderStderr(result.Stderr) };          // the messages of the items in the order the library processes the items
         result = app.Warning && app.Error && app.Die ? result : result with { Stderr = app.FilterText(result.Stderr) };
+        result = WithoutFatal(result, app);
         if (!autoRun)
         {
             // acdBadVal: without -auto the value of an item that is not prompted is "Bad value for '-x' and no prompt"
@@ -369,6 +383,12 @@ public static class EmbossProgramRunner
             result = result with { Stderr = Unrepeated(result.Stderr, items.Repeated) };
         return early.Length + before.Length > 0 ? result with { Stderr = early + before + result.Stderr } : result;
     }
+
+    // -nofatal: ajFatal ends the program without its message; the message is the last thing of the error stream (it starts with the empty line and the heading of the library)
+    private static EmbossRunResult WithoutFatal(EmbossRunResult result, EmbossApplicationQualifiers app)
+        => !app.Fatal && result.ExitCode != 0 && result.Stderr.LastIndexOf("\n   EMBOSS An error in ", StringComparison.Ordinal) is var at and >= 0
+            ? result with { Stderr = result.Stderr[..at] }
+            : result;
 
     // what the reading of the items of a command line needs of the run: the variables of the configuration files, the ACD file of the run and the values its items get
     private static AcdValues? Configure(EmbossAcdArgs parsed, string program, IReadOnlyDictionary<string, string> files, Lazy<EmbossNames> configuration, AcdFile? acd)
@@ -411,7 +431,7 @@ public static class EmbossProgramRunner
             Flags = app,
             Resources = name => configuration.Value.Resource(name),
             Names = () => configuration.Value,
-            Readers = readers,
+            Readers = ItemReaders(readers),
         };
         var previous = EmbossAcdArgs.CurrentRun;
         EmbossAcdArgs.CurrentRun = null;
@@ -427,6 +447,19 @@ public static class EmbossProgramRunner
         {
             EmbossAcdArgs.CurrentRun = previous;
         }
+    }
+
+    // the readers of the items that acdSetAll reads: the regular expressions are read by the base library for every program, the patterns of the pattern programs by their own engine (readers of the family)
+    private static readonly Dictionary<string, EmbossAcdItemReader> BaseReaders = new(StringComparer.Ordinal) { ["regexp"] = EmbossRegexpList.ReadValue };
+
+    private static IReadOnlyDictionary<string, EmbossAcdItemReader> ItemReaders(IReadOnlyDictionary<string, EmbossAcdItemReader>? family)
+    {
+        if (family is null)
+            return BaseReaders;
+        var readers = new Dictionary<string, EmbossAcdItemReader>(BaseReaders, StringComparer.Ordinal);
+        foreach (var (type, reader) in family)
+            readers[type] = reader;
+        return readers;
     }
 
     // the written files by the names a listing of the work directory has ("./name" is "name"); of two names of one file the one with text stays

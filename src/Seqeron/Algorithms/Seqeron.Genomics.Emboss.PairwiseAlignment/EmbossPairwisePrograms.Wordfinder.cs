@@ -73,7 +73,7 @@ public static partial class EmbossPairwisePrograms
         int width, wordlen, limitmatch, limitalign, lowmatch, lowalign;
         EmbossAlignArgs.Opened? align;
         string errfile;
-        string baseName = EmbossOutPath.DefaultBaseName("", a.Raw("asequence") ?? "");             // the output is named after the SET (a seqset has no name of its own: the file)
+        string baseName = EmbossOutPath.DefaultBaseName("", qrySet.Usa);                          // the output is named after the SET (a seqset has no name of its own: the file)
         try
         {
             string matrixName = a.Raw("datafile") ?? (protein ? "EBLOSUM62" : "EDNAFULL");

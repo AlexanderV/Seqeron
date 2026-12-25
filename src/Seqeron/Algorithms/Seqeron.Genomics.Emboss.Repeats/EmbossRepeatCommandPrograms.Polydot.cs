@@ -38,7 +38,7 @@ internal static partial class EmbossRepeatCommandPrograms
         EmbossFeatout? seq1out = null;
         EmbossGraphDraw? graph;
         DateTime date = EmbossRunEnvironment.Current.RunDate ?? DateTime.Now;
-        string usa = a.Raw("sequences") ?? "";
+        string usa = set.Usa;
         try
         {
             wordlen = a.IntClamped("wordsize", 6, 2, int.MaxValue, ctx);

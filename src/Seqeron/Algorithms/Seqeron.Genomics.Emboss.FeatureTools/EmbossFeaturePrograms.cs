@@ -67,7 +67,7 @@ public static class EmbossFeaturePrograms
         ArgumentNullException.ThrowIfNull(r.Files);
         var context = new EmbossFeatureReadContext { Program = "featcopy" };
         var (index, file, _) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
-        var input = new EmbossFeatureInput(r.Features, name => r.Files.TryGetValue(name, out string? t) ? t : null, r.FeatureBegin, r.FeatureEnd, context);
+        var input = new EmbossFeatureInput(r.Features, name => EmbossSeqall.NamedFileText(r.Files, name), r.FeatureBegin, r.FeatureEnd, context);
         string format = EmbossReportWriter.FeatureFormatName(index);
         var state = new EmbossFeatureWriteState();
         var sb = new System.Text.StringBuilder();
@@ -98,7 +98,7 @@ public static class EmbossFeaturePrograms
         ArgumentNullException.ThrowIfNull(r.Features);
         ArgumentNullException.ThrowIfNull(r.Files);
         var context = new EmbossFeatureReadContext { Program = "feattext", StoreText = true };
-        var input = new EmbossFeatureInput(r.Features, name => r.Files.TryGetValue(name, out string? t) ? t : null, 1, null, context, "features", 1);
+        var input = new EmbossFeatureInput(r.Features, name => EmbossSeqall.NamedFileText(r.Files, name), 1, null, context, "features", 1);
         var sb = new System.Text.StringBuilder();
         int tables = 0;
         EmbossSeqFeatureTable? table;
@@ -123,7 +123,7 @@ public static class EmbossFeaturePrograms
         ArgumentNullException.ThrowIfNull(r.BFeatures);
         ArgumentNullException.ThrowIfNull(r.Files);
         var context = new EmbossFeatureReadContext { Program = "featmerge" };
-        Func<string, string?> open = name => r.Files.TryGetValue(name, out string? t) ? t : null;
+        Func<string, string?> open = name => EmbossSeqall.NamedFileText(r.Files, name);
         var (index, file, _) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
         var a = new EmbossFeatureInput(r.AFeatures, open, r.AFeatureBegin, r.AFeatureEnd, context, "afeatures", 1).Next()!;
         var b = new EmbossFeatureInput(r.BFeatures, open, r.BFeatureBegin, r.BFeatureEnd, context, "bfeatures", 1).Next()!;

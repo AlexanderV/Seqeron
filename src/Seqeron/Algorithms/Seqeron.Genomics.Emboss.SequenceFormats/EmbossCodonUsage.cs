@@ -209,7 +209,7 @@ public sealed class EmbossCodonUsage
             // the readers open the directory only when a format is read: a format name the library does not know never reads
             if (formatstr.Length > 0 && !Formats.Any(f => f.Name == formatstr))
                 return null;
-            throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{directory}' ferror:1 21: Is a directory\n");
+            throw EmbossProgramFatalException.UnreadableDirectory(directory);
         }
 
         var cod = new EmbossCodonUsage { _lines = found.Text is null ? [] : EmbossSequencePrograms.ReadLines(found.Text) };
@@ -248,7 +248,7 @@ public sealed class EmbossCodonUsage
         if (path.Length == 0)
             return null;
         var dirs = EmbossReportArgs.ExistingDirectories(files);
-        bool isDirectory(string p) => p.EndsWith('/') && (dirs.Contains(p.TrimEnd('/')) || files.Keys.Any(k => k.StartsWith(p, StringComparison.Ordinal)));
+        bool isDirectory(string p) => EmbossOutPath.IsDirectory(dirs, p);                  // fopen opens a directory, whether the name ends in a slash or not
         foreach (string p in new[] { path, ".embossdata/" + path })
         {
             if (files.TryGetValue(p, out string? text))

@@ -125,7 +125,7 @@ public static class EmbossUnionProgram
         if (stream.OpenFailed)
             return new EmbossUnionOutput("", "", stream.DiedOutput().Messages) { Died = true };
         var (o, overlapText) = Join(seqall, context, stream, r.Feature, r.Source, r.FindOverlap, r.OverlapFile);
-        return new EmbossUnionOutput(o.SequenceText, overlapText, o.Messages) { FeatureText = o.FeatureText, FeatureFileName = o.FeatureFileName, SequenceFileName = o.SequenceFileName, SingleFiles = o.SingleFiles };
+        return new EmbossUnionOutput(o.SequenceText, overlapText, o.Messages) { Died = context.Fatal, FeatureText = o.FeatureText, FeatureFileName = o.FeatureFileName, SequenceFileName = o.SequenceFileName, SingleFiles = o.SingleFiles };
     }
 
     /// <summary>
@@ -143,7 +143,7 @@ public static class EmbossUnionProgram
         EmbossSeq? seq;
         EmbossSeqFeatureTable? newTable = null;
         long offset = 0;
-        while ((seq = seqall.Next()) is not null)
+        while (EmbossSeqretPrograms.TryNext(seqall, context, out seq))            // a fatal error of a further sequence ends a run of the command line here
         {
             if (first)
             {

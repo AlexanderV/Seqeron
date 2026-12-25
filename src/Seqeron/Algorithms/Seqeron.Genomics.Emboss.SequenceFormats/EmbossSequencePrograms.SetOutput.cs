@@ -33,7 +33,7 @@ public static partial class EmbossSequencePrograms
         var sets = EmbossSeqset.ReadAll("seqretsetall", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", features);
         if (sets is null)
             return EmbossProgramBase.Died(ctx);
-        a.SaveInput("", a.Raw("sequence") ?? "");                 // the file of the set names an output that is given no value (acdOutFilename)
+        a.SaveInput("", sets[0].Usa);                             // the file of the set names an output that is given no value (acdOutFilename)
         EmbossOutseqOptions outOptions;
         try
         {
@@ -72,7 +72,7 @@ public static partial class EmbossSequencePrograms
         var set = EmbossSeqset.Read("sizeseq", a.Raw("sequences") ?? "", files, a.Sequence("sequences"), ctx, "gapany", false, features);
         if (set is null)
             return EmbossProgramBase.Died(ctx, "sequences");
-        a.SaveInput("", a.Raw("sequences") ?? "");                // the file of the set names an output that is given no value (acdOutFilename)
+        a.SaveInput("", set.Usa);                                 // the file of the set names an output that is given no value (acdOutFilename)
         bool bigfirst;
         EmbossOutseqOptions outOptions;
         try

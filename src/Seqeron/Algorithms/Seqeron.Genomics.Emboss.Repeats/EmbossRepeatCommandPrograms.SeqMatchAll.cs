@@ -30,7 +30,7 @@ internal static partial class EmbossRepeatCommandPrograms
         try
         {
             wordsize = a.IntClamped("wordsize", 4, 2, int.MaxValue, ctx);
-            align = EmbossAlignArgs.Open(a, ctx, "outfile", "seqmatchall", "match", EmbossOutPath.DefaultBaseName("", usa), date, files, null, null, null);
+            align = EmbossAlignArgs.Open(a, ctx, "outfile", "seqmatchall", "match", EmbossOutPath.DefaultBaseName("", set.Usa), date, files, null, null, null);
             if (align is null)
                 return EmbossProgramBase.Died(ctx, "outfile");
         }

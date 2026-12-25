@@ -50,14 +50,14 @@ public static class EmbossMaskfeatPrograms
         var sb = new StringBuilder();
         int unnamed = 0, written = 0;
         EmbossSeq? seq;
-        while ((seq = seqall.Next()) is not null)
+        while (EmbossSeqretPrograms.TryNext(seqall, context, out seq))
         {
             Mask(seq, r.Type, maskchar, lower);
             EmbossSeqretPrograms.WriteFasta(sb, seq, ref unnamed, "any");
             written++;
         }
 
-        return new EmbossSeqretOutput(sb.ToString(), "", written, [.. context.Messages]);
+        return new EmbossSeqretOutput(sb.ToString(), "", written, [.. context.Messages]) { Died = context.Fatal };
     }
 
     /// <summary>The loop of <c>maskfeat.c</c> with the sequence output of the command line: every sequence masked and written (<paramref name="maskchar"/> no character or a blank: lower case).</summary>

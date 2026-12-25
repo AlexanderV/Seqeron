@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Port of the EMBOSS 6.6.0 AJAX / NUCLEUS libraries (library source files carry the GNU Lesser General Public License, version 2.1 or later).
-// Part of Seqeron.Genomics.Emboss.Motifs, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
+// Part of Seqeron.Genomics.Emboss.SequenceFormats, licensed under the GNU Lesser General Public License, version 2.1 or (at your option) any later version (see LICENSE in the project directory).
 // This file is NOT covered by the MIT licence of the other Seqeron assemblies.
 #pragma warning disable S3776, S107, S1854, S1066, S3358, S1125, S127, S1905, S2681, S1121, S1541, S138, S1450, S907, S108, S3376, S3871, S1994, S2325, S3923, S1694
 using System.Globalization;
 
-namespace Seqeron.Genomics.Emboss.Motifs;
+namespace Seqeron.Genomics.Emboss.SequenceFormats;
 
-internal sealed partial class EmbossPcre
+public sealed partial class EmbossPcre
 {
     // The compiler: written from the documented syntax of PCRE 7.9 and checked against the library (libepcre.so.7 of the installed EMBOSS 6.6.0) on the messages and offsets of every refusal.
     // pcre_compile reads the pattern twice: the first pass finds the syntax errors of the whole expression (they win over everything the second pass would find), the second pass the errors that need

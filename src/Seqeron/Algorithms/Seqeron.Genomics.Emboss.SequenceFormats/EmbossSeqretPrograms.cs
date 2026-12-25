@@ -142,6 +142,10 @@ public static class EmbossSeqretPrograms
         {
             seq = seqall.Next();
         }
+        catch (Exception e) when (e is EmbossFatalException or EmbossProgramFatalException && EmbossAcdArgs.CurrentRun is not null)
+        {
+            throw new EmbossStreamFatalException(e.Message, context.Messages);
+        }
         catch (EmbossFatalException e)
         {
             context.Messages.Add(e.Message);

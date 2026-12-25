@@ -44,9 +44,6 @@ internal static class EmbossAcdFunctions
     private static readonly Regex FilenameR = new("^[ \t]*[Ff][Ii][Ll][Ee]:[ \t]*([^ \t]+)[ \t]*$", O);
     private static readonly Regex ExistsR = new("^[ \t]*[Ii][Ss]:[ \t]*([^ \t]*)[ \t]*$", O);
     private static readonly Regex ValueR = new("^[ \t]*[Vv][Aa][Ll][Uu][Ee]:[ \t]*([^ \t]*)[ \t]*$", O);
-    private static readonly Regex TrimEntry = new(":([A-Za-z0-9_-]+)$", O);
-    private static readonly Regex TrimFile = new("([A-Za-z0-9_-]+)[.][A-Za-z0-9_-]+$", O);
-    private static readonly Regex TrimRest = new("([A-Za-z0-9_-]+)[^A-Za-z0-9_-]*$", O);
 
     /// <summary><c>acdFunResolve</c>: the value of the expression <paramref name="text"/>; <paramref name="warn"/> gets the library's warning when no function matches; <paramref name="variable"/> is <c>ajNamGetValueS</c> / <c>ajNamGetenvS</c> (null = none).</summary>
     /// <exception cref="InvalidOperationException">An integer division by zero (the reference program stops with SIGFPE).</exception>
@@ -285,19 +282,7 @@ internal static class EmbossAcdFunctions
         var m = FilenameR.Match(s);
         if (!m.Success)
             return null;
-        return TrimAll(m.Groups[1].Value).ToLowerInvariant();
-    }
-
-    /// <summary><c>ajFilenameTrimAll</c>: the entry name after a colon, else the name in front of the last extension, else the last word, else empty.</summary>
-    internal static string TrimAll(string name)
-    {
-        if (TrimEntry.Match(name) is { Success: true } e)
-            return e.Groups[1].Value;
-        if (TrimFile.Match(name) is { Success: true } f)
-            return f.Groups[1].Value;
-        if (TrimRest.Match(name) is { Success: true } r)
-            return r.Groups[1].Value;
-        return "";
+        return EmbossSeqin.FilenameTrimAll(m.Groups[1].Value).ToLowerInvariant();
     }
 
     private static string? Exists(string s)

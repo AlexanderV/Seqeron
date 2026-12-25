@@ -17,6 +17,11 @@ public sealed class EmbossSeqset
     /// <summary>The members, in the order they were read.</summary>
     public List<EmbossSeq> Seqs { get; } = [];
 
+    /// <summary>
+    /// <c>ajSeqsetGetUsa</c>, the name an unnamed set gives the output files: the USA of the first entry read (<c>ajSeqsetRead</c>), for a set of <c>ajSeqsetallRead</c> that of the last entry read when the set was finished.
+    /// </summary>
+    public string Usa { get; private set; } = "";
+
     /// <summary>The range of the set (<c>-sbegin</c> / <c>-send</c>, or those of the USA).</summary>
     public int Begin, End;
 
@@ -31,10 +36,10 @@ public sealed class EmbossSeqset
     /// </summary>
     public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool aligned = false, bool features = false)
     {
-        var all = EmbossSeqall.Open(program, spec, files, q with { Reverse = false }, features, context, type, false);
+        var all = EmbossSeqall.OpenSet(program, spec, files, q with { Reverse = false }, features, context, type);
         if (all is null)
             return null;
-        var set = new EmbossSeqset();
+        var set = new EmbossSeqset { Usa = all.FirstUsa };
         EmbossSeq? seq;
         while ((seq = EmbossSeqretPrograms.TryNextMember(all, context)) is not null)
         {
@@ -43,6 +48,8 @@ public sealed class EmbossSeqset
                 break;
         }
 
+        if (context.Fatal)                                                       // a fatal error of a later entry ("USA List too deep") ends the program: there is no set
+            return null;
         if (aligned)
             set.Fill();
         if (q.Reverse && set.Seqs.Count > 0 && set.IsNuc)
@@ -83,7 +90,7 @@ public sealed class EmbossSeqset
     /// </summary>
     public static List<EmbossSeqset>? ReadAll(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool features)
     {
-        var all = EmbossSeqall.Open(program, spec, files, q with { Reverse = false }, features, context, type, false);
+        var all = EmbossSeqall.OpenSet(program, spec, files, q with { Reverse = false }, features, context, type);
         if (all is null)
             return null;
         var sets = new List<EmbossSeqset>();
@@ -94,13 +101,19 @@ public sealed class EmbossSeqset
             current.Seqs.Add(seq);
             if (all.MultiDone)
             {
+                current.Usa = all.CurrentUsa;
                 sets.Add(current);
                 current = new EmbossSeqset();
             }
         }
 
+        if (context.Fatal)
+            return null;
         if (current.Seqs.Count > 0)
+        {
+            current.Usa = all.CurrentUsa;
             sets.Add(current);
+        }
         if (q.Reverse && sets.Count > 0 && sets[0].IsNuc)
         {
             foreach (var set in sets)

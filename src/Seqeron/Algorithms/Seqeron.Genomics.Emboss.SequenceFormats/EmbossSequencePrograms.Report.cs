@@ -764,7 +764,7 @@ public static partial class EmbossSequencePrograms
             if (a.Raw("range") is null)
                 range = EmbossRangeSpec.Parse($"{beg}-{end}");
             else
-                range = Ranges(a, "range", ctx);
+                range = EmbossProgramBase.Ranges(a, "range", files);
             codestr = a.List("table", "0", TableValues, 1, 1)[0];
             isrule = a.Bool("ruler", true);
             isp = a.Bool("plabel", true);

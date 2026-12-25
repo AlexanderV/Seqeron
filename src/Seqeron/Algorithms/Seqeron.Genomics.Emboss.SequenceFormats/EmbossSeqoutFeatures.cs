@@ -142,6 +142,7 @@ internal sealed class EmbossSeqoutFeatures
             _handle = true;
             // the file is emptied now: an input of the same name reads what is written to it (in whole blocks) from here on
             EmbossAcdArgs.CurrentRun?.Disk.Open(Path, () => EmbossRunDisk.Blocks(_text.ToString()));
+            EmbossAcdArgs.CurrentRun?.Disk.Keep(Path, () => _text.ToString());
         }
 
         if (table is null)

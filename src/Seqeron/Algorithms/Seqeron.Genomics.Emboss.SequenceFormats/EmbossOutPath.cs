@@ -52,7 +52,9 @@ public static class EmbossOutPath
         if (existing is null || path.Length == 0)
             return false;
         string t = path.Length > 1 ? path.TrimEnd('/') : path;
-        return t is "." or "/" || existing.Contains(t);
+        if (t is "." or "/")
+            return true;
+        return existing.Contains(t) || existing.Contains(Listed(t));                       // "./dir" is "dir"
     }
 
     /// <summary>The messages the library prints when <c>ajSeqoutOpen</c> cannot open the output file of a non-single output (<c>acdSetSeqout</c> then dies: "Bad value for '-qualifier'").</summary>
@@ -234,22 +236,10 @@ public static class EmbossOutPath
     {
         if (EmbossAcdArgs.CurrentRun?.NamingInput is { } saved)         // acdInFileSave: an input that is no sequence and stands in front of the sequences names the outputs
             (seqName, usa) = saved;
-        string name = TrimAll(seqName.Length > 0 ? seqName : usa).ToLowerInvariant();
+        string name = EmbossSeqin.FilenameTrimAll(seqName.Length > 0 ? seqName : usa).ToLowerInvariant();
         int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
         name = blank >= 0 ? name[..blank] : name;
         return name.Length > 0 ? name : "outfile";               // acdOutFilename: no name and no saved input name: "outfile"
     }
 
-    // ajFilenameTrimAll
-    private static string TrimAll(string name)
-    {
-        var m = Regex.Match(name, ":([A-Za-z0-9_-]+)$", RegexOptions.CultureInvariant);
-        if (m.Success)
-            return m.Groups[1].Value;
-        m = Regex.Match(name, "([A-Za-z0-9_-]+)[.][A-Za-z0-9_-]+$", RegexOptions.CultureInvariant);
-        if (m.Success)
-            return m.Groups[1].Value;
-        m = Regex.Match(name, "([A-Za-z0-9_-]+)[^A-Za-z0-9_-]*$", RegexOptions.CultureInvariant);
-        return m.Success ? m.Groups[1].Value : "";
-    }
 }

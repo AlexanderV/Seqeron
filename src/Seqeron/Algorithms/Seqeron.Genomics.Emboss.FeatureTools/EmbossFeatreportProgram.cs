@@ -80,7 +80,7 @@ public static class EmbossFeatreportProgram
         try
         {
             var fq = r.Report?.FeatureInput;
-            var input = new EmbossFeatureInput(r.Features, name => r.Files.TryGetValue(name, out string? t) ? t : null, fq?.Begin ?? r.FeatureBegin, fq?.End ?? r.FeatureEnd, context, "features", 1);
+            var input = new EmbossFeatureInput(r.Features, name => EmbossSeqall.NamedFileText(r.Files, name), fq?.Begin ?? r.FeatureBegin, fq?.End ?? r.FeatureEnd, context, "features", 1);
             table = input.Next();
         }
         catch (EmbossFeatureDiedException e)

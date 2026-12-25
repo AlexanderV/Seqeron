@@ -42,8 +42,8 @@ public static partial class EmbossProgressiveAlignmentPrograms
             return null;
         }
 
-        if (given != "/dev/null" && !files.ContainsKey(given))
-            throw a.Die(name, $"Error: Unable to open file '{given}' for input");
+        if (given != "/dev/null")
+            given = EmbossSeqall.OpenedName(files, given) ?? throw a.Die(name, $"Error: Unable to open file '{given}' for input");     // a wildcard: the name of the first file it matches
         return given.Contains('/', StringComparison.Ordinal) ? given : "./" + given;      // ajFileGetPrintnameS of a file of the working directory
     }
 
@@ -237,6 +237,8 @@ public static partial class EmbossProgressiveAlignmentPrograms
                     visible[named] = "";
                 else if (named.StartsWith("./", StringComparison.Ordinal) && work.TryGetValue(named[2..], out string? text))
                     visible[named] = text;
+                else if (!visible.ContainsKey(named) && EmbossSeqall.DirectoryRead(files, named) is not null)
+                    visible[named] = "";                                                            // a directory: clustalw opens it and reads nothing
             }
 
             run = ClustalWProgram.Execute(SplitCommandLine(cmd.ToString()), visible, env.RunDate);

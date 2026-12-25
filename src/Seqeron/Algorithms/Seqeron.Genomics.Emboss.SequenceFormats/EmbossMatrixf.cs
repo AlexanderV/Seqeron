@@ -43,7 +43,7 @@ public sealed partial class EmbossMatrixf : EmbossLabelledMatrix
         if (files.TryGetValue(name, out string? text))
             return text;
         if (IsWorkDirectory(name, files))
-            throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{name}' ferror:1 21: Is a directory\n");      // fopen opens a directory, the first read fails
+            throw EmbossProgramFatalException.UnreadableDirectory(name);
         if (files.TryGetValue(".embossdata/" + name, out text))
             return text;
         if (SubstitutionMatrix.BuiltInNames.Contains(name, StringComparer.Ordinal) && SubstitutionMatrix.TryGet(name, out var m))

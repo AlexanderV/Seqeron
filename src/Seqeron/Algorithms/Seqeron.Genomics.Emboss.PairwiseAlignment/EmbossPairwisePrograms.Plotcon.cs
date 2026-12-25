@@ -58,7 +58,7 @@ public static partial class EmbossPairwisePrograms
 
             matrix = read;
             winsizeInt = a.Int("winsize", 4);
-            string baseName = EmbossOutPath.DefaultBaseName("", a.Raw("sequences") ?? "");
+            string baseName = EmbossOutPath.DefaultBaseName("", set.Usa);
             graph = EmbossGraphArgs.Open(a, ctx, "plotcon", "graph", "", 1, baseName, files);
             if (graph is not null)
                 graph.Xaxis = a.RawAssoc("graph", "gxtitle") ?? "Relative Residue Position";

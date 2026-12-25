@@ -31,6 +31,9 @@ import generate_emboss_prog_wp112y2_oracle as Y  # noqa: E402
 
 PROGRAMS = ['seqret', 'revseq', 'makenucseq', 'needle', 'fuzznuc', 'palindrome', 'dreg']
 
+# B09 WP112z2 (R15-12t4): set by generate_emboss_prog_wp112z2_oracle.py (mode regexp): regexp items in the ACD files of every program, with values and files that the reader of the library refuses
+EVERY_REGEXP = False
+
 WORDS = ['aseq', 'asequence', 'bseq', 'bsequence', 'gap', 'gapopen', 'gapextend', 'count', 'counter', 'out', 'outer', 'min', 'minimum', 'mx', 'xray', 'data', 'datum', 'tree', 'lst', 'list', 'opt', 'optional',
          'value', 'val', 'ident', 'thr', 'threshold', 'kay', 'zed', 'zeta']
 
@@ -295,6 +298,11 @@ def make_item(rnd, kind, name, parameter):
         value = rnd.choice(['CCGG', 'TATA'])
         if rnd.random() < 0.3:
             attrs.append(('upper', 'Y'))
+        if EVERY_REGEXP and kind == 'regexp':
+            value = rnd.choice(['CCGG', 'TATA', 'a(b', '[x', 'x{3,1}', '(?<=a+)b', 'ab' * 20, '@rx.txt', '@simple.txt', '@nofile', '@rx.t?t', './rx.txt', '@./simple.txt'])
+            if default is not None and rnd.random() < 0.3:
+                default = rnd.choice(['*a', 'a(?#', '@simple.txt', '@rx.txt'])
+            it.files.update({'rx.txt': '>one\nACG\n>two\nA(\n>\nGG[AT]\n', 'simple.txt': 'AA\n*B\n\nc.d\n'})
     elif kind in ('graph', 'xygraph'):
         attrs.append(('nullok', 'Y'))
         if rnd.random() < 0.5:
@@ -342,9 +350,9 @@ def gen(rnd, i, gdir):
         items = []
         for name in names:
             kind = rnd.choice(KINDS)
-            if kind == 'regexp' and prog != 'dreg':                  # the port reads regular expressions in the programs that have them (elsewhere it refuses the run)
+            if kind == 'regexp' and prog != 'dreg' and not EVERY_REGEXP:     # (the rows of WP112z: the port read regular expressions in the programs that have them only)
                 kind = 'pattern'
-            if prog == 'dreg' and rnd.random() < 0.15:
+            if (prog == 'dreg' or EVERY_REGEXP) and rnd.random() < 0.15:
                 kind = 'regexp'
             parameter = kind in PARAMETER_KINDS and rnd.random() < 0.35
             items.append(make_item(rnd, kind, name, parameter))

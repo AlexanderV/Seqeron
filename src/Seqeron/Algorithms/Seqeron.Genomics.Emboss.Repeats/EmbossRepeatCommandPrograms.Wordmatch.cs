@@ -53,7 +53,7 @@ internal static partial class EmbossRepeatCommandPrograms
         {
             wordsize = a.IntClamped("wordsize", 4, 2, int.MaxValue, ctx);
             dumpAlign = a.Bool("dumpalign", true);
-            string baseName = EmbossOutPath.DefaultBaseName("", usa1);                         // the alignment is named after the SET (a set has no name of its own: the file)
+            string baseName = EmbossOutPath.DefaultBaseName("", set.Usa);                      // the alignment is named after the SET (a set has no name of its own: the file)
             var admission = new EmbossAlignArgs.AlignAdmission { MinSequences = 2, MaxSequences = 0 };
             align = EmbossAlignArgs.Open(a, ctx, "outfile", "wordmatch", "match", baseName, date, files, null, null, null, admission);
             if (align is null)
@@ -62,7 +62,7 @@ internal static partial class EmbossRepeatCommandPrograms
             dumpFeat = a.Bool("dumpfeat", true);
             // the feature outputs are named by their ACD default -ofname "$(asequence.name)" / "$(bsequence.name)" (acdOutFilename: ajStrFmtWord of the NAME OF THE FIRST SEQUENCE as the reader gave it: no ajFilenameTrimAll, no lower case,
             // so "b.dat" gives b.dat.gff and "1ABC_A1" gives 1ABC_A1.gff); an empty name falls back to the name saved by the first input (acdInFileSave of -asequence). They are opened (and created) whether or not the matches are dumped
-            string saved = EmbossOutPath.DefaultBaseName("", usa1);
+            string saved = EmbossOutPath.DefaultBaseName("", set.Usa);
             out1 = EmbossFeatout.Open(a, ctx, "aoutfeat", "wordmatch", EmbossOutPath.FmtWord(set.Seqs[0].Name) is { Length: > 0 } n1 ? n1 : saved, files, date, defaultFormat: "gff");
             if (out1 is null)
                 return DiedAfterOpening("aoutfeat");
@@ -117,7 +117,7 @@ internal static partial class EmbossRepeatCommandPrograms
         {
             FeatureOutputs = [new EmbossFeatureOutQualifiers(a.RawAssoc("aoutfeat", "offormat") ?? "gff", a.RawAssoc("aoutfeat", "ofopenfile") ?? ""), new EmbossFeatureOutQualifiers(a.RawAssoc("boutfeat", "offormat") ?? "gff", a.RawAssoc("boutfeat", "ofopenfile") ?? "")],
         };
-        var request = new EmbossWordmatchRequest("", "", wordsize, dumpAlign, dumpFeat, a.CommandLineEntries, date, usa1, usa2, align.File, EmbossAlignmentWriter.FormatName(align.Format), default, null,
+        var request = new EmbossWordmatchRequest("", "", wordsize, dumpAlign, dumpFeat, a.CommandLineEntries, date, set.Usa, all.FirstUsa, align.File, EmbossAlignmentWriter.FormatName(align.Format), default, null,
             out1.Ufo, out2.Ufo, align.Options, setUsas, streamUsas);
         EmbossWordmatchOutput result;
         try

@@ -51,6 +51,9 @@ public sealed record EmbossExtractfeatRequest(string Sequence, IReadOnlyDictiona
     /// <summary><c>-osdirectory</c>: the directory of the files of <c>-ossingle</c>.</summary>
     public string? OutDirectory { get; init; }
 
+    // the output files of a run of the command line: each with the function that gives its text at any moment (what is left of it when a fatal error ends the run)
+    internal Action<string, Func<string>>? Keep { get; init; }
+
     /// <summary><c>-osextension</c>: the extension of the files of <c>-ossingle</c> (default: the name of the output format).</summary>
     public string? OutExtension { get; init; }
 
@@ -109,6 +112,8 @@ public static class EmbossExtractfeatProgram
         run.Out.Program = "extractfeat";
         run.Out.CommandLine = r.CommandLine ?? "";
         run.Out.Setoutdb = r.OutDbName ?? "";
+        if (!outSingle)
+            r.Keep?.Invoke(mainPath, output.ToString);
         while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
         {
             // the features of the sequence (a copy), the ones that pass the filters
@@ -276,6 +281,7 @@ public static class EmbossExtractfeatProgram
                     {
                         LastSingle = path;
                         Singles[LastSingle] = target.ToString();
+                        r.Keep?.Invoke(path, () => Singles[path]);
                     }
                 }
             }

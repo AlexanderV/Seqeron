@@ -435,7 +435,7 @@ public static class EmbossDiffseqPrograms
             if (entry.Features is null)
             {
                 var table = EmbossFeatureUfo.Read(qualifiers.FeaturesUfo ?? "", qualifiers.FeaturesFormat, qualifiers.FeaturesFile, entry.Record.Name,
-                    name => featureFiles is not null && featureFiles.TryGetValue(name, out var t) ? t : null, context);
+                    name => featureFiles is null ? null : EmbossSeqall.NamedFileText(featureFiles, name), context);
                 if (table is not null)
                 {
                     table.Length = entry.Record.Text.Length;

@@ -26,6 +26,8 @@ internal sealed class EmbossRunDisk
     private readonly HashSet<string> _live = new(StringComparer.Ordinal);                  // the files whose output gives its text as written so far
     private readonly HashSet<string> _shared = new(StringComparer.Ordinal);                // the files two outputs opened
 
+    private readonly Dictionary<string, Func<string>> _written = new(StringComparer.Ordinal);      // every output that gives its whole text: what is left of it when a fatal error ends the run
+
     /// <summary>What the outputs of the run before this one wrote, by the name of the file: a program whose output is made at its end has written that much by the time the input is read back.</summary>
     public IReadOnlyDictionary<string, string> Previous { get; init; } = new Dictionary<string, string>();
 
@@ -42,6 +44,9 @@ internal sealed class EmbossRunDisk
     public bool ReadsBack(IReadOnlyDictionary<string, string> written) =>
         _readers.Exists(r => r.Lines.Starved is { } at && !_live.Contains(r.Name) && written.TryGetValue(r.Name, out string? output) && Blocks(output).Length > at
             && Blocks(output) != Blocks(Previous.GetValueOrDefault(r.Name, "")));
+
+    /// <summary>The files the outputs of the run have opened: they are files of their directories (a wildcard input that is read after they are open lists them).</summary>
+    public IEnumerable<string> OutputNames => _outputs.Keys;
 
     /// <summary>Whether an output of the run holds the file <paramref name="name"/>.</summary>
     public bool IsOutput(string name) => _outputs.Count > 0 && _outputs.ContainsKey(EmbossOutPath.Listed(name));
@@ -61,6 +66,7 @@ internal sealed class EmbossRunDisk
                 _outputs.Remove(key);
         }
 
+        _written.TryAdd(key, static () => "");                                             // the file exists from now on, although a fatal error ends the run before a byte is written
         if (written is not null)
             _outputs[key] = written;
         else
@@ -77,11 +83,28 @@ internal sealed class EmbossRunDisk
     /// </summary>
     public void Live(string name, Func<string> written)
     {
+        Keep(name, written);
         string key = EmbossOutPath.Listed(name);
         if (!_outputs.ContainsKey(key) || _shared.Contains(key))
             return;
         _live.Add(key);
         _outputs[key] = () => Blocks(written());
+    }
+
+    /// <summary>The output <paramref name="name"/> (a file, <c>stdout</c> or <c>stderr</c>) holds <paramref name="written"/> at any moment (the whole text, what is still in the buffer of the <c>FILE</c> included).</summary>
+    public void Keep(string name, Func<string> written)
+    {
+        if (name.Length > 0 && !name.StartsWith('/'))
+            _written[name is "stdout" or "stderr" ? name : EmbossOutPath.Listed(name)] = written;
+    }
+
+    /// <summary>
+    /// What the outputs hold when a fatal error ends the run (<c>ajFatal</c> calls <c>exit</c>, which writes the buffers out): nothing that the program would have written afterwards, no end of a report or of an alignment file.
+    /// </summary>
+    public (string Stdout, string Stderr, IReadOnlyDictionary<string, string> Files) Written()
+    {
+        var files = _written.Where(w => w.Key is not ("stdout" or "stderr")).ToDictionary(w => w.Key, w => w.Value(), StringComparer.Ordinal);
+        return (_written.TryGetValue("stdout", out var o) ? o() : "", _written.TryGetValue("stderr", out var e) ? e() : "", files);
     }
 
     /// <summary>The input <paramref name="name"/> is one the program reads after its outputs are open (an <c>infile</c>, a data file, a list of names) and an output of the command line names it: it is read empty.</summary>
@@ -109,10 +132,14 @@ internal sealed class EmbossRunDisk
 
         public int Count => files.Count;
 
-        public bool ContainsKey(string key) => files.ContainsKey(key);
+        public bool ContainsKey(string key) => files.ContainsKey(Found(key));
+
+        // fopen: "./name" and "dir/./name" are the file "name" / "dir/name" (a name that ends in a slash is no file)
+        private string Found(string key) => files.ContainsKey(key) || key.EndsWith('/') ? key : EmbossOutPath.Listed(key);
 
         public bool TryGetValue(string key, [MaybeNullWhen(false)] out string value)
         {
+            key = Found(key);
             if (!files.TryGetValue(key, out value))
                 return false;
             string name = EmbossOutPath.Listed(key);

@@ -31,6 +31,9 @@ public sealed record EmbossCoderetRequest(string Sequence, IReadOnlyDictionary<s
     /// <summary>Called once with a function that gives the report as written so far (a program that reads its own report file reads what is written by then).</summary>
     public Action<Func<string>>? Written { get; init; }
 
+    /// <summary>Called for every sequence output file that is opened, with its name and a function that gives the text written to it so far (what is left of it when a fatal error ends the run).</summary>
+    public Action<string, Func<string>>? OutputOpened { get; init; }
+
     /// <summary><c>-osdbname3</c> .. <c>-osdbname6</c> (<c>outseq-&gt;Setoutdb</c>): the database name that the writers put in front of the names or into the identifiers, of the CDS, mRNA, translation and non-coding outputs.</summary>
     public string? CdsOutDbName { get; init; }
 
@@ -202,6 +205,12 @@ public static class EmbossCoderetProgram
 
         var log = new StringBuilder();
         r.Written?.Invoke(log.ToString);
+        // the files of the sequence outputs, as a fatal error would leave them
+        foreach (var o in outs.Where(o => o.Wanted && !o.Single))
+        {
+            string path = EmbossOutPath.Combine(o.Directory, o.FileName);
+            r.OutputOpened?.Invoke(path, shared is null ? o.Text.ToString : () => shared.Result().Files.GetValueOrDefault(path) ?? o.Text.ToString());
+        }
         void Logged()
         {
             shared?.Write(logStream, log.ToString(logged, log.Length - logged));
@@ -463,6 +472,7 @@ public static class EmbossCoderetProgram
                 {
                     o.LastSingle = path;
                     o.Singles[o.LastSingle] = target.ToString();
+                    r.OutputOpened?.Invoke(path, () => o.Singles[path]);
                 }
             }
         }

@@ -18,6 +18,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 {
     internal static readonly Regex Reference = new(@"^(.*)\$\(([a-zA-Z0-9_.]+)\)", RegexOptions.CultureInvariant);
     internal static readonly Regex Function = new(@"^(.*)\@\(([^()]+)\)", RegexOptions.CultureInvariant);
+    private static readonly Regex AnyReference = new(@"\$\(([a-zA-Z0-9_.]+)\)", RegexOptions.CultureInvariant);
 
     // what acdSetAll has left in the entries it has processed: ValStr, the default that the setter stored in the attribute (acdReplyInitC, acdReplyInitS) and the calculated attributes (SetAttr / SetStr, in the order of
     // the table of the type); the run of the program takes them over (Adopt)
@@ -45,6 +46,98 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
     /// <summary>The text holds a variable or function reference.</summary>
     public static bool HasReference(string text) => text.Contains("$(", StringComparison.Ordinal) || text.Contains("@(", StringComparison.Ordinal);
+
+    // the attributes each acdSet<Type> function of ajacd.c reads (acdAttrResolve, acdAttrTo*) before anything else of the item, in the order of its calls, with what the call makes of the text:
+    // b acdAttrToBool, i acdAttrToInt, l acdAttrToLong, u acdAttrToUint, f acdAttrToFloat, d acdAttrToDouble, s the text
+    private static string SetterAttributes(string type) => type switch
+    {
+        "align" => "nullok:b nulldefault:b type:s minseqs:i maxseqs:i multiple:b",
+        "array" => "minimum:f maximum:f sum:f tolerance:f precision:i failrange:b rangemessage:s warnrange:b sumtest:b trueminimum:b size:u",
+        "assembly" or "refseq" or "variation" => "nullok:b entry:b",
+        "codon" or "cpdb" => "name:s nullok:b",
+        "datafile" => "name:s extension:s directory:s nullok:b",
+        "directory" => "fullpath:b nullok:b nulldefault:b",
+        "dirlist" => "fullpath:b nullok:b",
+        "discretestates" => "nullok:b size:i length:i characters:s",
+        "distances" => "nullok:b size:i missval:b",
+        "featout" => "name:s extension:s nullok:b nulldefault:b type:s",
+        "features" => "maxreads:i entry:b type:s",
+        "filelist" => "nullok:b",
+        "float" => "minimum:d maximum:d precision:i failrange:b warnrange:b large:b trueminimum:b rangemessage:s",
+        "frequencies" => "nullok:b size:i continuous:b genedata:b within:b",
+        "graph" => "nullok:b nulldefault:b sequence:b",
+        "infile" => "directory:s nullok:b trydefault:b",
+        "integer" => "minimum:l maximum:l failrange:b warnrange:b large:b trueminimum:b rangemessage:s",
+        "list" or "selection" => "minimum:i maximum:i",
+        "matrix" or "matrixf" => "protein:b pname:s nname:s",
+        "obo" or "resource" or "taxon" or "text" or "url" or "xml" => "nullok:b maxreads:i entry:b",
+        "outdir" => "fullpath:b nullok:b create:b",
+        "outfile" => "name:s extension:s nullok:b nulldefault:b append:b",
+        "pattern" or "regexp" => "minlength:i maxlength:i upper:b lower:b type:s maxsize:i",
+        "properties" => "nullok:b length:i size:i characters:s",
+        "range" => "minimum:u maximum:u minsize:u size:u failrange:b warnrange:b rangemessage:s",
+        "report" => "nullok:b nulldefault:b type:s taglist:s multiple:b precision:i",
+        "scop" => "name:s",
+        "sequence" or "seqall" => "nullok:b type:s features:b entry:b",
+        "seqout" or "seqoutall" or "seqoutset" => "name:s extension:s features:b nullok:b nulldefault:b type:s",
+        "seqset" or "seqsetall" => "nullok:b aligned:b type:s features:b",
+        "string" => "minlength:i maxlength:i pattern:s upper:b lower:b word:b",
+        "tree" => "nullok:b size:i",
+        "xygraph" => "nullok:b nulldefault:b multi:i sequence:b",
+        _ => "",
+    };
+
+    /// <summary>
+    /// The attributes the setter of the item reads are resolved and read when it reads them, whether the run needs their values or not: a variable that names no item or an item that is processed later, and a text that
+    /// is not of the kind of the attribute, end the program there (B09 WP112z2: an ACD file that lacks an item another one refers to, or gives an item another type).
+    /// </summary>
+    /// <exception cref="EmbossAcdDieException"><c>acdError</c> / <c>acdErrorAcd</c>.</exception>
+    internal void CheckSetterAttributes(AcdNode item)
+    {
+        // the warnings of the expressions are those of the run that reads the values (they are not printed twice); a run that ends here has printed those of the attributes read so far
+        int warnings = Warnings.Count;
+        foreach (string read in SetterAttributes(item.Type!.Name).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string attribute = read[..^2];
+            char kind = read[^1];
+            string text = item.AttrValueStr(attribute, "");
+            if (HasReference(text))
+                text = ResolveAttribute(item, text);
+            if (text.Length > 0 && !OfKind(kind, text))
+            {
+                string what = kind switch { 'b' => "boolean", 'i' => "integer", 'l' => "long integer", 'u' => "unsigned integer", 'f' => "float", _ => "double" };
+                throw ItemError(item, $"{(kind == 'b' ? item.Name + ": " : "")}Bad attribute {what} value {attribute} = {text}\n");
+            }
+        }
+
+        Warnings.RemoveRange(warnings, Warnings.Count - warnings);
+    }
+
+    // acdAttrResolve: the missing variable is reported as the library does (the last reference of the text first)
+    private string ResolveAttribute(AcdNode item, string text)
+    {
+        foreach (Match m in AnyReference.Matches(text).Reverse())
+        {
+            string token = m.Groups[1].Value;
+            int dot = token.IndexOf('.', StringComparison.Ordinal);
+            string name = dot > 0 ? token[..dot] : token;
+            if (FindItem(name, out _) is not { } found || StoredValue(item, found) is null)
+                Attribute(item, name, dot > 0 ? token[(dot + 1)..] : "");             // throws the message of the library
+        }
+
+        return Resolve(item, text);
+    }
+
+    // ajStrToBool (else ajStrToInt), ajStrToInt / Long / Uint / Float / Double of the whole text
+    private static bool OfKind(char kind, string text) => kind switch
+    {
+        'b' => AcdFile.ToBool(text, out _) || CStr.ToInt(text, out _),
+        'i' or 'l' => CStr.ToInt(text, out _),
+        'u' => CStr.ToUint(text, out _),
+        'f' => CStr.ToFloat(text, out _),
+        'd' => CStr.ToFloat(text, out _) || (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v)),
+        _ => true,
+    };
 
     /// <summary><c>acdVarResolve</c> of <paramref name="text"/> (the value of an attribute of <paramref name="current"/>).</summary>
     /// <exception cref="EmbossAcdDieException"><c>acdError</c>: the reference cannot be resolved or names an item that is processed later.</exception>
@@ -341,7 +434,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
                 return known;
         }
 
-        throw new EmbossAcdDieException([$"Error: File {file} line {item.LineNum}: No value defined for {of}\n"]);
+        throw new EmbossAcdDieException([$"Error: File {file} line {item.LineNum}: No value defined for {of}\n"]) { Exits = true };
     }
 
     /// <summary>The configuration files: the attributes of a <c>RESOURCE</c> definition by its name; null = none.</summary>
@@ -429,13 +522,13 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         return errors;
     }
 
-    private EmbossAcdDieException Error(AcdNode current, string message) => new([$"Error: File {file} line {current.LineNum}: {message}\n"]);
+    private EmbossAcdDieException Error(AcdNode current, string message) => new([$"Error: File {file} line {current.LineNum}: {message}\n"]) { Exits = true };
 
     /// <summary><c>acdErrorAcd</c>: the error of the entry <paramref name="node"/> (its line and name).</summary>
-    internal EmbossAcdDieException ItemError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: ({node.Name}) {message}"]);
+    internal EmbossAcdDieException ItemError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: ({node.Name}) {message}"]) { Exits = true };
 
     /// <summary><c>acdError</c> without the name of the item.</summary>
-    internal EmbossAcdDieException TypeError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: {message}"]);
+    internal EmbossAcdDieException TypeError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: {message}"]) { Exits = true };
 
     // acdGetAttr before the items are processed: the general qualifiers that acdSetAll has passed and the variables of the file have a value (ValStr); everything else has none yet. -help takes the default attribute of such an
     // entry ("..." when it is empty) whatever attribute was asked for; outside -help the reference is an error.
@@ -491,7 +584,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         if (found is null)
         {
             var error = Error(current, $"Failed to resolve variable '{name}'");
-            throw warning is null ? error : new EmbossAcdDieException([warning, .. error.Messages]);
+            throw warning is null ? error : new EmbossAcdDieException([warning, .. error.Messages]) { Exits = true };
         }
 
         string value = StoredValue(current, found) ?? throw Error(current, $"Variable '{name}' not yet defined");
@@ -629,6 +722,11 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
 
     private readonly Dictionary<AcdNode, Dictionary<string, string>> _sets = [];
 
+    // an input that cannot be read: the reply is refused (another one is asked for); a fatal error of the library (ajFatal: "USA List too deep") ends the program with its message
+    private EmbossAcdDieException Unread(AcdNode item, EmbossFeatureReadContext context) => context.Fatal
+        ? new EmbossAcdDieException([.. context.Messages]) { Exits = true }
+        : new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
+
     /// <summary><c>acdSetSeqset</c> of a set given on the command line: the set is read, the name of the first input is saved for the output files.</summary>
     /// <exception cref="EmbossAcdDieException">The set cannot be read.</exception>
     public void ReadSet(AcdNode item)
@@ -653,7 +751,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         }
 
         if (set is null)
-            throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
+            throw Unread(item, context);
         if (context.Messages.Count > 0)
         {
             var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' outside the pass of acdSetAll.");
@@ -676,7 +774,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         };
         var q = parsed.Sequence(item.Name);
         RangeOfSet(item, q.Begin, q.End, set.Seqs.Count > 0 && set.Seqs[0].Reversed);
-        parsed.SaveInput("", usa);                  // a set read from a file has no name of its own: the name of the file names the outputs
+        parsed.SaveInput("", set.Usa);              // a set read from a file has no name of its own: the name of the file names the outputs
     }
 
     /// <summary>
@@ -724,7 +822,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         if (all is null)
         {
             _read.Remove(item);                                    // the reply that is refused is followed by another one
-            throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
+            throw Unread(item, context);
         }
 
         if (context.Messages.Count > 0)

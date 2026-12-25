@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Seqeron.Genomics.Emboss.SequenceFormats</RootNamespace>
     <PackageLicenseExpression>GPL-2.0-or-later</PackageLicenseExpression>
-    <Description>Port of the EMBOSS 6.6.0 sequence, feature, report and alignment file-format libraries (AJAX / NUCLEUS: sequence readers and writers, feature tables, USA, ACD, databases, report and alignment writers) and the sequence programs (seqret, union, entret, ...). Licensed under GPL-2.0-or-later (the library files LGPL-2.1-or-later).</Description>
+    <Description>Port of the EMBOSS 6.6.0 sequence, feature, report and alignment file-format libraries (AJAX / NUCLEUS: sequence readers and writers, feature tables, USA, ACD, databases, report and alignment writers, the regular expression library PCRE) and the sequence programs (seqret, union, entret, ...). Licensed under GPL-2.0-or-later (the library files LGPL-2.1-or-later).</Description>
   </PropertyGroup>
 
   <ItemGroup>

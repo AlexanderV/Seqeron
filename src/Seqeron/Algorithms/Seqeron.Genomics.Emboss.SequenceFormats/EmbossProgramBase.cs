@@ -87,14 +87,20 @@ public static class EmbossProgramBase
             return null;
         }
 
-        if (files.TryGetValue(name, out string? t))
+        // ajFileNewInNamePathS: "./name" is the file "name"; a name with a wildcard is the first file it matches (a directory among them opens: the program fails when it reads it)
+        if (EmbossSeqall.IsWildName(name) && EmbossSeqall.Matching(files, name) is [var first, ..] && EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), first))
+        {
+            directory = first;
+            return null;
+        }
+
+        if ((EmbossSeqall.IsWildName(name) ? EmbossSeqall.NamedFileText(files, name) : files.GetValueOrDefault(name) ?? files.GetValueOrDefault(EmbossOutPath.Listed(name))) is { } t)
         {
             text = t;
             return null;
         }
 
-        string trimmed = name.TrimEnd('/');
-        if (trimmed.Length > 0 && (name == "." || EmbossReportArgs.ExistingDirectories(files).Contains(trimmed) || files.Keys.Any(k => k.StartsWith(trimmed + "/", StringComparison.Ordinal))))
+        if (EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), name))
         {
             directory = name.Contains('/', StringComparison.Ordinal) ? name : "./" + name;
             return null;
@@ -164,7 +170,7 @@ public static class EmbossProgramBase
             return [];
         try
         {
-            return EmbossRangeSpec.Parse(raw, 1, uint.MaxValue, f => files.TryGetValue(f, out string? t) ? t : null);
+            return EmbossRangeSpec.Parse(raw, 1, uint.MaxValue, f => EmbossSeqall.NamedFileText(files, f));
         }
         catch (ArgumentException e)
         {
@@ -195,6 +201,9 @@ public static class EmbossProgramBase
         var outOptions = a.Seqout("outseq", false, files);
         if (a.Raw("outseq") is null)
             outOptions = outOptions with { OutSeq = (a.RawAssoc("outseq", "osname") is { Length: > 0 } on && EmbossOutPath.FmtWord(on) is { Length: > 0 } word ? word : baseName) + "." + (a.RawAssoc("outseq", "osextension") is { Length: > 0 } oe ? oe : a.RawAssoc("outseq", "osformat") ?? "fasta") };
+        // acdSetSeqout opens the file when its item is processed: it is there (empty) when the program stops before it writes, as when the reading of a data file fails
+        if (OutseqFile(outOptions) is { Length: > 0 } path && !EmbossSeqoutStream.NamesNoFormat(outOptions.OutSeq) && EmbossOutPath.OpenError(files, path) == 0)
+            a.NoteOpened(path, append: true);
         return outOptions with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
     }
 
@@ -205,7 +214,7 @@ public static class EmbossProgramBase
     /// <summary>The name of the file of a sequence output: the value without the format prefix.</summary>
     public static string SeqFileName(string outseq)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(outseq, "^([A-Za-z0-9-]*)::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+        var m = EmbossSeqoutStream.UsaPrefix.Match(outseq);
         return m.Success ? m.Groups[2].Value : outseq;
     }
 
