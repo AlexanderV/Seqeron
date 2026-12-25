@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 813 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 815 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 815 | 815 |
-| Schema+Binding tests | 815 | 815 |
-| Docs (.md + .mcp.json) | 815 | 815 |
+| Gold-standard binding | 817 | 817 |
+| Schema+Binding tests | 817 | 817 |
+| Docs (.md + .mcp.json) | 817 | 817 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 166 | 166/166 | 166/166 | 166/166 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 183 | 183/183 | 183/183 | 183/183 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 185 | 185/185 | 185/185 | 185/185 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -414,7 +414,7 @@
 | 165 | `search_homology_hits` | ☑ | ☑ | ☑ |
 | 166 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 183 tools
+### Annotation (Seqeron.Mcp.Annotation) — 185 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -601,6 +601,8 @@
 | 181 | `eval_chromatin_subset` | ☑ | ☑ | ☑ |
 | 182 | `align_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
 | 183 | `methylation_from_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
+| 184 | `impute_knn` | ☑ | ☑ | ☑ |
+| 185 | `epigenetic_age_cohort` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 
