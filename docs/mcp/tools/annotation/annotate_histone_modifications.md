@@ -30,7 +30,7 @@ The unsourced single-mark `SignatureTable` (incl. H3K9ac → ActivePromoter) was
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1121)
+- Source: [EpigeneticsAnalyzer.cs#L1055](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1055)
 
 ## Input Schema
 

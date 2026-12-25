@@ -7,6 +7,8 @@
 //   methylkit_dmr_sites.tsv     five synthetic datasets (3v3, 2v2, 1v1, 2v1, CpG dyads with strands)
 //   methylkit_dmr_expected.tsv  every returned window of 30 option sets (p, q, meth.diff)
 //   methylkit_padjust_oracle.tsv  R p.adjust / qvalue on 150 p-values
+//   methylkit_dmr_context_*.tsv   three single-context 1v1 datasets pooled into one mixed-context profile (audit R2-A9;
+//                                 generator methylkit_dmr_context_simulate.R: methRead(context=) subset -> tile -> Fisher -> BH)
 
 using System.Globalization;
 using NUnit.Framework;
@@ -255,4 +257,104 @@ public class EpigeneticsAnalyzer_DmrReplicates_Tests
     [TestCase(1000, 0.0010005001666666335)]
     public void Trigamma_EqualsR(double x, double expected)
         => Assert.That(StatisticsHelper.Trigamma(x), Is.EqualTo(expected).Within(1e-11).Percent);
+
+    // ---- DmrOptions.Context (audit R2-A9): methylKit methRead(context = ...) keeps one cytosine context. ----
+
+    private static List<MethylationSite> ContextSample(int sample, MethylationType? only = null) =>
+        LoadRows("methylkit_dmr_context_sites.tsv")
+            .Where(r => int.Parse(r[1], CultureInfo.InvariantCulture) == sample)
+            .Select(r => (Type: Enum.Parse<MethylationType>(r[0]), Row: r))
+            .Where(x => only is null || x.Type == only)
+            .Select(x =>
+            {
+                int c = int.Parse(x.Row[3], CultureInfo.InvariantCulture), t = int.Parse(x.Row[4], CultureInfo.InvariantCulture);
+                return new MethylationSite(int.Parse(x.Row[2], CultureInfo.InvariantCulture), x.Type, x.Type.ToString(),
+                    (double)c / (c + t), c + t);
+            }).ToList();
+
+    // BH, not SLIM: SLIM's π0 estimate flips on 1e-13 relative p differences between fast.fisher and the C# hypergeometric sum.
+    private static readonly DmrOptions ContextBase = new()
+    { WindowSize = 100, MaxQValue = 1, MinDifference = 0, QValueMethod = DmrQValueMethod.BenjaminiHochberg };
+
+    [TestCase(MethylationType.CpG)]
+    [TestCase(MethylationType.CHG)]
+    [TestCase(MethylationType.CHH)]
+    public void FindDMRs_Context_EqualsMethylKitSingleContext(MethylationType context)
+    {
+        // Windows with q = 1 (up to rounding: R 1 - 1e-16 vs C# 1) sit on the strict q < 1 cutoff of ContextBase and are skipped on both sides.
+        var expected = LoadRows("methylkit_dmr_context_expected.tsv")
+            .Where(r => r[0] == context.ToString() && D(r[5]) < 1 - 1e-9).ToList();
+
+        // The two mixed-context samples contain all three contexts at overlapping positions.
+        var actual = FindDMRs(ContextSample(0), ContextSample(1), ContextBase with { Context = context })
+            .Where(r => r.QValue < 1 - 1e-9).ToList();
+
+        Assert.That(actual, Has.Count.EqualTo(expected.Count).And.Not.Empty);
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < actual.Count; i++)
+            {
+                var (a, e) = (actual[i], expected[i]);
+                Assert.That((a.Start, a.End, a.CpGCount),
+                    Is.EqualTo((int.Parse(e[1], CultureInfo.InvariantCulture), int.Parse(e[2], CultureInfo.InvariantCulture),
+                        int.Parse(e[3], CultureInfo.InvariantCulture))), $"window {i}");
+                Assert.That(a.PValue, Is.EqualTo(D(e[4])).Within(1e-9).Percent, $"p {i}");
+                Assert.That(a.QValue, Is.EqualTo(D(e[5])).Within(1e-11), $"q {i}");
+                Assert.That(a.MeanDifference, Is.EqualTo(D(e[6])).Within(1e-12), $"meth.diff {i}");
+            }
+        });
+    }
+
+    [TestCase(MethylationType.CpG)]
+    [TestCase(MethylationType.CHG)]
+    [TestCase(MethylationType.CHH)]
+    public void FindDMRs_Context_EqualsPreFilteredInput(MethylationType context)
+    {
+        var filtered = FindDMRs(ContextSample(0, context), ContextSample(1, context), ContextBase).ToList();
+
+        Assert.That(FindDMRs(ContextSample(0), ContextSample(1), ContextBase with { Context = context }),
+            Is.EqualTo(filtered).And.Not.Empty);
+    }
+
+    [Test]
+    public void FindDMRs_ContextNull_UsesEverySite_AndDiffersFromEachContext()
+    {
+        var all = FindDMRs(ContextSample(0), ContextSample(1), ContextBase).ToList();
+
+        Assert.That(all, Is.Not.Empty);
+        foreach (var context in new[] { MethylationType.CpG, MethylationType.CHG, MethylationType.CHH })
+            Assert.That(FindDMRs(ContextSample(0), ContextSample(1), ContextBase with { Context = context }), Is.Not.EqualTo(all));
+    }
+
+    [Test]
+    public void FindDMRsWithReplicates_Context_DropsOtherContextsBeforeTiling()
+    {
+        // 3 vs 3 CpG samples of the committed methylKit oracle plus decoy CHG/CHH sites at the same positions with
+        // opposite levels: only the CpG sites may reach the logistic regression, so the result is the R oracle r33_default.
+        var (control, treatment) = Dataset("d33");
+        IEnumerable<MethylationSite> WithDecoys(IEnumerable<MethylationSite> sample) => sample.SelectMany(s => new[]
+        {
+            s,
+            s with { Type = MethylationType.CHG, Context = "CAG", MethylationLevel = 1 - s.MethylationLevel },
+            s with { Type = MethylationType.CHH, Context = "CTT", MethylationLevel = 1 - s.MethylationLevel }
+        }).ToList();
+        var expected = FindDMRsWithReplicates(control, treatment, Base).ToList();
+
+        var actual = FindDMRsWithReplicates(control.Select(WithDecoys).ToList(), treatment.Select(WithDecoys).ToList(),
+            Base with { Context = MethylationType.CpG }).ToList();
+
+        Assert.That(actual, Is.EqualTo(expected).And.Not.Empty);
+        Assert.That(FindDMRsWithReplicates(control.Select(WithDecoys).ToList(), treatment.Select(WithDecoys).ToList(), Base),
+            Is.Not.EqualTo(expected));
+    }
+
+    [Test]
+    public void FindDMRs_Context_WithoutSitesOfThatContext_YieldsNoRegions() =>
+        Assert.That(FindDMRs(ContextSample(0, MethylationType.CpG), ContextSample(1, MethylationType.CpG),
+            ContextBase with { Context = MethylationType.CHH }), Is.Empty);
+
+    [Test]
+    public void FindDMRs_Context_UndefinedValue_Throws() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindDMRs(ContextSample(0), ContextSample(1),
+            ContextBase with { Context = (MethylationType)99 }));
 }

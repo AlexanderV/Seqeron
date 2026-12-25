@@ -3,8 +3,8 @@ namespace Seqeron.Genomics.Alignment;
 public static partial class SequenceAssembler
 {
     /// <summary>
-    /// The <c>alignment::BWAReadMapper</c> of SPAdes 3.15.5 (<c>modules/alignment/bwa_index.cpp</c>, <c>bwa_sequence_mapper.hpp</c>): a <c>bwa mem</c> index of the sequences of the canonical edges of the graph (forward strands, in edge id
-    /// order; the reverse complement strand is the second half of the BWA reference) and <c>BWAIndex::AlignSequence</c>: <c>mem_align1</c> (<see cref="BwaMemIndex.Align"/>) on the read, then
+    /// The <c>alignment::BWAReadMapper</c> of SPAdes 3.15.5 (<c>modules/alignment/bwa_index.cpp</c>, <c>bwa_sequence_mapper.hpp</c>): a <c>bwa mem</c> index of the sequences of the canonical edges of the graph (forward strands, ascending edge id
+    /// order (<c>g.canonical_edges()</c> filters the edge id storage); the reverse complement strand is the second half of the BWA reference) and <c>BWAIndex::AlignSequence</c>: <c>mem_align1</c> (<see cref="BwaMemIndex.Align"/>) on the read, then
     /// <c>GetMappingPath</c>: the primary regions longer than k (for a read of at most k bases: covering more than half of it), each as one mapping range of k-mers on the edge (the conjugate edge for the reverse strand);
     /// a region that lies mostly in a vertex (<c>MostlyInVertex</c>) is dropped.
     /// <para>The tie-breaking hash of <c>mem_mark_primary_se</c> uses <c>lrand48()</c> of the process (<c>mem_align1</c>): <paramref name="random"/> is the shared generator of the run, one value per aligned read in the order the reads are mapped.</para>
@@ -24,6 +24,7 @@ public static partial class SequenceAssembler
             _g = g;
             _random = random;
             _options = options ?? BwaMemOptions.Default;
+            // BWAIndex::Init: g.canonical_edges() (e <= conjugate(e)) in the order of the edge id storage (F2704)
             _edges = g == null ? Array.Empty<int>() : g.EdgeIds.Where(e => e <= g.Conj(e)).ToArray();
             if (g == null || _edges.Length == 0) return;
             _index = new BwaMemIndex(_edges.Select(e => e.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(), _edges.Select(g.Sequence).ToList());

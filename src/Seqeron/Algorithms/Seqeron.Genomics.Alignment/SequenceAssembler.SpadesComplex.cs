@@ -1033,21 +1033,26 @@ public static partial class SequenceAssembler
 
             public int Run(bool primary, double progress)
             {
-                var queue = new SortedSet<string>(StringComparer.Ordinal);
+                // SmartVertexIterator: all vertices (both strands) in id order; an entry keeps the id it was queued with, because a freed id is given out again
+                var queue = new SortedSet<(int Id, string Vertex)>(Comparer<(int Id, string Vertex)>.Create((a, b) =>
+                    a.Id != b.Id ? a.Id.CompareTo(b.Id) : string.CompareOrdinal(a.Vertex, b.Vertex)));
                 foreach (string v in _g.ExistingVertices().ToList())
-                    if (_g.CbrCandidate(v, _maxLength, _lengthDiff)) queue.Add(v);
+                    if (_g.CbrCandidate(v, _maxLength, _lengthDiff)) Enqueue(queue, v);
                 int triggered = 0;
                 while (queue.Count > 0)
                 {
-                    string v = queue.Min!;
-                    if (_g.VertexExists(v) && Process(v, queue)) triggered++;
-                    queue.Remove(v);
+                    var (id, v) = queue.Min;
+                    if (_g.VertexExists(v) && (_g.VertexId(v) ?? int.MaxValue) == id && Process(v, queue)) triggered++;
+                    // DynamicQueueIterator::operator++ erases the current element after it is processed, also when it was returned for consideration meanwhile
+                    queue.Remove((id, v));
                 }
 
                 return triggered;
             }
 
-            private bool Process(string v, SortedSet<string> queue)
+            private void Enqueue(SortedSet<(int Id, string Vertex)> queue, string v) => queue.Add((_g.VertexId(v) ?? int.MaxValue, v));
+
+            private bool Process(string v, SortedSet<(int Id, string Vertex)> queue)
             {
                 var added = new List<string>();
                 var finder = new CbrComponentFinder(_g, _maxLength, _lengthDiff, v);
@@ -1059,12 +1064,12 @@ public static partial class SequenceAssembler
                     if (!treeFinder.FindTree()) continue;
                     var tree = new CbrTree(_g, treeFinder.TreeEdges());
                     bool projected = _g.CbrProject(c, coloring, tree, added);
-                    foreach (string a in added) queue.Add(a);
+                    foreach (string a in added) Enqueue(queue, a);
                     if (!projected) continue;
-                    foreach (string p in c.Depth.Keys.OrderBy(x => x, StringComparer.Ordinal).ToList())
+                    foreach (string p in _g.InIdOrder(c.Depth.Keys))
                     {
                         foreach (var n in _g.Incident(p).SelectMany(e => new[] { _g.St(e), _g.En(e) }).Distinct().ToList())
-                            queue.Add(n);
+                            Enqueue(queue, n);
                         _g.Compress(p);
                     }
 
@@ -1072,7 +1077,7 @@ public static partial class SequenceAssembler
                 }
 
                 // the revert of a failed attempt: the vertices added by the split are compressed
-                foreach (string a in added.Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
+                foreach (string a in _g.InIdOrder(added.Distinct()))
                     _g.Compress(a);
                 return false;
             }

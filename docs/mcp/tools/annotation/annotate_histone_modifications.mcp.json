@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.AnnotateHistoneModifications",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1121",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1055",
   "description": "Annotate intervals with predicted chromatin state from a histone mark and signal level (present when >= 0.5). method Roadmap18 (default) decodes the single mark with the published Roadmap 18-state ChromHMM model, Roadmap15 the 15-state model; marks absent from the model give LowSignal.",
   "inputSchema": {
     "type": "object",

@@ -162,6 +162,10 @@
 **Total items:** 14
 **✅ Done:** 14 | **⛔ Blocked:** 0 | **Remaining:** 0
 
+### 5.5a Context stratification (audit R2-A9)
+
+`DmrOptions.Context` (methylKit `methRead(context=)`), tests in `EpigeneticsAnalyzer_DmrReplicates_Tests`: `FindDMRs_Context_EqualsMethylKitSingleContext` (CpG/CHG/CHH vs R oracle `methylkit_dmr_context_*.tsv`, 3 cases), `FindDMRs_Context_EqualsPreFilteredInput` (3), `FindDMRs_ContextNull_UsesEverySite_AndDiffersFromEachContext`, `FindDMRsWithReplicates_Context_DropsOtherContextsBeforeTiling` (3v3 replicate regime vs committed oracle with CHG/CHH decoys), `..._WithoutSitesOfThatContext_YieldsNoRegions`, `..._UndefinedValue_Throws`; MCP `FindDmrsTests` `context` (3 + 1).
+
 ### 5.6 Post-Implementation Coverage
 
 | Area / Test Case ID | Status | Resolution |
