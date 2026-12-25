@@ -16,7 +16,7 @@ sources:
   - tests/TestSpecs/MIRNA-CLEAVAGE-001.md
 source_commit: d750323c0da2f8cfd96dbf0986b898fd82cd861e
 created: 2026-07-09
-updated: 2026-12-23
+updated: 2026-12-25
 graph:
   relationships:
     - predicate: relates_to
@@ -115,6 +115,18 @@ Fold-based, with the published measuring rules only; the stem is required (no fo
   comes from the fold plus `find_star`, not a shifted 5p span (F27); each cut leaves a 2-nt 3' overhang
   (Lee 2003).
 - **CNNC** motif is scanned 16-18 nt 3' of the 3p cut (Auyeung 2013, F29), reported as `HasCnncMotif`.
+- **Apical UGU/GUG** (F62, 2026-12-25, from the owner-supplied supplements): a UGU or GUG trinucleotide **starting at P22-P24**
+  (P1 = first nt after the 5p cut; Auyeung 2013 Fig. S7F "Human UGU/GUG window"), reported as `ApicalUguGugStarts` /
+  `HasApicalUguGugMotif` (`FindApicalUguGugMotifs`). Reproduced from Auyeung Table S2: human 60/204 pre-miRNAs vs 26.5 +- 4.8 expected
+  (0/2000 shuffles), zebrafish and fly significant, C. elegans not. The earlier coordinate "conflict" (mir-30a UGUG at P24-27 / stem
+  position 35 / ~22 nt) is three definitions of the same window edge (P24 start, Fang & Bartel position 35 = P22, "about 22").
+- **Basal junction detection** (F62): the only published algorithm is the HairpIndex MATLAB pipeline of Roden 2017 (Supplemental
+  Material); `AnalyzeHairpIndex` is a literal port (stem walked down from the apical pair until an extended unpaired region /
+  stable side branch / stem junction; unstable pairs opened first; apical UGUG/UGU start at the apical pair, basal UG, CNNC 3..12 nt
+  after the stem base). Versus the authors' Table S1 (1799 hairpins, ViennaRNA 2.8 folds): hairpin count 1799/1799, apical loop
+  1776/1784, motif calls 1784/1784 each; with the library's own fold 98.8 % / 94.1 % / 94.7-99.6 %. It is a hairpin annotator, not a
+  Drosha locator (stem base + 11-bp ruler hits the miRBase 5p start exactly in 5.4 %), so the default cleavage junction is still
+  a caller input.
 
 Cross-check: miRBase hsa-miR-21-5p reproduced exactly (`UAGCUUAUCAGACUGAUGUUGA`).
 
@@ -140,8 +152,8 @@ fit (Newton/IRLS, evidence section added 2026-12-21) uses the shared `Statistics
 
 ## Scope and limitations
 
-A [[scientific-rigor|research-grade]] hairpin-detection reference. **Blocked, with proof in B13.md:**
-the apical UGU/GUG motif and automatic basal-junction detection (Auyeung 2013 gives the position only in
-figure S7F, unavailable). The microPred classifier (Batuwita & Palade 2009, authors' own model, provenance in `docs/THIRD_PARTY_DATA.md`) is available opt-in (see [[pre-mirna-classifiers]]). **Out of scope:** miRDeep2 read stacking (needs
+A [[scientific-rigor|research-grade]] hairpin-detection reference. The apical UGU/GUG motif and
+basal-junction detection, blocked until 2026-12-25, are implemented from the owner-supplied supplements (F62, see section 3;
+`THIRD_PARTY_DATA.md` entry 6). The microPred classifier (Batuwita & Palade 2009, authors' own model, provenance in `docs/THIRD_PARTY_DATA.md`) is available opt-in (see [[pre-mirna-classifiers]]). **Out of scope:** miRDeep2 read stacking (needs
 sequencing reads) and pseudoknotted precursors. Mutually consistent sources: Bartel 2004/2009, Ambros
 2003, Zhang 2006, Han 2006, Zeng 2005, Park 2011, Auyeung 2013, Friedlaender 2008.

@@ -21,7 +21,7 @@ would pair as G:U, are always enumerated (no source defines wobble semantics for
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3928](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3928)
+- Source: [MiRnaAnalyzer.cs#L3937](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3937)
 
 ## Input Schema
 

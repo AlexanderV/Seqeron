@@ -18,7 +18,7 @@ Scores a candidate hairpin with the bundled **in-repo** ridge-logistic model ove
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3540](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3540)
+- Source: [MiRnaAnalyzer.cs#L3549](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3549)
 
 ## Input Schema
 

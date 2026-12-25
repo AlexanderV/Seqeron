@@ -275,7 +275,7 @@
 | ☑ | MIRNA-CONTEXT-001 | MiRNA | 2 | Agarwal et al. (2015) TargetScan context++ | [TestSpec](tests/TestSpecs/MIRNA-CONTEXT-001.md) | [TargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests.cs), [ContextPlusPlusKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextPlusPlusKernels_Tests.cs), [ContextScoreAssembly](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ContextScoreAssembly_Tests.cs), [ThreePrimePairing](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_ThreePrimePairing_Tests.cs) |
 | ☑ | MIRNA-PCT-001 | MiRNA | 1 | Friedman et al. (2009) PCT, TargetScan | [TestSpec](tests/TestSpecs/MIRNA-PCT-001.md) | [PctTargetScanParity](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PctTargetScanParity_Tests.cs), [TargetScanAlignment](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TargetScanAlignment_Tests.cs) |
 | ☑ | MIRNA-CLASSIFY-001 | MiRNA | 1 | Bonnet et al. (2004), miRBase (public domain), Zhang (2006) MFEI | [TestSpec](tests/TestSpecs/MIRNA-CLASSIFY-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [TripletSvm](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_TripletSvm_Tests.cs), [MiPred](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiPred_Tests.cs) |
-| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs) |
+| ☑ | MIRNA-CLEAVAGE-001 | MiRNA | 1 | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) | [TestSpec](tests/TestSpecs/MIRNA-CLEAVAGE-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs), [StructureCleavageKernels](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_StructureCleavageKernels_Tests.cs), [MiRBaseCleavage](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_MiRBaseCleavage_Tests.cs), [HairpIndex](tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/MiRnaAnalyzer_HairpIndex_Tests.cs) |
 | ☑ | REP-APPROX-001 | Repeats | 2 | Benson (1999) TRF | [TestSpec](tests/TestSpecs/REP-APPROX-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/RepeatFinder_ApproximateTandemRepeats_Tests.cs) |
 | ☑ | CHROM-ALPHASAT-001 | Chromosome | 2 | Waye & Willard (1987), Henikoff et al. (2001), CENP-B box motif | [TestSpec](tests/TestSpecs/CHROM-ALPHASAT-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_AlphaSatellite_Tests.cs) |
 | ☑ | CHROM-HOR-001 | Chromosome | 1 | McNulty & Sullivan (2018), Alkan et al. (2007) | [TestSpec](tests/TestSpecs/CHROM-HOR-001.md) | [Tests](tests/Seqeron/Seqeron.Genomics.Tests/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs) |
@@ -5859,12 +5859,12 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Canonical** | `PredictDroshaDicerCleavage` |
 | **Area** | MiRNA |
 | **Status** | ☑ Complete (Stage A ✅ PASS / Stage B 🟡 PASS-WITH-NOTES — CLEAN; B13 review: fold-based cut, 3p on the opposite arm (miRDeep2 find_star), F27–F30) |
-| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013) |
-| **Source** | `MiRnaAnalyzer.cs` |
+| **Evidence** | Han et al. (2006), Park et al. (2011), Auyeung et al. (2013), Roden et al. (2017) |
+| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.HairpIndex.cs` |
 
-**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG)
+**Methods:** `PredictDroshaDicerCleavage` (Han 11-bp basal ruler or Zeng 22-bp apical ruler, Park 22-nt 5′/3′ counting, 2-nt overhang, miRDeep2 find_star, Auyeung CNNC / basal UG / apical UGU-GUG at P22–P24), `FindApicalUguGugMotifs`, `AnalyzeHairpIndex` (Roden 2017 HairpIndex: stem base / basal junction, apical UGUG-UGU, basal UG, CNNC)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_MiRBaseCleavage_Tests.cs`, `MiRnaAnalyzer_HairpIndex_Tests.cs`
 
 ---
 
