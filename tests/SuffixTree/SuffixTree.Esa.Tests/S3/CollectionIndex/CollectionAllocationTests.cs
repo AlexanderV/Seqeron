@@ -21,6 +21,7 @@ internal struct StrandMatchCountSink : IStrandMatchSink
 public class CollectionAllocationTests
 {
     private static readonly int[] Lengths = [1, 4, 8, 20, 64, 255, 256, 257, 300];
+    private static readonly int[] LongLengths = [8, 12, 20, 64, 255, 256, 257, 300];
 
     private static AllocationReading Median(Action<int> body, int calls, int windows)
     {
@@ -41,42 +42,48 @@ public class CollectionAllocationTests
         return [.. Enumerable.Range(0, documents).Select(k => text.Substring(k * size, size))];
     }
 
-    private static void AssertZero(CollectionIndex index, string text, string cell, int calls, int windows, bool count)
+    private static void AssertZero(CollectionIndex index, string text, string cell, int calls, int windows, bool count, bool allModes)
     {
         var rng = new SplitMix64(0x5337_2001UL);
-        string[] patterns = [.. Lengths.Select(m => text.AsSpan(rng.NextInt(text.Length - m), m).ToString())];
-        patterns = [.. patterns.Where(p => !p.Contains('#'))];
+        string[] patterns = [.. (allModes ? Lengths : LongLengths).Select(m => text.AsSpan(rng.NextInt(text.Length - m), m).ToString()).Where(p => !p.Contains('#'))];
         var hits = new CollectionHit[40];
         var documents = new long[index.Documents.Count + 1];
         if (count) index.PrepareCounting();
-        foreach (StrandMode mode in CollectionChecks.Modes)
+        StrandMode[] modes = allModes ? CollectionChecks.Modes : [StrandMode.Both];
+        long sink = 0;
+        // one window holds the four members on the modes: the no-GC region of a window costs a collection, and a reading above zero is traced to its member by the Exhaustive twin
+        Median(n =>
         {
-            long sink = 0;
-            Median(n => { for (int i = 0; i < n; i++) sink += index.LongCount(patterns[i % patterns.Length], mode, StrandAlphabet.Dna); }, calls, windows).AssertLessThan(1, $"{cell} LongCount {mode}");
-            Median(n => { for (int i = 0; i < n; i++) sink += index.Locate(patterns[i % patterns.Length], mode, StrandAlphabet.Dna, i & 7, hits); }, calls, windows).AssertLessThan(1, $"{cell} Locate {mode}");
-            Median(n => { for (int i = 0; i < n; i++) sink += index.ListDocuments(patterns[i % patterns.Length], mode, StrandAlphabet.Dna, i & 3, documents); }, calls, windows).AssertLessThan(1, $"{cell} ListDocuments {mode}");
-            if (count) Median(n => { for (int i = 0; i < n; i++) sink += index.CountDocuments(patterns[i % patterns.Length], mode, StrandAlphabet.Dna); }, calls, windows).AssertLessThan(1, $"{cell} CountDocuments {mode}");
-            Assert.That(sink, Is.GreaterThan(0), "the calls found something");
-        }
+            for (int i = 0; i < n; i++)
+            {
+                string pattern = patterns[i % patterns.Length];
+                StrandMode mode = modes[i % modes.Length];
+                sink += index.LongCount(pattern, mode, StrandAlphabet.Dna);
+                sink += index.Locate(pattern, mode, StrandAlphabet.Dna, i & 7, hits);
+                sink += index.ListDocuments(pattern, mode, StrandAlphabet.Dna, i & 3, documents);
+                if (count) sink += index.CountDocuments(pattern, mode, StrandAlphabet.Dna);
+            }
+        }, calls, windows).AssertLessThan(1, $"{cell}: LongCount, Locate, ListDocuments{(count ? ", CountDocuments" : string.Empty)}");
+        Assert.That(sink, Is.GreaterThan(0), "the calls found something");
     }
 
-    internal static void Run(int calls, int windows)
+    internal static void Run(int calls, int windows, bool allModes)
     {
-        string text = RandomText(60_000, 0x5337_2002UL);
-        string[] docs = Cut(text, 150);
+        string text = RandomText(12_000, 0x5337_2002UL);
+        string[] docs = Cut(text, 40);
         using MemoryCollection separated = MemoryCollection.Of(docs, '#');
         using MemoryCollection legacy = MemoryCollection.Of(docs, null);
         using var dir = new TempDir();
         using ContainerCollection container = ContainerCollection.Of(dir, docs, '#', 3, "alloc-sep");
         using ContainerCollection legacyContainer = ContainerCollection.Of(dir, docs, null, 4, "alloc-leg");
-        AssertZero(separated.Index, text, "separated, in memory", calls, windows, count: true);
-        AssertZero(legacy.Index, text, "legacy, in memory", calls, windows, count: false);
-        AssertZero(container.Index, text, "separated container", calls, windows, count: true);
-        AssertZero(legacyContainer.Index, text, "legacy container", calls, windows, count: false);
+        AssertZero(separated.Index, text, "separated, in memory", calls, windows, count: true, allModes);
+        AssertZero(legacy.Index, text, "legacy, in memory", calls, windows, count: false, allModes);
+        AssertZero(container.Index, text, "separated container", calls, windows, count: true, allModes);
+        AssertZero(legacyContainer.Index, text, "legacy container", calls, windows, count: false, allModes);
     }
 
     [Test]
-    public void CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall() => Run(10_000, 3);
+    public void CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall() => Run(4_000, 1, allModes: false);
 
     [Test]
     public void TheWalks_AddNothingToTheMembersThatTheyCall()

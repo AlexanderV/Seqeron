@@ -25,8 +25,10 @@ internal static class CollectionStreams
         var memory = new Tally();
         var containers = new Tally();
         using var dir = new TempDir();
+        int collections = 0;
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases, 60))
         {
+            collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
             string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
             string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind)];
@@ -45,7 +47,7 @@ internal static class CollectionStreams
         CollectionChecks.Report("CountLocate", stage, "memory", memory);
         CollectionChecks.Report("CountLocate", stage, "container", containers);
         Assert.That(memory.Differences + containers.Differences, Is.Zero, memory.First ?? containers.First);
-        Assert.That(memory.Cases, Is.EqualTo(cases));
+        Assert.That(collections, Is.EqualTo(cases));
     }
 
     internal static void Walks(int cases, ulong seed, string stage, int containerEvery)
@@ -53,8 +55,10 @@ internal static class CollectionStreams
         var memory = new Tally();
         var containers = new Tally();
         using var dir = new TempDir();
+        int collections = 0;
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases, 60))
         {
+            collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
             string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
             SplitMix64 rng = S3Random.For(seed, 37, 1, (ulong)c.Index);
@@ -74,7 +78,7 @@ internal static class CollectionStreams
         CollectionChecks.Report("Walks", stage, "memory", memory);
         CollectionChecks.Report("Walks", stage, "container", containers);
         Assert.That(memory.Differences + containers.Differences, Is.Zero, memory.First ?? containers.First);
-        Assert.That(memory.Cases, Is.EqualTo(cases));
+        Assert.That(collections, Is.EqualTo(cases));
     }
 
     internal static void Listing(int cases, ulong seed, string stage, int containerEvery)
@@ -83,8 +87,10 @@ internal static class CollectionStreams
         var legacy = new Tally();
         var containers = new Tally();
         using var dir = new TempDir();
+        int collections = 0;
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases, 60))
         {
+            collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
             string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
             string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind)];
@@ -109,7 +115,7 @@ internal static class CollectionStreams
         CollectionChecks.Report("Listing", stage, "legacy", legacy);
         CollectionChecks.Report("Listing", stage, "container", containers);
         Assert.That(memory.Differences + legacy.Differences + containers.Differences, Is.Zero, memory.First ?? legacy.First ?? containers.First);
-        Assert.That(memory.Cases, Is.EqualTo(cases));
+        Assert.That(collections, Is.EqualTo(cases));
     }
 
     internal static void KCommon(int cases, ulong seed, string stage, int containerEvery)
@@ -117,8 +123,10 @@ internal static class CollectionStreams
         var memory = new Tally();
         var containers = new Tally();
         using var dir = new TempDir();
+        int collections = 0;
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases, 60))
         {
+            collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
             string[] docs = CollectionAlphabets.Convert(c.KCommonDocuments, kind, c.Index);
             using (MemoryCollection mc = MemoryCollection.Of(docs, '#'))
@@ -136,7 +144,7 @@ internal static class CollectionStreams
         CollectionChecks.Report("KCommon", stage, "memory", memory);
         CollectionChecks.Report("KCommon", stage, "container", containers);
         Assert.That(memory.Differences + containers.Differences, Is.Zero, memory.First ?? containers.First);
-        Assert.That(memory.Cases, Is.EqualTo(cases));
+        Assert.That(collections, Is.EqualTo(cases));
     }
 
     /// <summary>The legacy container: count and locate through the border filter against the oracle (the hits of each document scanned alone, the occurrences of the concatenation that lie inside one document, the twin that scans each document).</summary>
@@ -145,8 +153,10 @@ internal static class CollectionStreams
         var memory = new Tally();
         var containers = new Tally();
         using var dir = new TempDir();
+        int collections = 0;
         foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases, 60))
         {
+            collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
             string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
             string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind), .. CrossingPatterns(docs)];
@@ -168,7 +178,7 @@ internal static class CollectionStreams
         CollectionChecks.Report("LegacyCountLocate", stage, "memory", memory);
         CollectionChecks.Report("LegacyCountLocate", stage, "container", containers);
         Assert.That(memory.Differences + containers.Differences, Is.Zero, memory.First ?? containers.First);
-        Assert.That(memory.Cases, Is.EqualTo(cases));
+        Assert.That(collections, Is.EqualTo(cases));
     }
 
     /// <summary>Patterns that cross a border of the separator-free text: the last letters of a document and the first of the next (the oracle drops them, an unfiltered index finds them).</summary>

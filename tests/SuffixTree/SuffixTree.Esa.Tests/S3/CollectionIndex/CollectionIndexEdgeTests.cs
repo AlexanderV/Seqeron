@@ -187,7 +187,8 @@ public class CollectionIndexEdgeTests
         Assert.That(mc.Index.CountDocuments("T", StrandMode.Both, Dna), Is.EqualTo(2));
         KCommonSubstrings kc = mc.Index.KCommon();
         Assert.That((kc.Length(1), kc.Length(5), kc.Substrings(5)), Is.EqualTo((3L, 0L, Array.Empty<string>())), "an empty document holds no non-empty string: l(q) is 0 for q above the non-empty documents");
-        Assert.That(kc.Length(2), Is.EqualTo(0));
+        Assert.That((kc.Length(2), kc.Substrings(2)), Is.EqualTo((1L, new[] { "A" })), "ACG and TTA share the letter A and nothing longer");
+        Assert.That(Enumerable.Range(3, 3).Select(q => kc.Length(q)), Is.EqualTo(new long[] { 0, 0, 0 }));
     }
 
     [Test]
@@ -324,7 +325,7 @@ public class CollectionIndexEdgeTests
         using EsaSuffixTree noTable = CollectionSupport.Open(plain);
         Assert.That(DocumentMap.Of(noTable), Is.Null, "S3.6: a container built without the record table has no map");
         var e = Assert.Throws<ArgumentException>(() => CollectionIndex.Open(noTable))!;
-        Assert.That((e.ParamName, e.Message), Does.Contain("tree").Or.Contain("DOCMAP"));
+        Assert.That(e.ParamName, Is.EqualTo("tree"));
         Assert.That(e.Message, Does.Contain("DOCMAP"));
     }
 

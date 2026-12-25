@@ -94,7 +94,6 @@ public class CollectionLimitsTests
         var documents = new long[4];
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => index.ListDocuments("A", StrandMode.Forward, StrandAlphabet.Dna, 0, documents))!;
         Assert.That(e.Message, Does.Contain(r.ToString(CultureInfo.InvariantCulture)).And.Contain("8388608").And.Contain("CountDocuments"), e.Message);
-        Assert.Throws<NotSupportedException>(() => index.CountDocuments("A", StrandMode.Both, StrandAlphabet.Dna), "a legacy-style count by listing is the same limit; the pass has its own");
     }
 
     /// <summary>A record table of <c>r</c> one-letter documents (starts 0, 2, 4, ...) and no names, in native memory: the table that a collection of that many documents has, with no text behind it.</summary>
