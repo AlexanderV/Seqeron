@@ -590,3 +590,5 @@ sentence, B05 D3 rationale.
 - 10-29 B08: audit rounds 5-9 + implementation (F96-F120), duplication sweep (F116), single heavy tier, final report; R11-R14 registered; State updated; B08 added to Finished batches.
 - 11-02 B08: R14 done at the owner's request (linear `RemoveRestrictionSites`, 64-character limit documented, eager validation, ParamName); R14 closed in the register.
 - 12-03 B10-B13 window (owner, until 09:00 Kyiv): all four paused; B12 woken once by the orchestrator to close WP-D (pushed 07:37); State (2026-12-03) added.
+
+- 2026-12-25 request B15 -> B11 (R2-A13 D5): `VariantAnnotator.Conservation.cs:549 ForwardBackward` duplicates the scaled forward-backward that B15 now keeps as one kernel (`EpigeneticsAnalyzer.ScaledForwardBackward`, B15.md F100); lift to `Infrastructure` additively if B11 resumes.
