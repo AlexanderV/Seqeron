@@ -3043,7 +3043,7 @@ public class AnalysisTools
         => new(e.Type.ToString(), e.GenomeId, e.Position, e.Length, e.TargetPosition);
 
     [McpServerTool(Name = "find_syntenic_blocks", Title = "Comparative — Syntenic Blocks", ReadOnly = true)]
-    [Description("MCScanX collinear (syntenic) blocks between two genomes from orthologous gene pairs: DP chaining, score cutoff 50×minBlockSize and E-value test. Gene start coordinates are required; genomeId names the chromosome.")]
+    [Description("MCScanX collinear (syntenic) blocks between two genomes from orthologous gene pairs: DP chaining, score cutoff 50×minBlockSize and E-value test. Gene start coordinates are required; genomeId names the chromosome. Block identity is null (the anchor map carries no identities). For duplicated segments inside one genome (MCScanX -b 1) use find_collinear_blocks_within_genome of the Chromosome server.")]
     public static FindSyntenicBlocksResult FindSyntenicBlocks(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
@@ -3125,7 +3125,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for 'alignment').")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,

@@ -84,4 +84,26 @@ public class CompareGenomesTests
             Assert.Throws<ArgumentException>(() => AnalysisTools.CompareGenomes(g1, g2, orthologMethod: "blast"));
         });
     }
+
+    // Seven identical shared genes in the same order: one MCScanX block whose identity is the mean k-mer identity (1).
+    [Test]
+    public void CompareGenomes_SyntenicBlockIdentity_IsMeanOfOrthologIdentities()
+    {
+        var seqs = Enumerable.Range(0, 7).Select(i => Lcg(i + 1, 90)).ToArray();
+
+        var r = AnalysisTools.CompareGenomes(GenomeOf("a", "G1", seqs), GenomeOf("c", "G2", seqs));
+
+        Assert.That(r.SyntenicBlocks.Single().Identity, Is.EqualTo(1.0));
+    }
+
+    // Deterministic pseudo-random DNA (linear congruential generator).
+    private static string Lcg(int seed, int length)
+    {
+        uint state = (uint)seed * 2654435761u;
+        return new string(Enumerable.Range(0, length).Select(_ =>
+        {
+            state = unchecked(state * 1664525u + 1013904223u);
+            return "ACGT"[(int)(state >> 30)];
+        }).ToArray());
+    }
 }

@@ -36,7 +36,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "syntenicBlocks": { "type": "array" },
+      "syntenicBlocks": { "type": "array", "description": "identity = mean identity of the block's ortholog pairs" },
       "orthologs": { "type": "array" },
       "rearrangements": { "type": "array" },
       "overallSynteny": { "type": "number", "description": "Collinear genes of both genomes / all genes" },
