@@ -57,7 +57,7 @@ for oracle in "$@"; do case "$oracle" in
 	output) # the output files; the second run visits the isoforms by transcript id
 		: "${HTSLIB:?source directory of htslib 1.22.1}" "${HAT_TRIE:?source directory of hat-trie 0.6.0}"; by_id_source
 		g++ -std=c++11 -O2 -w -I"$HTSLIB/htslib" -I"$HTSLIB" -I"$HAT_TRIE/include/tsl" -I"$arriba/source" -c by_id.cpp -o by_id19.o
-		known="63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 821 907 962 982 994 2944 1000000 2002104"
+		known="63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 821 907 962 982 994 2944 1000000 2002104 3000000"
 		ranges() { for n in $known; do echo "$n 1"; done; for n in 2000000 2001000 2002000; do echo "$n 400"; done; }
 		(ranges | while read -r range; do "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib18 $range rows; OUTPUT_FUSIONS="$work/by_id19.o" "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib19 $range rows; done) | py select19.py arriba_output_oracle.txt.gz $known
 		compare arriba_output_oracle.txt.gz ;;
