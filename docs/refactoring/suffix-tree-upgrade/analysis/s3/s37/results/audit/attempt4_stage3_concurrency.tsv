@@ -1,0 +1,2 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+K01	the gate is not taken by KCommon	CollectionIndex.KCommon.cs	killed	3	no	run failed	101

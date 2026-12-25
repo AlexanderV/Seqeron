@@ -30,7 +30,7 @@ public static partial class SequenceAssembler
         private (string Path1, string? Path2)? _untrimmed;
         private IReadOnlyList<string> _names1 = [], _names2 = [];
         private IReadOnlyList<IAdapterSpec> _adapters1 = [];
-        private StringBuilder? _info, _rest, _wildcards;
+        private StringBuilder? _info, _info2, _rest, _wildcards;
         private bool _paired;
 
         public bool Demultiplexing => _byName is not null || _combinatorial is not null;
@@ -47,6 +47,8 @@ public static partial class SequenceAssembler
             var sink = new CutadaptSink { _paired = paired, _adapters1 = o.Adapters1 };
             (sink._names1, sink._names2) = CutadaptAdapterNames(o.Adapters1, o.Adapters2);
             if (o.WriteInfo) sink._info = new StringBuilder();
+            // cli.py: --info-file-paired is only used together with --info-file
+            if (o.WriteInfo && o.WriteInfoPaired) sink._info2 = new StringBuilder();
             if (o.WriteRest) sink._rest = new StringBuilder();
             if (o.WriteWildcards) sink._wildcards = new StringBuilder();
 
@@ -60,6 +62,10 @@ public static partial class SequenceAssembler
                 foreach (var (a, b, name) in new[] { (o.UntrimmedOutput, o.UntrimmedPairedOutput, "untrimmed"), (o.TooShortOutput, o.TooShortPairedOutput, "too-short"), (o.TooLongOutput, o.TooLongPairedOutput, "too-long") })
                     if (a is null != b is null)
                         throw new ArgumentException($"When trimming paired-end data, you must use either none or both of the --{name}-output/--{name}-paired-output options.", nameof(o));
+            if (o.MinLength1 is null && o.MinLength2 is null && (o.TooShortOutput ?? o.TooShortPairedOutput) is not null)
+                throw new ArgumentException("When --too-short-output or --too-short-paired-output are used, a minimum length must be provided with -m/--minimum-length", nameof(o));
+            if (o.MaxLength1 is null && o.MaxLength2 is null && (o.TooLongOutput ?? o.TooLongPairedOutput) is not null)
+                throw new ArgumentException("When --too-long-output or --too-long-paired-output are used, a maximum length must be provided with -M/--maximum-length", nameof(o));
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string? path in new[] { o.TooShortOutput, o.TooShortPairedOutput, o.TooLongOutput, o.TooLongPairedOutput, o.UntrimmedOutput, o.UntrimmedPairedOutput, o.Output, o.PairedOutput })
                 if (path is not null && !seen.Add(path))
@@ -194,8 +200,7 @@ public static partial class SequenceAssembler
             if (_info is null && _rest is null && _wildcards is null) return;
             if (matches is not { Count: > 0 })
             {
-                // steps.py InfoFileWriter: a read without match is written as it is now (after the modifiers), a read with matches from the original read
-                _info?.Append(read.Name).Append("\t-1\t").Append(read.Sequence).Append('\t').Append(read.Quality ?? "").Append('\n');
+                if (_info is not null) Info(_info, _names1, read, original, matches, info);
                 return;
             }
 
@@ -226,21 +231,39 @@ public static partial class SequenceAssembler
                 _wildcards.Append(' ').Append(read.Name).Append('\n');
             }
 
-            if (_info is null) return;
-            // steps.py InfoFileWriter: the original read, reverse-complemented when the matches were found on the reverse complement; last column 1 / 0 with --revcomp
+            if (_info is not null) Info(_info, _names1, read, original, matches, info);
+        }
+
+        // steps.py PairedInfoFileWriter: the same writer for read 2 (--info-file-paired)
+        public void ReportPaired(SequencingRead read2, SequencingRead original2, List<AdapterMatch>? matches2, CutadaptReadInfo info2)
+        {
+            if (_info2 is not null) Info(_info2, _names2, read2, original2, matches2, info2);
+        }
+
+        // steps.py InfoFileWriter
+        private static void Info(StringBuilder output, IReadOnlyList<string> names, SequencingRead read, SequencingRead original, List<AdapterMatch>? matches, CutadaptReadInfo info)
+        {
+            if (matches is not { Count: > 0 })
+            {
+                // a read without match is written as it is now (after the modifiers), a read with matches from the original read
+                output.Append(read.Name).Append("\t-1\t").Append(read.Sequence).Append('\t').Append(read.Quality ?? "").Append('\n');
+                return;
+            }
+
+            // the original read, reverse-complemented when the matches were found on the reverse complement; last column 1 / 0 with --revcomp
             if (info.IsReverseComplement == true) original = ReverseComplementRead(original);
             string rc = info.IsReverseComplement switch { null => "", true => "1", false => "0" };
             (string Sequence, string? Quality) current = (original.Sequence, original.Quality);
             foreach (var match in matches)
             {
-                string name = _names1[match.AdapterIndex];
+                string name = names[match.AdapterIndex];
                 if (match.Type == AdapterType.Linked)
                 {
                     var part = current;
                     foreach (var m in match.Parts!)
                     {
                         string suffix = m.Removed5Prime ? ";1" : ";2";
-                        Record(read.Name, part, m, name + suffix, rc);
+                        Record(output, read.Name, part, m, name + suffix, rc);
                         part = Trimmed(part, m);
                     }
 
@@ -248,23 +271,23 @@ public static partial class SequenceAssembler
                 }
                 else
                 {
-                    Record(read.Name, current, match, name, rc);
+                    Record(output, read.Name, current, match, name, rc);
                     current = Trimmed(current, match);
                 }
             }
         }
 
-        private void Record(string readName, (string Sequence, string? Quality) read, AdapterMatch m, string adapterName, string rc)
+        private static void Record(StringBuilder output, string readName, (string Sequence, string? Quality) read, AdapterMatch m, string adapterName, string rc)
         {
             string q = read.Quality ?? "";
-            _info!.Append(readName).Append('\t').Append(m.Errors).Append('\t').Append(m.ReadStart).Append('\t').Append(m.ReadStop).Append('\t')
+            output.Append(readName).Append('\t').Append(m.Errors).Append('\t').Append(m.ReadStart).Append('\t').Append(m.ReadStop).Append('\t')
                 .Append(Slice(read.Sequence, 0, m.ReadStart)).Append('\t').Append(Slice(read.Sequence, m.ReadStart, m.ReadStop)).Append('\t').Append(Slice(read.Sequence, m.ReadStop)).Append('\t')
                 .Append(adapterName).Append('\t');
             if (q.Length > 0)
-                _info.Append(Slice(q, 0, m.ReadStart)).Append('\t').Append(Slice(q, m.ReadStart, m.ReadStop)).Append('\t').Append(Slice(q, m.ReadStop));
+                output.Append(Slice(q, 0, m.ReadStart)).Append('\t').Append(Slice(q, m.ReadStart, m.ReadStop)).Append('\t').Append(Slice(q, m.ReadStop));
             else
-                _info.Append("\t\t");
-            _info.Append('\t').Append(rc).Append('\n');
+                output.Append("\t\t");
+            output.Append('\t').Append(rc).Append('\n');
         }
 
         private static string NormalizedAdapter(IAdapterSpec spec)
@@ -274,6 +297,7 @@ public static partial class SequenceAssembler
         {
             Files = _files.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<SequencingRead>)kv.Value, StringComparer.Ordinal),
             InfoText = _info?.ToString(),
+            PairedInfoText = _info2?.ToString(),
             RestText = _rest?.ToString(),
             WildcardText = _wildcards?.ToString(),
         };

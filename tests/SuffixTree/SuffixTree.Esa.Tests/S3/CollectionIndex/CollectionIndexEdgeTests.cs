@@ -675,6 +675,7 @@ public class CollectionIndexEdgeTests
             (() => legacy.Index.FindMaximalExactMatches("ACGT", 0, StrandMode.Forward, Dna, ref sink), typeof(ArgumentOutOfRangeException), "minLength"),
             (() => legacy.Index.FindMaximalExactMatches("ACGT", 1, StrandMode.Forward, Dna, ref sink, (MatchOrder)9), typeof(ArgumentOutOfRangeException), "order"),
             (() => legacy.Index.FindMaximalUniqueMatches("ACGT", -1, StrandMode.Forward, Dna, MumUniqueness.Both, ref sink), typeof(ArgumentOutOfRangeException), "minLength"),
+            (() => legacy.Index.FindMaximalUniqueMatches("ACGT", 0, StrandMode.Forward, Dna, MumUniqueness.Both, ref sink), typeof(ArgumentOutOfRangeException), "minLength"),
             (() => legacy.Index.FindMaximalUniqueMatches("ACGT", 1, StrandMode.Forward, Dna, (MumUniqueness)5, ref sink), typeof(ArgumentOutOfRangeException), "uniqueness"),
             (() => legacy.Index.CreateSeedFinder(null!), typeof(ArgumentNullException), "options"),
         ];

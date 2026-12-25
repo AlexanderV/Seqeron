@@ -1,0 +1,3 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C40	the offset of a hit is counted from the text, not from the document	CollectionIndex.cs	killed	3	no	ACollectionOfMoreDocumentsThanTheLocatorCaches_AnswersThroughTheMapsOwnSearch	90
+C41	a position that is a separator is accepted by the map lookup	CollectionIndex.cs	SURVIVED	3	-		95

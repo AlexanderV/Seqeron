@@ -344,7 +344,7 @@ viral reads counted when only the other mate of a proper pair lies on a viral co
 ## Audit round 2, WP19 additions (F93-F96)
 
 New class `OncologyAnalyzer_ArribaOutput_Tests` (oracle = the output files of the whole program Arriba v2.5.1, unmodified; data `TestData/Oncology/arriba_output_oracle.txt.gz`, made by `run18.sh ... rows`, `harness18.cpp`, `select19.py`, read by `ArribaPipelineOracle`):
-- `OutputFiles_EqualArriba` (F93, F96): 18 generated inputs, 983 comparisons of lines and line counts (81 `fusions.tsv`, 902 `fusions.discarded.tsv`), and the numbers of mapped, viral and remaining reads and events; one input ends with an exception in both programs.
+- `OutputFiles_EqualArriba` (F93, F96): 18 generated inputs and one made by hand (F101), 991 comparisons of lines and line counts (84 `fusions.tsv`, 907 `fusions.discarded.tsv`), and the numbers of mapped, viral and remaining reads and events; one input ends with an exception in both programs.
 - `OutputOracle_CoversTheColumns`: every site, type (without two that need breakpoints 400 kb apart), reading frame, confidence, strand combination, tag and control character of the transcript occurs in the stored lines.
 - `GetArribaFusionType_EveryCombination_EqualsArriba`: 3 072 combinations of contigs, directions, strands, intergenic partner, same gene, distance and splice sites; numbers and checksum printed by `from18 types`.
 - `GetArribaOutputRows_WorkedExample`: the typed row of the example in the algorithm document. `WriteArribaOutput_WritesHeaderAndLines`: line ends, discarded events with `-X`. `WriteArribaOutput_InvalidArguments`, `GetArribaOutputRows_GenesWithoutModel_Throws`.
@@ -353,6 +353,7 @@ New class `OncologyAnalyzer_ArribaOutput_Tests` (oracle = the output files of th
 
 Sensitivity: 37 single changes in the new code (one round). 30 are found by the stored cases (one of them, the exclusion of tandem duplications when a gap is filled, by a case that was added for it). One concerned a condition that another one implies; it was removed. Six are not found: "a gap behind an open intron"
 (cannot occur when aligned bases follow the intron), coding exons with a non-coding one between them (no valid gene model), the check of `Exonic` before the site, `stop-codon` in a peptide without junction, the weight 10 of a splice site, and "without a 3' isoform only one 5' isoform is tried"; the last one was confirmed with an input of an earlier version of the generator, which the final version does not produce.
+(WP25: case 3000000 finds the last one; the check of `Exonic` cannot decide and was removed.)
 
 ## Audit round 2, WP20 additions (F97-F99)
 
@@ -367,3 +368,12 @@ New class `OncologyAnalyzer_StarFusionPredict_Tests` (oracle = the unmodified sc
 
 Sensitivity: 42 single changes in the new code (one round), all found in the end. 35 were found by the first version of the tests. The other seven were not, because the generated cases do not reach the limit: overlap of the genes of exactly 50 per cent, a similar region that has only the last base in common with a block,
 equally near exons on both strands (three changes), the last of two places of one fragment, a fragment that begins exactly 5 bases before the right breakpoint. The tests under "Limits" were added for them; the expected values are printed by the original scripts.
+
+## Audit round 2, WP25 additions (F100-F102)
+
+In `OncologyAnalyzer_ArribaOutput_Tests`, with the stored files of WP19 and case 3000000:
+- `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` (F100): for the 557 lines of the stored cases with protein domains (`-p`) the public functions with `ArribaFusionEvent.TranscribedStrand1/2` give the column `retained_protein_domains` of the original. The overload without strand differs in 55: 26 events with unknown strand, 29 read-through events without split reads.
+- `GetArribaOutputRows_NoThreePrimeIsoform_TriesOneFivePrimeIsoform` (F101): case 3000000, and the same reads with isoform `A2` only; both results are printed by the original program. `OutputFiles_EqualArriba` compares the whole output of the case.
+- Tests of the overloads with `FusionTranscribedStrand` on real Pfam entries and at the limits: ONCO-FUSION-003, case D4.
+
+Sensitivity: 18 single changes (one round) in the rule for the isoforms, the sense of a partner, the strand properties of the event, the overloads and the joining of the column; all are found, each by an assertion on a value.

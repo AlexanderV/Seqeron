@@ -1,0 +1,166 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+K01	the gate is not taken by KCommon	CollectionIndex.KCommon.cs	SURVIVED	1	-		75
+K02	KCommon is not refused in a legacy collection	CollectionIndex.KCommon.cs	killed	1	yes	TheMessagesOfTheRefusals_NameTheirParts;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	77
+K03	the pass is refused at a budget equal to its need	CollectionIndex.KCommon.cs	SURVIVED	1	-		76
+K04	the need of the pass is 16 bytes a document, not 24	CollectionIndex.KCommon.cs	SURVIVED	1	-		78
+K05	the pass has no limit of its budget	CollectionIndex.KCommon.cs	SURVIVED	1	-		99
+K06	the longest document is the shortest	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+1)	78
+K07	the longest documents are those that are not of the longest length	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	79
+K08	only the first longest document is kept	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	73
+K09	the stack of the pass gets the whole budget	CollectionIndex.KCommon.cs	SURVIVED	1	-		76
+K10	the lengths of the counts above 2 do not reach the last count	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	78
+K11	the lengths of the counts do not reach count 2	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	70
+K12	the length of a count is not that of the larger counts	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	72
+K13	the length of a count takes the shorter	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR (+1)	73
+K14	the length of the last count reads the next one	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	72
+K15	the length of count 1 is not that of the longest document	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+1)	76
+K16	the length of count 1 for two documents is the longest document only	CollectionIndex.KCommon.cs	SURVIVED	1	-		69
+K17	the strings of the candidates do not grow	CollectionIndex.KCommon.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True)	65
+K18	the candidates are not dropped when they are beaten	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR (+1)	72
+K19	a candidate keeps the depth of the one before it	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	75
+K20	a candidate keeps the position of the one before it	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	76
+K21	a candidate keeps the count of the one before it	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	75
+K22	a compaction that is not done after the first 1024 candidates	CollectionIndex.KCommon.cs	SURVIVED	1	-		77
+K23	the result is cut one candidate short	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+1)	71
+K24	an interval of one document is a candidate	CollectionIndex.KCommon.cs	SURVIVED	1	-		75
+K25	an interval that ties the best depth is not a candidate	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	77
+K26	the position of a candidate is the right border of the interval	CollectionIndex.KCommon.cs	SURVIVED	1	-		80
+K27	a damaged position of the suffix array is not refused	CollectionIndex.KCommon.cs	SURVIVED	1	-		77
+K28	the first leaf at a separator is a candidate	CollectionIndex.KCommon.cs	SURVIVED	1	-		82
+K29	the end of a document includes its separator	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	76
+K30	the end of the last document is one letter short	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	74
+K31	the end of a document is the start of the next but one	CollectionIndex.KCommon.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	75
+K32	the depth is the longer of the label and the rest of the document	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	73
+K33	the depth is the label, not capped by the document	CollectionIndex.KCommon.cs	BUILD-FAIL	-	-	S1481	33
+K34	a depth that does not exceed the parent is a candidate	CollectionIndex.KCommon.cs	SURVIVED	1	-		72
+K35	a depth that is the best of its count is not a candidate again	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	86
+K36	a depth below the best is a candidate	CollectionIndex.KCommon.cs	killed	1	yes	KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	81
+K37	the best depth of a count is not updated	CollectionIndex.KCommon.cs	BUILD-FAIL	-	-	S1656	31
+Q01	the number of documents is one more than the table	KCommonSubstrings.cs	killed	1	yes	EveryRefusedArgument_NamesTheDocumentedParameter;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+1)	76
+Q02	the length of a count is that of the next count	KCommonSubstrings.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+1)	80
+Q03	a count of 0 is accepted	KCommonSubstrings.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	81
+Q04	the count of all the documents is refused	KCommonSubstrings.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+2)	84
+Q05	a count above the documents is accepted	KCommonSubstrings.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	78
+Q06	the refusal of a count names another parameter	KCommonSubstrings.cs	BUILD-FAIL	-	-	S3928	34
+Q07	the refusal of a count gives no actual value	KCommonSubstrings.cs	SURVIVED	1	-		77
+Q08	a length of 0 has a string	KCommonSubstrings.cs	SURVIVED	1	-		79
+Q09	the gate is not taken by Substrings	KCommonSubstrings.cs	SURVIVED	1	-		79
+Q10	the strings of count 1 are those of the candidates	KCommonSubstrings.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	80
+Q11	the strings of count 2 are those of the longest documents	KCommonSubstrings.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	80
+Q12	the string of a longest document is read from the wrong start	KCommonSubstrings.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	74
+Q13	a candidate counts only the strings of exactly q documents	KCommonSubstrings.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	81
+Q14	a candidate of more than q documents is dropped	KCommonSubstrings.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR (+1)	80
+Q15	a candidate of another depth is a string	KCommonSubstrings.cs	BUILD-FAIL	-	-	S4487	34
+Q16	the strings are not distinct	KCommonSubstrings.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	89
+Q17	the strings are ordered by the culture	KCommonSubstrings.cs	SURVIVED	1	-		72
+Q18	the strings are compared without regard to the case	KCommonSubstrings.cs	SURVIVED	1	-		77
+Q19	a string is read one letter short	KCommonSubstrings.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;OneDocument_AndRIsOne_Work_InBothForms (+2)	115
+Q20	a short read of the text is not refused	KCommonSubstrings.cs	SURVIVED	1	-		85
+L01	the buckets are too few for the last position	DocumentLocator.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Skip_Negative_IsOutOfRange_ByName_AndSkipAtOrBeyondTheCount_WritesNothing;TheOffsetAndTheDocument_AtTheFirstAndTheLastLetterOfEveryDocument_AndBesideASeparator (+6)	63
+L02	the bucket count of a document is the document that starts after the bucket	DocumentLocator.cs	SURVIVED	1	-		92
+L03	the bucket search stops at the first document of the bucket	DocumentLocator.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;TheWalks_AddNothingToTheMembersThatTheyCall	47
+L04	the bucket search starts at the document of the next bucket	DocumentLocator.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;TheWalks_AddNothingToTheMembersThatTheyCall	41
+L05	the bucket search takes a start after the position	DocumentLocator.cs	killed	1	no	TheWalks_AddNothingToTheMembersThatTheyCall	46
+L06	the bucket search keeps the upper bound	DocumentLocator.cs	killed	1	no	hang	214
+L07	the end of a document includes its separator	DocumentLocator.cs	BUILD-FAIL	-	-	S4487	48
+L08	the end of the last document is the text without its last letter	DocumentLocator.cs	killed	1	no	run failed	57
+L09	a separator position is accepted as a letter	DocumentLocator.cs	SURVIVED	1	-		71
+L10	a position before the first start is accepted	DocumentLocator.cs	SURVIVED	1	-		75
+L11	the number of documents is the number of starts less one	DocumentLocator.cs	SURVIVED	1	-		78
+L12	the starts are read from the document one	DocumentLocator.cs	SURVIVED	1	-		74
+S01	the starts bit vector does not refuse starts that do not increase	DocumentCounts.cs	SURVIVED	1	-		77
+S02	the starts bit vector does not refuse a start past the end	DocumentCounts.cs	SURVIVED	1	-		78
+S03	the starts bit vector accepts any start	DocumentCounts.cs	SURVIVED	1	-		81
+S04	the bit of a start is set one position early	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	44
+S05	the words are not rounded to a block	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	56
+S06	the blocks have no last count	DocumentCounts.cs	SURVIVED	1	-		80
+S07	the count of a block is the count after it	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck;ALetterThatIsNotInTheText_CountsZero_AndAPatternLongerThanEveryDocumentHasNoHit (+1)	47
+S08	the count of a block leaves out its last word	DocumentCounts.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings (+2)	93
+S09	the count of a block counts its first word twice	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+6)	88
+S10	the bytes of the bit vector leave out the counts	DocumentCounts.cs	SURVIVED	1	-		88
+S11	the bytes of the bit vector are for one word less	DocumentCounts.cs	SURVIVED	1	-		106
+S12	a separator position is a document	DocumentCounts.cs	SURVIVED	1	-		102
+S13	the letter at the end of a document is the separator	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+10)	76
+S14	the colour is the number of starts, not the document	DocumentCounts.cs	killed	1	yes	KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings	76
+S15	the rank does not sum the last word of the line	DocumentCounts.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings (+1)	72
+S16	the rank sums the words after the word of the position	DocumentCounts.cs	BUILD-FAIL	-	-	IDE0060	33
+S17	the rank sums the word of the position whole	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck;ALetterThatIsNotInTheText_CountsZero_AndAPatternLongerThanEveryDocumentHasNoHit (+11)	62
+S18	the rank misses the bits of the position word up to the position	DocumentCounts.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;Count_EqualsTheListing_OnEverySampledPattern (+4)	76
+S19	the rank includes the bit after the position	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings;Listing_AndCounting_EqualTheOracle	64
+S20	the rank reads the line of the next block	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	47
+S21	the rank reads the count of the next block	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck;ALetterThatIsNotInTheText_CountsZero_AndAPatternLongerThanEveryDocumentHasNoHit (+1)	37
+S22	the number of bits is one too many	DocumentCounts.cs	SURVIVED	1	-		79
+S23	the number of bits is one too few	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+1)	72
+S24	the number of bits does not hold the maximum itself	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Listing_AndCounting_EqualTheOracle	77
+S25	a count overwrites the entries that share its word	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	75
+S26	a count that crosses a word is cut at the word	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle	73
+S27	a count that crosses a word is not stored in the next word	DocumentCounts.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle	81
+S28	a stored count is read at the entry after it	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	82
+S29	a count that crosses a word is read from the word only	DocumentCounts.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle	92
+S30	a count that crosses a word is read with the wrong shift	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle	79
+S31	a stored count is not masked to its bits	DocumentCounts.cs	BUILD-FAIL	-	-	S4487	36
+S32	the mask is one bit short	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+1)	64
+S33	the packed array has fewer words than it needs	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False)	37
+S34	the reader starts at the rank 0	DocumentCounts.cs	BUILD-FAIL	-	-	CA1805	27
+S35	the last rank of each document is 0 at first	DocumentCounts.cs	SURVIVED	1	-		74
+S36	the reader has a last rank for one document less	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	41
+S37	the colour of a separator is its own colour	DocumentCounts.cs	BUILD-FAIL	-	-	S4487	32
+S38	the rank after the last is read	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	50
+S39	the last rank is not read	DocumentCounts.cs	SURVIVED	1	-		79
+S40	a block has one rank too many	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	38
+S41	a block is one rank too short	DocumentCounts.cs	killed	1	no	hang	215
+S42	the LCP values of a block start at the rank before	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument (+6)	74
+S43	a damaged position of the suffix array is not refused by the reader	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False)	76
+S44	a position equal to the text length is accepted by the reader	DocumentCounts.cs	SURVIVED	1	-		76
+S45	the damaged position is reported at the wrong rank	DocumentCounts.cs	SURVIVED	1	-		82
+S46	the previous rank of a document is the rank itself	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument (+6)	77
+S47	the last rank of a document is not updated	DocumentCounts.cs	BUILD-FAIL	-	-	S1656	50
+S48	the final block is told at the last rank	DocumentCounts.cs	SURVIVED	1	-		98
+S49	the final block is never final	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings;Listing_AndCounting_EqualTheOracle	121
+S50	the sentinel has the LCP value 0	DocumentCounts.cs	SURVIVED	1	-		96
+S51	the sentinel has a previous rank	DocumentCounts.cs	SURVIVED	1	-		89
+S52	the next rank to read is not the one after the block	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	43
+S53	the reader of a pipeline does not stop when the pass is done	DocumentCounts.cs	SURVIVED	1	-		99
+S54	the slots of the ring are not used in turn	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True)	231
+S55	the pass takes the blocks out of the ring order	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);Count_EqualsTheListing_OnEverySampledPattern	73
+S56	the pass does not tell the last block	DocumentCounts.cs	killed	1	no	hang	242
+S57	the failure of the reader is not rethrown	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);Count_EqualsTheListing_OnEverySampledPattern	76
+S58	a block is given back twice	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);Count_EqualsTheListing_OnEverySampledPattern	85
+S59	a block is not given back	DocumentCounts.cs	BUILD-FAIL	-	-	S1186	35
+S60	the reader is not woken to stop	DocumentCounts.cs	SURVIVED	1	-		80
+S61	the pipeline has no reader that stops before it starts	DocumentCounts.cs	SURVIVED	1	-		85
+S62	the pass has a pipeline only when the text is at least 2^16, with two processors	DocumentCounts.cs	SURVIVED	1	-		82
+R01	the stack has no root frame at its start	DocumentCounts.cs	SURVIVED	1	-		85
+R02	the number of leaves of an interval is one more	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+10)	80
+R03	the number of leaves of an interval is one less	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument (+7)	77
+R04	the root is reported to the sink	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	44
+R05	the interval is reported with its own value as its parent	DocumentCounts.cs	SURVIVED	1	-		85
+R06	the interval is reported with the parent that is the next value only	DocumentCounts.cs	SURVIVED	1	-		83
+R07	the count of an interval is not reduced by its duplicates	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+11)	77
+R08	the interval is reported at the first l-index of its parent	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	76
+R09	the interval is reported at its left border as its label	DocumentCounts.cs	killed	1	yes	EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments;TheLongestCommonSubstring_OfAllTheDocuments_IsKCommonAtQEqualToR (+1)	81
+R10	a closed interval does not hand its duplicates to the parent	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce (+6)	71
+R11	a closed interval hands its duplicates twice	DocumentCounts.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings (+3)	75
+R12	an interval of the same value as its parent is a child of it	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce (+5)	76
+R13	the duplicates of a closed interval are carried to the new frame when they belong to the parent	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce (+3)	74
+R14	the new frame starts at the left border of the last closed interval, not at the rank before	DocumentCounts.cs	BUILD-FAIL	-	-	S1854	33
+R15	the new frame does not start with the carried duplicates	DocumentCounts.cs	BUILD-FAIL	-	-	S1854	37
+R16	the new frame has the rank as its first l-index	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	73
+R17	the sentinel is pushed as a frame	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	51
+R18	the last rank is not pushed	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings;Listing_AndCounting_EqualTheOracle	74
+R19	a frame of an equal value is pushed	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+8)	80
+R20	the stack does not grow past its first capacity	DocumentCounts.cs	killed	1	no	ATextWhoseOpenRepeatsNestDeeperThanTheBudgetHolds_IsRefusedByName	92
+R21	the stack is refused one level late	DocumentCounts.cs	killed	1	no	ATextWhoseOpenRepeatsNestDeeperThanTheBudgetHolds_IsRefusedByName	94
+R22	the stack is never refused	DocumentCounts.cs	BUILD-FAIL	-	-	CS0652	38
+R23	the stack grows by one frame	DocumentCounts.cs	SURVIVED	1	-		91
+R24	the stack grows without the first l-indexes	DocumentCounts.cs	BUILD-FAIL	-	-	IDE0055	36
+R25	the stack grows without the left borders	DocumentCounts.cs	BUILD-FAIL	-	-	IDE0055	43
+R26	the charge goes to the frame of the last rank, not of the deepest interval holding both	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+10)	85
+R27	the search covers the stack without its top	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+10)	89
+R28	the charge is not made when the document occurred before	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+11)	85
+R29	the charge is two	DocumentCounts.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+4)	80
+R30	the charge goes to the root	DocumentCounts.cs	killed	1	yes	ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False);APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval (+11)	71
+R32	the number of ranks of the final block does not include the sentinel	DocumentCounts.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings;Listing_AndCounting_EqualTheOracle	73
+R33	the pass reads the left border of the first frame as 1	DocumentCounts.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments (+4)	68
+R34	the root frame is closed by a value that is not lower	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True);ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(20000L,False) (+3)	41
+R35	the pass does not close the intervals whose value is lower by one	DocumentCounts.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;KCommon_OfOneDocument_OfIdenticalDocuments_AndOfAllEmptyDocuments (+5)	62

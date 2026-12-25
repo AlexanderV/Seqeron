@@ -18,7 +18,7 @@ Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-base
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L248](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L248)
+- Source: [EpigeneticsAnalyzer.cs#L264](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L264)
 - Algorithm: [Methylation_Analysis.md](../../../algorithms/Epigenetics/Methylation_Analysis.md)
 
 ## Input Schema
