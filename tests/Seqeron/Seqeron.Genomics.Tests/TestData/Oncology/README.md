@@ -19,6 +19,9 @@ work directory of your choice. `<work>` below is any empty directory outside the
 | Biopython | 1.89 | PyPI |
 | deconstructSigs | 1.9.0 | https://github.com/raerose01/deconstructSigs |
 | SigProfilerExtractor / SigProfilerAssignment / sigProfilerPlotting | 1.6.1 / 1.1.6 / 1.6.0 | PyPI |
+| SigProfilerMatrixGenerator | 1.6.0 | PyPI (needs `sigProfilerPlotting` 1.6.0 and `plotly`, which it imports) |
+| MSA | `bin/run_NNLS.py` md5 `2022cc6487544166d9bba9d018c5aa80`, `bin/common_methods.py` md5 `668a244d87714e470ec03e484693ff86` | https://gitlab.com/s.senkin/MSA |
+| sigminer | 2.4.1 | https://github.com/ShixiangWang/sigminer |
 
 Last run: perl 5.38.2, g++ 13.3, python 3.13, R 4.3 on Linux x86-64.
 
@@ -90,3 +93,45 @@ It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.
 input, the factors `w` (rank, replicate, signature, channel), the last replicate matrix, the solution of every rank and the selected rank. The header of the script lists what is replaced; PyTorch is
 not needed. The 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the rank choice occurs at least three times (as often as
 there are, if fewer). Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.
+
+## SigProfilerMatrixGenerator
+
+    pip download --no-deps SigProfilerMatrixGenerator==1.6.0 sigProfilerPlotting==1.6.0 plotly   # unpack the wheels into <site>
+    python3 -I sigprofiler_sbs96_oracle.py <site> <work>/sigprofiler_sbs96_oracle.txt.gz 0 1200
+
+It runs the unmodified `convert_input_to_simple_files.convertVCF`, `MutationMatrixGenerator.catalogue_generator_single` and
+`MutationMatrixGenerator.matrix_generator` on random variants (about 40 seconds for 1 200 cases, two runs write the same bytes) and writes one block per case:
+the reference contigs (`REF`), the input variants in input order (`VAR`), `total_analyzed` (`ANALYZED`), `skipped_count` (`SKIPPED`), the skips per logged message
+(`WHY`) and the non-zero channels of the SBS96 matrix (`CAT`). The arguments after the output file are the first case and the number of cases.
+
+- Replaced: the installed reference genome. The tool reads one byte per base from `references/chromosomes/tsb/<genome>/<chrom>.txt` (transcription class × base);
+  the script writes such files for random short contigs, so the 3 GB download and the md5 check of `SigProfilerMatrixGeneratorFunc` are not needed — that function
+  is therefore not called, the three steps are called one after the other as it calls them. The block of its source that defines `tsb_ref`, `bias_sort` and the
+  6144 row labels sits inside the function and is `exec`'d verbatim out of the installed file.
+- Every third case (`CASE n ADJ`) has substitutions at adjacent positions, so the doublet branch of `catalogue_generator_single` runs as well; its log messages and
+  its `skipped_count` cannot be told apart from those of the substitution branch, so those cases carry no `SKIPPED` and no `WHY`.
+- Left out: cases in which every substitution of the input is rejected by the allele checks. `convertVCF` then raises `UnboundLocalError`, because it closes the
+  per-chromosome files it never opened (defect of the original, version 1.6.0).
+- The chromosome names come from the GRCh37 manifest of `reference_genome_manager.CHECKSUMS`; `ZZ` is a contig the genome does not have.
+
+## MSA
+
+    python3 -I msa_bootstrap_oracle.py <MSA>/bin <work>/msa_bootstrap_oracle.jsonl.gz 0 240
+
+It runs the unmodified `attribute_at_thresholds()` and `bootstrap_attributions()` of `run_NNLS.py` (needs `run_NNLS.py` and `common_methods.py`, numpy, scipy, pandas) on random catalogs with every `--bootstrap_method`;
+the header of the script lists the keys of a case and what is replaced. The streams PCG64 and PCG64DXSM are not options of MSA: the same functions run with a `Generator` in place of `np.random`.
+Two runs write the same bytes. The arguments after the output file are the first case and the number of cases; 240 cases take about 3 seconds.
+
+## sigminer
+
+    R_LIBS=<library> Rscript sigminer_fits_oracle.R <sigminer> ../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt <work>/sigminer_fits_oracle.txt 0 200 1005 1089 1190 1201 1643 9001 9002 9003    # then: gzip -n -9
+
+`<library>` holds the packages nnls (1.6) and quadprog (1.5-8). The script runs `sig_fit()` and `sig_fit_bootstrap()` of the unmodified sources with the methods QP, NNLS, likelihood and lrt; its header lists the replaced helper
+functions and the lines of a case. `round` returns its argument, so the stored exposures have all digits. The cases after the 200 first ones reach rare branches: another round of the stepwise search (1005, 9001), 12 and 13 present signatures (1201, 1089), a set with a member to spare (1190), signatures without weight (1643, 9002, 9003).
+Two kinds of lines come from a changed sigminer: `LOOP` (other similarity limits of `auto_reduce`) and `EXACT` (costs of the stepwise search rounded to 9 decimals).
+
+## NumPy and R random numbers
+
+    python3 -I numpy_random_oracle.py <work>/numpy_random_oracle.txt
+
+NumPy 2.5.3 and R 4.3.3 (`Rscript` must be on the path): bounded integers, `choice`, `shuffle` and generator states, for `Unit/Core/NumPyRandom_Tests.cs`.

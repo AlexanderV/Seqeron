@@ -42,4 +42,32 @@ public class PredictLowComplexitySegTests
         Assert.That(AnalysisTools.PredictLowComplexitySeg(twoRuns).Items.Select(i => (i.Start, i.End)),
             Is.EqualTo(new[] { (0, 19), (80, 99) }));
     }
+
+    // seg options on the 20Q-60 diverse-20A construct (ncbi-seg 0.0.20000620: `seg -l` 1-20 / 81-100;
+    // `-m 61` merges the 60-residue high-complexity spacer into one segment 1-100; `-t 0` keeps the raw contigs).
+    [Test]
+    public void PredictLowComplexitySeg_SegOptions_MatchNcbiSeg()
+    {
+        var twoRuns = new string('Q', 20) + string.Concat(Enumerable.Repeat("ACDEFGHIKLMNPQRSTVWY", 3)) + new string('A', 20);
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.PredictLowComplexitySeg(twoRuns, minHighComplexityLength: 61).Items.Select(i => (i.Start, i.End)),
+                Is.EqualTo(new[] { (0, 99) }));
+            Assert.That(AnalysisTools.PredictLowComplexitySeg(twoRuns, maxTrim: 0).Items.Select(i => (i.Start, i.End)),
+                Is.EqualTo(new[] { (0, 25), (74, 99) }));
+            Assert.That(AnalysisTools.PredictLowComplexitySeg(twoRuns, maxTrim: 100, mergeOverlaps: false).Items.Select(i => (i.Start, i.End)),
+                Is.EqualTo(new[] { (0, 19), (80, 99) }));
+        });
+    }
+
+    [Test]
+    public void PredictLowComplexitySeg_SegOptions_InvalidValues_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", triggerWindow: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", maxTrim: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", minHighComplexityLength: -1));
+        });
+    }
 }

@@ -181,3 +181,17 @@
 ## 7. Open Questions / Decisions
 
 1. None. SBS→process map and 6% cutoff are source-backed; reference signature profiles remain caller-supplied (only labels + exposures are consumed here).
+
+---
+
+## 8. Addendum 2026-12-25 (B23 WP22)
+
+| # | Case | Source | Status |
+|---|------|--------|--------|
+| A1 | `SBS7`, `SBS10`, `SBS22` resolve to the aetiology of their children | COSMIC SBS pages of the children | ✅ |
+| A2 | `Signature.1`, `Signature 7`, `Signature_13`, `signature.29` resolve; the classification of a v2 label set | COSMIC v2 catalogue | ✅ |
+| A3 | `Signature.5`, `Signature.10`, `SBS40` stay `Unknown` (no stated aetiology) | COSMIC v2 catalogue / v3.6 map | ✅ |
+| A4 | `+∞` exposure and an overflowing total are refused | deconstructSigs normalisation is undefined there | ✅ |
+
+**In-scope cases:** 19 — **✅:** 19.
+

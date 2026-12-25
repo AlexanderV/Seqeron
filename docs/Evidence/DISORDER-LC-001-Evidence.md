@@ -91,6 +91,7 @@
 
 - The method is more than trigger + extension: each raw segment is trimmed to the sub-segment of minimal compositional probability (`trim`, `getprob`, `maxtrim` = 100), the left remainder is re-segmented, and only overlapping segments are merged (`mergesegs`).
 - `blast_seg.c` differs from `seg.c` in the driver only: maxtrim 50, at most 2 non-standard residues per window, no merging.
+- R2-A14 (2026-12-25): the `-t`/`-m`/`-o` options were compared with the package binary `/usr/bin/ncbi-seg` (`seg <fa> W K1 K2 -t T -l -n [-o] [-m M]`) on the 300 corpus sequences (100 `-o`, 200 merge incl. `-m` 1/5/20/50): `SegOptions` overload equal in all 300 (`ncbi_seg_options_oracle.tsv`); the 20Q-60-20A construct gives `-m 61` 1-100, `-m 60` 1-20/81-100, `-t 0` 1-26/75-100.
 - The former trigger/extension implementation disagreed with `seg -l` on 1622 of 2000 random sequences (p53: 66-99 instead of 63-89; two runs around a diverse spacer: 1-35, 68-100 instead of 1-20, 81-100).
 - Current implementation: 0 mismatches on 8000 random sequences (19,518 segments) and one 82,857-residue sequence. Corpus locked in `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Disorder/ncbi_seg_oracle.tsv` (300 cases).
 
