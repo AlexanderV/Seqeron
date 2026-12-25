@@ -179,6 +179,11 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 
 ## Change History
 
+- **2026-12-25**: review B17 WP27: `rgi bwt`. Opened: arpcard/rgi c3b6446 `app/BWT.py`, `app/MainBase.py`; KMA 1.4.14
+  sources (memory mode, k-mer mapping, ConClave, assembly, SAM, VCF); samtools 1.19.2, htslib 1.19.1, bedtools 2.31.1,
+  bamtools 2.5.2 sources. Oracles `tools/review/oracles/B17/kma_sam_oracle.py` (kma 1.4.14) and `rgi_bwt_oracle.py`
+  (unmodified `BWT.py`); fixture `kma_sam_fixture.py`.
+
 - **2026-12-25**: review B17 WP27: `amrfinder -g` / `--annotation_format` / `--pgap`. Opened: ncbi/amr tag
   `amrfinder_v4.2.22` (`gff.cpp`, `gff.hpp`, `gff_check.cpp`, `amrfinder.cpp`, `amr_report.cpp`, `common.cpp/.hpp`;
   cloned and built). Oracle `tools/review/oracles/B17/amrfinder_gff_oracle.py`.

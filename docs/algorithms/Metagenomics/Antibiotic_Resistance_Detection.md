@@ -218,6 +218,19 @@ not proper the second mate reads its candidate list one element too early. ResFi
 excluded hit's mutations are still listed in the text files; `x-promoter-size-Nbp` genes get a second "No hit found"
 entry; RNA genes get the protein table layout (the whole template name is looked up in the RNA gene list).
 
+### Sequencing reads against CARD: `rgi bwt`
+
+`KmaMapReadsToSam` and `RgiBwtReport` (B17 WP27) follow RGI's `app/BWT.py` (commit c3b6446). With the default aligner,
+KMA, the reads are mapped as by `kma -mem_mode -ex_mode -1t1 -vcf -sam` (`-ipe`, or `-int` for one file): every read or
+pair is scored by its k-mer hits only (no quick pre-check, pairing `-apm u`, penalties 1 / -2 / -3 / -1), ConClave
+assigns it to one template, the templates passing the p-value or score-per-length test are aligned and assembled, and
+SAM, `.res`, `.fsa` and `.vcf` are written. The report step repeats what `rgi` does with the SAM of any of its aligners:
+`samtools fixmate` and `sort`, `samtools flagstat` / `bamtools stats`, per-reference `idxstats` / coverage
+(`bedtools genomecov`: deletions are not covered, skipped regions are), MAPQ and mate-pair linkage, CARD annotation
+from `card.json` (and `index-for-model-sequences.txt` for `--include_wildcard`), KMA's depth, consensus and SNPs, the
+gene table and, with `--include_baits`, the bait statistics. The reference FASTA, `card.json` and the bait files are
+caller-supplied; a Bowtie2 or BWA SAM is accepted, those aligners are not ported.
+
 ## 3. Contract
 
 | Method | Inputs | Output |
@@ -275,7 +288,8 @@ Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnal
 search and reports), `MetagenomicsAnalyzer.Amr*.cs` (AMRFinderPlus; searches in `BlastProteinSearch`,
 `BlastTranslatedSearch` of `Seqeron.Genomics.Alignment`). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
 Read input: `MetagenomicsAnalyzer.KmaMapping.cs` (index, k-mer mapping), `.KmaAlignment.cs` (seeds, chaining, NW),
-`.Kma.cs` (input, ConClave, assembly, statistics) and `.ReadResistance.cs` (ResFinder / PointFinder). KMA's scoring
+`.Kma.cs` (input, ConClave, assembly, statistics), `.KmaSam.cs` (`rgi bwt`'s command line: memory mode, SAM, VCF),
+`.ReadResistance.cs` (ResFinder / PointFinder) and `.RgiBwt.cs` (`rgi bwt` reports). KMA's scoring
 (affine gaps, its own seed chaining and tie rules) differs from the repository's aligners, whose results it must not
 change, so it is a port; PointFinder's mismatch caller, report and phenotype code are shared with the contig path.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
@@ -320,6 +334,13 @@ files): 300 cases, 0 differ; with `--nanopore` 200 cases, 0 differ. 100 further 
 were run before the assembly's `-mrc` filter was added and differed only in depth (5 cases). `kma_fixture.py` builds the
 unit-test values.
 
+`rgi bwt`: `kma_sam_oracle.py` compares the SAM records (all but `@PG`), `.res`, `.fsa` and `.vcf` rows of
+`kma` 1.4.14 `-t 1` with `KmaMapReadsToSam`: 1499 random cases (188 156 SAM lines, 468 852 VCF rows), 0 differ (one case
+on which `kma` failed excluded). `rgi_bwt_oracle.py` runs the unmodified `BWT.py` with KMA, Bowtie2 2.5.2, BWA 0.7.17,
+samtools 1.19.2, bamtools 2.5.2 and bedtools 2.31.1 on synthetic CARD data: over 2400 report files (the rows of the
+tables byte for byte), 0 differ. `kma_sam_fixture.py` builds the unit-test values. `rgi` runs its tools with several
+threads, where the order of KMA's records can differ; the oracle and the port use the single-thread order.
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
@@ -338,7 +359,8 @@ Databases and cut-offs are caller-supplied. In the JSON file database versions /
 `unknown`, the software record has no command line, random key suffixes are `;;2`, …, and where ResFinder's order
 depends on Python's hash seed (phenotype column, panel rows) the order of first appearance is used. Not covered:
 ResFinder's HTML output, KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
-knock-out / efflux meta-models and RGI `bwt`.
+knock-out / efflux meta-models; of RGI `bwt` the Bowtie2 and BWA aligners (Bowtie2 is GPL-3.0+; BWA is not ported —
+give their SAM), the database preparation (`card_annotation`, `wildcard_annotation`, `load`) and `rgi heatmap`.
 
 ## 7. Example
 

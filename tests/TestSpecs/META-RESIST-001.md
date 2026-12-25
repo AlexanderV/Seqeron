@@ -178,6 +178,17 @@ files of `TestData/AmrGff` (`tools/review/oracles/B17/amrfinder_gff_oracle.py fi
 | AMR-G4 | Malformed line, unknown protein / contig, duplicate identifier, `--pgap` with another format | exceptions as `gff_check` |
 | AMR-L1 | `--list_organisms`: union of the three organism tables | sorted ordinally, the line of `amrfinder` (`..._AmrOrganism_Tests`) |
 
+### 4.z `rgi bwt` (B17 WP27)
+
+`MetagenomicsAnalyzer_RgiBwt_Tests`; expected values are the outputs of `kma` 1.4.14 and RGI's `app/BWT.py`
+(`TestData/RgiBwt`, built by `tools/review/oracles/B17/kma_sam_fixture.py`).
+
+| ID | Test | Expected |
+|----|------|----------|
+| BWT1 | `KmaMapReadsToSam_GivesTheFilesOfKma` (7 cases: paired, interleaved with an odd read, FASTA, reverse-strand pairs, soft clips, rejected template, inserted VCF position, several candidates) | SAM, `.res`, `.fsa`, `.vcf` rows of `kma` |
+| BWT2 | `RgiBwtReport_GivesTheReportsOfRgi` (6 cases: KMA, Bowtie2 with and without baits, BWA) | every report file of `BWT.py` |
+| BWT3 | `KmaMapReadsToSam_ThenRgiBwtReport_CountsTheReadsOfTheAllele` | one allele, four records |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
