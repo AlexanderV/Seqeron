@@ -2359,6 +2359,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1661"
   },
   {
+    "tool": "epigenetic_age_cohort",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort",
+    "docPath": "docs/mcp/tools/annotation/epigenetic_age_cohort.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L421"
+  },
+  {
     "tool": "eval_chromatin_subset",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.EvalSubset",
@@ -2714,6 +2721,13 @@
     "methodId": "VariantAnnotator.GetImpactLevel",
     "docPath": "docs/mcp/tools/annotation/impact_level.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L784"
+  },
+  {
+    "tool": "impute_knn",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ImputeKnn",
+    "docPath": "docs/mcp/tools/annotation/impute_knn.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L51"
   },
   {
     "tool": "is_conserved_by_branch_length",

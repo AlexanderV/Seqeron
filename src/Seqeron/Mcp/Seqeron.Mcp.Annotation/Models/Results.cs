@@ -582,6 +582,13 @@ public record PredictImprintedGenesResult(IReadOnlyList<ImprintedGeneDto> Imprin
 /// <summary>Result of epigenetic_age.</summary>
 public record EpigeneticAgeResult(double Age);
 
+/// <summary>Result of impute_knn.</summary>
+public record ImputeKnnResult(double?[][] Data);
+
+/// <summary>Result of epigenetic_age_cohort.</summary>
+public record EpigeneticAgeCohortToolResult(
+    IReadOnlyList<double?> Ages, IReadOnlyList<int> MissingPerSample, bool KnnImputed, bool Normalized);
+
 // ================================
 // MiRnaAnalyzer — shared DTOs
 // ================================

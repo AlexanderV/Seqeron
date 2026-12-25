@@ -189,6 +189,8 @@
 | horvath_anti_transform | Annotation | EpigeneticsAnalyzer.HorvathAntiTransform | Annotation/EpigeneticsAnalyzer.cs#L1747 | 0/0 | – | – | Build-Ready |
 | hybrid_impute_clock_matrix | Annotation | EpigeneticsAnalyzer.HybridImputeClockMatrix | Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L77 | 0/0 | – | – | Build-Ready |
 | bmiq_calibrate | Annotation | EpigeneticsAnalyzer.BmiqCalibrate | Annotation/EpigeneticsAnalyzer.Bmiq.cs#L72 | 0/0 | – | – | Build-Ready |
+| impute_knn | Annotation | EpigeneticsAnalyzer.ImputeKnn | Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L51 | 0/0 | – | – | Build-Ready |
+| epigenetic_age_cohort | Annotation | EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort | Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L421 | 0/0 | – | – | Build-Ready |
 | predict_roadmap_chromatin_state | Annotation | EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L272 | 0/0 | – | – | Build-Ready |
 | segment_chromatin_states | Annotation | EpigeneticsAnalyzer.SegmentChromatinStates | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L431 | 0/0 | – | – | Build-Ready |
 | binarize_read_counts | Annotation | EpigeneticsAnalyzer.BinarizeReadCounts | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L582 | 0/0 | – | – | Build-Ready |

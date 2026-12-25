@@ -246,6 +246,7 @@
 | `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age.md) |
+| `epigenetic_age_cohort` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age_cohort.md) |
 | `eval_chromatin_subset` | Annotation | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../../../docs/mcp/tools/annotation/eval_chromatin_subset.md) |
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | Annotation | `GenomeAnnotator.CalculateFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_score.md) |
@@ -297,6 +298,7 @@
 | `hybrid_impute_clock_matrix` | Annotation | `EpigeneticsAnalyzer.HybridImputeClockMatrix` | [doc](../../../../docs/mcp/tools/annotation/hybrid_impute_clock_matrix.md) |
 | `identify_cnvs` | Annotation | `StructuralVariantAnalyzer.IdentifyCNVs` | [doc](../../../../docs/mcp/tools/annotation/identify_cnvs.md) |
 | `impact_level` | Annotation | `VariantAnnotator.GetImpactLevel` | [doc](../../../../docs/mcp/tools/annotation/impact_level.md) |
+| `impute_knn` | Annotation | `EpigeneticsAnalyzer.ImputeKnn` | [doc](../../../../docs/mcp/tools/annotation/impute_knn.md) |
 | `is_conserved_by_branch_length` | Annotation | `MiRnaAnalyzer.IsConservedByBranchLength` | [doc](../../../../docs/mcp/tools/annotation/is_conserved_by_branch_length.md) |
 | `is_within_coding_region` | Annotation | `SpliceSitePredictor.IsWithinCodingRegion` | [doc](../../../../docs/mcp/tools/annotation/is_within_coding_region.md) |
 | `is_wobble_pair` | Annotation | `MiRnaAnalyzer.IsWobblePair` | [doc](../../../../docs/mcp/tools/annotation/is_wobble_pair.md) |
