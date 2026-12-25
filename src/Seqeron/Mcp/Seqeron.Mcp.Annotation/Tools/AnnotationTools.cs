@@ -2071,12 +2071,13 @@ public partial class AnnotationTools
     [Description("Find centered miRNA target sites (Shin et al. 2010, Mol Cell 38:789): sites without perfect seed pairing (miRNA nt 2-7 not all Watson-Crick) that pair the miRNA centre with >= 11 contiguous Watson-Crick pairs (nt 4-14, 5-15 or 4-15; G:U wobble does not count). Start/End (0-based inclusive) span the paired run (11 or 12 nt = seedMatchLength). TargetScan has no coefficients for centered sites, so score is 0. Candidates that are also 3'-compensatory sites (Friedman et al. 2009: one G:U/mismatch opposite nt 2-7 with 3'-pairing score >= 6.0 / 7.0) are excluded, as Shin et al. define the class; 'no substantial pairing to either end' has no published number and is not tested.")]
     public static FindCenteredSitesResult FindCenteredSites(
         [Description("mRNA nucleotide sequence (DNA T→U is applied internally)")] string mRnaSequence,
-        [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna)
+        [Description("Query miRNA (>= 15 nt)")] MiRnaDto miRna,
+        [Description("Also report near-perfect 11-mers: 10 of 11 positions (nt 4-14 or 5-15) Watson-Crick, one interior mismatch or G:U wobble (Shin et al. 2010 Fig. S1D). Default false.")] bool allowSingleMismatch = false)
     {
         RequireNotEmpty(mRnaSequence, nameof(mRnaSequence), "mRNA sequence");
         RequireMiRna(miRna);
 
-        var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna)).Select(ToDto).ToList();
+        var sites = MiRnaAnalyzer.FindCenteredSites(mRnaSequence, FromDto(miRna), allowSingleMismatch: allowSingleMismatch).Select(ToDto).ToList();
         return new FindCenteredSitesResult(sites);
     }
 

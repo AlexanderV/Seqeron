@@ -26,6 +26,7 @@ Finds centered sites (Shin et al. 2010, Mol Cell 38:789): 3′UTR sites that lac
 |-----------|------|----------|-------------|
 | `mRnaSequence` | string | Yes | mRNA nucleotide sequence (T→U applied internally) |
 | `miRna` | object | Yes | Query miRNA (`name`, `sequence`, `seedSequence`, `seedStart`, `seedEnd`; >= 15 nt) |
+| `allowSingleMismatch` | boolean | No (default false) | Also report near-perfect 11-mers (Shin 2010 Fig. S1D): 10 of 11 positions at nt 4-14 / 5-15 Watson-Crick, one interior mismatch or G:U wobble |
 
 ## Output Schema
 
