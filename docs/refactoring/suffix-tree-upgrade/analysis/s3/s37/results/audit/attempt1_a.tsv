@@ -1,0 +1,158 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C15	the Reverse mode counts nothing in a legacy collection	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	77
+C16	Locate does not refuse a negative skip	CollectionIndex.cs	killed	1	yes	Skip_Negative_IsOutOfRange_ByName_AndSkipAtOrBeyondTheCount_WritesNothing	76
+C17	Locate with no room for a hit goes through the whole search	CollectionIndex.cs	SURVIVED	1	-		81
+C18	a legacy collection is located through the separated path	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	78
+C19	the forward hits seen are not known when the skip passes them all	CollectionIndex.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing (+2)	101
+C20	the reverse strand starts after all the forward hits even when the page is full	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	68
+C21	the reverse strand is not skipped by what the forward strand has	CollectionIndex.cs	BUILD-FAIL	-	-	S1854	35
+C22	the reverse strand skip may go negative	CollectionIndex.cs	killed	1	yes	Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing;CountLocate_EqualTheOracle_DocumentOffsetStrand (+1)	74
+C23	the reverse strand of a separated collection is located by the filtered path	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	73
+C24	the number written is the number of the reverse hits only	CollectionIndex.cs	killed	1	yes	Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing;CountLocate_EqualTheOracle_DocumentOffsetStrand (+2)	78
+C25	a null alphabet is not refused	CollectionIndex.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	76
+C26	an undefined mode is not refused	CollectionIndex.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	71
+C27	the empty pattern is not refused	CollectionIndex.cs	killed	1	no	EmptyPattern_IsRefusedByName_InEveryOperation_AndInEveryMode	72
+C28	a pattern whose separator is the first letter is not refused	CollectionIndex.cs	SURVIVED	1	-		75
+C29	the refusal names the last separator, not the first	CollectionIndex.cs	SURVIVED	1	-		72
+C30	the refusal of a separator is not an ArgumentException on the pattern	CollectionIndex.cs	BUILD-FAIL	-	-	S3928	29
+C31	the complement of the Forward mode is checked	CollectionIndex.cs	killed	1	yes	ALetterWithoutAComplement_IsRefusedInReverseAndBoth_ByName_AndAnOrdinaryLetterInForward;PatternThatHoldsTheSeparator_IsRefusedByName_WithTheLetterAndItsIndex_InASeparatedContainer_NotInALegacyOne;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing (+5)	58
+C32	the complement of Both is not checked	CollectionIndex.cs	killed	1	no	Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing	71
+C33	a letter without a complement is let through	CollectionIndex.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;ALetterThatIsNotInTheText_CountsZero_AndAPatternLongerThanEveryDocumentHasNoHit;ALetterWithoutAComplement_IsRefusedInReverseAndBoth_ByName_AndAnOrdinaryLetterInForward (+15)	55
+C34	the refusal of a letter names the next index	CollectionIndex.cs	killed	1	no	ALetterWithoutAComplement_IsRefusedInReverseAndBoth_ByName_AndAnOrdinaryLetterInForward;TheMessagesOfTheRefusals_NameTheirParts	73
+C35	a legacy collection is not refused the walks	CollectionIndex.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;TheWalks_AddNothingToTheMembersThatTheyCall;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True) (+16)	55
+C36	the refusal of a legacy collection does not name the separator option	CollectionIndex.cs	killed	1	yes	TheMessagesOfTheRefusals_NameTheirParts;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	82
+C37	the refusal does not say the document borders are not separated	CollectionIndex.cs	killed	1	yes	TheMessagesOfTheRefusals_NameTheirParts;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	75
+C38	the reverse of the pattern is not the reverse complement	CollectionIndex.cs	BUILD-FAIL	-	-	IDE0060	32
+C39	the starts cache is built for a collection without a limit on its size	CollectionIndex.cs	BUILD-FAIL	-	-	S1144	24
+C40	the offset of a hit is counted from the text, not from the document	CollectionIndex.cs	SURVIVED	1	-		69
+C41	a position that is a separator is accepted by the map lookup	CollectionIndex.cs	SURVIVED	1	-		77
+C42	the offset on the reverse strand is counted from the other end by one more letter	CollectionIndex.cs	killed	1	yes	Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;CountLocate_EqualTheOracle_DocumentOffsetStrand;MsMemMumSmem_PerDocument_EqualTheOracle (+1)	77
+C43	the offset on the reverse strand is the forward offset	CollectionIndex.cs	BUILD-FAIL	-	-	S3923	33
+C44	the strand of the hit is always forward	CollectionIndex.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;CountLocate_EqualTheOracle_DocumentOffsetStrand (+2)	76
+C45	the page of positions is widened from the first to the last, over the positions it still has to read	CollectionIndex.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing (+5)	73
+C46	a page that is longer than a chunk stops after the first chunk	CollectionIndex.cs	BUILD-FAIL	-	-	S1751	33
+C47	the second chunk of a page starts again from the skip	CollectionIndex.cs	SURVIVED	1	-		79
+C48	a pattern that has no interval is located as one that has	CollectionIndex.cs	BUILD-FAIL	-	-	S1481	27
+C49	a hit that ends at the end of its document is not one in a legacy collection	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	72
+C50	a hit that crosses the border of a legacy collection is a hit	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	76
+C51	the skip of a legacy collection also drops the hit that comes after it	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	74
+C52	the skip of a legacy collection is not applied	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	88
+C53	the reverse strand offset of a legacy hit is the forward one	CollectionIndex.cs	BUILD-FAIL	-	-	S3923	33
+C54	a full page of a legacy collection does not report what it has seen	CollectionIndex.cs	SURVIVED	1	-		85
+C55	the slice of a legacy collection is read from its start again	CollectionIndex.cs	killed	1	no	hang	239
+C56	a legacy count keeps the occurrences that end after the document	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	86
+C57	a legacy count drops the occurrences that end at the end of the document	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	82
+C58	a legacy count of a one-letter pattern is not the size of the slice	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	78
+C59	the border zone is m, not m - 1, letters wide	CollectionIndex.cs	SURVIVED	1	-		80
+C60	the crossing occurrences are not removed when the slice is larger than the zones	CollectionIndex.cs	BUILD-FAIL	-	-	S1144	29
+C61	the zone of a border starts one letter early	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	78
+C62	the zone of a border starts one letter late	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	80
+C63	the zone reaches the first letter of the next document	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle	81
+C64	the zone is not clipped at the start of its document	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle	76
+C65	the last border is not read	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle	78
+C66	a crossing occurrence is counted when its first letter differs	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle	80
+C67	the text end is not checked in the read of the zone	CollectionIndex.cs	SURVIVED	1	-		81
+D01	the gate is not taken by ListDocuments	CollectionIndex.Documents.cs	killed	1	no	run failed	51
+D02	the gate is not taken by CountDocuments	CollectionIndex.Documents.cs	killed	1	no	run failed	56
+D03	the gate is not taken by PrepareCounting	CollectionIndex.Documents.cs	killed	1	no	ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck	74
+D04	ListDocuments does not refuse a negative skip	CollectionIndex.Documents.cs	killed	1	yes	Skip_Negative_IsOutOfRange_ByName_AndSkipAtOrBeyondTheCount_WritesNothing	77
+D05	ListDocuments does not refuse a collection of too many documents	CollectionIndex.Documents.cs	killed	1	yes	ListingBeyondTheStatedR_IsRefusedByName_BeforeItTouchesTheText	92
+D06	the legacy CountDocuments does not refuse a collection of too many documents	CollectionIndex.Documents.cs	SURVIVED	1	-		106
+D07	the union of two strands does not refuse a collection of too many documents	CollectionIndex.Documents.cs	SURVIVED	1	-		96
+D08	a legacy collection is counted by the stored counts	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy;ABeyondTheStatedR_IsRefusedByName	89
+D09	the Forward mode has no forward interval	CollectionIndex.Documents.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle;ABeyondTheStatedR_IsRefusedByName (+1)	77
+D10	the Reverse mode has no backward interval	CollectionIndex.Documents.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle	90
+D11	the union is always listed, even for one strand	CollectionIndex.Documents.cs	SURVIVED	1	-		73
+D12	the union of two strands is not listed: the forward count is returned	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;Count_EqualsTheListing_OnEverySampledPattern (+1)	62
+D13	the count of the reverse strand is read at the forward interval	CollectionIndex.Documents.cs	killed	1	yes	Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle	97
+D14	a palindrome (the same interval on both strands) counts the interval twice	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+1)	92
+D15	a pattern that is nowhere has one document	CollectionIndex.Documents.cs	killed	1	yes	ALetterThatIsNotInTheText_CountsZero_AndAPatternLongerThanEveryDocumentHasNoHit;OneDocument_AndRIsOne_Work_InBothForms;Listing_AndCounting_EqualTheOracle	73
+D16	PrepareCounting does not refuse a legacy collection	CollectionIndex.Documents.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	80
+D17	CountingBytes does not refuse a negative text length	CollectionIndex.Documents.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	80
+D18	CountingBytes accepts no documents	CollectionIndex.Documents.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	74
+D19	CountingBytes counts one rank less	CollectionIndex.Documents.cs	SURVIVED	1	-		78
+D20	CountingBytes forgets the bit vector of the starts	CollectionIndex.Documents.cs	SURVIVED	1	-		80
+D21	CountingBytes forgets 8 bytes a document	CollectionIndex.Documents.cs	SURVIVED	1	-		78
+D22	CountingBytes does not saturate	CollectionIndex.Documents.cs	SURVIVED	1	-		95
+D23	CountingBytes uses one bit less per count	CollectionIndex.Documents.cs	SURVIVED	1	-		86
+D24	MaxCountingDocuments does not refuse a negative length	CollectionIndex.Documents.cs	SURVIVED	1	-		93
+D25	MaxCountingDocuments accepts a budget of 0	CollectionIndex.Documents.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	100
+D26	MaxCountingDocuments says 0 when one document fits exactly	CollectionIndex.Documents.cs	SURVIVED	1	-		92
+D27	MaxCountingDocuments says 1 when not even one fits	CollectionIndex.Documents.cs	killed	1	yes	TheBudgetFormula_IsMonotone_AndMaxCountingDocuments_IsTheLargestRThatFits	115
+D28	MaxCountingDocuments allows a count that does not fit by one byte	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName	86
+D29	MaxCountingDocuments excludes a count that fits exactly	CollectionIndex.Documents.cs	killed	1	yes	TheBudgetFormula_IsMonotone_AndMaxCountingDocuments_IsTheLargestRThatFits	83
+D30	MaxCountingDocuments searches below 2^40 documents only up to 2^32	CollectionIndex.Documents.cs	killed	1	yes	TheBudgetFormula_IsMonotone_AndMaxCountingDocuments_IsTheLargestRThatFits	76
+D31	a collection of exactly the listing limit is refused	CollectionIndex.Documents.cs	SURVIVED	1	-		76
+D32	a collection of more documents than the limit is listed	CollectionIndex.Documents.cs	killed	1	yes	ListingBeyondTheStatedR_IsRefusedByName_BeforeItTouchesTheText	77
+D33	a stamp array is made for one document less	CollectionIndex.Documents.cs	killed	1	no	run failed	46
+D34	the stamp array is never reused	CollectionIndex.Documents.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall	70
+D35	a listing is stamped with the epoch of the last call	CollectionIndex.Documents.cs	BUILD-FAIL	-	-	S1144	26
+D36	the reverse strand is not listed when the forward strand is	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle (+1)	73
+D37	the reverse strand is scanned after a full page	CollectionIndex.Documents.cs	BUILD-FAIL	-	-	S1854	36
+D38	the forward strand is not scanned in Both	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern;Listing_AndCounting_EqualTheOracle (+1)	65
+D39	a pattern that is not found ends the scan of the other strand	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle	77
+D40	a legacy collection does not filter the hits that cross a border	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	76
+D41	a legacy listing drops the hit that ends at the end of its document	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	79
+D42	a document is listed again for every hit	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;OneDocument_AndRIsOne_Work_InBothForms (+4)	75
+D43	a document is not marked when it is listed	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;OneDocument_AndRIsOne_Work_InBothForms (+4)	81
+D44	the skip of a listing also drops the first document after it	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;OneDocument_AndRIsOne_Work_InBothForms (+4)	83
+D45	a listing with no room is written to	CollectionIndex.Documents.cs	killed	1	no	run failed	49
+D46	a full page is not reported	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	85
+D47	the slice is read again from its start	CollectionIndex.Documents.cs	killed	1	no	hang	229
+D48	the number of documents met is the number written	CollectionIndex.Documents.cs	killed	1	yes	ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument;OneDocument_AndRIsOne_Work_InBothForms (+4)	86
+D49	the counts are not kept for the next call	CollectionIndex.Documents.cs	BUILD-FAIL	-	-	CS8603	41
+D50	the pass is refused at a budget equal to its need	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName	80
+D51	the pass is never refused for its budget	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName;TheRefusal_ComesBeforeTheAllocationOfThePass	78
+D52	the stack gets the whole budget, not what the counts leave	CollectionIndex.Documents.cs	SURVIVED	1	-		74
+D53	the stack is limited by the budget alone, with no minimum	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName	71
+D54	the counts are packed at one bit too few	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+1)	68
+D55	the refusal does not name the number of documents	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName	79
+D56	the refusal states the largest count of the default budget, not of the instance	CollectionIndex.Documents.cs	killed	1	no	ABeyondTheStatedR_IsRefusedByName	81
+D57	a stored count of a single leaf is 0	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle	81
+D58	the stored count of an interval is read at its left border	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	78
+D59	the next l-index is read one rank early	CollectionIndex.Documents.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall	39
+D60	the interval at the end of the text is not given its last-child test	CollectionIndex.Documents.cs	killed	1	yes	Listing_AndCounting_EqualTheOracle	105
+D61	a last child is not told from a first child	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval	49
+D62	a last child is never told	CollectionIndex.Documents.cs	BUILD-FAIL	-	-	S1481	77
+D63	a first l-index at the right border is refused	CollectionIndex.Documents.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;Listing_AndCounting_EqualTheOracle	87
+D64	a first l-index at the left border is accepted	CollectionIndex.Documents.cs	SURVIVED	1	-		100
+D65	a first l-index outside the interval is accepted	CollectionIndex.Documents.cs	SURVIVED	1	-		86
+D66	the sink stores the count one too high	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+3)	91
+D67	the sink stores at the left border	CollectionIndex.Documents.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;Count_EqualsTheListing_OnEverySampledPattern (+2)	79
+W01	the gate is not taken by StreamMatchingStatistics	CollectionIndex.Walks.cs	SURVIVED	1	-		65
+W02	the gate is not taken by Locate of a statistic	CollectionIndex.Walks.cs	SURVIVED	1	-		69
+W03	the gate is not taken by Locate of a seed	CollectionIndex.Walks.cs	SURVIVED	1	-		75
+W04	the gate is not taken by FindMaximalExactMatches	CollectionIndex.Walks.cs	SURVIVED	1	-		100
+W05	the gate is not taken by FindMaximalUniqueMatches	CollectionIndex.Walks.cs	SURVIVED	1	-		69
+W06	the gate is not taken by CreateSeedFinder	CollectionIndex.Walks.cs	SURVIVED	1	-		77
+W07	the matching statistics are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	82
+W08	the occurrences of a statistic are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	88
+W09	the occurrences of a seed are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	88
+W10	the MEMs are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	86
+W11	the MUMs are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	80
+W12	the seeds are not refused in a legacy collection	CollectionIndex.Walks.cs	killed	1	yes	LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut	82
+W13	the complements of the query are not checked before the walk of a statistic	CollectionIndex.Walks.cs	SURVIVED	1	-		87
+W14	a statistic is located with a negative skip	CollectionIndex.Walks.cs	SURVIVED	1	-		84
+W15	a seed is located with a negative skip	CollectionIndex.Walks.cs	SURVIVED	1	-		88
+W16	a statistic is located at the interval of its other end	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle	82
+W17	a statistic is located on the forward strand	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle	81
+W18	a seed is located with the length of 0	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle	82
+W19	a seed is located at the whole interval from its first rank to its first rank	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle	83
+W20	the MEM minimum length of 0 is accepted	CollectionIndex.Walks.cs	SURVIVED	1	-		80
+W21	the MUM minimum length of 0 is accepted	CollectionIndex.Walks.cs	SURVIVED	1	-		80
+W22	the order of the MEMs is not validated	CollectionIndex.Walks.cs	SURVIVED	1	-		79
+W23	the uniqueness of the MUMs is not validated	CollectionIndex.Walks.cs	SURVIVED	1	-		80
+W24	the MEM walk does not check the complements of the query	CollectionIndex.Walks.cs	SURVIVED	1	-		82
+W25	the MUM walk does not check the complements of the query	CollectionIndex.Walks.cs	SURVIVED	1	-		86
+W26	the MEM sink is not given back	CollectionIndex.Walks.cs	SURVIVED	1	-		93
+W27	the MUM sink is not given back	CollectionIndex.Walks.cs	SURVIVED	1	-		84
+W28	the MUM walk searches the MEMs	CollectionIndex.Walks.cs	killed	1	yes	TheWalks_AddNothingToTheMembersThatTheyCall;AMatch_OfTheWalks_IsGivenItsDocumentAndOffset_AndAMumIsUniqueInTheWholeCollection;MsMemMumSmem_PerDocument_EqualTheOracle (+1)	89
+W29	the seed finder is made with no options check	CollectionIndex.Walks.cs	SURVIVED	1	-		96
+W30	an empty interval is located as one	CollectionIndex.Walks.cs	SURVIVED	1	-		98
+W31	a one-rank interval is not located	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle	96
+W32	a page of an interval stops after the first chunk	CollectionIndex.Walks.cs	BUILD-FAIL	-	-	S1751	48
+W33	the second chunk of an interval starts again from the skip	CollectionIndex.Walks.cs	SURVIVED	1	-		93
+W34	the match is given the document of its query start	CollectionIndex.Walks.cs	killed	1	yes	AMatch_OfTheWalks_IsGivenItsDocumentAndOffset_AndAMumIsUniqueInTheWholeCollection;MsMemMumSmem_PerDocument_EqualTheOracle;RecordedCorpus_OneToThreeReferences_Anchors	94
+W35	the match has the query start of the forward strand	CollectionIndex.Walks.cs	BUILD-FAIL	-	-	S2234	43
+W36	the match has the strand forward	CollectionIndex.Walks.cs	killed	1	yes	MsMemMumSmem_PerDocument_EqualTheOracle;RecordedCorpus_OneToThreeReferences_Anchors	80
+W37	the match has the offset of the text	CollectionIndex.Walks.cs	BUILD-FAIL	-	-	S1481	36

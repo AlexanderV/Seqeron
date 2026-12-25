@@ -1,0 +1,15 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C01	Open does not refuse a null tree by name	CollectionIndex.cs	killed	1	no	ANullArgument_IsRefusedByName_WhereAnArgumentIsAReferenceType;EveryRefusedArgument_NamesTheDocumentedParameter	49
+C02	a budget of 0 is accepted	CollectionIndex.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	45
+C03	a budget is not checked at all	CollectionIndex.cs	killed	1	no	EveryRefusedArgument_NamesTheDocumentedParameter	45
+C04	the stated default budget is one byte more	CollectionIndex.cs	SURVIVED	1	-		50
+C05	the listing limit is 2^22 documents, not 2^23	CollectionIndex.cs	killed	1	yes	ListingBeyondTheStatedR_IsRefusedByName_BeforeItTouchesTheText	49
+C06	a container without a record table gives another exception type	CollectionIndex.cs	BUILD-FAIL	-	-	CS1503	17
+C07	the refusal of a tree without a record table names the wrong parameter	CollectionIndex.cs	BUILD-FAIL	-	-	S3928	16
+C08	the width of a separator is 1 in a legacy collection and 0 in a separated one	CollectionIndex.cs	killed	1	yes	Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;CountLocate_EqualTheOracle_DocumentOffsetStrand;LegacyContainer_CountLocate_EqualTheBorderFilterOracle (+4)	43
+C09	a legacy collection says it is separated	CollectionIndex.cs	killed	1	yes	ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck;LegacyContainer_CountLocate_EqualTheBorderFilterOracle;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut (+1)	39
+C10	the separator letter is not the one of the map	CollectionIndex.cs	BUILD-FAIL	-	-	S2325	17
+C11	the gate is not taken by LongCount	CollectionIndex.cs	killed	1	no	ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck	43
+C12	the gate is not taken by Locate	CollectionIndex.cs	killed	1	no	run failed	23
+C13	a separated collection is counted through the border filter, a legacy one is not	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	43
+C14	the Reverse mode counts the forward strand and not the reverse in a legacy collection	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;LegacyContainer_RefusesMsMemMumSmem_ByName_WithTheWayOut;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	59
