@@ -169,6 +169,8 @@ Negative or NaN Z → `ArgumentOutOfRangeException`.
   Whole-sequence-null2 approximation (within 0.1 bit of real hmmsearch 3.4 on 101 of 163 sequences). The score `hmmsearch` reports - and the one the BUSCO / profile-completeness callers use - is `SearchSequence(seq).BitScore` = `max(seq_score, sum_score)` with the null2 of the domain envelopes (`HmmSearchSequenceBitScore` and `SearchSequence`: 163 of 163 within 0.05 bit since R13, F1090-F1092; 153 of 163 before: the 10 residual rows of F983 were the null2 of multi-domain regions, see the ensemble null2 below).
 - `Plan7ProfileHmm.ViterbiPValue/MsvPValue/ForwardPValue(bits)`, `ViterbiEValue/ForwardEValue(bits, Z)`,
   and static `GumbelSurvival/ExponentialSurvival/EValue`: STATS-based significance (opt-in).
+- `Plan7ProfileHmm.AlignSequence(seq)`: the whole-sequence alignment of HMMER `hmmalign` (match / insert / delete path,
+  posterior-probability codes and the model's match columns); no domain definition and no score threshold.
 - `ProteinMotifFinder.FindDomainsByHmm(seq)`: SH3/PDZ/WD40 domains = `hmmsearch --cut_ga`; `(seq, minBitScore)` = `-T x --domT x`.
 - `ProteinMotifFinder.FindDomainHitsByHmm(seq, Z)` / `(seq, Z, minBitScore)`: the same domains with i-Evalues.
 - `ProteinMotifFinder.ScoreDomainHmm(seq, accession)`: full-sequence bit score for one bundled profile.
@@ -280,6 +282,16 @@ exact-substring search, so the repository suffix tree does not apply.
   as the HMMER 3.4 functions, and in 1,422 checks with the `hmmsearch` binary the target passes with `--F1` or `--F3` set to its P-value and fails
   at the next smaller `double` (`tools/review/oracles/B14/hmmer_filter_thresholds_oracle.py`).
 
+- **`hmmalign` (`AlignSequence`)** follows `tracealign.c` `p7_tracealign_computeTraces`: the profile is configured unihit local
+  (`p7_UNILOCAL`, `nj = 0`) with the length model at the sequence length, `p7_Forward`, `p7_Backward` and `p7_Decoding` run over the
+  whole sequence, then `p7_OptimalAccuracy` and `p7_OATrace` (the same single-precision code as the domain alignments). When
+  `p7_Decoding` returns `eslERANGE` (the posterior scale product overflows, typically with two or more strong domains) HMMER
+  switches to the generic log-space routines; `Plan7ProfileHmm.GenericAlignment.cs` reproduces `p7_GForward`, `p7_GBackward`,
+  `p7_GDecoding`, `p7_GOptimalAccuracy` and `p7_GOATrace` for that case. A sequence that no path emits returns `null` (`hmmalign`
+  aborts on it). The result is one pass through the model: with several copies of a domain it is not a list of domains
+  (use `FindDomainHits` / `SearchSequence` for that). **Measured:** equal rows (match columns, inserted residues, PP codes)
+  against the `hmmalign` 3.4 binary on every pair of `tools/review/oracles/B14/hmmalign_oracle.py`, generic fallback included.
+
 **Intentionally simplified:**
 
 - None in the search path. `HmmSearchBitScore` is a whole-sequence-null2 approximation (§5.1); the facade
@@ -379,6 +391,8 @@ foreach (var d in ProteinMotifFinder.FindDomainEnvelopes(gbb1Sequence))
 - Tests: [ProteinMotifFinder_FindDomainsByHmm_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ProteinMotifFinder_FindDomainsByHmm_Tests.cs) — covers `INV-HMM-01`..`INV-HMM-04`, the H18 local-mode + null2 hmmsearch-parity cases, the H19 multi-domain decomposition (GBB1 7-domain / SH3 1-domain pyhmmer parity), and the H20 stochastic-traceback clustering of closely-overlapping domains (tandem-SH3 pyhmmer parity)
 - Evidence: [PROTMOTIF-DOMAIN-001-Evidence.md](../../../docs/Evidence/PROTMOTIF-DOMAIN-001-Evidence.md)
 - Related algorithms: [Domain_Prediction](./Domain_Prediction.md) (exact PROSITE patterns)
+
+- Whole-sequence alignment (`hmmalign`): [Plan7ProfileHmm_AlignSequence_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/Plan7ProfileHmm_AlignSequence_Tests.cs)
 
 ## 8. References
 

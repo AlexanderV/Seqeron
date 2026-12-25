@@ -450,15 +450,19 @@ public sealed partial class Plan7ProfileHmm
         return end;
     }
 
-    // Emission log-odds in nats: ln P(a | state) - ln q_a. '*' (prob 0) → -inf.
+    // Emission log-odds in nats against this profile's null1 background (glocal scores).
     private double EmissionLogOdds(double[] emissionLn, int residueIndex)
+        => LogOdds(emissionLn, _backgroundLn, _backgroundProb, residueIndex);
+
+    // Emission log-odds in nats: ln P(a | state) - ln q_a. '*' (prob 0) → -inf.
+    private static double LogOdds(double[] emissionLn, double[] backgroundLn, double[] backgroundProb, int residueIndex)
     {
         if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: sc[Kp-2] (nonresidue '*') = -eslINFINITY
         if (residueIndex < 0) return 0.0; // unknown letter: treat as background (odds 1).
-        if (residueIndex >= DegenerateFirst) return ExpectedLogOdds(emissionLn, _backgroundLn, _backgroundProb, residueIndex); // B/J/Z/X: expectation over the members (esl_abc_FExpectScVec)
+        if (residueIndex >= DegenerateFirst) return ExpectedLogOdds(emissionLn, backgroundLn, backgroundProb, residueIndex); // B/J/Z/X: expectation over the members (esl_abc_FExpectScVec)
         double e = emissionLn[residueIndex];
         if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
-        return e - _backgroundLn[residueIndex];
+        return e - backgroundLn[residueIndex];
     }
 
     private static double[] NewRow(int m)
@@ -520,14 +524,7 @@ public sealed partial class Plan7ProfileHmm
     // Emission log-odds (nats) against HMMER's standard amino background bg->f (NOT the COMPO line):
     // ln P(a | M_k) - ln bg->f[a]. Used only by the hmmsearch-parity local/null2 path.
     private static double EmissionLogOddsHmmer(double[] emissionLn, int residueIndex)
-    {
-        if (residueIndex == NonResidue) return double.NegativeInfinity; // HMMER modelconfig.c: nonresidue '*' scores -eslINFINITY in every match state
-        if (residueIndex < 0) return 0.0;
-        if (residueIndex >= DegenerateFirst) return ExpectedLogOdds(emissionLn, HmmerAminoBackgroundLn, HmmerAminoBackground, residueIndex);
-        double e = emissionLn[residueIndex];
-        if (double.IsNegativeInfinity(e)) return double.NegativeInfinity;
-        return e - HmmerAminoBackgroundLn[residueIndex];
-    }
+        => LogOdds(emissionLn, HmmerAminoBackgroundLn, HmmerAminoBackground, residueIndex);
 
     // Score of a degenerate residue code (B, J, Z, X): Easel esl_abc_FExpectScVec, applied by HMMER p7_ProfileConfig (modelconfig.c) to the match-state
     // log-odds row: sc[x] = Σ_{y in degen(x)} sc[y] p[y] / Σ p[y] with p = the null background bg->f (the average of the LOG-odds, weighted by background).
@@ -662,8 +659,7 @@ public sealed partial class Plan7ProfileHmm
     private double SequenceNull2Bias(string sequence, out double forwardNats)
     {
         int n = sequence.Length;
-        var dsq = new int[n + 1];
-        for (int i = 1; i <= n; i++) dsq[i] = ResidueOf(sequence[i - 1]);
+        var dsq = Digitize(sequence);
         var f = RunForwardBackward(dsq, n, configLength: n, multihit: true);
         forwardNats = f.ForwardNats;
         double[] null2OddsLn = Null2ByExpectation(f, n);
@@ -724,32 +720,51 @@ public sealed partial class Plan7ProfileHmm
         return Array.ConvertAll(compo, c => c / total);
     }
 
-    // Local-mode Forward in double precision and log space, after generic_fwdback.c p7_GForward (esc = 0 for local exit).
+    // dsq[1..n] of ResidueOf codes.
+    private static int[] Digitize(string sequence)
+    {
+        var dsq = new int[sequence.Length + 1];
+        for (int i = 1; i < dsq.Length; i++) dsq[i] = ResidueOf(sequence[i - 1]);
+        return dsq;
+    }
+
+    // Special-state log transitions of the local modes (p7_ReconfigLength: N/J/C share loop and move; multihit E->C / E->J = -ln 2,
+    // unihit E->C = 0 and no J).
+    private readonly record struct LocalLengthModel(double Loop, double Move, double EMove, double ELoop)
+    {
+        public static LocalLengthModel For(int length, bool multihit)
+        {
+            double nj = multihit ? MultihitNj : 0.0;
+            double pmove = (2.0 + nj) / (length + 2.0 + nj);
+            double ploop = 1.0 - pmove;
+            return new LocalLengthModel(
+                Math.Log(ploop), Math.Log(pmove), multihit ? -Ln2 : 0.0, multihit ? -Ln2 : double.NegativeInfinity);
+        }
+    }
+
+    // Full local Forward matrices ([i][k] for M/I/D, specials per i) and the score x_C(len) + t(C->T).
+    private readonly record struct LocalForwardMatrices(
+        double[][] M, double[][] I, double[][] D, double[] N, double[] B, double[] E, double[] C, double[] J, double ScoreNats);
+
     private double RunLocalForward(string sequence)
     {
         int n = sequence.Length;
-        int m = Length;
         if (n == 0) return double.NegativeInfinity;
+        return LocalForwardPass(Digitize(sequence), n, LocalEntryLn(), LocalLengthModel.For(n, multihit: true)).ScoreNats;
+    }
 
-        double[] bm = LocalEntryLn();
+    // Local-mode Forward in double precision and log space over dsq[1..len], after generic_fwdback.c p7_GForward (esc = 0 for local exit).
+    private LocalForwardMatrices LocalForwardPass(int[] dsq, int len, double[] bm, in LocalLengthModel xf)
+    {
+        int m = Length;
+        var (xLoop, xMove, eMove, eLoop) = xf;
+        const double esc = 0.0; // local exit M_k/D_k -> E
 
-        // Length config (p7_ReconfigLength): N/J/C loop & move; multihit E split = -ln 2.
-        double pmove = (2.0 + MultihitNj) / (n + 2.0 + MultihitNj);
-        double ploop = 1.0 - pmove;
-        double xLoop = Math.Log(ploop);  // N/J/C LOOP
-        double xMove = Math.Log(pmove);  // N/J/C MOVE
-        double eMove = -Ln2, eLoop = -Ln2; // multihit E->C / E->J
-        const double esc = 0.0;            // local exit M_k/D_k -> E
-
-        var dsq = new int[n + 1];
-        for (int i = 1; i <= n; i++) dsq[i] = ResidueOf(sequence[i - 1]);
-
-        // Full Forward matrices (needed for decoding). [i][k] for M/I/D; specials per i.
-        double[][] fM = NewMatrix(n, m), fI = NewMatrix(n, m), fD = NewMatrix(n, m);
-        var fN = NegRow(n); var fB = NegRow(n); var fE = NegRow(n); var fC = NegRow(n); var fJ = NegRow(n);
+        double[][] fM = NewMatrix(len, m), fI = NewMatrix(len, m), fD = NewMatrix(len, m);
+        var fN = NewRow(len); var fB = NewRow(len); var fE = NewRow(len); var fC = NewRow(len); var fJ = NewRow(len);
         fN[0] = 0.0; fB[0] = xMove;
 
-        for (int i = 1; i <= n; i++)
+        for (int i = 1; i <= len; i++)
         {
             int x = dsq[i];
             double e = double.NegativeInfinity;
@@ -777,7 +792,7 @@ public sealed partial class Plan7ProfileHmm
             fB[i] = LogSumExp(Add(fN[i], xMove), Add(fJ[i], xMove));
         }
 
-        return Add(fC[n], xMove);
+        return new LocalForwardMatrices(fM, fI, fD, fN, fB, fE, fC, fJ, Add(fC[len], xMove));
     }
 
     private static double[][] NewMatrix(int n, int m)
@@ -785,13 +800,6 @@ public sealed partial class Plan7ProfileHmm
         var mat = new double[n + 1][];
         for (int i = 0; i <= n; i++) mat[i] = NewRow(m);
         return mat;
-    }
-
-    private static double[] NegRow(int n)
-    {
-        var r = new double[n + 1];
-        for (int i = 0; i <= n; i++) r[i] = double.NegativeInfinity;
-        return r;
     }
 
     private static double ExpProb(double fwd, double bck, double overall)
@@ -1048,57 +1056,20 @@ public sealed partial class Plan7ProfileHmm
         return (float)((float)n * Math.Log(p1) + Math.Log(1.0 - p1));
     }
 
-    // Forward (+ Backward) matrices over a digital sub-sequence dsq[1..len] with the length model
-    // configured to configLength (pmove/ploop) and unihit/multihit E-state split. Self-contained so
-    // the existing RunLocalForward / defaults stay untouched. Mirrors generic_fwdback.c.
+    // Forward + Backward matrices (full, for decoding) over a digital sub-sequence dsq[1..len] with the length model configured to
+    // configLength and unihit/multihit E-state split. Forward is LocalForwardPass (shared with LocalForwardScore). Mirrors generic_fwdback.c.
     private ForwardBackward RunForwardBackward(int[] dsq, int len, int configLength, bool multihit)
     {
         int m = Length;
         double[] bm = LocalEntryLn();
-        double nj = multihit ? MultihitNj : 0.0;
-        double pmove = (2.0 + nj) / (configLength + 2.0 + nj);
-        double ploop = 1.0 - pmove;
-        double xLoop = Math.Log(ploop);
-        double xMove = Math.Log(pmove);
-        double eMove = multihit ? -Ln2 : 0.0;        // E->C
-        double eLoop = multihit ? -Ln2 : double.NegativeInfinity; // E->J (no J in unihit)
+        var xf = LocalLengthModel.For(configLength, multihit);
+        var (xLoop, xMove, eMove, eLoop) = xf;
         const double esc = 0.0;
-
-        double[][] fM = NewMatrix(len, m), fI = NewMatrix(len, m), fD = NewMatrix(len, m);
-        var fN = NegRow(len); var fB = NegRow(len); var fE = NegRow(len); var fC = NegRow(len); var fJ = NegRow(len);
-        fN[0] = 0.0; fB[0] = xMove;
-
-        for (int i = 1; i <= len; i++)
-        {
-            int x = dsq[i];
-            double e = double.NegativeInfinity;
-            for (int k = 1; k < m; k++)
-            {
-                double mPred = LogSumExp(
-                    LogSumExp(Add(fM[i - 1][k - 1], _transitionLn[k - 1][TMM]), Add(fI[i - 1][k - 1], _transitionLn[k - 1][TIM])),
-                    LogSumExp(Add(fB[i - 1], bm[k]), Add(fD[i - 1][k - 1], _transitionLn[k - 1][TDM])));
-                fM[i][k] = Add(mPred, EmissionLogOddsHmmer(_matchEmissionLn[k], x));
-                fI[i][k] = LogSumExp(Add(fM[i - 1][k], _transitionLn[k][TMI]), Add(fI[i - 1][k], _transitionLn[k][TII]));
-                fD[i][k] = LogSumExp(Add(fM[i][k - 1], _transitionLn[k - 1][TMD]), Add(fD[i][k - 1], _transitionLn[k - 1][TDD]));
-                e = LogSumExp(LogSumExp(Add(fM[i][k], esc), Add(fD[i][k], esc)), e);
-            }
-            double mPredM = LogSumExp(
-                LogSumExp(Add(fM[i - 1][m - 1], _transitionLn[m - 1][TMM]), Add(fI[i - 1][m - 1], _transitionLn[m - 1][TIM])),
-                LogSumExp(Add(fB[i - 1], bm[m]), Add(fD[i - 1][m - 1], _transitionLn[m - 1][TDM])));
-            fM[i][m] = Add(mPredM, EmissionLogOddsHmmer(_matchEmissionLn[m], x));
-            fD[i][m] = LogSumExp(Add(fM[i][m - 1], _transitionLn[m - 1][TMD]), Add(fD[i][m - 1], _transitionLn[m - 1][TDD]));
-            e = LogSumExp(LogSumExp(fM[i][m], fD[i][m]), e);
-            fE[i] = e;
-            fJ[i] = LogSumExp(Add(fJ[i - 1], xLoop), Add(e, eLoop));
-            fC[i] = LogSumExp(Add(fC[i - 1], xLoop), Add(e, eMove));
-            fN[i] = Add(fN[i - 1], xLoop);
-            fB[i] = LogSumExp(Add(fN[i], xMove), Add(fJ[i], xMove));
-        }
-        double forwardNats = Add(fC[len], xMove);
+        var (fM, fI, fD, fN, fB, fE, fC, fJ, forwardNats) = LocalForwardPass(dsq, len, bm, xf);
 
         // Backward (generic_fwdback.c p7_GBackward, local esc=0).
         double[][] bM = NewMatrix(len, m), bI = NewMatrix(len, m), bD = NewMatrix(len, m);
-        var bN = NegRow(len); var bB = NegRow(len); var bE = NegRow(len); var bC = NegRow(len); var bJ = NegRow(len);
+        var bN = NewRow(len); var bB = NewRow(len); var bE = NewRow(len); var bC = NewRow(len); var bJ = NewRow(len);
         bC[len] = xMove; bE[len] = Add(bC[len], eMove);
         bM[len][m] = bE[len]; bD[len][m] = bE[len];
         for (int k = m - 1; k >= 1; k--)
@@ -1766,16 +1737,11 @@ public sealed partial class Plan7ProfileHmm
     {
         ArgumentNullException.ThrowIfNull(sequence);
         int n = sequence.Length;
-        var dsq = new int[n + 1];
-        for (int i = 1; i <= n; i++) dsq[i] = ResidueOf(sequence[i - 1]);
+        var dsq = Digitize(sequence);
         var fb = RunForwardBackward(dsq, n, configLength: n, multihit: multihit);
-        double nj = multihit ? MultihitNj : 0.0;
-        double pmove = (2.0 + nj) / (n + 2.0 + nj);
-        double ploop = 1.0 - pmove;
-        double eMove = multihit ? -Ln2 : 0.0;
-        double eLoop = multihit ? -Ln2 : double.NegativeInfinity;
+        var xf = LocalLengthModel.For(n, multihit);
         return new DebugForwardBackwardSnapshot(
             fb, LocalEntryLn(), _transitionLn, _matchEmissionLn, HmmerAminoBackgroundLn,
-            Math.Log(ploop), Math.Log(pmove), eMove, eLoop, dsq);
+            xf.Loop, xf.Move, xf.EMove, xf.ELoop, dsq);
     }
 }

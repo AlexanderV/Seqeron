@@ -335,15 +335,15 @@
 | find_low_complexity_regions | Analysis | SequenceComplexity.FindLowComplexityRegions | SequenceComplexity.cs#L602 | 0/0 | – | – | Build-Ready |
 | find_microsatellites | Analysis | RepeatFinder.FindMicrosatellites | RepeatFinder.cs#L86 | 0/0 | – | – | Build-Ready |
 | find_motif | Analysis | GenomicAnalyzer.FindMotif | GenomicAnalyzer.cs#L107 | 0/0 | – | – | Build-Ready |
-| find_motif_by_pattern | Analysis | ProteinMotifFinder.FindMotifByPattern | ProteinMotifFinder.cs#L331 | 0/0 | – | – | Build-Ready |
-| find_motif_by_prosite | Analysis | ProteinMotifFinder.FindMotifByProsite | ProteinMotifFinder.cs#L414 | 0/0 | – | – | Build-Ready |
+| find_motif_by_pattern | Analysis | ProteinMotifFinder.FindMotifByPattern | ProteinMotifFinder.cs#L335 | 0/0 | – | – | Build-Ready |
+| find_motif_by_prosite | Analysis | ProteinMotifFinder.FindMotifByProsite | ProteinMotifFinder.cs#L418 | 0/0 | – | – | Build-Ready |
 | find_open_reading_frames | Analysis | GenomicAnalyzer.FindOpenReadingFrames | GenomicAnalyzer.cs#L256 | 0/0 | – | – | Build-Ready |
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
 | find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L89 | 2/2 | ✓ | ✓ | Ready |
-| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1555 | 0/0 | – | – | Build-Ready |
-| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1444 | 0/0 | – | – | Build-Ready |
-| find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L277 | 0/0 | – | – | Build-Ready |
+| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1556 | 0/0 | – | – | Build-Ready |
+| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1445 | 0/0 | – | – | Build-Ready |
+| find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L281 | 0/0 | – | – | Build-Ready |
 | find_reciprocal_best_hits | Analysis | ComparativeGenomics.FindReciprocalBestHits | ComparativeGenomics.cs#L260 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1051 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements_both_strands | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1098 | 2/2 | ✓ | ✓ | Ready |
@@ -395,9 +395,9 @@
 | predict_replication_origin | Analysis | GcSkewCalculator.PredictReplicationOrigin | GcSkewCalculator.cs#L674 | 0/0 | – | – | Build-Ready |
 | predict_rna_structure | Analysis | RnaSecondaryStructure.PredictStructure | RnaSecondaryStructure.cs#L1900 | 0/0 | – | – | Build-Ready |
 | predict_sigma70_promoters | Analysis | MotifFinder.PredictSigma70Promoters | MotifFinder.Sigma70Promoters.cs#L149 | 1/1 | ✓ | ✓ | Ready |
-| predict_signal_peptide | Analysis | ProteinMotifFinder.PredictSignalPeptide | ProteinMotifFinder.cs#L1060 | 0/0 | – | – | Build-Ready |
-| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1289 | 0/0 | – | – | Build-Ready |
-| prosite_to_regex | Analysis | ProteinMotifFinder.ConvertPrositeToRegex | ProteinMotifFinder.cs#L671 | 0/0 | – | – | Build-Ready |
+| predict_signal_peptide | Analysis | ProteinMotifFinder.PredictSignalPeptide | ProteinMotifFinder.cs#L1061 | 0/0 | – | – | Build-Ready |
+| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1290 | 0/0 | – | – | Build-Ready |
+| prosite_to_regex | Analysis | ProteinMotifFinder.ConvertPrositeToRegex | ProteinMotifFinder.cs#L675 | 0/0 | – | – | Build-Ready |
 | pseudoknot_orders | Analysis | RnaSecondaryStructure.AssignPseudoknotOrders | RnaSecondaryStructure.cs#L2163 | 3/3 | ✓ | ✓ | Ready |
 | pwm_score_pvalue | Analysis | MotifFinder.PwmScorePValue | MotifFinder.PwmPValue.cs#L89 | 4/4 | ✓ | ✓ | Ready |
 | pwm_score_thresholds | Analysis | PositionWeightMatrix.ScoreDistribution | MotifFinder.PwmScoring.cs#L376 | 2/2 | ✓ | ✓ | Ready |
@@ -428,10 +428,11 @@
 | rna_to_dot_bracket | Analysis | RnaSecondaryStructure.ToDotBracket | RnaSecondaryStructure.cs#L2089 | 3/3 | ✓ | ✓ | Ready |
 | rna_window_mfe | Analysis | RnaSecondaryStructure.CalculateWindowMfe | RnaSecondaryStructure.WindowMfe.cs#L148 | 3/3 | ✓ | ✓ | Ready |
 | rna_loop_energy | Analysis | RnaSecondaryStructure.CalculateLoopEnergy | RnaSecondaryStructure.cs#L849 | 2/2 | ✓ | ✓ | Ready |
-| find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L1102 | 3/3 | ✓ | ✓ | Ready |
-| prosite_expected_matches | Analysis | ProteinMotifFinder.ExpectedRandomMatches | ProteinMotifFinder.cs#L467 | 6/6 | ✓ | ✓ | Ready |
+| find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L1103 | 3/3 | ✓ | ✓ | Ready |
+| prosite_expected_matches | Analysis | ProteinMotifFinder.ExpectedRandomMatches | ProteinMotifFinder.cs#L471 | 6/6 | ✓ | ✓ | Ready |
 | coiled_coil_profile | Analysis | ProteinMotifFinder.PredictCoiledCoilProfile | ProteinMotifFinder.CoiledCoils.cs#L227 | 4/4 | ✓ | ✓ | Ready |
-| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1707 | 3/3 | ✓ | ✓ | Ready |
+| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1708 | 3/3 | ✓ | ✓ | Ready |
+| hmmalign | Analysis | Plan7ProfileHmm.AlignSequence | Plan7ProfileHmm.DomainAlignment.cs#L121 | 3/3 | ✓ | ✓ | Ready |
 | hmmsearch | Analysis | Plan7ProfileHmm.HmmSearch | Plan7ProfileHmm.HmmSearch.cs#L65 | 8/8 | ✓ | ✓ | Ready |
 | classify_disorder_flavor | Analysis | DisorderPredictor.ClassifyRegionFlavorMobiDbLite | Analysis/DisorderPredictor.cs#L601 | 0/0 | – | – | Build-Ready |
 | disorder_flavor_subregions | Analysis | DisorderPredictor.PredictFlavorSubregionsMobiDbLite | Analysis/DisorderPredictor.cs#L718 | 0/0 | – | – | Build-Ready |
@@ -449,7 +450,7 @@
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |
 | predict_mobidb_lite_consensus | Analysis | DisorderPredictor.PredictMobiDbLiteConsensus | Analysis/DisorderPredictor.MobiDbLiteConsensus.cs#L93 | 0/0 | – | – | Build-Ready |
 | scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L276 | 5/5 | ✓ | ✓ | Ready |
-| scan_prosite_profile | Analysis | ProteinMotifFinder.ReadPrositeProfile | ProteinMotifFinder.PrositeProfiles.cs#L87 | 6/6 | ✓ | ✓ | Ready |
+| scan_prosite_profile | Analysis | ProteinMotifFinder.ReadPrositeProfile | ProteinMotifFinder.PrositeProfiles.cs#L90 | 6/6 | ✓ | ✓ | Ready |
 | abyss_contiguity_stats | Alignment | SequenceAssembler.CalculateAbyssContiguity | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44 | 0/0 | – | – | Build-Ready |
 | abyss_distance_est | Alignment | SequenceAssembler.EstimateAbyssDistances | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95 | 0/0 | – | – | Build-Ready |
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |
