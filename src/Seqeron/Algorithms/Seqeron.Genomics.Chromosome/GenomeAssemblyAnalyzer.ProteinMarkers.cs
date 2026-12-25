@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Alignment;
 namespace Seqeron.Genomics.Chromosome;
 
 // Translated protein marker search (tblastn-style; A11-2 of the B10 audit): protein markers against the six-frame
@@ -74,6 +75,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     /// <param name="compositionBasedStatistics">tblastn <c>-comp_based_stats</c>; null (default) = the tblastn default <see cref="CompositionBasedStatistics.Mode2"/> with the
     /// BLAST X-drop extension and the plain matrix with the exhaustive engine; an explicit mode other than None needs the BLAST X-drop extension.</param>
+    /// <param name="segCompatibility">SEG filter of composition-based statistics, see <see cref="FindProteinMarkerHits"/> (default <see cref="SegCompatibility.BlastPlus"/>).</param>
     public static CompletenessResult AssessProteinCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string GeneId, string Sequence)> proteinMarkers,
@@ -86,7 +88,8 @@ public static partial class GenomeAssemblyAnalyzer
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
         ProteinExtension extension = ProteinExtension.BlastXDrop,
-        CompositionBasedStatistics? compositionBasedStatistics = null)
+        CompositionBasedStatistics? compositionBasedStatistics = null,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -106,7 +109,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (string marker in markers)
         {
             var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension,
-                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow));
+                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow), segCompatibility);
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: single++; break;
@@ -144,6 +147,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     /// <param name="compositionBasedStatistics">tblastn <c>-comp_based_stats</c>; null (default) = <see cref="CompositionBasedStatistics.Mode2"/> with the BLAST X-drop
     /// extension, the plain matrix with the exhaustive engine; an explicit mode other than None needs the BLAST X-drop extension.</param>
+    /// <param name="segCompatibility">SEG filter of the subject window used by composition-based statistics: <see cref="SegCompatibility.BlastPlus"/> (default, what
+    /// <c>tblastn</c> masks) or <see cref="SegCompatibility.None"/> (every segment of a left trim kept, the earlier behaviour).</param>
     /// <returns>Hits ordered by strand ('+' first), sequence order, then start.</returns>
     public static IReadOnlyList<MarkerHit> FindProteinMarkerHits(
         string proteinMarker,
@@ -154,7 +159,8 @@ public static partial class GenomeAssemblyAnalyzer
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
         ProteinExtension extension = ProteinExtension.BlastXDrop,
-        CompositionBasedStatistics? compositionBasedStatistics = null)
+        CompositionBasedStatistics? compositionBasedStatistics = null,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -163,7 +169,7 @@ public static partial class GenomeAssemblyAnalyzer
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
         return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs, geneticCode), seqs.Sum(s => (long)s.Sequence.Length),
             neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension,
-                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow));
+                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow), segCompatibility);
     }
 
     // tblastn runs -comp_based_stats 2 unless told otherwise; the exhaustive engine (and one-hit seeding, which has no tblastn counterpart) keeps the plain matrix
@@ -268,7 +274,8 @@ public static partial class GenomeAssemblyAnalyzer
         double? maxEValue,
         bool sumStatistics,
         ProteinExtension extension = ProteinExtension.Exhaustive,
-        CompositionBasedStatistics cbs = CompositionBasedStatistics.None)
+        CompositionBasedStatistics cbs = CompositionBasedStatistics.None,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         int m = marker.Length;
         bool blast = extension == ProteinExtension.BlastXDrop && window > 0;
@@ -321,7 +328,7 @@ public static partial class GenomeAssemblyAnalyzer
                 if (cbs != CompositionBasedStatistics.None)
                 {
                     foreach (var r in RedoUnderCompositionStatistics(marker, prelim, translated[s], nucLength, stats, spouge, dbLength, sumStatistics,
-                                 lengthAdjustment, searchSpaceEff, candidateCutoff, blastParams, cbs))
+                                 lengthAdjustment, searchSpaceEff, candidateCutoff, blastParams, cbs, segCompatibility))
                     {
                         candidates.Add((r.Hsp.Frame, r.Hsp.Subject.Length, r.Hsp.SStart, r.Hsp.SEnd - 1,
                             new ProteinAlignment(r.Hsp.Score, r.Hsp.QStart, r.Hsp.QEnd - 1, r.Hsp.SStart, r.Hsp.SEnd - 1, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)));
@@ -474,7 +481,7 @@ public static partial class GenomeAssemblyAnalyzer
     private static List<CbsHit> RedoUnderCompositionStatistics(string marker, List<BlastProteinExtension.Hsp> prelim,
         (int Frame, string Protein)[] frames, int nucLength, BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge,
         long dbLength, bool sumStatistics, int lengthAdjustment, long searchSpaceEff, double expect,
-        BlastProteinExtension.Parameters blastParams, CompositionBasedStatistics cbs)
+        BlastProteinExtension.Parameters blastParams, CompositionBasedStatistics cbs, SegCompatibility segCompatibility)
     {
         var result = new List<CbsHit>();
         if (prelim.Count == 0)
@@ -484,7 +491,7 @@ public static partial class GenomeAssemblyAnalyzer
         var proteins = new Dictionary<int, string>();
         foreach (var (frame, protein) in frames)
             proteins[frame] = protein;
-        var settings = new BlastCompositionRedo.Settings((BlastCompositionAdjustment.Mode)(int)cbs, stats.Lambda, blastParams.GappedCutoff, sumStatistics);
+        var settings = new BlastCompositionRedo.Settings((BlastCompositionAdjustment.Mode)(int)cbs, stats.Lambda, blastParams.GappedCutoff, sumStatistics) { SegCompatibility = segCompatibility };
         var aligned = BlastCompositionRedo.RedoOneMatch(marker, prelim, proteins, settings);
         if (aligned.Count == 0)
             return result;

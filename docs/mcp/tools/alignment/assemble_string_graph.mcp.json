@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L394",
-  "description": "Assemble reads with a string graph. Default layout 'sga': the real SGA pipeline (sga preprocess -p 0, sga index, sga overlap -m -e, sga assemble 0.10.15: irreducible FM-index overlaps in the real ED order, containment rounds, simplify, tip trimming, small-repeat resolution, bubble smoothing with -variants.fa, vertex hash order, contig-N naming and strand); double-stranded and ungapped; where the real sga overlap exits on a substring read (run sga rmdup) the duplicate / substring reads are removed first and the overlap step runs again; a bubble whose branches tie in coverage (or has three or more branches) follows the creation order of the walks, the real program orders them by heap address. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up on the compact graph, unitig layout with majority-vote consensus, duplicate-edge removal (SGDuplicateVisitor), optional SGA FM-index overlap detection and SGGraphStatsVisitor lines.",
+  "description": "Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from reads to contigs, byte for byte the output of sga preprocess -p 0, sga index, sga overlap -m (minOverlap) -e (1 - minIdentity) and sga assemble 0.10.15 (-x tipRounds, -l minTipLength, -b bubbleRounds, -d/-g/--max-indel, -r, --max-edges; reads shorter than 40 bases, with an ambiguous base or starting like a Sanger PCR-free primer (primerCheck) are dropped as sga preprocess does; dustFilter = --dust): contigs in -contigs.fa order on the SGA strand with contig-N ids and the -variants.fa text; where the real sga overlap exits on a substring read (\"run sga rmdup\") the duplicate / substring reads are removed first (sga filter duplicate check) and the overlap step runs again; a bubble whose branches tie in coverage (or with three or more branches) depends on heap-address order in the real program (std::set of search-node pointers) and follows the creation order here. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request) is the earlier route: Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -149,6 +149,18 @@
       "readIds": {
         "type": "array",
         "description": "layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read."
+      },
+      "primerCheck": {
+        "type": "boolean",
+        "description": "layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check. (default: true)"
+      },
+      "dustFilter": {
+        "type": "boolean",
+        "description": "layout = sga only: sga preprocess --dust (default off): drop low-complexity reads. (default: false)"
+      },
+      "dustThreshold": {
+        "type": "number",
+        "description": "dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0)"
       }
     },
     "required": [

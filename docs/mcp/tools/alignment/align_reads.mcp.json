@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_reads",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.Bowtie2ReferenceIndex.AlignReads",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2ReferenceIndex.cs#L14",
+  "description": "Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "string",
+        "description": "Reference sequence."
+      },
+      "reads": {
+        "type": "array",
+        "description": "Read sequences."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "FASTQ quality strings, one per read (optional)."
+      },
+      "readNames": {
+        "type": "array",
+        "description": "Read names, one per read (optional; part of the per-read random seed)."
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Also align the reverse complements (default true; false = --norc). (default: true)"
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "ASCII offset of the qualities (default 33). (default: 33)"
+      },
+      "placementMode": {
+        "type": "string",
+        "description": "'end-to-end' (default) or 'local' (--local). (default: end-to-end)"
+      },
+      "preset": {
+        "type": "string",
+        "description": "Preset: very-fast, fast, sensitive (default), very-sensitive, optionally with -local."
+      },
+      "globalSeed": {
+        "type": "integer",
+        "description": "--seed global random seed (default 0). (default: 0)"
+      },
+      "noForward": {
+        "type": "boolean",
+        "description": "--nofw: do not align the forward strand. (default: false)"
+      }
+    },
+    "required": [
+      "reference",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "description": "one `align_read` result per read, input order"
+      },
+      "aligned": {
+        "type": "integer",
+        "description": "number of aligned reads"
+      }
+    }
+  }
+}
