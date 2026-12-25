@@ -5,8 +5,8 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-REGION-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented (sourced defaults: TOP-IDP 0.542 cut, MobiDB-lite flavor; ESpritz members of the consensus are caller-supplied scores) |
+| Last Reviewed | 2026-12-25 (campaign review B15, audit R2-A11) |
 
 ## 1. Overview
 

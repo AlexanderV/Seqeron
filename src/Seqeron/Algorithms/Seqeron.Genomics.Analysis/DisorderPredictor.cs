@@ -6,22 +6,23 @@ namespace Seqeron.Genomics.Analysis;
 /// Classification: Dunker et al. (2001) PMID 11381529.
 /// </summary>
 /// <remarks>
-/// <para><b>Scope and limitations.</b>
-/// This is a single-feature heuristic toolkit, not a competitive disorder predictor.
-/// All components rely exclusively on amino-acid composition (TOP-IDP propensity,
-/// Kyte-Doolittle hydropathy, Shannon entropy). No evolutionary information
-/// (PSI-BLAST profiles), predicted secondary structure, or machine-learning models
-/// are used.</para>
+/// <para><b>Scope.</b>
+/// <see cref="DisorderPredictor"/> is a toolkit of published disorder methods, each a separate entry point:
+/// the single-residue TOP-IDP scale averaged over a sliding window (<see cref="PredictDisorder"/>, Campen et al. 2008),
+/// the IUPred2A / IUPred3 pairwise-energy models and ANCHOR2 (<see cref="PredictIupred2Long"/>, <see cref="PredictIupred3"/>,
+/// <see cref="PredictAnchor2"/>), the MoRFchibi 2.0 ensemble of convolutional networks (<see cref="PredictMoRFchibi"/>),
+/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>) and the MobiDB-lite consensus
+/// (<see cref="PredictMobiDbLiteConsensus"/>). The composition-only members (TOP-IDP window, Kyte-Doolittle hydropathy,
+/// Shannon entropy) use no evolutionary information; the model-based members run the published parameters,
+/// which for IUPred2A/3 and MoRFchibi are the caller's licensed copies (not bundled).</para>
 ///
 /// <para><b>Expected accuracy.</b>
 /// TOP-IDP is a single-residue scale: Campen et al. (2008, PMC2676888) report an area-ratio value
 /// (ARV) of 0.761 for order/disorder discrimination on 21-residue windows, against 0.687 for the
-/// best of 517 previously published scales (the paper reports no AUC). For comparison:
-/// IUPred2A (Mészáros et al. 2018, NAR 46:W315-W320, PMID 29860432) — AUC ≈ 0.75-0.80;
-/// flDPnn (Hu et al. 2021, NAR 49:e80, PMID 34023900) — AUC ≈ 0.85-0.90;
-/// Critical Assessment of Intrinsic Disorder (CAID) benchmark
-/// (Necci et al. 2021, Nat Methods 18:472-481, PMID 33875884) provides
-/// community-wide accuracy comparisons.</para>
+/// best of 517 previously published scales (the paper reports no AUC). No AUC range is quoted here for the other
+/// predictors: the community-wide comparison (CAID, Necci et al. 2021, Nat Methods 18:472-481, PMID 33875884)
+/// gives its AUC and Fmax values in figures only, per benchmark data set (DisProt, DisProt-PDB, DisProt-Binding),
+/// and they are not reproduced in this library.</para>
 ///
 /// <para><b>Low complexity (SEG).</b>
 /// <see cref="PredictLowComplexityRegions"/> is the full SEG algorithm of Wootton &amp; Federhen (1993, 1996):
@@ -52,11 +53,10 @@ namespace Seqeron.Genomics.Analysis;
 /// are supplied by the caller.</para>
 ///
 /// <para><b>Recommended use.</b>
-/// Suitable for educational purposes, demonstration, and coarse first-pass screening.
-/// For publication-grade or clinical annotation, use IUPred2A, MobiDB-lite
-/// (Necci et al. 2017, Bioinformatics 33:1765-1767, PMID 28130230), or an
-/// ML model trained and validated on DisProt (Hatos et al. 2020, NAR 48:D269-D276,
-/// PMID 31713636).</para>
+/// The TOP-IDP window and the composition profiles are coarse first-pass screens. For publication-grade or clinical
+/// annotation use the model-based members with the original parameters, the MobiDB-lite consensus
+/// (Necci et al. 2017, Bioinformatics 33:1765-1767, PMID 28130230), or curated DisProt annotations
+/// (Hatos et al. 2020, NAR 48:D269-D276, PMID 31713636).</para>
 /// </remarks>
 public static partial class DisorderPredictor
 {
