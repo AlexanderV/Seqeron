@@ -58,6 +58,8 @@ ResFinder 4.7.3 (`run_resfinder.py`) on assembled contigs: acquired genes (one `
 
 A missing input or database, a duplicated database file, a gene without a phenotype row (ResFinder stops too) or a threshold outside 0-1 is rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `pointIdentityThreshold`, `pointCoverageThreshold` or `includeUnknownMutations` without `pointDatabase`.
+
 ## Limitations
 
 Databases are caller-supplied; none is bundled. The JSON holds no database versions or commits and no command line; where ResFinder's order depends on Python's hash seed the order of first appearance is used; HTML output is not provided.

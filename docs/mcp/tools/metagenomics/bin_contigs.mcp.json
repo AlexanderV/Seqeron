@@ -164,7 +164,7 @@
       "markerTrustedCutoffs": {"description": "markerHmm only: true (default) = hmmsearch --cut_tc (marker.hmm, 107 genes); false = -E 1e-3 (bacar_marker.hmm; set maxbin.markerCount 40).", "type": "boolean", "default": true},
       "minimizerLength": {"description": "kmerDatabase is a Kraken 2 minimizer database (build_kmer_database with minimizerLength): the minimizer length l.", "type": ["integer", "null"], "default": null},
       "minimizerSpaces": {"description": "Minimizer database: masked positions of the spaced seed (default 7).", "type": "integer", "default": 7},
-      "spacedSeedTemplate": {"description": "Minimizer database: explicit seed template of minimizerLength characters 1 / 0; overrides minimizerSpaces.", "type": ["string", "null"], "default": null},
+      "spacedSeedTemplate": {"description": "Minimizer database: explicit seed template of minimizerLength characters 1 / 0, instead of minimizerSpaces.", "type": ["string", "null"], "default": null},
       "minimumHitGroups": {"description": "Minimizer database: kraken2 --minimum-hit-groups (default 2).", "type": "integer", "default": 2}
     },
     "required": [

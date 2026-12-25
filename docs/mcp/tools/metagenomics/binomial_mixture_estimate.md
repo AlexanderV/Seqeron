@@ -50,6 +50,8 @@ presence/absence matrix. Definitions and reference checks:
 
 No gene cluster, K < 2, or core detection probability outside (0, 1].
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): With `presenceAbsence` (already clustered) a non-default `identityThreshold`, `sequenceType`, `emulateCdHitWordFilter` or `compareBothStrands`.
+
 ## See Also
 
 - [fit_heaps_law](fit_heaps_law.md)

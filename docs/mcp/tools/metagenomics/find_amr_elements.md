@@ -55,6 +55,8 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 
 A missing database directory, database file or GFF file, no sequences, duplicate identifiers, proteins with contigs but neither `annotation` nor `gffFile`, a GFF file that `gff_check` would reject, or an option out of range is rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `gpipeOrganism` or `mutationAll` without `organism` (amrfinder only warns for `--mutation_all`); a non-default `translationTable` without `contigs`.
+
 ## Limitations
 
 Without `organism`, point mutations, susceptibility alleles and organism-specific suppression are not applied. No database is bundled.

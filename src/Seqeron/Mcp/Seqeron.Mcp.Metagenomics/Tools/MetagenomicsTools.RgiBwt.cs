@@ -27,12 +27,30 @@ public partial class MetagenomicsTools
         [Description("rgi --threads, used when bwa maps the reads: it estimates the insert sizes per batch of 10,000,000 bases per thread.")] int threads = 1)
     {
         ArgumentNullException.ThrowIfNull(cardJson);
-        if (!Enum.TryParse<MetagenomicsAnalyzer.RgiBwtAligner>(aligner, ignoreCase: true, out var used) || !Enum.IsDefined(used))
-            throw new ArgumentException("aligner must be kma, bowtie2 or bwa.", nameof(aligner));
+        ArgumentNullException.ThrowIfNull(aligner);
+        // By name only: Enum.TryParse would also take "0", "1", "2" and comma lists.
+        var used = aligner.ToLowerInvariant() switch
+        {
+            "kma" => MetagenomicsAnalyzer.RgiBwtAligner.Kma,
+            "bowtie2" => MetagenomicsAnalyzer.RgiBwtAligner.Bowtie2,
+            "bwa" => MetagenomicsAnalyzer.RgiBwtAligner.Bwa,
+            _ => throw new ArgumentException("aligner must be kma, bowtie2 or bwa.", nameof(aligner)),
+        };
         if ((reads is null) == (sam is null))
             throw new ArgumentException("Give either reads or sam.", nameof(reads));
         if ((baitsToGenesSam is null) != (readsToBaitsSam is null))
             throw new ArgumentException("The bait alignments go together.", nameof(baitsToGenesSam));
+        RejectUnused(reads is null && mates is not null, nameof(mates), "needs reads");
+        RejectUnused(reads is null && referenceFasta is not null, nameof(referenceFasta), "needs reads");
+        RejectUnused(threads != 1 && (reads is null || used != MetagenomicsAnalyzer.RgiBwtAligner.Bwa), nameof(threads),
+            "applies only when bwa maps the reads");
+        if (reads is not null || used != MetagenomicsAnalyzer.RgiBwtAligner.Kma)
+        {
+            const string needs = "needs sam and aligner kma";
+            RejectUnused(kmaRes is not null, nameof(kmaRes), needs);
+            RejectUnused(kmaFsa is not null, nameof(kmaFsa), needs);
+            RejectUnused(kmaVcf is not null, nameof(kmaVcf), needs);
+        }
 
         MetagenomicsAnalyzer.RgiBwtKmaFiles? files = null;
         if (reads is not null)

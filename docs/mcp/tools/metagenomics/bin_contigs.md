@@ -100,6 +100,8 @@ A contig without coverage/depths (and no `depthFile`), duplicate contig ids, une
 non-finite depth, a malformed depth file, an out-of-range option, both or neither marker input (`maxbin2`), or a
 database key of the wrong length. Empty input returns empty lists.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `minimizerSpaces`, `spacedSeedTemplate` without `minimizerLength`; `spacedSeedTemplate` with a non-default `minimizerSpaces`; `minimumHitGroups` without `minimizerLength`; `k` or `taxonomySupport` without `kmerDatabase`; `depthFileMeanOnly` without `depthFile`; `minBinSize`, `minContig` or contig `depthVariances` with algorithm concoct / maxbin2; `seed` with maxbin2; `concoct.seed` contradicting `seed`; a contig with both `coverage` and `depths` (without `depthFile`, which replaces both).
+
 ## Example
 
 **User Prompt:**

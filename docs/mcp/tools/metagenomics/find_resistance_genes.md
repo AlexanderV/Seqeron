@@ -69,6 +69,8 @@ Supply exactly one database:
 
 Not exactly one database, an unknown `modelType` or unreadable SNP, rRNA mixed with protein models, a duplicate motif, a threshold outside [0, 1], `wordSize` < 1 or `allowedOverlap` < 0.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `identityThreshold`, `coverageThreshold`, `wordSize`, `allowedOverlap` without `referenceGenes`; `includeLoose` without `proteinModels` / `rgiModels`; `includeNudge` without `rgiModels`.
+
 ## Example
 
 **User Prompt:**

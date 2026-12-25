@@ -47,7 +47,9 @@ The reports of RGI's `app/BWT.py`: per reference allele the completely mapped / 
 
 ## Errors
 
-Rejected: both or neither of `reads` and `sam`; reads without `referenceFasta` or with aligner `bowtie2`; `threads` below 1 with aligner `bwa`; a KMA SAM without its `.res` / `.fsa` / `.vcf`; only one bait SAM; an unknown aligner.
+Rejected: both or neither of `reads` and `sam`; reads without `referenceFasta` or with aligner `bowtie2`; `threads` below 1; a KMA SAM without its `.res` / `.fsa` / `.vcf`; only one bait SAM; an unknown aligner.
+
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `mates` or `referenceFasta` with `sam`; `kmaRes` / `kmaFsa` / `kmaVcf` unless `sam` with aligner kma; `threads` other than 1 unless bwa maps the reads; an `aligner` given by number.
 
 ## Limitations
 

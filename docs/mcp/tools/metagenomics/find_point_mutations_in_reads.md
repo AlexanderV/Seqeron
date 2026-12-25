@@ -52,6 +52,8 @@ The reads are mapped to the species database with the C# port of KMA 1.4.14 (`-e
 
 A missing reads list or database, an invalid database, mates of another number than reads, a quality string of another length than its read, a threshold outside 0-1 or a gene that genes.txt lacks is rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `coverageThreshold` without `correctReferenceDefects` (ResFinder ignores it for reads).
+
 ## Limitations
 
 Databases are caller-supplied; none is bundled. ResFinder's JSON file and phenotype tables: `run_resfinder_on_reads`.

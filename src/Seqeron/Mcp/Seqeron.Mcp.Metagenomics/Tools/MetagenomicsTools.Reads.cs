@@ -55,6 +55,9 @@ public partial class MetagenomicsTools
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(database);
 
+        RejectUnused(!correctReferenceDefects && coverageThreshold != MetagenomicsAnalyzer.DefaultPointFinderCoverageThreshold,
+            nameof(coverageThreshold), "is applied only with correctReferenceDefects (ResFinder ignores it for reads)");
+
         var result = MetagenomicsAnalyzer.FindPointMutationsInReads(
             ToReads(reads), mates is null ? null : ToReads(mates), ParsePointFinder(database),
             new MetagenomicsAnalyzer.PointFinderOptions

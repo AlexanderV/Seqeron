@@ -29,6 +29,8 @@ public partial class MetagenomicsTools
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(database);
 
+        CheckPointParameters(pointDatabase, pointIdentityThreshold, pointCoverageThreshold, includeUnknownMutations);
+
         var result = MetagenomicsAnalyzer.RunResFinder(
             contigs.Select(c => (c.GeneId, c.Sequence)), ParseResFinder(database),
             ResFinderOptions(species, acquired, identityThreshold, coverageThreshold, allowedOverlap,
@@ -60,6 +62,9 @@ public partial class MetagenomicsTools
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(database);
 
+        CheckPointParameters(pointDatabase, pointIdentityThreshold, pointCoverageThreshold, includeUnknownMutations);
+        RejectUnused(pointDatabase is null && templateFasta is not null, nameof(templateFasta), "needs pointDatabase");
+
         var result = MetagenomicsAnalyzer.RunResFinderOnReads(
             ToReads(reads), mates is null ? null : ToReads(mates), ParseResFinder(database),
             ResFinderOptions(species, acquired, identityThreshold, coverageThreshold,
@@ -68,6 +73,16 @@ public partial class MetagenomicsTools
             pointDatabase is null ? null : ParsePointFinder(pointDatabase),
             templateFasta is null ? null : templateFasta.SelectMany(FastaRecords).ToList());
         return ToResFinderResult(result);
+    }
+
+    private static void CheckPointParameters(PointFinderDatabaseInput? pointDatabase, double identityThreshold,
+        double coverageThreshold, bool includeUnknownMutations)
+    {
+        if (pointDatabase is not null)
+            return;
+        RejectUnused(identityThreshold != MetagenomicsAnalyzer.DefaultPointFinderIdentityThreshold, "pointIdentityThreshold", "needs pointDatabase");
+        RejectUnused(coverageThreshold != MetagenomicsAnalyzer.DefaultPointFinderCoverageThreshold, "pointCoverageThreshold", "needs pointDatabase");
+        RejectUnused(includeUnknownMutations, nameof(includeUnknownMutations), "needs pointDatabase");
     }
 
     private static MetagenomicsAnalyzer.ResFinderRunOptions ResFinderOptions(

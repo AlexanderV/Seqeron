@@ -42,6 +42,11 @@ public partial class MetagenomicsTools
             return new FindAmrElementsResult([], data.ToOrganismList() + "\n", Organisms: data.Organisms);
         }
 
+        bool noOrganism = string.IsNullOrWhiteSpace(organism);
+        RejectUnused(noOrganism && gpipeOrganism, nameof(gpipeOrganism), "needs organism");
+        RejectUnused(noOrganism && mutationAll, nameof(mutationAll), "needs organism");
+        RejectUnused(contigs is null && translationTable != 11, nameof(translationTable), "needs contigs");
+
         var proteinRecords = proteins?.Select(p => (p.GeneId, p.Sequence)).ToList();
         var contigRecords = contigs?.Select(c => (c.GeneId, c.Sequence)).ToList();
         if (gffFile is not null)
