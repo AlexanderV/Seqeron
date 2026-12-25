@@ -163,7 +163,8 @@ public static class BlastProteinSearch
 
                 var wordHits = index is null ? BlastCompressedWords.WordHits(subject, compressed!) : WordHits(subject, index);
                 var preliminary = BlastProteinExtension.PreliminaryFrame(masked, subject, 0, wordHits,
-                    options.TwoHitWindow, parameters, wordLength);
+                    options.TwoHitWindow, parameters, wordLength,
+                    restrictedAlignment: options.MaxEValue <= BlastProteinExtension.RestrictedAlignmentWorstEValue);
                 preliminary.RemoveAll(h => BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, databaseLength)
                     > options.MaxEValue * stretch);
                 if (preliminary.Count == 0)

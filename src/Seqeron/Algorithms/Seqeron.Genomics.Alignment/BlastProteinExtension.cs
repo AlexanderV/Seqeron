@@ -465,6 +465,108 @@ public static class BlastProteinExtension
         return bestScore;
     }
 
+    // RESTRICT_SIZE (blast_gapalign.c): gaps may only start at offsets that are multiples of it.
+    private const int RestrictSize = 10;
+
+    // blast_gapalign.c s_RestrictedGappedAlign (Cameron, Williams & Cannane 2004), the approximate score-only extension of the
+    // blastp preliminary stage; a(i) is the i-th (1-based) query residue in extension order, b(k) the (k+1)-th subject residue.
+    private static int RestrictedAlign(Func<int, int> a, Func<int, int> b, int m, int n, int xdrop, int gapOpen, int gapExtend,
+        out int aOffset, out int bOffset, int[,] matrix)
+    {
+        aOffset = 0;
+        bOffset = 0;
+        int gapOpenExtend = gapOpen + gapExtend;
+        if (xdrop < gapOpenExtend) xdrop = gapOpenExtend;
+        if (n <= 0 || m <= 0) return 0;
+
+        var dp = new Dp[n + 2];
+        int score = -gapOpenExtend;
+        dp[0] = new Dp { Best = 0, BestGap = -gapOpenExtend };
+        int size;
+        for (size = 1; size <= n; size++)
+        {
+            if (score < -xdrop) break;
+            dp[size] = new Dp { Best = score, BestGap = score - gapOpenExtend };
+            score -= gapExtend;
+        }
+
+        int best = 0, first = 0, gapColumn = 0; // gapColumn: next offset where a gap in B may start
+        for (int aIndex = 1; aIndex <= m; aIndex++)
+        {
+            int aCode = a(aIndex);
+            score = MinInt;
+            int rowGap = MinInt;
+            int last = first;
+            bool gapInA = aIndex % RestrictSize == 0; // whether a gap may start in A in this row
+
+            for (int bIndex = first; bIndex < size; bIndex++)
+            {
+                int next = dp[bIndex].Best + (bIndex < n ? matrix[aCode, b(bIndex)] : -16384);
+                bool gapInB = bIndex == gapColumn;
+                if (gapInB)
+                {
+                    gapColumn += RestrictSize;
+                    score = Math.Max(score, dp[bIndex].BestGap);
+                }
+
+                if (gapInA)
+                    score = Math.Max(score, rowGap);
+
+                if (best - score > xdrop)
+                {
+                    dp[bIndex].Best = MinInt;
+                    if (bIndex == first) first++;
+                }
+                else
+                {
+                    last = bIndex;
+                    if (score > best)
+                    {
+                        best = score;
+                        aOffset = aIndex;
+                        bOffset = bIndex;
+                    }
+
+                    if (gapInB)
+                        dp[bIndex].BestGap = Math.Max(score - gapOpenExtend, dp[bIndex].BestGap - gapExtend);
+                    if (gapInA)
+                        rowGap = Math.Max(score - gapOpenExtend, rowGap - gapExtend);
+                    dp[bIndex].Best = score;
+                }
+
+                score = next;
+            }
+
+            // as the C code: after a row without gaps in A the row gap holds the carried diagonal score
+            if (!gapInA)
+                rowGap = score;
+            if (first == size) break;
+
+            gapColumn = first + ((RestrictSize - first % RestrictSize) % RestrictSize);
+            if (last < size - 1)
+            {
+                size = last + 1;
+            }
+            else
+            {
+                while (rowGap >= best - xdrop && size <= n)
+                {
+                    dp[size] = new Dp { Best = rowGap, BestGap = rowGap - gapOpenExtend };
+                    rowGap -= gapExtend;
+                    size++;
+                }
+            }
+
+            if (size <= n)
+            {
+                dp[size] = new Dp { Best = MinInt, BestGap = MinInt };
+                size++;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>
     /// One forward <c>ALIGN_EX</c> with traceback from the start of a Smith-Waterman alignment towards its end
     /// (<c>s_SWFindFinalEndsUsingXdrop</c> of <c>blast_kappa.c</c>): <paramref name="ops"/> are in alignment order.
@@ -493,20 +595,50 @@ public static class BlastProteinExtension
     /// of the given word length (<c>blastp-fast</c> / <c>tblastn-fast</c> use 5).</summary>
     public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window,
         Parameters p, int wordSize)
+        => PreliminaryFrame(query, subject, frame, wordHits, window, p, wordSize, restrictedAlignment: false);
+
+    /// <summary><c>RESTRICTED_ALIGNMENT_WORST_EVALUE</c> (<c>blast_parameters.h</c>): a <c>blastp</c> search with an E-value
+    /// threshold up to this one may use the restricted preliminary gapped alignment.</summary>
+    internal const double RestrictedAlignmentWorstEValue = 10.0;
+
+    // blast_gapalign.c BLAST_GetGappedScore: kRestrictedMult.
+    private const double RestrictedCutoffFraction = 0.68;
+
+    // With restrictedAlignment (blastp, BlastHitSavingParametersUpdate restricted_align): when the best ungapped HSP of the subject
+    // scores below 0.68 of the cut-off, the score-only extensions are the restricted ones (s_RestrictedGappedAlign); a restricted
+    // score in [0.68 cut-off, cut-off) is inconclusive and the subject is recomputed with the ordinary extension.
+    internal static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window,
+        Parameters p, int wordSize, bool restrictedAlignment)
     {
         byte[] q = Codes(query), s = Codes(subject);
         var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff, wordSize);
         var list = new List<Hsp>();
         var tree = new HspTree();
-        foreach (var ih in init)
+        int restrictedCutoff = (int)(RestrictedCutoffFraction * p.GappedCutoff);
+        bool restricted = restrictedAlignment && init.Count > 0 && init[0].Score < restrictedCutoff;
+        int next = 0;
+        while (next < init.Count)
         {
+            var ih = init[next++];
             // BlastIntervalTreeContainsHSP on the ungapped extent, ungapped score.
             if (tree.Contains(ih.QStart, ih.QStart + ih.Length, ih.SStart, ih.SStart + ih.Length, ih.Score, frame))
                 continue;
             int qOff = StartForGappedAlignment(q, s, ih.QStart, ih.Length, ih.SStart, ih.Length);
             int sOff = ih.SHit + (qOff - ih.QHit);
-            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false, ext: p.GapExtend);
-            if (h.Score < p.GappedCutoff) continue;
+            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false, ext: p.GapExtend, restricted: restricted);
+            if (h.Score < p.GappedCutoff)
+            {
+                if (restricted && h.Score >= restrictedCutoff)
+                {
+                    // throw away the approximate alignments and recompute them all exactly
+                    restricted = false;
+                    list.Clear();
+                    tree.Reset();
+                    next = 0;
+                }
+
+                continue;
+            }
             h.QSeed = qOff; h.SSeed = sOff; h.Frame = frame; h.Subject = s;
             list.Add(h);
             tree.Add(h);
@@ -576,7 +708,8 @@ public static class BlastProteinExtension
     }
 
     internal static Hsp GappedAlign(byte[] q, byte[] s, int qOff, int sOff, int xdrop, bool traceback,
-        int[,]? scoreMatrix = null, int open = ProteinAligner.DefaultGapOpen, int ext = ProteinAligner.DefaultGapExtend)
+        int[,]? scoreMatrix = null, int open = ProteinAligner.DefaultGapOpen, int ext = ProteinAligner.DefaultGapExtend,
+        bool restricted = false)
     {
         int qLen = q.Length, sLen = s.Length;
         var h = new Hsp();
@@ -587,7 +720,7 @@ public static class BlastProteinExtension
         {
             // Blast_SemiGappedAlign: left includes the seed, right starts after it.
             int ql = qOff + 1, sl = sOff + 1;
-            scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], ql, sl, xdrop, open, ext, false, out privQ, out privS, out _, scoreMatrix);
+            scoreLeft = ScoreOnly(i => q[qOff - (i - 1)], k => s[sOff - k], ql, sl, out privQ, out privS);
             qStart = ql - privQ;
             sStart = sl - privS;
             bool foundEnd = false;
@@ -595,7 +728,7 @@ public static class BlastProteinExtension
             if (ql < qLen && sl < sLen)
             {
                 foundEnd = true;
-                scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - ql, sLen - sl, xdrop, open, ext, false, out int rq, out int rs, out _, scoreMatrix);
+                scoreRight = ScoreOnly(i => q[qOff + i], k => s[sOff + 1 + k], qLen - ql, sLen - sl, out int rq, out int rs);
                 qStop = rq + qOff + 1;
                 sStop = rs + sOff + 1;
             }
@@ -603,6 +736,11 @@ public static class BlastProteinExtension
             h.Score = scoreLeft + scoreRight;
             h.QStart = qStart; h.SStart = sStart; h.QEnd = qStop; h.SEnd = sStop;
             return h;
+
+            int ScoreOnly(Func<int, int> a, Func<int, int> b, int m, int n, out int aOffset, out int bOffset)
+                => restricted
+                    ? RestrictedAlign(a, b, m, n, xdrop, open, ext, out aOffset, out bOffset, scoreMatrix ?? Matrix)
+                    : AlignEx(a, b, m, n, xdrop, open, ext, false, out aOffset, out bOffset, out _, scoreMatrix);
         }
 
         scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], qOff + 1, sOff + 1, xdrop, open, ext, true, out privQ, out privS, out leftOps, scoreMatrix);

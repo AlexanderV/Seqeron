@@ -77,4 +77,41 @@ public class BlastProteinSearch_Tests
                 NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
         }
     }
+
+    private const string WeakQuery =
+        "KEQVSSGAEPSNKPTEDLVPVKKIVLIGICWWNDCYDENGFSGYVDFRYPGNMGNSGDTPFHPRCFKEADDAKGGKVVISLSVELEPQTVNMLARQVRWQ" +
+        "DMKIETYLKEKRGVWNYMYGVPCLAPLQLQLIESDGMVQGQPRYASTKDQSECSTCEVKMKRKLLSIYGQDLILQPESPFKDLLSETRACWKIQEVSDTG" +
+        "STTHALTDFDGKCQPQNGEMMMNNLLLDALDTPGKLSSPSKTQTVGFAALNAYVVTGIIPACSDLGARVVGMHSTTANGSDIEPDNGSLFDNRAARINLE" +
+        "GSCIKGVEPRSSEDTAIFPKRGNYSKIELGGAMCDSCVDQTGKTKELYDRWDGSLVLSLQKPISFELIVISADYFVGEGDAN";
+
+    private const string WeakSubject =
+        "KHEVDSTTEWSSRPGPGLVDTLSPLLPKYIALYEYFSEEITRGHKQDFDGAVSMGIGAEGTIAPDCPEEVLSKKYPVAALSGEEGEPEAVWAYQIVVSPH" +
+        "DMTVELVNKDQAIMLEVPCPVTLLKWVHNLTVVFGARPHILSKYQLSKFGDEIAGQSRCGVIGPGYTIYVEPPTKPSMLELILSSGCQSANGKGLVTVLE" +
+        "ATCAKLMNTRNQAVMIVWILLRALIPINMRDEQSPGQDPGEYAQGSQCVKGCSFLLIRIKDLIQHLSYRVSDLAINGGILFDHFILIFELEGSEKCKFGV" +
+        "RPFIVEPIRVQANDGKIKAGGSVDDEFADQ";
+
+    // BLAST+ 2.12.0 blastp -seg no -comp_based_stats 0 -dbsize 29887: the HSP (raw score 113, E 9.23e-9) is reported down to
+    // -evalue 5e-4 and nothing at 2e-4, because the preliminary stage then extends this weak ungapped hit with the restricted
+    // gapped alignment (blast_gapalign.c s_RestrictedGappedAlign), whose score stays below the cut-off.
+    [TestCase(10.0, 1)]
+    [TestCase(5e-4, 1)]
+    [TestCase(2e-4, 0)]
+    [TestCase(1e-6, 0)]
+    public void Search_RestrictedPreliminaryAlignment_AsBlastp(double maxEValue, int expected)
+    {
+        var hits = BlastProteinSearch.Search(WeakQuery, [WeakSubject], new BlastProteinSearch.Options
+        {
+            MaxEValue = maxEValue,
+            CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None,
+            EffectiveDatabaseLength = 29887,
+        });
+
+        Assert.That(hits, Has.Count.EqualTo(expected));
+        if (expected == 1)
+        {
+            Assert.That((hits[0].Score, hits[0].QueryStart, hits[0].QueryEnd, hits[0].SubjectStart, hits[0].SubjectEnd),
+                Is.EqualTo((113, 0, 339, 0, 329)));
+            Assert.That(hits[0].EValue, Is.EqualTo(9.23e-9).Within(0.005e-9));
+        }
+    }
 }
