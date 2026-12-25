@@ -18,7 +18,7 @@ Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forwa
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L431](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L431)
+- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L392](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L392)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

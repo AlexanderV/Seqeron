@@ -116,9 +116,18 @@ of the last library sequence, and they are seeded from the clock; the port keeps
 Not offered: other matrices, `-S`, libraries above 60,000 sequences; gap penalties without FASTA parameters are rejected
 when the statistics need them.
 
-Searches (ii) and (iii) are external: FASTA's `fasta` / `tfasty` heuristics, frameshift translation alignment and
-statistics are not ported. `ssearch36 -m 8 A.faa B.faa`, `fasta36 -m 8 A.genes.fna B.genome.fna`,
-`tfasty36 -m 8 A.faa B.genome.fna` (tested with FASTA 36.3.8i; the paper used 3.4, whose results can differ).
+Search (ii) can be run in the library too: `SearchDnaFasta` (`ComparativeGenomics.Fasta.cs`, or `otherGenome` of the
+method) is a port of the DNA search of `fasta36` 36.3.8i (Apache-2.0): both query strands, ktup 6 word heuristic (3, 2, 1
+for queries below 100, 50 and 21 nt), joined initial regions, banded optimization, matrix +5/−4, gap cost 12 + 4k, library
+sequences above 149,990 nt read in pieces overlapping by 150 nt, further non-overlapping alignments, E() < 2. E() comes
+from the statistics of the optimized library scores, or, when the library has fewer than 250 pieces, from 500 shuffles of
+the last piece (fixed seed, `FastaDnaSearchOptions.ShuffleSeed`; `fasta36` seeds from the clock). The port reproduces the
+`-m 8` lines of `fasta36 -n -T 1`, including the order of ties and the effect of its worker buffers on the shuffle
+statistics; with several threads `fasta36` itself can differ. Not offered: other matrices, gap costs or ktup, `-S`,
+protein search, queries above 40,000 nt, more than 30,000 library pieces.
+
+Search (iii) is external: FASTA's `tfasty` heuristic and frameshift translation alignment are not ported
+(`tfasty36 -m 8 A.faa B.genome.fna`, FASTA 36.3.8i; the paper used 3.4, whose results can differ).
 
 ## 5. Implementation Notes
 
@@ -150,7 +159,7 @@ With the default overload the conserved set is the k-mer RBH matching. `GenomeSp
 
 **Not implemented:**
 
-- Running Tettelin's `fasta` and `tfasty` searches [1] in-library (`ssearch` is ported, §4.4; the decision rule is implemented).
+- Running Tettelin's `tfasty` search [1] in-library (`ssearch` and `fasta` are ported, §4.4; the decision rule is implemented).
 - Multi-genome (≥3) pan-genome: see `PanGenomeAnalyzer`; this method is strictly pairwise.
 
 ### 5.4 Deviations and Assumptions

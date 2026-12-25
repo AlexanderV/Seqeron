@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.MergeBinary",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L785",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779",
   "description": "ChromHMM MergeBinary (v1.28): column-wise merge of binarized (or signal) files of different mark subsets held in several sub-directories; a set without the file contributes 0. Marks must be unique across sets. Optional row splitting writes all rows (the plain-text -splitrows mode of ChromHMM v1.28 keeps only the first row of each split).",
   "inputSchema": {
     "type": "object",

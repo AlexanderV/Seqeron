@@ -147,3 +147,12 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 - `SequenceAssembler_SgaHashOrder_R13_Tests.ProcessSga_Defaults_EqualRealSgaAssemble_OnEveryCase` (23 real assemblies).
 - MCP `AssembleSgaAsqgTests.ProcessSgaAsqg_Defaults_AreThoseOfSgaAssemble`.
 - Tests of the graph primitives (`_StringGraphRemodel_R6WP2_`, `_SgaSimplify_R8WP2_`, `_SgaVariants_`, `_Asqg_R7WP3_`, fuzz R6/R8, MCP SGA tool tests) select `GraphPrimitives` / `fullAssemble: false` explicitly; their expectations are unchanged.
+
+## R32d additions
+
+| Test | Asserts |
+|------|---------|
+| `SgaPreprocess_EqualsRealSgaPreprocess` | 300 real `sga preprocess` runs (primer, dust, -q, -f, -h, -m): ids, sequences, qualities equal |
+| `PrimerCheck_IsOnByDefault_AlsoInAssembleStringGraph` | primer-like read dropped by default, kept with the check off |
+| `SgaPreprocess_InvalidInput_Throws` | quality length / range, negative switches, NaN threshold |
+| `CleanStringGraph_ContainedReads_AreRemovedWithTheirEdges` (MCP) | containment removal before the clean-up |

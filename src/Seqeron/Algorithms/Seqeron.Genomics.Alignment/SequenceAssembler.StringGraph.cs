@@ -19,7 +19,7 @@ public static partial class SequenceAssembler
     public enum StringGraphLayout
     {
         /// <summary>
-        /// The real program (default): <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess"/>), <c>sga overlap</c> with its record order (<see cref="SgaOverlapAsqg"/>) and <c>sga assemble</c>
+        /// The real program (default): <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/>), <c>sga overlap</c> with its record order (<see cref="SgaOverlapAsqg"/>) and <c>sga assemble</c>
         /// (<see cref="AssembleSgaAsqg"/>: vertex hash order, <c>assemble()</c> step order, <c>contig-N</c> naming, contig strand, <c>-variants.fa</c>).
         /// Double-stranded and ungapped only (SGA has no single-strand or gapped mode).
         /// </summary>
@@ -47,6 +47,9 @@ public static partial class SequenceAssembler
         /// <see cref="StringGraphLayout.Sga"/> only: read identifiers (the vertex hash keys, hence the order of the contigs; default <c>r0, r1, ...</c> by input index). Must have one unique id per read.
         /// </summary>
         public IReadOnlyList<string>? ReadIds { get; init; }
+
+        /// <summary><see cref="StringGraphLayout.Sga"/> only: the <c>sga preprocess</c> switches; null = the program's defaults (minimum length 40, primer check on).</summary>
+        public SgaPreprocessOptions? Preprocess { get; init; }
 
         /// <summary>Fuzz of the transitive reduction (Myers 2005; SGA <c>SGTransitiveReductionVisitor</c> <c>FUZZ = 10</c>); ≥ 0.</summary>
         public int Fuzz { get; init; } = 10;
@@ -366,7 +369,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// <b>Default (<see cref="StringGraphOptions.Layout"/> null / <see cref="StringGraphLayout.Sga"/>, double-stranded, ungapped): the real SGA pipeline</b> — <see cref="SgaPreprocess"/> (<c>sga preprocess -p 0</c>),
+    /// <b>Default (<see cref="StringGraphOptions.Layout"/> null / <see cref="StringGraphLayout.Sga"/>, double-stranded, ungapped): the real SGA pipeline</b> — <see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/> (<c>sga preprocess -p 0</c>),
     /// <see cref="SgaOverlapAsqg"/> (<c>sga index</c> + <c>sga overlap -m -e</c>, irreducible overlaps in the ED record order of the real program) and <see cref="AssembleSgaAsqg"/> (<c>sga assemble</c>: vertex hash order,
     /// <c>assemble()</c> step order, <c>contig-N</c> naming, contig strand); see <see cref="AssembleSgaStringGraph"/> for the contig ids, <c>-variants.fa</c> and <c>-graph.asqg</c>. Byte-equal to <c>sga</c> 0.10.15 on
     /// every tested assembly without a heap-address-sensitive bubble (a tie of the best branch coverage or three or more branches: SGA orders the walks by node pointer there). The route described next is

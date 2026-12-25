@@ -366,3 +366,12 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 ## R22c tests (2026-12-22): joined-text index (F1913 closed, F2180-F2183)
 
 `SequenceAssembler_Bowtie2RealR22c_Tests` (Genomics.Tests, `Unit/Alignment`): `ReadsAcrossRemovedNStretches_FullRecordEqualsRealBinary` (5 test cases, one per option set `--local -N 1`, `-N 1`, `--local -N 1 -k 3`, `--local`, defaults; 1,000 real rows each, 5,000 in all, full SAM record: flag, POS, MAPQ, CIGAR, AS, XS, XN, XM, MD, NM) and `Corpus_HoldsAtLeast200AlignmentsOverReferenceNs_AndReadsOfTheJoinedText`. Re-enabled: `SequenceAssembler_Bowtie2RealR20c_Tests.SingleEndOverNReference_FullRecordWithXn_EqualsRealBinary` now includes the 440 `--local -N 1` rows it used to skip (F1913). Oracle `tools/review/oracles/B10/bowtie2_real_r22c_oracle.py` (real bowtie2 2.5.2), corpus `TestData/Assembly/bowtie2_real_r22c_oracle.jsonl.gz`. Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R22c).
+
+## R32d additions
+
+| Test | Asserts |
+|------|---------|
+| `AlignRead_VeryShortTiedReads_EqualRealBowtie2` | 2,400 real bowtie2 rows of 2-6 base reads equal |
+| `AlignRead_EqualsTheStaticMethod_OnTheRealBowtie2Corpus_AlsoConcurrently` | `Bowtie2ReferenceIndex` = per-call method |
+| `MultiAndPairMethods_EqualTheStaticMethods_AndExhaustiveModeIsShared` | multi / pair / exhaustive entry points equal |
+| `AlignReads_EachResultEqualsAlignRead` (MCP) | `align_reads` = `align_read` per read |

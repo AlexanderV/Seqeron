@@ -33,7 +33,8 @@ public static partial class ComparativeGenomics
         public int ShuffleSeed { get; init; } = 1;
     }
 
-    /// <summary>One alignment of <see cref="SearchProteinsSsearch"/>, with the columns of <c>ssearch36 -m 8</c>.</summary>
+    /// <summary>One alignment of <see cref="SearchProteinsSsearch"/> or <see cref="SearchDnaFasta"/>, with the columns of
+    /// FASTA's <c>-m 8</c>.</summary>
     /// <param name="QueryId">Query id.</param>
     /// <param name="SubjectId">Library sequence id.</param>
     /// <param name="PercentIdentity">100 * identical residue pairs / <paramref name="AlignmentLength"/> (single precision,
@@ -45,7 +46,7 @@ public static partial class ComparativeGenomics
     /// <param name="QueryEnd">1-based last query residue.</param>
     /// <param name="SubjectStart">1-based first library residue.</param>
     /// <param name="SubjectEnd">1-based last library residue.</param>
-    /// <param name="Score">Smith-Waterman score.</param>
+    /// <param name="Score">Smith-Waterman score (<see cref="SearchDnaFasta"/>: FASTA's banded <c>opt</c> score).</param>
     /// <param name="EValue">E() for this library.</param>
     /// <param name="BitScore">Bit score.</param>
     public readonly record struct SsearchAlignment(
@@ -65,7 +66,7 @@ public static partial class ComparativeGenomics
     {
         /// <summary>The line <c>ssearch36 -m 8</c> prints for this alignment.</summary>
         public string ToTabularLine() => string.Create(CultureInfo.InvariantCulture,
-            $"{QueryId}\t{SubjectId}\t{PercentIdentity:F2}\t{AlignmentLength}\t{Mismatches}\t{GapResidues}\t{QueryStart}\t{QueryEnd}\t{SubjectStart}\t{SubjectEnd}\t{FormatGeneral2(EValue)}\t{BitScore:F1}");
+            $"{QueryId}\t{SubjectId}\t{PercentIdentity:F2}\t{AlignmentLength}\t{Mismatches}\t{GapResidues}\t{QueryStart}\t{QueryEnd}\t{SubjectStart}\t{SubjectEnd}\t{FormatGeneral2(EValue)}\t{FormatBitScore(BitScore)}");
 
         /// <summary>The same alignment as input of the Tettelin conservation rule, with the printed percent identity
         /// (two decimals), so the rule gives the result it gives on <c>-m 8</c> output.</summary>
@@ -279,6 +280,14 @@ public static partial class ComparativeGenomics
     }
 
     // C's "%.2g".
+    // printf("%.1f"): the statistics of degenerate score sets give infinite bit scores (FASTA prints inf / -inf).
+    private static string FormatBitScore(double value)
+    {
+        if (double.IsPositiveInfinity(value)) return "inf";
+        if (double.IsNegativeInfinity(value)) return "-inf";
+        return value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private static string FormatGeneral2(double value)
     {
         if (value == 0) return "0";

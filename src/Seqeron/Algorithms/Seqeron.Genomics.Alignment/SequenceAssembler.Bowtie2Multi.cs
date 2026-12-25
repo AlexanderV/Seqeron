@@ -69,8 +69,13 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         if (options.EffectiveHeuristic is null) throw new ArgumentException("options: AlignReadMulti requires the Bowtie 2 heuristic search (ReadPlacementOptions.ExhaustiveSearch / Ungapped / Bowtie1Exact have no -k/-a model).", nameof(options));
+        return AlignReadMultiOn(new PlacementContext(reference, useSeedIndex: false), read, options, includeReverseComplement, quality, phredOffset, readName);
+    }
+
+    private static IReadOnlyList<ReportedAlignment> AlignReadMultiOn(
+        PlacementContext ctx, string read, ReadPlacementOptions options, bool includeReverseComplement, string? quality, int phredOffset, string? readName)
+    {
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
-        var ctx = new PlacementContext(reference, useSeedIndex: false);
         var outcome = PlaceReadHeuristicAll(ctx, read, phred, readName, includeReverseComplement, options);
         if (outcome is null) return [];
         var res = new List<ReportedAlignment>(outcome.Selected.Count);

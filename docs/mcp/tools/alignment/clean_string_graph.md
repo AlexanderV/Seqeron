@@ -42,6 +42,7 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 | `maxEdges` | integer | No | Edge cap per read (SGA --max-edges, default 128). (default: 128) |
 | `fuzz` | integer | No | Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges). (default: 10) |
 | `removeDuplicateEdges` | boolean | No | SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true) |
+| `containedReads` | array | No | SGA SGContainRemoveVisitor (exact mode): per read, true = the read is contained in another; it is removed with all its edges before the clean-up. Omit when contained reads are already gone. |
 
 ## Output Schema
 

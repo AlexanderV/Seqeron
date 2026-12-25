@@ -19,7 +19,9 @@ identity over at least 50% of the protein / gene length: protein vs proteins (`s
 (`fasta`), protein vs translated genome DNA (`tfasty`). The tool applies this rule to the tabular output of the searches.
 The `ssearch` search can also be run by the tool itself (`otherProteins`, a port of ssearch36 36.3.8i: BLOSUM50, gap cost
 10 + 2k, E() <= 10; for fewer than 500 library proteins E() and bit scores come from shuffles with a fixed seed, while
-`ssearch36` seeds them from the clock); `fasta` and `tfasty` are not run here. For one strain pair:
+`ssearch36` seeds them from the clock). The `fasta` search can be run by the tool too (`otherGenome`, a port of the
+DNA search of fasta36 36.3.8i: both strands, +5/-4, gap cost 12 + 4k, E() < 2; fewer than 250 library pieces take E()
+from shuffles with a fixed seed). `tfasty` is not run here. For one strain pair:
 
 ```
 ssearch36 -m 8 A.faa B.faa          > proteinVsProteins
@@ -46,6 +48,7 @@ The genome searches find genes that are present in strain B's DNA but were not p
 | `minPercentIdentity` | number | No | Default 50 |
 | `minCoverage` | number | No | Default 0.5 (aligned query span / query length) |
 | `otherProteins` | array of Gene | No | Proteins of strain B: run search (i) here and add its alignments |
+| `otherGenome` | array of Gene | No | Genome sequences of strain B (`sequence` = DNA, IUPAC letters): run search (ii) here and add its alignments |
 
 ## Output Schema
 

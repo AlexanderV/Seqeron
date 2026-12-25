@@ -335,8 +335,13 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        return AlignReadOn(new PlacementContext(reference, useSeedIndex), read, options, includeReverseComplement, quality, phredOffset, readName);
+    }
+
+    private static ReadAlignment? AlignReadOn(
+        PlacementContext ctx, string read, ReadPlacementOptions options, bool includeReverseComplement, string? quality, int phredOffset, string? readName)
+    {
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
-        var ctx = new PlacementContext(reference, useSeedIndex);
         var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true, readName);
         return hit is null ? null : new ReadAlignment(hit.RefStart, hit.RefEnd, hit.Reverse, hit.Cigar, hit.Score, second, mapq, hit.Matches);
     }
@@ -404,7 +409,7 @@ public static partial class SequenceAssembler
     /// <summary>Reference shared by all reads of one coverage call: upper-cased text and the lazily built k-mer seed indices.</summary>
     private sealed class PlacementContext
     {
-        private readonly Dictionary<int, Dictionary<ulong, List<int>>> _indices = [];
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Dictionary<ulong, List<int>>> _indices = new();
 
         public PlacementContext(string reference, bool useSeedIndex)
         {
@@ -422,7 +427,7 @@ public static partial class SequenceAssembler
             UseSeedIndex = useSeedIndex && ascii;
         }
 
-        private readonly Dictionary<(long, int, long, long, long, long, long, long), long> _broken = [];
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, int, long, long, long, long, long, long), long> _broken = new();
 
         /// <summary>Memoised <see cref="MaxBrokenSegments"/> (reads of one length and penalty profile share the bound).</summary>
         public long MaxBroken(long budget, int seedLength, long mismatchCost, long nPenalty, long nBudget, long deletionCost, long insertionOpen, long insertionExtend)
