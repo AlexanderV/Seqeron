@@ -2035,7 +2035,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict Drosha and Dicer cleavage sites and the 5p/3p products of a pri-miRNA hairpin.</summary>
     [McpServerTool(Name = "predict_drosha_dicer_cleavage", Title = "miRNA — Predict Drosha/Dicer Cleavage", ReadOnly = true)]
-    [Description("Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). droshaRule: BasalJunction (default; ~11 bp from the basal junction, Han 2006) or ApicalJunction (~22 bp from the loop-stem junction, Zeng 2005). dicerRule: FivePrimeCounting (default; 22-nt 5p product, Park 2011) or ThreePrimeCounting (22-nt 3p product). Also reports the Auyeung 2013 CNNC and basal UG motifs. dotBracket (optional) is the stem structure to measure on; default = canonical Turner 2004 MFE fold. predicted=false when the junction is not a 5'-arm stem base or the stem is too short.")]
+    [Description("Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). droshaRule: BasalJunction (default; ~11 bp from the basal junction, Han 2006) or ApicalJunction (~22 bp from the loop-stem junction, Zeng 2005). dicerRule: FivePrimeCounting (default; 22-nt 5p product, Park 2011) or ThreePrimeCounting (22-nt 3p product). Also reports the Auyeung 2013 CNNC, basal UG and apical UGU/GUG motifs (a UGU or GUG starting at P22-P24 counted from the 5p cut, Fig. S7F; apicalUguGugStarts = their 0-based start indices). dotBracket (optional) is the stem structure to measure on; default = canonical Turner 2004 MFE fold. predicted=false when the junction is not a 5'-arm stem base or the stem is too short.")]
     public static PredictDroshaDicerCleavageResult PredictDroshaDicerCleavage(
         [Description("pri-miRNA nucleotide sequence (RNA or DNA)")] string sequence,
         [Description("0-based index of the 5'-arm base of the basal junction pair (first base pair of the stem)")] int basalJunction,
@@ -2063,7 +2063,7 @@ public partial class AnnotationTools
             v.BasalJunction, v.ApicalJunction, v.DroshaCut5Prime, v.DroshaCut3Prime,
             v.MatureStart, v.MatureEnd, v.StarStart, v.StarEnd, v.MatureSequence, v.StarSequence,
             v.Sequence, v.Structure, v.ThreePrimeOverhang, v.HasCnncMotif, v.HasBasalUgMotif,
-            v.DicerRule.ToString(), v.DroshaRule.ToString()));
+            v.DicerRule.ToString(), v.DroshaRule.ToString(), v.HasApicalUguGugMotif, v.ApicalUguGugStarts));
     }
 
     /// <summary>Find centered miRNA target sites (Shin et al. 2010).</summary>

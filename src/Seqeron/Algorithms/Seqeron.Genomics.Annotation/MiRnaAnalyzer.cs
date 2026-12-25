@@ -3003,6 +3003,17 @@ public static partial class MiRnaAnalyzer
 
         /// <summary>True iff U and G sit at positions −14 and −13 upstream of the 5p Drosha cut (basal UG motif, Auyeung et al. 2013).</summary>
         public bool HasBasalUgMotif { get; init; }
+
+        /// <summary>
+        /// 0-based start indices of the UGU/GUG trinucleotides that start at positions P22–P24 of the pre-miRNA
+        /// (P1 = the first nucleotide after the 5p Drosha cut; Auyeung et al. 2013, Fig. S7F); see
+        /// <see cref="FindApicalUguGugMotifs"/>. Computed from <see cref="Sequence"/> and <see cref="DroshaCut5Prime"/> (no stored list, so
+        /// value equality of the record is unchanged). Empty when the apical motif is absent.
+        /// </summary>
+        public IReadOnlyList<int> ApicalUguGugStarts => FindApicalUguGugMotifs(Sequence, DroshaCut5Prime);
+
+        /// <summary>True iff <see cref="ApicalUguGugStarts"/> is not empty (apical UGU/GUG motif present).</summary>
+        public bool HasApicalUguGugMotif => ApicalUguGugStarts.Count > 0;
     }
 
     // Drosha basal-junction "ruler": Drosha cleaves ~11 bp (≈ one helical turn) from the basal
@@ -3058,10 +3069,8 @@ public static partial class MiRnaAnalyzer
     /// <item>Dicer: the product measured from the anchored end is 22 nt (Park 2011, <paramref name="dicerRule"/>);
     /// the opposite product ends are found with the 2-nt-overhang pairing rule (miRDeep2 <c>find_star</c>:
     /// start = partner(end − 2) with bulge compensation, end = partner(start) + 2).</item>
-    /// <item>Auyeung (2013) basal UG (−14/−13) and downstream CNNC (+16..+18) flags. The apical UGU/GUG
-    /// motif is not flagged: the paper defines it only as enrichment "in this region of the loop"
-    /// (Fig. S7F window not given in the text; Fig. 7A says GUG at P22–P24, the mir-30a example is UGUG at
-    /// P24–P27, and that UGUG is paired in the RNAfold MFE apical stem), so no reproducible rule exists.</item>
+    /// <item>Auyeung (2013) basal UG (−14/−13), downstream CNNC (+16..+18) and apical UGU/GUG (a UGU or GUG
+    /// starting at P22–P24, Fig. S7F "Human UGU/GUG window"; <see cref="FindApicalUguGugMotifs"/>) flags.</item>
     /// </list>
     /// </summary>
     /// <param name="sequence">The pri-miRNA nucleotide sequence (RNA or DNA; T read as U; case-insensitive).</param>

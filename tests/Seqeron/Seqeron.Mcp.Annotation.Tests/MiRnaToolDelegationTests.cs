@@ -429,7 +429,7 @@ public class MiRnaToolDelegationTests
                     ? new PredictDroshaDicerCleavageResult(true, new DroshaDicerCleavageDto(v.BasalJunction, v.ApicalJunction,
                         v.DroshaCut5Prime, v.DroshaCut3Prime, v.MatureStart, v.MatureEnd, v.StarStart, v.StarEnd, v.MatureSequence,
                         v.StarSequence, v.Sequence, v.Structure, v.ThreePrimeOverhang, v.HasCnncMotif, v.HasBasalUgMotif,
-                        v.DicerRule.ToString(), v.DroshaRule.ToString()))
+                        v.DicerRule.ToString(), v.DroshaRule.ToString(), v.HasApicalUguGugMotif, v.ApicalUguGugStarts))
                     : new PredictDroshaDicerCleavageResult(false, null), $"{s} @{junction}");
         }
         Assert.That(predicted, Is.GreaterThan(3));

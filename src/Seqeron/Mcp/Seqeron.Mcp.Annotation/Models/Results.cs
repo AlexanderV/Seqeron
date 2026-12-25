@@ -765,7 +765,9 @@ public record DroshaDicerCleavageDto(
     bool HasCnncMotif,
     bool HasBasalUgMotif,
     string DicerRule,
-    string DroshaRule);
+    string DroshaRule,
+    bool HasApicalUguGugMotif,
+    IReadOnlyList<int> ApicalUguGugStarts);
 
 /// <summary>Result of find_centered_sites.</summary>
 public record FindCenteredSitesResult(IReadOnlyList<TargetSiteDto> Sites);

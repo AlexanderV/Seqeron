@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.ScorePreMiRnaFeatures",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3557",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3566",
   "description": "Evaluate the in-repo pre-miRNA logistic model on supplied features (freeEnergy, amfe, mfei, gcContent, pairedFraction).",
   "inputSchema": {
     "type": "object",

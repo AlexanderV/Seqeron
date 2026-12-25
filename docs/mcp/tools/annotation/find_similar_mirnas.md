@@ -19,7 +19,7 @@ Returns the database miRNAs whose seed differs from the query seed by at most `m
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3879](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3879)
+- Source: [MiRnaAnalyzer.cs#L3888](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3888)
 
 ## Input Schema
 
