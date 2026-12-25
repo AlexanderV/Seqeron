@@ -50,6 +50,10 @@
 | `FindCpGSites(sequence)` | EpigeneticsAnalyzer | Canonical | Returns 0-based positions of CpG dinucleotides |
 | `FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)` | EpigeneticsAnalyzer | Canonical | Takai & Jones (2002) Fig. 1 island search |
 | `CalculateCpGObservedExpected(sequence)` | EpigeneticsAnalyzer | Canonical | Gardiner-Garden & Frommer O/E ratio |
+| `CalculateCpGObservedExpected(sequence, CpGExpectedModel)` | EpigeneticsAnalyzer | Variant | Saxonov 2006 expected value optional |
+| `FindCpGIslands(sequence, CpGIslandCriteria)` | EpigeneticsAnalyzer | Variant | named presets |
+| `FindCpGIslandsEmboss(...)` | EpigeneticsAnalyzer | Variant | EMBOSS 6.6.0 `newcpgreport` |
+| `FindCpGIslandsUcsc(...)` | EpigeneticsAnalyzer | Variant | UCSC kent `cpg_lh` (cpgIslandExt) |
 
 ---
 
@@ -147,6 +151,19 @@
 ### 4.4 Review additions (2026-12-23, reference-locked)
 
 `FindCpGIslands_TakaiJones_*` (random island in AT flanks; trim Fig. 1H; two islands; join Fig. 1I; failed join Fig. 1J; strict 500/0.55/0.65 with length filter last; short candidates joined before the length filter), `FindCpGIslands_ExplicitWindow_ChangesSearchWindow`, `FindCpGIslands_MathematicalCpGIsland_ExcludedByMinWindowCpGCount` (the paper's own 150 C + 1 G example), `FindCpGIslands_MinWindowCpGCount_IsPerWindow_NotPerIsland`, `FindCpGIslands_NonPositiveWindow_YieldsNoIslands`, `CalculateCpGObservedExpected_LengthIncludesN` (R13), `CalculateCpGObservedExpected_IsNotKarlinRho` (R13); MCP `FindCpGIslands_MinWindowCpGCount_ExcludesMathematicalIsland`, `FindCpGIslands_JoinGapAndWindow_AreForwarded`.
+
+### 4.5 CpG-island variants (audit R2-A8, reference-locked)
+
+File `Unit/Annotation/EpigeneticsAnalyzer_CpGIslandVariants_Tests.cs`; data `TestData/CpGIslands/*.tsv` (embedded).
+
+| Group | Tests | Oracle |
+|-------|-------|--------|
+| Saxonov O/E | `Saxonov_ReproducesTable1NormalizedCpG` (5 rows), `ExpectedModels_MatchIndependentPythonEvaluation` (4), `Saxonov_NeverExceedsGardinerGardenFrommer_EqualWhenCEqualsG`, `Saxonov_DegenerateInput_IsZero` | Saxonov 2006 Table 1; TaJoCGI `winAnalyze` formula in Python |
+| Presets / model in the search | `Presets_HoldTheSourcedThresholds`, `CriteriaOverload_EqualsExplicitArguments_OnOracleSequences`, `SaxonovModel_RejectsCImbalancedCandidateThatGardinerGardenFrommerAccepts`, `SaxonovModel_SearchMatchesBruteForceWindowTest` | hand values (100 × CCCG: 4/3 vs 1.0), brute force |
+| EMBOSS | `FindCpGIslandsEmboss_MatchesNewcpgreport6_6_0` (one case per row of `emboss_newcpgreport_6.6.0.tsv`: 5 parameter sets on 20 sequences + 12 truncated + 4 tail cases), `…_TrailingIslandEndsOneBaseBeforeTheSequenceEnd_AsEmbossReports`, `…_DefaultsAreEmbossDefaults_CaseInsensitive`, `…_ReturnedStatisticsAreTheLibraryFormulas`, `…_NoIslandInputs_ReturnEmpty`, `…_InvalidWindowOrShift_Throws` | EMBOSS 6.6.0 `newcpgreport` (executed) |
+| UCSC | `FindCpGIslandsUcsc_MatchesCpgLhTranscription` (32 rows), `…_CgRepeat_HandComputedScoreWalk`, `…_ThresholdsAreStrict_And_CaseInsensitive`, `…_NoIslandInputs_ReturnEmpty`, `…_InvalidScores_Throw` | `cpg_lh.c` transcription; hand walk |
+
+MCP (`Seqeron.Mcp.Annotation.Tests`): `FindCpGIslands_MethodEmboss_MatchesNewcpgreportOracle`, `FindCpGIslands_MethodUcsc_MatchesCpgLhWalk`, `FindCpGIslands_PresetAndExpectedModel_AreForwarded`, `FindCpGIslands_UnknownMethodPresetOrModel_Throws`, `CpGObservedExpected_SaxonovModel_UsesGcContentSquared`.
 
 ## 6. Deviations and Assumptions
 

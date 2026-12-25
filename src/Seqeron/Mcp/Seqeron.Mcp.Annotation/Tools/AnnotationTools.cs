@@ -1118,36 +1118,75 @@ public partial class AnnotationTools
 
     /// <summary>Compute CpG observed/expected ratio.</summary>
     [McpServerTool(Name = "cpg_observed_expected", Title = "Epigenetics — CpG O/E Ratio", ReadOnly = true)]
-    [Description("Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.")]
+    [Description("Compute CpG observed/expected ratio. expectedModel 'gardiner_garden_frommer' (default): CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps); 'saxonov': 4·CpG·N/(C+G)² (Saxonov, Berg & Brutlag 2006: expected CpG = (GC content/2)²). Not the dinucleotide ρ_CG.")]
     public static CpGObservedExpectedResult CpGObservedExpected(
-        [Description("Nucleotide sequence")] string sequence)
+        [Description("Nucleotide sequence")] string sequence,
+        [Description("Expected-CpG model: 'gardiner_garden_frommer' (default) or 'saxonov'")] string expectedModel = "gardiner_garden_frommer")
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var ratio = EpigeneticsAnalyzer.CalculateCpGObservedExpected(sequence);
+        var ratio = EpigeneticsAnalyzer.CalculateCpGObservedExpected(sequence, ParseCpGExpectedModel(expectedModel, nameof(expectedModel)));
         return new CpGObservedExpectedResult(ratio);
     }
 
-    /// <summary>Identify CpG islands using Gardiner-Garden &amp; Frommer criteria.</summary>
+    private static CpGExpectedModel ParseCpGExpectedModel(string value, string parameterName) =>
+        (value ?? "").Trim().ToLowerInvariant().Replace('-', '_') switch
+        {
+            "gardiner_garden_frommer" or "ggf" or "gg&f" => CpGExpectedModel.GardinerGardenFrommer,
+            "saxonov" => CpGExpectedModel.Saxonov,
+            _ => throw new ArgumentException($"Unknown expectedModel '{value}'; use 'gardiner_garden_frommer' or 'saxonov'", parameterName)
+        };
+
+    /// <summary>Identify CpG islands (Takai &amp; Jones search, EMBOSS newcpgreport or UCSC cpgIslandExt).</summary>
     [McpServerTool(Name = "find_cpg_islands", Title = "Epigenetics — Find CpG Islands", ReadOnly = true)]
-    [Description("Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.")]
+    [Description("Identify CpG islands. method 'takai_jones' (default): the Takai & Jones (2002) search algorithm with Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E; ≥ thresholds). 'emboss': EMBOSS newcpgreport 6.6.0 (100-bp window averaged over 10 positions, strict > thresholds, minGc as percent; its trailing island ends one base early). 'ucsc': UCSC cpgIslandExt (cpg_lh running score, strict > thresholds, length > minLength). preset 'gardiner_garden_frommer' (200 bp, GC 0.5, O/E 0.6), 'takai_jones_2002' (500 bp, GC 0.55, O/E 0.65) or 'takai_jones_2002_saxonov' sets the thresholds; explicit parameters override it. expectedModel 'saxonov' uses Saxonov et al. 2006 O/E in the takai_jones method.")]
     public static FindCpGIslandsResult FindCpGIslands(
         [Description("Nucleotide sequence")] string sequence,
-        [Description("Minimum island length (nt)")] int minLength = 200,
-        [Description("Minimum GC fraction (0..1)")] double minGc = 0.5,
-        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6,
-        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)")] int joinGap = 100,
-        [Description("Search window in bp (omit = min(minLength, 200), the Takai & Jones window)")] int? windowLength = null,
-        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)")] int minWindowCpGCount = 0)
+        [Description("Minimum island length (nt); default 200 (preset or G-G&F)")] int? minLength = null,
+        [Description("Minimum GC fraction (0..1); default 0.5 (preset or G-G&F)")] double? minGc = null,
+        [Description("Minimum CpG observed/expected ratio; default 0.6 (preset or G-G&F)")] double? minCpGRatio = null,
+        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables); method takai_jones only")] int joinGap = 100,
+        [Description("Search window in bp (takai_jones: omit = min(minLength, 200); emboss: omit = 100, the newcpgreport -window)")] int? windowLength = null,
+        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7); method takai_jones only")] int minWindowCpGCount = 0,
+        [Description("Detection method: 'takai_jones' (default), 'emboss' or 'ucsc'")] string method = "takai_jones",
+        [Description("Named criteria preset: 'gardiner_garden_frommer', 'takai_jones_2002' or 'takai_jones_2002_saxonov'; omit for G-G&F defaults")] string? preset = null,
+        [Description("Expected-CpG model of the O/E criterion (method takai_jones): 'gardiner_garden_frommer' (default) or 'saxonov'; omit = the preset's model")] string? expectedModel = null,
+        [Description("Window step of method emboss (newcpgreport -shift, default 1)")] int embossShift = 1)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var islands = EpigeneticsAnalyzer
-            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)
-            .Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio))
-            .ToList();
+        var criteria = (preset ?? "").Trim().ToLowerInvariant().Replace('-', '_') switch
+        {
+            "" or "gardiner_garden_frommer" => CpGIslandCriteria.GardinerGardenFrommer1987,
+            "takai_jones_2002" => CpGIslandCriteria.TakaiJones2002,
+            "takai_jones_2002_saxonov" => CpGIslandCriteria.TakaiJones2002Saxonov,
+            _ => throw new ArgumentException($"Unknown preset '{preset}'; use 'gardiner_garden_frommer', 'takai_jones_2002' or 'takai_jones_2002_saxonov'", nameof(preset))
+        };
+        int length = minLength ?? criteria.MinLength;
+        double gc = minGc ?? criteria.MinGc;
+        double ratio = minCpGRatio ?? criteria.MinCpGRatio;
+        var model = expectedModel is null ? criteria.ExpectedModel : ParseCpGExpectedModel(expectedModel, nameof(expectedModel));
+
+        IEnumerable<(int Start, int End, double GcContent, double CpGRatio)> found;
+        switch ((method ?? "").Trim().ToLowerInvariant())
+        {
+            case "takai_jones" or "takai-jones" or "":
+                found = EpigeneticsAnalyzer.FindCpGIslands(sequence, length, gc, ratio, joinGap, windowLength, minWindowCpGCount, model);
+                break;
+            case "emboss":
+                found = EpigeneticsAnalyzer.FindCpGIslandsEmboss(
+                    sequence, windowLength ?? EpigeneticsAnalyzer.EmbossCpGWindow, embossShift, length, ratio, gc * 100.0);
+                break;
+            case "ucsc":
+                found = EpigeneticsAnalyzer.FindCpGIslandsUcsc(sequence, length, gc, ratio);
+                break;
+            default:
+                throw new ArgumentException($"Unknown method '{method}'; use 'takai_jones', 'emboss' or 'ucsc'", nameof(method));
+        }
+
+        var islands = found.Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio)).ToList();
         return new FindCpGIslandsResult(islands);
     }
 

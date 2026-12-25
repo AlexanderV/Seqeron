@@ -5,14 +5,25 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateCpGObservedExpected",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L436",
-  "description": "Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L446",
+  "description": "Compute CpG observed/expected ratio. expectedModel 'gardiner_garden_frommer' (default): CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps); 'saxonov': 4·CpG·N/(C+G)² (Saxonov, Berg & Brutlag 2006: expected CpG = (GC content/2)²). Not the dinucleotide ρ_CG.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "sequence": { "type": "string", "description": "Nucleotide sequence", "minLength": 1 }
+      "sequence": {
+        "type": "string",
+        "description": "Nucleotide sequence",
+        "minLength": 1
+      },
+      "expectedModel": {
+        "type": "string",
+        "description": "Expected-CpG model: 'gardiner_garden_frommer' (default) or 'saxonov'",
+        "default": "gardiner_garden_frommer"
+      }
     },
-    "required": ["sequence"]
+    "required": [
+      "sequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -22,21 +33,38 @@
         "description": "Observed CpG / expected CpG = CpG_count / ((C_count * G_count) / length); 0 when expected is 0"
       }
     },
-    "required": ["ratio"]
+    "required": [
+      "ratio"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown expectedModel"
+    }
   ],
   "examples": [
     {
       "name": "CpG-rich sequence",
-      "input": { "sequence": "CGCGCG" },
-      "output": { "ratio": 2.0 }
+      "input": {
+        "sequence": "CGCGCG"
+      },
+      "output": {
+        "ratio": 2.0
+      }
     },
     {
       "name": "No CpG dinucleotide",
-      "input": { "sequence": "ATGCATGC" },
-      "output": { "ratio": 0.0 }
+      "input": {
+        "sequence": "ATGCATGC"
+      },
+      "output": {
+        "ratio": 0.0
+      }
     }
   ]
 }
