@@ -44,7 +44,7 @@ A missing reads or referenceGenes list, mates of another number than reads, a qu
 
 ## Limitations
 
-Databases are caller-supplied; none is bundled. ResFinder's HTML/JSON file layout is not provided.
+Databases are caller-supplied; none is bundled. ResFinder's JSON file and phenotype tables: `run_resfinder_on_reads`.
 
 ## Example
 

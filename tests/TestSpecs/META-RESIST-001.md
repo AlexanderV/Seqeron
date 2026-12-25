@@ -147,6 +147,22 @@ fixture (`tools/review/oracles/B17/amrfinder_organism_fixture.py`).
 
 Differential tests (random data): `kma_oracle.py`, `kma_resfinder_oracle.py`.
 
+### 4.z ResFinder run: per-class databases, phenotype, result files (B17 WP26)
+
+`MetagenomicsAnalyzer_ResFinderRun_Tests`; inputs and expected values are written by
+`tools/review/oracles/B17/resfinder_run_fixture.py` from ResFinder 4.7.3.
+
+| ID | Case | Expected |
+|----|------|----------|
+| RF1 | two classes with genes 98 % identical, one contig | both genes (one database per class); one class: the better one only |
+| RF2 | contigs: genes, a split-free partial gene, a gyrase-like point mutation, species `ecoli` | JSON regions and phenotypes, `pheno_table.txt`, panel table (row order free), five text files equal ResFinder |
+| RF3 | the same as 100 bp reads (KMA) | as RF2 |
+| RF4 | no species, no point database | no panel table; point-table antibiotics absent |
+| RF5 | found gene without a phenotype row; null / invalid arguments | exceptions |
+
+Differential tests (random data, genes of resfinder_db, pointfinder_db, disinfinder_db): `resfinder_run_oracle.py`
+(contigs and `--reads`).
+
 ---
 
 ## 5. Test Files
@@ -155,6 +171,8 @@ Differential tests (random data): `kma_oracle.py`, `kma_resfinder_oracle.py`.
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_ResFinderRun_Tests.cs` (+ `.Data.cs`)
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/RunResFinderTests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_ReadResistance_Tests.cs`
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceFromReadsTests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`

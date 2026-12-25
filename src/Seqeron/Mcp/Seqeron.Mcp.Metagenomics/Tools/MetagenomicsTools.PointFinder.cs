@@ -14,7 +14,7 @@ public partial class MetagenomicsTools
         [Description("Assembled contigs (id + nucleotide sequence).")] IReadOnlyList<GeneInput> contigs,
         [Description("One species database as file contents.")] PointFinderDatabaseInput database,
         [Description("Minimum identity 0-1 of a hit (ResFinder -t_p; default 0.80).")] double identityThreshold = MetagenomicsAnalyzer.DefaultPointFinderIdentityThreshold,
-        [Description("Minimum coverage 0-1 of a gene by its joined hits (ResFinder -l_p; default 0.60).")] double coverageThreshold = MetagenomicsAnalyzer.DefaultPointFinderCoverageThreshold,
+        [Description("Minimum coverage 0-1 of a gene by its joined hits (ResFinder -l_p; default here 0.60, the command line applies 0.01 when not given).")] double coverageThreshold = MetagenomicsAnalyzer.DefaultPointFinderCoverageThreshold,
         [Description("Report mutations the database does not list as well (ResFinder -u).")] bool includeUnknownMutations = false,
         [Description("Ignore indels (ResFinder --ignore_indels).")] bool ignoreIndels = false,
         [Description("Keep comparing after a premature stop codon (ResFinder --ignore_stop_codons).")] bool ignoreStopCodons = false,

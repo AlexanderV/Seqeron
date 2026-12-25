@@ -40,8 +40,30 @@ gene against the contigs, `-perc_identity` = identity threshold, and selects hit
   exceed 1);
 - finally coverage ≥ `min_cov` (0.60).
 
-A contig reports one best gene **per locus**, on either strand. Identity default: 0.90 is the web-service operating
+ResFinder keeps one gene file — one BLAST database — per antibiotic class (`config`), and `Blaster` searches and
+selects each database on its own: the competition and the split-gene combination happen within a class, so two
+near-identical genes of different classes are both reported (B17 WP26).
+
+A contig reports one best gene **per locus and class**, on either strand. Identity default: 0.90 is the web-service operating
 point [3]; the ResFinder 4 command line defaults to 0.80 [2]; the 2012 publication used 100 % with 2/5 coverage [1].
+
+### 2.1.1 Phenotype prediction and result files
+
+`RunResFinder` / `RunResFinderOnReads` reproduce `run_resfinder.py` 4.7.3 [2] over a `ResFinderDatabase`
+(`phenotypes.txt`, `antibiotic_classes.txt`, `config`, `phenotype_panels.txt`, optional DisinFinder database) and
+optionally a `PointFinderDatabase`:
+
+- every found gene is one feature `gene_accession` (its first hit); every variation one feature; features are looked up
+  in the phenotype tables, required mutations applied (`res_profile.py`), and every antibiotic of the tables reported;
+- `pheno_table.txt`: match grade 3 for a mutation, else 1 when the alignment length differs from the gene, 2 when the
+  identity is below 100 %, else 3; the grade of an antibiotic is the highest; mutations are never listed as genetic
+  background (ResFinder behaviour);
+- species panel table: only a panel of exactly the species' name (the genus fallback of ResFinder does not work);
+- JSON (`cgelib` 0.7.5 `Result`), `*_results_tab.txt`, `*_results_table.txt` (`tabulate` psql), `*_results.txt`,
+  `*_Resistance_gene_seq.fsa`, `*_Hit_in_genome_seq.fsa`, including ResFinder's repetition of split-gene rows in the
+  tables of later databases.
+
+Checked against the unmodified reference by `tools/review/oracles/B17/resfinder_run_oracle.py`.
 
 ### 2.2 RGI protein homolog model
 
@@ -79,7 +101,8 @@ directory of the PointFinder database (`genes.txt`, `phenotypes.txt` or the lega
 - **Search** — every gene of `genes.txt` through the `Blaster` selection of §2.1 (`cut_off=False`, minimum coverage 1 %,
   no overlap allowed, `-perc_identity` = identity threshold). `find_best_seqs` joins the hits of a gene (the alignments
   are concatenated over the reference, overlaps removed); the gene counts when its coverage reaches the threshold
-  (`-l_p`, default 0.60; `-t_p` default 0.80). Genes named `x-promoter-size-Nbp` are reported as `x-promoter`, after
+  (`-l_p`; 0.60 here, the value of ResFinder's environment-variable table, while the 4.7.3 command line applies
+  0.01 when the option is not given; `-t_p` default 0.80). Genes named `x-promoter-size-Nbp` are reported as `x-promoter`, after
   the other genes.
 - **Comparison** — RNA genes and the promoter part of a promoter gene: nucleotide by nucleotide (`r.2058A>G`,
   `n.-42C>T`, `r.150delA`, insertions); coding regions codon by codon with the standard code (`p.S83L`). Indels are
@@ -205,6 +228,7 @@ entry; RNA genes get the protein table layout (the whole template name is looked
 | `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
 | `FindResistanceGenesInContigs` | contigs (IUPAC), `RgiModel`s of any type, `RgiContigOptions` (LowQuality, IncludeLoose, IncludeNudge, MaxEValue 10, MetagenomicModels) | `RgiContigAnalysis`: mode, ORFs, `RgiContigHit` (protein hit, ORF, contig coordinates, nudge columns), rRNA hits |
 | `FindPointMutations` | contigs, `PointFinderDatabase` (`Parse` of the species files), identity 0.80, coverage 0.60, unknown / ignore-indels / ignore-stops switches, genes | `PointFinderResult`: regions (identity, coverage, coordinates), variants (name, type, position, codons, amino acids, known), phenotype per antibiotic, ResFinder's two text reports |
+| `RunResFinder` / `RunResFinderOnReads` | contigs or reads (+ mates), `ResFinderDatabase`, `ResFinderRunOptions` (identity 0.90, coverage 0.60, overlap 30, species, sample name, PointFinder options), optional `PointFinderDatabase` | `ResFinderRunResult`: genes, point mutations, phenotype per antibiotic, result summary, JSON, phenotype tables, text files |
 | `KmaMapReads` | database (header, sequence), reads, mates, `KmaOptions` (EValue 1.0, Nanopore, MinimumDepth, CorrectReferenceDefects) | `KmaHit` per `.res` line with its `.aln` alignment, in template order |
 | `FindAntibioticResistanceGenesInReads` | reads, mates, reference genes (one KMA database per class), identity 0.90, coverage 0.60, `KmaOptions` | `ReadResistanceHit` (identity, coverage, depth, ResFinder's reference positions, alignment) |
 | `FindPointMutationsInReads` | reads, mates, `PointFinderDatabase`, `PointFinderOptions` (with `Nanopore`), KMA index records (default: the genes in file-name order) | `PointFinderResult` (regions with depth, no contig coordinates) |
@@ -308,8 +332,10 @@ unit-test values.
 
 ## 6. Limitations
 
-Databases and cut-offs are caller-supplied. Not covered: ResFinder's HTML / JSON file layout (the results are returned as
-objects and as the two text reports), KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
+Databases and cut-offs are caller-supplied. In the JSON file database versions / commits are caller text or
+`unknown`, the software record has no command line, random key suffixes are `;;2`, …, and where ResFinder's order
+depends on Python's hash seed (phenotype column, panel rows) the order of first appearance is used. Not covered:
+ResFinder's HTML output, KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
 knock-out / efflux meta-models and RGI `bwt`.
 
 ## 7. Example

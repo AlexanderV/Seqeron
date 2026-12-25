@@ -14,7 +14,9 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>ResFinder 4 command-line default minimum identity (<c>-t</c>), which PointFinder inherits.</summary>
     public const double DefaultPointFinderIdentityThreshold = 0.80;
 
-    /// <summary>ResFinder 4 command-line default minimum coverage (<c>-l</c>), which PointFinder inherits.</summary>
+    /// <summary>Minimum coverage of a PointFinder gene: the value of ResFinder's environment-variable table
+    /// (<c>CGE_RESFINDER_POINT_COV</c> 0.60). The 4.7.3 command line itself applies 0.01 when <c>-l_p</c> is not
+    /// given (<c>config.py</c>); pass 0.01 to reproduce such a run.</summary>
     public const double DefaultPointFinderCoverageThreshold = 0.60;
 
     /// <summary>Settings of <see cref="FindPointMutations"/>.</summary>
@@ -145,8 +147,8 @@ public static partial class MetagenomicsAnalyzer
     /// nucleotide by nucleotide for the genes of <c>RNA_genes.txt</c> and for the promoter part of
     /// <c>…-promoter-size-Nbp</c> genes.</para>
     /// <para>The output is ResFinder 4.7.3's, defects included (see <see cref="PointFinderOptions.CorrectReferenceDefects"/>
-    /// to correct them). For sequencing reads use <see cref="FindPointMutationsInReads"/>. The HTML/JSON file layout is not
-    /// provided.</para>
+    /// to correct them). For sequencing reads use <see cref="FindPointMutationsInReads"/>. ResFinder's JSON file and the
+    /// phenotype tables are written by <see cref="RunResFinder"/>.</para>
     /// </remarks>
     /// <param name="contigs">Assembled contigs (id, nucleotide sequence).</param>
     /// <param name="database">Species database (<see cref="PointFinderDatabase.Parse"/>).</param>
