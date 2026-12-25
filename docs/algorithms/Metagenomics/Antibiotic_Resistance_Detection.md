@@ -329,7 +329,7 @@ unit-test values.
 | 4 | AMRFinderPlus | the organism tables, `stx.prot` and the database files are caller-supplied (`AmrOrganismData`); GFF files are read by `ReadAmrGff` (`-g`; contig and protein identifiers follow `--annotation_format`) |
 | 7 | Read input, stale ConClave assignment (KMA defect 1) | when the stale buffer value is no template KMA writes outside its arrays; such a pair is skipped |
 | 5 | RGI contig input, metagenomic mode | the library's own pre-trained models instead of Prodigal's 50 GPL-3.0 models, unless the caller passes them (`MetagenomicModels`); with Prodigal's models the output equals RGI's |
-| 6 | RGI contig input | Prodigal's truncation of training input beyond 32 Mb is not reproduced; DIAMOND and pyrodigal ORF finder options of RGI are not provided |
+| 6 | RGI contig input | training input beyond 32 Mb is cut as by Prodigal, assuming 60 bases per FASTA line (`TrainRbsModel(..., fastaLineWidth)` for another width); a single contig of 32 Mb or more, which Prodigal refuses to predict, is predicted. DIAMOND and pyrodigal ORF finder options of RGI are not provided |
 | 3 | PointFinder defects of ResFinder 4.7.3 (kept by default, `CorrectReferenceDefects` removes them) | the drug string of a "stop codon" section and every drug / PMID of a legacy table is joined character by character (`R, i, f, a, ...`); a required mutation counts only when it lies in a gene searched earlier; `-g` drops the "excluded" section |
 
 ## 6. Limitations
