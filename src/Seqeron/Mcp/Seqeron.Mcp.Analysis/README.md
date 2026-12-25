@@ -39,7 +39,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `create_pwm` | Build a log-odds Position Weight Matrix (4×L; rows A,C,G,T) from aligned, equal-length DNA sequences (Biopython counts.normalize(pseudocounts).log_odds(background)): scalar pseudocount, per-base pseudocounts, or JASPAR pseudocounts… |
 | `cumulative_gc_skew` | Cumulative GC skew along the sequence — minimum approximates origin and maximum approximates terminus of replication. |
 | `dangling_end_energy` | 5' or 3' dangling-end stacking energy for an RNA helix end. |
-| `dcj_distance` | Double-cut-and-join distance between two signed multichromosomal (linear / circular) genomes, optionally with an optimal sorting scenario; genes without an ortholog are removed. |
+| `dcj_distance` | Double-cut-and-join distance between two signed multichromosomal (linear / circular) genomes, optionally with an optimal sorting scenario; genes without an ortholog are removed, or with `countIndels` counted as segment insertions / deletions (DCJ-indel distance). |
 | `detect_pseudoknots` | Identifies pseudoknots as crossing base pairs: i < i' < j < j' for pairs (i,j) and (i',j'). |
 | `detect_rearrangements` | Rearrangement breakpoints between two gene orders (inversion / transposition / translocation / fusion / fission), the breakpoint distance and optionally deleted / inserted gene segments. |
 | `dinucleotide_frequencies` | Frequency of each adjacent dinucleotide over the alphabet A/T/G/C/U. |

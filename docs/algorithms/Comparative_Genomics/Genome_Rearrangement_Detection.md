@@ -19,7 +19,8 @@ bound on the reversal distance (`d ≥ b/2`) [3]. Multichromosomal, circular and
 compared as sets of adjacencies and telomeres, with breakpoint distance `d_BP = n − a − e/2` [2].
 
 The double-cut-and-join (DCJ) distance with an optimal sorting scenario [7][4] gives the minimum number of
-operations for the same genomes (§4.4).
+operations for the same genomes (§4.4); with unequal gene content (no duplicated genes) the DCJ-indel distance and
+sorting [6][8] are in §4.5.
 
 ## 2. Scientific / Formal Basis
 
@@ -166,13 +167,42 @@ Excision, Integration, CircularFusion, CircularFission. Operations are produced 
 optimal scenario; it may pass through circular chromosomes even between linear genomes (the HP model, which forbids
 them, is a different distance [4]).
 
-**Unequal gene content.** DCJ is defined on equal, unduplicated gene sets [4]. Genes without an ortholog are removed
-first (distance between the induced genomes; a chromosome without a common gene disappears) and no indel is counted.
-The DCJ-indel distance of [6] is not computed.
+**Unequal gene content.** DCJ is defined on equal, unduplicated gene sets [4]. `CalculateDcjDistance` / `SortByDcj`
+remove genes without an ortholog first (distance between the induced genomes; a chromosome without a common gene
+disappears) and count no indel; §4.5 counts them.
 
 **Verification.** Exhaustive breadth-first search over all DCJ operations, independent of the library: distances for
 all 583,696 ordered pairs of genomes on 4 genes (and all pairs on 1-3 genes); scenarios (each step a DCJ operation,
 type, cut / joined, final genome, length = BFS distance) for 133,880 pairs on 1-7 genes; 0 differences.
+
+### 4.5 DCJ-indel distance and sorting
+
+Model [6][8]: DCJ operations, deletions of a contiguous segment of genome-1-only genes and insertions of a contiguous
+segment of genome-2-only genes, each of cost 1; common genes are never deleted or inserted; no duplicated genes;
+intermediate genomes may contain circular chromosomes (general, not the restricted model).
+
+The relational graph has the common-gene adjacencies and telomeres of both genomes, each labelled with the unique genes
+between its ends; a linear chromosome without a common gene is a path of its own, a circular one a *singleton*. A *run*
+is a maximal sequence of labelled vertices of one genome along a component (empty labels do not break it); a component
+with `Λ ≥ 1` runs has indel-potential `λ = ⌈(Λ + 1)/2⌉`, else 0 ([8] Proposition 17; singletons 1). Paths are typed by
+their end genomes and runs (AA_A, AA_B, AA_AB, BB_A, BB_B, BB_AB, AB_AB, AB_BA), and
+
+`d = d_DCJ + Σ λ(C) − 2P − 3Q − 2T − S − 2M − N` ([8] Theorem 8),
+
+where P, Q, T, S, M, N count the recombination groups of [8] Table 5.3, applied greedily in that order.
+`CalculateDcjIndelDistance` computes it (one walk per component). `SortByDcjIndel` follows [8] Algorithm 5.1 (sorting
+with a minimum number of DCJs): path recombinations (AA with BB first, which are gaining), then in every DCJ-unsorted
+component gaining DCJs that keep `λ`, then the deletions; operations are found on both genomes and those of genome 2
+are reported reversed (a deletion there is an insertion). The DCJ inside a step is chosen by evaluating the formula
+(cuts before or after a label), so every reported operation lowers the distance by exactly one. Cost: polynomial,
+quadratic per operation within a component (1,000 common genes with about 400 unique: a few seconds); the distance is linear.
+
+**Verification.** Independent Python search over gene-level DCJs, segment deletions and insertions. Exhaustive BFS:
+about 950,000 genome pairs (0-3 common genes, up to 2 unique per genome; linear, circular, multichromosomal) with equal
+distances, every checked scenario legal, of length = distance and with the smallest number of DCJs among optimal ones.
+Random pairs up to 8 common genes: several hundred thousand legal scenarios of formula length that exercise all
+recombination groups, and on over 2,000 pairs no operation (more than 1.2 million neighbours) lowers the formula by more
+than one (together: exactness on those pairs).
 
 ## 5. Implementation Notes
 
@@ -184,6 +214,7 @@ type, cut / joined, final genome, length = BFS distance) for 133,880 pairs on 1-
 - `ComparativeGenomics.CalculateBreakpointDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `n − a − e/2` [2].
 - `ComparativeGenomics.CalculateDcjDistance(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: `N − (C + I/2)` [4] (`ComparativeGenomics.Dcj.cs`).
 - `ComparativeGenomics.SortByDcj(...)`: one optimal DCJ scenario [4]. MCP: `dcj_distance`.
+- `ComparativeGenomics.CalculateDcjIndelDistance(...)` / `SortByDcjIndel(...)`: DCJ-indel distance and one optimal scenario [6][8] (`ComparativeGenomics.DcjIndel.cs`). MCP: `dcj_distance` with `countIndels`.
 - `ComparativeGenomics.ClassifyRearrangement(rearrangement)`: maps a breakpoint event to its `RearrangementType`.
 - `ComparativeGenomics.FindUnsharedGeneSegments(genome1Genes, genome2Genes, orthologMap, circularChromosomes)`: one `Deletion` (genome 1) or `Insertion` (genome 2) event per maximal run of genes without an ortholog [6]; `Length` = number of genes, `GenomeId`/`Position` = first gene of the run, `TargetPosition` = the flanking extremities (`"h1_h|h2_t"`, `"telomere|h1_t"`, `"telomere|telomere"`; null for a whole circle).
 
@@ -210,7 +241,7 @@ test is the exact signed-permutation criterion regardless of absolute coordinate
 **Intentionally simplified:**
 
 - Type labels use the **local** signature of each boundary; they are exact when a single reversal, transposition, fusion or fission separates the genomes. With several operations a boundary alone does not determine the scenario: the output of `DetectRearrangements` is breakpoint boundaries, not a minimal rearrangement scenario (`SortByDcj` gives a minimal DCJ scenario).
-- Unshared segments are reported as they stand in the given genomes. A DCJ scenario can accumulate several runs and delete or insert them at once [6], so the number of events is an upper bound of the indel operations, not the DCJ-indel distance.
+- Unshared segments are reported as they stand in the given genomes. A DCJ scenario can accumulate several runs and delete or insert them at once [6], so the number of events is an upper bound of the indel operations; `CalculateDcjIndelDistance` (§4.5) gives the DCJ-indel distance.
 
 **Not implemented:**
 
@@ -279,3 +310,4 @@ Lecture 16 example [3].
 5. Bergeron A, Mixtacki J, Stoye J. 2008. On computing the breakpoint reuse rate in rearrangement scenarios. RECOMB-CG 2008. https://www.techfak.uni-bielefeld.de/~stoye/files/rcg2008final.pdf
 6. Braga MDV, Willing E, Stoye J. 2010. Genomic distance with DCJ and indels. WABI 2010 (journal version: J. Comput. Biol. 18:1167–1184, 2011). https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2010final_dcjindel.pdf
 7. Yancopoulos S, Attie O, Friedberg R. 2005. Efficient sorting of genomic permutations by translocation, inversion and block interchange. *Bioinformatics* 21(16):3340–3346. https://doi.org/10.1093/bioinformatics/bti535
+8. Braga MDV. Genome Comparison: Large-scale Rearrangements and Indels (habilitation thesis, Bielefeld), chapter 5. https://www.cebitec.uni-bielefeld.de/~mbraga/doc/bragaHabilitation.pdf

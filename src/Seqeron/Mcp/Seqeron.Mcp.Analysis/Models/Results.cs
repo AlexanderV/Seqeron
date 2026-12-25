@@ -1046,9 +1046,11 @@ public record DcjChromosomeItem(DcjGeneItem[] Genes, bool IsCircular);
 
 /// <summary>
 /// One DCJ operation: type (Inversion, Translocation, Fusion, Fission, Circularization, Linearization, Excision,
-/// Integration, CircularFusion, CircularFission), adjacencies / telomeres cut and joined, and the genome after it.
+/// Integration, CircularFusion, CircularFission, and with indels Deletion, Insertion), adjacencies / telomeres cut and
+/// joined, the genome after it, and the genes removed or added by a Deletion / Insertion (else null).
 /// </summary>
-public record DcjOperationItem(string Type, string[] Cut, string[] Joined, DcjChromosomeItem[] Genome);
+public record DcjOperationItem(
+    string Type, string[] Cut, string[] Joined, DcjChromosomeItem[] Genome, DcjGeneItem[]? Segment = null);
 
 /// <summary>Result of <c>dcj_distance</c>; <c>Scenario</c> is null unless requested.</summary>
 public record DcjDistanceResult(int Distance, DcjOperationItem[]? Scenario = null);

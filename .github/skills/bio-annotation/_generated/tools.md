@@ -230,7 +230,7 @@
 | `count_model_shrink_fold_changes` | Annotation | `TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges` | [doc](../../../../docs/mcp/tools/annotation/count_model_shrink_fold_changes.md) |
 | `count_model_wald_test` | Annotation | `TranscriptomeAnalyzer.CountModel.WaldTest` | [doc](../../../../docs/mcp/tools/annotation/count_model_wald_test.md) |
 | `count_targetscan_orf_8mer_sites` | Annotation | `MiRnaAnalyzer.CountTargetScanOrf8merSites` | [doc](../../../../docs/mcp/tools/annotation/count_targetscan_orf_8mer_sites.md) |
-| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
+| `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
 | `cpat_train` | Annotation | `GenomeAnnotator.CpatModel.Train` | [doc](../../../../docs/mcp/tools/annotation/cpat_train.md) |
 | `cpg_observed_expected` | Annotation | `EpigeneticsAnalyzer.CalculateCpGObservedExpected` | [doc](../../../../docs/mcp/tools/annotation/cpg_observed_expected.md) |
 | `create_mirna` | Annotation | `MiRnaAnalyzer.CreateMiRna` | [doc](../../../../docs/mcp/tools/annotation/create_mirna.md) |

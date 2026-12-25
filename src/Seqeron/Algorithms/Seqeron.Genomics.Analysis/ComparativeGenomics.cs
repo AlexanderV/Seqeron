@@ -944,7 +944,7 @@ public static partial class ComparativeGenomics
     /// <see cref="DetectRearrangements"/> does (<c>"h1_h|h2_t"</c>, <c>"telomere|h1_t"</c>, <c>"telomere|telomere"</c>),
     /// and is null for a whole circular chromosome. Each event is one segment present in the genomes as given; a
     /// rearrangement scenario can bring segments together first and remove them in fewer operations, so the number of
-    /// events is an upper bound of the indel operations, not the DCJ-indel distance. Duplicated genes are not modelled:
+    /// events is an upper bound of the indel operations (see <see cref="CalculateDcjIndelDistance"/>). Duplicated genes are not modelled:
     /// a copy without an ortholog pair is part of an unshared segment.
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>

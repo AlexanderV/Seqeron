@@ -3137,13 +3137,14 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "dcj_distance", Title = "Comparative — DCJ Distance", ReadOnly = true)]
-    [Description("Double-cut-and-join (DCJ) distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. genomeId names the chromosome. Genes without an ortholog are removed from both genomes first and no insertion / deletion is counted.")]
+    [Description("Double-cut-and-join (DCJ) distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. genomeId names the chromosome. Genes without an ortholog are removed from both genomes first and no insertion / deletion is counted, unless countIndels is true: then the DCJ-indel distance (Braga, Willing & Stoye 2011) is returned, where inserting or deleting one contiguous segment of unshared genes costs one operation (no duplicated genes).")]
     public static DcjDistanceResult DcjDistance(
         [Description("Genes of genome 1, in chromosomal order.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2, in chromosomal order.")] GeneInput[] genome2Genes,
         [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
         [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
-        [Description("Also return one optimal sorting scenario from genome 1 to genome 2 (default false).")] bool includeScenario = false)
+        [Description("Also return one optimal sorting scenario from genome 1 to genome 2 (default false).")] bool includeScenario = false,
+        [Description("Count segment insertions and deletions of genes without an ortholog: DCJ-indel distance (default false).")] bool countIndels = false)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -3154,14 +3155,22 @@ public class AnalysisTools
 
         var genes1 = ToGenes(genome1Genes);
         var genes2 = ToGenes(genome2Genes);
-        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CalculateDcjDistance(genes1, genes2, orthologMap, circularChromosomes);
-        var scenario = includeScenario
+        var distance = countIndels
             ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
-                .SortByDcj(genes1, genes2, orthologMap, circularChromosomes)
-                .Select(MapDcjOperation)
-                .ToArray()
-            : null;
+                .CalculateDcjIndelDistance(genes1, genes2, orthologMap, circularChromosomes)
+            : global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .CalculateDcjDistance(genes1, genes2, orthologMap, circularChromosomes);
+        DcjOperationItem[]? scenario = null;
+        if (includeScenario)
+        {
+            var operations = countIndels
+                ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                    .SortByDcjIndel(genes1, genes2, orthologMap, circularChromosomes)
+                : global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                    .SortByDcj(genes1, genes2, orthologMap, circularChromosomes);
+            scenario = operations.Select(MapDcjOperation).ToArray();
+        }
+
         return new DcjDistanceResult(distance, scenario);
     }
 
@@ -3173,7 +3182,8 @@ public class AnalysisTools
             o.Genome
                 .Select(c => new DcjChromosomeItem(
                     c.Genes.Select(g => new DcjGeneItem(g.GeneId, g.Strand.ToString())).ToArray(), c.IsCircular))
-                .ToArray());
+                .ToArray(),
+            o.Segment?.Select(g => new DcjGeneItem(g.GeneId, g.Strand.ToString())).ToArray());
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
     [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for the alignment methods).")]
