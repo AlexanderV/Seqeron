@@ -47,7 +47,13 @@ public static partial class ComparativeGenomics
         CircularFusion,
 
         /// <summary>A circular chromosome is split into two circular chromosomes.</summary>
-        CircularFission
+        CircularFission,
+
+        /// <summary>A contiguous segment of genome-1-only genes is removed (DCJ-indel model).</summary>
+        Deletion,
+
+        /// <summary>A contiguous segment of genome-2-only genes is added (DCJ-indel model).</summary>
+        Insertion
     }
 
     /// <summary>
@@ -59,7 +65,14 @@ public static partial class ComparativeGenomics
         DcjOperationType Type,
         IReadOnlyList<string> Cut,
         IReadOnlyList<string> Joined,
-        IReadOnlyList<DcjChromosome> Genome);
+        IReadOnlyList<DcjChromosome> Genome)
+    {
+        /// <summary>
+        /// The genes removed or added by a <see cref="DcjOperationType.Deletion"/> or
+        /// <see cref="DcjOperationType.Insertion"/>, in chromosomal order; null for a DCJ.
+        /// </summary>
+        public IReadOnlyList<DcjGene>? Segment { get; init; }
+    }
 
     /// <summary>
     /// Double-cut-and-join distance between two genomes, <c>d = N − (C + I/2)</c>, where <c>N</c> is the number of
@@ -70,8 +83,7 @@ public static partial class ComparativeGenomics
     /// <remarks>
     /// The model is defined on two genomes with the same genes, each once. Genes without an ortholog are removed first
     /// (the distance is that of the induced genomes on the common genes; a chromosome without a common gene disappears)
-    /// and no insertion or deletion is counted: this is not the DCJ-indel distance. See
-    /// <see cref="FindUnsharedGeneSegments"/> for the unshared genes.
+    /// and no insertion or deletion is counted; <see cref="CalculateDcjIndelDistance"/> counts them.
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
     /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
@@ -90,58 +102,9 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(genome2Genes);
         ArgumentNullException.ThrowIfNull(orthologMap);
 
-        var (markers1, markers2) = CollectMarkers(genome1Genes, genome2Genes, orthologMap);
-        var links1 = BuildExtremityLinks(markers1, circularChromosomes);
-        var links2 = BuildExtremityLinks(markers2, circularChromosomes);
-        var visited = new HashSet<Extremity>();
-
-        // Every extremity is one edge of the adjacency graph. Paths start at a telomere; walk them first, from
-        // genome 1 and then from genome 2 (paths with both ends in genome 2). A path is odd iff it has an odd
-        // number of edges.
-        int oddPaths = 0;
-        foreach (var (side, other) in new[] { (links1, links2), (links2, links1) })
-        {
-            foreach (var (end, partner) in side)
-            {
-                if (partner is not null || visited.Contains(end))
-                    continue;
-
-                int edges = 0;
-                Extremity? current = end;
-                var (next, previous) = (other, side);
-                while (current is { } extremity)
-                {
-                    visited.Add(extremity);
-                    edges++;
-                    current = next[extremity];
-                    (next, previous) = (previous, next);
-                }
-
-                if (edges % 2 == 1)
-                    oddPaths++;
-            }
-        }
-
-        // What remains are cycles.
-        int cycles = 0;
-        foreach (var extremity in links1.Keys)
-        {
-            if (visited.Contains(extremity))
-                continue;
-
-            cycles++;
-            var current = extremity;
-            do
-            {
-                var mate = links2[current]!.Value;
-                visited.Add(current);
-                visited.Add(mate);
-                current = links1[mate]!.Value;
-            }
-            while (current != extremity);
-        }
-
-        return markers1.Count - cycles - oddPaths / 2;
+        // Without the unique genes no component has a run, and Theorem 8 reduces to N - (C + I/2).
+        var model = BuildIndelModel(genome1Genes, genome2Genes, orthologMap, circularChromosomes, withUniqueGenes: false);
+        return TraceRelationalGraph(model.Genomes).Total.Distance(model.CommonGenes);
     }
 
     /// <summary>

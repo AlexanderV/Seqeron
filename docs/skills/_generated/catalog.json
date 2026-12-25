@@ -2249,7 +2249,7 @@
   {
     "tool": "cpat_coding_probability",
     "server": "Annotation",
-    "methodId": "GenomeAnnotator.PredictCodingProbability",
+    "methodId": "GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf",
     "docPath": "docs/mcp/tools/annotation/cpat_coding_probability.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1851"
   },
@@ -3857,6 +3857,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L331"
   },
   {
+    "tool": "build_bracken_distribution",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.BuildBrackenKmerDistribution",
+    "docPath": "docs/mcp/tools/metagenomics/build_bracken_distribution.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Bracken.cs#L71"
+  },
+  {
     "tool": "build_kmer_database",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.BuildKmerDatabase",
@@ -3910,7 +3917,35 @@
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
     "docPath": "docs/mcp/tools/metagenomics/differential_abundance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1591"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1791"
+  },
+  {
+    "tool": "differential_abundance_aldex2",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2",
+    "docPath": "docs/mcp/tools/metagenomics/differential_abundance_aldex2.md",
+    "sourceLink": ""
+  },
+  {
+    "tool": "estimate_bin_quality",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.AssessBinFromGenes",
+    "docPath": "docs/mcp/tools/metagenomics/estimate_bin_quality.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CheckM.cs#L126"
+  },
+  {
+    "tool": "estimate_bracken_abundance",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.EstimateBrackenAbundance",
+    "docPath": "docs/mcp/tools/metagenomics/estimate_bracken_abundance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Bracken.cs#L218"
+  },
+  {
+    "tool": "find_amr_elements",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindAmrElements",
+    "docPath": "docs/mcp/tools/metagenomics/find_amr_elements.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.AmrSearch.cs"
   },
   {
     "tool": "find_genome_specific_genes",
@@ -3920,11 +3955,39 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1765"
   },
   {
+    "tool": "find_length_biased_pathway_enrichment",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased",
+    "docPath": "docs/mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.LengthBias.cs"
+  },
+  {
+    "tool": "find_pathway_enrichment",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPathwayEnrichment",
+    "docPath": "docs/mcp/tools/metagenomics/find_pathway_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1724"
+  },
+  {
+    "tool": "find_point_mutations",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPointMutations",
+    "docPath": "docs/mcp/tools/metagenomics/find_point_mutations.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.PointFinder.cs"
+  },
+  {
     "tool": "find_resistance_genes",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
     "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs"
+  },
+  {
+    "tool": "find_significant_taxa",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindSignificantTaxa",
+    "docPath": "docs/mcp/tools/metagenomics/find_significant_taxa.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2079"
   },
   {
     "tool": "fit_core_new_gene_decay",
@@ -3955,11 +4018,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1223"
   },
   {
+    "tool": "mann_whitney_u",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.MannWhitneyU",
+    "docPath": "docs/mcp/tools/metagenomics/mann_whitney_u.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2030"
+  },
+  {
     "tool": "predict_functions",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.PredictFunctions",
     "docPath": "docs/mcp/tools/metagenomics/predict_functions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1251"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525"
   },
   {
     "tool": "select_phylogenetic_markers",
@@ -3974,6 +4044,20 @@
     "methodId": "MetagenomicsAnalyzer.GenerateTaxonomicProfile",
     "docPath": "docs/mcp/tools/metagenomics/taxonomic_profile.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L420"
+  },
+  {
+    "tool": "tetranucleotide_correlation",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation",
+    "docPath": "docs/mcp/tools/metagenomics/tetranucleotide_correlation.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1218"
+  },
+  {
+    "tool": "tetranucleotide_zscores",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.CalculateTetranucleotideZScores",
+    "docPath": "docs/mcp/tools/metagenomics/tetranucleotide_zscores.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1177"
   },
   {
     "tool": "analyze_oligo",

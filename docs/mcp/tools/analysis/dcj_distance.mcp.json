@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.CalculateDcjDistance",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Dcj.cs",
-  "description": "Double-cut-and-join distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. Genes without an ortholog are removed first; insertions and deletions are not counted.",
+  "description": "Double-cut-and-join distance d = N - (C + I/2) between two signed genomes with any number of linear and circular chromosomes (Yancopoulos et al. 2005; Bergeron, Mixtacki & Stoye 2006), optionally with one optimal sorting scenario. Genes without an ortholog are removed first and not counted, unless countIndels: then the DCJ-indel distance (Braga, Willing & Stoye 2011).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -70,6 +70,10 @@
       "includeScenario": {
         "type": "boolean",
         "default": false
+      },
+      "countIndels": {
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [
@@ -105,6 +109,27 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "segment": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "strand": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "strand"
+                ]
               }
             },
             "genome": {

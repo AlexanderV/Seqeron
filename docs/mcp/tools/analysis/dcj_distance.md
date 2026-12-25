@@ -20,13 +20,14 @@ The DCJ operation (Yancopoulos, Attie & Friedberg 2005) covers inversions, trans
 circularizations, linearizations, excisions and integrations; a transposition or block interchange costs 2.
 `genomeId` names the chromosome; any number of linear and circular chromosomes may be mixed.
 
-**Unequal gene content:** genes without an ortholog are removed from both genomes before the comparison and no
-insertion or deletion is counted (this is not the DCJ-indel distance). `detect_rearrangements` with
-`includeUnsharedGenes` lists them.
+**Unequal gene content:** by default genes without an ortholog are removed from both genomes before the comparison and
+no insertion or deletion is counted. With `countIndels` the DCJ-indel distance is returned (Braga, Willing & Stoye
+2010/2011): inserting or deleting one contiguous segment of unshared genes costs one operation, and
+`d = d_DCJ + Σλ − recombinations`. No duplicated genes; intermediate genomes may contain circular chromosomes.
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.Dcj.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Dcj.cs)
+- Source: [ComparativeGenomics.Dcj.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Dcj.cs), [ComparativeGenomics.DcjIndel.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.DcjIndel.cs)
 - [Algorithm](../../../algorithms/Comparative_Genomics/Genome_Rearrangement_Detection.md)
 
 ## Input Schema
@@ -38,15 +39,18 @@ insertion or deletion is counted (this is not the DCJ-indel distance). `detect_r
 | `orthologMap` | object | Yes | genome-1 gene id → genome-2 gene id (one-to-one) |
 | `circularChromosomes` | array of string | No | `genomeId` values of circular chromosomes (both genomes) |
 | `includeScenario` | boolean | No (false) | Return one optimal sorting scenario |
+| `countIndels` | boolean | No (false) | DCJ-indel distance and scenario for unequal gene content |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `distance` | integer | DCJ distance |
-| `scenario` | array or null | `distance` operations: `type`, `cut`, `joined` (extremities by genome-2 gene id, e.g. `"A_h\|B_t"`, `"A_t\|telomere"`), `genome` (chromosomes after the operation) |
+| `distance` | integer | DCJ distance, or DCJ-indel distance with `countIndels` |
+| `scenario` | array or null | `distance` operations: `type`, `cut`, `joined` (extremities by genome-2 gene id, e.g. `"A_h\|B_t"`, `"A_t\|telomere"`), `genome` (chromosomes after the operation), `segment` (genes removed / added by a `Deletion` / `Insertion`, else null) |
 
-The scenario is one of the optimal ones (greedy, Bergeron et al. 2006, Algorithm 2). Intermediate genomes may contain
+The scenario is one of the optimal ones (greedy, Bergeron et al. 2006, Algorithm 2; with `countIndels`, Braga's
+Algorithm 5.1, which uses the fewest DCJs among optimal scenarios; unshared genes of genome 1 are named by their
+genome-1 ids). Intermediate genomes may contain
 circular chromosomes even when both inputs are linear. Its size grows with genes × distance.
 
 ## Errors
@@ -92,7 +96,7 @@ circular chromosomes even when both inputs are linear. Its size grows with genes
 ## Performance
 
 - Distance: O(n).
-- Scenario: O(n·d).
+- Scenario: O(n·d); with `countIndels` polynomial (about seconds for 1,000 genes).
 
 ## See Also
 
