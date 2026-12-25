@@ -83,6 +83,10 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 | `disableRepeatResolution` | boolean | No | spades.py `--disable-rr` (`rr_enable false`): no pair info, distance estimation or path extension; the contigs are `before_rr.fasta` (the canonical simplified graph edges, one single-edge path each, edge id order), there are no scaffolds. Default false. |
 | `contigLibraries` | array<object> | No | Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them. |
+| `ambiguousPairInfoFilter` | boolean | No | amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight. |
+| `ambiguousHaplomeThreshold` | number | No | amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter. |
+| `scaffoldGraph` | boolean | No | scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change. |
+| `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 
 ## Output Schema
 
@@ -92,6 +96,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `scaffolds` | Final paths (`scaffolds.fasta`), longest first: `edges` (ids), `gaps` (gap before each edge; 0 for adjacent edges), `sequence` (N-filled gaps), `coverage`. |
 | `contigs` | Scaffolds broken at gaps and deduplicated (`contigs.fasta`), longest first; same fields. |
 | `uniqueEdgeStorages` | Mate-pair stage: the unique-edge storages in the order SPAdes creates them (main, then the decreasing lengths): `minLength` and the unique edge ids (both strands). Empty without a mate-pair library. |
+| `scaffoldGraphData`, `scaffoldGraphDot` | With `scaffoldGraph`: the text of `K<k>/path_extend/scaffold_graph.data` and `scaffold_graph_single.dot` (real `spades-core` files, byte for byte on the R30a rows); null otherwise. |
 
 ## Errors
 
@@ -102,5 +107,5 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 ## Source
 
-- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L521)
+- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L538)
 - Test spec: `tests/TestSpecs/ASSEMBLY-DBG-001.md`

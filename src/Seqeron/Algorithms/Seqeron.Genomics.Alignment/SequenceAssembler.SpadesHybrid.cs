@@ -221,63 +221,6 @@ public static partial class SequenceAssembler
             return new string(chars);
         }
 
-        /// <summary>
-        /// The vertex id numbers of the reference graph (<c>ReclaimingIdDistributor</c> of the vertex storage, one number per pair of vertices): the vertices of the construction are numbered in the order of the k-mer
-        /// index (<c>FastGraphFromSequencesConstructor</c>: segment, then position in the segment's minimal perfect hash over all k-mers of the extension index), a new vertex takes the first free number (the
-        /// numbers of the vertices the simplification removed) and its first vertex — the canonical one — is the one on the split edge. Without reference ids the construction vertices are in ordinal order.
-        /// </summary>
-        private sealed class VertexNumbers
-        {
-            private readonly Dictionary<string, int> _number = new(StringComparer.Ordinal);          // canonical vertex of the pair -> number
-            private readonly SortedSet<int> _free = new();
-            private int _next;
-
-            public VertexNumbers(IReadOnlyList<string> construction, IEnumerable<string> alive)
-            {
-                foreach (string v in construction) _number[v] = _next++;
-                var present = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string v in alive)
-                {
-                    present.Add(v);
-                    present.Add(ReverseComplement(v));
-                }
-
-                foreach (string v in construction.Where(v => !present.Contains(v)))
-                {
-                    _free.Add(_number[v]);
-                    _number.Remove(v);
-                }
-            }
-
-            public void Add(string vertex) => _number[vertex] = Take();
-
-            private int _last;       // ReclaimingIdDistributor::last_allocated_, 0 at the start of the stage
-
-            /// <summary>The first free number at or after the last allocated one (every number from the end of the construction on is free).</summary>
-            private int Take()
-            {
-                var after = _free.GetViewBetween(_last, int.MaxValue);
-                int n = after.Count > 0 ? after.Min : _next++;
-                _free.Remove(n);
-                _last = n;
-                return n;
-            }
-
-            public void Remove(string vertex)
-            {
-                string key = _number.ContainsKey(vertex) ? vertex : ReverseComplement(vertex);
-                if (_number.Remove(key, out int n)) _free.Add(n);
-            }
-
-            /// <summary>The canonical vertices (the first of each pair) in number order; vertices without a number follow in ordinal order.</summary>
-            public List<string> Order(IEnumerable<string> alive)
-            {
-                var unnumbered = alive.Where(v => !_number.ContainsKey(v) && !_number.ContainsKey(ReverseComplement(v)) && string.CompareOrdinal(v, ReverseComplement(v)) <= 0)
-                    .Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal);
-                return _number.OrderBy(x => x.Value).Select(x => x.Key).Concat(unnumbered).ToList();
-            }
-        }
-
         private IEnumerable<string> VertexStrings() => _out.Keys.Concat(_in.Keys).Where(v => OutCount(v) > 0 || InCount(v) > 0).Distinct(StringComparer.Ordinal);
 
         /// <summary>Canonical k-mers in the order of the k-mer index: segment, then the position in the segment's minimal perfect hash over all k-mers of the extension index.</summary>
@@ -326,9 +269,7 @@ public static partial class SequenceAssembler
                 fate[edge] = all;
             }
 
-            var construction = _constructionVertices.Count > 0 ? _constructionVertices : VertexStrings().Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).ToList();
-            var numbers = new VertexNumbers(KmerIndexSorted(construction), VertexStrings());
-            JoinGaps(closures, Replace, e => fate.Remove(e), numbers);
+            JoinGaps(closures, Replace, e => fate.Remove(e));
             _mergeObserver = (path, n) =>
             {
                 Replace(path.ToArray(), n);
@@ -342,7 +283,7 @@ public static partial class SequenceAssembler
             };
             try
             {
-                CompressVertices(numbers.Order(VertexStrings()));
+                CompressAllVertices();
             }
             finally
             {
@@ -396,7 +337,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>MultiGapJoiner</c>: an edge that is closed at both ends is first split between the two trimmed ends; then <c>GapJoiner</c> clips the two edges and adds the edge <c>v1 + filling + v2</c> (no coverage).</summary>
-        private void JoinGaps(List<SpadesGapInfo> gaps, Action<int[], int> replace, Action<int> delete, VertexNumbers numbers)
+        private void JoinGaps(List<SpadesGapInfo> gaps, Action<int[], int> replace, Action<int> delete)
         {
             // positions of the trimmed ends on the canonical edges: the "left" and the "right" trim of an edge
             var leftSplit = new SortedDictionary<int, (int Gap, int Position)>();
@@ -434,7 +375,6 @@ public static partial class SequenceAssembler
 
                 int conjugate = Conj(e);
                 var (first, second) = SplitEdge(e, (l + r) / 2);
-                numbers.Add(En(first));
                 replace(new[] { e }, first);
                 replace(new[] { e }, second);
                 replace(new[] { conjugate }, Conj(first));
@@ -458,14 +398,11 @@ public static partial class SequenceAssembler
                 if (trim == 0) return e;
                 int conjugate = Conj(e);
                 var (first, second) = SplitEdge(e, Length(e) - trim);
-                numbers.Add(En(first));
-                string tip = En(second);
                 replace(new[] { e }, first);
                 replace(new[] { conjugate }, Conj(first));
                 delete(e);
                 delete(conjugate);
                 DeleteNow(second);
-                if (OutCount(tip) == 0 && InCount(tip) == 0) numbers.Remove(tip);
                 return first;
             }
 

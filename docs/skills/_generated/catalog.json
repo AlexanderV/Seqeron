@@ -86,9 +86,9 @@
   {
     "tool": "abyss_pe",
     "server": "Alignment",
-    "methodId": "SequenceAssembler.AbyssPe",
+    "methodId": "SequenceAssembler.AbyssPeWithLibraries",
     "docPath": "docs/mcp/tools/alignment/abyss_pe.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L171"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371"
   },
   {
     "tool": "abyss_pop_bubbles",
@@ -676,7 +676,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.RunCutadaptPipeline",
     "docPath": "docs/mcp/tools/alignment/trim_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L170"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L199"
   },
   {
     "tool": "alphabet_pwm_score_pvalue",

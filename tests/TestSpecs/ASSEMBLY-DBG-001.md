@@ -962,3 +962,39 @@ Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by defaul
 | `SpadesAssemblyTests.EstimateSpadesPairInfo_*` (MCP) | the five library types are delegated and named back; `weight`; unknown type rejected |
 
 Changed expectations: `SequenceAssembler_DeBruijnSpadesR19a_Tests.ContigLibraries_UntrustedAndSingleCell_AreAccepted_UnknownTypeIsRejected` (was `..._Untrusted_AreRejected_...`: `NotSupportedException` removed). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R26a).
+
+## R27a tests (2026-12-25): mismatch corrector, mate-pair-only datasets, single-read libraries, vertex order (F2500-F2519)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR27a_Tests.Corrector_RealSpadesCorrectorCoreRows_CorrectedContigsEqual` | 90 real `spades-corrector-core` rows |
+| `...Careful_RealSpadesRows_FinalContigsAndScaffoldsEqual` | real `spades.py --careful` final files |
+| `...MatePairOnlyDatasets_AndSeveralSingleReadLibraries_RealSpadesRows_ContigsAndScaffoldsEqual` | `--hqmp` only, two `--hqmp`, `--mp` + `--hqmp`, `--s1 --s2`, `-1 -2 --s1` |
+| `...MismatchCorrection_ScansTheStrandTheReferenceMeetsFirst_TwoCloseSnps` | seed 1197 |
+| `...Corrector_SubstitutionInsertionAndDeletionInAContig_AreRepairedFromTheReads`, `...Corrector_WithoutAlignedReads_KeepsTheContig_AndValidatesArguments`, `...Insertions_IterationOrder_IsTheLibstdcxxUnorderedMapOrder`, `...SingleReadLibrary_Validation` | hand cases, arguments, `unordered_map` order printed by g++ |
+| `R27aSpadesToolsTests.*` (MCP) | single libraries without `pairedInsertSize`, `careful`, missing `readIndices` |
+
+Changed expectations: spades-core oracle tests of R5, R6, R7, R9, R16 and `SequenceAssembler_DeBruijnSpades_Tests` pass `mismatchCorrection: false` for their `careful` rows; R15c / R24b mate-pair-only tests assert results instead of `NotSupportedException`; R24b single-read corpus has no miss; MCP `EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore` likewise.
+
+## R28a tests (`SequenceAssembler_AbyssPeBloom_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AssembleAbyssBloomDbg_MatchesRealAbyssBloomDbg` | 14 real `abyss-bloom-dbg` runs, FASTA byte for byte |
+
+Also regenerated (R27a, strand rule of MismatchCorrection, `spades_oracle.py`): `spades_r6_mismatch_oracle` (row 98, equal to the real binary), `spades_r6_ctc_oracle` (row 189), `spades_r7_cbr_oracle` (row 62; `fires` of row 14).
+
+## R30a tests (2026-12-25): SPAdes leftovers (F2700-F2709; real spades 3.15.5 as oracle)
+
+| Test | Checks |
+|------|--------|
+| `SequenceAssembler_DeBruijnSpadesR30a_Tests.BeforeRr_RealBinaryRows_FormerMisses_AreEqual` | 9 real rows: the former `before_rr` misses (F2700-F2702, F2705) |
+| `...CorrectedCareful_RealBinaryRows_ContigsAreEqual` | 12 real `--careful` rows with BayesHammer (F2703, F2704) |
+| `...AmbiguousPairInfoFilter_RealBinaryRows_ContigsAndScaffoldsEqualWithTheSwitchOnAndOff` | 10 real rows, `amb_de` on and off (F2706) |
+| `...ScaffoldGraph_RealBinaryRows_DataAndDotFilesAreEqual` | 17 real rows, `scaffold_graph.data` and `.dot` byte for byte (F2709) |
+| `...VertexIdOrder_RealBinaryGapRows_FinalEdgeIdsEqualTheGfaSegmentIds` | 9 real gap-closer rows: edge ids equal the GFA segment ids (F2707) |
+| `...ComplexBulgeRemover_RealBinaryRows_ContigsEqualWithTheSwitchOnAndOff` | 17 real rows with `cbr.enabled`, on and off (F2707) |
+| `...Erfc_EqualsBoostBitForBit`, `...Zeta_EqualsBoostBitForBit`, `...SkewNormalPdf_EqualsBoostBitForBit` | vectors of `boost::math` |
+| `R30aSpadesToolsTests.*` (MCP) | `scaffoldGraph`, `ambiguousPairInfoFilter`, `systemNloptStopRule` forwarded |
+
+Changed expectations: `SpadesKmerCoverageHistogram_TwoRecordsPerCanonicalKPlusOneMer` (palindrome counted twice, F2700); nine transcription corpora regenerated (50 rows, F2700, F2701, F2707).

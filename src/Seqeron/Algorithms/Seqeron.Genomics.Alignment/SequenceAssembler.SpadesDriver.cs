@@ -128,6 +128,14 @@ public static partial class SequenceAssembler
 
         foreach (var library in libraries ?? Array.Empty<SpadesPairedLibrary>())
         {
+            if (library.Type == SpadesLibraryType.SingleReads)
+            {
+                var own = (library.SingleReadIndices ?? Array.Empty<int>()).Where(i => i >= 0 && i < reads.Count).ToList();
+                foreach (int i in own) inLibrary[i] = true;
+                best = Math.Max(best, Sample(own));
+                continue;
+            }
+
             IEnumerable<(int, int)> pairs = library.Pairs ?? Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1));
             var list = pairs.Where(p => p.Item1 >= 0 && p.Item2 >= 0 && p.Item1 < reads.Count && p.Item2 < reads.Count).ToList();
             foreach (var (a, b) in list) { inLibrary[a] = true; inLibrary[b] = true; }
