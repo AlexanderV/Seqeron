@@ -100,6 +100,18 @@
   hits, 11 rRNA hits). `prodigal_oracle.py`: seeds 2-4, 0 of 180 cases differ. `rgi_models_oracle.py` seeds 1, 2 with
   30 % of queries ending in `*`: 600 cases (8276 hits), 0 differ.
 
+### Read input (WP22)
+
+- KMA 1.4.14 source (https://bitbucket.org/genomicepidemiology/kma, tag 1.4.14): `kma.c` (defaults, `-cge`, `-1t1`,
+  `-apm`, `-ont`), `runinput.c`, `savekmers.c`, `ankers.c`, `alnfrags.c`, `updatescores.c`, `align.c`, `chain.c`,
+  `nw.c`, `conclave.c`, `assembly.c`, `runkma.c`, `stdstat.c`, `printconsensus.c`.
+- ResFinder 4.7.3 (PyPI): `run_resfinder.py`, `cge/pointfinder.py`, `cge/output/std_results.py`; cgecore 2.0.1
+  `cgefinder.py`.
+- Oracles: Debian package `kma` 1.4.14-2; the ResFinder 4.7.3 command line with `-ifq` / `--nanopore`; resfinder_db and
+  pointfinder_db (bitbucket.org/genomicepidemiology, master).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Zankari et al. (2012)

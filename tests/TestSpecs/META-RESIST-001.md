@@ -120,12 +120,29 @@ BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracle
 | RGIC-M5 | invalid input | exceptions |
 | RGIC-M6 | query with `*`, B, Z | `blastp` E-value and bit score |
 
+### 4.z Read input (B17 WP22)
+
+`MetagenomicsAnalyzer_ReadResistance_Tests`; expected values are the output of ResFinder 4.7.3 with read input and `kma`
+1.4.14 (`tools/review/oracles/B17/kma_fixture.py`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| RD1 | single-end, paired and nanopore-style reads over the PointFinder fixture and two acquired-gene classes (9 runs) | genes, identity, coverage, depth, positions, variations, resistant antibiotics, both text files equal ResFinder |
+| RD2 | `KmaMapReads` on one acquired database | every `.res` column equals `kma` |
+| RD3 | null input, unpaired mate list, threshold outside 0-1, unknown gene, no reads | exceptions / empty result |
+
+Differential tests (random data): `kma_oracle.py`, `kma_resfinder_oracle.py`.
+
+---
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_ReadResistance_Tests.cs`
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceFromReadsTests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiContigs_Tests.cs` (fixture `TestData/Rgi/rgi_contig_cases.json.gz`)
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesInContigsTests.cs`

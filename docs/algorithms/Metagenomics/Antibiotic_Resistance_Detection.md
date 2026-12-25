@@ -18,6 +18,9 @@ Two published detection methods over caller-supplied databases:
 3. **AMRFinderPlus** classification of proteins and contigs (§2.5) — `FindAmrElements` / `ClassifyAmrHits`.
 4. **CARD RGI on contigs** (§2.6): Prodigal ORF calling, protein models, nudges — `FindResistanceGenesInContigs`.
 
+5. **ResFinder / PointFinder on sequencing reads** (§2.7): KMA mapping — `KmaMapReads`,
+   `FindAntibioticResistanceGenesInReads`, `FindPointMutationsInReads`.
+
 `FindResistanceGenes` is the exact-marker special case of (1): identity 1, coverage 1, the whole motif as seed.
 Curated databases (ResFinder, CARD, AMRFinderPlus) are not bundled.
 
@@ -125,6 +128,35 @@ Port of RGI 6.0.8 (`app/ORF.py`, `RGI.py`, `Filter.py`, `Base.py`).
 - AMRFinderPlus predicts no genes: `-n` alone is a translated search, `-n -p -g` takes the caller's annotation
   (§2.5), so no ORF calling applies to it.
 
+### 2.7 Read input (ResFinder `-ifq`, KMA 1.4.14 [10])
+
+ResFinder runs, per database, `kma -t_db DB -o OUT -e 1.0 (-i r | -ipe r1 r2) -apm p -cge -1t1 -t 1` (`--nanopore`
+appends `-ont -md 5`), reads `.res` and `.aln` with cgecore `CGEFinder.kma`, and applies its thresholds to KMA's template
+identity and coverage.
+
+- **Input** — ends below Q20 (FASTQ) or N (FASTA) are trimmed; reads of fewer than 17 bases are dropped (single-end FASTQ:
+  16); `-ont` also drops reads of mean quality below 10 (`eQual`).
+- **Mapping** (`save_kmers`, 16-mers) — each read (pair: penalty pairing, +17) keeps the templates of best k-mer score on
+  either strand (`-ont`: at least 90 % of it).
+- **Alignment** — seed chaining and banded Needleman-Wunsch with reward 1, mismatch -3, gap opening -5, extension -1;
+  reads of relative score below 0.5 are rejected (`-ont`: 0.25, and they must cover 70 % of the read or template).
+- **ConClave 1** — every read goes to the candidate template with the highest total alignment score (`-ont`: highest score
+  per template length).
+- **Assembly** — column counts give the consensus; a base that does not pass McNemar's test is written in lower case
+  (`-ont`: also needs 70 % support, gaps are replaced by the most frequent base, depth below 10 is lower case, seeds are
+  trimmed by 2 bp).
+- **Statistics** — template identity / coverage, query identity / coverage, depth, expected score (x87 extended precision),
+  `q_value`, `p_value`; a template is reported when `p_value <= 1` and `score > expected`, or `score >= 0.5 length`.
+- **ResFinder** — acquired genes: identity and coverage thresholds on the printed values; the alignment is cut to the first
+  and last aligned consensus base. PointFinder: hits below 1 % coverage or the identity threshold are excluded from the
+  phenotypes (the coverage threshold is not applied), mismatches are read from the alignment as for BLAST hits.
+
+KMA defects reproduced by default (`CorrectReferenceDefects` removes them): a read pair is stored as a proper pair even
+when no template took both mates, and ConClave then assigns it to whatever template its buffer holds; in a pair that is
+not proper the second mate reads its candidate list one element too early. ResFinder defects reproduced by default: an
+excluded hit's mutations are still listed in the text files; `x-promoter-size-Nbp` genes get a second "No hit found"
+entry; RNA genes get the protein table layout (the whole template name is looked up in the RNA gene list).
+
 ## 3. Contract
 
 | Method | Inputs | Output |
@@ -135,6 +167,9 @@ Port of RGI 6.0.8 (`app/ORF.py`, `RGI.py`, `Filter.py`, `Base.py`).
 | `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
 | `FindResistanceGenesInContigs` | contigs (IUPAC), `RgiModel`s of any type, `RgiContigOptions` (LowQuality, IncludeLoose, IncludeNudge, MaxEValue 10, MetagenomicModels) | `RgiContigAnalysis`: mode, ORFs, `RgiContigHit` (protein hit, ORF, contig coordinates, nudge columns), rRNA hits |
 | `FindPointMutations` | contigs, `PointFinderDatabase` (`Parse` of the species files), identity 0.80, coverage 0.60, unknown / ignore-indels / ignore-stops switches, genes | `PointFinderResult`: regions (identity, coverage, coordinates), variants (name, type, position, codons, amino acids, known), phenotype per antibiotic, ResFinder's two text reports |
+| `KmaMapReads` | database (header, sequence), reads, mates, `KmaOptions` (EValue 1.0, Nanopore, MinimumDepth, CorrectReferenceDefects) | `KmaHit` per `.res` line with its `.aln` alignment, in template order |
+| `FindAntibioticResistanceGenesInReads` | reads, mates, reference genes (one KMA database per class), identity 0.90, coverage 0.60, `KmaOptions` | `ReadResistanceHit` (identity, coverage, depth, ResFinder's reference positions, alignment) |
+| `FindPointMutationsInReads` | reads, mates, `PointFinderDatabase`, `PointFinderOptions` (with `Nanopore`), KMA index records (default: the genes in file-name order) | `PointFinderResult` (regions with depth, no contig coordinates) |
 | `FindAmrElements` | `AmrFinderDatabase` (`Parse` of fam.tsv, AMRProt.fa, AMR.LIB), proteins and/or contigs, annotation (required for both), `AmrFinderOptions` (Plus false, MinIdentity null, MinPartialCoverage 0.5, ReportAllEqual false, TranslationTable 11) | `AmrFinderHit` rows in `amrfinder` order; `ToAmrFinderTsv` |
 | `ClassifyAmrHits` | database, `AmrAlignment` HSPs of blastp / tblastn, `AmrHmmHit` rows, options, annotation, contig lengths | the same rows from precomputed searches (`amr_report`) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
@@ -175,6 +210,10 @@ Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnal
 `MetagenomicsAnalyzer.Rgi.cs` (RGI models), `MetagenomicsAnalyzer.RgiContigs.cs` (contig input; ORFs from `GenomeAnnotator`'s Prodigal port) and `MetagenomicsAnalyzer.PointFinder*.cs` (PointFinder: database parser, mismatch caller,
 search and reports), `MetagenomicsAnalyzer.Amr*.cs` (AMRFinderPlus; searches in `BlastProteinSearch`,
 `BlastTranslatedSearch` of `Seqeron.Genomics.Alignment`). PointFinder reuses the ResFinder search (`BlasterHsps`, `ResFinderSelection`), not a second aligner.
+Read input: `MetagenomicsAnalyzer.KmaMapping.cs` (index, k-mer mapping), `.KmaAlignment.cs` (seeds, chaining, NW),
+`.Kma.cs` (input, ConClave, assembly, statistics) and `.ReadResistance.cs` (ResFinder / PointFinder). KMA's scoring
+(affine gaps, its own seed chaining and tie rules) differs from the repository's aligners, whose results it must not
+change, so it is a port; PointFinder's mismatch caller, report and phenotype code are shared with the contig path.
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
 
 ### 5.3 Conformance
@@ -208,6 +247,15 @@ Prodigal 2.6.3, BLAST+ 2.12.0) on contigs cut from random genomes with N runs an
 compares the gene calls with the Prodigal binary; `rgi_contig_fixture.py` builds the unit-test fixture.
 `blastp_composition_oracle.py` checks queries with B, Z, X and `*` (3040 HSPs, 0 differ).
 
+Read input: `kma_oracle.py` compares every `.res` line and `.aln` block with `kma` 1.4.14 (Debian 1.4.14-2) on random
+databases and single-end / paired FASTA / FASTQ reads: 3000 cases (4089 lines, 1.86 M alignment columns) and, with
+`-ont -md`, 1500 cases (1142 lines), 0 differ (cases on which `kma` itself crashed are excluded). `kma_resfinder_oracle.py`
+runs ResFinder 4.7.3 with read input on resfinder_db and pointfinder_db against `FindAntibioticResistanceGenesInReads` and
+`FindPointMutationsInReads` (genes, identity, coverage, depth, positions, variations, resistant antibiotics, both text
+files): 300 cases, 0 differ; with `--nanopore` 200 cases, 0 differ. 100 further nanopore cases with 40 % paired reads
+were run before the assembly's `-mrc` filter was added and differed only in depth (5 cases). `kma_fixture.py` builds the
+unit-test values.
+
 ### 5.4 Deviations
 
 | # | Item | Effect |
@@ -215,15 +263,16 @@ compares the gene calls with the Prodigal binary; `rgi_contig_fixture.py` builds
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 | 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
 | 4 | AMRFinderPlus without `--organism` | point mutations, susceptibility alleles, `POINT_DISRUPT` and organism-specific suppression are not reported; GFF files are not parsed (loci are given as objects) |
+| 7 | Read input, stale ConClave assignment (KMA defect 1) | when the stale buffer value is no template KMA writes outside its arrays; such a pair is skipped |
 | 5 | RGI contig input, metagenomic mode | the library's own pre-trained models instead of Prodigal's 50 GPL-3.0 models, unless the caller passes them (`MetagenomicModels`); with Prodigal's models the output equals RGI's |
 | 6 | RGI contig input | Prodigal's truncation of training input beyond 32 Mb is not reproduced; DIAMOND and pyrodigal ORF finder options of RGI are not provided |
 | 3 | PointFinder defects of ResFinder 4.7.3 (kept by default, `CorrectReferenceDefects` removes them) | the drug string of a "stop codon" section and every drug / PMID of a legacy table is joined character by character (`R, i, f, a, ...`); a required mutation counts only when it lies in a gene searched earlier; `-g` drops the "excluded" section |
 
 ## 6. Limitations
 
-Databases and cut-offs are caller-supplied. Not covered: PointFinder on sequencing reads (KMA mapping) and ResFinder's HTML /
-JSON file layout (the results are returned as objects and as the two text reports), RGI's protein
-knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus `--organism` analyses (point mutations).
+Databases and cut-offs are caller-supplied. Not covered: ResFinder's HTML / JSON file layout (the results are returned as
+objects and as the two text reports), KMA's other modes and presets (only ResFinder's two command lines), RGI's protein
+knock-out / efflux meta-models and RGI `bwt`, AMRFinderPlus `--organism` analyses (point mutations).
 
 ## 7. Example
 
@@ -231,7 +280,7 @@ knock-out / efflux meta-models, read-based (KMA) ResFinder, AMRFinderPlus `--org
 var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, resFinderGenes).ToList();
 ```
 
-Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `MetagenomicsAnalyzer_RgiModels_Tests`, `MetagenomicsAnalyzer_PointFinder_Tests`, `MetagenomicsAnalyzer_AmrFinder_Tests`. Evidence:
+Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `MetagenomicsAnalyzer_RgiModels_Tests`, `MetagenomicsAnalyzer_PointFinder_Tests`, `MetagenomicsAnalyzer_ReadResistance_Tests`, `MetagenomicsAnalyzer_AmrFinder_Tests`. Evidence:
 [META-RESIST-001-Evidence.md](../../../docs/Evidence/META-RESIST-001-Evidence.md).
 
 ## 8. References
@@ -245,3 +294,5 @@ Tests: `MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests`, `Metagenomics
 7. Zankari E, Allesøe R, Joensen KG, Cavaco LM, Lund O, Aarestrup FM. 2017. PointFinder: a novel web tool for WGS-based detection of antimicrobial resistance associated with chromosomal point mutations in bacterial pathogens. J Antimicrob Chemother 72(10):2764–2768.
 8. Bortolaia V, et al. 2020. ResFinder 4.0 for predictions of phenotypes from genotypes. J Antimicrob Chemother 75(12):3491–3500; PointFinder database (bitbucket.org/genomicepidemiology/pointfinder_db, 4.2.0).
 9. ncbi/amr, tag `amrfinder_v4.2.22` (`amrfinder.cpp`, `amr_report.cpp`, `seq.cpp`, `seq.hpp`, `fasta_check.cpp`); AMRFinderPlus database 2026-10-29.1; Feldgarden M, et al. 2021. AMRFinderPlus and the Reference Gene Catalog. Sci Rep 11:12728.
+10. Clausen PTLC, Aarestrup FM, Lund O. 2018. Rapid and precise alignment of raw reads against redundant databases with
+    KMA. BMC Bioinformatics 19:307; source https://bitbucket.org/genomicepidemiology/kma tag 1.4.14.
