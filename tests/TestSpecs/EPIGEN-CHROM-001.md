@@ -113,7 +113,7 @@
 | R6 | `FindAccessibleRegions` – 900-sample track, 10 (cutoff, min length, max gap) sets | peaks (start, end, summit) identical | `macs3 bdgpeakcall` 3.1.0 |
 | R7 | MACS boundaries (gap = maxGap, length = minWidth, cutoff inclusive), tied-maximum summit, `binWidth` = 1-bp expansion, eager validation | exact | MACS3 `BedGraph.call_peaks` source |
 | R8 | `PredictImprintedGenesFromAlleleCounts` – six tables | Fisher p, BH q, origin, selection | `scipy.stats.fisher_exact` + BH |
-| R9 | `PredictImprintedGenes` (Akbari Δ > 0.20; score = \|Δ\|, HasDMR true) input-domain contract; `PredictImprintedGenesLegacy` minDifference in (0,1] | fractions in [0,1] | contract |
+| R9 | `PredictImprintedGenes` (Akbari Δ > 0.20; score = \|Δ\|, HasDMR true) input-domain contract; (`PredictImprintedGenesLegacy` deleted, R3-A8.1; Akbari strict boundary |Δ| = 0.20 not reported, mutation-locked) | fractions in [0,1] | contract |
 | R10 | `AnnotateHistoneModifications`: single-mark label = collapsed 18-state call (5 marks), K9me3 near tie, NaN signal absent, null mark/input, ASCII case fold | exact | numpy evaluation of the model; contract |
 
 Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_AccessibleRegions_Tests.cs` (15), `EpigeneticsAnalyzer_Imprinting_Tests.cs` (6), `EpigeneticsAnalyzer_HistoneAnnotation_Tests.cs` (11); oracles in `TestData/Epigenetics/chromhmm_*_oracle.tsv`, `macs3_bdgpeakcall_oracle.tsv`.

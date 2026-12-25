@@ -16,8 +16,10 @@ Gene conservation of one strain in another (Tettelin et al. 2005).
 
 A gene of strain A is conserved in strain B if at least one of three searches produced an alignment with at least 50%
 identity over at least 50% of the protein / gene length: protein vs proteins (`ssearch`), gene DNA vs genome DNA
-(`fasta`), protein vs translated genome DNA (`tfasty`). The tool applies this rule to the tabular output of the searches;
-it does not run them. For one strain pair:
+(`fasta`), protein vs translated genome DNA (`tfasty`). The tool applies this rule to the tabular output of the searches.
+The `ssearch` search can also be run by the tool itself (`otherProteins`, a port of ssearch36 36.3.8i: BLOSUM50, gap cost
+10 + 2k, E() <= 10; for fewer than 500 library proteins E() and bit scores come from shuffles with a fixed seed, while
+`ssearch36` seeds them from the clock); `fasta` and `tfasty` are not run here. For one strain pair:
 
 ```
 ssearch36 -m 8 A.faa B.faa          > proteinVsProteins
@@ -43,6 +45,7 @@ The genome searches find genes that are present in strain B's DNA but were not p
 | `proteinVsGenome` | string | No | `-m 8` rows of search (iii) |
 | `minPercentIdentity` | number | No | Default 50 |
 | `minCoverage` | number | No | Default 0.5 (aligned query span / query length) |
+| `otherProteins` | array of Gene | No | Proteins of strain B: run search (i) here and add its alignments |
 
 ## Output Schema
 
