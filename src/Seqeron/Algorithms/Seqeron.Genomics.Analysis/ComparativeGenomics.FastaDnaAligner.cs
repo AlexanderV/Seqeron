@@ -93,12 +93,12 @@ public static partial class ComparativeGenomics
         private readonly int[] _cc = new int[AlignBandWidth + 8], _dd = new int[AlignBandWidth + 8];
         private readonly int[] _cp = new int[AlignBandWidth + 8], _dp = new int[AlignBandWidth + 8];
 
-        private struct Diagonal
+        internal struct Diagonal
         {
             public int Score, Start, Stop, Saved;
         }
 
-        private struct Run
+        internal struct Run
         {
             public int Score, Diagonal, Start, Stop;
         }
@@ -336,7 +336,7 @@ public static partial class ComparativeGenomics
         }
 
         // savemax()
-        private static int SaveBest(ref Diagonal diagonal, int d, Span<Run> runs, ref int low)
+        internal static int SaveBest(ref Diagonal diagonal, int d, Span<Run> runs, ref int low)
         {
             int i;
             int k = diagonal.Saved;
@@ -439,10 +439,9 @@ public static partial class ComparativeGenomics
             return maxScore;
         }
 
-        // sconn(): initn, the best chain of compatible initial regions (kpsort by library start first).
-        private int Join(ReadOnlySpan<Run> runs, Span<int> order, int joinCut, int noff)
+        // kpsort(): the saved regions by library start.
+        internal static void SortByLibraryStart(ReadOnlySpan<Run> runs, Span<int> order)
         {
-            int joinPenalty = -(_gapOpen + 2 * _gapExtend); // pgap
             ReadOnlySpan<int> gaps = [21, 7, 3, 1];
             foreach (int gap in gaps)
             {
@@ -458,6 +457,13 @@ public static partial class ComparativeGenomics
                     order[j] = item;
                 }
             }
+        }
+
+        // sconn(): initn, the best chain of compatible initial regions (kpsort by library start first).
+        private int Join(ReadOnlySpan<Run> runs, Span<int> order, int joinCut, int noff)
+        {
+            int joinPenalty = -(_gapOpen + 2 * _gapExtend); // pgap
+            SortByLibraryStart(runs, order);
 
             Span<int> score = stackalloc int[BestDiagonals];
             Span<int> region = stackalloc int[BestDiagonals];
@@ -1100,26 +1106,26 @@ public static partial class ComparativeGenomics
             }
 
             if (bestSide <= threshold) return chain;
-            return Merge(Merge(chain, leftChain), rightChain);
+            return MergeFastaChains(MergeFastaChains(chain, leftChain, a => a.Opt), rightChain, a => a.Opt);
         }
+    }
 
-        // merge_ares_chains()
-        private static List<FastaDnaAlignment> Merge(List<FastaDnaAlignment> current, List<FastaDnaAlignment>? other)
+    // merge_ares_chains(): two chains of alignments of one library sequence, each headed by its best.
+    private static List<T> MergeFastaChains<T>(List<T> current, List<T>? other, Func<T, int> score)
+    {
+        if (other is null) return current;
+        var (main, alternate) = score(current[0]) >= score(other[0]) ? (current, other) : (other, current);
+        var merged = new List<T>(current.Count + other.Count);
+        int i = 0, j = 0;
+        while (i < main.Count && j < alternate.Count)
         {
-            if (other is null) return current;
-            var (main, alternate) = current[0].Opt >= other[0].Opt ? (current, other) : (other, current);
-            var merged = new List<FastaDnaAlignment>(current.Count + other.Count);
-            int i = 0, j = 0;
-            while (i < main.Count && j < alternate.Count)
-            {
-                while (i < main.Count && main[i].Opt >= alternate[j].Opt) merged.Add(main[i++]);
-                if (i >= main.Count) break;
-                (main, alternate, i, j) = (alternate, main, j, i);
-            }
-
-            for (; i < main.Count; i++) merged.Add(main[i]);
-            for (; j < alternate.Count; j++) merged.Add(alternate[j]);
-            return merged;
+            while (i < main.Count && score(main[i]) >= score(alternate[j])) merged.Add(main[i++]);
+            if (i >= main.Count) break;
+            (main, alternate, i, j) = (alternate, main, j, i);
         }
+
+        for (; i < main.Count; i++) merged.Add(main[i]);
+        for (; j < alternate.Count; j++) merged.Add(alternate[j]);
+        return merged;
     }
 }

@@ -1,7 +1,7 @@
 namespace Seqeron.Genomics.Analysis;
 
 // FASTA36 statistics (E() estimation from the scores of a library search), shared by the FASTA-family searches of
-// COMPGEN-COMPARE-001 (Tettelin 2005: ssearch, fasta, and later tfasty).
+// COMPGEN-COMPARE-001 (Tettelin 2005: ssearch, fasta and tfasty).
 //
 // Derived from FASTA 36.3.8i (github.com/wrpearson/fasta36, tag v36.3.8i_14-Nov-2020), files src/scaleswn.c, src/alt_parms.h,
 // src/mrandom.c and src/compacc2.c.
@@ -57,6 +57,25 @@ public static partial class ComparativeGenomics
             int test = 16807 * (_seed % 127773) - 2836 * (_seed / 127773);
             _seed = test > 0 ? test : test + 2147483647;
             return (int)((uint)_seed % (uint)n);
+        }
+
+        /// <summary>
+        /// Codon shuffle (compacc2.c <c>shuffle3</c>, used for translated libraries) of <paramref name="from"/> into
+        /// <paramref name="to"/>, which has two more bytes. The exchanges are shifted by one byte against the codons, as in
+        /// FASTA: the last one reaches past the sequence, so what <paramref name="to"/> keeps there from earlier shuffles (0
+        /// at first) enters the shuffled sequence.
+        /// </summary>
+        public void ShuffleCodons(ReadOnlySpan<byte> from, Span<byte> to)
+        {
+            int n = from.Length;
+            from.CopyTo(to);
+            for (int i = n / 3; i > 0; i--)
+            {
+                int j = Next(i) * 3;
+                for (int k = 0; k < 3; k++) (to[j + k], to[i * 3 - 1 + k]) = (to[i * 3 - 1 + k], to[j + k]);
+            }
+
+            to[n] = 0;
         }
 
         /// <summary>Uniform shuffle of <paramref name="from"/> into <paramref name="to"/> (compacc2.c <c>shuffle</c>).</summary>

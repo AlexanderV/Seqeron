@@ -48,10 +48,10 @@ public static partial class ComparativeGenomics
 
         public (int Total, int Optimized) Counts => (Scored, Optimized);
 
-        public void Add(in FastaDnaAligner.Scores s)
+        public void Add(bool compared, bool optimized)
         {
-            if (s.Compared) Scored++;
-            if (s.Optimized) Optimized++;
+            if (compared) Scored++;
+            if (optimized) Optimized++;
         }
     }
 
@@ -177,19 +177,28 @@ public static partial class ComparativeGenomics
             {
                 var s = aligners[f].Score(residues);
                 opt[2 * p + f] = s.Opt;
-                searched.Add(s);
+                searched.Add(s.Compared, s.Optimized);
                 if (s.Optimized) best = Math.Max(best ?? s.Opt, s.Opt);
             }
 
             if (best is { } score) statistics.Add(new FastaScore { Score = score, Length = residues.Length });
         }
 
-        var buffers = FastaDnaSearchBuffers(pieces);
+        var buffers = FastaSearchBuffers([.. pieces.Select(p => p.Length)], FastaDnaBufferResidues, FastaDnaBufferRoom,
+            int.MaxValue);
         FastaStatistics? fit = null;
         if (opt.Length < FastaShuffleCount)
         {
-            fit = FitDnaShuffles(aligners, Residues(pieces[^1]), query.Length, replacement, options.ShuffleSeed, searched,
-                shuffled, buffers.Count);
+            var random = new FastaRandom(options.ShuffleSeed);
+            fit = FitFastaShuffles(Residues(pieces[^1]).Length,
+                (n, target) =>
+                {
+                    random.Shuffle(subjects[pieces[^1].Sequence].AsSpan(pieces[^1].Offset, pieces[^1].Length), target);
+                    var s = aligners[n % 2].Score(target.AsSpan(0, pieces[^1].Length));
+                    return (s.Opt, s.Compared, s.Optimized);
+                },
+                query.Length, FastaDnaStatistics, FastaDnaGapOpen, FastaDnaGapExtend, replacement, searched, shuffled,
+                buffers.Count);
         }
         else if (statistics.Count > 0)
         {
@@ -241,20 +250,20 @@ public static partial class ComparativeGenomics
 
     // The pieces each library buffer of the search holds: a buffer is closed when there is no room left for another
     // sequence (also after the last one), then come the rest and the empty buffer that ends the search.
-    private static List<(int Start, int End)> FastaDnaSearchBuffers(List<FastaDnaPiece> pieces)
+    private static List<(int Start, int End)> FastaSearchBuffers(int[] lengths, int residues, int room, int maxSequences)
     {
         var buffers = new List<(int, int)>();
         int start = 0, used = 0;
-        for (int p = 0; p < pieces.Count; p++)
+        for (int p = 0; p < lengths.Length; p++)
         {
-            used += pieces[p].Length + 1;
-            if (used + FastaDnaBufferRoom < FastaDnaBufferResidues) continue;
+            used += lengths[p] + 1;
+            if (used + room < residues && p + 1 - start < maxSequences) continue;
             buffers.Add((start, p + 1));
             (start, used) = (p + 1, 0);
         }
 
-        buffers.Add((start, pieces.Count));
-        buffers.Add((pieces.Count, pieces.Count));
+        buffers.Add((start, lengths.Length));
+        buffers.Add((lengths.Length, lengths.Length));
         return buffers;
     }
 
@@ -265,23 +274,24 @@ public static partial class ComparativeGenomics
         Enumerable.Range(0, buffers).OrderBy(b => b < reused ? b - buffers : (buffersBefore + b) % FastaDnaBuffers);
 
     // buf_shuf_seq(): sortbesti() and the de-duplication keep only the last library piece, which is shuffled 501 times per
-    // strand. save_shuf() takes the pairs buffer by buffer: a pair counts once a pair of the same buffer had an optimized
-    // score (FASTA does not clear that flag), and its score is the best since the last pair that counted.
-    private static FastaStatistics FitDnaShuffles(FastaDnaAligner[] aligners, ReadOnlySpan<byte> source, int queryLength,
-        FastaRandom replacement, int seed, FastaScoreCounts searched, FastaScoreCounts counts, int buffersBefore)
+    // frame / strand (shuffle n is compared with frame n % 2). save_shuf() takes the pairs buffer by buffer: a pair counts
+    // once a pair of the same buffer had an optimized score (FASTA does not clear that flag), and its score is the best since
+    // the last pair that counted.
+    private static FastaStatistics FitFastaShuffles(int length,
+        Func<int, byte[], (int Score, bool Compared, bool Optimized)> shuffleAndScore, int queryLength,
+        FastaStatisticsMatrix matrix, int gapOpen, int gapExtend, FastaRandom replacement, FastaScoreCounts searched,
+        FastaScoreCounts counts, int buffersBefore)
     {
-        var random = new FastaRandom(seed);
-        var target = new byte[source.Length];
+        var target = new byte[length + 2]; // shuffle3 writes past the end
         int entries = 2 * (FastaShuffleCount + 1);
         var scores = new int[entries];
         var valid = new bool[entries];
         for (int n = 0; n < entries; n++)
         {
-            random.Shuffle(source, target);
-            var s = aligners[n % 2].Score(target);
-            scores[n] = s.Opt;
+            var s = shuffleAndScore(n, target);
+            scores[n] = s.Score;
             valid[n] = s.Optimized;
-            counts.Add(s);
+            counts.Add(s.Compared, s.Optimized);
         }
 
         var data = new List<FastaScore>(FastaShuffleCount);
@@ -298,7 +308,7 @@ public static partial class ComparativeGenomics
                 best = Math.Max(best, scores[n]);
                 counted |= valid[n];
                 if (n % 2 == 0 || !counted) continue;
-                var score = new FastaScore { Score = best, Length = source.Length };
+                var score = new FastaScore { Score = best, Length = length };
                 if (data.Count < FastaShuffleCount)
                 {
                     data.Add(score);
@@ -314,8 +324,7 @@ public static partial class ComparativeGenomics
             }
         }
 
-        return FastaStatistics.Fit([.. data], queryLength, FastaDnaStatistics, FastaDnaGapOpen, FastaDnaGapExtend,
-            true, counts.Counts, searched.Counts);
+        return FastaStatistics.Fit([.. data], queryLength, matrix, gapOpen, gapExtend, true, counts.Counts, searched.Counts);
     }
 
     private static SsearchAlignment ToDnaAlignment(string queryId, string subjectId, byte[] query, bool reverse,
