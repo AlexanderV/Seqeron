@@ -99,6 +99,10 @@
 
 **Behaviours reproduced:** χ² uses 1 df; the F test only when φ > 1; `smooth.spline` returns the fit of the last evaluated (not the best) spar, which changes qvalue's π0 by ~1e-5. Where `logReg` itself errors (no residual degree of freedom, φ = NaN) p = 1.
 
+### B15 review (R2-A9) — context stratification
+
+**Opened:** methylKit 1.40.0 `R/backbone.R` (`methRead`: `pipeline = "bismarkCytosineReport"` requires `context` in CpG/CHG/CHH and `.procBismarkCytosineReport` keeps only the rows `df[,6] == context`, i.e. one context per methylRaw object) and `R/processBismarkAln.R` (`read.context` = CpG/CHG/CHH/none); the downstream pipeline sources are those of F38/F39. **Oracle:** `methylkit_dmr_context_simulate.R` runs methylKit's `fast.fisher`, `p.adjusted` (SLIM) with tiling/unite on each single-context subset of a mixed-context profile (3 contexts × 2 samples, overlapping positions across contexts); committed `methylkit_dmr_context_sites.tsv` / `methylkit_dmr_context_expected.tsv`. The 3v3 replicate regime is verified through the existing `r33_default` oracle with CHG/CHH decoy sites.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From methylKit (tileMethylCounts / calculateDiffMeth)
@@ -181,3 +185,4 @@ This dataset validates the hypergeometric single-table probability used inside t
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: B15 review — methylKit source/R oracle added (tiling grid, `unite`, pooled `meth.diff`, `fast.fisher`, SLIM q-values).
+- **2026-12-25**: B15 audit R2-A9 — `DmrOptions.Context` (methRead `context`) with R oracle.

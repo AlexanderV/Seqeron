@@ -1,3 +1,5 @@
+using Seqeron.Genomics.IO;
+
 namespace Seqeron.Genomics.Oncology;
 
 public static partial class OncologyAnalyzer
@@ -33,8 +35,8 @@ public static partial class OncologyAnalyzer
         double normalVafThreshold = DefaultNormalVafThreshold)
     {
         ArgumentNullException.ThrowIfNull(variants);
-        ValidateThreshold(tumorVafThreshold, nameof(tumorVafThreshold));
-        ValidateThreshold(normalVafThreshold, nameof(normalVafThreshold));
+        ArgumentGuard.ThrowIfNotFraction(tumorVafThreshold);
+        ArgumentGuard.ThrowIfNotFraction(normalVafThreshold);
 
         var calls = new List<SomaticCall>();
         foreach (var variant in variants)
@@ -53,8 +55,8 @@ public static partial class OncologyAnalyzer
         double tumorVafThreshold = DefaultTumorVafThreshold,
         double normalVafThreshold = DefaultNormalVafThreshold)
     {
-        ValidateThreshold(tumorVafThreshold, nameof(tumorVafThreshold));
-        ValidateThreshold(normalVafThreshold, nameof(normalVafThreshold));
+        ArgumentGuard.ThrowIfNotFraction(tumorVafThreshold);
+        ArgumentGuard.ThrowIfNotFraction(normalVafThreshold);
 
         double tumorVaf = CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads);
         double normalVaf = CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
@@ -817,14 +819,24 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// P(observed base | allele) of one base call of Phred quality Q (ε = 10^(−Q/10)): 1 − ε for the allele it
+    /// matches, ε/3 for any other. Shared by the Mutect2 (Pair-HMM form) and Strelka likelihoods.
+    /// </summary>
+    private static (double Match, double Mismatch) BaseCallProbabilities(int baseQuality)
+    {
+        double epsilon = QualityScoreAnalyzer.PhredToErrorProbability(baseQuality);
+        return (1.0 - epsilon, epsilon / PairHmmTristateCorrection);
+    }
+
+    /// <summary>
     /// Log-likelihood row (ref, alt) of one base of quality Q: ln(1−ε) for the allele it matches, ln(ε/3)
     /// otherwise, floored by the global mismapping rate Q45.
     /// </summary>
     private static double[] Mutect2ReadLogLikelihoods(int baseQuality, bool supportsRef, bool supportsAlt)
     {
-        double epsilon = Math.Pow(10.0, -baseQuality / 10.0);
-        double match = Math.Log(1.0 - epsilon);
-        double mismatch = Math.Log(epsilon / PairHmmTristateCorrection);
+        (double matchProbability, double mismatchProbability) = BaseCallProbabilities(baseQuality);
+        double match = Math.Log(matchProbability);
+        double mismatch = Math.Log(mismatchProbability);
 
         double[] row = { supportsRef ? match : mismatch, supportsAlt ? match : mismatch };
         Mutect2ApplyMismappingFloor(row, DefaultMutect2GlobalReadMismappingRatePhred);
@@ -1013,15 +1025,8 @@ public static partial class OncologyAnalyzer
 
     private static void ValidateReadCounts(int refReads, int altReads)
     {
-        if (refReads < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "Ref read count cannot be negative.");
-        }
-
-        if (altReads < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(altReads), altReads, "Alt read count cannot be negative.");
-        }
+        RequireNonNegative(refReads, nameof(refReads));
+        RequireNonNegative(altReads, nameof(altReads));
     }
 
     private static void ValidateFiniteThreshold(double value, string paramName)
@@ -1330,14 +1335,20 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// The two factors of the joint frequency prior: ln(1 − γ) for f_t = f_n and ln[γ/(states − 1)] for each
+    /// f_t ≠ f_n.
+    /// </summary>
+    private static (double Same, double Different) StrelkaJointLogPriors(double somaticPrior, int stateCount)
+        => (Math.Log(1 - somaticPrior), Math.Log(somaticPrior) - Math.Log(stateCount - 1));
+
+    /// <summary>
     /// Unnormalised ln P of the non-somatic states (f_t = f_n) and, per normal state, of the somatic states, for
     /// the joint prior π(f_n)·(1−γ) if f_t = f_n, π(f_n)·γ/(states−1) otherwise.
     /// </summary>
     private static (double NonSomatic, double[] Somatic) StrelkaJointSums(
         double[] normalPrior, double[] normal, double[] tumor, double somaticPrior)
     {
-        double logSame = Math.Log(1 - somaticPrior);
-        double logDifferent = Math.Log(somaticPrior) - Math.Log(normal.Length - 1);
+        (double logSame, double logDifferent) = StrelkaJointLogPriors(somaticPrior, normal.Length);
         double nonSomatic = double.NegativeInfinity;
         var somatic = new double[normal.Length];
         for (int n = 0; n < normal.Length; n++)
@@ -1439,9 +1450,7 @@ public static partial class OncologyAnalyzer
         foreach (StrelkaRead read in reads)
         {
             int observed = StrelkaBaseIndex(read.Base, nameof(reads));
-            double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
-            double match = 1 - error;
-            double mismatch = error / 3;
+            (double match, double mismatch) = BaseCallProbabilities(read.BaseQuality);
             for (int b = 0; b < StrelkaBaseCount; b++)
             {
                 likelihood[b] += Math.Log(observed == b ? match : mismatch);
@@ -1486,9 +1495,7 @@ public static partial class OncologyAnalyzer
                 foreach (StrelkaRead read in reads)
                 {
                     int observed = StrelkaBaseIndex(read.Base, nameof(reads));
-                    double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
-                    double match = 1 - error;
-                    double mismatch = error / 3;
+                    (double match, double mismatch) = BaseCallProbabilities(read.BaseQuality);
                     double onStrand, offStrand;
                     if (observed == reference)
                     {
@@ -1524,7 +1531,7 @@ public static partial class OncologyAnalyzer
         double[] tumor = StrelkaLogLikelihoods(tumorReads);
         double[] normal = StrelkaLogLikelihoods(normalReads);
 
-        double logSame = Math.Log(1 - somaticPrior);
+        (double logSame, _) = StrelkaJointLogPriors(somaticPrior, StrelkaStateCount);
         (double nonSomatic, double[] somaticByNormal) = StrelkaJointSums(priors.Somatic, normal, tumor, somaticPrior);
         double somatic = somaticByNormal.Aggregate(double.NegativeInfinity, StatisticsHelper.LogAddExp);
 
@@ -2002,8 +2009,7 @@ public static partial class OncologyAnalyzer
     /// <summary>SGT: most probable joint state whose normal is a diploid genotype.</summary>
     private static string StrelkaSomaticGenotype(double[] prior, double[] normal, double[] tumor, double somaticPrior)
     {
-        double logSame = Math.Log(1 - somaticPrior);
-        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaIndelStateCount - 1);
+        (double logSame, double logDifferent) = StrelkaJointLogPriors(somaticPrior, StrelkaIndelStateCount);
         (int Normal, int Tumor) best = (0, 0);
         double bestValue = double.NegativeInfinity;
         for (int n = 0; n < StrelkaIndelGenotypeCount; n++)
@@ -2487,6 +2493,578 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
+    #region VarScan 2 somatic model (Koboldt et al. 2012)
+
+    /// <summary>Somatic status of a site, as VarScan 2 <c>somatic</c> reports it.</summary>
+    public enum VarScanSomaticStatus
+    {
+        /// <summary>No variant in either sample (or a variant that is not significant against the baseline error).</summary>
+        Reference,
+        /// <summary>Variant shared by tumor and normal.</summary>
+        Germline,
+        /// <summary>Variant gained in the tumor.</summary>
+        Somatic,
+        /// <summary>Normal heterozygous, one allele lost in the tumor (loss of heterozygosity).</summary>
+        Loh,
+        /// <summary>Tumor and normal differ in a way that fits none of the other states (e.g. reverse LOH).</summary>
+        Unknown,
+    }
+
+    /// <summary>Consensus genotype class of one sample at a site.</summary>
+    public enum VarScanGenotypeKind
+    {
+        /// <summary>Homozygous reference.</summary>
+        Reference,
+        /// <summary>Reference and one variant allele.</summary>
+        Heterozygous,
+        /// <summary>Variant allele only.</summary>
+        Homozygous,
+    }
+
+    /// <summary>VarScan consensus genotype: its class and the variant allele (the reference base for <see cref="VarScanGenotypeKind.Reference"/>).</summary>
+    public readonly record struct VarScanGenotype(VarScanGenotypeKind Kind, string Allele);
+
+    /// <summary>Reads supporting one allele of one sample.</summary>
+    /// <param name="Reads">Number of reads (≥ 0), after the caller's base- and mapping-quality filtering.</param>
+    /// <param name="ForwardReads">Reads on the forward strand (0 … <paramref name="Reads"/>); null when strands are not known.</param>
+    public readonly record struct VarScanAlleleReads(int Reads, int? ForwardReads = null);
+
+    /// <summary>
+    /// One pileup position of a tumor–normal pair. Alleles are keyed by the reference base (ACGT, upper case), a
+    /// substituted base, or an indel as VarScan's pileup parser names it: <c>+</c> followed by the inserted bases or
+    /// <c>-</c> followed by the deleted bases (e.g. <c>+AG</c>). Read counts are those VarScan keeps after its
+    /// base-quality (<c>--min-avg-qual</c>) filter, which the caller applies.
+    /// </summary>
+    /// <param name="ReferenceBase">Reference base (A, C, G or T).</param>
+    /// <param name="Normal">Reads per allele in the normal sample.</param>
+    /// <param name="Tumor">Reads per allele in the tumor sample.</param>
+    /// <param name="NormalDepth">Pileup depth of the normal (VarScan's coverage test); defaults to the sum of the allele reads.</param>
+    /// <param name="TumorDepth">Pileup depth of the tumor; defaults to the sum of the allele reads.</param>
+    public sealed record VarScanSomaticSite(
+        char ReferenceBase,
+        IReadOnlyDictionary<string, VarScanAlleleReads> Normal,
+        IReadOnlyDictionary<string, VarScanAlleleReads> Tumor,
+        int? NormalDepth = null,
+        int? TumorDepth = null);
+
+    /// <summary>Parameters of VarScan 2 <c>somatic</c>, with its defaults.</summary>
+    public sealed record VarScanSomaticOptions
+    {
+        /// <summary>Minimum normal coverage to call a site (<c>--min-coverage-normal</c>).</summary>
+        public int MinCoverageNormal { get; init; } = 8;
+
+        /// <summary>Minimum tumor coverage to call a site (<c>--min-coverage-tumor</c>).</summary>
+        public int MinCoverageTumor { get; init; } = 6;
+
+        /// <summary>Minimum reads supporting the variant allele (<c>--min-reads2</c>).</summary>
+        public int MinReads2 { get; init; } = 2;
+
+        /// <summary>Minimum variant allele frequency (<c>--min-var-freq</c>).</summary>
+        public double MinVarFreq { get; init; } = 0.20;
+
+        /// <summary>P-value threshold for a somatic (or germline-confirming) Fisher test (<c>--somatic-p-value</c>).</summary>
+        public double SomaticPValue { get; init; } = 0.05;
+
+        /// <summary>P-value threshold applied to a germline call whose tumor–normal difference was not significant (<c>--p-value</c>).</summary>
+        public double VariantPValue { get; init; } = 0.99;
+
+        /// <summary>Variant frequency at or above which a genotype is homozygous (<c>--min-freq-for-hom</c>).</summary>
+        public double MinFreqForHomozygous { get; init; } = 0.75;
+
+        /// <summary>Fraction of normal cells that are normal (<c>--normal-purity</c>); the normal's minimum variant frequency becomes MinVarFreq / purity.</summary>
+        public double NormalPurity { get; init; } = 1.0;
+
+        /// <summary>Fraction of tumor cells in the tumor sample (<c>--tumor-purity</c>); the tumor's minimum variant frequency becomes MinVarFreq · purity.</summary>
+        public double TumorPurity { get; init; } = 1.0;
+    }
+
+    /// <summary>Result of the VarScan 2 somatic comparison at one site.</summary>
+    /// <param name="Site">The compared site.</param>
+    /// <param name="Status">Somatic status.</param>
+    /// <param name="VariantAllele">Variant allele VarScan reports (empty when the site is reference and no variant read was seen).</param>
+    /// <param name="NormalRefReads">Reference reads in the normal.</param>
+    /// <param name="NormalVariantReads">Reads of the variant allele in the normal.</param>
+    /// <param name="NormalVariantFrequency">Variant allele fraction of the normal.</param>
+    /// <param name="NormalGenotype">Normal consensus genotype.</param>
+    /// <param name="TumorRefReads">Reference reads in the tumor.</param>
+    /// <param name="TumorVariantReads">Reads of the tumor's most frequent variant allele.</param>
+    /// <param name="TumorVariantFrequency">Variant allele fraction of the tumor.</param>
+    /// <param name="TumorGenotype">Tumor consensus genotype.</param>
+    /// <param name="VariantPValue">VarScan <c>variant_p_value</c>: Fisher test of the pooled variant reads against none (1 unless a germline test ran).</param>
+    /// <param name="SomaticPValue">VarScan <c>somatic_p_value</c>: one-sided Fisher test of the normal against the tumor counts.</param>
+    /// <param name="SomaticScore">VCF <c>SSC</c>: −10·log10(SomaticPValue) capped at 255 for Somatic and LOH (255 when the p-value is 0); the same value for Germline (0 when the p-value is 0); 0 otherwise.</param>
+    /// <param name="FailsStrandFilter">VarScan's optional <c>--strand-filter</c>: the tumor variant reads lie on one strand (&lt; 10% or &gt; 90% forward) while the reference reads do not (frequency difference &gt; 0.10). False when strands are not supplied.</param>
+    public sealed record VarScanSomaticCall(
+        VarScanSomaticSite Site,
+        VarScanSomaticStatus Status,
+        string VariantAllele,
+        int NormalRefReads,
+        int NormalVariantReads,
+        double NormalVariantFrequency,
+        VarScanGenotype NormalGenotype,
+        int TumorRefReads,
+        int TumorVariantReads,
+        double TumorVariantFrequency,
+        VarScanGenotype TumorGenotype,
+        double VariantPValue,
+        double SomaticPValue,
+        double SomaticScore,
+        bool FailsStrandFilter);
+
+    /// <summary>VarScan <c>getSignificance</c> switches to the left tail when the right-tailed p-value is at least this.</summary>
+    private const double VarScanSignificanceThresholdForLeftTail = 0.999;
+
+    /// <summary>
+    /// VarScan 2 <c>getSignificance(expReads1, expReads2, obsReads1, obsReads2)</c>: Fisher's exact test of the table
+    /// [[exp1, exp2], [obs1, obs2]], right-tailed (more extreme = more observed reads on allele 2 relative to the
+    /// first row); when that p-value is ≥ 0.999 the left tail is returned instead. Negative counts are read as 0.
+    /// </summary>
+    /// <param name="expectedRef">First-row allele-1 reads (the normal's reference reads, or the pooled total).</param>
+    /// <param name="expectedAlt">First-row allele-2 reads (the normal's variant reads, or 0).</param>
+    /// <param name="observedRef">Second-row allele-1 reads.</param>
+    /// <param name="observedAlt">Second-row allele-2 reads.</param>
+    /// <returns>The p-value in [0, 1].</returns>
+    public static double CalculateVarScanPValue(int expectedRef, int expectedAlt, int observedRef, int observedAlt)
+    {
+        long a = Math.Max(0, expectedRef), b = Math.Max(0, expectedAlt);
+        long c = Math.Max(0, observedRef), d = Math.Max(0, observedAlt);
+        long n = a + b + c + d;
+
+        // P(cell a ≥ observed) with the margins fixed = Σ over tables a+i, b−i, c−i, d+i.
+        double right = StatisticsHelper.HypergeometricUpperTail(a, n, a + c, a + b);
+        if (right < VarScanSignificanceThresholdForLeftTail)
+        {
+            return right;
+        }
+
+        // Left tail P(cell a ≤ observed) = P(cell b ≥ observed b) under the same margins.
+        return StatisticsHelper.HypergeometricUpperTail(b, n, b + d, a + b);
+    }
+
+    /// <summary>
+    /// Calls the somatic status of every site with the VarScan 2 <c>somatic</c> algorithm (Koboldt et al. 2012,
+    /// Genome Res 22:568–576; dkoboldt/varscan v2.4.6 <c>Somatic.comparePositions</c>, <c>VarScan.callPosition</c>,
+    /// <c>VarScan.getSignificance</c>). Sites without a call (coverage too low, no consensus in either sample) are
+    /// omitted, as VarScan prints nothing for them; <see cref="VarScanSomaticStatus.Reference"/> sites are returned. VarScan's
+    /// <c>IndelFilter</c> status (a tumor indel against a normal SNV or the reverse) is not offered: the normal consensus
+    /// is restricted to the reference and the tumor's variant allele, so the status cannot arise in <c>comparePositions</c>.
+    /// </summary>
+    /// <param name="sites">Tumor–normal sites.</param>
+    /// <param name="options">Parameters; VarScan defaults when null.</param>
+    /// <returns>The calls, in input order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> or a site is null.</exception>
+    /// <exception cref="ArgumentException">A site has an invalid allele key or read count.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    public static IReadOnlyList<VarScanSomaticCall> CallSomaticMutationsVarScan(
+        IEnumerable<VarScanSomaticSite> sites,
+        VarScanSomaticOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        options ??= new VarScanSomaticOptions();
+        ValidateVarScanOptions(options);
+
+        var calls = new List<VarScanSomaticCall>();
+        foreach (VarScanSomaticSite site in sites)
+        {
+            ArgumentNullException.ThrowIfNull(site);
+            if (CallSomaticVarScanCore(site, options) is { } call)
+            {
+                calls.Add(call);
+            }
+        }
+
+        return calls;
+    }
+
+    /// <summary>
+    /// Compares one tumor–normal site with the VarScan 2 <c>somatic</c> algorithm (see
+    /// <see cref="CallSomaticMutationsVarScan"/>).
+    /// </summary>
+    /// <param name="site">The site.</param>
+    /// <param name="options">Parameters; VarScan defaults when null.</param>
+    /// <returns>The call, or null when VarScan makes none (coverage below the minimum, or no consensus in a sample).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="site"/> is null.</exception>
+    /// <exception cref="ArgumentException">The site has an invalid allele key or read count.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    public static VarScanSomaticCall? CallSomaticVarScan(VarScanSomaticSite site, VarScanSomaticOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        options ??= new VarScanSomaticOptions();
+        ValidateVarScanOptions(options);
+        return CallSomaticVarScanCore(site, options);
+    }
+
+    private static void ValidateVarScanOptions(VarScanSomaticOptions options)
+    {
+        if (options.MinCoverageNormal < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinCoverageNormal, "MinCoverageNormal cannot be negative.");
+        }
+
+        if (options.MinCoverageTumor < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinCoverageTumor, "MinCoverageTumor cannot be negative.");
+        }
+
+        if (options.MinReads2 < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinReads2, "MinReads2 must be ≥ 1.");
+        }
+
+        ArgumentGuard.ThrowIfNotFraction(options.MinVarFreq);
+        ArgumentGuard.ThrowIfNotFraction(options.SomaticPValue);
+        ArgumentGuard.ThrowIfNotFraction(options.VariantPValue);
+        ArgumentGuard.ThrowIfNotFraction(options.MinFreqForHomozygous);
+        if (!(options.NormalPurity > 0.0 && options.NormalPurity <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.NormalPurity, "NormalPurity must be in (0, 1].");
+        }
+
+        if (!(options.TumorPurity > 0.0 && options.TumorPurity <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.TumorPurity, "TumorPurity must be in (0, 1].");
+        }
+    }
+
+    /// <summary>Consensus of one sample (<c>callPosition</c> in <c>CNS</c> mode) and the counts it reports.</summary>
+    private readonly record struct VarScanConsensus(
+        bool HasCall,
+        VarScanGenotypeKind Kind,
+        string Allele,
+        int Reads1,
+        int Reads2,
+        string BestAllele,
+        int Reads1Forward,
+        int Reads1Reverse,
+        int Reads2Forward,
+        int Reads2Reverse);
+
+    private static bool IsVarScanIndelAllele(string allele) => allele[0] is '+' or '-';
+
+    private static (int Forward, int Reverse) VarScanStrands(VarScanAlleleReads reads)
+        => reads.ForwardReads is { } forward ? (forward, reads.Reads - forward) : (0, 0);
+
+    private static void ValidateVarScanReads(
+        IReadOnlyDictionary<string, VarScanAlleleReads> reads, string parameterName)
+    {
+        if (reads is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
+
+        foreach ((string allele, VarScanAlleleReads value) in reads)
+        {
+            bool snv = allele is { Length: 1 } && allele[0] is 'A' or 'C' or 'G' or 'T';
+            bool indel = !string.IsNullOrEmpty(allele) && allele.Length > 1 && IsVarScanIndelAllele(allele)
+                && allele.AsSpan(1).IndexOfAnyExcept("ACGT") < 0;
+            if (!snv && !indel)
+            {
+                throw new ArgumentException(
+                    $"Allele '{allele}' must be one of A, C, G, T or an indel '+BASES' / '-BASES'.", parameterName);
+            }
+
+            if (value.Reads < 0 || (value.ForwardReads is { } forward && (forward < 0 || forward > value.Reads)))
+            {
+                throw new ArgumentException(
+                    $"Read counts of allele '{allele}' must satisfy 0 ≤ forward ≤ reads.", parameterName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// VarScan <c>callPosition(..., "CNS", ...)</c> on pre-filtered counts: the most frequent non-reference allele
+    /// (ties: the first in ordinal order) is called when it has ≥ minReads2 reads and frequency ≥ minVarFreq, homozygous
+    /// when its frequency (of all reads) is ≥ minFreqForHom; otherwise the site is reference if the reference has more
+    /// than minReads2 reads, else no call.
+    /// </summary>
+    private static VarScanConsensus VarScanCallConsensus(
+        string reference,
+        IReadOnlyDictionary<string, VarScanAlleleReads> reads,
+        int minReads2,
+        double minVarFreq,
+        double minFreqForHom)
+    {
+        reads.TryGetValue(reference, out VarScanAlleleReads referenceReads);
+        (int reads1Forward, int reads1Reverse) = VarScanStrands(referenceReads);
+        int reads1 = referenceReads.Reads;
+        long total = 0;
+        foreach (VarScanAlleleReads value in reads.Values)
+        {
+            total += value.Reads;
+        }
+
+        string best = string.Empty;
+        int reads2 = 0, reads2Forward = 0, reads2Reverse = 0;
+        bool called = false;
+        string callAllele = string.Empty;
+        VarScanGenotypeKind callKind = VarScanGenotypeKind.Heterozygous;
+        foreach (string allele in reads.Keys.Where(k => k != reference).OrderBy(k => k, StringComparer.Ordinal))
+        {
+            VarScanAlleleReads alleleReads = reads[allele];
+            if (alleleReads.Reads <= reads2)
+            {
+                continue;
+            }
+
+            (reads2Forward, reads2Reverse) = VarScanStrands(alleleReads);
+            reads2 = alleleReads.Reads;
+            best = allele;
+            double frequency = (double)alleleReads.Reads / total;
+            if (alleleReads.Reads >= minReads2 && frequency >= minVarFreq)
+            {
+                called = true;
+                callAllele = allele;
+                callKind = frequency * 100 >= minFreqForHom * 100
+                    ? VarScanGenotypeKind.Homozygous
+                    : VarScanGenotypeKind.Heterozygous;
+            }
+        }
+
+        if (called)
+        {
+            return new VarScanConsensus(true, callKind, callAllele, reads1, reads2, best,
+                reads1Forward, reads1Reverse, reads2Forward, reads2Reverse);
+        }
+
+        bool referenceCall = reads1 > 0 && reads1 > minReads2;
+        return new VarScanConsensus(referenceCall, VarScanGenotypeKind.Reference, reference, reads1, reads2, best,
+            reads1Forward, reads1Reverse, reads2Forward, reads2Reverse);
+    }
+
+    private static VarScanSomaticCall? CallSomaticVarScanCore(VarScanSomaticSite site, VarScanSomaticOptions options)
+    {
+        char referenceBase = char.ToUpperInvariant(site.ReferenceBase);
+        if (referenceBase is not ('A' or 'C' or 'G' or 'T'))
+        {
+            throw new ArgumentException("The reference base must be A, C, G or T.", nameof(site));
+        }
+
+        ValidateVarScanReads(site.Normal, nameof(site.Normal));
+        ValidateVarScanReads(site.Tumor, nameof(site.Tumor));
+        string reference = referenceBase.ToString();
+
+        int normalDepth = site.NormalDepth ?? site.Normal.Values.Sum(v => v.Reads);
+        int tumorDepth = site.TumorDepth ?? site.Tumor.Values.Sum(v => v.Reads);
+        if (tumorDepth < options.MinCoverageTumor || normalDepth < options.MinCoverageNormal)
+        {
+            return null;
+        }
+
+        double tumorMinVarFreq = options.TumorPurity < 1.0 ? options.MinVarFreq * options.TumorPurity : options.MinVarFreq;
+        double normalMinVarFreq = options.NormalPurity < 1.0 ? options.MinVarFreq / options.NormalPurity : options.MinVarFreq;
+
+        VarScanConsensus tumor = VarScanCallConsensus(
+            reference, site.Tumor, options.MinReads2, tumorMinVarFreq, options.MinFreqForHomozygous);
+        if (!tumor.HasCall)
+        {
+            return null;
+        }
+
+        string tumorAllele2 = tumor.Allele;
+        IReadOnlyDictionary<string, VarScanAlleleReads> normalReads = site.Normal;
+        if (tumorAllele2 != reference)
+        {
+            // Only the reference and the tumor's variant allele are considered in the normal.
+            normalReads = site.Normal.Where(p => p.Key == reference || p.Key == tumorAllele2)
+                .ToDictionary(p => p.Key, p => p.Value);
+        }
+
+        VarScanConsensus normal = VarScanCallConsensus(
+            reference, normalReads, options.MinReads2, normalMinVarFreq, options.MinFreqForHomozygous);
+        if (!normal.HasCall)
+        {
+            return null;
+        }
+
+        int tumorReads1 = tumor.Reads1, tumorReads2 = tumor.Reads2;
+        int normalReads1 = normal.Reads1, normalReads2 = normal.Reads2;
+        string normalAllele2 = normal.Allele;
+        string allele2;
+        if (tumorAllele2 != reference)
+        {
+            allele2 = tumorAllele2;
+            normalReads2 = normalReads.TryGetValue(tumorAllele2, out VarScanAlleleReads variantReads) ? variantReads.Reads : 0;
+            normalAllele2 = tumorAllele2;
+        }
+        else if (normalAllele2 != reference)
+        {
+            allele2 = normalAllele2;
+        }
+        else
+        {
+            // Neither consensus holds a variant: VarScan reports the most frequent variant allele seen.
+            allele2 = tumor.BestAllele.Length > 0 ? tumor.BestAllele : normal.BestAllele;
+        }
+
+        int normalCoverage = normalReads1 + normalReads2;
+        int tumorCoverage = tumorReads1 + tumorReads2;
+        double normalFreq = (double)normalReads2 / normalCoverage;
+        double tumorFreq = (double)tumorReads2 / tumorCoverage;
+        double freqDiff = tumorFreq - normalFreq;
+        double diffPValue = CalculateVarScanPValue(normalReads1, normalReads2, tumorReads1, tumorReads2);
+        double pValue = 1.0;
+
+        VarScanGenotype normalGenotype = new(normal.Kind, normal.Allele);
+        VarScanGenotype tumorGenotype = new(tumor.Kind, tumor.Allele);
+        bool sameConsensus = normal.Kind == tumor.Kind && normal.Allele == tumor.Allele;
+        bool normalIsReference = normal.Kind == VarScanGenotypeKind.Reference;
+        bool tumorIsReference = tumor.Kind == VarScanGenotypeKind.Reference;
+        bool normalHeterozygous = normal.Kind == VarScanGenotypeKind.Heterozygous;
+        bool tumorHeterozygous = tumor.Kind == VarScanGenotypeKind.Heterozygous;
+        // VarScan.isHomozygous is also true for the single-letter reference code.
+        bool tumorHomozygous = !tumorHeterozygous;
+
+        double PooledGermlineP()
+            => CalculateVarScanPValue(
+                normalReads1 + tumorReads1 + normalReads2 + tumorReads2, 0,
+                normalReads1 + tumorReads1, normalReads2 + tumorReads2);
+
+        VarScanSomaticStatus status;
+        if (sameConsensus && (normalIsReference || diffPValue > options.SomaticPValue))
+        {
+            if (normalIsReference)
+            {
+                status = VarScanSomaticStatus.Reference;
+            }
+            else
+            {
+                pValue = PooledGermlineP();
+                if (pValue <= options.SomaticPValue)
+                {
+                    status = VarScanSomaticStatus.Germline;
+                    allele2 = tumorAllele2;
+                }
+                else
+                {
+                    status = VarScanSomaticStatus.Reference;
+                    allele2 = reference;
+                }
+            }
+        }
+        else if (diffPValue <= options.SomaticPValue || normalFreq == 0.0)
+        {
+            if (normalIsReference && ((tumorHeterozygous && tumorFreq > normalFreq) || tumorHomozygous))
+            {
+                // Cases 2A (somatic heterozygous) and 2B (somatic homozygous).
+                status = VarScanSomaticStatus.Somatic;
+                allele2 = tumorAllele2;
+            }
+            else if (tumorIsReference && normalHeterozygous)
+            {
+                status = VarScanSomaticStatus.Loh;
+                allele2 = normalAllele2;
+            }
+            else if (normalHeterozygous && tumorHomozygous)
+            {
+                status = VarScanSomaticStatus.Loh;
+                allele2 = tumorAllele2;
+            }
+            else if (tumorAllele2 == normalAllele2)
+            {
+                if (normalFreq > options.MinVarFreq)
+                {
+                    status = VarScanSomaticStatus.Germline;
+                }
+                else if (freqDiff >= 0.30 && tumorFreq > normalFreq)
+                {
+                    status = VarScanSomaticStatus.Somatic;
+                }
+                else if (freqDiff <= -0.30 && tumorFreq < normalFreq)
+                {
+                    status = VarScanSomaticStatus.Loh;
+                }
+                else
+                {
+                    status = VarScanSomaticStatus.Germline;
+                    pValue = PooledGermlineP();
+                }
+
+                allele2 = tumorAllele2;
+            }
+            else if (tumorFreq > normalFreq && normalHeterozygous && tumorHeterozygous)
+            {
+                // Different variant alleles, tumor higher: the normal call is taken as a false positive.
+                normalGenotype = new VarScanGenotype(VarScanGenotypeKind.Reference, reference);
+                status = VarScanSomaticStatus.Somatic;
+                allele2 = tumorAllele2;
+            }
+            else
+            {
+                status = VarScanSomaticStatus.Unknown;
+                allele2 = tumorAllele2 == reference ? normalAllele2 : tumorAllele2;
+            }
+        }
+        else if (tumorAllele2 == normalAllele2)
+        {
+            pValue = PooledGermlineP();
+            if (pValue <= options.VariantPValue)
+            {
+                status = VarScanSomaticStatus.Germline;
+                allele2 = tumorAllele2;
+            }
+            else
+            {
+                status = VarScanSomaticStatus.Reference;
+                allele2 = reference;
+            }
+        }
+        else if (normalIsReference)
+        {
+            status = VarScanSomaticStatus.Reference;
+            allele2 = tumorAllele2;
+        }
+        else if (tumorIsReference)
+        {
+            status = VarScanSomaticStatus.Reference;
+            allele2 = normalAllele2;
+        }
+        else
+        {
+            status = VarScanSomaticStatus.Unknown;
+            allele2 = normalAllele2 + "/" + tumorAllele2;
+        }
+
+        double score = 0.0;
+        if (status is VarScanSomaticStatus.Somatic or VarScanSomaticStatus.Loh)
+        {
+            score = diffPValue == 0.0 ? 255.0 : Math.Min(255.0, -10.0 * Math.Log10(diffPValue));
+        }
+        else if (status == VarScanSomaticStatus.Germline && diffPValue != 0.0)
+        {
+            score = Math.Min(255.0, -10.0 * Math.Log10(diffPValue));
+        }
+
+        return new VarScanSomaticCall(
+            site, status, allele2,
+            normalReads1, normalReads2, normalFreq, normalGenotype,
+            tumorReads1, tumorReads2, tumorFreq, tumorGenotype,
+            pValue, diffPValue, score, VarScanFailsStrandFilter(tumor));
+    }
+
+    /// <summary>VarScan <c>--strand-filter</c>: variant reads ≥ 90% (or ≤ 10%) forward and differing from the reference reads' strand fraction by more than 0.10.</summary>
+    private static bool VarScanFailsStrandFilter(VarScanConsensus tumor)
+    {
+        double strandedness1 = 0.50, strandedness2 = 0.50, difference = 0.0;
+        if (tumor.Reads1Forward > 0 || tumor.Reads1Reverse > 0)
+        {
+            strandedness1 = (double)tumor.Reads1Forward / (tumor.Reads1Forward + tumor.Reads1Reverse);
+        }
+
+        if (tumor.Reads2Forward > 0 || tumor.Reads2Reverse > 0)
+        {
+            strandedness2 = (double)tumor.Reads2Forward / (tumor.Reads2Forward + tumor.Reads2Reverse);
+            if (tumor.Reads1Forward > 0 || tumor.Reads1Reverse > 0)
+            {
+                difference = Math.Abs(strandedness1 - strandedness2);
+            }
+        }
+
+        return difference > 0.10 && (strandedness2 < 0.10 || strandedness2 > 0.90);
+    }
+
+    #endregion
+
+
     #region Variant Allele Frequency
 
     /// <summary>
@@ -2843,14 +3421,6 @@ public static partial class OncologyAnalyzer
         }
 
         return totalReads == 0 ? 0.0 : (double)altReads / totalReads;
-    }
-
-    private static void ValidateThreshold(double value, string paramName)
-    {
-        if (double.IsNaN(value) || value < 0.0 || value > 1.0)
-        {
-            throw new ArgumentOutOfRangeException(paramName, value, "Threshold must be in the range [0, 1].");
-        }
     }
 
     #endregion

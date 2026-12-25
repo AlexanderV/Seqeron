@@ -46,6 +46,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 | `syntenyMaxEValue` | number | No | MCScanX E_VALUE of a syntenic block (default 1e-5). |
 | `overlapWindow` | integer | No | MCScanX OVERLAP_WINDOW for anchor collapsing (default 5). |
 | `orthologPairs` | object[] | No | Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity. |
+| `searchAlgorithm` | string | No | Protein search, orthologMethod 'alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'. |
 
 Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 

@@ -4,7 +4,8 @@ namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
 /// Pan- and core-genome size estimators that complement Heaps' law: the exponential decay fits of
-/// Tettelin et al. (2005) and the Chao and binomial-mixture estimators of the R package micropan
+/// Tettelin et al. (2005), the pan-genome size power law of Tettelin et al. (2008), genome fluidity with
+/// its variance (Kislyuk et al., 2011) and the Chao and binomial-mixture estimators of the R package micropan
 /// (Snipen &amp; Liland), implemented from the published methods and the programs' behaviour.
 /// </summary>
 public static partial class PanGenomeAnalyzer
@@ -175,60 +176,391 @@ public static partial class PanGenomeAnalyzer
             return (k, a, sse);
         }
 
-        double step = Math.Log(MaxDecayConstant / MinDecayConstant) / DecayGridSteps;
-        double LogTau(int i) => Math.Log(MinDecayConstant) + (i * step);
-        int best = 0;
-        double bestSse = double.PositiveInfinity;
-        for (int i = 0; i <= DecayGridSteps; i++)
+        if (MinimizeByGridAndBrent(
+                t => Linear(Math.Exp(t)).Sse, Math.Log(MinDecayConstant), Math.Log(MaxDecayConstant), DecayGridSteps,
+                allowLowerEnd: false) is not { } logTau)
+            return failed; // no interior minimum
+
+        double tau = Math.Exp(logTau);
+        var (scaled, asymptote, residual) = Linear(tau);
+        double amplitude = scaled * Math.Exp(firstN / tau);
+
+        var errors = AsymptoticStandardErrors(m, ExponentialParameterCount, residual, i =>
         {
-            double sse = Linear(Math.Exp(LogTau(i))).Sse;
-            if (sse < bestSse)
+            double n = firstN + i;
+            double e = Math.Exp(-n / tau);
+            return [e, amplitude * e * n / (tau * tau), 1];
+        });
+
+        return new ExponentialDecayFit(
+            amplitude, tau, asymptote, errors[0], errors[1], errors[2],
+            1 - (residual / total), Converged: true, firstN, y);
+    }
+
+    #endregion
+
+    #region Genome fluidity and its jackknife variance (Kislyuk 2011)
+
+    /// <summary>
+    /// Genome fluidity and the jackknife estimate of its variance
+    /// (Kislyuk et al., 2011, BMC Genomics 12:32, Eqs. 1-3).
+    /// </summary>
+    /// <param name="Fluidity">φ̂: the mean over genome pairs of (U_k + U_l)/(M_k + M_l).</param>
+    /// <param name="Variance">
+    /// σ̂² = (N−1)/N·Σ_i (φ̂⁽ⁱ⁾ − φ̂)², φ̂⁽ⁱ⁾ being the fluidity of the pairs without genome i;
+    /// NaN when it is undefined (fewer than three genomes with a defined pair left out).
+    /// </param>
+    /// <param name="StandardError">√σ̂².</param>
+    /// <param name="GenomeCount">N.</param>
+    public readonly record struct GenomeFluidityEstimate(
+        double Fluidity, double Variance, double StandardError, int GenomeCount);
+
+    /// <summary>
+    /// Genome fluidity <c>φ = [2/(N(N−1))]·Σ_{k&lt;l} (U_k + U_l)/(M_k + M_l)</c> (U_k: gene clusters of
+    /// genome k absent from genome l; M_k: clusters of genome k) with the jackknife variance of
+    /// Kislyuk et al. (2011), which is computed from the N leave-one-genome-out fluidities
+    /// <c>φ⁽ⁱ⁾ = [2/((N−1)(N−2))]·Σ_{k&lt;l; k,l≠i} (U_k + U_l)/(M_k + M_l)</c>.
+    /// micropan's <c>fluidity()</c> reports instead the mean and standard deviation of randomly drawn pairs.
+    /// </summary>
+    /// <remarks>
+    /// The paper prints Eq. 2 with the exponent outside the sum; it is the jackknife of Efron &amp; Stein
+    /// (1981), a sum of squares (the sum of the unsquared deviations is zero). A pair of two empty genomes
+    /// has no term (0/0) and is left out of every average. N &lt; 2 gives φ = 0.
+    /// </remarks>
+    /// <param name="matrix">Gene presence/absence rows, one per genome.</param>
+    public static GenomeFluidityEstimate EstimateGenomeFluidity(IEnumerable<GenePresenceRow> matrix)
+    {
+        var rows = matrix?.ToList() ?? new List<GenePresenceRow>();
+        int genomes = rows.Count;
+        var presence = BinaryPresence(rows);
+        var sizes = presence.Select(row => row.Count(present => present)).ToArray();
+
+        double total = 0;
+        int pairs = 0;
+        var genomeTotal = new double[genomes]; // sum and number of the terms of the pairs holding each genome
+        var genomePairs = new int[genomes];
+        for (int k = 0; k < genomes; k++)
+        {
+            for (int l = k + 1; l < genomes; l++)
             {
-                bestSse = sse;
+                int size = sizes[k] + sizes[l];
+                if (size == 0)
+                    continue;
+                int unique = 0;
+                for (int c = 0; c < presence[k].Length; c++)
+                {
+                    if (presence[k][c] != presence[l][c])
+                        unique++;
+                }
+
+                double term = (double)unique / size;
+                total += term;
+                pairs++;
+                genomeTotal[k] += term;
+                genomeTotal[l] += term;
+                genomePairs[k]++;
+                genomePairs[l]++;
+            }
+        }
+
+        double fluidity = pairs > 0 ? total / pairs : 0;
+        double variance = double.NaN;
+        if (genomes >= MinGenomesForFluidityVariance && genomePairs.All(own => own < pairs))
+        {
+            double squares = 0;
+            for (int i = 0; i < genomes; i++)
+            {
+                double deviation = ((total - genomeTotal[i]) / (pairs - genomePairs[i])) - fluidity;
+                squares += deviation * deviation;
+            }
+
+            variance = (genomes - 1.0) / genomes * squares;
+        }
+
+        return new GenomeFluidityEstimate(fluidity, variance, Math.Sqrt(variance), genomes);
+    }
+
+    /// <summary>
+    /// Clusters <paramref name="genomes"/> and applies
+    /// <see cref="EstimateGenomeFluidity(IEnumerable{GenePresenceRow})"/>.
+    /// </summary>
+    public static GenomeFluidityEstimate EstimateGenomeFluidity(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold = DefaultIdentityThreshold)
+        => EstimateGenomeFluidity(ClusterPresenceAbsence(genomes, identityThreshold));
+
+    // A leave-one-out fluidity needs two remaining genomes.
+    private const int MinGenomesForFluidityVariance = 3;
+
+    #endregion
+
+    #region Pan-genome size power law (Tettelin 2008)
+
+    /// <summary>
+    /// Least-squares fit of the pan-genome size power law <c>P(N) = κ·N^γ</c> (Tettelin et al., 2008).
+    /// </summary>
+    /// <param name="Kappa">κ.</param>
+    /// <param name="Gamma">γ.</param>
+    /// <param name="KappaStandardError">Asymptotic standard error of κ (NaN without residual degrees of freedom).</param>
+    /// <param name="GammaStandardError">Asymptotic standard error of γ.</param>
+    /// <param name="RSquared">1 − SS_residual / SS_total of the fitted medians (NaN for a constant curve).</param>
+    /// <param name="IsOpen">γ &gt; 0: the pan-genome is open.</param>
+    /// <param name="Converged">
+    /// <c>false</c> when there is no fit (fewer than two genomes, no cluster, or γ beyond the search range);
+    /// the parameters are then NaN.
+    /// </param>
+    /// <param name="MedianCurve">The fitted data: the median pan-genome size of N = 1..G genomes.</param>
+    public readonly record struct PanGenomePowerLawFit(
+        double Kappa,
+        double Gamma,
+        double KappaStandardError,
+        double GammaStandardError,
+        double RSquared,
+        bool IsOpen,
+        bool Converged,
+        IReadOnlyList<double> MedianCurve)
+    {
+        /// <summary>P(N) = κ·N^γ.</summary>
+        public double Predict(int genomes) => Kappa * Math.Pow(genomes, Gamma);
+    }
+
+    /// <summary>Default number of genome combinations per N above which the combinations are sampled.</summary>
+    public const int DefaultMaxGenomeCombinations = 1000;
+
+    // Search range of γ: medians of pan-genome sizes do not decrease with N, so γ ≥ 0; 10 is far beyond any fit.
+    private const double MaxPowerLawExponent = 10;
+    private const int PowerLawGridSteps = 1000;
+
+    /// <summary>
+    /// Fits the pan-genome size power law <c>P(N) = κ·N^γ</c> (Heaps' law; Tettelin et al., 2008) as the
+    /// authors describe it: for every number of genomes N = 1..G the number of gene clusters in N genomes is
+    /// taken over the genome combinations, and the law is fitted by least squares to the medians of these
+    /// distributions (Medini et al. 2020, in Tettelin &amp; Medini eds., <i>The Pangenome</i>, Fig. 3b:
+    /// "a least-squares fit of the power-law pangenome function to medians. The exponent γ &gt; 0 indicates
+    /// an open pangenome species"). The fit of the new genes, n(N) = K·N^(−α), is
+    /// <see cref="FitHeapsLaw(IEnumerable{GenePresenceRow}, int)"/>.
+    /// </summary>
+    /// <remarks>
+    /// All C(G,N) combinations are used when there are at most <paramref name="maxCombinations"/> of them,
+    /// otherwise that many combinations drawn at random (fixed seed, genomes ordered by id). Unweighted
+    /// least squares on the linear scale. Because a median pan-genome size never decreases with N, γ is
+    /// above 0 whenever the medians grow at all, also for curves that level off; judge closure with α
+    /// (<see cref="FitHeapsLaw(IEnumerable{GenePresenceRow}, int)"/>) as well.
+    /// </remarks>
+    /// <param name="matrix">Gene presence/absence rows, one per genome.</param>
+    /// <param name="maxCombinations">Largest number of genome combinations evaluated per N (at least 1).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxCombinations"/> &lt; 1.</exception>
+    public static PanGenomePowerLawFit FitPanGenomePowerLaw(
+        IEnumerable<GenePresenceRow> matrix, int maxCombinations = DefaultMaxGenomeCombinations)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxCombinations, 1);
+        var rows = matrix?.OrderBy(r => r.GenomeId, StringComparer.Ordinal).ToList() ?? new List<GenePresenceRow>();
+        var presence = BinaryPresence(rows);
+        var medians = presence.Length == 0 || presence[0].Length == 0
+            ? Array.Empty<double>()
+            : MedianPanGenomeCurve(presence, maxCombinations);
+        return FitPowerLaw(medians);
+    }
+
+    /// <summary>
+    /// Clusters <paramref name="genomes"/> and applies
+    /// <see cref="FitPanGenomePowerLaw(IEnumerable{GenePresenceRow}, int)"/>.
+    /// </summary>
+    public static PanGenomePowerLawFit FitPanGenomePowerLaw(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold = DefaultIdentityThreshold,
+        int maxCombinations = DefaultMaxGenomeCombinations)
+        => FitPanGenomePowerLaw(ClusterPresenceAbsence(genomes, identityThreshold), maxCombinations);
+
+    // Median number of clusters in the union of n genomes, n = 1..G.
+    private static double[] MedianPanGenomeCurve(bool[][] presence, int maxCombinations)
+    {
+        int genomeCount = presence.Length;
+        var masks = presence.Select(row =>
+        {
+            var mask = new ulong[(row.Length + 63) / 64];
+            for (int c = 0; c < row.Length; c++)
+            {
+                if (row[c])
+                    mask[c / 64] |= 1UL << (c % 64);
+            }
+
+            return mask;
+        }).ToArray();
+
+        var random = new Random(HeapsPermutationSeed);
+        var order = Enumerable.Range(0, genomeCount).ToArray();
+        var union = new ulong[masks[0].Length];
+        var medians = new double[genomeCount];
+        for (int n = 1; n <= genomeCount; n++)
+        {
+            var sizes = new List<int>();
+            bool all = CombinationCountAtMost(genomeCount, n, maxCombinations);
+            var chosen = Enumerable.Range(0, n).ToArray();
+            do
+            {
+                if (!all)
+                {
+                    // A uniform n-subset: the first n places of a partial Fisher-Yates shuffle.
+                    for (int i = 0; i < n; i++)
+                    {
+                        int j = i + random.Next(genomeCount - i);
+                        (order[i], order[j]) = (order[j], order[i]);
+                    }
+                }
+
+                Array.Clear(union);
+                for (int i = 0; i < n; i++)
+                {
+                    var mask = masks[all ? chosen[i] : order[i]];
+                    for (int w = 0; w < union.Length; w++)
+                        union[w] |= mask[w];
+                }
+
+                sizes.Add(union.Sum(System.Numerics.BitOperations.PopCount));
+            }
+            while (all ? NextCombination(chosen, genomeCount) : sizes.Count < maxCombinations);
+
+            sizes.Sort();
+            medians[n - 1] = (sizes[(sizes.Count - 1) / 2] + (double)sizes[sizes.Count / 2]) / 2;
+        }
+
+        return medians;
+    }
+
+    private static bool CombinationCountAtMost(int n, int k, int limit)
+    {
+        double count = 1;
+        for (int i = 1; i <= Math.Min(k, n - k) && count <= limit; i++)
+            count = count * (n - i + 1) / i;
+        return count <= limit + 0.5;
+    }
+
+    // The next k-subset of 0..n−1 in lexicographic order; false after the last.
+    private static bool NextCombination(int[] chosen, int n)
+    {
+        int k = chosen.Length;
+        for (int i = k - 1; i >= 0; i--)
+        {
+            if (chosen[i] == n - k + i)
+                continue;
+            chosen[i]++;
+            for (int j = i + 1; j < k; j++)
+                chosen[j] = chosen[j - 1] + 1;
+            return true;
+        }
+
+        return false;
+    }
+
+    // Variable projection: for a fixed γ the model is linear in κ, so only γ is searched.
+    private static PanGenomePowerLawFit FitPowerLaw(double[] y)
+    {
+        var failed = new PanGenomePowerLawFit(
+            double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, IsOpen: false, Converged: false, y);
+        int m = y.Length;
+        if (m < PowerLawParameterCount)
+            return failed;
+
+        double mean = y.Average();
+        double total = y.Sum(v => (v - mean) * (v - mean));
+        if (total == 0)
+        {
+            double error = m > PowerLawParameterCount ? 0 : double.NaN;
+            return failed with { Kappa = mean, Gamma = 0, KappaStandardError = error, GammaStandardError = error, Converged = true };
+        }
+
+        (double Kappa, double Sse) Linear(double gamma)
+        {
+            double xy = 0, xx = 0;
+            for (int i = 0; i < m; i++)
+            {
+                double x = Math.Pow(i + 1, gamma);
+                xy += x * y[i];
+                xx += x * x;
+            }
+
+            double k = xy / xx;
+            double sse = 0;
+            for (int i = 0; i < m; i++)
+            {
+                double r = y[i] - (k * Math.Pow(i + 1, gamma));
+                sse += r * r;
+            }
+
+            return (k, sse);
+        }
+
+        if (MinimizeByGridAndBrent(g => Linear(g).Sse, 0, MaxPowerLawExponent, PowerLawGridSteps, allowLowerEnd: true)
+            is not { } exponent)
+            return failed;
+
+        var (kappa, residual) = Linear(exponent);
+        var errors = AsymptoticStandardErrors(m, PowerLawParameterCount, residual, i =>
+        {
+            double x = Math.Pow(i + 1, exponent);
+            return [x, kappa * x * Math.Log(i + 1)];
+        });
+        return new PanGenomePowerLawFit(
+            kappa, exponent, errors[0], errors[1], 1 - (residual / total), IsOpen: exponent > 0, Converged: true, y);
+    }
+
+    private const int PowerLawParameterCount = 2;
+
+    #endregion
+
+    #region Least-squares helpers
+
+    // Best point of a grid, refined by Brent between its neighbours; null when the best point is an end of the
+    // range (except the lower end when that is a bound of the parameter).
+    private static double? MinimizeByGridAndBrent(
+        Func<double, double> function, double lower, double upper, int steps, bool allowLowerEnd)
+    {
+        double step = (upper - lower) / steps;
+        double At(int i) => lower + (i * step);
+        int best = 0;
+        double smallest = double.PositiveInfinity;
+        for (int i = 0; i <= steps; i++)
+        {
+            double value = function(At(i));
+            if (value < smallest)
+            {
+                smallest = value;
                 best = i;
             }
         }
 
-        if (best == 0 || best == DecayGridSteps)
-            return failed; // no interior minimum
+        if (best == steps || (best == 0 && !allowLowerEnd))
+            return null;
+        return StatisticsHelper.MinimizeBrentR(function, At(Math.Max(best - 1, 0)), At(best + 1), 1e-10);
+    }
 
-        double tau = Math.Exp(StatisticsHelper.MinimizeBrentR(
-            t => Linear(Math.Exp(t)).Sse, LogTau(best - 1), LogTau(best + 1), 1e-10));
-        var (scaled, asymptote, residual) = Linear(tau);
-        double amplitude = scaled * Math.Exp(firstN / tau);
+    // Asymptotic standard errors √diag(s²·(JᵀJ)⁻¹), s² = SSE/(m − p) (as scipy curve_fit / R nls); NaN when m ≤ p.
+    private static double[] AsymptoticStandardErrors(int m, int p, double sse, Func<int, double[]> gradient)
+    {
+        var errors = new double[p];
+        Array.Fill(errors, double.NaN);
+        if (m <= p)
+            return errors;
 
-        // Asymptotic covariance s²·(JᵀJ)⁻¹ at the solution (as scipy curve_fit / R nls).
-        double seAmplitude = double.NaN, seTau = double.NaN, seAsymptote = double.NaN;
-        if (m > ExponentialParameterCount)
+        var jtj = new double[p, p];
+        for (int i = 0; i < m; i++)
         {
-            var jtj = new double[ExponentialParameterCount, ExponentialParameterCount];
-            for (int i = 0; i < m; i++)
-            {
-                double n = firstN + i;
-                double e = Math.Exp(-n / tau);
-                double[] gradient = { e, amplitude * e * n / (tau * tau), 1 };
-                for (int r = 0; r < ExponentialParameterCount; r++)
-                    for (int c = 0; c < ExponentialParameterCount; c++)
-                        jtj[r, c] += gradient[r] * gradient[c];
-            }
-
-            double variance = residual / (m - ExponentialParameterCount);
-            double StandardError(int index)
-            {
-                var unit = new double[ExponentialParameterCount];
-                unit[index] = 1;
-                double diagonal = StatisticsHelper.SolveLinearSystem((double[,])jtj.Clone(), unit)[index];
-                return Math.Sqrt(variance * diagonal);
-            }
-
-            seAmplitude = StandardError(0);
-            seTau = StandardError(1);
-            seAsymptote = StandardError(2);
+            var g = gradient(i);
+            for (int r = 0; r < p; r++)
+                for (int c = 0; c < p; c++)
+                    jtj[r, c] += g[r] * g[c];
         }
 
-        return new ExponentialDecayFit(
-            amplitude, tau, asymptote, seAmplitude, seTau, seAsymptote,
-            1 - (residual / total), Converged: true, firstN, y);
+        double variance = sse / (m - p);
+        for (int index = 0; index < p; index++)
+        {
+            var unit = new double[p];
+            unit[index] = 1;
+            errors[index] = Math.Sqrt(variance * StatisticsHelper.SolveLinearSystem((double[,])jtj.Clone(), unit)[index]);
+        }
+
+        return errors;
     }
 
     #endregion

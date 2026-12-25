@@ -58,6 +58,12 @@
 
 **Independent implementations read:** lucasnell/TaJoCGI `pyFuns.py` (raw.githubusercontent.com; Saxonov expected, thresholds 55/0.65 at every step, 500-bp filter last, resume at the trimmed end) and cpgisle-core 0.3.2 `detect/window.rs` (static.crates.io; clean-room; per-window `min_window_cpg` 7; `ggf` = union of passing windows). Neither was executed (auto-mode refused running downloaded code); the oracle is a brute-force transcription of the legend (`my_oracle.py`, scratch). EMBOSS 6.6.0 `newcpgreport` was run: it is a different algorithm (100-bp window, 10-window average) and reports different boundaries (e.g. 315..966 vs 244..1051 on the same sequence).
 
+### CpG-island variants (audit R2-A8, opened 2026-12-25)
+
+- **Saxonov et al. 2006 full text** (NLM digital-collections OCR of PNAS 103:1412, https://collections.nlm.nih.gov/ocr/nlm:nlmuid-101584580X172-doc, reachable; pnas.org returned 403): Methods — "Normalized CpG fraction was computed as (observed CpG)/(expected CpG), where expected CpG was calculated as (GC content/2)²"; Table 1 (length, GC content, observed CpG fraction, normalized CpG fraction): genome 0.38/0.009/0.25, 1 kb upstream 0.53/0.042/0.60, 1 kb downstream 0.45/0.013/0.26, transcription units 0.42/0.011/0.26, exons 0.50/0.028/0.45, introns 0.41/0.010/0.24 — all reproduced by 4·CpG·N/(C+G)² (computed 0.249, 0.598, 0.257, 0.249, 0.448, 0.238). lucasnell/TaJoCGI `pyFuns.py` (`obsExp = (CpG/n)/(gc/2)**2`, "formula is from 10.1073/pnas.0510310103") evaluated in Python as the numeric oracle.
+- **EMBOSS 6.6.0**: sources `emboss/newcpgreport.c`, `emboss/cpgplot.c` read from raw.githubusercontent.com (kimrutherford/EMBOSS); the apt package `emboss 6.6.0` (`newcpgreport`) executed as the oracle (`-window -shift -minlen -minoe -minpc`, FT `CpG island a..b` lines).
+- **UCSC kent** `src/utils/cpgIslandExt/cpg_lh.c`, `readseq.c` (raw.githubusercontent.com, ucscGenomeBrowser/kent): Larsen et al. 1992 running score (CPGSCORE 17, −1), recursion, G-G&F O/E (A. Hinrichs 2004), BED conversion in the usage text. Compiling and running the downloaded C source was refused by the environment's auto-mode classifier; the oracle is a line-by-line Python transcription (single-precision O/E). Hand-off: `gcc -O1 -o cpg_lh cpg_lh.c readseq.c -lm && ./cpg_lh seqs.fa` on `TestData/CpGIslands/sequences.tsv` (FASTA-ised) must print `name start end …` lines equal to `ucsc_cpg_lh.tsv` (`start = $2−1`, `end = $3`).
+
 ### Saxonov S, Berg P, Brutlag DL (2006) — Alternative formula
 
 **URL:** https://doi.org/10.1073/pnas.0510310103

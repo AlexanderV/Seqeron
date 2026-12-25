@@ -122,21 +122,25 @@ public static partial class OncologyAnalyzer
     public sealed class FusionGene
     {
         internal FusionGene(string geneId, string geneName, string chromosome, bool forward, IReadOnlyList<FusionTranscript> transcripts,
-            bool isProteinCoding, int order, long annotatedEnd)
+            bool isProteinCoding, int order, long annotatedEnd, bool hasSymbol)
         {
-            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding, Order, AnnotatedEnd) =
-                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding, order, annotatedEnd);
+            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding, Order, AnnotatedEnd, HasSymbol) =
+                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding, order, annotatedEnd, hasSymbol);
             Start = transcripts.Min(t => OwnExons(t).Min(e => e.Start));
             End = transcripts.Max(t => OwnExons(t).Max(e => e.End));
         }
 
-        private IEnumerable<FusionExon> OwnExons(FusionTranscript transcript) => transcript.Exons.Where((_, i) => transcript.ExonRecords[i].Gene == Order);
+        /// <summary>The exons of a transcript that the annotation records under this gene.</summary>
+        internal IEnumerable<FusionExon> OwnExons(FusionTranscript transcript) => transcript.Exons.Where((_, i) => transcript.ExonRecords[i].Gene == Order);
 
         /// <summary>Gene identifier as written in the annotation (version included).</summary>
         public string GeneId { get; }
 
         /// <summary>Gene symbol (gene identifier when the annotation has no symbol).</summary>
         public string GeneName { get; }
+
+        /// <summary>The annotation names a symbol, even if it is the same as the identifier (UCSC GTF files of RefSeq genes).</summary>
+        internal bool HasSymbol { get; }
 
         /// <summary>Contig name as written in the annotation.</summary>
         public string Chromosome { get; }
@@ -385,13 +389,6 @@ public static partial class OncologyAnalyzer
         return [.. keys];
     }
 
-    /// <summary>Index of the first key ≥ <paramref name="value"/> (std::map::lower_bound).</summary>
-    private static int LowerBound(long[] keys, long value)
-    {
-        int index = Array.BinarySearch(keys, value);
-        return index < 0 ? ~index : index;
-    }
-
     private static List<(long Start, long End)> MergeAdjacent(IEnumerable<(long Start, long End)> intervals)
     {
         var merged = new List<(long Start, long End)>();
@@ -497,7 +494,7 @@ public static partial class OncologyAnalyzer
                 var geneKey = (StripEnsemblVersion(reference.GeneId), contig, forward);
                 if (!genes.TryGetValue(geneKey, out GeneBuilder? gene))
                 {
-                    gene = new GeneBuilder(reference.GeneId, reference.GeneName, record.Seqid, forward, geneOrder.Count);
+                    gene = new GeneBuilder(reference.GeneId, reference.Symbol, record.Seqid, forward, geneOrder.Count);
                     genes.Add(geneKey, gene);
                     geneOrder.Add(gene);
                 }
@@ -543,8 +540,8 @@ public static partial class OncologyAnalyzer
                 .ToList();
             if (isoforms.Count > 0 && end - start <= MaxAnnotatedGeneSize)
             {
-                result.Add(new FusionGene(gene.GeneId, gene.GeneName, gene.Chromosome, gene.Forward, isoforms,
-                    ownExons.Exists(e => e.Transcript.Coding.Exists(c => c.Start <= e.End && e.Start <= c.End)), gene.Order, end));
+                result.Add(new FusionGene(gene.GeneId, gene.Symbol ?? gene.GeneId, gene.Chromosome, gene.Forward, isoforms,
+                    ownExons.Exists(e => e.Transcript.Coding.Exists(c => c.Start <= e.End && e.Start <= c.End)), gene.Order, end, gene.Symbol is not null));
             }
         }
 
@@ -552,7 +549,7 @@ public static partial class OncologyAnalyzer
     }
 
     private readonly record struct TranscriptReference(
-        string TranscriptId, string GeneId, string GeneName, bool FromParent, GffParser.GffRecord? TranscriptRecord = null)
+        string TranscriptId, string GeneId, string? Symbol, bool FromParent, GffParser.GffRecord? TranscriptRecord = null)
     {
         /// <summary>The feature or, in GFF3 files that do not repeat the tags on every feature (Ensembl), its transcript carries the tag.</summary>
         public bool HasTag(GffParser.GffRecord feature, string tag) =>
@@ -570,7 +567,7 @@ public static partial class OncologyAnalyzer
             if (record.Attributes.TryGetValue("gene_id", out string? geneId)
                 && record.Attributes.TryGetValue("transcript_id", out string? transcriptId))
             {
-                yield return new TranscriptReference(transcriptId, geneId, record.Attributes.GetValueOrDefault("gene_name", geneId), false);
+                yield return new TranscriptReference(transcriptId, geneId, record.Attributes.GetValueOrDefault("gene_name"), false);
             }
 
             yield break;
@@ -580,16 +577,15 @@ public static partial class OncologyAnalyzer
         {
             if (!parents.TryGetValue(parentId, out GffParser.GffRecord transcript))
             {
-                yield return new TranscriptReference(parentId, parentId, parentId, true);
+                yield return new TranscriptReference(parentId, parentId, null, true);
                 continue;
             }
 
             string geneKey = AttributeValues(transcript, "Parent") is [string first, ..] ? first : parentId;
             GffParser.GffRecord gene = parents.GetValueOrDefault(geneKey, transcript);
             string geneId = gene.Attributes.GetValueOrDefault("gene_id", geneKey);
-            string geneName = FirstAttribute(gene, "gene_name", "Name", "gene") ?? geneId;
             yield return new TranscriptReference(
-                transcript.Attributes.GetValueOrDefault("transcript_id", parentId), geneId, geneName, true, transcript);
+                transcript.Attributes.GetValueOrDefault("transcript_id", parentId), geneId, FirstAttribute(gene, "gene_name", "Name", "gene"), true, transcript);
         }
     }
 
@@ -616,10 +612,10 @@ public static partial class OncologyAnalyzer
         return record.Attributes.TryGetValue(tag, out string? joined) ? joined.Split(',') : [];
     }
 
-    private sealed class GeneBuilder(string geneId, string geneName, string chromosome, bool forward, int order)
+    private sealed class GeneBuilder(string geneId, string? symbol, string chromosome, bool forward, int order)
     {
         public string GeneId { get; } = geneId;
-        public string GeneName { get; } = geneName;
+        public string? Symbol { get; } = symbol;
         public string Chromosome { get; } = chromosome;
         public bool Forward { get; } = forward;
         public int Order { get; } = order;
@@ -951,7 +947,7 @@ public static partial class OncologyAnalyzer
         long[] boundaries = annotation.ExonBoundaries(NormalizeContig(gene.Chromosome));
         var exons = gene.Transcripts
             .SelectMany(t => Enumerable.Range(0, t.Exons.Count).Where(i => t.ExonRecords[i].Gene == gene.Order).Select(i => (Transcript: t, Number: i))).ToList();
-        int first = LowerBound(boundaries, transcribed[0]);
+        int first = SortedSearch.LowerBound(boundaries, transcribed[0]);
         return BestArribaTranscripts(i => transcribed[i], 0, transcribed.Length - 1, breakpointIndex, Enumerable.Range(first, boundaries.Length - first).Select(k =>
             (boundaries[k], k > 0 ? boundaries[k - 1] : (long?)null, exons.Where(e => e.Transcript.Exons[e.Number].Contains(boundaries[k])))));
     }

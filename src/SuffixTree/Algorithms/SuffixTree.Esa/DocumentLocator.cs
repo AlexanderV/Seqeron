@@ -36,9 +36,6 @@ internal sealed class DocumentLocator
         }
     }
 
-    /// <summary>The number of documents.</summary>
-    internal long Count => _starts.Length;
-
     /// <summary>The document of a position and the offset and the length: the last document that starts at or before the position (a position that the index produced is a letter of it).</summary>
     internal long DocumentOf(long position, out long offset, out long length)
     {

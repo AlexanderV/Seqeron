@@ -3081,9 +3081,10 @@ public class AnalysisTools
         [Description("'kmer' (default), 'protein_alignment' or 'nucleotide_alignment'.")] string method = "kmer",
         [Description("Maximum E-value, alignment methods only (default 1e-6).")] double maxEValue = 1e-6,
         [Description("BLASTP -comp_based_stats (0-3, default 2), method 'protein_alignment' only.")] int compositionBasedStatistics = 2,
-        [Description("BLASTN DUST soft masking of the query, method 'nucleotide_alignment' only (default true).")] bool dust = true)
+        [Description("BLASTN DUST soft masking of the query, method 'nucleotide_alignment' only (default true).")] bool dust = true,
+        [Description("Protein search, method 'protein_alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
         => new(FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage, method, maxEValue,
-            compositionBasedStatistics, dust).Items);
+            compositionBasedStatistics, dust, searchAlgorithm: searchAlgorithm).Items);
 
     [McpServerTool(Name = "find_paralogs", Title = "Comparative — Paralogs (Mutual Best Hits)", ReadOnly = true)]
     [Description("Within-genome paralog pairs: genes that are each other's best 5-mer Jaccard hit inside the same genome. Reports only the closest mutual relative and cannot separate in-paralogs from out-paralogs (use find_inparanoid_groups with a second species). Requires Gene.sequence populated; gene ids unique.")]
@@ -3097,20 +3098,22 @@ public class AnalysisTools
             .ToArray());
 
     [McpServerTool(Name = "search_homology_hits", Title = "Comparative — Homology Search (All Hits)", ReadOnly = true)]
-    [Description("Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): exhaustive (every pair is aligned), as blastp -use_sw_tback without seeding (BLOSUM62, 11+k gaps, composition-based statistics). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.")]
+    [Description("Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): as blastp (BLOSUM62, 11+k gaps, composition-based statistics), searchAlgorithm 'blastp_sw_tback' (default: word-seeded, Smith-Waterman final alignment, blastp -use_sw_tback), 'blastp' (word-seeded, X-drop, every HSP) or 'exhaustive' (every pair aligned by Smith-Waterman; slow). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.")]
     public static SearchHomologyHitsResult SearchHomologyHits(
         [Description("Query genes (with sequence).")] GeneInput[] queries,
         [Description("Database genes (with sequence).")] GeneInput[] database,
         [Description("'protein' (default) or 'nucleotide'.")] string method = "protein",
         [Description("Maximum E-value (BLAST default 10).")] double maxEValue = 10.0,
         [Description("BLASTP -comp_based_stats (0-3, default 2), method 'protein' only.")] int compositionBasedStatistics = 2,
-        [Description("BLASTN DUST soft masking of the query, method 'nucleotide' only (default true).")] bool dust = true)
+        [Description("BLASTN DUST soft masking of the query, method 'nucleotide' only (default true).")] bool dust = true,
+        [Description("Protein search, method 'protein' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
+        var algorithm = ParseProteinSearchAlgorithm(searchAlgorithm);
         var hits = method switch
         {
             "protein" => global::Seqeron.Genomics.Analysis.ComparativeGenomics.SearchProteinHits(
                 ToGenes(queries), ToGenes(database), maxEValue,
-                (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+                (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics, algorithm),
             "nucleotide" => global::Seqeron.Genomics.Analysis.ComparativeGenomics.SearchNucleotideHits(
                 ToGenes(queries), ToGenes(database), maxEValue, dust),
             _ => throw new ArgumentException($"Unknown method '{method}': expected 'protein' or 'nucleotide'.", nameof(method)),
@@ -3121,16 +3124,30 @@ public class AnalysisTools
     private static HomologyHitItem MapHit(global::Seqeron.Genomics.Analysis.ComparativeGenomics.HomologyHit h)
         => new(h.QueryId, h.SubjectId, h.BitScore, h.EValue, h.QueryLength, h.SubjectLength,
             h.QueryMatchSpan, h.SubjectMatchSpan, h.QueryMatchLength, h.SubjectMatchLength,
-            h.Identities, h.AlignmentColumns);
+            h.Identities, h.AlignmentColumns, h.QueryStart, h.SubjectStart);
+
+    private static global::Seqeron.Genomics.Analysis.ComparativeGenomics.ProteinSearchAlgorithm ParseProteinSearchAlgorithm(string searchAlgorithm)
+        => searchAlgorithm switch
+        {
+            "blastp_sw_tback" => global::Seqeron.Genomics.Analysis.ComparativeGenomics.ProteinSearchAlgorithm.BlastpSmithWaterman,
+            "blastp" => global::Seqeron.Genomics.Analysis.ComparativeGenomics.ProteinSearchAlgorithm.Blastp,
+            "exhaustive" => global::Seqeron.Genomics.Analysis.ComparativeGenomics.ProteinSearchAlgorithm.Exhaustive,
+            _ => throw new ArgumentException(
+                $"Unknown searchAlgorithm '{searchAlgorithm}': expected 'blastp_sw_tback', 'blastp' or 'exhaustive'.", nameof(searchAlgorithm)),
+        };
 
     private static IReadOnlyList<global::Seqeron.Genomics.Analysis.ComparativeGenomics.HomologyHit> ToHits(HomologyHitItem[] hits)
         => hits.Select(h => new global::Seqeron.Genomics.Analysis.ComparativeGenomics.HomologyHit(
             h.QueryId, h.SubjectId, h.BitScore, h.EValue, h.QueryLength, h.SubjectLength,
             h.QueryMatchSpan, h.SubjectMatchSpan, h.QueryMatchLength, h.SubjectMatchLength,
-            h.Identities, h.AlignmentColumns)).ToList();
+            h.Identities, h.AlignmentColumns)
+        {
+            QueryStart = h.QueryStart,
+            SubjectStart = h.SubjectStart,
+        }).ToList();
 
     [McpServerTool(Name = "find_inparanoid_groups", Title = "Comparative — InParanoid Ortholog Groups", ReadOnly = true)]
-    [Description("InParanoid ortholog groups with in-paralogs and confidence values for two proteomes (Remm et al. 2001; rules and defaults of InParanoid 4.1), optionally with an outgroup. By default the four searches are run here (two-pass BLASTP settings; exhaustive, one alignment per pair). Alternatively pass all four hit lists (hitsAB, hitsBA, hitsAA, hitsBB, per query in decreasing score order, e.g. from search_homology_hits or BLASTP); the gene sequences are then not needed. Bootstrap values are not computed.")]
+    [Description("InParanoid ortholog groups with in-paralogs and confidence values for two proteomes (Remm et al. 2001; rules and defaults of InParanoid 4.1), optionally with an outgroup. By default the four searches are run here (InParanoid's two-pass BLASTP settings, database size 5,000,000, word-seeded blastp, non-overlapping HSPs of a pair summed). Alternatively pass all four hit lists (hitsAB, hitsBA, hitsAA, hitsBB, per query in decreasing score order, e.g. from search_homology_hits or BLASTP; HSPs with queryStart and subjectStart are summed per pair as InParanoid does); the gene sequences are then not needed. Bootstrap values are not computed.")]
     public static FindInParanoidGroupsResult FindInParanoidGroups(
         [Description("Proteins of species A (sequence = amino acids; list order breaks ties).")] GeneInput[] speciesA,
         [Description("Proteins of species B.")] GeneInput[] speciesB,
@@ -3148,7 +3165,8 @@ public class AnalysisTools
         [Description("Groups are merged above this confidence (default 0.5).")] double groupOverlapCutoff = 0.5,
         [Description("Score difference treated as equal (default 0).")] double greyZone = 0,
         [Description("A seed pair is rejected when an outgroup hit beats it by more than this many bits (default 50).")] double outgroupCutoff = 50,
-        [Description("InParanoid $blast_two_passes for the built-in search (default true).")] bool twoPassBlast = true)
+        [Description("InParanoid $blast_two_passes for the built-in search (default true).")] bool twoPassBlast = true,
+        [Description("Built-in search: 'blastp' (default, every HSP, as InParanoid), 'blastp_sw_tback' or 'exhaustive'.")] string searchAlgorithm = "blastp")
     {
         if (speciesA is null || speciesA.Length == 0)
             throw new ArgumentException("Species A must contain at least one protein", nameof(speciesA));
@@ -3165,6 +3183,7 @@ public class AnalysisTools
             GreyZone = greyZone,
             OutgroupCutoff = outgroupCutoff,
             TwoPassBlast = twoPassBlast,
+            SearchAlgorithm = ParseProteinSearchAlgorithm(searchAlgorithm),
         };
 
         var precomputed = new[] { hitsAB, hitsBA, hitsAA, hitsBB };
@@ -3209,7 +3228,8 @@ public class AnalysisTools
         [Description("BLASTP -comp_based_stats of the protein search, method 'protein_alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2,
         [Description("BLASTN DUST filtering of the query (soft mask), method 'nucleotide_alignment' only (default true, as blastn).")] bool dust = true,
         [Description("Precomputed hits of genome-1 queries against genome 2, method 'hits' only.")] HomologyHitItem[]? hits1To2 = null,
-        [Description("Precomputed hits of genome-2 queries against genome 1, method 'hits' only.")] HomologyHitItem[]? hits2To1 = null)
+        [Description("Precomputed hits of genome-2 queries against genome 1, method 'hits' only.")] HomologyHitItem[]? hits2To1 = null,
+        [Description("Protein search, method 'protein_alignment' only: 'blastp_sw_tback' (default; word-seeded blastp with Smith-Waterman final alignment), 'blastp' (X-drop) or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
         if (method == "hits")
         {
@@ -3234,7 +3254,8 @@ public class AnalysisTools
                 .FindReciprocalBestHits(genes1, genes2, minIdentity, minCoverage),
             "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage,
-                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics,
+                    ParseProteinSearchAlgorithm(searchAlgorithm)),
             "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByNucleotideAlignment(genes1, genes2, maxEValue, minCoverage, dust),
             _ => throw new ArgumentException(
@@ -3340,7 +3361,8 @@ public class AnalysisTools
         [Description("MCScanX MAX_GAPS: maximum intervening genes between synteny anchors (default 25).")] int maxGap = 25,
         [Description("MCScanX E_VALUE of a syntenic block (default 1e-5).")] double syntenyMaxEValue = 1e-5,
         [Description("MCScanX OVERLAP_WINDOW for anchor collapsing (default 5).")] int overlapWindow = 5,
-        [Description("Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity.")] OrthologPairInput[]? orthologPairs = null)
+        [Description("Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity.")] OrthologPairInput[]? orthologPairs = null,
+        [Description("Protein search, orthologMethod 'alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -3355,7 +3377,8 @@ public class AnalysisTools
                 .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity, minCoverage),
             "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage,
-                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics,
+                    ParseProteinSearchAlgorithm(searchAlgorithm)),
             "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByNucleotideAlignment(genes1, genes2, maxEValue, minCoverage, dust),
             "pairs" => (orthologPairs ?? throw new ArgumentException(

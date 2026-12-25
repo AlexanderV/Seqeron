@@ -14,7 +14,7 @@ InParanoid ortholog groups with in-paralogs.
 
 ## Description
 
-InParanoid ortholog groups with in-paralogs and confidence values for two proteomes (Remm et al. 2001; rules and defaults of InParanoid 4.1), optionally with an outgroup. By default the four searches are run here (two-pass BLASTP settings; exhaustive, one alignment per pair). Alternatively pass all four hit lists (hitsAB, hitsBA, hitsAA, hitsBB, per query in decreasing score order, e.g. from search_homology_hits or BLASTP); the gene sequences are then not needed. Bootstrap values are not computed.
+InParanoid ortholog groups with in-paralogs and confidence values for two proteomes (Remm et al. 2001; rules and defaults of InParanoid 4.1), optionally with an outgroup. By default the four searches are run here (InParanoid's two-pass BLASTP settings, database size 5,000,000, word-seeded blastp, non-overlapping HSPs of a pair summed). Alternatively pass all four hit lists (hitsAB, hitsBA, hitsAA, hitsBB, per query in decreasing score order, e.g. from search_homology_hits or BLASTP; HSPs with queryStart and subjectStart are summed per pair as InParanoid does); the gene sequences are then not needed. Bootstrap values are not computed.
 
 ## Core Documentation Reference
 
@@ -41,6 +41,7 @@ InParanoid ortholog groups with in-paralogs and confidence values for two proteo
 | `greyZone` | number | No | Score difference treated as equal (default 0). |
 | `outgroupCutoff` | number | No | A seed pair is rejected when an outgroup hit beats it by more than this many bits (default 50). |
 | `twoPassBlast` | boolean | No | InParanoid $blast_two_passes for the built-in search (default true). |
+| `searchAlgorithm` | string | No | Built-in search: 'blastp' (default, every HSP, as InParanoid), 'blastp_sw_tback' or 'exhaustive'. |
 
 ## Output Schema
 

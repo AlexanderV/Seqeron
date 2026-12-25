@@ -9,6 +9,7 @@ work directory of your choice. `<work>` below is any empty directory outside the
 |---|---|---|
 | STAR-Fusion | commit `b200123caed65bc861ec8d1028b88853ff554ce3` | https://github.com/STAR-Fusion/STAR-Fusion |
 | FusionFilter (submodule of STAR-Fusion) | commit `acc3b31efca4e990d11001b58cb0151eb2184f09` | https://github.com/FusionFilter/FusionFilter |
+| ctat-genome-lib-builder (submodule of STAR-Fusion) | commit `c1efb86081c35d49d37ee212ca7c95cd3fac5544` | https://github.com/TrinityCTAT/ctat-genome-lib-builder |
 | `AnnotFilterRule.pm` (CTAT human library, Dec152026) | md5 `cdc56bb7237c33e40e3dd6a938d9bb80` | https://data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/ |
 | Arriba | v2.5.1, commit `02bfd7d359130f653bbdad8563bcf3d03ee4b029` | https://github.com/suhrig/arriba |
 | `protein_domains_hg38_GRCh38_v2.5.1.gff3` | v2.5.1, `database/` of the release archive | https://github.com/suhrig/arriba/releases/tag/v2.5.1 |
@@ -24,9 +25,21 @@ Last run: perl 5.38.2, g++ 13.3, python 3.13, R 4.3 on Linux x86-64.
 
     python3 gen_starfusion.py <STAR-Fusion> <FusionFilter> <AnnotFilterRule.pm> [cascade|support|order|merge|em ...]
     python3 gen_starfusion_table.py <STAR-Fusion> <FusionFilter> <AnnotFilterRule.pm> <work>/starfusion_table_oracle.tsv.gz
+    python3 gen_starfusion_predict.py <STAR-Fusion> <FusionFilter> <ctat-genome-lib-builder> <AnnotFilterRule.pm> <work>/starfusion_predict_oracle.txt.gz 0 40
 
 `gen_starfusion.py` runs the original Perl subs through the driver `starfusion_oracle.pl` and compares the result with the data lines in the C# classes
 (`OncologyAnalyzer_DetectFusions_{Reference,MergeBlast,ReadAssignmentEm}_Tests.cs`); `print:<suite>` writes the lines instead. `gen_starfusion_table.py` runs the unmodified scripts one after another.
+
+`gen_starfusion_predict.py` starts earlier: random genomes, GTF and `Chimeric.out.junction` go through the unmodified scripts in the order of the driver `STAR-Fusion`, from `STAR-Fusion.map_chimeric_reads_to_genes` to `filter_by_min_FFPM.pl`; the last two arguments are the first case and the number of cases.
+It needs `samtools` (1.19.2 was used) and the Perl modules Set::IntervalTree (0.12), JSON::XS and Carp::Assert (`apt install samtools libset-intervaltree-perl libjson-xs-perl libcarp-assert-perl`). 40 cases take about 10 seconds, and two runs write the same bytes.
+
+- Lines of a case: `CASE` (number, `-M`, `--no_remove_dups`, fragment total, `--max_promiscuity`, merge distance, `--min_FFPM`, `--min_junction_reads`, tolerance of spanning fragments, lines that the first script drops), the input `CONTIG`, `GTF`, `PAIR` (`blast_pairs.idx`), `SIM` (`trans.blast.align_coords`), `JUNC`,
+  `ANNOT`, and the output `SPAN` (`gtf_to_gene_spans.pl`), `HITS` (genes of the two segments), `FAIL` (removed reads), `PRE` (preliminary candidates with dinucleotides and entropies), `HEAD` and `OUT` (final table), `SCORE` (`score_fusion`, from the stage files that `STAR-Fusion.filter -d` writes).
+- Not run: BLAST and FusionAnnotator. Similar genes, similar regions and the annotations are random input.
+- Every fifth case has the older format with 14 or 15 columns. The first script takes 21 columns only, so the generator fills up the lines for it and takes the columns out again. Lines with 20 columns do not occur; the test makes them from the lines with 21.
+- Output that depends on the random order of a Perl hash is put into a fixed order: the lines of `gtf_to_gene_spans.pl` into that of the annotation, candidates with equal score and breakpoints by gene, read names by name.
+- `append_breakpoint_junction_info.pl` stops at a breakpoint less than 14 bases from the start of a contig; such a case is left out (1 of the 4 000 cases of the large comparison).
+- Large comparison: write other cases over the stored file, e.g. `1000 250`, and run the tests `Oracle_*` of `OncologyAnalyzer_StarFusionPredict_Tests` (`Oracle_CoversTheBranchesOfTheScripts` counts the stored cases and fails then).
 
 ## Arriba
 

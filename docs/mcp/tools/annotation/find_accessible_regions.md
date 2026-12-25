@@ -30,7 +30,7 @@ Defaults: `threshold = 0.5`, `minWidth = 100`, `maxGap = 50`, `binWidth = 1`.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1237](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1237)
+- Source: [EpigeneticsAnalyzer.cs#L1267](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1267)
 
 ## Input Schema
 

@@ -352,10 +352,14 @@ public class VariantAnnotationFuzzTests
             var variant = new Variant("chr1", pos, refA, altA, VariantType.SNV);
 
             FunctionalImpact fi = default;
-            var act = () => fi = PredictFunctionalImpact(variant, t, RefWindow, RefStart);
+            // Random REF alleles: checkReference: false (VEP without --check_ref).
+            var act = () => fi = PredictFunctionalImpact(variant, t, RefWindow, RefStart, checkReference: false);
 
             act.Should().NotThrow($"(pos={pos}, ref='{refA}', alt='{altA}') must resolve cleanly");
             AssertWellFormed(fi);
+
+            AssertDefaultModeRejectsOnlyRefMismatch(variant,
+                () => AssertWellFormed(PredictFunctionalImpact(variant, t, RefWindow, RefStart)));
         }
     }
 
@@ -462,16 +466,37 @@ public class VariantAnnotationFuzzTests
             var variant = new Variant("chr1", pos, refA, altA, VariantType.SNV);
 
             List<VariantAnnotation> result = null!;
-            var act = () => result = Annotate(new[] { variant }, transcripts, RefWindow, RefStart).ToList();
+            var act = () => result = Annotate(new[] { variant }, transcripts, RefWindow, RefStart,
+                checkReference: false).ToList();
 
             act.Should().NotThrow(
                 $"malformed record (pos={pos}, ref='{refA}', alt='{altA}') must resolve cleanly");
             result.Should().HaveCount(1);
             AssertWellFormed(result[0]);
+
+            AssertDefaultModeRejectsOnlyRefMismatch(variant,
+                () => Annotate(new[] { variant }, transcripts, RefWindow, RefStart).Should().ContainSingle());
         }
     }
 
     #endregion
+
+    // Default mode (VEP --check_ref, bcftools norm -c e): ArgumentException exactly when a REF base inside the
+    // window differs from the window; otherwise the call succeeds.
+    private static void AssertDefaultModeRejectsOnlyRefMismatch(Variant variant, Action call)
+    {
+        string reference = variant.Reference == "-" ? "" : variant.Reference.ToUpperInvariant();
+        bool mismatch = Enumerable.Range(0, reference.Length).Any(i =>
+        {
+            long offset = (long)variant.Position + i - RefStart;
+            return offset >= 0 && offset < RefWindow.Length && RefWindow[(int)offset] != reference[i];
+        });
+
+        if (mismatch)
+            call.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+        else
+            call.Should().NotThrow();
+    }
 
     // Local mirror of the engine's internal coding-consequence predicate (the
     // source method is private). Kept in lockstep with VariantAnnotator
