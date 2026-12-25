@@ -457,3 +457,53 @@ public record FindPointMutationsInReadsResult(
 /// <c>--mutation_all</c> table (null unless requested).</summary>
 public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report,
     string? MutationAllReport = null);
+
+/// <summary>A DisinFinder database as file contents: the gene files (<c>&lt;name&gt;.fsa</c>), <c>phenotypes.txt</c>,
+/// <c>disinfectant_classes.txt</c> and <c>config</c>.</summary>
+public record DisinFinderDatabaseInput(
+    IReadOnlyList<ResFinderDatabaseFasta> DatabaseFasta,
+    string PhenotypesTxt,
+    string ClassesTxt,
+    string? ConfigTxt = null);
+
+/// <summary>One gene file of a ResFinder database: its name without <c>.fsa</c> and its content.</summary>
+public record ResFinderDatabaseFasta(string Database, string Fasta);
+
+/// <summary>A ResFinder database (<c>resfinder_db</c>) as file contents.</summary>
+public record ResFinderDatabaseInput(
+    IReadOnlyList<ResFinderDatabaseFasta> DatabaseFasta,
+    string PhenotypesTxt,
+    string AntibioticClassesTxt,
+    string? ConfigTxt = null,
+    string? PhenotypePanelsTxt = null,
+    DisinFinderDatabaseInput? Disinfectant = null);
+
+/// <summary>A gene ResFinder found (identity and coverage in percent; contig positions 0 for read input).</summary>
+public record ResFinderGeneItem(
+    string Finder, string Database, string ReferenceId, string Gene, double Identity, double Coverage,
+    int AlignmentLength, int ReferenceLength, int ReferenceStart, int ReferenceEnd, string? ContigId, int ContigStart,
+    int ContigEnd, double? Depth, int? SplitLength);
+
+/// <summary>Predicted phenotype for one antibiotic.</summary>
+public record ResFinderPhenotypeItem(
+    string Antibiotic, IReadOnlyList<string> Classes, bool Resistant, int Match, bool SpeciesRelevant,
+    IReadOnlyList<string> Genes, IReadOnlyList<string> Variants);
+
+/// <summary>The text files of the acquired or disinfectant search.</summary>
+public record ResFinderFilesItem(
+    string ResultsTab, string ResultsTable, string Results, string ResistanceGeneSequences, string HitInGenomeSequences);
+
+/// <summary>Result of <c>run_resfinder</c> / <c>run_resfinder_on_reads</c>: genes, point mutations, phenotypes and
+/// ResFinder's result files.</summary>
+public record RunResFinderResult(
+    IReadOnlyList<ResFinderGeneItem> Genes,
+    IReadOnlyList<PointFinderVariantItem> Variants,
+    IReadOnlyList<ResFinderPhenotypeItem> Phenotypes,
+    string ResultSummary,
+    string Json,
+    string PhenotypeTable,
+    string? SpeciesPhenotypeTable,
+    ResFinderFilesItem? ResFinderFiles,
+    ResFinderFilesItem? DisinFinderFiles,
+    string? PointFinderResults,
+    string? PointFinderTable);

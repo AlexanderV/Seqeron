@@ -302,7 +302,7 @@ public static partial class MetagenomicsAnalyzer
         public static PointFinderPhenotypeTable Parse(string table, string? antibioticClassesTxt, PointFinderTableFormat format)
         {
             var result = new PointFinderPhenotypeTable();
-            var classes = antibioticClassesTxt is null ? null : ParseAntibioticClasses(antibioticClassesTxt);
+            var classes = antibioticClassesTxt is null ? null : ParseAntibioticClassDefinitions(antibioticClassesTxt);
             bool current = format == PointFinderTableFormat.Phenotypes;
             int positionColumn = current ? 3 : 2;
             int alternativeColumn = current ? 6 : 5;
@@ -407,23 +407,5 @@ public static partial class MetagenomicsAnalyzer
         }
 
         // abclassdef.py: antibiotic (lower case) → classes.
-        private static Dictionary<string, List<string>> ParseAntibioticClasses(string text)
-        {
-            var classes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (var raw in text.Split('\n'))
-            {
-                if (raw.StartsWith('#'))
-                    continue;
-                var entries = raw.TrimEnd().ToLowerInvariant().Split('\t');
-                for (int i = 1; i < entries.Length; i++)
-                {
-                    if (!classes.TryGetValue(entries[i], out var list))
-                        classes[entries[i]] = list = new();
-                    list.Add(entries[0]);
-                }
-            }
-
-            return classes;
-        }
     }
 }
