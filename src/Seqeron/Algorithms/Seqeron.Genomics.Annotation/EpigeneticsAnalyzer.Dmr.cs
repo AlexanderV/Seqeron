@@ -372,15 +372,15 @@ public static partial class EpigeneticsAnalyzer
 
         // tileMethylCounts: numTiles = floor((max.length − (win.size − step.size))/step.size) + 1 (at least 1), per sample.
         long maxLength = covered.Max(s => (long)s.Position) + 1;
-        long lastTile = Math.Max(1, FloorDiv(maxLength - ((long)windowSize - step), step) + 1) - 1;
+        long lastTile = Math.Max(1, IntegerMath.FloorDivide(maxLength - ((long)windowSize - step), step) + 1) - 1;
 
         foreach (var site in covered)
         {
             long position = site.Position;
-            long first = -FloorDiv((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
+            long first = -IntegerMath.FloorDivide((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
             if (position >= 0)
                 first = Math.Max(0, first);
-            long last = Math.Min(FloorDiv(position, step), lastTile);
+            long last = Math.Min(IntegerMath.FloorDivide(position, step), lastTile);
             long methylated = MethylatedReads(site);
             for (long tile = first; tile <= last; tile++)
             {
@@ -396,12 +396,6 @@ public static partial class EpigeneticsAnalyzer
             tiles.Remove(key); // regionCounts: sum.dt[covered >= cov.bases]
 
         return tiles;
-    }
-
-    private static long FloorDiv(long value, long divisor)
-    {
-        long q = value / divisor;
-        return value % divisor < 0 ? q - 1 : q;
     }
 
     // One united window: the counts of the samples that cover it (control samples first).

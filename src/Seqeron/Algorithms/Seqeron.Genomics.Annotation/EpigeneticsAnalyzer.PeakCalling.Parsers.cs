@@ -97,10 +97,16 @@ public static partial class EpigeneticsAnalyzer
     /// Parses SAM text (<c>-f SAM</c>). Skipped: flags 4 (unmapped), 256, 512, 2048, and paired reads that are not properly paired,
     /// have an unmapped mate or are the second of the pair (<c>flag &amp; 1</c> and <c>flag &amp; 136</c> or no <c>flag &amp; 2</c>); the
     /// others are single reads. A <c>+</c> read starts at <c>POS − 1</c>; a <c>-</c> read (flag 16) has its 5' end at
-    /// <c>POS − 1</c> plus the reference length of its CIGAR (<c>M D N X =</c>). A trailing <c>.fa…</c> in the reference name is cut.
+    /// <c>POS − 1</c> plus the reference length of its CIGAR (<c>M D N X =</c>, <see cref="Cigar.ReferenceLength"/>). A trailing <c>.fa…</c> in the reference name is cut.
     /// </summary>
     /// <param name="lines">File lines; leading <c>@</c> header lines are skipped.</param>
-    /// <exception cref="FormatException">A record with fewer than 10 fields, a non-integer FLAG/POS, a read whose 5' end is not positive, or no record.</exception>
+    /// <exception cref="FormatException">A record with fewer than 10 fields, a non-integer FLAG/POS, a reverse read with an invalid CIGAR or whose 5' end is not positive, or no record.</exception>
+    /// <remarks>
+    /// Fields are split here, not by <c>SequenceIO.ParseSam</c>: MACS3's SAM parser reads only FLAG, RNAME, POS, CIGAR and the SEQ length, and
+    /// accepts records (e.g. a SEQ shorter than the CIGAR query length) that the strict SAMv1 reader rejects; only the CIGAR is shared
+    /// (<see cref="Cigar"/>). The BED/BEDPE/bedGraph readers likewise follow MACS3 (any extra columns, no BED validation) and are not
+    /// routed through <c>BedParser</c>.
+    /// </remarks>
     public static ParsedReads ParseSamReads(IEnumerable<string> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -126,7 +132,9 @@ public static partial class EpigeneticsAnalyzer
 
             if ((flag & 16) != 0)
             {
-                long fiveEnd = position + SamCigarRegex().Matches(f[5]).Sum(m => long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+                if (!Cigar.TryParse(f[5], out var cigarOperations, out _))
+                    throw new FormatException($"SAM record with an invalid CIGAR: '{line}'.");
+                long fiveEnd = position + Cigar.ReferenceLength(cigarOperations);
                 if (fiveEnd <= 0 || fiveEnd > int.MaxValue)
                     throw new FormatException($"SAM reverse-strand read without a positive 5' end: '{line}'.");
                 reads.Add(new ReadInterval(reference, (int)Math.Max(0, fiveEnd - length), (int)fiveEnd, true));
@@ -149,9 +157,6 @@ public static partial class EpigeneticsAnalyzer
 
     /// <summary><see cref="ParseSamReads(IEnumerable{string})"/> over the text of a file.</summary>
     public static ParsedReads ParseSamReads(string text) => ParseSamReads(SplitLines(text));
-
-    [GeneratedRegex(@"(\d+)[MDNX=]")]
-    private static partial Regex SamCigarRegex();
 
     private static IEnumerable<string> SplitLines(string text)
     {
