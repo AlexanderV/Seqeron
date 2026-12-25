@@ -15,7 +15,7 @@ sources:
   - docs/algorithms/MiRNA/Target_Site_Prediction.md
   - docs/Validation/reports/MIRNA-TARGET-001.md
   - tests/TestSpecs/MIRNA-TARGET-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+source_commit: 8971c35adeee762d5332f684245cffa70fcbc147
 created: 2026-07-09
 updated: 2026-12-25
 graph:
