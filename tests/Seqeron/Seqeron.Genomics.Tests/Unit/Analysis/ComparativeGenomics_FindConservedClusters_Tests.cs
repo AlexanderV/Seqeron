@@ -406,4 +406,99 @@ public class ComparativeGenomics_FindConservedClusters_Tests
     }
 
     #endregion
+
+    #region Circular chromosomes
+
+    // Genome made of several chromosomes, each a string of one-letter group labels ('.': a gene without group).
+    private static (List<ComparativeGenomics.Gene> Genome, Dictionary<string, string> Map)
+        Chromosomes(string genomeId, params string[] chromosomes)
+    {
+        var genes = new List<ComparativeGenomics.Gene>();
+        var map = new Dictionary<string, string>();
+        for (int c = 0; c < chromosomes.Length; c++)
+        {
+            var (part, partMap) = Genome($"{genomeId}{c}", chromosomes[c].Select(x => x == '.' ? string.Empty : x.ToString()).ToArray());
+            genes.AddRange(part);
+            foreach (var (id, group) in partMap)
+                map[id] = group;
+        }
+
+        return (genes, map);
+    }
+
+    private static (List<IReadOnlyList<ComparativeGenomics.Gene>> Genomes, Dictionary<string, string> Map)
+        Family(params (List<ComparativeGenomics.Gene> Genome, Dictionary<string, string> Map)[] genomes)
+        => (genomes.Select(g => (IReadOnlyList<ComparativeGenomics.Gene>)g.Genome).ToList(),
+            genomes.SelectMany(g => g.Map).ToDictionary(kv => kv.Key, kv => kv.Value));
+
+    // Heber & Stoye 2001 (WABI, "Algorithms for Finding Gene Clusters"), Example 4: apart from N and N minus each
+    // singleton, the common intervals of the three circular permutations are these six sets.
+    [Test]
+    public void FindConservedClusters_CircularPermutations_HeberStoyeExample4()
+    {
+        var (genomes, map) = Family(Chromosomes("A", "123456"), Chromosomes("B", "245613"), Chromosomes("C", "641325"));
+
+        var circular = KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2,
+            circularChromosomes: ["A0", "B0", "C0"]));
+        var linear = KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2));
+
+        var expected = new[] { "123", "1234", "1456", "23", "456", "56", "123456" }
+            .Concat("123456".Select(x => "123456".Replace(x.ToString(), string.Empty)))
+            .Select(s => Key(s.Select(c => c.ToString()).ToArray()));
+        Assert.Multiple(() =>
+        {
+            Assert.That(circular, Is.EquivalentTo(expected));
+            Assert.That(linear, Does.Not.Contain(Key("1", "4", "5", "6")));
+        });
+    }
+
+    // Same paper, Example 5: with several circular chromosomes {5,6} is common but its complement is not.
+    [Test]
+    public void FindConservedClusters_MultipleCircularChromosomes_HeberStoyeExample5()
+    {
+        var (genomes, map) = Family(Chromosomes("A", "1234", "5678"), Chromosomes("B", "13567", "248"));
+
+        var clusters = KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2,
+            circularChromosomes: ["A0", "A1", "B0", "B1"]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clusters, Does.Contain(Key("5", "6")));
+            Assert.That(clusters, Does.Not.Contain(Key("1", "2", "3", "4", "7", "8")));
+        });
+    }
+
+    // Béal et al. 2004 §5.2: on a circular chromosome the distance is also measured across the end.
+    [Test]
+    public void FindGeneTeams_CircularChromosome_ChainPassesTheEnd()
+    {
+        var (genomes, map) = Family(Chromosomes("A", "axyb"), Chromosomes("B", "ab"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 0), Is.Empty);
+            Assert.That(KeySet(ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 0, circularChromosomes: ["A0"])),
+                Is.EquivalentTo(new[] { Key("a", "b") }));
+            Assert.That(KeySet(ComparativeGenomics.FindConservedClusters(genomes, map, 2, circularChromosomes: ["A0"])),
+                Is.EquivalentTo(new[] { Key("a", "b") }));
+        });
+    }
+
+    // A chain that goes all around one circle (a circular δ-chain) and is cut in the other, linear genome.
+    [Test]
+    public void FindGeneTeams_CircularChain_IsCutByTheLinearGenome()
+    {
+        var (genomes, map) = Family(Chromosomes("A", "a.b.c.d."), Chromosomes("B", "dab..c"));
+
+        var circular = KeySet(ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 1, circularChromosomes: ["A0"]));
+        var both = KeySet(ComparativeGenomics.FindGeneTeams(genomes, map, maxGap: 1, circularChromosomes: ["A0", "B0"]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(circular, Is.EquivalentTo(new[] { Key("a", "b", "d") }));
+            Assert.That(both, Is.EquivalentTo(new[] { Key("a", "b", "c", "d") }));
+        });
+    }
+
+    #endregion
 }

@@ -1467,7 +1467,8 @@ public static partial class ComparativeGenomics
 
     // --- Conserved gene clusters ---
     // Each genome is read as the sequence of ortholog-GROUP labels of its genes. Gene.GenomeId names the
-    // chromosome: a cluster occurrence never spans two chromosomes.
+    // chromosome: a cluster occurrence never spans two chromosomes. On a circular chromosome it may continue
+    // from the last gene to the first (Heber & Stoye 2001 §5-6; Béal et al. 2004 §5.2).
     //  * maxGap = 0: COMMON INTERVALS (Uno & Yagiura 2000; Heber & Stoye 2001; with repeated labels
     //    Didier et al. 2013, Schmidt & Stoye 2004): every set of groups that is the set of ALL genes of
     //    some window in EVERY genome.
@@ -1483,12 +1484,15 @@ public static partial class ComparativeGenomics
     /// contiguous window in <i>every</i> genome (Uno &amp; Yagiura 2000; Heber &amp; Stoye 2001; paralogs:
     /// Didier et al. 2013). With <paramref name="maxGap"/> &gt; 0 the result is the <b>gene teams</b> of
     /// <see cref="FindGeneTeams"/> (maximal sets only). Genes with no group in
-    /// <paramref name="orthologGroups"/> are non-members.
+    /// <paramref name="orthologGroups"/> are non-members. A window of a circular chromosome
+    /// (<paramref name="circularChromosomes"/>) may continue from its last gene to its first (common intervals of
+    /// circular, multichromosomal and mixed genomes, Heber &amp; Stoye 2001, WABI, §5-6).
     /// </summary>
     /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
     /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
     /// <param name="minClusterSize">Minimum number of distinct ortholog groups per cluster (raised to 2). Default 3.</param>
     /// <param name="maxGap">Maximum number of other genes between neighbouring members of a cluster. Default 0 (contiguous).</param>
+    /// <param name="circularChromosomes">Chromosome ids (<see cref="Gene.GenomeId"/>) that are circular, in any genome; null or empty: all linear.</param>
     /// <returns>Clusters as ordinally sorted group-label lists, ordered by size then labels; empty for fewer than two genomes.</returns>
     /// <exception cref="ArgumentNullException">A genome list, genome or map is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxGap"/> is negative.</exception>
@@ -1496,19 +1500,21 @@ public static partial class ComparativeGenomics
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,
         int minClusterSize = 3,
-        int maxGap = 0)
+        int maxGap = 0,
+        IReadOnlyCollection<string>? circularChromosomes = null)
     {
         ArgumentNullException.ThrowIfNull(genomes);
         ArgumentNullException.ThrowIfNull(orthologGroups);
         ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
 
         if (maxGap > 0)
-            return FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize);
+            return FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize, circularChromosomes);
 
         if (genomes.Count < MinCommonIntervalSize)
             return Array.Empty<IReadOnlyList<string>>();
 
-        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
+        var (chromosomes, labels) = EncodeClusterGenomes(genomes, orthologGroups, circularChromosomes);
+        var sequences = Array.ConvertAll(chromosomes, LinearizeForIntervals);
         return SortClusters(EnumerateCommonIntervals(sequences, labels, Math.Max(minClusterSize, MinCommonIntervalSize)));
     }
 
@@ -1518,18 +1524,23 @@ public static partial class ComparativeGenomics
     /// <paramref name="maxGap"/> other genes between neighbours (δ = maxGap + 1), such that these chains
     /// cannot be extended together with a larger set (He &amp; Goldwasser 2005, Definitions 7-11; Béal et al.
     /// 2004 for one gene per group). Member order is free. Teams are found by their divide-and-conquer:
-    /// restrict every genome to the common groups and cut at gaps larger than δ until nothing changes.
+    /// restrict every genome to the common groups and cut at gaps larger than δ until nothing changes. On a
+    /// circular chromosome (<paramref name="circularChromosomes"/>) the distance is also measured from the last
+    /// gene to the first, so a chain may pass that point or go all around the chromosome (Béal et al. 2004,
+    /// <i>Theoretical Computer Science</i> 320:395, §5.2).
     /// </summary>
     /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
     /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
     /// <param name="maxGap">Maximum number of other genes between neighbouring members (0 = adjacent).</param>
     /// <param name="minClusterSize">Minimum number of distinct ortholog groups per team (raised to 2).</param>
+    /// <param name="circularChromosomes">Chromosome ids (<see cref="Gene.GenomeId"/>) that are circular, in any genome; null or empty: all linear.</param>
     /// <returns>Distinct teams as ordinally sorted group-label lists, ordered by size then labels.</returns>
     public static IReadOnlyList<IReadOnlyList<string>> FindGeneTeams(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,
         int maxGap,
-        int minClusterSize = 2)
+        int minClusterSize = 2,
+        IReadOnlyCollection<string>? circularChromosomes = null)
     {
         ArgumentNullException.ThrowIfNull(genomes);
         ArgumentNullException.ThrowIfNull(orthologGroups);
@@ -1539,24 +1550,17 @@ public static partial class ComparativeGenomics
             return Array.Empty<IReadOnlyList<string>>();
 
         int minSize = Math.Max(minClusterSize, MinCommonIntervalSize);
-        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
-        // Positions are gene ranks; a chromosome separator is kept further than any gap.
+        var (chromosomes, labels) = EncodeClusterGenomes(genomes, orthologGroups, circularChromosomes);
+        // Positions are gene ranks along each chromosome; δ = maxGap + 1.
         long delta = maxGap + 1L;
-        var positions = new long[sequences.Length][];
-        var whole = new int[sequences.Length][];
-        for (int g = 0; g < sequences.Length; g++)
+        var sequences = new int[chromosomes.Length][];
+        var places = new (int Chromosome, int Rank)[chromosomes.Length][];
+        var whole = new int[chromosomes.Length][];
+        for (int g = 0; g < chromosomes.Length; g++)
         {
-            var sequence = sequences[g];
-            positions[g] = new long[sequence.Length];
-            long offset = 0;
-            for (int i = 0; i < sequence.Length; i++)
-            {
-                if (sequence[i] == ChromosomeBreak)
-                    offset += delta;
-                positions[g][i] = i + offset;
-            }
-
-            whole[g] = Enumerable.Range(0, sequence.Length).Where(i => sequence[i] >= 0).ToArray();
+            sequences[g] = chromosomes[g].SelectMany(c => c.Codes).ToArray();
+            places[g] = chromosomes[g].SelectMany((c, id) => Enumerable.Range(0, c.Codes.Length).Select(rank => (id, rank))).ToArray();
+            whole[g] = Enumerable.Range(0, sequences[g].Length).Where(i => sequences[g][i] >= 0).ToArray();
         }
 
         var teams = new List<List<string>>();
@@ -1577,20 +1581,18 @@ public static partial class ComparativeGenomics
             {
                 var kept = parts[g].Where(i => common.Contains(sequences[g][i])).ToArray();
                 parts[g] = kept;
-                int start = 0;
-                for (int i = 1; i <= kept.Length; i++)
-                {
-                    if (i < kept.Length && positions[g][kept[i]] - positions[g][kept[i - 1]] <= delta)
-                        continue;
-                    if (start == 0 && i == kept.Length)
-                        break; // a single δ-run: nothing to cut.
+                var runs = DeltaRuns(kept, places[g], chromosomes[g], delta);
+                if (runs.Count == 1)
+                    continue; // a single δ-run: nothing to cut.
 
+                foreach (var run in runs)
+                {
                     var child = (int[][])parts.Clone();
-                    child[g] = kept[start..i];
+                    child[g] = run;
                     pending.Push(child);
-                    start = i;
-                    split = true;
                 }
+
+                split = true;
             }
 
             if (split)
@@ -1603,27 +1605,68 @@ public static partial class ComparativeGenomics
         return SortClusters(teams);
     }
 
+    /// <summary>
+    /// Cuts member positions (ascending) into maximal δ-runs: a run ends where the next position is on another
+    /// chromosome or more than δ genes further. On a circular chromosome the last and the first run are one when the
+    /// distance across the end of the list is at most δ (Béal et al. 2004, §5.2).
+    /// </summary>
+    private static List<int[]> DeltaRuns(
+        int[] positions, (int Chromosome, int Rank)[] places, List<ClusterChromosome> chromosomes, long delta)
+    {
+        var runs = new List<int[]>();
+        int start = 0, firstRun = 0, firstPosition = 0;
+        for (int i = 1; i <= positions.Length; i++)
+        {
+            var previous = places[positions[i - 1]];
+            bool sameChromosome = i < positions.Length && places[positions[i]].Chromosome == previous.Chromosome;
+            if (sameChromosome && places[positions[i]].Rank - previous.Rank <= delta)
+                continue;
+
+            runs.Add(positions[start..i]);
+            start = i;
+            if (sameChromosome)
+                continue;
+
+            // The chromosome is complete: close the circle.
+            var (length, isCircular) = (chromosomes[previous.Chromosome].Codes.Length, chromosomes[previous.Chromosome].IsCircular);
+            if (isCircular && runs.Count - firstRun > 1 &&
+                places[positions[firstPosition]].Rank + length - previous.Rank <= delta)
+            {
+                runs[firstRun] = [.. runs[firstRun], .. runs[^1]];
+                runs.RemoveAt(runs.Count - 1);
+            }
+
+            firstRun = runs.Count;
+            firstPosition = i;
+        }
+
+        return runs;
+    }
+
     // Sequence codes that are not ortholog groups.
     private const int NonMember = -1;
     private const int ChromosomeBreak = -2;
 
+    /// <summary>One chromosome of a genome as group numbers, in list order.</summary>
+    private sealed record ClusterChromosome(int[] Codes, bool IsCircular);
+
     /// <summary>Encodes each genome as group numbers, chromosome by chromosome (list order within a chromosome).</summary>
-    private static (int[][] Sequences, List<string> Labels) EncodeClusterGenomes(
+    private static (List<ClusterChromosome>[] Genomes, List<string> Labels) EncodeClusterGenomes(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
-        IReadOnlyDictionary<string, string> orthologGroups)
+        IReadOnlyDictionary<string, string> orthologGroups,
+        IReadOnlyCollection<string>? circularChromosomes)
     {
+        var circular = new HashSet<string>(circularChromosomes ?? [], StringComparer.Ordinal);
         var codes = new Dictionary<string, int>(StringComparer.Ordinal);
         var labels = new List<string>();
-        var sequences = new int[genomes.Count][];
+        var encoded = new List<ClusterChromosome>[genomes.Count];
         for (int g = 0; g < genomes.Count; g++)
         {
             ArgumentNullException.ThrowIfNull(genomes[g]);
-            var sequence = new List<int>(genomes[g].Count);
+            encoded[g] = new List<ClusterChromosome>();
             foreach (var chromosome in genomes[g].GroupBy(x => x.GenomeId ?? string.Empty, StringComparer.Ordinal))
             {
-                if (sequence.Count > 0)
-                    sequence.Add(ChromosomeBreak);
-                foreach (var gene in chromosome)
+                var sequence = chromosome.Select(gene =>
                 {
                     int code = NonMember;
                     if (orthologGroups.TryGetValue(gene.Id, out string? group) && group is not null &&
@@ -1633,14 +1676,32 @@ public static partial class ComparativeGenomics
                         labels.Add(group);
                     }
 
-                    sequence.Add(code);
-                }
+                    return code;
+                }).ToArray();
+                encoded[g].Add(new ClusterChromosome(sequence, circular.Contains(chromosome.Key)));
             }
-
-            sequences[g] = sequence.ToArray();
         }
 
-        return (sequences, labels);
+        return (encoded, labels);
+    }
+
+    /// <summary>
+    /// One sequence whose windows are the windows of the genome: chromosomes are separated by a break, and a circular
+    /// chromosome of n genes is followed by its first n − 1 genes, so that every cyclic window occurs as a linear one.
+    /// </summary>
+    private static int[] LinearizeForIntervals(List<ClusterChromosome> chromosomes)
+    {
+        var sequence = new List<int>();
+        foreach (var chromosome in chromosomes)
+        {
+            if (sequence.Count > 0)
+                sequence.Add(ChromosomeBreak);
+            sequence.AddRange(chromosome.Codes);
+            if (chromosome.IsCircular && chromosome.Codes.Length > 1)
+                sequence.AddRange(chromosome.Codes.AsSpan(0, chromosome.Codes.Length - 1));
+        }
+
+        return sequence.ToArray();
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ Homologous gene pairs that are direct neighbours on a chromosome.
 
 ## Description
 
-Tandem duplicates as in the `.tandem` file of MCScanX: homologous genes with no gene between them. Give all annotated genes, since a missing one makes
+Tandem duplicates as in the `.tandem` file of MCScanX: homologous genes with no gene between them, each pair once (also when it is given in both orders). Give all annotated genes, since a missing one makes
 others look adjacent.
 
 ## Core Documentation Reference

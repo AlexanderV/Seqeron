@@ -111,7 +111,7 @@ Caveat: alpha — validate before use.
 - **[C# API]** `ComparativeGenomics.CompareGenomes(...)`. Wraps (b)+(c); for >2 genomes / Heaps' law use `bio-metagenomics`.
 
 ### (e) Conserved gene clusters across ≥2 genomes
-1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=0) → `clusters` (each a sorted list of ortholog-group ids). `maxGap`=0: all common intervals (Heber & Stoye 2001); `maxGap`>0: gene teams, maximal max-gap clusters (He & Goldwasser 2005). Needs ≥2 genomes.
+1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=0) → `clusters` (each a sorted list of ortholog-group ids). `maxGap`=0: all common intervals (Heber & Stoye 2001); `maxGap`>0: gene teams, maximal max-gap clusters (He & Goldwasser 2005). `circularChromosomes` lists the `genomeId`s that are circular (clusters may pass the end). Needs ≥2 genomes.
 - **[C# API]** `ComparativeGenomics.FindConservedClusters(...)` / `FindGeneTeams(...)`.
 
 ## Envelope

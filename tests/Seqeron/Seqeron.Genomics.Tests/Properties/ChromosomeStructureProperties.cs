@@ -126,7 +126,7 @@ public class ChromosomeStructureProperties
             var (a, b) = (genes.Single(g => g.Gene == pair.Item1), genes.Single(g => g.Gene == pair.Item2));
             return a != b && a.Chromosome == b.Chromosome
                 && !genes.Any(g => g.Chromosome == a.Chromosome && g.Start > Math.Min(a.Start, b.Start) && g.Start < Math.Max(a.Start, b.Start));
-        });
+        }).DistinctBy(pair => string.CompareOrdinal(pair.Item1, pair.Item2) < 0 ? pair : (pair.Item2, pair.Item1)); // .tandem names a pair once
 
         Assert.That(FindTandemPairs(pairs, genes), Is.EqualTo(expected));
     });

@@ -3237,12 +3237,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_clusters", Title = "Comparative — Conserved Gene Clusters", ReadOnly = true)]
-    [Description("Gene clusters conserved in all genomes, as lists of ortholog-group IDs. maxGap=0 (default): all common intervals (contiguous in every genome). maxGap>0: gene teams, i.e. maximal sets whose members are at most maxGap other genes apart in every genome. genomeId names the chromosome.")]
+    [Description("Gene clusters conserved in all genomes, as lists of ortholog-group IDs. maxGap=0 (default): all common intervals (contiguous in every genome). maxGap>0: gene teams, i.e. maximal sets whose members are at most maxGap other genes apart in every genome. genomeId names the chromosome; chromosomes listed in circularChromosomes continue from the last gene to the first.")]
     public static FindConservedClustersResult FindConservedClusters(
         [Description("Genes per genome (one array per genome).")] GeneInput[][] genomes,
         [Description("Mapping from gene id to ortholog-group id.")] Dictionary<string, string> orthologGroups,
         [Description("Minimum cluster size (default 3).")] int minClusterSize = 3,
-        [Description("Maximum number of other genes between neighbouring cluster members (default 0 = contiguous).")] int maxGap = 0)
+        [Description("Maximum number of other genes between neighbouring cluster members (default 0 = contiguous).")] int maxGap = 0,
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genomes is null || genomes.Length == 0)
             throw new ArgumentException("At least one genome is required", nameof(genomes));
@@ -3253,7 +3254,7 @@ public class AnalysisTools
             .Select(ToGenes)
             .ToList();
         var clusters = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .FindConservedClusters(genomeLists, orthologGroups, minClusterSize, maxGap)
+            .FindConservedClusters(genomeLists, orthologGroups, minClusterSize, maxGap, circularChromosomes)
             .Select(c => c.ToArray())
             .ToArray();
         return new FindConservedClustersResult(clusters);
