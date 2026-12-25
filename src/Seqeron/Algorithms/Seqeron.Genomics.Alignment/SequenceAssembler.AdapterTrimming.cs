@@ -183,7 +183,7 @@ public static partial class SequenceAssembler
     /// <paramref name="readWildcards"/>. With <paramref name="adapterWildcards"/> = false (cutadapt <c>-N</c>) bases are compared as
     /// upper-cased ASCII characters. Without <paramref name="indels"/> (<c>--no-indels</c>) the alignment is gap-free.</para>
     /// <para>cutadapt's k-mer pre-filter (<c>kmer_heuristic.py</c>, <paramref name="kmerHeuristic"/>, default on) is ported: it is not exact, so the real
-    /// tool also skips a few alignable reads (see <c>AdapterKmerFilter</c>); cutadapt's adapter index for more than five anchored
+    /// tool also skips a few alignable reads (see <see cref="CutadaptKmerFilter"/>); cutadapt's adapter index for more than five anchored
     /// adapters (two or more <c>-g ^…</c> or <c>-a …$</c> adapters; the tool's default, <c>--no-index</c> switches it off) is <paramref name="adapterIndex"/> (default on): it
     /// changes results (the score is the number of matching bases, an affix claimed by two adapters with the same number of matches is not trimmed, indexed adapters
     /// are searched last). Linked adapters (<see cref="LinkedAdapterSpec"/>, <c>-a A...B</c>), <c>--revcomp</c>
@@ -203,6 +203,8 @@ public static partial class SequenceAssembler
     /// <param name="kmerHeuristic">Apply cutadapt's k-mer pre-filter before every alignment (default, as the real tool); <c>false</c> = the plain aligner.</param>
     /// <param name="adapterIndex">Use cutadapt's index for anchored adapters without wildcards and with at most three errors (default, as the tool; <c>false</c> = <c>--no-index</c>).</param>
     /// <param name="cutadapt44Index">Build the index as cutadapt 4.4 does (only above five anchored adapters, at most two errors, an ambiguous affix goes to the first adapter).</param>
+    /// <param name="cutadapt44Scoring">Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with error rates of 1 or more the
+    /// k-mer pre-filter lets every read through where 4.4 does (<c>-a AC -e 2 -O 8</c> empties <c>GTN</c>; 5.x, the default, keeps it).</param>
     /// <returns>One result per read, in input order (empty reads are kept, as cutadapt does without <c>-m</c>).</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reads"/> or <paramref name="adapters"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown on <see cref="AdapterAction.Retain"/>/<see cref="AdapterAction.Crop"/> with <paramref name="times"/> &gt; 1, <see cref="AdapterAction.Crop"/> when a linked adapter matches, an empty adapter, a non-IUPAC adapter character (when wildcards are on), an all-<c>N</c> adapter, a non-ASCII read, or a per-adapter minimum overlap on an anchored adapter.</exception>
@@ -220,12 +222,13 @@ public static partial class SequenceAssembler
         bool reverseComplement = false,
         bool kmerHeuristic = true,
         bool adapterIndex = true,
-        bool cutadapt44Index = false)
+        bool cutadapt44Index = false,
+        bool cutadapt44Scoring = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentOutOfRangeException.ThrowIfLessThan(times, 1);
-        var compiled = CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Index: cutadapt44Index);
+        var compiled = CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Scoring, cutadapt44Index);
         // cutadapt modifiers.py AdapterCutter.__init__ / adapters.py LinkedMatch (no rstart for crop)
         if (action is AdapterAction.Retain or AdapterAction.Crop && times > 1)
             throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
@@ -252,19 +255,8 @@ public static partial class SequenceAssembler
     }
 
     // dnaio SequenceRecord.reverse_complement (_conversions.h NUCLEOTIDE_COMPLEMENTS): IUPAC-aware, U -> A, letter case kept.
-    // The complement itself is the canonical Core helper (which upper-cases), only the case is restored.
     private static string ReverseComplementKeepCase(string read)
-    {
-        var buffer = new char[read.Length];
-        for (int i = 0; i < read.Length; i++)
-        {
-            char c = read[read.Length - 1 - i];
-            char comp = Seqeron.Genomics.Core.SequenceExtensions.GetComplementBase(c);
-            buffer[i] = char.IsAsciiLetterLower(c) ? SequenceCase.ToLowerAscii(comp) : comp;
-        }
-
-        return new string(buffer);
-    }
+        => Seqeron.Genomics.Core.SequenceExtensions.ReverseComplementKeepingCase(read);
 
     // modifiers.py AdapterCutter.match_and_trim
     private static (string Sequence, List<AdapterMatch> Matches) RunRounds(ICompiledAdapter[] adapters, string read, int times, AdapterAction action)
@@ -339,7 +331,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Finds the best-matching adapter in one read without trimming (cutadapt <c>MultipleAdapters.match_to</c>): highest score,
-    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters(IReadOnlyList{string}, IReadOnlyList{IAdapterSpec}, double, int, int, bool, bool, bool, AdapterAction, bool, bool, bool, bool)"/>.
+    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters(IReadOnlyList{string}, IReadOnlyList{IAdapterSpec}, double, int, int, bool, bool, bool, AdapterAction, bool, bool, bool, bool, bool)"/>.
     /// </summary>
     /// <returns>The match, or <c>null</c> when no adapter fits the minimum overlap and error-rate constraints.</returns>
     public static AdapterMatch? FindAdapterMatch(
@@ -352,11 +344,12 @@ public static partial class SequenceAssembler
         bool readWildcards = false,
         bool kmerHeuristic = true,
         bool adapterIndex = true,
-        bool cutadapt44Index = false)
+        bool cutadapt44Index = false,
+        bool cutadapt44Scoring = false)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(adapters);
-        return BestRound(CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Index: cutadapt44Index), read)?.Match;
+        return BestRound(CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Scoring, cutadapt44Index), read)?.Match;
     }
 
     private static RoundMatch? BestRound(ICompiledAdapter[] adapters, string read)
@@ -394,7 +387,7 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("'rightmost' only allowed with regular 5' and 3' adapters");
             double e = spec.ErrorRate ?? errorRate;
             ArgumentOutOfRangeException.ThrowIfNegative(e);
-            return new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, spec.Indels ?? indels, adapterWildcards, readWildcards, kmerHeuristic) { LegacyScores = cutadapt44Scores };
+            return new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, spec.Indels ?? indels, adapterWildcards, readWildcards, kmerHeuristic, cutadapt44Scores);
         }
 
         CompiledLinked CompileLinked(LinkedAdapterSpec linked)
@@ -469,68 +462,14 @@ public static partial class SequenceAssembler
         }
     }
 
-    // ---- cutadapt _match_tables.py -------------------------------------------------------------------------------
-    private static readonly byte[] AdapterAcgtTable = BuildAcgtTable();
-    private static readonly byte[] AdapterIupacTable = BuildIupacTable();
-
-    private static byte[] BuildAcgtTable()
-    {
-        var t = new byte[256];
-        Array.Fill(t, (byte)0x80);
-        foreach (var (c, v) in new[] { ('A', 1), ('C', 2), ('G', 4), ('T', 8), ('U', 8) })
-        {
-            t[c] = (byte)v;
-            t[SequenceCase.ToLowerAscii(c)] = (byte)v;
-        }
-
-        return t;
-    }
-
-    private static byte[] BuildIupacTable()
-    {
-        const int A = 1, C = 2, G = 4, T = 8;
-        var t = new byte[256];
-        void Set(char c, int v) { t[c] = (byte)v; t[SequenceCase.ToLowerAscii(c)] = (byte)v; }
-        Set('X', 0); Set('A', A); Set('C', C); Set('G', G); Set('T', T); Set('U', T);
-        Set('R', A | G); Set('Y', C | T); Set('S', G | C); Set('W', A | T); Set('K', G | T); Set('M', A | C);
-        Set('B', C | G | T); Set('D', A | G | T); Set('H', A | C | T); Set('V', A | C | G);
-        Set('N', A | C | G | (T + 0x80));
-        return t;
-    }
-
-    private static byte[] AdapterTranslate(string s, byte[] table)
-    {
-        var r = new byte[s.Length];
-        for (int i = 0; i < s.Length; i++)
-        {
-            if (s[i] > 127)
-                throw new ArgumentException("String must contain only ASCII characters");
-            r[i] = table[s[i]];
-        }
-
-        return r;
-    }
-
-    // reference as-is (cutadapt: reference.encode('ascii'); SingleAdapter has already upper-cased it)
-    private static byte[] AdapterUpperNot(string s) => AdapterTranslate(s, IdentityTable);
-
-    private static readonly byte[] IdentityTable = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
-
-    private static byte[] AdapterUpper(string s)
-    {
-        var r = new byte[s.Length];
-        for (int i = 0; i < s.Length; i++)
-        {
-            char c = s[i];
-            if (c > 127)
-                throw new ArgumentException("String must contain only ASCII characters");
-            r[i] = (byte)(c >= 'a' && c <= 'z' ? c - 32 : c);
-        }
-
-        return r;
-    }
-
     // ---- cutadapt adapters.py (SingleAdapter and subclasses) ----------------------------------------------------
+    // The kernel (match tables, Aligner.locate, k-mer pre-filter) is the canonical Infrastructure port (CutadaptAlignment.cs).
+    //
+    // k-mer pre-filter (`kmer_heuristic.py`, same in cutadapt 4.4 and 5.2, + `_kmer_finder.pyx`, not the same: see CutadaptKmerFilter; A23-7): every SingleAdapter first
+    // asks `kmer_finder.kmers_present(read)` and returns "no match" when no required k-mer occurs at its position. The filter is NOT
+    // exact: a read lying completely inside a -b / ;anywhere adapter, or an alignment whose indel shifts the second chunk out of its
+    // search window (e.g. `-g XADAPTER` with an insertion at the 5' end), is accepted by the aligner but rejected by the filter, so real
+    // cutadapt reports no match. cutadapt 4.4 on 400 generated option sets: 4 of 4800 reads differ without the filter, 0 with it.
     private sealed class CompiledAdapter : ICompiledAdapter
     {
         private const int RefStart = 1, QueryStart = 2, RefEnd = 4, QueryStop = 8;
@@ -538,15 +477,17 @@ public static partial class SequenceAssembler
         private readonly string _sequence;
         private readonly double _maxErrorRate;
         private readonly int _minOverlap;
-        private readonly bool _indels, _adapterWildcards, _readWildcards;
+        private readonly bool _indels, _adapterWildcards, _readWildcards, _cutadapt44;
         private readonly int _flags;
         private readonly bool _prefixOrSuffixComparer;
         private CutadaptAligner? _forward, _reversed;
-        private readonly AdapterKmerFilter? _kmerFilter;
+        private readonly CutadaptKmerFilter? _kmerFilter;
 
-        public CompiledAdapter(AdapterSpec spec, double maxErrors, int minOverlap, bool indels, bool adapterWildcards, bool readWildcards, bool kmerHeuristic)
+        public CompiledAdapter(AdapterSpec spec, double maxErrors, int minOverlap, bool indels, bool adapterWildcards, bool readWildcards, bool kmerHeuristic,
+            bool cutadapt44)
         {
             _spec = spec;
+            _cutadapt44 = cutadapt44;
             _sequence = SequenceCase.ToUpperAscii(spec.Sequence ?? throw new ArgumentNullException(nameof(spec))).Replace('U', 'T').Replace('I', 'N');
             if (_sequence.Length == 0)
                 throw new ArgumentException("Adapter sequence is empty");
@@ -576,6 +517,9 @@ public static partial class SequenceAssembler
                 _ => throw new ArgumentOutOfRangeException(nameof(spec)),
             };
             _prefixOrSuffixComparer = anchored && !indels;
+            // _align.pyx PrefixComparer (4.4 and 5.2): an anchored --no-indels adapter takes no more errors than it has non-N bases (F2843)
+            if (_prefixOrSuffixComparer && _maxErrorRate > 1.0)
+                throw new ArgumentException("max_error_rate must be between 0 and 1 for an anchored adapter without indels");
             if (_adapterWildcards && _sequence.Count(c => c == 'N') == _sequence.Length)
                 throw new ArgumentException("Cannot have only N wildcards in the sequence");
             if (kmerHeuristic)
@@ -584,25 +528,27 @@ public static partial class SequenceAssembler
 
         // adapters.py `_kmer_finder` of every SingleAdapter subclass (anchored adapters without indels use PrefixComparer/SuffixComparer: MockKmerFinder);
         // the rightmost classes search the reversed adapter in the reversed read
-        private AdapterKmerFilter? BuildKmerFilter()
+        private CutadaptKmerFilter? BuildKmerFilter()
         {
             bool force = _spec.Anywhere && _spec.Type is AdapterType.Back or AdapterType.Front;
             if (_prefixOrSuffixComparer)
                 return null;
             (string seq, bool back, bool front, bool inner) = _spec.Type switch
             {
-                AdapterType.Back => (_spec.Rightmost ? Reverse(_sequence) : _sequence, true, force, true),
-                AdapterType.Front => (_spec.Rightmost ? Reverse(_sequence) : _sequence, force, true, true),
+                // the rightmost classes swap the two roles: RightmostFrontAdapter is a back adapter on the reversed strings and vice versa
+                AdapterType.Back when _spec.Rightmost => (Reverse(_sequence), force, true, true),
+                AdapterType.Front when _spec.Rightmost => (Reverse(_sequence), true, force, true),
+                AdapterType.Back => (_sequence, true, force, true),
+                AdapterType.Front => (_sequence, force, true, true),
                 AdapterType.Anywhere => (_sequence, true, true, true),
                 AdapterType.NonInternalBack or AdapterType.AnchoredBack => (_sequence, true, false, false),
                 AdapterType.NonInternalFront or AdapterType.AnchoredFront => (_sequence, false, true, false),
                 _ => throw new InvalidOperationException("Unknown adapter type"),
             };
-            return AdapterKmerFilter.Create(seq, _minOverlap, _maxErrorRate, back, front, inner, _adapterWildcards, _readWildcards);
+            return CutadaptKmerFilter.Create(seq, _minOverlap, _maxErrorRate, back, front, inner, _adapterWildcards, _readWildcards, _cutadapt44);
         }
 
         public string Sequence => _sequence;
-        public bool LegacyScores { get; init; }
         public double MaxErrorRate => _maxErrorRate;
         public bool Indels => _indels;
 
@@ -675,9 +621,9 @@ public static partial class SequenceAssembler
             // Aligner state is per-call (locate allocates its own DP column), so the compiled aligners are shared.
             CutadaptAligner aligner;
             if (_spec.Rightmost)
-                aligner = _reversed ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = LegacyScores };
+                aligner = _reversed ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = _cutadapt44 };
             else
-                aligner = _forward ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = LegacyScores };
+                aligner = _forward ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = _cutadapt44 };
             return aligner.Locate(query);
         }
 
@@ -691,12 +637,12 @@ public static partial class SequenceAssembler
             int maxK = (int)(_maxErrorRate * effective);
             byte[] r, q;
             bool ascii = false;
-            if (_adapterWildcards) r = AdapterTranslate(reference, AdapterIupacTable);
-            else if (_readWildcards) r = AdapterTranslate(reference, AdapterAcgtTable);
-            else r = AdapterUpper(reference);
-            if (_readWildcards) q = AdapterTranslate(query, AdapterIupacTable);
-            else if (_adapterWildcards) q = AdapterTranslate(query, AdapterAcgtTable);
-            else { q = AdapterUpper(query); ascii = true; }
+            if (_adapterWildcards) r = CutadaptMatchTables.Translate(reference, CutadaptMatchTables.Iupac);
+            else if (_readWildcards) r = CutadaptMatchTables.Translate(reference, CutadaptMatchTables.Acgt);
+            else r = CutadaptMatchTables.Upper(reference);
+            if (_readWildcards) q = CutadaptMatchTables.Translate(query, CutadaptMatchTables.Iupac);
+            else if (_adapterWildcards) q = CutadaptMatchTables.Translate(query, CutadaptMatchTables.Acgt);
+            else { q = CutadaptMatchTables.Upper(query); ascii = true; }
             int length = Math.Min(m, query.Length);
             int errors = 0;
             for (int i = 0; i < length; i++)
@@ -712,213 +658,6 @@ public static partial class SequenceAssembler
             var a = s.ToCharArray();
             Array.Reverse(a);
             return new string(a);
-        }
-    }
-
-    // ---- cutadapt _align.pyx Aligner.locate ----------------------------------------------------------------------
-    private sealed class CutadaptAligner
-    {
-        private const int MatchScore = 1, MismatchScore = -1, InsertionScore = -2, DeletionScore = -2;
-        private readonly byte[] _ref;
-        private readonly int _m;
-        private readonly double _maxErrorRate;
-        private readonly bool _startInRef, _startInQuery, _stopInRef, _stopInQuery, _wildcardRef, _wildcardQuery;
-        private readonly int _indelCost, _minOverlap, _effectiveLength;
-        private readonly int[] _nCounts;
-
-        /// <summary>cutadapt 4.4 <c>_align.pyx</c>: the first column scores 0, so leading adapter deletions cost an error but no score (5.x: <c>i * DELETION_SCORE</c>).</summary>
-        public bool LegacyScores { get; init; }
-
-        public CutadaptAligner(string reference, double maxErrorRate, int flags, bool wildcardRef, bool wildcardQuery, int indelCost, int minOverlap)
-        {
-            _maxErrorRate = maxErrorRate;
-            _startInRef = (flags & 1) != 0;
-            _startInQuery = (flags & 2) != 0;
-            _stopInRef = (flags & 4) != 0;
-            _stopInQuery = (flags & 8) != 0;
-            _wildcardRef = wildcardRef;
-            _wildcardQuery = wildcardQuery;
-            _indelCost = indelCost;
-            _minOverlap = minOverlap;
-            _m = reference.Length;
-            _nCounts = new int[_m + 1];
-            int nc = 0;
-            for (int i = 0; i < _m; i++)
-            {
-                _nCounts[i] = nc;
-                if (reference[i] is 'n' or 'N')
-                    nc++;
-            }
-
-            _nCounts[_m] = nc;
-            _effectiveLength = _m;
-            if (wildcardRef)
-            {
-                _effectiveLength = _m - nc;
-                if (_effectiveLength == 0)
-                    throw new ArgumentException("Cannot have only N wildcards in the sequence");
-                _ref = AdapterTranslate(reference, AdapterIupacTable);
-            }
-            else if (wildcardQuery)
-                _ref = AdapterTranslate(reference, AdapterAcgtTable);
-            else
-                _ref = AdapterUpperNot(reference);
-        }
-
-        public (int, int, int, int, int, int)? Locate(string query)
-        {
-            byte[] s2;
-            bool compareAscii = false;
-            if (_wildcardQuery) s2 = AdapterTranslate(query, AdapterIupacTable);
-            else if (_wildcardRef) s2 = AdapterTranslate(query, AdapterAcgtTable);
-            else { s2 = AdapterUpper(query); compareAscii = true; }
-
-            int m = _m, n = query.Length;
-            double maxErrorRate = _maxErrorRate;
-            int k = (int)(maxErrorRate * m);
-            int maxN = n, minN = 0;
-            if (!_startInQuery)
-                maxN = Math.Min(n, m + k);
-            if (!_stopInQuery)
-                minN = Math.Max(0, n - m - k);
-
-            var cost = new int[m + 1];
-            var score = new int[m + 1];
-            var origin = new int[m + 1];
-            int delCost = _indelCost, insCost = _indelCost;
-            for (int i = 0; i <= m; i++)
-            {
-                if (!_startInRef && !_startInQuery)
-                {
-                    score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = Math.Max(i, minN) * delCost; origin[i] = 0;
-                }
-                else if (_startInRef && !_startInQuery)
-                {
-                    score[i] = 0; cost[i] = minN * delCost; origin[i] = Math.Min(0, minN - i);
-                }
-                else if (!_startInRef && _startInQuery)
-                {
-                    score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = i * delCost; origin[i] = Math.Max(0, minN - i);
-                }
-                else
-                {
-                    score[i] = 0; cost[i] = Math.Min(i, minN) * delCost; origin[i] = minN - i;
-                }
-            }
-
-            int bestRefStop = m, bestQueryStop = n, bestCost = m + n + 1, bestOrigin = 0, bestScore = 0;
-            int last = Math.Min(m, k + 1);
-            if (_startInRef)
-                last = m;
-            int lastFilledI = 0;
-            int originIncrement = _startInQuery ? 1 : 0;
-            int insertionCostIncrement = _startInQuery ? 0 : insCost;
-            int insertionScoreIncrement = _startInQuery ? 0 : InsertionScore;
-            // `origin`/`cost`/`score` locals of the Cython function (the last-column search reads the stale `origin`)
-            int cCost = 0, cScore = 0, cOrigin = 0;
-
-            for (int j = minN + 1; j <= maxN; j++)
-            {
-                int dCost = cost[0], dScore = score[0], dOrigin = origin[0];
-                origin[0] += originIncrement;
-                cost[0] += insertionCostIncrement;
-                if (!LegacyScores) score[0] += insertionScoreIncrement;
-                for (int i = 1; i <= last; i++)
-                {
-                    bool equal = compareAscii ? _ref[i - 1] == s2[j - 1] : (_ref[i - 1] & s2[j - 1]) != 0;
-                    if (equal)
-                    {
-                        cCost = dCost; cOrigin = dOrigin; cScore = dScore + MatchScore;
-                    }
-                    else
-                    {
-                        int curCost = cost[i], curScore = score[i], curOrigin = origin[i];
-                        int prevCost = cost[i - 1], prevScore = score[i - 1], prevOrigin = origin[i - 1];
-                        int costDiag = dCost + 1;
-                        int costInsertion = curCost + insCost;
-                        int costDeletion = prevCost + delCost;
-                        if (costDiag <= costDeletion && costDiag <= costInsertion)
-                        {
-                            cCost = costDiag; cOrigin = dOrigin; cScore = dScore + MismatchScore;
-                        }
-                        else if (costDeletion <= costInsertion)
-                        {
-                            cCost = costDeletion; cOrigin = prevOrigin; cScore = prevScore + DeletionScore;
-                        }
-                        else
-                        {
-                            cCost = costInsertion; cOrigin = curOrigin; cScore = curScore + InsertionScore;
-                        }
-                    }
-
-                    dCost = cost[i]; dScore = score[i]; dOrigin = origin[i];
-                    cost[i] = cCost; origin[i] = cOrigin; score[i] = cScore;
-                }
-
-                lastFilledI = last;
-                while (last >= 0 && cost[last] > k)
-                    last--;
-                if (last < m)
-                    last++;
-                else if (_stopInQuery)
-                {
-                    cCost = cost[m]; cScore = score[m]; cOrigin = origin[m];
-                    int length = m + Math.Min(cOrigin, 0);
-                    int curEffective = length;
-                    if (_wildcardRef)
-                        curEffective = length < m ? length - (_nCounts[m] - _nCounts[m - length]) : _effectiveLength;
-                    bool acceptable = length >= _minOverlap && cCost <= curEffective * maxErrorRate;
-                    int bestLength = m + Math.Min(bestOrigin, 0);
-                    if (acceptable && (bestCost == m + n + 1
-                        || (cOrigin <= bestOrigin + m / 2 && cScore > bestScore)
-                        || (length > bestLength && cScore > bestScore)))
-                    {
-                        bestScore = cScore; bestCost = cCost; bestOrigin = cOrigin; bestRefStop = m; bestQueryStop = j;
-                        if (cCost == 0 && cOrigin >= 0)
-                            break;
-                    }
-                }
-            }
-
-            if (maxN == n)
-            {
-                int firstI = _stopInRef ? 0 : m;
-                for (int i = lastFilledI; i >= firstI; i--)
-                {
-                    int length = i + Math.Min(origin[i], 0);
-                    int c = cost[i], sc = score[i];
-                    int curEffective;
-                    if (_wildcardRef)
-                    {
-                        if (length < m)
-                        {
-                            int refStart = -Math.Min(origin[i], 0);
-                            curEffective = length - (_nCounts[i] - _nCounts[refStart]);
-                        }
-                        else
-                            curEffective = _effectiveLength;
-                    }
-                    else
-                        curEffective = length;
-
-                    bool acceptable = length >= _minOverlap && c <= curEffective * maxErrorRate;
-                    int bestLength = bestRefStop + Math.Min(bestOrigin, 0);
-                    // `cOrigin` is the stale Cython local `origin` (not origin[i]); reproduced as in the source
-                    if (acceptable && (bestCost == m + n + 1
-                        || (cOrigin <= bestOrigin + m / 2 && sc > bestScore)
-                        || (length > bestLength && sc > bestScore)))
-                    {
-                        bestScore = sc; bestCost = c; bestOrigin = origin[i]; bestRefStop = i; bestQueryStop = n;
-                    }
-                }
-            }
-
-            if (bestCost == m + n + 1)
-                return null;
-            int refStartOut, queryStartOut;
-            if (bestOrigin >= 0) { refStartOut = 0; queryStartOut = bestOrigin; }
-            else { refStartOut = -bestOrigin; queryStartOut = 0; }
-            return (refStartOut, bestRefStop, queryStartOut, bestQueryStop, bestScore, bestCost);
         }
     }
 }

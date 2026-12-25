@@ -18,6 +18,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     {
         "alignment_statistics",
         "bwa_mem",
+        "bwa_bwasw",
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
@@ -101,6 +102,10 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "align_read",
         "align_read_pair",
         "align_read_multi",
+        "align_reads",
+        "estimate_idba_insert_distance",
+        "sga_preprocess",
+        "velveth_no_hash",
         "bowtie_min_score",
         "clean_string_graph",
         "gap_observation_std_dev",

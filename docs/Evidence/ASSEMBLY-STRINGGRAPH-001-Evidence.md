@@ -221,3 +221,9 @@ Oracle: `tools/review/oracles/B10/sga_pipeline_real_oracle.py` (seeds 11 and 23,
 ## R24c addendum (F2265)
 
 Source: apt `sga` 0.10.15-7 (`sga assemble`). A hand-made ASQG of unconnected vertices of 100-400 bases run with no options removes exactly those shorter than 300 (the usage text says `-l` 150; the binary behaves as 300). Defaults of `SgaGraphOptions`, `ProcessSgaAsqg` and the two `process_sga_*` tools are now those of the program (exact mode, `assemble.cpp` step order, 10 trim rounds, `-l` 300, 3 smoothing rounds, `contig-N`); on the 23 assemblies of `sga_assemble_real_oracle` the default `-graph.asqg`, `-variants.fa` and contigs equal the real files. The containment/remodelling model stays as `SgaGraphOptions.GraphPrimitives`; the Python-model corpora of R6-R8 run in that mode.
+
+## R32d: `sga preprocess` primer check, dust, quality trim
+
+- **Sources (read as text):** jts/sga master `SGA/preprocess.cpp`, `Util/PrimerScreen.cpp`, `Util/Util.cpp` (`calculateDustScore`), `Util/Quality.h`.
+- **Defect:** the primer check is on by default in the program; the port skipped it (changes the default of `AssembleStringGraph`).
+- **Oracle:** `tools/review/oracles/B10/sga_preprocess_real_oracle.py`, apt sga 0.10.15; seeds 5 (1500 runs, 19,210 reads) and 11 (300 runs, frozen as `sga_preprocess_real_oracle.jsonl.gz`); identifiers, sequences and qualities equal.

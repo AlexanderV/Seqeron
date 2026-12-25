@@ -2,8 +2,9 @@ namespace Seqeron.Genomics.Infrastructure;
 
 // Canonical port of the cutadapt v5.2 alignment kernel (`_match_tables.py`, `_align.pyx` Aligner.locate, `kmer_heuristic.py` +
 // `_kmer_finder.pyx`), shared by layers that must not depend on each other (FastqParser.TrimAdapter in IO; the adapter cutter in
-// Alignment). The code is the B10 ASSEMBLY-TRIM-001 transcription (SequenceAssembler.AdapterTrimming.cs / AdapterKmerFilter.cs),
-// moved here verbatim apart from names and visibility (review 2026-09, B20 F78).
+// Alignment). The code is the B10 ASSEMBLY-TRIM-001 transcription (SequenceAssembler.AdapterTrimming.cs and its former AdapterKmerFilter.cs),
+// moved here verbatim apart from names and visibility (review 2026-09, B20 F78). Since B10 F2841 it is the only copy: the
+// adapter cutter calls it too.
 
 /// <summary>cutadapt <c>_match_tables.py</c>: byte encodings under which two bases match when their codes share a bit.</summary>
 public static class CutadaptMatchTables
@@ -95,6 +96,12 @@ public sealed class CutadaptAligner
     private readonly int _indelCost, _minOverlap, _effectiveLength;
     private readonly int[] _nCounts;
 
+    /// <summary>
+    /// cutadapt 4.4 <c>_align.pyx</c>: the first column scores 0, so leading adapter deletions cost an error but no score
+    /// (default <c>false</c> = 5.x: <c>i * DELETION_SCORE</c>).
+    /// </summary>
+    public bool LegacyScores { get; init; }
+
     /// <summary>Compiles the reference; an <paramref name="indelCost"/> of 100000 disables indels.</summary>
     public CutadaptAligner(string reference, double maxErrorRate, int flags, bool wildcardRef, bool wildcardQuery, int indelCost, int minOverlap)
     {
@@ -143,7 +150,8 @@ public sealed class CutadaptAligner
 
         int m = _m, n = query.Length;
         double maxErrorRate = _maxErrorRate;
-        int k = (int)(maxErrorRate * m);
+        // bounded so that m + k cannot overflow; no alignment has that many errors (F2840)
+        int k = (int)Math.Min(maxErrorRate * m, 1 << 29);
         int maxN = n, minN = 0;
         if (!_startInQuery)
             maxN = Math.Min(n, m + k);
@@ -158,7 +166,7 @@ public sealed class CutadaptAligner
         {
             if (!_startInRef && !_startInQuery)
             {
-                score[i] = i * DeletionScore; cost[i] = Math.Max(i, minN) * delCost; origin[i] = 0;
+                score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = Math.Max(i, minN) * delCost; origin[i] = 0;
             }
             else if (_startInRef && !_startInQuery)
             {
@@ -166,7 +174,7 @@ public sealed class CutadaptAligner
             }
             else if (!_startInRef && _startInQuery)
             {
-                score[i] = i * DeletionScore; cost[i] = i * delCost; origin[i] = Math.Max(0, minN - i);
+                score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = i * delCost; origin[i] = Math.Max(0, minN - i);
             }
             else
             {
@@ -190,7 +198,7 @@ public sealed class CutadaptAligner
             int dCost = cost[0], dScore = score[0], dOrigin = origin[0];
             origin[0] += originIncrement;
             cost[0] += insertionCostIncrement;
-            score[0] += insertionScoreIncrement;
+            if (!LegacyScores) score[0] += insertionScoreIncrement;
             for (int i = 1; i <= last; i++)
             {
                 bool equal = compareAscii ? _ref[i - 1] == s2[j - 1] : (_ref[i - 1] & s2[j - 1]) != 0;
@@ -296,10 +304,12 @@ public sealed class CutadaptKmerFilter
     private const int MaxWordSize = 64;
     private readonly (int Start, int? Stop, string[] Kmers)[] _entries;
     private readonly byte[]? _refTable, _queryTable;
+    private readonly bool _cutadapt44;
 
-    private CutadaptKmerFilter((int, int?, string[])[] entries, bool refWildcards, bool queryWildcards)
+    private CutadaptKmerFilter((int, int?, string[])[] entries, bool refWildcards, bool queryWildcards, bool cutadapt44)
     {
         _entries = entries;
+        _cutadapt44 = cutadapt44;
         // _match_tables.py matches_lookup: (neither) upper-case equality; (ref) IUPAC vs ACGT; (query) ACGT vs IUPAC; (both) IUPAC vs IUPAC; compare with &
         if (refWildcards || queryWildcards)
         {
@@ -308,14 +318,20 @@ public sealed class CutadaptKmerFilter
         }
     }
 
-    /// <summary>Builds the filter of an adapter; <c>null</c> = cutadapt's <c>MockKmerFinder</c> (no filtering; also used when a k-mer is longer than 64 bases).</summary>
+    /// <summary>
+    /// Builds the filter of an adapter; <c>null</c> = cutadapt's <c>MockKmerFinder</c> (no filtering; also used when a k-mer is longer than 64 bases).
+    /// </summary>
+    /// <remarks>
+    /// With error rates of 1 or more, <c>kmer_chunks</c> yields empty k-mers. The 5.x finder (shift-and, the default) never finds anything
+    /// through one; the 4.4 finder (shift-or, <paramref name="cutadapt44"/>) finds one in every non-empty search window.
+    /// </remarks>
     public static CutadaptKmerFilter? Create(string adapter, int minOverlap, double errorRate, bool backAdapter, bool frontAdapter, bool internalMatch,
-        bool refWildcards, bool queryWildcards)
+        bool refWildcards, bool queryWildcards, bool cutadapt44 = false)
     {
         var entries = CreatePositionsAndKmers(adapter, minOverlap, errorRate, backAdapter, frontAdapter, internalMatch);
         if (entries.Any(e => e.Kmers.Any(k => k.Length > MaxWordSize)))
             return null;
-        return new CutadaptKmerFilter(entries, refWildcards, queryWildcards);
+        return new CutadaptKmerFilter(entries, refWildcards, queryWildcards, cutadapt44);
     }
 
     /// <summary>cutadapt <c>KmerFinder.kmers_present</c>.</summary>
@@ -348,9 +364,8 @@ public sealed class CutadaptKmerFilter
                 continue;
             foreach (string kmer in kmers)
             {
-                // kmer_chunks of a sequence shorter than the chunk count yields "" (error rates >= 1); cutadapt's KmerFinder
-                // never reports an empty k-mer as present (KmerFinder([(0, None, [""])]).kmers_present("GGG") is False).
-                if (kmer.Length == 0)
+                // kmer_chunks of a sequence shorter than the chunk count yields "" (error rates >= 1); the version difference is in <remarks> of Create
+                if (kmer.Length == 0 && !_cutadapt44)
                     continue;
                 byte[] r = _refTable is not null ? CutadaptMatchTables.Translate(kmer, _refTable) : CutadaptMatchTables.Upper(kmer);
                 for (int p = start; p + r.Length <= stop; p++)
@@ -435,7 +450,9 @@ public sealed class CutadaptKmerFilter
     private static (int Start, int? Stop, string[] Kmers)[] CreatePositionsAndKmers(string adapter, int minOverlap, double errorRate,
         bool backAdapter, bool frontAdapter, bool internalMatch)
     {
-        int maxErrors = (int)(adapter.Length * errorRate);
+        // More chunks than bases only adds empty ones (already present once there is one chunk more than bases): the same set of k-mers
+        // without a loop over the error count (errorRate 1e9: seconds per adapter; cutadapt itself runs out of memory) (F2840).
+        int maxErrors = (int)Math.Min(adapter.Length * errorRate, adapter.Length);
         var searchSets = new List<(int Start, int? Stop, HashSet<string> Kmers)>();
         if (backAdapter)
             searchSets.AddRange(BackOverlapSearchSets(adapter, minOverlap, errorRate));
