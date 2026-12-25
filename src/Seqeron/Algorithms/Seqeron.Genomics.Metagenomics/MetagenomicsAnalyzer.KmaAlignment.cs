@@ -22,6 +22,9 @@ public static partial class MetagenomicsAnalyzer
     {
         public int Score, Length, Match, TemplateGaps, QueryGaps, Position;
 
+        // Mapping quality of the chain and query index of the first aligned base (for SAM).
+        public int MapQ, QueryStart;
+
         // The "no alignment" result of KMA / KMA_score.
         public static KmaStat None => new() { Length = 1 };
     }
@@ -156,15 +159,17 @@ public static partial class MetagenomicsAnalyzer
 
     // anker_rc_comp: which strand of the read matches the template better; its seeds are returned. 1: forward,
     // -1: reverse, 0: neither.
-    private static int KmaAnchor(KmaTemplateIndex template, byte[] forward, byte[] reverse, List<KmaSeed> seeds)
+    // exhaustive (-ex_mode): no preseed. extend: anker_rc, which extends the matches to the end of the segment.
+    private static int KmaAnchor(KmaTemplateIndex template, byte[] forward, byte[] reverse, List<KmaSeed> seeds,
+        bool exhaustive = false, KmaSeeding mode = KmaSeeding.Anchor)
     {
         seeds.Clear();
         int score = 0;
-        if (KmaPreseed(template, forward))
-            score = KmaSeeds(template, forward, 0, forward.Length, KmaSeeding.Anchor, seeds);
+        if (exhaustive || KmaPreseed(template, forward))
+            score = KmaSeeds(template, forward, 0, forward.Length, mode, seeds);
 
         var reverseSeeds = new List<KmaSeed>();
-        int reverseScore = KmaSeeds(template, reverse, 0, reverse.Length, KmaSeeding.Anchor, reverseSeeds);
+        int reverseScore = KmaSeeds(template, reverse, 0, reverse.Length, mode, reverseSeeds);
         int best = Math.Max(score, reverseScore);
 
         // -1t1: a weak best anchor is no anchor.
@@ -183,9 +188,10 @@ public static partial class MetagenomicsAnalyzer
     }
 
     // chainSeeds: the best chain of seeds; returns its first seed (with its score).
-    private static int KmaChain(Span<KmaSeed> seeds, int queryLength, int templateLength)
+    private static int KmaChain(Span<KmaSeed> seeds, int queryLength, int templateLength, int gapOpen, out int mapQ)
     {
-        const int W1 = KmaGapOpen, U = KmaGapExtend, M = KmaMatch, MM = KmaMismatch;
+        const int U = KmaGapExtend, M = KmaMatch, MM = KmaMismatch;
+        int W1 = gapOpen;
 
         static int Unaligned(int length)
         {
@@ -207,6 +213,7 @@ public static partial class MetagenomicsAnalyzer
         int count = seeds.Length;
         int bestPosition = count - 1;
         int bestScore = 0;
+        int secondScore = 0;
         for (int i = count - 1; i >= 0; i--)
         {
             ref var seed = ref seeds[i];
@@ -293,11 +300,21 @@ public static partial class MetagenomicsAnalyzer
 
             if (bestScore <= score)
             {
+                if (seed.Next != bestPosition)
+                    secondScore = bestScore;
                 bestScore = score;
                 bestPosition = i;
             }
+            else if (secondScore <= score && seed.Next != bestPosition)
+            {
+                secondScore = bestScore;
+            }
         }
 
+        mapQ = bestScore > 0
+            ? (int)Math.Ceiling(40 * (1 - 1.0 * secondScore / bestScore) * Math.Min(1, seeds[bestPosition].Weight / 10.0)
+                * Math.Log(bestScore))
+            : 0;
         seeds[bestPosition].Score = bestScore;
         return bestPosition;
     }
@@ -305,9 +322,10 @@ public static partial class MetagenomicsAnalyzer
     // NW / NW_band of nw.c. k: -2 free template and query start, -1 free template start, 0 global, 1 free template end
     // within the window, 2 free template and query end. band 0: full matrix. columns receives the alignment.
     private static KmaStat KmaNw(byte[] template, byte[] query, int k, int tStart, int tEnd, int qStart, int qEnd, int band,
-        List<KmaColumn>? columns)
+        List<KmaColumn>? columns, int gapOpen)
     {
-        const int W1 = KmaGapOpen, U = KmaGapExtend, MM = KmaMismatch;
+        const int U = KmaGapExtend, MM = KmaMismatch;
+        int W1 = gapOpen;
         int templateLength = template.Length;
         int tLen = tEnd - tStart, qLen = qEnd - qStart;
         if (tLen < 0)
@@ -724,11 +742,12 @@ public static partial class MetagenomicsAnalyzer
         return template == query ? KmaMatch : KmaMismatch;
     }
 
-    private static KmaStat KmaNwWindow(byte[] template, byte[] query, int k, int tStart, int tEnd, int qStart, int qEnd, List<KmaColumn>? columns)
+    private static KmaStat KmaNwWindow(byte[] template, byte[] query, int k, int tStart, int tEnd, int qStart, int qEnd,
+        List<KmaColumn>? columns, int gapOpen)
     {
         int tLen = tEnd - tStart, qLen = qEnd - qStart;
         int band = Math.Abs(tLen - qLen) + KmaBandwidth;
-        return KmaNw(template, query, k, tStart, tEnd, qStart, qEnd, qLen <= band || tLen <= band ? 0 : band, columns);
+        return KmaNw(template, query, k, tStart, tEnd, qStart, qEnd, qLen <= band || tLen <= band ? 0 : band, columns, gapOpen);
     }
 
     // KMA_score (columns null, seeds possibly given by the anchor search) and KMA (columns given): seed, chain, and join
@@ -750,7 +769,7 @@ public static partial class MetagenomicsAnalyzer
     }
 
     private static KmaStat KmaAlign(KmaTemplateIndex template, byte[] query, List<KmaSeed> seedList, List<KmaColumn>? columns,
-        int seedTrim = 0)
+        int seedTrim = 0, int gapOpen = KmaGapOpen)
     {
         if (seedList.Count == 0)
             KmaSeeds(template, query, 0, query.Length, columns is null ? KmaSeeding.Score : KmaSeeding.Align, seedList);
@@ -760,14 +779,20 @@ public static partial class MetagenomicsAnalyzer
         var seeds = seedList.ToArray();
         seedList.Clear();
         int tLen = template.Length, qLen = query.Length;
-        int current = KmaChain(seeds, qLen, tLen);
+        int current = KmaChain(seeds, qLen, tLen, gapOpen, out int mapQ);
         if (seeds[current].Score < KmaK)
             return KmaStat.None;
         if (seedTrim > 0)
             KmaTrimSeeds(seeds, current, seedTrim);
 
         // Leading tail.
-        var stat = new KmaStat { Position = seeds[current].TemplateStart - 1 };
+        var stat = new KmaStat
+        {
+            Position = seeds[current].TemplateStart - 1,
+            MapQ = mapQ,
+            QueryStart = seeds[current].QueryStart,
+        };
+        int firstColumn = columns?.Count ?? 0;
         {
             int tEnd = seeds[current].TemplateStart - 1, qEnd = seeds[current].QueryStart;
             if (qEnd != 0)
@@ -780,7 +805,7 @@ public static partial class MetagenomicsAnalyzer
                 if (tEnd - tStart > 0 && qEnd - qStart > 0)
                 {
                     var lead = columns is null ? null : new List<KmaColumn>();
-                    var nw = KmaNwWindow(template.Sequence, query, -1 - (tStart == 0 ? 1 : 0), tStart, tEnd, qStart, qEnd, lead);
+                    var nw = KmaNwWindow(template.Sequence, query, -1 - (tStart == 0 ? 1 : 0), tStart, tEnd, qStart, qEnd, lead, gapOpen);
                     if (lead is not null)
                     {
                         int bias = 0;
@@ -809,6 +834,13 @@ public static partial class MetagenomicsAnalyzer
                     stat.QueryGaps = nw.QueryGaps;
                 }
             }
+        }
+
+        // The bases of the read before the alignment (the leading soft clip).
+        for (int i = firstColumn; columns is not null && i < columns.Count; i++)
+        {
+            if (columns[i].Query != KmaGap)
+                stat.QueryStart--;
         }
 
         // The seeds and the gaps between them.
@@ -862,7 +894,7 @@ public static partial class MetagenomicsAnalyzer
             {
                 int band = Math.Abs(tGap - qEnd + qStart) + KmaBandwidth;
                 var nw = KmaNw(template.Sequence, query, 0, tStart, tEnd, qStart, qEnd,
-                    qEnd - qStart <= band || tGap <= band ? 0 : band, columns);
+                    qEnd - qStart <= band || tGap <= band ? 0 : band, columns, gapOpen);
                 stat.Score += nw.Score;
                 stat.Length += nw.Length;
                 stat.Match += nw.Match;
@@ -889,7 +921,7 @@ public static partial class MetagenomicsAnalyzer
             if (tEnd - tStart > 0 && qEnd - qStart > 0)
             {
                 var tail = columns is null ? null : new List<KmaColumn>();
-                var nw = KmaNwWindow(template.Sequence, query, 1 + (tEnd == tLen ? 1 : 0), tStart, tEnd, qStart, qEnd, tail);
+                var nw = KmaNwWindow(template.Sequence, query, 1 + (tEnd == tLen ? 1 : 0), tStart, tEnd, qStart, qEnd, tail, gapOpen);
                 if (tail is not null)
                 {
                     if (tEnd == tLen)

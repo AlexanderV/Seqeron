@@ -13,7 +13,7 @@ public static partial class MetagenomicsAnalyzer
     // Penalties after "-cge"; kma.c overwrites the mismatch score with (transition + transversion - 1) / 2 = -2.
     private const int KmaMatch = 1;
     private const int KmaMismatch = -2;
-    private const int KmaGapOpen = -5;
+    private const int KmaGapOpen = -5; // -cge; kma's default is -3
     private const int KmaGapExtend = -1;
     private const int KmaLocalOpen = -6;
     private const int KmaPairing = 17;
@@ -150,6 +150,11 @@ public static partial class MetagenomicsAnalyzer
     // template number means the reverse complement.
     private sealed record KmaMapped(byte[] Sequence, int Score, int[] Templates, byte[]? Mate = null, int MateScore = 0);
 
+    // A record of save_kmers_unionPair: a read (and, for a proper pair, its mate) as oriented for its templates, the k-mer
+    // score and the SAM flag.
+    private sealed record KmaUnionRecord(byte[] Sequence, int Score, int Flag, int[] Templates, byte[]? Mate = null,
+        int MateScore = 0, int MateFlag = 0);
+
     private sealed class KmaMapper(KmaIndex index, KmaSettings settings)
     {
         private readonly int[] _score = new int[index.Count];
@@ -163,7 +168,7 @@ public static partial class MetagenomicsAnalyzer
         private int ScanStrand(byte[] sequence, List<int> breaks, List<int> gapBreaks, int[] scores, int[] addTo, List<int> bests)
         {
             // Quick check of every k-th k-mer.
-            bool hit = false;
+            bool hit = settings.Exhaustive; // -ex_mode: no quick check
             for (int i = 0, j = 0; i < breaks.Count && !hit; i++)
             {
                 for (int end = breaks[i] - KmaK + 1; j < end && !hit; j += KmaK)
@@ -174,7 +179,8 @@ public static partial class MetagenomicsAnalyzer
             if (!hit)
                 return 0;
 
-            const int M = KmaMatch, MM = KmaMismatch, U = KmaGapExtend, W1 = KmaGapOpen;
+            const int M = KmaMatch, MM = KmaMismatch, U = KmaGapExtend;
+            int W1 = settings.GapOpen;
             int hits = 0, gaps = 0, position = 0, ms = 0, mms = 0, us = 0, w1s = 0;
             int[]? last = null;
             int k = 0;
@@ -504,6 +510,206 @@ public static partial class MetagenomicsAnalyzer
                     return new KmaMapped(sequence, templates[^1] < 0 ? -score : score, [.. templates]);
                 return new KmaMapped(reverseComplement, score, [.. templates.Select(t => -t)]);
             }
+        }
+
+        // save_kmers_unionPair (-apm u, KMA's default): each mate is mapped on both strands, a pair is formed when a best
+        // template of the first mate also scored for the second. Unmapped: bit 1 the first mate, bit 2 the second.
+        public (List<KmaUnionRecord> Records, int Unmapped) MapUnionPair(byte[] read, byte[] mate)
+        {
+            var forward = new List<int>();
+            var reverse = new List<int>();
+            var region = new List<int>();
+            bool paired = false;
+
+            int best = 0;
+            if (PairScan(read, forward, reverse) > 0)
+            {
+                best = FirstBest(forward, reverse, region);
+                if (KmaK < best && (long)best * KmaK < read.Length - best)
+                    best = 0;
+            }
+
+            forward.Clear();
+            reverse.Clear();
+            int mateBest = 0;
+            if (PairScan(mate, forward, reverse) > 0)
+            {
+                if (best != 0)
+                    (mateBest, paired) = SecondBest(forward, reverse, region);
+                else
+                    mateBest = FirstBest(forward, reverse, region);
+                if (KmaK < mateBest && (long)mateBest * KmaK < mate.Length - mateBest)
+                {
+                    mateBest = 0;
+                    paired = false;
+                }
+            }
+
+            var records = new List<KmaUnionRecord>();
+            // Template lists whose first entry is negative are negated; the mate then keeps the reverse complement.
+            static int[] Negated(List<int> templates) => [.. templates.Select(t => -t)];
+
+            if (best > 0 && mateBest > 0)
+            {
+                if (paired)
+                {
+                    if (region[0] > 0)
+                    {
+                        int sign = region[^1] < 0 ? -1 : 1;
+                        records.Add(new KmaUnionRecord(read, sign * best, 65 | 2 | 32, [.. region],
+                            KmaReverseComplement(mate), sign * mateBest, 129 | 2 | 16));
+                    }
+                    else
+                    {
+                        records.Add(new KmaUnionRecord(mate, mateBest, 129 | 2 | 32, Negated(region),
+                            KmaReverseComplement(read), best, 65 | 2 | 16));
+                    }
+                }
+                else
+                {
+                    int flag = 65, mateFlag = 129;
+                    byte[] first = read, second = mate;
+                    int score = best, mateScore = mateBest;
+                    int[] templates, mateTemplates;
+                    if (region[0] > 0)
+                    {
+                        templates = [.. region];
+                        if (templates[^1] < 0)
+                            score = -score;
+                    }
+                    else
+                    {
+                        flag |= 16;
+                        mateFlag |= 32;
+                        first = KmaReverseComplement(read);
+                        templates = Negated(region);
+                    }
+
+                    if (forward[0] > 0)
+                    {
+                        mateTemplates = [.. forward];
+                        if (mateTemplates[^1] < 0)
+                            mateScore = -mateScore;
+                    }
+                    else
+                    {
+                        flag |= 32;
+                        mateFlag |= 16;
+                        second = KmaReverseComplement(mate);
+                        mateTemplates = Negated(forward);
+                    }
+
+                    records.Add(new KmaUnionRecord(first, score, flag, templates));
+                    records.Add(new KmaUnionRecord(second, mateScore, mateFlag, mateTemplates));
+                }
+
+                return (records, 0);
+            }
+
+            if (best != 0)
+            {
+                records.Add(Lone(read, best, 65 | 8 | 32));
+                return (records, 2);
+            }
+
+            if (mateBest != 0)
+            {
+                records.Add(Lone(mate, mateBest, 129 | 8 | 32));
+                return (records, 1);
+            }
+
+            return (records, 3);
+
+            KmaUnionRecord Lone(byte[] sequence, int score, int flag)
+            {
+                if (region[0] > 0)
+                    return new KmaUnionRecord(sequence, region[^1] < 0 ? -score : score, flag, [.. region]);
+                return new KmaUnionRecord(KmaReverseComplement(sequence), score, flag | 16, Negated(region));
+            }
+        }
+
+        // getF_Best: the templates of the best score of either strand (a negative number: the reverse complement).
+        private int FirstBest(List<int> forward, List<int> reverse, List<int> region)
+        {
+            int best = 0;
+            region.Clear();
+            foreach (var (templates, scores, sign) in new[] { (forward, _score, 1), (reverse, _scoreReverse, -1) })
+            {
+                foreach (int t in templates)
+                {
+                    int score = scores[t];
+                    if (best < score)
+                    {
+                        best = score;
+                        region.Clear();
+                        region.Add(sign * t);
+                    }
+                    else if (best == score)
+                    {
+                        region.Add(sign * t);
+                    }
+
+                    scores[t] = 0;
+                }
+            }
+
+            return best;
+        }
+
+        // getR_Best: the second mate's best templates are returned in "forward"; those of "region" (the first mate's) that
+        // the second mate scored on the other strand are swapped to its front and form the pair.
+        private (int Best, bool Paired) SecondBest(List<int> forward, List<int> reverse, List<int> region)
+        {
+            int best = 0;
+            var list = new List<int>();
+            void Clear(int signed)
+            {
+                if (signed > 0)
+                    _score[signed] = 0;
+                else
+                    _scoreReverse[-signed] = 0;
+            }
+
+            foreach (var (templates, scores, sign) in new[] { (forward, _score, 1), (reverse, _scoreReverse, -1) })
+            {
+                foreach (int t in templates)
+                {
+                    int score = scores[t];
+                    if (best < score)
+                    {
+                        list.ForEach(Clear);
+                        list.Clear();
+                        best = score;
+                        list.Add(sign * t);
+                    }
+                    else if (best == score)
+                    {
+                        list.Add(sign * t);
+                    }
+                    else
+                    {
+                        scores[t] = 0;
+                    }
+                }
+            }
+
+            int hits = 0;
+            for (int i = 0; i < region.Count; i++)
+            {
+                int t = region[i];
+                if ((t > 0 ? _scoreReverse[t] : _score[-t]) != 0)
+                {
+                    (region[hits], region[i]) = (region[i], region[hits]);
+                    hits++;
+                }
+            }
+
+            if (hits > 0)
+                region.RemoveRange(hits, region.Count - hits);
+            list.ForEach(Clear);
+            forward.Clear();
+            forward.AddRange(list);
+            return (best, hits > 0);
         }
 
         // Enough of the sequence is covered by k-mer hits. CompDNA.seqlen is unsigned in the C code, so a negative left side

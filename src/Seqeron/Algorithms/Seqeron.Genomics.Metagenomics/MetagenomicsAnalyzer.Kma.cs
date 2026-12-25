@@ -16,7 +16,11 @@ public static partial class MetagenomicsAnalyzer
     private const int KmaMinPhred = 20;
 
     /// <summary>A sequencing read; <see cref="Qualities"/> is the FASTQ quality line (null for FASTA input).</summary>
-    public sealed record KmaRead(string Sequence, string? Qualities = null);
+    public sealed record KmaRead(string Sequence, string? Qualities = null)
+    {
+        /// <summary>Read name (the FASTA / FASTQ header), written to SAM output.</summary>
+        public string? Name { get; init; }
+    }
 
     /// <summary>Settings of a KMA run; the defaults are ResFinder's command line.</summary>
     public sealed record KmaOptions
@@ -77,6 +81,12 @@ public static partial class MetagenomicsAnalyzer
         public bool Nanopore { get; init; }
 
         public double MinDepth { get; init; }
+
+        // Penalty for opening a gap (-W1): -5 with -cge, else -3.
+        public int GapOpen { get; init; } = KmaGapOpen;
+
+        // -ex_mode.
+        public bool Exhaustive { get; init; }
     }
 
     /// <summary>
@@ -123,7 +133,7 @@ public static partial class MetagenomicsAnalyzer
     }
 
     // run_input / run_input_PE: quality or N trimming and the length filter.
-    private static List<(byte[] Read, byte[]? Mate)> KmaReadInput(List<KmaRead> reads, List<KmaRead>? mates, int minQuality)
+    private static List<KmaInput> KmaReadInput(List<KmaRead> reads, List<KmaRead>? mates, int minQuality)
     {
         if (mates is not null && mates.Count != reads.Count)
             throw new ArgumentException("Paired-end input needs one second read per first read.", nameof(mates));
@@ -132,7 +142,7 @@ public static partial class MetagenomicsAnalyzer
         // The pairs share the first file's scale; the second file is looked at only when the first gives none.
         if (scale == 0 && mates is not null)
             scale = KmaPhredScale(mates);
-        var records = new List<(byte[], byte[]?)>();
+        var records = new List<KmaInput>();
         for (int i = 0; i < reads.Count; i++)
         {
             byte[] read = KmaTrim(reads[i], scale, minQuality, out bool passes);
@@ -141,18 +151,18 @@ public static partial class MetagenomicsAnalyzer
             {
                 // Single-end FASTQ keeps reads of the minimum length, FASTA only longer ones.
                 if (passes && (fastq ? read.Length >= KmaMinLength : read.Length > KmaMinLength))
-                    records.Add((read, null));
+                    records.Add(new KmaInput(read, null, i));
                 continue;
             }
 
             byte[] mate = KmaTrim(mates[i], scale, minQuality, out bool matePasses);
             bool first = passes && read.Length > KmaMinLength, second = matePasses && mate.Length > KmaMinLength;
             if (first && second)
-                records.Add((read, mate));
+                records.Add(new KmaInput(read, mate, i));
             else if (first)
-                records.Add((read, null));
+                records.Add(new KmaInput(read, null, i));
             else if (second)
-                records.Add((mate, null));
+                records.Add(new KmaInput(mate, null, i, FirstIsMate: true));
         }
 
         return records;
@@ -246,9 +256,17 @@ public static partial class MetagenomicsAnalyzer
     }
 
     // A read (or read pair) with the templates it aligned to best: the input of ConClave.
-    private sealed record KmaFragment(byte[] Sequence, int Score, int[] Templates, byte[]? Mate);
+    private sealed record KmaFragment(byte[] Sequence, int Score, int[] Templates, byte[]? Mate)
+    {
+        public KmaSamRead? Sam { get; init; }
 
-    private sealed record KmaAssembled(byte[] Sequence, int Score);
+        public KmaSamRead? MateSam { get; init; }
+    }
+
+    private sealed record KmaAssembled(byte[] Sequence, int Score, KmaSamRead? Sam = null);
+
+    // An input record: a read, or a pair. FirstIsMate: only the second read of the pair passed the filters.
+    private sealed record KmaInput(byte[] Read, byte[]? Mate, int Index, bool FirstIsMate = false);
 
     // A value of the x87 80-bit format (64-bit mantissa, round to even), kept exactly as numerator / power of two.
     private readonly record struct Extended(BigInteger Numerator, int Scale)
@@ -322,7 +340,7 @@ public static partial class MetagenomicsAnalyzer
         return 1e-10; // 41.82144 < q: the next step of fastp's table, always exceeded by q > 49
     }
 
-    private sealed class KmaRun(KmaIndex index, KmaSettings settings)
+    private sealed partial class KmaRun(KmaIndex index, KmaSettings settings)
     {
         private readonly KmaTemplateIndex?[] _templates = new KmaTemplateIndex?[index.Count];
         private readonly long[] _alignmentScores = new long[index.Count];
@@ -340,10 +358,10 @@ public static partial class MetagenomicsAnalyzer
             return _templates[t] ??= new KmaTemplateIndex(index.Templates[t].Sequence);
         }
 
-        public IReadOnlyList<KmaHit> Run(List<(byte[] Read, byte[]? Mate)> input)
+        public IReadOnlyList<KmaHit> Run(List<KmaInput> input)
         {
             var mapper = new KmaMapper(index, settings);
-            foreach (var (read, mate) in input)
+            foreach (var (read, mate, _, _) in input)
             {
                 if (mate is null)
                 {
@@ -374,7 +392,7 @@ public static partial class MetagenomicsAnalyzer
 
         // Aligns a sequence to a template, choosing the strand by the anchors when both strands are candidates.
         private KmaStat Score(int template, byte[] sequence)
-            => KmaAlign(Template(template), sequence, _seeds, null);
+            => KmaAlign(Template(template), sequence, _seeds, null, gapOpen: settings.GapOpen);
 
         // alnFragsSE.
         private void AlignSingle(KmaMapped record)
@@ -722,16 +740,19 @@ public static partial class MetagenomicsAnalyzer
                     continue; // the stale value is no template: KMA writes outside its arrays or counts template 0
 
                 byte[] sequence = fragment.Sequence;
+                var sam = fragment.Sam;
                 if (chosen < 0)
                 {
                     chosen = -chosen;
                     sequence = KmaReverseComplement(sequence);
+                    if (sam is not null)
+                        sam = sam with { Flag = sam.Flag | 16 };
                 }
 
                 weights[chosen] += fragment.Score;
-                assigned[chosen].Add(new KmaAssembled(sequence, fragment.Score));
+                assigned[chosen].Add(new KmaAssembled(sequence, fragment.Score, sam));
                 if (fragment.Mate is not null)
-                    assigned[chosen].Add(new KmaAssembled(fragment.Mate, fragment.Score));
+                    assigned[chosen].Add(new KmaAssembled(fragment.Mate, fragment.Score, fragment.MateSam));
             }
 
             // The per-template lists are prepended to: the reads are assembled in reverse order.
@@ -770,9 +791,19 @@ public static partial class MetagenomicsAnalyzer
                 double p = KmaChiSquareP(q);
                 // -cmp or
                 if (!((p <= settings.EValue && above) || score >= settings.MinScore * length))
-                    continue;
+                {
+                    // skip_assemble_KMA: the reads of a rejected template are written as unmapped.
+                    foreach (var read in assigned[t])
+                    {
+                        if (read.Sam is { } skipped)
+                            WriteSam(skipped.Name, skipped.Flag | 4, index.Templates[t].Name, 0, 0, "*", read.Sequence, 0, skipped.Templates, 0);
+                    }
 
-                if (Assemble(t, assigned[t]) is not { } assembly)
+                    continue;
+                }
+
+                var nodes = _vcf is null ? null : new List<KmaVcfNode>();
+                if (Assemble(t, assigned[t], nodes) is not { } assembly)
                     continue;
                 var (alignedTemplate, markers, alignedQuery, cover, depth, alignedLength) = assembly;
                 if (cover == 0 || (double)depth / length < settings.MinDepth)
@@ -780,6 +811,8 @@ public static partial class MetagenomicsAnalyzer
                 double identity = 100.0 * cover / length;
                 if (identity < 1.0)
                     continue;
+                if (nodes is not null)
+                    WriteVcf(index.Templates[t].Name, alignedTemplate, nodes, length);
                 hits.Add(new KmaHit(index.Templates[t].Name, score, expected.Truncate(), length, identity,
                     100.0 * alignedLength / length, 100.0 * cover / alignedLength, 100.0 * length / alignedLength,
                     (double)depth / length, q, p, alignedTemplate, markers, alignedQuery));
@@ -791,7 +824,7 @@ public static partial class MetagenomicsAnalyzer
         // assemble_KMA with alnToMat and callConsensus (bcd 1 and significantNuc; nanopore: bcd 10, nanoCaller and
         // significantAndSupport).
         private (string Template, string Markers, string Query, int Cover, long Depth, int AlignedLength)? Assemble(
-            int number, List<KmaAssembled> reads)
+            int number, List<KmaAssembled> reads, List<KmaVcfNode>? nodes = null)
         {
             var template = Template(number);
             int length = template.Length;
@@ -817,7 +850,24 @@ public static partial class MetagenomicsAnalyzer
             {
                 columns.Clear();
                 _seeds.Clear();
-                var stat = KmaAlign(template, read.Sequence, _seeds, columns, settings.SeedTrim);
+                byte[] sequence = read.Sequence;
+                var sam = read.Sam;
+                if (sam is { Anchor: true })
+                {
+                    byte[] reverse = KmaReverseComplement(sequence);
+                    int strand = KmaAnchor(template, sequence, reverse, _seeds, settings.Exhaustive, KmaSeeding.Align);
+                    if (strand == 0)
+                    {
+                        // anker_rc leaves a rejected read reverse complemented.
+                        WriteSam(sam.Name, sam.Flag | 4, index.Templates[number].Name, 0, 0, "*", reverse, 0, sam.Templates, 0);
+                        continue;
+                    }
+
+                    if (strand < 0)
+                        sequence = reverse;
+                }
+
+                var stat = KmaAlign(template, sequence, _seeds, columns, settings.SeedTrim, settings.GapOpen);
                 int start = stat.Position;
                 int end = start + stat.Length - stat.TemplateGaps;
                 if (length < end)
@@ -827,8 +877,25 @@ public static partial class MetagenomicsAnalyzer
                     score += KmaLocalOpen;
                 if (end == length)
                     score += KmaLocalOpen;
-                if (KmaMinLength > stat.Length || !Covers(stat, read.Sequence.Length, length) || score <= 0
-                    || (double)score / stat.Length < settings.MinScore)
+                if (KmaMinLength > stat.Length || !Covers(stat, sequence.Length, length))
+                    score = 0;
+                bool accepted = score > 0 && (double)score / stat.Length >= settings.MinScore;
+                if (sam is not null)
+                {
+                    if (score == 0)
+                    {
+                        WriteSam(sam.Name, sam.Flag | 4, index.Templates[number].Name, 0, 0, "*", sequence, 0, sam.Templates, 0);
+                    }
+                    else
+                    {
+                        int queryBases = columns.Count(c => c.Query != KmaGap);
+                        WriteSam(sam.Name, sam.Flag, index.Templates[number].Name, start + 1, Math.Min(254, stat.MapQ),
+                            KmaCigar(columns, stat.QueryStart, sequence.Length - stat.QueryStart - queryBases), sequence,
+                            end - (start + 1), sam.Templates, score);
+                    }
+                }
+
+                if (!accepted)
                     continue;
 
                 total += score;
@@ -961,6 +1028,7 @@ public static partial class MetagenomicsAnalyzer
                     }
                 }
 
+                nodes?.Add(new KmaVcfNode(position, call, bestCount, depthHere, cell));
                 if (templateBase == '-' && call == '-')
                     continue;
 
