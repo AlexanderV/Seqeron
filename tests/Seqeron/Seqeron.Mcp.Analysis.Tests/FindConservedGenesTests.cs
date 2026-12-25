@@ -30,6 +30,19 @@ public class FindConservedGenesTests
     }
 
     [Test]
+    public void FindConservedGenes_OtherProteins_RunsSsearchNatively()
+    {
+        const string sequence = "MFWDKESRSPHESAPQYARKIWEMAAAVAPHQATIRSVINIIRLAQVEGL";
+        GeneInput[] proteins = { new("kept", "A", 0, 150, '+', sequence) };
+        GeneInput[] other = { new("b", "B", 0, 150, '+', sequence) };
+
+        var r = AnalysisTools.FindConservedGenes(proteins, Array.Empty<GeneInput>(), otherProteins: other);
+
+        Assert.That(r.ConservedGenes, Is.EqualTo(1));
+        Assert.That(r.Items[0].Searches, Is.EqualTo(new[] { "ProteinVsProteins" }));
+    }
+
+    [Test]
     public void FindConservedGenes_NoQueries_Throws()
     {
         Assert.Throws<ArgumentException>(() => AnalysisTools.FindConservedGenes(
