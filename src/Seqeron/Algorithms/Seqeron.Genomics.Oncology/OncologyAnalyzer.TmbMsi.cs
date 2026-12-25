@@ -843,6 +843,195 @@ public static partial class OncologyAnalyzer
         return new MsiSensorResult(new MsiResult(unstable, evaluated.Length, score, status), results);
     }
 
+    /// <summary>Parameters of MANTIS (<c>mantis.py</c> defaults; Kautto et al. 2017).</summary>
+    public sealed record MantisOptions
+    {
+        /// <summary>Minimum reads in each of the normal and the tumor after filtering for a locus to count (<c>--mlc</c>).</summary>
+        public int MinLocusCoverage { get; init; } = 30;
+
+        /// <summary>A repeat count is kept when the normal or the tumor has at least this many reads on it (<c>--mrr</c>).</summary>
+        public int MinRepeatReads { get; init; } = 3;
+
+        /// <summary>Repeat counts farther than this many standard deviations from the sample's mean are outliers (<c>--sd</c>).</summary>
+        public double StandardDeviations { get; init; } = 3.0;
+
+        /// <summary>Step-wise difference (DIF) at or above which the sample is unstable.</summary>
+        public double DifferenceThreshold { get; init; } = 0.4;
+
+        /// <summary>Euclidean distance (EUC) at or above which the sample is unstable.</summary>
+        public double DistanceThreshold { get; init; } = 0.187;
+
+        /// <summary>Cosine dissimilarity (COS) at or above which the sample is unstable.</summary>
+        public double DissimilarityThreshold { get; init; } = 0.07;
+    }
+
+    /// <summary>Per-locus MANTIS metrics, on the repeat-count fractions after filtering.</summary>
+    /// <param name="LocusId">Locus identifier.</param>
+    /// <param name="NormalReads">Normal reads left after filtering.</param>
+    /// <param name="TumorReads">Tumor reads left after filtering.</param>
+    /// <param name="Difference">Step-wise difference Σ|t_k − n_k|.</param>
+    /// <param name="Distance">Euclidean distance √Σ(t_k − n_k)².</param>
+    /// <param name="Dissimilarity">Cosine dissimilarity 1 − n·t / (|n||t|).</param>
+    public sealed record MantisLocusResult(
+        string LocusId, long NormalReads, long TumorReads, double Difference, double Distance, double Dissimilarity);
+
+    /// <summary>MANTIS sample result: the three metrics averaged over the loci that passed the filters.</summary>
+    /// <param name="Difference">Average step-wise difference (DIF), the metric the authors recommend.</param>
+    /// <param name="Distance">Average Euclidean distance (EUC).</param>
+    /// <param name="Dissimilarity">Average cosine dissimilarity (COS).</param>
+    /// <param name="Status">MSI_High when <paramref name="Difference"/> is at or above its threshold, else MSS.</param>
+    /// <param name="DistanceUnstable">EUC at or above its threshold.</param>
+    /// <param name="DissimilarityUnstable">COS at or above its threshold.</param>
+    /// <param name="Loci">Per-locus metrics of the loci that passed the filters, in input order.</param>
+    public sealed record MantisResult(
+        double Difference,
+        double Distance,
+        double Dissimilarity,
+        MsiStatus Status,
+        bool DistanceUnstable,
+        bool DissimilarityUnstable,
+        IReadOnlyList<MantisLocusResult> Loci);
+
+    /// <summary>
+    /// MANTIS (Kautto et al. 2017, Oncotarget 8:7452; OSU-SRLab/MANTIS <c>kmer_count_filter.py</c> and
+    /// <c>calculate_instability.py</c>) on per-locus repeat-count histograms of a tumor–normal pair. Per locus:
+    /// (1) in each sample, repeat counts outside [floor(μ − s·σ), ceil(μ + s·σ)] of that sample's read distribution
+    /// (population σ) are dropped; (2) a repeat count with fewer than <see cref="MantisOptions.MinRepeatReads"/> reads
+    /// in both samples is dropped; (3) the locus is dropped unless both samples keep ≥
+    /// <see cref="MantisOptions.MinLocusCoverage"/> reads; (4) counts become fractions of the kept reads and the
+    /// step-wise difference, Euclidean distance and cosine dissimilarity of the two fraction vectors are taken.
+    /// The sample values are the means over loci; the sample is unstable when a mean reaches its threshold
+    /// (defaults 0.4 / 0.187 / 0.07), the DIF call being the one the authors recommend. Read extraction from BAM
+    /// files is the caller's (IO-BAM-001).
+    /// </summary>
+    /// <param name="loci">One histogram pair per locus (element i = reads with i + 1 repeat units).</param>
+    /// <param name="options">Parameters; MANTIS defaults when null.</param>
+    /// <returns>The averaged metrics, the status and the per-locus metrics.</returns>
+    /// <exception cref="ArgumentNullException">The sequence, a locus or a histogram is null.</exception>
+    /// <exception cref="ArgumentException">A read count is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside its range, or no locus passes the filters.</exception>
+    public static MantisResult DetectMSIMantis(IEnumerable<MsiLocusHistogram> loci, MantisOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(loci);
+        options ??= new MantisOptions();
+        if (options.MinLocusCoverage < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinLocusCoverage, "MinLocusCoverage must be ≥ 1.");
+        }
+
+        if (options.MinRepeatReads < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinRepeatReads, "MinRepeatReads cannot be negative.");
+        }
+
+        if (!(options.StandardDeviations >= 0.0) || double.IsInfinity(options.StandardDeviations))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.StandardDeviations, "StandardDeviations must be finite and ≥ 0.");
+        }
+
+        ArgumentGuard.ThrowIfNotNonNegative(options.DifferenceThreshold);
+        ArgumentGuard.ThrowIfNotNonNegative(options.DistanceThreshold);
+        ArgumentGuard.ThrowIfNotNonNegative(options.DissimilarityThreshold);
+
+        var results = new List<MantisLocusResult>();
+        foreach (MsiLocusHistogram locus in loci)
+        {
+            ArgumentNullException.ThrowIfNull(locus);
+            ArgumentNullException.ThrowIfNull(locus.NormalLengthCounts);
+            ArgumentNullException.ThrowIfNull(locus.TumorLengthCounts);
+
+            int bins = Math.Max(locus.NormalLengthCounts.Count, locus.TumorLengthCounts.Count);
+            double[] normal = ToBins(locus.NormalLengthCounts, bins, out _);
+            double[] tumor = ToBins(locus.TumorLengthCounts, bins, out _);
+            MantisDropOutliers(normal, options.StandardDeviations);
+            MantisDropOutliers(tumor, options.StandardDeviations);
+            for (int k = 0; k < bins; k++)
+            {
+                if (normal[k] < options.MinRepeatReads && tumor[k] < options.MinRepeatReads)
+                {
+                    normal[k] = 0.0;
+                    tumor[k] = 0.0;
+                }
+            }
+
+            double normalReads = normal.Sum(), tumorReads = tumor.Sum();
+            if (normalReads < options.MinLocusCoverage || tumorReads < options.MinLocusCoverage)
+            {
+                continue;
+            }
+
+            double difference = 0.0, squared = 0.0, dot = 0.0, normalNorm = 0.0, tumorNorm = 0.0;
+            for (int k = 0; k < bins; k++)
+            {
+                double n = normal[k] / normalReads, tf = tumor[k] / tumorReads;
+                difference += Math.Abs(tf - n);
+                squared += (tf - n) * (tf - n);
+                dot += n * tf;
+                normalNorm += n * n;
+                tumorNorm += tf * tf;
+            }
+
+            double magnitudes = Math.Sqrt(normalNorm) * Math.Sqrt(tumorNorm);
+            double dissimilarity = magnitudes == 0.0 ? 0.0 : 1.0 - dot / magnitudes;
+            results.Add(new MantisLocusResult(
+                locus.LocusId, (long)normalReads, (long)tumorReads, difference, Math.Sqrt(squared), dissimilarity));
+        }
+
+        if (results.Count == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(loci), "No locus passes the MANTIS filters; the metrics are undefined.");
+        }
+
+        double meanDifference = results.Average(r => r.Difference);
+        double meanDistance = results.Average(r => r.Distance);
+        double meanDissimilarity = results.Average(r => r.Dissimilarity);
+        return new MantisResult(
+            meanDifference,
+            meanDistance,
+            meanDissimilarity,
+            MsiStatusAtCutoff(meanDifference, options.DifferenceThreshold),
+            meanDistance >= options.DistanceThreshold,
+            meanDissimilarity >= options.DissimilarityThreshold,
+            results);
+    }
+
+    // MANTIS Locus.subset_outlier_filter: keep the repeat counts k with floor(μ − s·σ) ≤ k ≤ ceil(μ + s·σ), μ and σ
+    // (population) taken over the reads of the sample; an empty sample stays empty. Bin i is repeat count i + 1.
+    private static void MantisDropOutliers(double[] counts, double standardDeviations)
+    {
+        double total = counts.Sum();
+        if (total == 0.0)
+        {
+            return;
+        }
+
+        double mean = 0.0;
+        for (int i = 0; i < counts.Length; i++)
+        {
+            mean += counts[i] * (i + 1);
+        }
+
+        mean /= total;
+        double variance = 0.0;
+        for (int i = 0; i < counts.Length; i++)
+        {
+            double deviation = i + 1 - mean;
+            variance += counts[i] * deviation * deviation;
+        }
+
+        double std = Math.Sqrt(variance / total);
+        double low = Math.Floor(mean - standardDeviations * std);
+        double high = Math.Ceiling(mean + standardDeviations * std);
+        for (int i = 0; i < counts.Length; i++)
+        {
+            if (i + 1 < low || i + 1 > high)
+            {
+                counts[i] = 0.0;
+            }
+        }
+    }
+
     // MSIsensor Sample::calculateFDR: FDR = p · N / rank over the p-values sorted ascending (stable for ties).
     private static double[] MsiSensorFdr(double[] pValues)
     {

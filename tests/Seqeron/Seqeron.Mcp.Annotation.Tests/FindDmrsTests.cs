@@ -152,4 +152,23 @@ public class FindDmrsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(),
             covariates: new IReadOnlyList<double>[] { new[] { 1.0 }, new[] { 2.0 } }));
     }
+
+    [TestCase("CpG", 1)]
+    [TestCase("chg", 0)]
+    [TestCase("none", 1)]
+    public void FindDmrs_Context_KeepsOnlyThatContext(string context, int expectedRegions)
+    {
+        // The CpG window of Control/Treatment plus CHH decoys that would not make a DMR on their own.
+        var decoys = new[] { new MethylationSiteDto(40, "CHH", "CTT", 0.5, 10), new MethylationSiteDto(50, "CHH", "CAA", 0.5, 10) };
+
+        var result = AnnotationTools.FindDmrs(Control().Concat(decoys).ToList(), Treatment().Concat(decoys).ToList(), context: context);
+
+        Assert.That(result.Regions, Has.Count.EqualTo(expectedRegions));
+        if (expectedRegions == 1)
+            Assert.That(result.Regions[0].CpGCount, Is.EqualTo(context == "none" ? 5 : 3));
+    }
+
+    [Test]
+    public void FindDmrs_Context_Unknown_Throws() =>
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), context: "N6A"));
 }
