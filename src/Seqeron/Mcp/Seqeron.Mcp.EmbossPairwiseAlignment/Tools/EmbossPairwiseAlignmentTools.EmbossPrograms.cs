@@ -73,7 +73,7 @@ public partial class EmbossPairwiseAlignmentTools
         [Description("Tick ruler line (default true).")] bool ruler = true,
         [Description("Columns per block (default 60).")] int width = 60,
         [Description("Name column width: -1 = longest name + 1 (default), 0 = no names.")] int margin = -1,
-        [Description("1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@file' = one range per line).")] string? uppercase = null,
+        [Description("1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@name' = the entry name of files, one range per line).")] string? uppercase = null,
         [Description("Consensus plurality in percent of the total weight (default 50).")] double plurality = 50,
         [Description("Consensus: weight at or below which the letter is lower case (default half the number of sequences).")] double? setCase = null,
         [Description("Consensus: percent of identities required at a position (default 0).")] double identity = 0,
@@ -81,16 +81,17 @@ public partial class EmbossPairwiseAlignmentTools
         [Description("-sbegin: first column shown, 1-based (0 = the first; negative = counted from the end; beyond the alignment = the last).")] int sbegin = 0,
         [Description("-send: last column shown, 1-based (0 = the last; negative = counted from the end; before the first shown column = that column).")] int send = 0,
         [Description("-html (default false): wrap the display in <pre> ... </pre> and colour the highlight ranges with <font color=...> tags.")] bool html = false,
-        [Description("-highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@file' = one range per line. Used only with html.")] string? highlight = null,
-        CancellationToken cancellationToken = default)
+        [Description("-highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@name' = the entry name of files, one range per line. Used only with html.")] string? highlight = null,
+        CancellationToken cancellationToken = default,
+        [Description("Files by name (file name -> text) that uppercase and highlight may name as '@name'.")] IReadOnlyDictionary<string, string>? files = null)
     {
         if (names is null || sequences is null || sequences.Length == 0)
             throw new ArgumentException("Names and sequences are required", nameof(sequences));
         if (names.Length != sequences.Length)
             throw new ArgumentException("One name per sequence is required", nameof(names));
-        // the ACD range type of the program (ajRangeNewString): pairs of positions with any separators, e.g. '3-10, 20-25' or '1:45 67=99;765..888'; '@file' = one range per line
-        var ranges = EmbossRangeSpec.Parse(uppercase).Select(r => (r.Start, r.End)).ToList();
-        var highlights = EmbossRangeSpec.Parse(highlight);
+        // the ACD range type of the program (ajRangeNewString): pairs of positions with any separators, e.g. '3-10, 20-25' or '1:45 67=99;765..888'; '@name' = one range per line of a file of the run
+        var ranges = ShowAlignRanges(uppercase, files, nameof(uppercase)).Select(r => (r.Start, r.End)).ToList();
+        var highlights = ShowAlignRanges(highlight, files, nameof(highlight));
 
         if (show is not { Length: 1 } || "AINSD".IndexOf(char.ToUpperInvariant(show[0])) < 0)
             throw new ArgumentException("show must be A, I, N, S or D", nameof(show));
@@ -124,6 +125,24 @@ public partial class EmbossPairwiseAlignmentTools
             CancellationToken = cancellationToken,
         };
         return new ShowAlignResult(MultipleAlignmentDisplay.ShowAlign(names, sequences, options));
+    }
+
+    // a range qualifier of showalign: a file is one of the files of the call, never a file of the machine
+    private static IReadOnlyList<EmbossRangeElement> ShowAlignRanges(string? spec, IReadOnlyDictionary<string, string>? files, string parameter)
+    {
+        var run = files ?? new Dictionary<string, string>();
+        try
+        {
+            return EmbossRangeSpec.Parse(spec, readFile: name => EmbossSeqall.NamedFileText(run, name));
+        }
+        catch (ArgumentException e) when (e.Message.Length == 0)                  // the file cannot be opened: the program says only that the range is bad
+        {
+            throw new ArgumentException($"Error: Bad range specification '{spec}'", parameter);
+        }
+        catch (EmbossProgramFatalException e)
+        {
+            throw new ArgumentException(e.Message, parameter);
+        }
     }
     [McpServerTool(Name = "megamerger", Title = "Alignment — EMBOSS megamerger", ReadOnly = true)]
     [Description("EMBOSS 6.6.0 megamerger: merges two large overlapping DNA sequences by exact word matches (600 random related / unrelated pairs equal: merged sequence and report text). All exact matches of wordSize symbols (the maximal matches of seqmatchall) are ordered longest first and reduced to a minimal non-overlapping set: the longest is kept, matches inside its dead zone are dropped, those crossing it are truncated (dropped when shorter than the word), until none is left; the kept matches are ordered by position. The merged sequence = the part before the first match (from the sequence whose overlap starts at its own start; when neither does the longer prefix, upper case), the matches (first sequence, lower case), between matches the region of the sequence whose mismatch is farther from its ends (preferFirst: always the first sequence), upper case, and the part after the last match (the longer remainder in upper case when neither overlap is at an end). The report lists every overlap start / end, mismatch region and choice as the program writes it. A second sequence shorter than the word or without a match gives an empty merge; a first sequence shorter than the word (or without a word free of N) is an error (the program stops with 'No match found'). Note: this merges by anchors; the overlap merge of two short sequences by dynamic programming is the merger tool. Input sequences are read as EMBOSS reads them (A4-3, one shared reader): only letters and '*' are kept; gap characters (- . ~ ?), '#', '+', '_', digits, blanks and every other character are dropped first, and positions, lengths and scores count the cleaned sequence (e.g. needle of AC-GTTAGC.TT* and ACGTTAGCTT: score 58, length 11, as the program). More than 4 194 304 maximal word matches of the pair are refused with an ArgumentException (SequenceAligner.WordMatchMaxMatches).")]

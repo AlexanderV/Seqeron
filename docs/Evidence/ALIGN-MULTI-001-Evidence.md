@@ -1123,3 +1123,7 @@ Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c` (`acdSetAll`, `acdFindItem`, `acdGetAtt
 ## B09 WP112z2 (F599 - F609): inputs as they are written, stopped runs, ACD files the library refuses or cannot satisfy
 
 Sources: EMBOSS 6.6.0 `ajax/core/ajfile.c` (`ajFileNewListinPathWild`, `ajFileNewInNamePathS`), `ajax/core/ajtextread.c` / `ajseqread.c` (USA processing, list files, `ajSeqsetRead`), `ajax/acd/ajacd.c` (`acdParse`, `acdGetValueNumC`, the setters, `acdAttrResolve`, `acdPromptSeq`), `ajax/core/ajrange.c`, the main functions of the ported programs, read as text, and the installed programs as the oracle; synthetic sequences, data files and ACD files. Rows: B09.md WP112z2, Evidence (4 376 rows; `scripts/alignment/generate_emboss_prog_wp112z2_oracle.py`, `generate_emboss_program_reads.py`).
+
+## B09 WP113b (F610 - F614): the matchers of PCRE 7.9 as ports of its sources, `@name` of `showalign`
+
+Sources: PCRE 7.9 as bundled with EMBOSS 6.6.0 (`ajax/pcre/pcre_compile.c`, `pcre_exec.c`, `pcre_dfa_exec.c`, `pcre_newline.c`, `pcre_tables.c`, `pcre_internal.h`; BSD 3-clause, notice in `THIRD-PARTY-NOTICES.md`); `ajax/core/ajreg.c` (the 30-integer result vector and the 10 000-integer workspace). Reference programs: `libepcre.so.7`, `preg`, `dreg` of EMBOSS 6.6.0. Recorded results on own generated patterns and sequences only. The statement of WP113 that no PCRE source was read no longer holds for these files. Details and numbers: `docs/Validation/review-2026-09/B09.md`, section WP113b.

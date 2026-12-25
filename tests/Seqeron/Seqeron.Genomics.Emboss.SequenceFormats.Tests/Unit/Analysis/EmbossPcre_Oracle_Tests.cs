@@ -15,6 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 /// B09 WP67 (F306): the regular expression engine of the library of EMBOSS 6.6.0 (<see cref="EmbossPcre"/>: <c>ajRegComp</c> / <c>ajRegExecC</c> = <c>pcre_compile</c> / <c>pcre_exec</c> of the bundled PCRE 7, no options) equals the library on the rows of
 /// TestData/Alignment/emboss_pcre_oracle.tsv.gz (scripts/alignment/generate_emboss_pcre_oracle.py: expressions that the PROSITE conversion can write and expressions of the PCRE syntax in general, each searched in several subjects):
 /// the expressions the library refuses are refused with its message and position, the others find the same first match (offset, length).
+/// B09 WP113b (F611): <c>Exec</c> is a port of <c>pcre_exec</c> over the compiled code of PCRE, and the set holds rows of the general syntax as well (conditions, recursion, the backtracking verbs, repeated atomic and possessive groups).
 /// </summary>
 [TestFixture]
 public class EmbossPcre_Oracle_Tests
@@ -52,7 +53,8 @@ public class EmbossPcre_Oracle_Tests
     /// <summary>
     /// B09 WP113 (F488): the compiler (every refusal with its message and offset of PCRE 7.9) and <c>pcre_dfa_exec</c> with the result vector of AJAX equal the library on the rows of TestData/Alignment/emboss_pcre_dfa_oracle.tsv.gz
     /// (scripts/alignment/generate_emboss_pcre_dfa_oracle.py: the whole syntax of PCRE, each expression searched in several subjects): the matches (longest first, at most 14: the code 0 beyond), the code -1 (no match) and the codes of the items
-    /// the DFA algorithm does not know (-16, -17, -20).
+    /// the DFA algorithm does not know (-16, -17, -20). B09 WP113b (R15-13b, F610): with the classes that the state list of the library treats in a way of its own (repeated atomic and possessive groups, whose matches it can repeat, the bytes
+    /// 0x80 - 0xBF, look-behind branches with an option setting, the errors of the second pass of the compiler, the workspace error -19).
     /// </summary>
     [Test]
     public void DfaMatcher_EqualsTheLibrary_AllRows()
@@ -84,7 +86,7 @@ public class EmbossPcre_Oracle_Tests
                 failures.Add($"/{f[0]}/ on '{f[1]}': {got} expected {expected}");
             else if (expected[0] == 'E')
                 errors++;
-            else if (expected.StartsWith("D -1", StringComparison.Ordinal))
+            else if (expected == "D -1")
                 nomatch++;
             else if (expected.StartsWith("D -", StringComparison.Ordinal) || expected == "D 0")
                 refused++;
@@ -93,11 +95,11 @@ public class EmbossPcre_Oracle_Tests
         }
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(25)));
-        Assert.That(rows, Is.GreaterThan(10000));
-        Assert.That(matches, Is.GreaterThan(1000));
-        Assert.That(errors, Is.GreaterThan(1500));
-        Assert.That(nomatch, Is.GreaterThan(1500));
-        Assert.That(refused, Is.GreaterThan(20));
+        Assert.That(rows, Is.GreaterThan(17000));
+        Assert.That(matches, Is.GreaterThan(4000));
+        Assert.That(errors, Is.GreaterThan(7000));
+        Assert.That(nomatch, Is.GreaterThan(5000));
+        Assert.That(refused, Is.GreaterThan(250));
     }
 
     [Test]
@@ -108,7 +110,7 @@ public class EmbossPcre_Oracle_Tests
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gz);
         var failures = new List<string>();
-        int rows = 0, matches = 0, errors = 0, unsupported = 0;
+        int rows = 0, matches = 0, errors = 0;
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
@@ -126,12 +128,6 @@ public class EmbossPcre_Oracle_Tests
             {
                 got = $"E {e.Position} {e.Message}";
             }
-            catch (NotSupportedException)
-            {
-                unsupported++;
-                continue;
-            }
-
             if (got != expected)
                 failures.Add($"/{f[0]}/ on '{f[1]}': {got} expected {expected}");
             else if (expected[0] == 'M')
@@ -141,8 +137,8 @@ public class EmbossPcre_Oracle_Tests
         }
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(25)));
-        Assert.That(matches, Is.GreaterThan(200));
-        Assert.That(errors, Is.GreaterThan(200));
-        Assert.That(unsupported, Is.LessThan(rows / 10), "the constructs that are not ported are rare in the rows");
+        Assert.That(rows, Is.GreaterThan(48000));
+        Assert.That(matches, Is.GreaterThan(7000));
+        Assert.That(errors, Is.GreaterThan(5000));
     }
 }

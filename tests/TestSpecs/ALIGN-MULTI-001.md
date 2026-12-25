@@ -1356,3 +1356,10 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `EmbossEmma_Oracle_Tests` (`Seqeron.Genomics.Emboss.ProgressiveAlignment.Tests`): `Emma_InputsAsTheyAreWritten_EqualTheInstalledProgram` (`emma.z2`, 260), `Emma_AcdFilesWithoutAnItem_EqualTheInstalledProgram` (`emma.z2acd`, 230), `Emma_RegexpItemOfAnAcdFile_EqualsTheInstalledProgram` (`emma.z2regexp`, 5: the share of `emma` of the regexp runs).
 - `EmbossPcre_Oracle_Tests` moved to `Seqeron.Genomics.Emboss.SequenceFormats.Tests` with its two oracle sets (the port moved there).
 - Not covered (B09.md WP112z2 Leftovers): a wildcard that matches more than one file (the order is that of the file system).
+
+## WP113b (F610 - F614): the thread list of the PCRE DFA matcher, the backtracking matcher, `@name` of `showalign`
+
+- `DfaMatcher_EqualsTheLibrary_AllRows` (`EmbossPcre_Oracle_Tests`, `Seqeron.Genomics.Emboss.SequenceFormats.Tests`; F610, F612): `emboss_pcre_dfa_oracle.tsv.gz`, 17 696 rows of `libepcre.so.7` (3 678 distinct patterns): verdict of the compiler (message and offset) and return value and result vector of `pcre_dfa_exec`, with repeated atomic / possessive groups (matches given twice), continuation bytes, look-behind with options, -16 / -17 / -19.
+- `Engine_EqualsTheLibrary_AllRows` (same class; F611, F612): `emboss_pcre_oracle.tsv.gz`, 48 841 rows of `pcre_exec` with the 30-integer vector of AJAX.
+- `Program_EqualsTheInstalledProgram_AllRows("preg.r13b" / "dreg.r13b")` (F610): 360 runs each of the installed programs with repeated atomic / possessive groups (`scripts/alignment/generate_emboss_prog_wp113b_oracle.py`); runs that die by a signal or never end must be refused.
+- `EmbossProgramToolsTests.ShowAlign_RangeFiles_AreFilesOfTheCall` (`Seqeron.Mcp.EmbossPairwiseAlignment.Tests`; F613): `uppercase` / `highlight` as `@name` of `files`; a name that is not there is refused and no file of the machine is read.

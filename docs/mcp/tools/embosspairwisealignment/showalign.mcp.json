@@ -80,7 +80,7 @@
    },
    "uppercase": {
     "type": "string",
-    "description": "1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@file' = one range per line)."
+    "description": "1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@name' = the entry name of files, one range per line)."
    },
    "plurality": {
     "type": "number",
@@ -118,7 +118,11 @@
    },
    "highlight": {
     "type": "string",
-    "description": "-highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@file' = one range per line. Used only with html."
+    "description": "-highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@name' = the entry name of files, one range per line. Used only with html."
+   },
+   "files": {
+    "type": "object",
+    "description": "Files by name (file name -> text) that uppercase and highlight may name as '@name'."
    }
   },
   "required": [

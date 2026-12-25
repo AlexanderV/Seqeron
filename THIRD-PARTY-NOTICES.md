@@ -481,6 +481,41 @@ Changes: thresholds re-expressed in C#.
 
 ---
 
+## PCRE 7.9 (the regular expression library bundled with EMBOSS 6.6.0)
+
+- Used for: the compiler, the backtracking matcher and the DFA matcher of `EmbossPcre` (`EmbossPcre*.cs`: ports of pcre_compile.c, pcre_exec.c, pcre_dfa_exec.c, pcre_newline.c and the tables). The port lives in the copyleft assembly
+  `Seqeron.Genomics.Emboss.SequenceFormats` (LGPL-2.1-or-later files), not in an MIT assembly; the code derived from PCRE keeps this notice.
+- Copyright: (c) 1997-2009 University of Cambridge (written by Philip Hazel)
+- Licence: BSD 3-clause (the header of every source file and the file COPYING of EMBOSS `ajax/pcre`)
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are met:
+
+        * Redistributions of source code must retain the above copyright notice,
+          this list of conditions and the following disclaimer.
+
+        * Redistributions in binary form must reproduce the above copyright
+          notice, this list of conditions and the following disclaimer in the
+          documentation and/or other materials provided with the distribution.
+
+        * Neither the name of the University of Cambridge nor the names of its
+          contributors may be used to endorse or promote products derived from
+          this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+    AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+    ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+    LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+    CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+    CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+    ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+    POSSIBILITY OF SUCH DAMAGE.
+
+---
+
 ## ABIS-Seq signature matrix (Monaco et al. 2019)
 
 - Used for: Resources/ABIS_sigmatrixRNAseq.tsv (immune deconvolution).

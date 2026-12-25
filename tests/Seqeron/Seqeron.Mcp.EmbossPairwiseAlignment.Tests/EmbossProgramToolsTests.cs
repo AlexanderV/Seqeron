@@ -39,6 +39,40 @@ public class EmbossProgramToolsTests
     }
 
     [Test]
+    public void ShowAlign_RangeFiles_AreFilesOfTheCall()
+    {
+        // showalign 6.6.0 -uppercase @up.txt and -html -highlight @hl.txt on the files below (B09 WP113b, F613): "@name" is one range per line of the entry name of files
+        string[] names = ["s1", "s2", "s3"];
+        string[] sequences = ["acgtac-gtaGT", "acgtaccgtaGA", "acctaccgtTGA"];
+        var files = new Dictionary<string, string> { ["up.txt"] = "# upper\n3 5\n8-10 extra text\n", ["hl.txt"] = "2 4 blue\n6-9 orange\n" };
+        var r = EmbossPairwiseAlignmentTools.ShowAlign(names, sequences, uppercase: "@up.txt", files: files);
+        Assert.That(r.Text, Is.EqualTo("                  10  \n          ----:----|--\ns1        ......-....T\ns2        ............\ns3        ..C......T..\nConsensus acGTAccGTAGA\n\n"));
+        var html = EmbossPairwiseAlignmentTools.ShowAlign(names, sequences, uppercase: "@up.txt", html: true, highlight: "@hl.txt", files: files);
+        Assert.That(html.Text, Is.EqualTo("<pre>\n                  10  \n          ----:----|--\n"
+            + "s1        .<font color=blue>...</font>.<font color=orange>.-..</font>..T\n"
+            + "s2        .<font color=blue>...</font>.<font color=orange>....</font>...\n"
+            + "s3        .<font color=blue>.C.</font>.<font color=orange>....</font>T..\n"
+            + "Consensus a<font color=blue>cGT</font>A<font color=orange>ccGT</font>AGA\n\n</pre>\n"));
+
+        // a name that is not one of files is the error of the program for a file it cannot open; a file of the machine is not read
+        string host = Path.Combine(TestContext.CurrentContext.WorkDirectory, "showalign_host_ranges.txt");
+        File.WriteAllText(host, "3 5\n");
+        try
+        {
+            foreach (string spec in new[] { "@nofile", "@" + host })
+            {
+                var e = Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.ShowAlign(names, sequences, uppercase: spec, files: files));
+                Assert.That(e!.Message, Does.StartWith($"Error: Bad range specification '{spec}'"));
+                Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.ShowAlign(names, sequences, html: true, highlight: spec));
+            }
+        }
+        finally
+        {
+            File.Delete(host);
+        }
+    }
+
+    [Test]
     public void Diffseq_SnpsAndTheSevenTagReport_AsTheProgram()
     {
         // diffseq 6.6.0 on ACGTACGTACGTAAGGCCTTAACCGGTT / ACGTACGTACGTAAGGCATTAACCGGTT -wordsize 8 (A5-8c3, F196): one SNP, C -> A, a transversion

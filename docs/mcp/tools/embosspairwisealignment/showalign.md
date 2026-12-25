@@ -39,7 +39,7 @@ EMBOSS 6.6.0 showalign: the pretty text display of a multiple alignment, identic
 | `ruler` | boolean | No | Tick ruler line (default true). |
 | `width` | integer | No | Columns per block (default 60). |
 | `margin` | integer | No | Name column width: -1 = longest name + 1 (default), 0 = no names. |
-| `uppercase` | string | No | 1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@file' = one range per line). |
+| `uppercase` | string | No | 1-based inclusive column ranges to put in upper case, e.g. '3-10,20-25' (EMBOSS range syntax; '@name' = the entry name of files, one range per line). |
 | `plurality` | number | No | Consensus plurality in percent of the total weight (default 50). |
 | `setCase` | number | No | Consensus: weight at or below which the letter is lower case (default half the number of sequences). |
 | `identity` | number | No | Consensus: percent of identities required at a position (default 0). |
@@ -47,7 +47,8 @@ EMBOSS 6.6.0 showalign: the pretty text display of a multiple alignment, identic
 | `sbegin` | integer | No | -sbegin: first column shown, 1-based (0 = the first; negative = counted from the end; beyond the alignment = the last). (default: 0) |
 | `send` | integer | No | -send: last column shown, 1-based (0 = the last; negative = counted from the end; before the first shown column = that column). (default: 0) |
 | `html` | boolean | No | -html (default false): wrap the display in <pre> ... </pre> and colour the highlight ranges with <font color=...> tags. |
-| `highlight` | string | No | -highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@file' = one range per line. Used only with html. |
+| `highlight` | string | No | -highlight: column ranges to colour with html, each followed by an HTML colour (an empty colour is red), e.g. '24-45 blue 56-78 orange'; '@name' = the entry name of files, one range per line. Used only with html. |
+| `files` | object | No | Files by name (file name -> text) that uppercase and highlight may name as '@name'. |
 
 ## Output Schema
 

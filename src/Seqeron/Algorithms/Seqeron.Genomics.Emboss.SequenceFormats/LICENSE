@@ -8,7 +8,7 @@ Every source file of the assembly carries an SPDX-License-Identifier header.
 
 The other Seqeron assemblies are licensed under the MIT licence (the LICENSE file at the repository root). They do not reference,
 load or call this assembly. This assembly references them; it is distributed under the licence stated here, not under the MIT licence.
-The embedded PCRE (SequenceFormats assembly, University of Cambridge licence: acknowledgement sentence and marking of altered versions) and the zlib deflate port (SequenceFormats assembly, zlib licence) keep their own terms.
+The port of PCRE 7.9 as bundled with EMBOSS (SequenceFormats assembly, BSD 3-clause licence of the University of Cambridge: the notice is at the end of this file) and the zlib deflate port (SequenceFormats assembly, zlib licence) keep their own terms.
 See docs/Validation/review-2026-09/LICENSES.md for the inventory of third-party programs and the licence of every assembly.
 
 ----------------------------------------------------------------------------------------------------
@@ -862,3 +862,35 @@ necessary.  Here is a sample; alter the names:
   Ty Coon, President of Vice
 
 That's all there is to it!
+
+----------------------------------------------------------------------------------------------------
+PCRE 7.9 (EmbossPcre*.cs): BSD 3-clause licence
+----------------------------------------------------------------------------------------------------
+
+Copyright (c) 1997-2009 University of Cambridge
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+
+    * Neither the name of the University of Cambridge nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.

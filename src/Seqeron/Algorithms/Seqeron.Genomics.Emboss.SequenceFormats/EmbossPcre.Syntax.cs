@@ -30,16 +30,22 @@ public sealed partial class EmbossPcre
         private int _newline;
         private bool _bsrAnyCrlf;
         private int _nameCount;
-        private readonly List<GroupNode?> _groupNodes = [null];
         private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);       // the names defined so far (pass 2) -> group number
-        private readonly Dictionary<string, int> _allNames = new(StringComparer.Ordinal);    // every name of the pattern (the lookup of a forward reference)
         private readonly List<Func<(string Message, int Pos)?>> _pass2 = [];
-        private readonly List<Func<(string Message, int Pos)?>> _late = [];
-        private readonly List<OpenBranch> _open = [];
+        private int _depth;                                                          // the number of open parentheses
+        private int _topBranch;                                                      // the alternative of the whole pattern that is being read
+        private int _externalIms;                                                    // the i m s options of the whole expression (settings at its very start)
+        private long _slack;                                                         // the bytes the first pass counts for the options and the second does not compile
+        private bool _greedy;                                                        // greedy_default of the branch (the U option)
+
+        // the workspace of the first pass (COMPILE_WORK_SIZE): where the code of the branch starts in it and the size of the item kept at its start
+        private int _workBase = 1 + Link;
+        private int _kept;
 
         // the first and the last required literal character of a match (first_byte / req_byte of pcre_compile: they decide where pcre_dfa_exec starts and whether it searches at all)
         private const int Unset = -2, None = -1, ReqCaseless = 0x100, ReqVary = 0x200;
         private Fr _fr = new();
+        private int _reqCaseOpt;                                                     // req_caseopt of the branch
         private int _reqVary;
         private bool _hadAccept;
 
@@ -48,10 +54,6 @@ public sealed partial class EmbossPcre
             public int First = Unset, Req = Unset, ZeroFirst = Unset, ZeroReq = Unset;
             public bool GroupSetFirst;
         }
-
-        private static int CaseOptOf(CharNode c) => c.Caseless ? ReqCaseless : 0;
-
-        private int CaseOpt => (_o & Opt.Caseless) != 0 ? ReqCaseless : 0;
 
         private bool _hasCrLf;
 
@@ -64,13 +66,13 @@ public sealed partial class EmbossPcre
             {
                 f.ZeroFirst = None;
                 f.ZeroReq = f.Req;
-                f.First = c | CaseOpt;
+                f.First = c | _reqCaseOpt;
             }
             else
             {
                 f.ZeroFirst = f.First;
                 f.ZeroReq = f.Req;
-                f.Req = c | CaseOpt | _reqVary;
+                f.Req = c | _reqCaseOpt | _reqVary;
             }
         }
 
@@ -84,10 +86,12 @@ public sealed partial class EmbossPcre
             f.ZeroReq = f.Req;
         }
 
-        private sealed class OpenBranch(int number, List<Node> items)
+        private static int Ims(Opt o) => (int)(o & (Opt.Caseless | Opt.Multiline | Opt.DotAll));   // PCRE_CASELESS, PCRE_MULTILINE, PCRE_DOTALL are 1, 2, 4
+
+        private void Defaults(Opt o)
         {
-            public int Number { get; } = number;                                 // the capturing number of the group, 0 for the whole pattern, -1 for any other group
-            public List<Node> Items { get; } = items;
+            _greedy = (o & Opt.Ungreedy) != 0;
+            _reqCaseOpt = (o & Opt.Caseless) != 0 ? ReqCaseless : 0;
         }
 
         private bool More => _pos < _p.Length;
@@ -122,50 +126,81 @@ public sealed partial class EmbossPcre
 
             _newline = nl;
             _pos = skip;
-            var branches = ParseBranches(false, false, 0);
+            var branches = ParseBranches(false, -1, null);
             int topFirst = _subFirst, topReq = _hadAccept ? -1 : _subReq;
-            Node root = branches.Count == 1 ? BranchNode(branches[0]) : new AltNode([.. branches.Select(BranchNode)]);
-            // the second pass: its first error
-            foreach (var check in _pass2)
+            // the second pass: its first error, either of the checks that need all the groups or of the code generator, in the order of the pattern
+            (string Message, int Pos)? failure = null;
+            int failed = int.MaxValue;
+            for (int i = 0; i < _pass2.Count && failure is null; i++)
+                if ((failure = _pass2[i]()) is not null)
+                    failed = i;
+            var code = new CodeGen(_p.Length);
+            try
             {
-                var e = check();
-                if (e is { } err)
-                    throw Err(err.Message, err.Pos);
+                code.Run(branches);
+            }
+            catch (CodeError e) when (failed >= e.Check)
+            {
+                throw Err(e.Message, e.Position);
+            }
+            catch (CodeError)
+            {
+                // a check of the second pass failed before the code generator got here
             }
 
+            if (failure is { } err)
+                throw Err(err.Message, err.Pos);
+            // ERR23 of pcre_compile2: the code of the second pass outgrows the length the first has counted
+            if (code.Slack + _slack < 0)
+                throw Err("internal error: code overflow", _pos);
             if (_pos < _p.Length)
                 throw Err("unmatched parentheses", _pos);
-            foreach (var check in _late)
+            try
             {
-                var e = check();
-                if (e is { } err)
-                    throw Err(err.Message, err.Pos);
+                code.Finish();
+            }
+            catch (CodeError e)
+            {
+                throw Err(e.Message, e.Position);
             }
 
             if (_maxBackref > _groups)
                 throw Err("reference to non-existent subpattern", _pos);
-            var re = new EmbossPcre(root, _groupNodes, _newline);
-            re.Analyse(topFirst, topReq, _hasCrLf);
+            uint backrefMap = 0;
+            foreach (int number in _backrefs.Select(b => b.Number).Concat(_namedBackrefs.Select(b => b.Number())))
+                backrefMap |= number < 32 ? 1u << number : 1u;
+            var re = new EmbossPcre(_newline, code.Code, _externalIms, _bsrAnyCrlf, _groups, _maxBackref);
+            re.Analyse(topFirst, topReq, _hasCrLf, backrefMap);
             return re;
         }
 
         private static Node BranchNode(List<Node> items) => items.Count == 1 ? items[0] : new SeqNode(items);
 
-        // the alternatives of a group; stops at ')' or the end of the pattern; Pos is there afterwards
-        private List<List<Node>> ParseBranches(bool lookbehind, bool reset, int number)
+        // the alternatives of a group; stops at ')' or the end of the pattern; Pos is there afterwards. <oldIms> are the i m s options outside the group (null: of the whole expression);
+        // a branch with other options starts with the OP_OPT that sets them. <behind> gets, per branch of a look-behind, the place of the check of its length.
+        private List<List<Node>> ParseBranches(bool reset, int oldIms, List<(int Check, int Position)>? behind)
         {
             var result = new List<List<Node>>();
             int orig = _groups, max = _groups;
             int first = Unset, req = Unset;
             bool firstBranch = true;
+            int workBase = _workBase;
             while (true)
             {
                 if (reset)
                     _groups = orig;
                 var items = new List<Node>();
-                _open.Add(new OpenBranch(number, items));
+                _workBase = workBase;
+                int branchIms = Ims(_o);
+                if (branchIms != (oldIms < 0 ? _externalIms : oldIms))
+                {
+                    items.Add(new OptNode(Ims(_o), true));
+                    _workBase += 2;
+                }
+
+                if (behind is not null)
+                    _workBase += 1 + Link;
                 var fr = ParseBranch(items);
-                _open.RemoveAt(_open.Count - 1);
                 if (firstBranch)
                 {
                     first = fr.First;
@@ -190,28 +225,25 @@ public sealed partial class EmbossPcre
                         req |= bReq;
                 }
 
-                max = Math.Max(max, _groups);
-                if (lookbehind)
-                {
-                    int at = _pos;
-                    var snapshot = items;
-                    _pass2.Add(() =>
-                    {
-                        int len = Fixed(snapshot);
-                        return len >= 0 ? null : (len == -2 ? "\\C not allowed in lookbehind assertion" : "lookbehind assertion is not fixed length", at);
-                    });
-                }
+                // the first pass compares the options at the start of an alternative of the whole expression with none, the second with the options of the whole expression
+                if (oldIms < 0 && result.Count > 0)
+                    _slack += (branchIms != 0 ? 2 : 0) - (branchIms != _externalIms ? 2 : 0);
 
+                max = Math.Max(max, _groups);
+                behind?.Add((_pass2.Count, _pos));
                 result.Add(items);
                 if (More && _p[_pos] == '|')
                 {
                     _pos++;
+                    if (_depth == 0)
+                        _topBranch++;
                     continue;
                 }
 
                 break;
             }
 
+            _workBase = workBase;
             _groups = max;
             _subFirst = first;
             _subReq = req;
@@ -220,7 +252,7 @@ public sealed partial class EmbossPcre
 
         // ------------------------------------------------------------------------------------------------------------ a branch
 
-        private bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\u000b' or '\u000c' or '\r';
+        private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\u000c' or '\r';   // ctype_space of the build: no vertical tab
 
         private static bool IsWordChar(char c) => c < 128 && (char.IsAsciiLetterOrDigit(c) || c == '_');
 
@@ -234,6 +266,9 @@ public sealed partial class EmbossPcre
         {
             var saved = _fr;
             var fr = _fr = new Fr();
+            bool greedy = _greedy;
+            int caseOpt = _reqCaseOpt, kept = _kept;
+            Defaults(_o);
             try
             {
                 ParseBranchCore(items);
@@ -241,17 +276,69 @@ public sealed partial class EmbossPcre
             finally
             {
                 _fr = saved;
+                _greedy = greedy;
+                _reqCaseOpt = caseOpt;
+                _kept = kept;
             }
 
             return fr;
+        }
+
+        // the size of an item as the first pass keeps it in its workspace (a group is reduced to an empty one)
+        private static int Reduced(Node n) => n switch
+        {
+            CharNode => 2,
+            SetNode s => s.NotChar >= 0 ? 2 : s.TypeOp > 0 ? 1 : 33,
+            AnyNode or AssertNode or KeepNode or FailNode or VerbNode or BogusNode or NewlineSeqNode => 1,
+            BackrefNode or NamedBackrefNode => 1 + 2,
+            RecurseNode => 3 + 3 * Link,
+            CalloutNode => 2 + 2 * Link,
+            OptNode => 2,
+            RepeatNode r => ReducedRepeat(r),
+            _ => 2 + 2 * Link,
+        };
+
+        private static int ReducedRepeat(RepeatNode r)
+        {
+            if (r.Inner is GroupNode or AtomicNode or CondNode or RecurseNode or LookNode or BehindNode)
+                return Reduced(r.Inner) + (r.Min > 0 ? 0 : r.Max == int.MaxValue || r.Max <= 1 ? 1 : 2 + Link) + (r.Mode == 2 ? 2 + 2 * Link : 0);
+            if (r.Max == 0)
+                return 0;
+            int item = Reduced(r.Inner);
+            if (r.Inner is BackrefNode or NamedBackrefNode || item == 33)
+                return item + (r.Min <= 1 && (r.Max == 1 || r.Max == int.MaxValue) ? 1 : 5);
+            int rest = r.Max == int.MaxValue ? 2 : r.Max == r.Min ? 0 : r.Max - r.Min == 1 ? 2 : 4;
+            return r.Min switch { 0 => Math.Max(rest, 2), 1 => r.Max == int.MaxValue ? 2 : item + (r.Max == 1 ? 0 : 4), _ => 4 + rest };
         }
 
         private void ParseBranchCore(List<Node> items)
         {
             Node? previous = null;                                                  // the item a quantifier applies to (null: nothing to repeat)
             bool inQ = false;
-            while (More)
+            int kept = 0, count = items.Count;
+            Node? last = items.Count > 0 ? items[^1] : null;
+            while (true)
             {
+                // the check of the workspace of the first pass: the item kept at the start of it and what the last step compiled behind it
+                int used = kept;
+                if (items.Count > count)
+                {
+                    for (int i = count; i < items.Count; i++)
+                        used += Reduced(items[i]);
+                }
+                else if (items.Count > 0 && !ReferenceEquals(items[^1], last))
+                {
+                    used = Reduced(items[^1]);                                       // a quantifier rewrote the kept item
+                }
+
+                if (_workBase + used > CompileWorkSize)
+                    throw Err("internal error: overran compiling workspace", _pos);
+                if (!More)
+                    break;
+                kept = previous is not null && items.Count > 0 && ReferenceEquals(items[^1], previous) ? Reduced(previous) : 0;
+                _kept = kept;
+                count = items.Count;
+                last = count > 0 ? items[^1] : null;
                 char c = _p[_pos];
                 if (inQ)
                 {
@@ -303,12 +390,12 @@ public sealed partial class EmbossPcre
                     case '^':
                         if ((_o & Opt.Multiline) != 0 && _fr.First == Unset)
                             _fr.First = None;
-                        items.Add(new AssertNode('^', (_o & Opt.Multiline) != 0));
+                        items.Add(new AssertNode('^'));
                         previous = null;
                         _pos++;
                         break;
                     case '$':
-                        items.Add(new AssertNode('$', (_o & Opt.Multiline) != 0));
+                        items.Add(new AssertNode('$'));
                         previous = null;
                         _pos++;
                         break;
@@ -447,11 +534,11 @@ public sealed partial class EmbossPcre
 
             int reqvary = min == max ? 0 : ReqVary;
             if (previous is CharNode single && min > 1)
-                f.Req = single.C | CaseOptOf(single) | _reqVary;
-            if (previous is GroupNode or AtomicNode or CondNode && min > 1 && f.GroupSetFirst && f.Req < 0)
+                f.Req = single.C | _reqCaseOpt | _reqVary;
+            if (previous is GroupNode or AtomicNode or CondNode or RecurseNode && min > 1 && f.GroupSetFirst && f.Req < 0)
                 f.Req = f.First;
             _reqVary |= reqvary;
-            int mode = (_o & Opt.Ungreedy) != 0 ? 1 : 0;
+            int mode = _greedy ? 1 : 0;
             if (_pos + 1 < _p.Length && _p[_pos + 1] == '+')
             {
                 mode = 2;
@@ -463,26 +550,138 @@ public sealed partial class EmbossPcre
                 _pos++;
             }
 
-            if (mode == 2 && previous is not (CharNode or SetNode or AnyNode))
-            {
-                // the possessive quantifier wraps the item into an atomic group after the calls inside it were recorded: a forward call inside it is not found again
-                var wrapped = previous;
-                _pass2.Add(() =>
-                {
-                    _late.Add(() => ContainsForward(wrapped) ? ("internal error: previously-checked referenced subpattern not found", _p.Length) : null);
-                    return null;
-                });
-            }
-
             if (previous is CondNode defineGroup)
             {
                 int at = _pos;
                 _pass2.Add(() => defineGroup.Kind == 2 ? ("repeating a DEFINE group is not allowed", at) : null);
             }
 
-            items[^1] = new RepeatNode(previous, min, max < 0 ? int.MaxValue : max, mode);
+            bool auto = mode != 2 && max < 0 && CheckAutoPossessive(previous, _pos + 1);
+            items[^1] = new RepeatNode(previous, min, max < 0 ? int.MaxValue : max, mode) { AutoPossessive = auto, Pos = _pos };
             previous = null;
             _pos++;
+        }
+
+        // check_auto_possessive: the single character, negated character or type <item> is repeated without a limit and what follows the quantifier (at <ptr>) cannot match it
+        private bool CheckAutoPossessive(Node item, int ptr)
+        {
+            int op, c = 0;
+            switch (item)
+            {
+                case CharNode ch:
+                    op = ch.Caseless ? Op.CharNc : Op.Char;
+                    c = ch.C;
+                    break;
+                case SetNode { NotChar: >= 0 } not:
+                    op = Op.Not;
+                    c = not.NotChar;
+                    break;
+                case SetNode { TypeOp: > 0 } type:
+                    op = type.TypeOp;
+                    break;
+                default:
+                    return false;                                                    // classes, groups, the dot, \R and \C are never possessified
+            }
+
+            ptr = SkipExtended(ptr);
+            int next;
+            if (At(ptr) == '\\' && ptr < _p.Length)
+            {
+                try
+                {
+                    next = CheckEscape(ref ptr, false);
+                }
+                catch (EmbossPcreException)
+                {
+                    return false;
+                }
+
+                ptr++;
+            }
+            else if (ptr < _p.Length && _p[ptr] is not ('\0' or '$' or '(' or ')' or '*' or '+' or '.' or '?' or '[' or '^' or '{' or '|'))
+            {
+                next = _p[ptr++];
+            }
+            else
+            {
+                return false;
+            }
+
+            ptr = SkipExtended(ptr);
+            if (At(ptr) is '*' or '?' || string.CompareOrdinal(_p, ptr, "{0,", 0, 3) == 0)
+                return false;
+            static bool Digit(int x) => x is >= '0' and <= '9';
+            static bool Space(int x) => x is 9 or 10 or 12 or 13 or 32;
+            static bool Word(int x) => x < 128 && IsWordChar((char)x);
+            static bool HSpace(int x) => x is 0x09 or 0x20 or 0xa0;
+            static bool VSpace(int x) => x is >= 0x0a and <= 0x0d || x == 0x85;
+            static int Flip(int x) => x is >= 'A' and <= 'Z' ? x + 32 : x is >= 'a' and <= 'z' ? x - 32 : x;
+            if (next >= 0)
+                return op switch
+                {
+                    Op.Char => c != next,
+                    Op.CharNc => c != next && c != Flip(next),
+                    Op.Not => c == next || ((_o & Opt.Caseless) != 0 && c == Flip(next)),
+                    Op.Digit => !Digit(next),
+                    Op.NotDigit => Digit(next),
+                    Op.Whitespace => !Space(next),
+                    Op.NotWhitespace => Space(next),
+                    Op.Wordchar => !Word(next),
+                    Op.NotWordchar => next <= 127 && Word(next),
+                    Op.HSpace or Op.NotHSpace => HSpace(next) ? op != Op.HSpace : op == Op.HSpace,
+                    Op.VSpace or Op.NotVSpace => VSpace(next) ? op != Op.VSpace : op == Op.VSpace,
+                    _ => false,
+                };
+            int esc = -next;
+            return op switch
+            {
+                Op.Char or Op.CharNc => esc switch
+                {
+                    Escd => !Digit(c),
+                    EscD => Digit(c),
+                    Escs => !Space(c),
+                    EscS => Space(c),
+                    Escw => !Word(c),
+                    EscW => Word(c),
+                    Esch or EscH => HSpace(c) ? esc != Esch : esc == Esch,
+                    Escv or EscV => VSpace(c) ? esc != Escv : esc == Escv,
+                    _ => false,
+                },
+                Op.Digit => esc is EscD or Escs or EscW or Esch or Escv,
+                Op.NotDigit => esc == Escd,
+                Op.Whitespace => esc is EscS or Escd or Escw,
+                Op.NotWhitespace => esc is Escs or Esch or Escv,
+                Op.HSpace => esc is EscS or EscH or Escd or Escw,
+                Op.NotHSpace => esc == Esch,
+                Op.VSpace => esc is EscV or Escd or Escw,
+                Op.NotVSpace => esc == Escv,
+                Op.Wordchar => esc is EscW or Escs or Esch or Escv,
+                Op.NotWordchar => esc is Escw or Escd,
+                _ => false,
+            };
+        }
+
+        // in extended mode, the white space and the comments at <ptr>
+        private int SkipExtended(int ptr)
+        {
+            if ((_o & Opt.Extended) == 0)
+                return ptr;
+            while (true)
+            {
+                while (ptr < _p.Length && IsSpace(_p[ptr]))
+                    ptr++;
+                if (At(ptr) != '#' || ptr >= _p.Length)
+                    return ptr;
+                while (++ptr < _p.Length)
+                {
+                    int length = NewlineAt(ptr);
+                    if (length > 0)
+                    {
+                        ptr += length;
+                        break;
+                    }
+                }
+            }
         }
 
         // ------------------------------------------------------------------------------------------------------------ escapes outside a class
@@ -530,19 +729,20 @@ public sealed partial class EmbossPcre
                 Node node;
                 switch (code)
                 {
-                    case EscA: node = new AssertNode('A', false); break;
-                    case EscG: node = new AssertNode('G', false); break;
+                    case EscA: node = new AssertNode('A'); break;
+                    case EscG: node = new AssertNode('G'); break;
                     case EscK: node = new KeepNode(); break;
-                    case EscB: node = new AssertNode('B', false); break;
-                    case Escb: node = new AssertNode('b', false); break;
-                    case EscZ: node = new AssertNode('Z', false); break;
-                    case Escz: node = new AssertNode('z', false); break;
+                    case EscB: node = new AssertNode('B'); break;
+                    case Escb: node = new AssertNode('b'); break;
+                    case EscZ: node = new AssertNode('Z'); break;
+                    case Escz: node = new AssertNode('z'); break;
                     case EscC: node = new AnyNode(true, true); break;
-                    case EscR: node = new NewlineSeqNode(_bsrAnyCrlf); break;
+                    case EscR: node = new NewlineSeqNode(); break;
                     case Esck: node = new BogusNode(); break;
-                    default: node = new SetNode(SpecialSet(code)) { NotFixed = code is Esch or EscH or Escv or EscV }; break;
+                    default: node = new SetNode(SpecialSet(code)) { NotFixed = code is Esch or EscH or Escv or EscV, TypeOp = code }; break;   // the opcodes of the types are their escape codes
                 }
 
+                node.Pos = at;
                 items.Add(node);
                 bool repeatable = code > Escb && code < EscZ;
                 return repeatable ? node : null;
@@ -559,8 +759,9 @@ public sealed partial class EmbossPcre
                 _fr.First = None;
             if (recno > _maxBackref)
                 _maxBackref = recno;
-            var n = new BackrefNode(recno, (_o & Opt.Caseless) != 0);
+            var n = new BackrefNode(recno);
             items.Add(n);
+            _backrefs.Add(n);
             return n;
         }
 
@@ -571,7 +772,7 @@ public sealed partial class EmbossPcre
             {
                 bool digit = i is >= '0' and <= '9';
                 bool word = IsWordChar((char)i);
-                bool space = i is ' ' or '\t' or '\n' or 0x0b or 0x0c or '\r';
+                bool space = i is ' ' or '\t' or '\n' or 0x0c or '\r';              // \s: the vertical tab is not a member (and is one of \S)
                 bool h = i is 9 or 0x20 or 0xa0;
                 bool v = i is >= 0x0a and <= 0x0d || i == 0x85;
                 set[i] = code switch
@@ -898,7 +1099,7 @@ public sealed partial class EmbossPcre
                             if (n > 255)
                                 throw Err("number after (?C is > 255", _pos);
                             _pos++;
-                            items.Add(new CalloutNode());
+                            items.Add(new CalloutNode(n));
                             return null;
                         }
 
@@ -929,7 +1130,7 @@ public sealed partial class EmbossPcre
                                 ParseOptionLetters(ref newOptions, out bool onlyR);
                                 if (onlyR)
                                 {
-                                    _o = newOptions;
+                                    Setting(items, newOptions);
                                     return null;
                                 }
 
@@ -949,7 +1150,7 @@ public sealed partial class EmbossPcre
                             ParseOptionLetters(ref newOptions, out bool settingOnly);
                             if (settingOnly)
                             {
-                                _o = newOptions;
+                                Setting(items, newOptions);
                                 return null;
                             }
 
@@ -961,7 +1162,7 @@ public sealed partial class EmbossPcre
                         ParseOptionLetters(ref newOptions, out bool only);
                         if (only)
                         {
-                            _o = newOptions;
+                            Setting(items, newOptions);
                             return null;
                         }
 
@@ -983,6 +1184,32 @@ public sealed partial class EmbossPcre
 
             var node = ParseGroupBody(items, kind, number, reset, cond, newOptions, outer, open);
             return node;
+        }
+
+        // an option setting (?i): at the very start of the pattern it sets the options of the whole expression; elsewhere it compiles OP_OPT when i, m or s change. A repeat with a zero maximum
+        // compiles nothing but has been counted by the first pass: a setting behind only such items changes the options of the compiler and nothing else (a quirk of PCRE 7.9).
+        private void Setting(List<Node> items, Opt newOptions)
+        {
+            if (_depth == 0 && _topBranch == 0 && items.All(n => n is RepeatNode { Max: 0, Inner: CharNode or SetNode or AnyNode or BackrefNode or NamedBackrefNode or NewlineSeqNode }))
+            {
+                if (items.Count == 0)
+                {
+                    _externalIms = Ims(newOptions);
+                    Defaults(newOptions);
+                }
+                else if (Ims(_o) != Ims(newOptions))
+                {
+                    _slack += 2;                                                     // counted by the first pass as an OP_OPT
+                }
+            }
+            else
+            {
+                if (Ims(_o) != Ims(newOptions))
+                    items.Add(new OptNode(Ims(newOptions), false));
+                Defaults(newOptions);
+            }
+
+            _o = newOptions;
         }
 
         // the option letters of (?imsxUXJ-imsx) or (?imsx:...); Pos at the first letter; leaves Pos past ')' for settings, past ':' for a group
@@ -1060,7 +1287,6 @@ public sealed partial class EmbossPcre
         private void DefineName(string name, int number)
         {
             int at = _pendingNameEnd;
-            _allNames.TryAdd(name, number);
             bool dupNames = (_o & Opt.DupNames) != 0;
             _pass2.Add(() =>
             {
@@ -1104,25 +1330,21 @@ public sealed partial class EmbossPcre
             bool lookbehind = kind is 5 or 6;
             int tempReqVary = _reqVary;
             _o = newOptions;
+            int workBase = _workBase;
+            _workBase += _kept + 1 + Link + (kind == 0 ? 2 : kind == 7 && !cond!.IsAssertion ? 3 : 0);
+            List<(int Check, int Position)>? behind = lookbehind ? [] : null;
             GroupNode? gnode = null;
             if (kind == 0)
             {
                 gnode = new GroupNode(new SeqNode([]), number);
-                while (_groupNodes.Count <= number)
-                    _groupNodes.Add(null);
-                _groupNodes[number] = gnode;
             }
 
-            List<List<Node>> branches;
-            if (kind == 7 && cond!.IsAssertion)
-            {
-                // the assertion that is the condition is the first item of the first branch (the inner group starts at Pos)
-                branches = ParseBranches(false, false, -1);
-            }
-            else
-            {
-                branches = ParseBranches(lookbehind, reset, number > 0 ? number : -1);
-            }
+            _depth++;
+            // (the assertion that is the condition of (?( is the first item of the first branch)
+            var branches = ParseBranches(reset, Ims(outer), behind);
+            _depth--;
+            _workBase = workBase;
+            int trailing = Ims(_o) != Ims(outer) ? Ims(outer) : -1;
 
             int subFirst = _subFirst, subReq = _subReq;
             _o = outer;
@@ -1174,45 +1396,37 @@ public sealed partial class EmbossPcre
             {
                 case 0:
                     gnode!.Inner = inner;
+                    gnode.TrailingOpt = trailing;
                     items.Add(gnode);
                     return gnode;
                 case 1:
                     {
-                        var g = new GroupNode(inner, -1);
+                        var g = new GroupNode(inner, -1) { TrailingOpt = trailing };
                         items.Add(g);
                         return g;
                     }
 
                 case 2:
                     {
-                        var a = new AtomicNode(inner);
+                        var a = new AtomicNode(inner) { TrailingOpt = trailing };
                         items.Add(a);
                         return a;
                     }
 
                 case 3:
                 case 4:
-                    items.Add(new LookNode(inner, kind == 4));
+                    items.Add(new LookNode(inner, kind == 4) { TrailingOpt = trailing });
                     return null;
                 case 5:
                 case 6:
                     {
-                        var lb = new List<(Node, int)>();
-                        foreach (var b in branches)
-                            lb.Add((BranchNode(b), SafeFixed(b)));
-                        items.Add(new BehindNode(lb, kind == 6));
+                        items.Add(new BehindNode([.. branches.Select(BranchNode)], kind == 6) { Checks = behind!, TrailingOpt = trailing });
                         return null;
                     }
 
                 default:
-                    return BuildCondition(items, cond!, branches, close);
+                    return BuildCondition(items, cond!, branches, close, trailing);
             }
-        }
-
-        private int SafeFixed(List<Node> items)
-        {
-            int l = Fixed(items);
-            return l < 0 ? 0 : l;
         }
 
         // ------------------------------------------------------------------------------------------------------------ conditions
@@ -1285,6 +1499,7 @@ public sealed partial class EmbossPcre
 
             int ptrAtParen = _pos;                                                   // behind the ')' that closes the condition: the error offsets of pass 2 are here
             int groupsAtStart = _groups;
+            bool xmode = (_o & Opt.Extended) != 0;
             info.Name = name;
             _pass2.Add(() =>
             {
@@ -1300,30 +1515,14 @@ public sealed partial class EmbossPcre
                     return null;
                 }
 
-                if (!rref && _names.TryGetValue(name, out int num))
+                // the names defined so far, sorted: the first one that starts with the name (a prefix is enough, as in the library); else the pattern is searched for the exact name
+                var earlier = _names.Keys.Where(k => k.StartsWith(name, StringComparison.Ordinal)).Order(StringComparer.Ordinal).FirstOrDefault();
+                int found = earlier is not null ? _names[earlier] : FindParens(name, xmode);
+                if (found > 0)
                 {
-                    info.Kind = 0;
-                    info.Number = num;
+                    info.Kind = rref ? 1 : 0;
+                    info.Number = found;
                     return null;
-                }
-
-                if (!rref && _allNames.TryGetValue(name, out int num2))
-                {
-                    info.Kind = 0;
-                    info.Number = num2;
-                    return null;
-                }
-
-                if (rref)
-                {
-                    if (_names.ContainsKey(name) || _allNames.ContainsKey(name))
-                    {
-                        info.Kind = 1;
-                        info.Number = _allNames[name];
-                        return null;
-                    }
-
-                    return ("reference to non-existent subpattern", ptrAtParen);
                 }
 
                 if (terminator != 0)
@@ -1361,15 +1560,13 @@ public sealed partial class EmbossPcre
             return info;
         }
 
-        private Node BuildCondition(List<Node> items, CondInfo cond, List<List<Node>> branches, int close)
+        private Node BuildCondition(List<Node> items, CondInfo cond, List<List<Node>> branches, int close, int trailing)
         {
-            Node? assertion = null;
             Node yes, no = null!;
             if (cond.IsAssertion)
             {
                 // branches[0] = [assertion, yes...]; branches[1] = [no...]
-                var first = branches[0];
-                assertion = first.Count > 0 ? first[0] : new SeqNode([]);
+                var first = branches[0].Where(n => n is not OptNode).ToList();
                 var rest = first.Skip(1).ToList();
                 yes = BranchNode(rest);
                 if (branches.Count > 2)
@@ -1391,7 +1588,7 @@ public sealed partial class EmbossPcre
                 no = branches.Count > 1 ? BranchNode(branches[1]) : null!;
             }
 
-            var node = new CondNode(() => cond.IsAssertion ? 3 : cond.Kind, () => cond.Number, assertion, yes, no);
+            var node = new CondNode(() => cond.IsAssertion ? 3 : cond.Kind, () => cond.Number, yes, no) { Branches = branches, TrailingOpt = trailing };
             items.Add(node);
             return node;
         }
@@ -1418,32 +1615,28 @@ public sealed partial class EmbossPcre
             bool xmodeAtRef = (_o & Opt.Extended) != 0;
             _pass2.Add(() =>
             {
-                if (_names.TryGetValue(name, out int n))
-                {
-                    resolved = n;
-                    return null;
-                }
-
-                n = FindParens(name, xmodeAtRef);
-                if (n > 0)
-                {
-                    resolved = n;
-                    return null;
-                }
-
-                return ("reference to non-existent subpattern", at);
+                if (!_names.TryGetValue(name, out int n))
+                    n = FindParens(name, xmodeAtRef);
+                if (n <= 0)
+                    return ("reference to non-existent subpattern", at);
+                resolved = n;
+                // a back reference counts for the check of the highest one (the scan of the pattern can give a number that no group has)
+                if (!recurse && n > _maxBackref)
+                    _maxBackref = n;
+                return null;
             });
             if (recurse)
-                return AddRecursion(items, () => resolved, at, () => resolved);
+                return AddRecursion(items, at, () => resolved);
             if (_fr.First == Unset)
                 _fr.First = None;
-            var br = new NamedBackrefNode(() => resolved, (_o & Opt.Caseless) != 0);
+            var br = new NamedBackrefNode(() => resolved);
             items.Add(br);
             _namedBackrefs.Add(br);
             return br;
         }
 
         private readonly List<NamedBackrefNode> _namedBackrefs = [];
+        private readonly List<BackrefNode> _backrefs = [];
 
         // (?R) (?1) (?+1) (?-1) \g<1>: Pos at the first character after (? (R: after the R)
         private Node? NumericRecursion(List<Node> items, char terminator, bool isR = false)
@@ -1484,7 +1677,7 @@ public sealed partial class EmbossPcre
             }
 
             int number = recno;
-            return AddRecursion(items, () => number, at, () => number);
+            return AddRecursion(items, at, () => number);
         }
 
         // (?-1) with a '-' that is not followed by a digit is an option setting; returns Handled false then
@@ -1498,51 +1691,17 @@ public sealed partial class EmbossPcre
             return (true, NumericRecursion(items, ')'));
         }
 
-        private Node AddRecursion(List<Node> items, Func<int> number, int at, Func<int> numberAgain)
+        private Node AddRecursion(List<Node> items, int at, Func<int> number)
         {
-            _ = numberAgain;
             if (_fr.First == Unset)
                 _fr.First = None;
-            var open = _open.Select(o => (o.Number, Items: o.Items.Take(o.Items.Count).ToList())).ToList();
-            var node = new RecurseNode(number);
-            int groupsAtCall = _groups;
             bool xmode = (_o & Opt.Extended) != 0;
-            // pass 2: the group must exist; a call of a group that is still open and could match the empty string loops for ever
-            _pass2.Add(() =>
-            {
-                int n = number();
-                if (n > groupsAtCall)
-                {
-                    // a forward reference: the text of the pattern is scanned for the group, the call is patched at the end
-                    if (FindParens(n, xmode) < 0)
-                        return ("reference to non-existent subpattern", at);
-                    node.Forward = true;
-                    _late.Add(() => n > _groups ? ("internal error: previously-checked referenced subpattern not found", _p.Length) : null);
-                    return null;
-                }
-
-                if (OpenAndEmpty(open, n))
-                    return ("recursive call could loop indefinitely", at);
-                return null;
-            });
+            // the code generator checks the group: it must exist (a forward call is filled in at the end); a call of a group that is still open and could match the empty string loops for ever
+            var node = new RecurseNode(number) { At = at, Check = _pass2.Count, Exists = n => FindParens(n, xmode) >= 0, Pos = at };
             items.Add(node);
             // the call is wrapped in an atomic group by the compiler: a quantifier repeats it
             return node;
         }
-
-        private static bool ContainsForward(Node n) => n switch
-        {
-            RecurseNode r => r.Forward,
-            GroupNode g => ContainsForward(g.Inner),
-            AtomicNode a => ContainsForward(a.Inner),
-            SeqNode s => s.Items.Any(ContainsForward),
-            AltNode alt => alt.Alts.Any(ContainsForward),
-            RepeatNode rp => ContainsForward(rp.Inner),
-            LookNode l => ContainsForward(l.Inner),
-            BehindNode b => b.Branches.Any(x => ContainsForward(x.Branch)),
-            CondNode c => (c.Assertion is not null && ContainsForward(c.Assertion)) || ContainsForward(c.Yes) || (c.No is not null && ContainsForward(c.No)),
-            _ => false,
-        };
 
         // find_parens_sub / find_parens: the lexical scan of the pattern for the numbered capturing group (-1: none; its quirks are kept: a class of one character ends the scan of its group)
         private string? _fpName;
@@ -1748,59 +1907,9 @@ public sealed partial class EmbossPcre
 
         private bool _fpNeg;
 
-        // the open branches from the innermost to the one of group <n> (0 = the whole pattern) all could match the empty string
-        private bool OpenAndEmpty(List<(int Number, List<Node> Items)> open, int n)
-        {
-            int idx = -1;
-            for (int i = open.Count - 1; i >= 0; i--)
-                if (open[i].Number == n)
-                {
-                    idx = i;
-                    break;
-                }
+        // ------------------------------------------------------------------------------------------------------------ the length of a look-behind branch for the backtracking matcher
 
-            if (idx < 0)
-                return false;
-            for (int i = open.Count - 1; i >= idx; i--)
-                if (ForcesNonEmpty(open[i].Items))
-                    return false;
-            return true;
-        }
-
-        private static bool ForcesNonEmpty(List<Node> items)
-        {
-            foreach (var it in items)
-                if (ItemNonEmpty(it))
-                    return true;
-            return false;
-        }
-
-        private static bool ItemNonEmpty(Node n)
-        {
-            switch (n)
-            {
-                case SetNode { NotFixed: true }:
-                    return false;
-                case CharNode or SetNode or AnyNode:
-                    return true;
-                case RepeatNode r:
-                    return r.Min > 0 && r.Max > 0 && (ItemNonEmpty(r.Inner) || (r.Inner is NewlineSeqNode && r.Min >= 2));
-                case GroupNode g:
-                    return BranchesNonEmpty(g.Inner);
-                case AtomicNode a:
-                    return BranchesNonEmpty(a.Inner);
-                case CondNode c:
-                    return c.No is not null && BranchesNonEmpty(c.Yes) && BranchesNonEmpty(c.No);
-                default:
-                    return false;
-            }
-        }
-
-        private static bool BranchesNonEmpty(Node n) => n is AltNode alt ? alt.Alts.All(BranchesNonEmpty) : n is SeqNode s ? ForcesNonEmpty(s.Items) : ItemNonEmpty(n);
-
-        // ------------------------------------------------------------------------------------------------------------ fixed length of a look-behind branch (find_fixedlength)
-
-        // the length, -1: not fixed, -2: \C
+        // the length, -1: not fixed, -2: \C (the error of a branch that is not fixed is the code generator's, find_fixedlength)
         private static int Fixed(List<Node> items)
         {
             int len = 0;
@@ -1825,7 +1934,7 @@ public sealed partial class EmbossPcre
                     return 1;
                 case AnyNode a:
                     return a.AnyByte ? -2 : 1;
-                case AssertNode or CalloutNode or LookNode or BehindNode:
+                case AssertNode or CalloutNode or LookNode or BehindNode or OptNode:
                     return 0;
                 case SeqNode s:
                     return Fixed(s.Items);
@@ -1922,82 +2031,64 @@ public sealed partial class EmbossPcre
             _ => false,
         };
 
-        // Pos is after '['
+        // Pos is after '['. The loop of pcre_compile: <ptr> stands on the character just read.
         private Node ParseClass()
         {
             var set = new bool[256];
             _ccount = 0;
             _clast = -1;
+            bool flip = false;                                                       // should_flip_negation: \D \W \S or [:^name:] in the class
             bool caseless = (_o & Opt.Caseless) != 0;
             bool negate = false;
             bool inQuote = false;
+            int ptr = _pos - 1;
+            char c;
             // a leading ^ and \E \Q\E before and after it
             while (true)
             {
-                if (At(_pos) == '\\')
+                c = At(++ptr);
+                if (c == '\\')
                 {
-                    if (At(_pos + 1) == 'E')
-                    {
-                        _pos += 2;
-                        continue;
-                    }
-
-                    if (At(_pos + 1) == 'Q' && At(_pos + 2) == '\\' && At(_pos + 3) == 'E')
-                    {
-                        _pos += 4;
-                        continue;
-                    }
-
-                    break;
+                    if (At(ptr + 1) == 'E')
+                        ptr++;
+                    else if (At(ptr + 1) == 'Q' && At(ptr + 2) == '\\' && At(ptr + 3) == 'E')
+                        ptr += 3;
+                    else
+                        break;
                 }
-
-                if (!negate && At(_pos) == '^' && More)
+                else if (!negate && c == '^')
                 {
                     negate = true;
-                    _pos++;
-                    continue;
                 }
-
-                break;
-            }
-
-            if (!More)
-                throw Err("missing terminating ] for character class", _p.Length);
-            // process characters until ] ; an initial ] is a data character
-            bool first = true;
-            while (true)
-            {
-                if (!More)
-                    throw Err("missing terminating ] for character class", _p.Length);
-                char c = _p[_pos];
-                if (c == ']' && !first && !inQuote)
+                else
                 {
-                    _pos++;
                     break;
                 }
+            }
 
-                first = false;
-                int ch;
+            // the characters up to ']' (a ']' read first is a character)
+            while (c != '\0')
+            {
+                int ch = c;
                 if (inQuote)
                 {
-                    if (c == '\\' && At(_pos + 1) == 'E')
+                    if (c == '\\' && At(ptr + 1) == 'E')
                     {
                         inQuote = false;
-                        _pos += 2;
-                        continue;
+                        ptr++;
+                        goto Next;
                     }
-
-                    ch = c;
                 }
-                else if (c == '[' && At(_pos + 1) is ':' or '.' or '=' && CheckPosixSyntax(_pos, out int term))
+                else if (c == '[' && At(ptr + 1) is ':' or '.' or '=' && CheckPosixSyntax(ptr, out int term))
                 {
-                    if (_p[_pos + 1] != ':')
-                        throw Err("POSIX collating elements are not supported", _pos);
-                    int ns = _pos + 2;
+                    if (_p[ptr + 1] != ':')
+                        throw Err("POSIX collating elements are not supported", ptr);
+                    int ns = ptr + 2;
                     bool neg = false;
                     if (_p[ns] == '^')
                     {
                         neg = true;
+                        flip = true;
                         ns++;
                     }
 
@@ -2007,18 +2098,18 @@ public sealed partial class EmbossPcre
                         throw Err("unknown POSIX class name", ns);
                     if (caseless && idx <= 2)
                         name = "alpha";
-                    _ccount += 2;
+                    _ccount = 10;
                     for (int i = 0; i < 256; i++)
                         if (PosixMember(name, i) != neg)
                             set[i] = true;
-                    _pos = term + 2;
-                    continue;
+                    ptr = term + 1;
+                    goto Next;
                 }
                 else if (c == '\\')
                 {
-                    int at = _pos;
+                    int at = ptr;
                     int e = CheckEscape(ref at, true);
-                    _pos = at + 1;
+                    ptr = at;
                     if (e < 0)
                     {
                         int code = -e;
@@ -2036,63 +2127,125 @@ public sealed partial class EmbossPcre
                         }
                         else if (code == EscQ)
                         {
-                            if (At(_pos) == '\\' && At(_pos + 1) == 'E')
-                                _pos += 2;
+                            if (At(ptr + 1) == '\\' && At(ptr + 2) == 'E')
+                                ptr += 2;                                            // an empty string
                             else
                                 inQuote = true;
-                            continue;
+                            goto Next;
                         }
                         else if (code == EscE)
                         {
-                            continue;
+                            goto Next;
                         }
                         else if (code is Escd or EscD or Escw or EscW or Escs or EscS or Esch or EscH or Escv or EscV)
                         {
                             _ccount += 2;
+                            flip |= code is EscD or EscW or EscS;
                             var sub = SpecialSet(code);
-                            if (code == Escs)
-                                sub[0x0b] = false;                               // Perl 5.004 onwards omits VT from \s in a class
-                            else if (code == EscS)
-                                sub[0x0b] = true;
                             for (int i = 0; i < 256; i++)
                                 if (sub[i])
                                     set[i] = true;
-                            // a hyphen after a class escape is a literal hyphen: the loop below reads it as an ordinary character
-                            continue;
+                            if (code == Escs)
+                                set[0x0b] = false;                                   // \s takes the vertical tab out of the whole class, also one put in before
+                            goto Next;                                               // a hyphen after a class escape is read as an ordinary character
                         }
                         else
                         {
                             if ((_o & Opt.Extra) != 0)
-                                throw Err("invalid escape sequence in character class", _pos - 1);
-                            e = _p[_pos - 1];                                    // the final character of the escape (a letter that is no escape of a class: PCRE reads it as itself)
+                                throw Err("invalid escape sequence in character class", ptr);
+                            e = At(ptr);                                             // the final character of an escape that is none of a class: itself
                         }
                     }
 
                     ch = e;
-                    // a range after a single-character escape
-                    if (TryRange(set, ch, caseless))
-                        continue;
-                    Add(set, ch, caseless);
-                    continue;
-                }
-                else
-                {
-                    ch = c;
                 }
 
-                _pos++;
-                if (inQuote)
+                // a single character, perhaps the start of a range; \E behind it ends a quoted string
+                while (At(ptr + 1) == '\\' && At(ptr + 2) == 'E')
                 {
-                    // inside \Q..\E a hyphen still forms a range with an escaped neighbour
+                    inQuote = false;
+                    ptr += 2;
                 }
 
-                if (!inQuote && TryRange(set, ch, caseless))
-                    continue;
-                Add(set, ch, caseless);
+                int old = ptr;
+                CrLf(ch);
+                if (!inQuote && At(ptr + 1) == '-')
+                {
+                    ptr += 2;
+                    while (At(ptr) == '\\' && At(ptr + 1) == 'E')
+                        ptr += 2;
+                    // \Q before the end of the range starts a quoted string (a \Q\E is skipped)
+                    while (At(ptr) == '\\' && At(ptr + 1) == 'Q')
+                    {
+                        ptr += 2;
+                        if (At(ptr) == '\\' && At(ptr + 1) == 'E')
+                        {
+                            ptr += 2;
+                            continue;
+                        }
+
+                        inQuote = true;
+                        break;
+                    }
+
+                    if (At(ptr) == '\0' || (!inQuote && At(ptr) == ']'))
+                    {
+                        ptr = old;
+                        goto Lone;
+                    }
+
+                    int d = At(ptr);
+                    if (!inQuote && d == '\\')
+                    {
+                        int at = ptr;
+                        d = CheckEscape(ref at, true);
+                        ptr = at;
+                        if (d < 0)
+                        {
+                            if (-d == Escb)
+                            {
+                                d = 8;
+                            }
+                            else if (-d == EscX)
+                            {
+                                d = 'X';
+                            }
+                            else if (-d == EscR)
+                            {
+                                d = 'R';
+                            }
+                            else
+                            {
+                                ptr = old;                                           // the hyphen is a literal; the escape is read again
+                                goto Lone;
+                            }
+                        }
+                    }
+
+                    if (d < ch)
+                        throw Err("range out of order in character class", ptr);
+                    if (d == ch)
+                        goto Lone;                                                   // behind the end of the range
+                    CrLf(d);
+                    for (int i = ch; i <= d; i++)
+                        Add(set, i, caseless);
+                    goto Next;
+                }
+
+            Lone:
+                Single(set, ch, caseless);
+
+            Next:
+                c = At(++ptr);
+                if (c == ']' && !inQuote)
+                    break;
             }
 
-            if (negate ? !(set[10] && set[13]) : (set[10] || set[13]))
-                _hasCrLf = true;
+            if (c == '\0')
+                throw Err("missing terminating ] for character class", Math.Min(ptr, _p.Length));
+            _pos = ptr + 1;
+
+            // a class of one character is that character (OP_CHAR; negated OP_NOT), with the case of a caseless single character flipped
             if (_ccount == 1 && !negate)
             {
                 Literal((char)_clast);
@@ -2103,81 +2256,20 @@ public sealed partial class EmbossPcre
             if (negate)
                 for (int i = 0; i < 256; i++)
                     set[i] = !set[i];
-            return new SetNode(set);
+            return new SetNode(set) { NotChar = _ccount == 1 ? _clast : -1, NClass = negate != flip };
         }
 
-        // the character <ch> was read (Pos is after it): when '-' follows and a range end after that, the range is added and true returned
-        private bool TryRange(bool[] set, int ch, bool caseless)
+        private void CrLf(int ch)
         {
-            // \E sequences between the character and the hyphen are skipped
-            int p = _pos;
-            while (At(p) == '\\' && At(p + 1) == 'E')
-                p += 2;
-            if (At(p) != '-' || p >= _p.Length)
-                return false;
-            int q = p + 1;
-            while (At(q) == '\\' && At(q + 1) == 'E')
-                q += 2;
-            bool quoted = false;
-            while (At(q) == '\\' && At(q + 1) == 'Q')
-            {
-                q += 2;
-                if (At(q) == '\\' && At(q + 1) == 'E')
-                {
-                    q += 2;
-                    continue;
-                }
-
-                quoted = true;
-                break;
-            }
-
-            if (q >= _p.Length || (!quoted && _p[q] == ']'))
-                return false;
-            int d = _p[q];
-            int end = q + 1;
-            if (!quoted && d == '\\')
-            {
-                int at = q;
-                int e = CheckEscape(ref at, true);
-                end = at + 1;
-                if (e < 0)
-                {
-                    if (-e == Escb)
-                        e = 8;
-                    else if (-e == EscX)
-                        e = 'X';
-                    else if (-e == EscR)
-                        e = 'R';
-                    else
-                        return false;                                            // the hyphen is a literal; the escape is read again
-                }
-
-                d = e;
-            }
-
-            if (d < ch)
-                throw Err("range out of order in character class", end - 1);
-            if (d == ch)
-            {
-                _pos = end;
-                Add(set, ch, caseless);
-                if (quoted)
-                    ForceQuote();
-                return true;
-            }
-
-            for (int i = ch; i <= d; i++)
-                Add(set, i, caseless);
-            _pos = end;
-            if (quoted)
-                ForceQuote();
-            return true;
+            if (ch is '\r' or '\n')
+                _hasCrLf = true;
         }
 
-        private static void ForceQuote()
+        private void Single(bool[] set, int ch, bool caseless)
         {
-            // a range whose end is quoted leaves the class in quote mode in PCRE only through the following \E, which the reader skips on its own
+            Add(set, ch, caseless);
+            if (caseless && _clast is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
+                _clast ^= 0x20;
         }
 
         private int _ccount, _clast;
@@ -2204,7 +2296,7 @@ public sealed partial class EmbossPcre
             char terminator = _p[from + 1];
             for (int q = from + 2; q < _p.Length; q++)
             {
-                if (_p[q] == '\\' && q + 1 < _p.Length && _p[q + 1] is ']' or '\\')
+                if (_p[q] == '\\' && q + 1 < _p.Length && _p[q + 1] == ']')
                 {
                     q++;
                     continue;
