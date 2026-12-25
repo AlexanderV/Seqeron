@@ -121,11 +121,11 @@ The implementation clips edge windows to the available sequence bounds rather th
 
 **Intentionally simplified:**
 
-- The **default** `PredictDisorder` / `PredictDisorderRegions` residue score is a single-feature TOP-IDP composition average (the published Campen et al. 2008 method, applied exactly as published) without evolutionary profiles or trained model components; **consequence:** it is suited to coarse screening and is not competitive with modern predictors. For a published predictor use the IUPred2 long entry point above.
+- The **default** `PredictDisorder` / `PredictDisorderRegions` residue score is the single-feature TOP-IDP composition average (the published Campen et al. 2008 method, applied exactly as published) without evolutionary profiles or trained model components; **consequence:** it is a coarse first-pass screen (Campen's ARV 0.761 on 21-residue windows). The class also carries the published model-based predictors (IUPred1/2A/3, ANCHOR2, DisEMBL, GlobPlot, MoRFchibi 2.0, the MobiDB-lite consensus; their parameter files are the caller's licensed copies); no AUC of those methods is quoted in the library because the CAID benchmark (Necci 2021) reports AUC/Fmax in figures only.
 
 **Not implemented:**
 
-- Predictors that incorporate evolutionary profiles or predicted secondary structure and DisProt-trained models; **users should rely on:** the external tools or a DisProt-trained model ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). ESpritz-D/-N/-X (members of the MobiDB-lite consensus) are closed-source binaries with an undocumented model format and a non-commercial licence: their scores are inputs of `PredictMobiDbLiteConsensus`.
+- Predictors that incorporate evolutionary profiles (PSI-BLAST/HHblits) or predicted secondary structure, and DisProt-trained deep models such as flDPnn or SPOT-Disorder; **users should rely on:** the external tools ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). ESpritz-D/-N/-X (members of the MobiDB-lite consensus) are closed-source binaries with an undocumented model format and a non-commercial licence: their scores are inputs of `PredictMobiDbLiteConsensus`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -146,7 +146,7 @@ The implementation clips edge windows to the available sequence bounds rather th
 
 ### 6.2 Limitations
 
-The source remarks state that this code is a single-feature heuristic toolkit and not a publication-grade disorder predictor ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). It does not add evolutionary profiles, predicted structural context, or machine-learned features beyond the TOP-IDP composition signal. `windowSize < 1` is rejected; `disorderThreshold` and `minRegionLength` are not range-validated. The comparison is `score >= 0.542`, while Campen's index I = −(⟨TOP-IDP⟩ − 0.542) is exactly 0 (neither class) at equality — a measure-zero tie resolved toward disorder.
+The default `PredictDisorder` is the composition-only TOP-IDP window and is a coarse screen; the source remarks ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)) point to the model-based members of the same class (IUPred2A/3, MobiDB-lite consensus, MoRFchibi) for publication-grade work. The TOP-IDP score adds no evolutionary profile, predicted structural context, or machine-learned feature. `windowSize < 1` is rejected; `disorderThreshold` and `minRegionLength` are not range-validated. The comparison is `score >= 0.542`, while Campen's index I = −(⟨TOP-IDP⟩ − 0.542) is exactly 0 (neither class) at equality — a measure-zero tie resolved toward disorder.
 
 ## 7. Examples and Related Material
 
