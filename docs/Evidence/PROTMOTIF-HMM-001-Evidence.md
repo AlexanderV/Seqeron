@@ -24,6 +24,17 @@
 3. `p7_hmm.c` (`p7_hmm_SetComposition`): the composition used here for a file without a COMPO line (`hmmsearch` 3.4 does not call it on reading: algorithm document §5.4 #3).
 4. `p7_pipeline.c`: filters, null2, sequence and domain thresholds, E-values.
 
+### HMMER 3.4 source, `hmmalign`
+
+**URL:** https://raw.githubusercontent.com/EddyRivasLab/hmmer/hmmer-3.4/src/ (`hmmalign.c`, `tracealign.c`, `modelconfig.c`,
+`p7_alidisplay.c`, `generic_fwdback.c`, `generic_decoding.c`, `generic_optacc.c`, `impl_sse/{p7_oprofile,decoding,optacc}.c`)
+**Authority rank:** 3 (reference implementation); accessed 2026-12-25
+
+1. `p7_tracealign_computeTraces`: `p7_ProfileConfig(..., p7_UNILOCAL)`, `p7_oprofile_ReconfigLength(om, sq->n)`, Forward, Backward,
+   `p7_Decoding`, `p7_OptimalAccuracy`, `p7_OATrace`; on `eslERANGE` of the decoding the generic routines `p7_GForward`,
+   `p7_GBackward`, `p7_GDecoding`, `p7_GOptimalAccuracy`, `p7_GOATrace`.
+2. `p7_alidisplay_EncodePostProb`: `p + 0.05 >= 1.0 ? '*' : (char)((p + 0.05) * 10.0) + '0'`.
+
 ### HMMER User's Guide 3.4 (`formats.tex`)
 
 **Authority rank:** 2 (specification)
@@ -102,6 +113,17 @@ more than the MSV recurrence alone gives.
 
 ---
 
+## `hmmalign` cross-check
+
+`tools/review/oracles/B14/hmmalign_oracle.py` (HMMER 3.4 binaries, Debian 3.4+dfsg-2) compares `AlignSequence` with the
+`hmmalign --outformat Pfam` row of each sequence (match columns, residues of the aligned region, PP codes): no difference for
+the bundled Pfam profiles and random `hmmbuild` profiles (runs `60 1`: 108 profiles, 3,024 pairs; `120 2`: 168 / 4,702;
+`120 3`: 168 / 4,698; `120 4`: 168 / 4,701). Run `60 1` takes the generic fallback 249 times. `hmmalign` aborts
+("forward score underflow") on a sequence of `*` only; `AlignSequence` returns `null`.
+`Plan7ProfileHmm_AlignSequence_Tests` locks rows printed by the binary.
+
+---
+
 ## References
 
 1. HMMER 3.4. http://hmmer.org/
@@ -114,3 +136,4 @@ more than the MSV recurrence alone gives.
 ## Change History
 
 - **2026-12-23**: Created (review batch B14, F33-F35).
+- **2026-12-25**: Added `hmmalign` (`AlignSequence`, R7-1).
