@@ -411,5 +411,30 @@ public record FindPointMutationsResult(
     string Results,
     string Table);
 
+/// <summary>A sequencing read; qualities is the FASTQ quality line (omit for FASTA).</summary>
+public record SequencingReadInput(string Sequence, string? Qualities = null);
+
+/// <summary>An acquired resistance gene found in reads (identity and coverage 0-1, as find_resistance_genes).</summary>
+public record ReadResistanceItem(
+    string Gene, string AntibioticClass, string ReferenceId, double Identity, double Coverage, double Depth,
+    int ReferenceLength, int ReferenceStart, int ReferenceEnd, int AlignmentLength, int Gaps, long Score, double QValue,
+    double PValue, string Consensus);
+
+/// <summary>Result of find_resistance_genes_in_reads.</summary>
+public record FindResistanceGenesInReadsResult(IReadOnlyList<ReadResistanceItem> Hits);
+
+/// <summary>A gene found in reads by find_point_mutations_in_reads (identity and coverage in percent).</summary>
+public record PointFinderReadRegionItem(
+    string Gene, string ReferenceId, double Identity, double Coverage, double Depth, int AlignmentLength,
+    int ReferenceLength, int ReferenceStart, int ReferenceEnd);
+
+/// <summary>Result of find_point_mutations_in_reads.</summary>
+public record FindPointMutationsInReadsResult(
+    IReadOnlyList<PointFinderReadRegionItem> Regions,
+    IReadOnlyList<PointFinderVariantItem> Variants,
+    IReadOnlyList<PointFinderPhenotypeItem> Phenotypes,
+    string Results,
+    string Table);
+
 /// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>.</summary>
 public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report);

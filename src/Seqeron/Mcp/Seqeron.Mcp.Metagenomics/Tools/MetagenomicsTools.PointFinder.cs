@@ -25,22 +25,7 @@ public partial class MetagenomicsTools
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(database);
 
-        var format = database.TableFormat switch
-        {
-            "phenotypes" => MetagenomicsAnalyzer.PointFinderTableFormat.Phenotypes,
-            "resistens-overview" => MetagenomicsAnalyzer.PointFinderTableFormat.ResistensOverview,
-            _ => throw new ArgumentException($"Unknown tableFormat '{database.TableFormat}' (phenotypes or resistens-overview).", nameof(database)),
-        };
-
-        var fasta = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in database.GeneFasta)
-        {
-            if (!fasta.TryAdd(entry.Gene, entry.Fasta))
-                throw new ArgumentException($"Duplicate reference file for gene '{entry.Gene}'.", nameof(database));
-        }
-
-        var parsed = MetagenomicsAnalyzer.PointFinderDatabase.Parse(
-            database.GenesTxt, database.MutationTable, fasta, database.RnaGenesTxt, database.AntibioticClassesTxt, format);
+        var parsed = ParsePointFinder(database);
 
         var result = MetagenomicsAnalyzer.FindPointMutations(
             contigs.Select(c => (c.GeneId, c.Sequence)), parsed,
@@ -59,10 +44,36 @@ public partial class MetagenomicsTools
         return new FindPointMutationsResult(
             result.Regions.Select(r => new PointFinderRegionItem(r.Gene, r.ReferenceId, r.ContigId, r.PercentIdentity,
                 r.Coverage, r.AlignmentLength, r.ReferenceLength, r.ReferenceStart, r.ReferenceEnd, r.QueryStart, r.QueryEnd)).ToList(),
-            result.Variants.Select(v => new PointFinderVariantItem(v.Gene, v.ReferenceId, v.Name, v.Type, v.ReferenceStart,
-                v.ReferenceEnd, v.ReferenceCodon, v.VariantCodon, v.NucleotideChange, v.ReferenceAa, v.VariantAa, v.IsKnown)).ToList(),
-            result.Phenotypes.Select(p => new PointFinderPhenotypeItem(p.Antibiotic, p.Classes, p.Resistant, p.Variants, p.Pmids)).ToList(),
+            ToVariants(result),
+            ToPhenotypes(result),
             result.Results,
             result.Table);
     }
+
+    private static MetagenomicsAnalyzer.PointFinderDatabase ParsePointFinder(PointFinderDatabaseInput database)
+    {
+        var format = database.TableFormat switch
+        {
+            "phenotypes" => MetagenomicsAnalyzer.PointFinderTableFormat.Phenotypes,
+            "resistens-overview" => MetagenomicsAnalyzer.PointFinderTableFormat.ResistensOverview,
+            _ => throw new ArgumentException($"Unknown tableFormat '{database.TableFormat}' (phenotypes or resistens-overview).", nameof(database)),
+        };
+
+        var fasta = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in database.GeneFasta)
+        {
+            if (!fasta.TryAdd(entry.Gene, entry.Fasta))
+                throw new ArgumentException($"Duplicate reference file for gene '{entry.Gene}'.", nameof(database));
+        }
+
+        return MetagenomicsAnalyzer.PointFinderDatabase.Parse(
+            database.GenesTxt, database.MutationTable, fasta, database.RnaGenesTxt, database.AntibioticClassesTxt, format);
+    }
+
+    private static List<PointFinderVariantItem> ToVariants(MetagenomicsAnalyzer.PointFinderResult result)
+        => result.Variants.Select(v => new PointFinderVariantItem(v.Gene, v.ReferenceId, v.Name, v.Type, v.ReferenceStart,
+            v.ReferenceEnd, v.ReferenceCodon, v.VariantCodon, v.NucleotideChange, v.ReferenceAa, v.VariantAa, v.IsKnown)).ToList();
+
+    private static List<PointFinderPhenotypeItem> ToPhenotypes(MetagenomicsAnalyzer.PointFinderResult result)
+        => result.Phenotypes.Select(p => new PointFinderPhenotypeItem(p.Antibiotic, p.Classes, p.Resistant, p.Variants, p.Pmids)).ToList();
 }

@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **35 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **37 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -41,6 +41,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_length_biased_pathway_enrichment` | GOseq pathway over-representation corrected for gene-length selection bias (Wallenius, resampling or hypergeometric). |
 | `find_pathway_enrichment` | Hypergeometric pathway over-representation with `p.adjust` adjustment and Storey q-values. |
 | `find_point_mutations` | PointFinder chromosomal point-mutation resistance (ResFinder 4.7.3): per-gene search, codon / nucleotide comparison, indels, premature stops, RNA genes, promoters, phenotypes and the unknown-mutation report, over one caller-supplied species database. |
+| `find_point_mutations_in_reads` | The same PointFinder analysis directly from sequencing reads (ResFinder 4.7.3 read input: KMA 1.4.14 mapping, incl. `--nanopore`), over one caller-supplied species database. |
+| `find_resistance_genes_in_reads` | Acquired resistance genes directly from sequencing reads (ResFinder 4.7.3 read input: one KMA database per antibiotic class; depth, coverage, identity, consensus). |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
 | `find_resistance_genes_in_contigs` | CARD RGI on contigs: Prodigal ORF calling, protein models with the Strict-to-Perfect nudge, rRNA models. |
 | `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |

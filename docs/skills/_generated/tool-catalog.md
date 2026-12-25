@@ -575,7 +575,7 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Metagenomics (35 tools)
+## Metagenomics (37 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -601,8 +601,10 @@
 | `find_length_biased_pathway_enrichment` | `MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased` | [doc](../../mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md) |
 | `find_pathway_enrichment` | `MetagenomicsAnalyzer.FindPathwayEnrichment` | [doc](../../mcp/tools/metagenomics/find_pathway_enrichment.md) |
 | `find_point_mutations` | `MetagenomicsAnalyzer.FindPointMutations` | [doc](../../mcp/tools/metagenomics/find_point_mutations.md) |
+| `find_point_mutations_in_reads` | `MetagenomicsAnalyzer.FindPointMutationsInReads` | [doc](../../mcp/tools/metagenomics/find_point_mutations_in_reads.md) |
 | `find_resistance_genes` | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../mcp/tools/metagenomics/find_resistance_genes.md) |
 | `find_resistance_genes_in_contigs` | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | [doc](../../mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) |
+| `find_resistance_genes_in_reads` | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | [doc](../../mcp/tools/metagenomics/find_resistance_genes_in_reads.md) |
 | `find_significant_taxa` | `MetagenomicsAnalyzer.FindSignificantTaxa` | [doc](../../mcp/tools/metagenomics/find_significant_taxa.md) |
 | `fit_core_new_gene_decay` | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../mcp/tools/metagenomics/fit_heaps_law.md) |

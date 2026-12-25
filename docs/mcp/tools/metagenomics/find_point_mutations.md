@@ -51,7 +51,7 @@ A missing contig or database, an unknown tableFormat, a repeated or missing refe
 
 ## Limitations
 
-Assembled contigs only: ResFinder's KMA read mapping and its HTML/JSON file layout are not provided. Databases are caller-supplied; none is bundled.
+Assembled contigs; for sequencing reads use `find_point_mutations_in_reads`. ResFinder's HTML/JSON file layout is not provided. Databases are caller-supplied; none is bundled.
 
 ## Example
 

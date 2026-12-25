@@ -3976,6 +3976,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.PointFinder.cs"
   },
   {
+    "tool": "find_point_mutations_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPointMutationsInReads",
+    "docPath": "docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs"
+  },
+  {
     "tool": "find_resistance_genes",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
@@ -3988,6 +3995,13 @@
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenesInContigs",
     "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiContigs.cs"
+  },
+  {
+    "tool": "find_resistance_genes_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads",
+    "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs"
   },
   {
     "tool": "find_significant_taxa",
