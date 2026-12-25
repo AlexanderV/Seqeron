@@ -22,7 +22,8 @@ unique within a genome.
 - `method: "kmer"` (default): alignment-free 5-mer Jaccard ranking with `minIdentity` and
   `minCoverage`; for coding sequences of closely related genomes.
 - `method: "protein_alignment"`: Moreno-Hagelsieb & Latimer (2008) on amino-acid sequences
-  (Smith-Waterman BLOSUM62; best hit by bit score then E-value; `maxEValue`, `minCoverage`).
+  (Smith-Waterman BLOSUM62 as `blastp -use_sw_tback`, with composition-based statistics
+  `compositionBasedStatistics`, default 2; best hit by bit score then E-value; `maxEValue`, `minCoverage`).
 
 ## Core Documentation Reference
 
@@ -38,6 +39,7 @@ unique within a genome.
 | `minCoverage` | number | No | Minimum coverage of at least one of the two sequences (default 0.5) |
 | `method` | string | No | `kmer` (default) or `protein_alignment` |
 | `maxEValue` | number | No | Maximum E-value, `protein_alignment` only (default 1e-6) |
+| `compositionBasedStatistics` | integer | No | BLASTP `-comp_based_stats`, `protein_alignment` only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional matrix adjustment (default), 3 unconditional |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence }`.
 

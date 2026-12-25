@@ -2,8 +2,12 @@
 // Evidence: docs/Evidence/COMPGEN-ORTHO-001-Evidence.md
 // Sources: Moreno-Hagelsieb & Latimer (2008) Bioinformatics 24:319 (bit-score ranking, E <= 1e-6, >= 50% coverage);
 //          Remm, Storm & Sonnhammer (2001) J Mol Biol 314:1041 and InParanoid 4.1 (in-paralog rules and defaults).
-// Reference values: NCBI BLAST+ 2.12.0 blastp -seg no -comp_based_stats 0 -use_sw_tback.
+// Reference values: NCBI BLAST+ 2.12.0 blastp -use_sw_tback -comp_based_stats 0..3 (default 2); golden cases from
+// tools/review/oracles/B18/blastp_comp_based_stats_oracle.py.
 
+using System.IO.Compression;
+using System.Text.Json;
+using Seqeron.Genomics.Alignment;
 using static Seqeron.Genomics.Analysis.ComparativeGenomics;
 
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
@@ -21,23 +25,101 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
     private static HomologyHit Hit(string q, string s, double bits, double eValue = 1e-20, int span = 100)
         => new(q, s, bits, eValue, 100, 100, span, span, span, span);
 
-    [Test]
-    public void SearchProteinHits_MatchesBlastp()
+    // blastp: raw score, E-value (3 significant digits) and 64/80 identities of P1 against Q1 per -comp_based_stats.
+    [TestCase(BlastCompositionAdjustment.Mode.None, 361, 8.61e-52)]
+    [TestCase(BlastCompositionAdjustment.Mode.ScaleMatrix, 356, 5.27e-51)]
+    [TestCase(BlastCompositionAdjustment.Mode.Conditional, 367, 1.21e-52)]
+    [TestCase(BlastCompositionAdjustment.Mode.Unconditional, 367, 1.21e-52)]
+    public void SearchProteinHits_MatchesBlastp(BlastCompositionAdjustment.Mode mode, int score, double eValue)
     {
         var hit = SearchProteinHits(
-            new[] { Protein("p1", P1) }, new[] { Protein("q1", Q1), Protein("o1", O1) })
+            new[] { Protein("p1", P1) }, new[] { Protein("q1", Q1), Protein("o1", O1) }, compositionBasedStatistics: mode)
             .Single(h => h.SubjectId == "q1");
 
         Assert.Multiple(() =>
         {
-            // blastp: score 361, bit score 143 (361 -> (0.267*361 - ln 0.041)/ln 2), E 8.61e-52, 64/80 identities.
-            Assert.That(hit.BitScore, Is.EqualTo((0.267 * 361 - Math.Log(0.041)) / Math.Log(2)).Within(1e-9));
-            Assert.That(hit.EValue, Is.EqualTo(8.61e-52).Within(0.005e-52));
+            Assert.That(hit.BitScore, Is.EqualTo(Bits(score)).Within(1e-9));
+            Assert.That(hit.EValue, Is.EqualTo(eValue).Within(0.005 * eValue));
             Assert.That(hit.Identities, Is.EqualTo(64));
             Assert.That(hit.AlignmentColumns, Is.EqualTo(80));
             Assert.That(hit.QueryMatchSpan, Is.EqualTo(80));
         });
     }
+
+    [Test]
+    public void SearchProteinHits_DefaultIsBlastpCompositionBasedStats2()
+    {
+        var hit = SearchProteinHits(new[] { Protein("p1", P1) }, new[] { Protein("q1", Q1), Protein("o1", O1) })
+            .Single(h => h.SubjectId == "q1");
+
+        Assert.That(hit.BitScore, Is.EqualTo(Bits(367)).Within(1e-9));
+    }
+
+    // Every hit blastp 2.12.0 reports for the golden protein sets (biased and low-complexity compositions, X U B Z J O,
+    // near-identical copies, long gaps) is found with its score, E-value and alignment extent. blastp can report several
+    // equally scoring HSPs (any one is accepted); the exhaustive search also reports pairs blastp's seeding misses.
+    [Test]
+    public void SearchProteinHits_ReproducesBlastpCompositionBasedStatistics()
+    {
+        using var stream = typeof(ComparativeGenomics_AlignmentOrthology_Tests).Assembly.GetManifestResourceStream(
+            "Seqeron.Genomics.Tests.TestData.Orthology.blastp_comp_based_stats.jsonl.gz")!;
+        using var reader = new StreamReader(new GZipStream(stream, CompressionMode.Decompress));
+
+        var failures = new List<string>();
+        int checkedHits = 0, caseIndex = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            var json = JsonDocument.Parse(line).RootElement;
+            var q = json.GetProperty("q").EnumerateArray().Select((e, i) => Protein($"q{i}", e.GetString()!)).ToArray();
+            var db = json.GetProperty("db").EnumerateArray().Select((e, i) => Protein($"db{i}", e.GetString()!)).ToArray();
+
+            for (int mode = 0; mode < 4; mode++)
+            {
+                var ours = SearchProteinHits(q, db, 10, (BlastCompositionAdjustment.Mode)mode)
+                    .ToDictionary(h => (h.QueryId, h.SubjectId));
+                foreach (var expected in json.GetProperty("hits")[mode].EnumerateArray())
+                {
+                    checkedHits++;
+                    var key = ($"q{expected[0].GetInt32()}", $"db{expected[1].GetInt32()}");
+                    double eValue = expected[3].GetDouble();
+                    if (!ours.TryGetValue(key, out var hit))
+                    {
+                        failures.Add($"case {caseIndex} mode {mode} {key}: missing");
+                        continue;
+                    }
+
+                    bool sameEValue = Math.Abs(hit.EValue - eValue) <= PrintedEValueTolerance(eValue);
+                    bool sameAlignment = expected[4].EnumerateArray().Any(a =>
+                        hit.QueryMatchSpan == a[0].GetInt32() && hit.SubjectMatchSpan == a[1].GetInt32() &&
+                        hit.AlignmentColumns == a[2].GetInt32() && hit.Identities == a[3].GetInt32());
+                    if (Math.Abs(hit.BitScore - Bits(expected[2].GetInt32())) > 1e-9 || !sameEValue || !sameAlignment)
+                        failures.Add($"case {caseIndex} mode {mode} {key}: {hit} != {expected}");
+                }
+            }
+
+            caseIndex++;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(checkedHits, Is.GreaterThan(300));
+            Assert.That(failures, Is.Empty);
+        });
+    }
+
+    // Half a unit of the last digit blastp prints: 0.0 below 1e-180, %.0e below 1e-99, %.2e below 9e-4, then 3, 2, 1, 0 decimals.
+    private static double PrintedEValueTolerance(double eValue) => eValue switch
+    {
+        0 => 1e-179,
+        < 1e-99 => 0.51 * Math.Pow(10, Math.Floor(Math.Log10(eValue))),
+        < 9e-4 => 0.0051 * Math.Pow(10, Math.Floor(Math.Log10(eValue))),
+        < 0.1 => 0.00051,
+        < 1 => 0.0051,
+        < 10 => 0.051,
+        _ => 0.51,
+    };
+
+    private static double Bits(int score) => (0.267 * score - Math.Log(0.041)) / Math.Log(2);
 
     [Test]
     public void FindOrthologsByAlignment_DivergedProteins_FoundWhereKmerRankingFindsNothing()
@@ -162,6 +244,22 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
     }
 
     [Test]
+    public void FindInParanoidGroups_TwoPass_ScoresOfTheSecondPassAreUnadjusted()
+    {
+        // InParanoid 4.1 do_blast_2pass: -C3 selects the pairs, -C0 -FF scores them (P1-Q1: blastp 361 -> 143.67 bits,
+        // self hits of P1 and Q1 likewise unadjusted); one pass (-C2) scores P1-Q1 with 367 -> 145.98 bits.
+        var a = new[] { Protein("p1", P1) };
+        var b = new[] { Protein("q1", Q1), Protein("o1", O1) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindInParanoidGroups(a, b).Single().Score, Is.EqualTo(144));
+            Assert.That(FindInParanoidGroups(a, b, new InParanoidOptions { TwoPassBlast = false }).Single().Score,
+                Is.EqualTo(146));
+        });
+    }
+
+    [Test]
     public void AlignmentOrthology_NullAndDuplicateArguments_Throw()
     {
         var one = new[] { Protein("a", P1) };
@@ -171,6 +269,10 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
             Assert.Throws<ArgumentNullException>(() => FindOrthologsByAlignment(null!, one));
             Assert.Throws<ArgumentNullException>(() => FindOrthologsFromHits(none, null!));
             Assert.Throws<ArgumentNullException>(() => SearchProteinHits(one, null!));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => SearchProteinHits(one, one, compositionBasedStatistics: (BlastCompositionAdjustment.Mode)4));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindOrthologsByAlignment(one, one, compositionBasedStatistics: (BlastCompositionAdjustment.Mode)(-1)));
             Assert.Throws<ArgumentNullException>(() => FindInParanoidGroups(one, null!));
             Assert.Throws<ArgumentException>(() => FindInParanoidGroupsFromHits(
                 new[] { "a", "a" }, new[] { "b" }, none, none, none, none));

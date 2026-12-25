@@ -98,7 +98,7 @@ Best-hit selection: maximum similarity score; ties broken by larger coverage, th
 - `ComparativeGenomics.FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage)`: the canonical RBH entry point.
 - `ComparativeGenomics.FindOrthologs(...)`: delegates to `FindReciprocalBestHits` (orthology by RBH is the same criterion).
 - `ComparativeGenomics.FindBestHit(...)` (private): selects the single best qualifying hit with deterministic tie-break.
-- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments (see [Ortholog_Identification](./Ortholog_Identification.md)).
+- `ComparativeGenomics.FindOrthologsByAlignment(...)` / `FindOrthologsFromHits(...)`: the criterion of [1] on protein alignments, computed as `blastp -use_sw_tback` with `-comp_based_stats 2` by default (see [Ortholog_Identification](./Ortholog_Identification.md)).
 - MCP `find_reciprocal_best_hits`: `method` = `kmer` (default, this entry point) or `protein_alignment` (`FindOrthologsByAlignment`).
 
 Exact ties are broken (coverage, then ordinal id), so of several identical paralogs one is paired; some tools instead drop tied best hits (Cock et al. 2015 `blast_rbh.py`).

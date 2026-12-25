@@ -53,11 +53,13 @@
 
 ---
 
-| `SearchProteinHits` / `FindOrthologsByAlignment` / `FindOrthologsFromHits` | ComparativeGenomics | Canonical | Moreno-Hagelsieb RBH on BLOSUM62 bit scores; values locked to blastp 2.12 |
+| `SearchProteinHits` / `FindOrthologsByAlignment` / `FindOrthologsFromHits` | ComparativeGenomics | Canonical | Moreno-Hagelsieb RBH on BLOSUM62 bit scores; `-comp_based_stats` 0-3 (default 2); values locked to blastp 2.12 |
 | `FindInParanoidGroups` / `FindInParanoidGroupsFromHits` | ComparativeGenomics | Canonical | InParanoid seed orthologs, in-paralog confidence, group rules, outgroup |
 
-Alignment-method tests: `Unit/Analysis/ComparativeGenomics_AlignmentOrthology_Tests.cs` (blastp values; InParanoid rules
-worked by hand: confidence 0.5, out-paralog exclusion, 0.05 cut-off, score averaging, merge of equal seed pairs, 50-bit outgroup).
+Alignment-method tests: `Unit/Analysis/ComparativeGenomics_AlignmentOrthology_Tests.cs` (blastp values per `-comp_based_stats`;
+golden blastp hits of `TestData/Orthology/blastp_comp_based_stats.jsonl.gz`, generator
+`tools/review/oracles/B18/blastp_comp_based_stats_oracle.py`; InParanoid two-pass scores; InParanoid rules worked by hand:
+confidence 0.5, out-paralog exclusion, 0.05 cut-off, score averaging, merge of equal seed pairs, 50-bit outgroup).
 
 ---
 

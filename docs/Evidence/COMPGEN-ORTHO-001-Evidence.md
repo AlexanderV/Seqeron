@@ -170,6 +170,18 @@ that `FindParalogs` yields in-paralogs is withdrawn: in-paralogs are defined rel
 
 ---
 
+## Composition-based statistics (2026-12-25)
+
+**Opened:** NCBI C++ Toolkit master (raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public): `blast_kappa.c`,
+`redo_alignment.c`, `smith_waterman.c`, `composition_adjustment.c`, `blast_parameters.c`, `blast_stat.c`
+(`BLAST_SpougeStoE`, `BlastScoreBlkProteinMatrixLoad`), `util/tables/sm_blosum62.c`. InParanoid 4.1 `inparanoid.pl` of the
+PGAP 1.2.1 tarball (SourceForge; read, not executed): `do_blast_2pass` runs `blastall -C3 -F"m S" -z 5000000` then
+`-C0 -FF -z 5000000` on the hits of pass 1, parser cut-off 40 bits; the script's one-pass branch uses no `-C`.
+Moreno-Hagelsieb & Latimer's recommendation (soft masking, final Smith-Waterman) keeps blastp's composition statistics;
+the built-in default is therefore blastp's `-comp_based_stats 2`, and InParanoid's two passes for `FindInParanoidGroups`.
+
+**Cross-checks (blastp 2.12.0 `-use_sw_tback`):** see Ortholog_Identification.md section 5.5.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.
