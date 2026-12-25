@@ -238,7 +238,9 @@ public class OncologyAnnotationFuzzTests
         var genomeCorrect = PredictFunctionalImpact(Snv("chr1", 107, "A", "T"), CodingTranscript(), RefWindow, RefStart);
 
         // Now LIE: claim REF is 'G' (it is genomically 'A') at the same site, same ALT.
-        var lyingRef = PredictFunctionalImpact(Snv("chr1", 107, "G", "T"), CodingTranscript(), RefWindow, RefStart);
+        // checkReference: false = VEP without --check_ref. The default rejects the mismatch (test below).
+        var lyingRef = PredictFunctionalImpact(Snv("chr1", 107, "G", "T"), CodingTranscript(), RefWindow, RefStart,
+            checkReference: false);
 
         AssertWellFormed(lyingRef);
         lyingRef.Consequence.Should().Be(genomeCorrect.Consequence,
@@ -258,7 +260,8 @@ public class OncologyAnnotationFuzzTests
         for (int i = 0; i < 200; i++)
         {
             char fakeRef = bases[rng.Next(bases.Length)];
-            var fi = PredictFunctionalImpact(Snv("chr1", 107, fakeRef.ToString(), "T"), CodingTranscript(), RefWindow, RefStart);
+            var fi = PredictFunctionalImpact(Snv("chr1", 107, fakeRef.ToString(), "T"), CodingTranscript(), RefWindow,
+                RefStart, checkReference: false);
 
             AssertWellFormed(fi);
             fi.Consequence.Should().Be(genomeCorrect.Consequence,
@@ -266,8 +269,33 @@ public class OncologyAnnotationFuzzTests
         }
 
         // VEP release/115: a REF that is not A/C/G/T has no reference codon -> coding_sequence_variant.
-        PredictFunctionalImpact(Snv("chr1", 107, "N", "T"), CodingTranscript(), RefWindow, RefStart)
+        PredictFunctionalImpact(Snv("chr1", 107, "N", "T"), CodingTranscript(), RefWindow, RefStart,
+                checkReference: false)
             .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
+    }
+
+    // Default mode (VEP --check_ref, bcftools norm -c e): a REF that is not the genome's is rejected with the
+    // documented ArgumentException; a REF that agrees, in either case, is annotated.
+    [Test]
+    public void Mc_StatedRefDisagreesWithGenome_DefaultMode_ThrowsDocumentedArgumentException()
+    {
+        foreach (char fakeRef in "ACGTNacgtn")
+        {
+            var variant = Snv("chr1", 107, fakeRef.ToString(), "T");
+            var act = () => PredictFunctionalImpact(variant, CodingTranscript(), RefWindow, RefStart);
+            var annotate = () => Annotate(new[] { variant }, new[] { CodingTranscript() }, RefWindow, RefStart).ToList();
+
+            if (char.ToUpperInvariant(fakeRef) == 'A')
+            {
+                act().Consequence.Should().Be(ConsequenceType.MissenseVariant);
+                annotate().Should().ContainSingle();
+            }
+            else
+            {
+                act.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+                annotate.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+            }
+        }
     }
 
     // ────────────────────────────── MC: empty alt ───────────────────────────

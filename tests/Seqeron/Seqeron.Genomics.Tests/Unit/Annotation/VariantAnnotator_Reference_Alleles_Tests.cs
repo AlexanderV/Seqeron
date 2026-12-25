@@ -76,6 +76,22 @@ public class VariantAnnotator_Reference_Alleles_Tests
         });
     }
 
+    // VEP without --check_ref: the stated REF is not validated, the codon comes from the reference.
+    [Test]
+    public void ReferenceAlleleMismatch_CheckDisabled_ReadsTheReference()
+    {
+        var wrong = Snv("1", 5, "G", "A");
+        Transcript[] one = [Both[0]];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PredictFunctionalImpact(wrong, one[0], Chr1, checkReference: false).AminoAcidChange,
+                Is.EqualTo("p.A2D"));
+            Assert.That(Annotate([wrong], one, Chr1, checkReference: false).Single().AminoAcidChange,
+                Is.EqualTo("p.A2D"));
+        });
+    }
+
     [Test]
     public void ByChromosome_MissingReference_Throws()
     {
