@@ -668,6 +668,7 @@
 | delta_filter_alignments | Chromosome | GenomeAssemblyAnalyzer.DeltaFilter | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1485 | 0/0 | – | – | Build-Ready |
 | dnadiff_assemblies | Chromosome | GenomeAssemblyAnalyzer.Dnadiff | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324 | 0/0 | – | – | Build-Ready |
 | evaluate_assembly_reference | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305 | 0/0 | – | – | Build-Ready |
+| evaluate_assembly_metaquast | Chromosome | GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MetaQuast.cs#L71 | 0/0 | – | – | Build-Ready |
 | find_protein_marker_hits | Chromosome | GenomeAssemblyAnalyzer.FindProteinMarkerHits | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L153 | 0/0 | – | – | Build-Ready |
 | find_spliced_protein_hits | Chromosome | GenomeAssemblyAnalyzer.FindSplicedProteinHits | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495 | 0/0 | – | – | Build-Ready |
 | fit_genomescope_model | Chromosome | GenomeAssemblyAnalyzer.FitGenomeScopeModel | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94 | 0/0 | – | – | Build-Ready |
