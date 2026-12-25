@@ -23,11 +23,34 @@ public partial class MetagenomicsTools
         [Description("Taxonomy group of the point-mutation, susceptibility and suppression tables (amrfinder --organism; see taxgroup.tsv); omit for none.")] string? organism = null,
         [Description("The organism is an NCBI GPipe organism name (amrfinder --gpipe_org).")] bool gpipeOrganism = false,
         [Description("Also report the proteins common to the taxonomy group (amrfinder --report_common; needs organism and plus).")] bool reportCommon = false,
-        [Description("Also return the table of all point mutations of the organism (amrfinder --mutation_all).")] bool mutationAll = false)
+        [Description("Also return the table of all point mutations of the organism (amrfinder --mutation_all).")] bool mutationAll = false,
+        [Description("Local GFF file of the protein locations (amrfinder -g), instead of annotation. The protein and contig geneId values are then the FASTA deflines (identifier and comment).")] string? gffFile = null,
+        [Description("Type of the GFF file (amrfinder --annotation_format): bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast or standard.")] string annotationFormat = "genbank",
+        [Description("Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).")] bool pgap = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databaseDirectory);
         if (!Directory.Exists(databaseDirectory))
             throw new ArgumentException($"Database directory '{databaseDirectory}' does not exist.", nameof(databaseDirectory));
+
+        var proteinRecords = proteins?.Select(p => (p.GeneId, p.Sequence)).ToList();
+        var contigRecords = contigs?.Select(c => (c.GeneId, c.Sequence)).ToList();
+        if (gffFile is not null)
+        {
+            if (annotation is not null)
+                throw new ArgumentException("Give either gffFile or annotation.", nameof(gffFile));
+            if (proteinRecords is null)
+                throw new ArgumentException("A GFF file needs proteins.", nameof(gffFile));
+            if (!File.Exists(gffFile))
+                throw new ArgumentException($"GFF file '{gffFile}' does not exist.", nameof(gffFile));
+            annotation = MetagenomicsAnalyzer.ReadAmrGff(File.ReadAllText(gffFile), proteinRecords, contigRecords,
+                MetagenomicsAnalyzer.ParseAmrAnnotationFormat(annotationFormat), pgap);
+            proteinRecords = proteinRecords.Select(Identifier).ToList();
+            contigRecords = contigRecords?.Select(Identifier).ToList();
+        }
+        else if (pgap || annotationFormat != "genbank")
+        {
+            throw new ArgumentException("annotationFormat and pgap apply to gffFile.", nameof(gffFile));
+        }
 
         var database = MetagenomicsAnalyzer.AmrFinderDatabase.Parse(
             ReadDatabaseFile(databaseDirectory, "fam.tsv"), ReadDatabaseFile(databaseDirectory, "AMRProt.fa"),
@@ -35,8 +58,8 @@ public partial class MetagenomicsTools
             string.IsNullOrWhiteSpace(organism) ? null : MetagenomicsAnalyzer.AmrOrganismData.ReadDirectory(databaseDirectory));
         var report = MetagenomicsAnalyzer.FindAmrReport(
             database,
-            proteins?.Select(p => (p.GeneId, p.Sequence)).ToList(),
-            contigs?.Select(c => (c.GeneId, c.Sequence)).ToList(),
+            proteinRecords,
+            contigRecords,
             annotation,
             new MetagenomicsAnalyzer.AmrFinderOptions
             {
@@ -54,6 +77,10 @@ public partial class MetagenomicsTools
         return new FindAmrElementsResult(report.Hits, MetagenomicsAnalyzer.ToAmrFinderTsv(report.Hits, withContigs),
             mutationAll ? MetagenomicsAnalyzer.ToAmrFinderTsv(report.AllMutations, withContigs) : null);
     }
+
+    // the FASTA identifier: the first word of the defline
+    private static (string, string) Identifier((string GeneId, string Sequence) record)
+        => (record.GeneId.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? record.GeneId, record.Sequence);
 
     private static string ReadDatabaseFile(string databaseDirectory, string name)
     {

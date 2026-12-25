@@ -172,6 +172,24 @@
         "description": "Also return the table of all point mutations seen (amrfinder --mutation_all).",
         "type": "boolean",
         "default": false
+      },
+      "gffFile": {
+        "description": "Local GFF file of the protein locations (amrfinder -g), instead of annotation. The protein and contig geneId values are then the FASTA deflines (identifier and comment).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "annotationFormat": {
+        "description": "Type of the GFF file (amrfinder --annotation_format): bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast or standard.",
+        "type": "string",
+        "default": "genbank"
+      },
+      "pgap": {
+        "description": "Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [
@@ -179,7 +197,7 @@
     ]
   },
   "errors": [
-    "A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but no annotation, or an option out of range is rejected."
+    "A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but neither annotation nor a GFF file, a GFF file that gff_check rejects, or an option out of range is rejected."
   ],
   "examples": [
     {

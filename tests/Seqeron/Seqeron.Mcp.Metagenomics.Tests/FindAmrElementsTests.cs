@@ -84,6 +84,26 @@ public class FindAmrElementsTests
         Assert.That(result.Report, Is.EqualTo(Expected("expected_both.tsv")));
     }
 
+    // amrfinder -g gff --annotation_format genbank --pgap (amrfinder_gff_oracle.py fixture): the deflines are the geneIds
+    [Test]
+    public void FindAmrElements_GffFile_EqualsAmrFinderReport()
+    {
+        var sequences = Fasta("prot.fa").Concat(Fasta("dna.fa")).ToDictionary(r => r.GeneId.Split(' ')[0], r => r.Sequence);
+        var records = Text("pgap.ids", "AmrGff").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).ToList();
+        List<GeneInput> Records(string kind) => records.Where(f => f[0] == kind).Select(f => new GeneInput(f[1], sequences[f[2]])).ToList();
+        string gff = Path.Combine(_directory, "annot.gff");
+        File.WriteAllText(gff, Text("pgap.gff", "AmrGff"));
+
+        var result = MetagenomicsTools.FindAmrElements(_directory, Records("P"), Records("C"), plus: false, gffFile: gff, pgap: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Report, Is.EqualTo(Expected("pgap.expected.tsv", "AmrGff")));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindAmrElements(_directory, Records("P"), pgap: true));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.FindAmrElements(_directory, gffFile: gff, contigs: Records("C")));
+        });
+    }
+
     // ---- --organism (WP23): the database directory also holds the organism tables of the AmrFinderOrganism fixture ----
 
     private string _organismDirectory = string.Empty;

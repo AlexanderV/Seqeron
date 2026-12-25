@@ -165,6 +165,18 @@ Differential tests (random data, genes of resfinder_db, pointfinder_db, disinfin
 
 ---
 
+### 4.z AMRFinderPlus `-g` GFF files (B17 WP27)
+
+`MetagenomicsAnalyzer_AmrGff_Tests`; the expected reports are the output of the unmodified `amrfinder` 4.2.22 on the GFF
+files of `TestData/AmrGff` (`tools/review/oracles/B17/amrfinder_gff_oracle.py fixtures`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| AMR-G1 | One GFF file of each `--annotation_format` (bakta ... standard; `--pgap` with `lcl|` contigs) | report identical to `amrfinder -p -n -g` |
+| AMR-G2 | Percent encoding, `project:` prefix, gene + CDS rows of one locus | one locus |
+| AMR-G3 | PGAP `project:accession` | `gnl|project|accession` |
+| AMR-G4 | Malformed line, unknown protein / contig, duplicate identifier, `--pgap` with another format | exceptions as `gff_check` |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
@@ -179,3 +191,4 @@ Differential tests (random data, genes of resfinder_db, pointfinder_db, disinfin
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiContigs_Tests.cs` (fixture `TestData/Rgi/rgi_contig_cases.json.gz`)
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesInContigsTests.cs`
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`, `FindAmrElementsTests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrGff_Tests.cs`

@@ -187,7 +187,7 @@ Port of RGI 6.0.8 (`app/ORF.py`, `RGI.py`, `Filter.py`, `Base.py`).
   when the reference CDS is complete. A hit whose extended / trimmed translation equals the reference becomes Perfect.
 - **rRNA models** run on the contigs (§2.3). When no ORF is found on any contig RGI reports nothing, rRNA hits included.
 - AMRFinderPlus predicts no genes: `-n` alone is a translated search, `-n -p -g` takes the caller's annotation
-  (§2.5), so no ORF calling applies to it.
+  (§2.5; `ReadAmrGff` reads it from a GFF file), so no ORF calling applies to it.
 
 ### 2.7 Read input (ResFinder `-ifq`, KMA 1.4.14 [10])
 
@@ -233,6 +233,7 @@ entry; RNA genes get the protein table layout (the whole template name is looked
 | `FindAntibioticResistanceGenesInReads` | reads, mates, reference genes (one KMA database per class), identity 0.90, coverage 0.60, `KmaOptions` | `ReadResistanceHit` (identity, coverage, depth, ResFinder's reference positions, alignment) |
 | `FindPointMutationsInReads` | reads, mates, `PointFinderDatabase`, `PointFinderOptions` (with `Nanopore`), KMA index records (default: the genes in file-name order) | `PointFinderResult` (regions with depth, no contig coordinates) |
 | `FindAmrElements` | `AmrFinderDatabase` (`Parse` of fam.tsv, AMRProt.fa, AMR.LIB), proteins and/or contigs, annotation (required for both), `AmrFinderOptions` (Plus false, MinIdentity null, MinPartialCoverage 0.5, ReportAllEqual false, TranslationTable 11) | `AmrFinderHit` rows in `amrfinder` order; `ToAmrFinderTsv` |
+| `ReadAmrGff` (`-g`, `--annotation_format`, `--pgap`) | GFF text, protein and contig records (defline, sequence), `AmrAnnotationFormat` (Genbank) | the annotation of `FindAmrElements`, identifiers being the first word of the deflines; errors as `gff_check` |
 | `ClassifyAmrHits` | database, `AmrAlignment` HSPs of blastp / tblastn, `AmrHmmHit` rows, options, annotation, contig lengths | the same rows from precomputed searches (`amr_report`) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 
@@ -324,7 +325,7 @@ unit-test values.
 |---|------|--------|
 | 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 | 2 | PointFinder `-g` | ResFinder 4.7.3 writes the two text files, then stops with `KeyError: 'excluded'` (no JSON, no phenotypes); the full result is returned and the text equals ResFinder's |
-| 4 | AMRFinderPlus | GFF files are not parsed (loci are given as objects); the organism tables, `stx.prot` and the database files are caller-supplied (`AmrOrganismData`) |
+| 4 | AMRFinderPlus | the organism tables, `stx.prot` and the database files are caller-supplied (`AmrOrganismData`); GFF files are read by `ReadAmrGff` (`-g`; contig and protein identifiers follow `--annotation_format`) |
 | 7 | Read input, stale ConClave assignment (KMA defect 1) | when the stale buffer value is no template KMA writes outside its arrays; such a pair is skipped |
 | 5 | RGI contig input, metagenomic mode | the library's own pre-trained models instead of Prodigal's 50 GPL-3.0 models, unless the caller passes them (`MetagenomicModels`); with Prodigal's models the output equals RGI's |
 | 6 | RGI contig input | Prodigal's truncation of training input beyond 32 Mb is not reproduced; DIAMOND and pyrodigal ORF finder options of RGI are not provided |

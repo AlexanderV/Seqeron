@@ -1,0 +1,10 @@
+##gff-version 3
+c05	Protein Homology	CDS	81	485	.	+	0	ID=LT_003;partial=01
+c08	src	gene	101	961	12.5	+	0	gene=abc; ID=LT_007;partial=00
+# comment
+c06	Protein Homology	CDS	101	1540	12.5	+	0	 Note = x;ID=LT_001;partial=00;partial=true
+ c01	.	CDS	151	1011	12.5	+	0	 Note = x;ID=LT_002;partial=00;
+c02	src	CDS	121	981	.	-	0	ID=LT_006;partial=01
+c07	.	gene	101	1060	.	+	0	ID=LT_000;partial=01
+c01	src	gene	1102	1506	.	-	0	ID=LT_004;partial=00
+c07	Protein Homology	CDS	1071	1340	12.5	+	0	 Note = x;ID=LT_005;partial=01

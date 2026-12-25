@@ -1,0 +1,16 @@
+P	acc0|ID:100|g0|	p08_fusion
+P	acc1|ID:101|g1|	p06_curated_parent
+P	acc2|ID:102|g2|	p09_stx
+P	acc3|ID:103|g3|	p01_allele
+P	acc4|ID:104|g4|	p02_exact
+P	acc5|ID:105|g5|	p05_stop
+P	acc6|ID:106|g6|	p10_stx
+P	acc7|ID:107|g7|	p03_blast
+C	c01	c01
+C	c02	c02
+C	c03	c03
+C	c04	c04
+C	c05	c05
+C	c06	c06
+C	c07	c07
+C	c08	c08

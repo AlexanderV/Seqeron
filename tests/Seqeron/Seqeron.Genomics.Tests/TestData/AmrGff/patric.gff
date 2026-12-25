@@ -1,0 +1,13 @@
+##gff-version 3
+ c02	.	gene	121	981	12.5	-	0	ID=p03_blast;locus_tag=LT_002
+accn|c01	Protein Homology	gene	1102	1506	.	-	0	ID=p02_exact;locus_tag=LT_001
+accn|c01	src	tRNA	x	y	.	?	.	Name=ignored
+c06	Protein Homology	gene	101	1540	.	+	0	gene=abc; ID=p08_fusion;locus_tag=LT_004
+accn|c01	Protein Homology	gene	1102	1506	.	-	0	ID=p02_exact;locus_tag=LT_001
+c06	Protein Homology	gene	101	1540	.	+	0	gene=abc; ID=p08_fusion;locus_tag=LT_004
+accn|c01	src	CDS	151	1011	.	+	0	product=beta%2Dlactamase;ID="p01_allele"
+c08	Protein Homology	gene	101	961	12.5	+	0	 Note = x;ID=p06_curated_parent;gbkey=CDS
+c07	src	gene	101	1060	.	+	0	ID=p09_stx
+c05	.	gene	81	485	.	+	0	product=beta%2Dlactamase;ID=p05_stop
+ c07	Protein Homology	gene	1071	1340	.	+	0	ID=p10_stx;locus_tag=LT_007
+accn|c01	src	gene	151	1011	.	+	0	product=beta%2Dlactamase;ID="p01_allele"

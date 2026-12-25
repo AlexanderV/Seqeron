@@ -27,7 +27,10 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 | `databaseDirectory` | string | Yes | Local AMRFinderPlus database directory (`fam.tsv`, `AMRProt.fa`, and `AMR.LIB` for protein input). |
 | `proteins` | object[] | No | Proteins (`geneId`, `sequence`), as `-p`. |
 | `contigs` | object[] | No | Contigs (`geneId`, `sequence`), as `-n`. At least one of `proteins` and `contigs`. |
-| `annotation` | object[] | No | `proteinId`, `contigId`, `start`, `end` (1-based), `forwardStrand`; required when both inputs are given (`-g`). |
+| `annotation` | object[] | No | `proteinId`, `contigId`, `start`, `end` (1-based), `forwardStrand`; this or `gffFile` is required when both inputs are given. |
+| `gffFile` | string | No | Local GFF file (`-g`), instead of `annotation`; `geneId` of proteins and contigs is then the FASTA defline (`[locus_tag=...]`, ` ID=...;` comments are used). Checked as `gff_check` does. |
+| `annotationFormat` | string | No | `--annotation_format`: bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast, standard. |
+| `pgap` | boolean | No | `--pgap`. |
 | `plus` | boolean | No | Also report "plus" elements (`--plus`). |
 | `minIdentity` | number | No | 0-1, replaces every curated cut-off (`--ident_min`). |
 | `minPartialCoverage` | number | No | 0-0.9, default 0.5 (`--coverage_min`). |
@@ -48,11 +51,11 @@ Proteins are searched with blastp (`-task blastp-fast`) against `AMRProt.fa` and
 
 ## Errors
 
-A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but no annotation, or an option out of range is rejected.
+A missing database directory, database file or GFF file, no sequences, duplicate identifiers, proteins with contigs but neither `annotation` nor `gffFile`, a GFF file that `gff_check` would reject, or an option out of range is rejected.
 
 ## Limitations
 
-No `--organism`: point mutations, susceptibility alleles and organism-specific suppression are not applied. GFF files are not parsed (give `annotation`). No database is bundled.
+Without `organism`, point mutations, susceptibility alleles and organism-specific suppression are not applied. No database is bundled.
 
 ## Example
 

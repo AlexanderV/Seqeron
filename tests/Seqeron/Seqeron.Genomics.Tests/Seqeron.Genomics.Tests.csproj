@@ -16,6 +16,8 @@
          4.2.22 on them; built by tools/review/oracles/B17/amrfinder_fixture.py. -->
     <EmbeddedResource Include="TestData\AmrFinder\*" />
     <EmbeddedResource Include="TestData\AmrFinderOrganism\*" />
+    <!-- amrfinder -g in the ten annotation formats: tools/review/oracles/B17/amrfinder_gff_oracle.py fixtures. -->
+    <EmbeddedResource Include="TestData\AmrGff\*" />
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Orthology\*.jsonl.gz" />
     <!-- PROTMOTIF-PROSITE-001: prosite.dat excerpt (attribution in the file) and the ps_scan.pl hits on it. -->
