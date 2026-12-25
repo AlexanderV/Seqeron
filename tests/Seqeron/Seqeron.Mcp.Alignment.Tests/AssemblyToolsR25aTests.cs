@@ -76,6 +76,60 @@ public class AssemblyToolsR25aTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssSimpleGraph(null!, "", 25));
     }
 
+    private static List<JsonElement> Rows(string resource)
+    {
+        using var raw = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)!;
+        using var lines = new StreamReader(new GZipStream(raw, CompressionMode.Decompress));
+        var rows = new List<JsonElement>();
+        while (lines.ReadLine() is { } line) rows.Add(JsonDocument.Parse(line).RootElement.Clone());
+        return rows;
+    }
+
+    private static string[] Strings(JsonElement e, string name) => e.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();
+
+    /// <summary>R27c: <c>libraries</c>, <c>longLibraries</c>, FASTQ qualities and <c>np1</c> reach the pipeline; expected values are real <c>abyss-pe</c> files.</summary>
+    [TestCase("abyss_pe_libs_real_oracle.jsonl.gz", false)]
+    [TestCase("abyss_pe_long_real_oracle.jsonl.gz", true)]
+    public void AbyssPe_FurtherAndLongLibraries_ReturnTheFilesOfTheRealPipeline(string resource, bool longRun)
+    {
+        var row = Rows(resource).Where(r => r.GetProperty("exit").GetInt32() == 0
+                && r.GetProperty("params").EnumerateObject().All(p => p.Name is "k" or "s" or "n" or "S" or "N")
+                && r.GetProperty("se").GetArrayLength() == 0
+                && r.GetProperty("libs").EnumerateArray().All(l => !l.TryGetProperty("unchaste", out var u) || u.GetArrayLength() == 0)
+                && (longRun || r.GetProperty("libs").EnumerateArray().Any(l => l.GetProperty("mp").GetBoolean())))
+            .MinBy(r => r.GetRawText().Length);
+        var p = row.GetProperty("params");
+        var libraries = row.GetProperty("libs").EnumerateArray().Select(l => new AbyssPeLibraryDto(l.GetProperty("name").GetString()!,
+            Strings(l, "r1"), Strings(l, "r2"), l.TryGetProperty("q1", out _) ? Strings(l, "q1") : null, l.TryGetProperty("q2", out _) ? Strings(l, "q2") : null,
+            l.GetProperty("pe").GetBoolean(), l.GetProperty("mp").GetBoolean())).ToList();
+        var longs = longRun
+            ? row.GetProperty("long").EnumerateArray().Select(l => new AbyssPeLongLibraryDto(l.GetProperty("name").GetString()!, Strings(l, "seqs"))).ToArray()
+            : null;
+        var first = libraries[0];
+        var result = AlignmentTools.AbyssPe(first.Reads1, first.Reads2, p.GetProperty("k").GetInt32(), s: p.GetProperty("s").GetInt32(), n: p.GetProperty("n").GetInt32(),
+            scaffoldS: p.TryGetProperty("S", out var seed) ? seed.GetString()! : "100-5000",
+            scaffoldN: p.TryGetProperty("N", out var pairs) ? pairs.ToString() : "15-20",
+            quality1: first.Quality1, quality2: first.Quality2, libraries: libraries.Skip(1).ToArray(), longLibraries: longs, name: "x");
+        var files = row.GetProperty("files");
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Unitigs, Is.EqualTo(files.GetProperty("x-3.fa").GetString()));
+            Assert.That(result.Contigs, Is.EqualTo(files.GetProperty("x-6.fa").GetString()));
+            Assert.That(result.Scaffolds, Is.EqualTo(files.GetProperty("x-8.fa").GetString()));
+            Assert.That(result.Stats, Is.EqualTo(files.GetProperty("x-stats.tab").GetString()));
+            Assert.That(result.LongScaffolds, Is.EqualTo(longRun ? files.GetProperty("x-10.fa").GetString() : null));
+        });
+    }
+
+    [Test]
+    public void AbyssPe_LibraryArguments_AreValidated()
+    {
+        var reads = new[] { new string('A', 60) };
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssPe(reads, reads, 25, quality1: []));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssPe(reads, reads, 25, libraries: [new AbyssPeLibraryDto("b", reads, [])]));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AbyssPe(reads, reads, 25, longLibraries: [new AbyssPeLongLibraryDto("r", null!)]));
+    }
+
     [Test]
     public void AbyssPe_ReturnsEveryFileOfTheRealPipeline()
     {

@@ -27,7 +27,10 @@ public enum SpadesLibraryType
     HighQualityMatePairs,
     /// <summary><c>mate-pairs</c> (<c>--mp1-*</c>): as <see cref="HighQualityMatePairs"/> for the pair-info and PathExtend stages, but the reads are mapped by the BWA-mem mapper (<c>pair_info_count.cpp ChooseProperMapper</c>: "Mapping mate-pairs using BWA-mem
     /// mapper", <see cref="BwaMemIndex"/>) and are not graph-constructable: they take no part in the k-mer counting, the read length of the dataset, the coverage model or the mismatch correction of the graph.</summary>
-    MatePairs
+    MatePairs,
+    /// <summary><c>single</c> (<c>--s1</c>, <c>--s2</c>, ...): an unpaired-read library of its own; make it with <see cref="SpadesPairedLibrary.Unpaired"/>. Its reads take part in graph construction, are
+    /// mapped on the final graph and drive a single-read path extender of their own (<c>PathExtendLauncher</c>: one <c>LongReadsExtensionChooser</c> extender per library).</summary>
+    SingleReads
 }
 
 /// <summary>
@@ -52,6 +55,11 @@ public sealed record SpadesPairedLibrary(
     /// <summary>The unpaired reads that are not listed in any <see cref="SingleReadIndices"/> are a library of their own (<c>spades.py --s1</c>) instead of the single reads of the first paired-end
     /// library (<c>-s</c> next to <c>-1 -2</c>, the default): they are then mapped on the final graph, drive the single-read path extender and do not count in the paired library's read length.</summary>
     public bool SeparateSingleReadLibrary { get; init; }
+
+    /// <summary>An unpaired-read library of its own (<c>spades.py --s&lt;i&gt;</c>): <paramref name="readIndices"/> are its reads. Several of them stay several libraries (each with its own read paths and
+    /// extender), in the order given. With such a library every paired library needs explicit <see cref="Pairs"/>.</summary>
+    public static SpadesPairedLibrary Unpaired(IReadOnlyList<int> readIndices)
+        => new(0) { Type = SpadesLibraryType.SingleReads, SingleReadIndices = readIndices ?? throw new ArgumentNullException(nameof(readIndices)) };
 }
 
 /// <summary>
@@ -99,7 +107,11 @@ public static partial class SequenceAssembler
         foreach (var l in libraries)
         {
             var target = l.Type == SpadesLibraryType.MatePairs ? inMate : inOther;
-            if (l.Pairs == null)
+            if (l.Type == SpadesLibraryType.SingleReads)
+            {
+                foreach (int i in l.SingleReadIndices!) inOther[i] = true;
+            }
+            else if (l.Pairs == null)
             {
                 for (int i = 0; i < reads.Count; i++) target[i] = true;
             }
@@ -125,6 +137,8 @@ public static partial class SequenceAssembler
         public IReadOnlyList<int>? TrimOffsets { get; init; }
         public long SingleNucleotides { get; init; }
         public int SingleMaxLength { get; init; }
+        /// <summary>The library's own single reads.</summary>
+        public IReadOnlyList<string> Singles { get; init; } = Array.Empty<string>();
     }
 
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
@@ -139,8 +153,20 @@ public static partial class SequenceAssembler
                 libraries.Add(extra ?? throw new ArgumentException("A paired library must not be null.", nameof(additionalPairedLibraries)));
         }
 
+        bool hasSingleLibrary = libraries.Any(l => l.Type == SpadesLibraryType.SingleReads);
         foreach (var library in libraries)
         {
+            if (library.Type == SpadesLibraryType.SingleReads)
+            {
+                if (library.Pairs != null || library.SingleReadIndices == null)
+                    throw new ArgumentException("A single-read library has read indices and no pairs (SpadesPairedLibrary.Unpaired).", nameof(pairedLibrary));
+                if (library.SingleReadIndices.Any(i => i < 0 || i >= readCount))
+                    throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A single-read index refers to a read that does not exist.");
+                continue;
+            }
+
+            if (hasSingleLibrary && library.Pairs == null)
+                throw new ArgumentException("With a single-read library the pairs of every paired library must be explicit.", nameof(pairedLibrary));
             if (!(library.InsertSize > 0) || double.IsInfinity(library.InsertSize))
                 throw new ArgumentOutOfRangeException(nameof(pairedLibrary), library.InsertSize, "The insert size must be positive.");
             if (!(library.InsertSizeDeviation >= 0) || double.IsInfinity(library.InsertSizeDeviation))

@@ -103,6 +103,45 @@ public class OncologyAnalyzer_ArribaProteinDomains_Tests
         Assert.That(GetRetainedProteinDomains(domains, gene, At(gene, 1300, true), true), Is.Empty);
     }
 
+    /// <summary>
+    /// annotate_retained_protein_domains (v2.5.1) reports nothing if <c>predicted_strands_ambiguous || predicted_strand != gene-&gt;strand</c>, and takes the retained side from the direction of the breakpoint. The overload
+    /// without strand derives it from that side, so it needs the matching role of the partner.
+    /// </summary>
+    [TestCase(FusionTranscribedStrand.Forward, true, "D(50%)")]
+    [TestCase(FusionTranscribedStrand.Forward, false, "D(50%)")]
+    [TestCase(FusionTranscribedStrand.Reverse, true, "")]
+    [TestCase(FusionTranscribedStrand.Reverse, false, "")]
+    [TestCase(FusionTranscribedStrand.Unknown, true, "")]
+    [TestCase(FusionTranscribedStrand.Unknown, false, "")]
+    public void GetRetainedProteinDomains_TranscribedStrand_DecidesTheSense(FusionTranscribedStrand strand, bool downstream, string expected)
+    {
+        FusionGeneAnnotation genes = BuildFusionGeneAnnotation(OncologyAnalyzer_FusionTranscripts_Tests.ParseGtf([Gene("exon"), Gene("CDS")]));
+        FusionGene gene = genes.Genes.Single();
+        FusionProteinDomainAnnotation domains = LoadProteinDomains(["1\tp\td\t1101\t1300\t0\t+\t.\tName=D;gene_id=ENSG7;gene_name=G"], genes);
+        FusionGenomicBreakpoint at = At(gene, downstream ? 1200 : 1201, downstream);
+        Assert.Multiple(() =>
+        {
+            Assert.That(string.Join(',', GetRetainedProteinDomains(domains, gene, at, strand)), Is.EqualTo(expected));
+            Assert.That(string.Join(',', GetRetainedProteinDomains(domains, gene, at, isFivePrimePartner: downstream)), Is.EqualTo("D(50%)"));
+            Assert.That(GetRetainedProteinDomains(domains, gene, at, isFivePrimePartner: !downstream), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void AnnotateRetainedProteinDomains_TranscribedStrands_EqualTheColumn()
+    {
+        FusionGene eml4 = Pfam.Value.Genes.FindGene("EML4")!, alk = Pfam.Value.Genes.FindGene("ALK")!; // forward and reverse strand
+        string Column(FusionTranscribedStrand strand5, FusionTranscribedStrand strand3) =>
+            AnnotateRetainedProteinDomains(Pfam.Value.Domains, eml4, At(eml4, 42295516, true), strand5, alk, At(alk, 29223528, true), strand3);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Column(FusionTranscribedStrand.Forward, FusionTranscribedStrand.Reverse), Is.EqualTo("HELP_motif(100%),WD_domain__G-beta_repeat(25%)|Protein_kinase_domain(100%)"));
+            Assert.That(Column(FusionTranscribedStrand.Forward, FusionTranscribedStrand.Forward), Is.EqualTo("HELP_motif(100%),WD_domain__G-beta_repeat(25%)|"));
+            Assert.That(Column(FusionTranscribedStrand.Reverse, FusionTranscribedStrand.Reverse), Is.EqualTo("|Protein_kinase_domain(100%)"));
+            Assert.That(Column(FusionTranscribedStrand.Unknown, FusionTranscribedStrand.Unknown), Is.EqualTo("."));
+        });
+    }
+
     [Test]
     public void ProteinDomains_InvalidArguments()
     {
@@ -114,6 +153,9 @@ public class OncologyAnalyzer_ArribaProteinDomains_Tests
             Assert.Throws<ArgumentNullException>(() => GetRetainedProteinDomains(null!, eml4, At(eml4, 42295516, true), true));
             Assert.Throws<ArgumentNullException>(() => GetRetainedProteinDomains(Pfam.Value.Domains, null!, At(eml4, 42295516, true), true));
             Assert.Throws<ArgumentException>(() => GetRetainedProteinDomains(Pfam.Value.Domains, eml4, new FusionGenomicBreakpoint("3", 42295516, BreakpointDirection.Downstream), true));
+            Assert.Throws<ArgumentNullException>(() => GetRetainedProteinDomains(null!, eml4, At(eml4, 42295516, true), FusionTranscribedStrand.Forward));
+            Assert.Throws<ArgumentNullException>(() => GetRetainedProteinDomains(Pfam.Value.Domains, null!, At(eml4, 42295516, true), FusionTranscribedStrand.Forward));
+            Assert.Throws<ArgumentException>(() => GetRetainedProteinDomains(Pfam.Value.Domains, eml4, new FusionGenomicBreakpoint("3", 42295516, BreakpointDirection.Downstream), FusionTranscribedStrand.Unknown));
         });
     }
 }

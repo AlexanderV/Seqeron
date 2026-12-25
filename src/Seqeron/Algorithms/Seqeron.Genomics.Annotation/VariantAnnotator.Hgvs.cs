@@ -201,8 +201,12 @@ public static partial class VariantAnnotator
         int change = alternate.Length - reference.Length;
         string readThrough = change % 3 != 0 || refProtein.EndsWith('*') ? mutated + model.Utr3 : mutated;
         string altProtein = ProteinUpToStop(readThrough, code);
-        if (refProtein.Length == 0 || offset / 3 >= refProtein.Length)
+        if (refProtein.Length == 0)
             return null;
+        // Downstream of a stop codon inside the CDS (premature stop, or a recoded codon such as selenocysteine)
+        // only a substitution has a residue number: the codons it changes are compared one to one.
+        if (offset / 3 >= refProtein.Length)
+            return change == 0 ? DescribeCodonSubstitution(cds, mutated, offset, reference.Length, code) : null;
 
         // Translation initiation affected (also when the 3'-shifted change, unlike the given one, hits the start codon).
         bool startChanged = offset < 3 && refProtein[0] == 'M' && mutated.Length >= 3 &&
@@ -257,6 +261,30 @@ public static partial class VariantAnnotator
         }
 
         return DescribeInframe(refProtein, altProtein, i, (offset + Math.Max(reference.Length - 1, 0)) / 3, change / 3);
+    }
+
+    // p. of an equal-length change from the codons it covers; null for an incomplete or ambiguous codon.
+    private static string? DescribeCodonSubstitution(
+        string cds, string mutated, int offset, int length, GeneticCode code)
+    {
+        int from = offset / 3;
+        int bases = ((offset + length - 1) / 3 - from + 1) * 3;
+        if (from * 3 + bases > cds.Length)
+            return null;
+        string r = TranslateCodons(cds.Substring(from * 3, bases), code);
+        string a = TranslateCodons(mutated.Substring(from * 3, bases), code);
+        if (r.Contains('X') || a.Contains('X'))
+            return null;
+
+        int first = 0, last = r.Length - 1;
+        while (first < r.Length && r[first] == a[first])
+            first++;
+        if (first == r.Length)
+            return $"p.{r[0]}{from + 1}=";
+        while (r[last] == a[last])
+            last--;
+        string range = ResidueRange(r[first..(last + 1)], from + first);
+        return first == last ? $"p.{range}{a[first]}" : $"p.{range}delins{a[first..(last + 1)]}";
     }
 
     // In-frame changes: the common prefix is removed first, which places the description at the most C-terminal

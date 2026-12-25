@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateAbyssDistances",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95",
   "description": "ABySS 2.3.7 DistanceEst: distances (gaps) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram, byte-for-byte equal to the real binary (`--mle` default, `--median`, `--mean`).",
   "inputSchema": {
     "type": "object",

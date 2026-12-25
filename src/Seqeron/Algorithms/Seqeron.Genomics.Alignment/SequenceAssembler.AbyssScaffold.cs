@@ -28,7 +28,11 @@ public static partial class SequenceAssembler
     /// <param name="StrandSpecific"><c>--SS</c>: expect contigs to be oriented correctly.</param>
     /// <param name="WriteGraph"><c>-g FILE</c>: also return the final graph in dot format.</param>
     public sealed record AbyssScaffoldOptions(int K, int MinPairs = 0, int MinPairsEnd = -1, int MinPairsStep = 1, int SeedLength = 1000, int SeedLengthEnd = -1, bool LineSearch = false,
-        long GenomeSize = 0, int MinGap = 50, int MaxGap = -1, bool Complex = false, bool StrandSpecific = false, bool WriteGraph = false);
+        long GenomeSize = 0, int MinGap = 50, int MaxGap = -1, bool Complex = false, bool StrandSpecific = false, bool WriteGraph = false)
+    {
+        /// <summary>Receives the <c>--db</c> counters (of the first evaluated parameters, as the first value of a column is kept).</summary>
+        internal SequenceAssembler.AbyssDbCounters? Db { get; init; }
+    }
 
     /// <summary>Output of <see cref="AbyssScaffold"/>.</summary>
     /// <param name="Paths">The scaffold paths (<c>-o</c> / standard output): new contig name and the path with the <c>nN</c> gaps.</param>
@@ -452,10 +456,20 @@ public static partial class SequenceAssembler
         public AbyssScaffoldResult Run(IReadOnlyList<string> inputs)
         {
             _g0 = new ScGraph { K = _k };
-            foreach (string text in inputs) ReadGraph(text);
+            var db = _opt.Db;
+            db?.Add("K", _k);
+            foreach (string text in inputs)
+            {
+                ReadGraph(text);
+                if (db != null)
+                    AddAbyssGraphStats(db, Degrees(_g0), "V_readGraph", "E_readGraph", "degree0_readGraph", "degree1_readGraph", "degree234_readGraph",
+                        "degree5_readGraph", "max_readGraph");
+            }
 
             // Add any missing complementary edges.
+            int read = _g0.NumEdges();
             AddComplementaryEdges();
+            db?.Add("add_complement_edges", _g0.NumEdges() - read);
 
             // Remove invalid edges.
             int before = _g0.NumEdges();
@@ -475,6 +489,7 @@ public static partial class SequenceAssembler
             }
 
             int removed = before - _g0.NumEdges();
+            db?.Add("Edges_invalid", removed);
             if (removed > 0) _stderr.Append("warning: Removed ").Append(removed).Append(" invalid edges.\n");
 
             int nEnd = _opt.MinPairsEnd < 0 ? _opt.MinPairs : _opt.MinPairsEnd;
@@ -532,21 +547,35 @@ public static partial class SequenceAssembler
             }
         }
 
+        private static List<int> Degrees(ScGraph g) => Enumerable.Range(0, g.NumVertices).Where(u => !g.Removed[u]).Select(u => g.Out[u].Count).ToList();
+
         private sealed record ScaffoldRes(int N, int S, uint N50, string Metrics);
 
         private ScaffoldRes ScaffoldOnce(int minEdgeWeight, int minContigLength, bool output, List<(string, string)> paths, ref string dot)
         {
             var g = _g0.Clone();
-            FilterGraph(g, minEdgeWeight, minContigLength);
+            var db = _opt.Db;
+            FilterGraph(g, minEdgeWeight, minContigLength, db);
+            int edges = g.NumEdges();
             RemoveCycles(g);
-            ResolveForks(g);
-            PruneTips(g);
-            RemoveRepeats(g);
+            db?.Add("E_removed_cyclic", edges - g.NumEdges());
+            int resolved = ResolveForks(g);
+            db?.Add("E_added_ambig", resolved);
+            int tips = PruneTips(g);
+            db?.Add("Tips_removed", tips);
+            var (cleared, dropped) = RemoveRepeats(g);
+            db?.Add("V_cleared_ambg", cleared);
+            db?.Add("V_removed_ambg", dropped);
+            edges = g.NumEdges();
             if (_opt.Complex) RemoveComplexTransitiveEdges(g);
             else SequenceAssembler.RemoveTransitiveEdges(g);
+            db?.Add("Edges_transitive", edges - g.NumEdges());
             PruneTips(g);
-            PopBubblesG(g);
+            int popped = PopBubblesG(g);
+            db?.Add("Vertices_bubblePopped", popped);
+            edges = g.NumEdges();
             RemoveWeakEdges(g);
+            db?.Add("E_removed_weak", edges - g.NumEdges());
             if (_opt.MaxGap >= 0) RemoveLongEdges(g);
 
             var contigPaths = SequenceAssembler.AssembleDfs(g, _opt.StrandSpecific);
@@ -562,6 +591,22 @@ public static partial class SequenceAssembler
             var hist = BuildScaffoldLengthHistogram(g, contigPaths);
             var c = CalculateAbyssContiguityFromLengths(hist, _opt.SeedLength, _opt.GenomeSize); // STATS_MIN_LENGTH = opt::minContigLength (the start of -s)
             string metrics = FormatAbyssContiguity(c, _opt.SeedLength, $"n={minEdgeWeight} s={minContigLength}", header: false);
+            if (db != null)
+            {
+                db.Add("contigs_assembled", 0); // counted only with -v
+                db.Add("scaffolds_assembled", contigPaths.Count);
+                db.Add("n", c.Count);
+                db.Add("n200", c.CountAtLeastMin);
+                db.Add("nN50", c.L50);
+                db.Add("min", c.Min);
+                db.Add("N75", c.N75);
+                db.Add("N50", c.N50);
+                db.Add("N25", c.N25);
+                db.Add("Esize", c.ESize);
+                db.Add("max", c.Max);
+                db.Add("sum", c.Sum);
+            }
+
             return new ScaffoldRes(minEdgeWeight, minContigLength, (uint)c.N50, metrics);
         }
 
@@ -588,13 +633,20 @@ public static partial class SequenceAssembler
 
         #region graph steps
 
-        private static void FilterGraph(ScGraph g, int minEdgeWeight, int minContigLength)
+        private static void FilterGraph(ScGraph g, int minEdgeWeight, int minContigLength, AbyssDbCounters? db)
         {
+            int removedVertices = 0;
             for (int u = 0; u < g.NumVertices; u++)
             {
                 if (g.Length[u] < (uint)minContigLength) g.ClearVertex(u);
-                if (g.Out[u].Count == 0 && g.InDegree(u) == 0) g.RemoveVertex(u);
+                if (g.Out[u].Count == 0 && g.InDegree(u) == 0)
+                {
+                    g.RemoveVertex(u);
+                    removedVertices++;
+                }
             }
+
+            int edges = g.NumEdges();
 
             for (int u = 0; u < g.NumVertices; u++)
                 for (int i = g.Out[u].Count - 1; i >= 0; i--)
@@ -603,6 +655,9 @@ public static partial class SequenceAssembler
                         g.Out[u].RemoveAt(i);
                         g.Ep[u].RemoveAt(i);
                     }
+
+            db?.Add("V_removed", removedVertices);
+            db?.Add("E_removed", edges - g.NumEdges());
         }
 
         private static void RemoveCycles(ScGraph g)
@@ -614,8 +669,9 @@ public static partial class SequenceAssembler
             foreach (var (u, v) in cycles) g.RemoveEdge(u, v);
         }
 
-        private void ResolveForks(ScGraph g)
+        private int ResolveForks(ScGraph g)
         {
+            int added = 0;
             for (int u = 0; u < g.NumVertices; u++)
             {
                 if (g.Out[u].Count < 2) continue;
@@ -633,12 +689,15 @@ public static partial class SequenceAssembler
                         if (e12 >= 0 && e21 >= 0) continue; // cycle
                         if (e12 >= 0) g.AddEdge(v1, v2, _g0.Ep[v1][e12]);
                         else if (e21 >= 0) g.AddEdge(v2, v1, _g0.Ep[v2][e21]);
+                        if (e12 >= 0 || e21 >= 0) added++;
                     }
                 }
             }
+
+            return added;
         }
 
-        private static void PruneTips(ScGraph g)
+        private static int PruneTips(ScGraph g)
         {
             var tips = new List<int>();
             for (int u = 0; u < g.NumVertices; u++)
@@ -650,9 +709,10 @@ public static partial class SequenceAssembler
 
             foreach (int v in tips) g.ClearVertex(v);
             foreach (int v in tips) g.RemoveVertex(v);
+            return tips.Count;
         }
 
-        private static void RemoveRepeats(ScGraph g)
+        private static (int Cleared, int Removed) RemoveRepeats(ScGraph g)
         {
             var repeats = new List<int>();
             foreach (var (u, w1) in FindTransitiveEdges(g))
@@ -675,13 +735,20 @@ public static partial class SequenceAssembler
 
             repeats.Sort();
             repeats = repeats.Distinct().ToList();
+            int removed = 0;
             for (int i = 0; i < repeats.Count; i++)
             {
                 int u = repeats[i];
                 int uc = u ^ 1;
                 g.ClearOutEdges(u);
-                if (i > 0 && repeats[i - 1] == uc) g.RemoveVertex(u);
+                if (i > 0 && repeats[i - 1] == uc)
+                {
+                    g.RemoveVertex(u);
+                    removed++;
+                }
             }
+
+            return (repeats.Count, removed);
         }
 
         private static void RemoveComplexTransitiveEdges(ScGraph g)
@@ -698,7 +765,7 @@ public static partial class SequenceAssembler
             foreach (var (u, v) in transitive) g.RemoveEdge(u, v);
         }
 
-        private static void PopBubblesG(ScGraph g)
+        private static int PopBubblesG(ScGraph g)
         {
             var popped = new List<int>();
             foreach (var bubble in DiscoverBubbles(g))
@@ -720,6 +787,8 @@ public static partial class SequenceAssembler
                 g.ClearVertex(u);
                 g.RemoveVertex(u);
             }
+
+            return popped.Count;
         }
 
         private static void RemoveWeakEdges(ScGraph g)

@@ -194,3 +194,15 @@
 
 1. Decision: per-locus calling is available from repeat-length histograms (paired MSIsensor test and MSIsensor tumor-only entropy mode); flags called by other tools remain accepted by `DetectMSI`. BAM read counting is not part of the library. Tumor-only reports no MSI status unless the caller gives a cut-off (MSIsensor defines none).
 2. Decision: continuous status uses the MSIsensor2 20% cutoff (rank-3 reference impl, the only retrievable continuous-score cutoff). The Bethesda categorical method uses the rank-1 Boland 1998 marker-count rule.
+
+## MANTIS (2026-12)
+
+Source: Kautto et al. 2017; OSU-SRLab/MANTIS scripts (algorithm doc §5.5). Tests: `OncologyAnalyzer_DetectMsiMantis_Tests`.
+
+| ID | Case | Expected |
+|----|------|----------|
+| MAN-01 | 18 locus sets run through `kmer_count_filter.py` + `calculate_instability.py` (default and changed options, one set with no passing locus) | mean DIF / EUC / COS and per-locus values equal (1e-12); statuses at the thresholds; NONE throws |
+| MAN-02 | Defaults; identical samples; disjoint samples | 30/3/3.0, 0.4/0.187/0.07; all metrics 0; DIF 2, EUC sqrt 2, COS 1 |
+| MAN-03 | Low coverage after support filtering | locus dropped |
+| MAN-04 | Invalid options, negative counts, nulls | exceptions |
+

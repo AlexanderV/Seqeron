@@ -1,0 +1,14 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+D19	CountingBytes counts one rank less	CollectionIndex.Documents.cs	killed	1	yes	CountingBytes_AreTheBytesOfTheMeasuredCells(5L,1000L,8104L);CountingBytes_AreTheBytesOfTheMeasuredCells(11L,24L,296L);CountingBytes_AreTheBytesOfTheMeasuredCells(20L,5L,144L) (+4)	88
+W14	a statistic is located with a negative skip	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	88
+W15	a seed is located with a negative skip	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	81
+W20	the MEM minimum length of 0 is accepted	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	89
+W21	the MUM minimum length of 0 is accepted	CollectionIndex.Walks.cs	SURVIVED	1	-		92
+W22	the order of the MEMs is not validated	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	91
+W23	the uniqueness of the MUMs is not validated	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	109
+W29	the seed finder is made with no options check	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	95
+W30	an empty interval is located as one	CollectionIndex.Walks.cs	SURVIVED	1	-		89
+Q09	the gate is not taken by Substrings	KCommonSubstrings.cs	SURVIVED	1	-		85
+S11	the bytes of the bit vector are for one word less	DocumentCounts.cs	killed	1	yes	CountingBytes_AreTheBytesOfTheMeasuredCells(500L,24L,668L);CountingBytes_AreTheBytesOfTheMeasuredCells(1000L,3L,504L);CountingBytes_AreTheBytesOfTheMeasuredCells(511L,5L,396L) (+1)	94
+S34	the reader starts at the rank 0	DocumentCounts.cs	killed	1	yes	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall;AFirstLIndexOutsideItsInterval_IsRefusedByName_WhereTheStoredCountReadsIt;ASuffixArrayEntryThatIsNoPosition_IsRefusedByName_ByTheCountingPassAndTheKCommonPass(200000L,True,2147483632L) (+6)	41
+S37	the colour of a separator is its own colour	DocumentCounts.cs	SURVIVED	1	-		94

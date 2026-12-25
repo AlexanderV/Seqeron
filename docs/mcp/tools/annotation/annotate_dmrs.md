@@ -18,7 +18,7 @@ Replace the annotation of every DMR (e.g. from find_dmrs) that overlaps a featur
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L909](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L909)
+- Source: [EpigeneticsAnalyzer.cs#L939](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L939)
 - Algorithm: [Differentially_Methylated_Regions.md](../../../algorithms/Epigenetics/Differentially_Methylated_Regions.md)
 
 ## Input Schema

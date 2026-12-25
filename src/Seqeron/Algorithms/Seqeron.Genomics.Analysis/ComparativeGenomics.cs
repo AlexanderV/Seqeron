@@ -1,6 +1,8 @@
 using System.Text;
 using Seqeron.Genomics.Alignment;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>
@@ -486,12 +488,15 @@ public static partial class ComparativeGenomics
     /// <returns>Within-genome reciprocal best-hit paralog pairs (each unordered pair reported once).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="genes"/> is null.</exception>
     /// <exception cref="ArgumentException">Two genes with a sequence have the same id.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is outside [0, 1] or NaN.</exception>
     public static IEnumerable<OrthologPair> FindParalogs(
         IReadOnlyList<Gene> genes,
         double minIdentity = DefaultMinIdentity,
         double minCoverage = DefaultMinCoverage)
     {
         ArgumentNullException.ThrowIfNull(genes);
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
 
         var seqGenes = genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         ThrowIfRepeatedGeneId(seqGenes, nameof(genes));
@@ -738,6 +743,8 @@ public static partial class ComparativeGenomics
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
 
         var seqGenes1 = genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         var seqGenes2 = genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
@@ -1523,6 +1530,13 @@ public static partial class ComparativeGenomics
     /// <returns>Clusters as ordinally sorted group-label lists, ordered by size then labels; empty for fewer than two genomes.</returns>
     /// <exception cref="ArgumentNullException">A genome list, genome or map is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxGap"/> is negative.</exception>
+    /// <remarks>
+    /// Memory with <paramref name="maxGap"/> = 0 is quadratic in genome length: for every genome after the first, a table
+    /// of the number of distinct groups in each window is held, one 32-bit integer per window of consecutive member genes
+    /// (genes of a group), about 2·n² bytes for a run of n member genes (about 200 MB per further genome at n = 10,000;
+    /// a circular chromosome of n genes counts as 2n − 1 positions). Non-member genes split the runs and shrink the
+    /// tables. With <paramref name="maxGap"/> &gt; 0 (<see cref="FindGeneTeams"/>) no such table is built.
+    /// </remarks>
     public static IEnumerable<IReadOnlyList<string>> FindConservedClusters(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,

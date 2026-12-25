@@ -37,13 +37,106 @@ public static partial class StatisticsHelper
         LbfgsbOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(objective);
+        double[] x = CopyFiniteStart(start);
+        var lowers = new double[x.Length];
+        var uppers = new double[x.Length];
+        Array.Fill(lowers, lower);
+        Array.Fill(uppers, upper);
+        return MinimizeLbfgsb(objective, x, lowers, uppers, options);
+    }
+
+    /// <summary>
+    /// <see cref="MinimizeLbfgsb(Func{double[], ValueTuple{double, double[]}}, IReadOnlyList{double}, double, double, LbfgsbOptions?)"/>
+    /// with a lower and an upper bound for every parameter (R <c>optim</c> with vector <c>lower</c> / <c>upper</c>).
+    /// </summary>
+    /// <param name="objective">Value and gradient at a point; the array must not be kept or changed.</param>
+    /// <param name="start">Initial parameters (not modified); values outside the bounds are moved to them.</param>
+    /// <param name="lower">Lower bounds, one per parameter.</param>
+    /// <param name="upper">Upper bounds, one per parameter.</param>
+    /// <param name="options">Settings; null = defaults.</param>
+    /// <exception cref="ArgumentException">A start value is not finite, or the bounds are not one per parameter.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Bounds are not finite and ordered, or an option is out of range.</exception>
+    /// <exception cref="InvalidOperationException">The objective returned a value that is not finite.</exception>
+    public static OptimResult MinimizeLbfgsb(
+        Func<double[], (double Value, double[] Gradient)> objective, IReadOnlyList<double> start,
+        IReadOnlyList<double> lower, IReadOnlyList<double> upper, LbfgsbOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(objective);
+        ArgumentNullException.ThrowIfNull(lower);
+        ArgumentNullException.ThrowIfNull(upper);
         options ??= new LbfgsbOptions();
-        if (!(double.IsFinite(lower) && double.IsFinite(upper) && lower < upper))
-            throw new ArgumentOutOfRangeException(nameof(upper), upper, "The bounds must be finite and ordered.");
+        double[] x = CopyFiniteStart(start);
+        double[] lowers = [.. lower], uppers = [.. upper];
+        if (lowers.Length != x.Length || uppers.Length != x.Length)
+            throw new ArgumentException("There must be one lower and one upper bound per parameter.");
+        for (int i = 0; i < x.Length; i++)
+        {
+            if (!(double.IsFinite(lowers[i]) && double.IsFinite(uppers[i]) && lowers[i] < uppers[i]))
+                throw new ArgumentOutOfRangeException(nameof(upper), uppers[i], "The bounds must be finite and ordered.");
+            x[i] = Math.Clamp(x[i], lowers[i], uppers[i]);
+        }
+
         if (options.Corrections < 1 || !(options.RelativeReduction >= 0.0) || !(options.GradientTolerance >= 0.0) || options.MaximumIterations < 0)
             throw new ArgumentOutOfRangeException(nameof(options), options, "An option is out of range.");
-        double[] x = Array.ConvertAll(CopyFiniteStart(start), v => Math.Clamp(v, lower, upper));
-        return new LbfgsbSearch(objective, lower, upper, options).Run(x);
+        return new LbfgsbSearch(objective, lowers, uppers, options).Run(x);
+    }
+
+    /// <summary>
+    /// R <c>optim(par, fn, method = "L-BFGS-B", lower, upper)</c> without a gradient function: the search of
+    /// <see cref="MinimizeLbfgsb(Func{double[], ValueTuple{double, double[]}}, IReadOnlyList{double}, IReadOnlyList{double}, IReadOnlyList{double}, LbfgsbOptions?)"/>
+    /// with the finite-difference gradient of <c>optim</c> (<c>fmingr</c>): central differences with step
+    /// <c>ndeps</c>, each probe cut off at its bound (one-sided there). The evaluations reported are those of the
+    /// search, without the difference probes, as in R's <c>counts</c>.
+    /// </summary>
+    /// <param name="objective">Function to minimise; the array must not be kept or changed.</param>
+    /// <param name="start">Initial parameters (not modified); values outside the bounds are moved to them.</param>
+    /// <param name="lower">Lower bounds, one per parameter.</param>
+    /// <param name="upper">Upper bounds, one per parameter.</param>
+    /// <param name="options">Settings; null = defaults.</param>
+    /// <param name="gradientStep">R <c>ndeps</c> (default 1e−3).</param>
+    /// <exception cref="ArgumentException">A start value is not finite, or the bounds are not one per parameter.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Bounds, an option or the step are out of range.</exception>
+    /// <exception cref="InvalidOperationException">The objective or a finite difference is not finite.</exception>
+    public static OptimResult MinimizeLbfgsb(
+        Func<double[], double> objective, IReadOnlyList<double> start,
+        IReadOnlyList<double> lower, IReadOnlyList<double> upper, LbfgsbOptions? options = null, double gradientStep = 1e-3)
+    {
+        ArgumentNullException.ThrowIfNull(objective);
+        ArgumentNullException.ThrowIfNull(lower);
+        ArgumentNullException.ThrowIfNull(upper);
+        if (!(gradientStep > 0.0 && double.IsFinite(gradientStep)))
+            throw new ArgumentOutOfRangeException(nameof(gradientStep), gradientStep, "The step must be positive.");
+
+        (double, double[]) ValueAndGradient(double[] x)
+        {
+            double value = objective(x);
+            var gradient = new double[x.Length];
+            if (!double.IsFinite(value))
+                return (value, gradient); // reported by the search
+            for (int i = 0; i < x.Length; i++)
+            {
+                double above = x[i] + gradientStep, stepAbove = gradientStep;
+                if (above > upper[i])
+                    (above, stepAbove) = (upper[i], upper[i] - x[i]);
+                double below = x[i] - gradientStep, stepBelow = gradientStep;
+                if (below < lower[i])
+                    (below, stepBelow) = (lower[i], x[i] - lower[i]);
+                gradient[i] = (ValueAt(x, i, above) - ValueAt(x, i, below)) / (stepAbove + stepBelow);
+                if (!double.IsFinite(gradient[i]))
+                    throw new InvalidOperationException("A finite difference of the objective is not finite.");
+            }
+
+            return (value, gradient);
+        }
+
+        double ValueAt(double[] x, int index, double coordinate)
+        {
+            var probe = (double[])x.Clone();
+            probe[index] = coordinate;
+            return objective(probe);
+        }
+
+        return MinimizeLbfgsb(ValueAndGradient, start, lower, upper, options);
     }
 
     private static double InnerProduct(double[] a, double[] b)
@@ -59,7 +152,7 @@ public static partial class StatisticsHelper
     }
 
     private sealed class LbfgsbSearch(
-        Func<double[], (double Value, double[] Gradient)> objective, double lower, double upper, LbfgsbOptions options)
+        Func<double[], (double Value, double[] Gradient)> objective, double[] lower, double[] upper, LbfgsbOptions options)
     {
         private const int MaximumLineEvaluations = 20;
 
@@ -114,7 +207,7 @@ public static partial class StatisticsHelper
         {
             double norm = 0.0;
             for (int i = 0; i < x.Length; i++)
-                norm = Math.Max(norm, Math.Abs(g[i] < 0.0 ? Math.Max(g[i], x[i] - upper) : Math.Min(g[i], x[i] - lower)));
+                norm = Math.Max(norm, Math.Abs(g[i] < 0.0 ? Math.Max(g[i], x[i] - upper[i]) : Math.Min(g[i], x[i] - lower[i])));
             return norm;
         }
 
@@ -123,6 +216,7 @@ public static partial class StatisticsHelper
             _steps.Clear();
             _gradientChanges.Clear();
             _scale = 1.0;
+            (_diagonal, _below, _stepProducts) = (new double[0, 0], new double[0, 0], new double[0, 0]);
         }
 
         private void Remember(double[] step, double[] change, double curvature)
@@ -249,8 +343,8 @@ public static partial class StatisticsHelper
             double slope = 0.0;
             for (int i = 0; i < n; i++)
             {
-                double room = g[i] > 0.0 ? x[i] - lower : upper - x[i];
-                isFree[i] = room > 0.0 && (g[i] != 0.0 || x[i] > lower); // at a bound with zero gradient: stays there
+                double room = g[i] > 0.0 ? x[i] - lower[i] : upper[i] - x[i];
+                isFree[i] = room > 0.0 && (g[i] != 0.0 || x[i] > lower[i]); // at a bound with zero gradient: stays there
                 if (g[i] == 0.0 || room <= 0.0)
                 {
                     breakpoints[i] = double.PositiveInfinity;
@@ -280,7 +374,7 @@ public static partial class StatisticsHelper
                 moving--;
                 direction[fixedVariable] = 0.0;
                 isFree[fixedVariable] = false;
-                point[fixedVariable] = d > 0.0 ? upper : lower;
+                point[fixedVariable] = d > 0.0 ? upper[fixedVariable] : lower[fixedVariable];
                 double moved = point[fixedVariable] - x[fixedVariable];
                 Accumulate(c, p, interval);
                 slope += (interval * curvature) + (d * d) - (_scale * d * moved);
@@ -333,7 +427,7 @@ public static partial class StatisticsHelper
             int blocking = -1;
             for (int i = 0; i < step.Length; i++)
             {
-                double room = step[i] > 0.0 ? upper - point[i] : point[i] - lower;
+                double room = step[i] > 0.0 ? upper[i] - point[i] : point[i] - lower[i];
                 if (step[i] != 0.0 && Math.Abs(step[i]) * fraction > room)
                     (fraction, blocking) = (Math.Max(0.0, room / Math.Abs(step[i])), i);
             }
@@ -341,7 +435,7 @@ public static partial class StatisticsHelper
             var target = (double[])point.Clone();
             Accumulate(target, step, fraction);
             if (blocking >= 0)
-                target[blocking] = step[blocking] > 0.0 ? upper : lower;
+                target[blocking] = step[blocking] > 0.0 ? upper[blocking] : lower[blocking];
             return target;
         }
 
@@ -420,7 +514,7 @@ public static partial class StatisticsHelper
             double largest = Unlimited;
             for (int i = 0; i < x.Length; i++)
             {
-                double room = direction[i] > 0.0 ? upper - x[i] : x[i] - lower;
+                double room = direction[i] > 0.0 ? upper[i] - x[i] : x[i] - lower[i];
                 if (direction[i] != 0.0 && Math.Abs(direction[i]) * largest > room)
                     largest = Math.Max(0.0, room / Math.Abs(direction[i]));
             }

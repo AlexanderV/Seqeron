@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 814 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 816 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 814 | 814 |
-| Schema+Binding tests | 814 | 814 |
-| Docs (.md + .mcp.json) | 814 | 814 |
+| Gold-standard binding | 816 | 816 |
+| Schema+Binding tests | 816 | 816 |
+| Docs (.md + .mcp.json) | 816 | 816 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 183 | 183/183 | 183/183 | 183/183 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -695,7 +695,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 35 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -734,6 +734,8 @@
 | 33 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
 | 34 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 | 35 | `align_gene_sequences` | ☑ | ☑ | ☑ |
+| 36 | `genome_fluidity` | ☑ | ☑ | ☑ |
+| 37 | `fit_pan_genome_power_law` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

@@ -91,6 +91,43 @@ public class CollectionScaleTests
         Assert.That(times[3], Is.LessThan(30.0), "a count that reads the border zones takes microseconds; a scan of the slice takes tens of milliseconds more");
     }
 
+    [Test]
+    public void TheCountingPassAndTheKCommonPass_AreRight_AtTheEdgesOfTheBlocksOf512Ranks()
+    {
+        // the passes read the suffix array in blocks of 512 ranks, the last block carrying the sentinel: a text of 1, 2, 4, 511 .. 514, 1024 .. 1026 and 1537 letters (separators counted) ends just before, on and after a block
+        var rng = new SplitMix64(0x5337_2002UL);
+        var tally = new Tally();
+        foreach (int n in new[] { 1, 2, 4, 511, 512, 513, 514, 1024, 1025, 1026, 1537 })
+        {
+            foreach (int documents in new[] { 1, 3 })
+            {
+                int letters = n - (documents - 1);
+                if (letters < documents - 1) continue;
+                var lengths = new int[documents];
+                for (int d = 0; d < documents; d++) lengths[d] = letters / documents;
+                lengths[0] += letters - lengths.Sum();
+                string[] docs = [.. lengths.Select(l => S3Random.Word(rng, "ACGT", l))];
+                using MemoryCollection mc = MemoryCollection.Of(docs, '#');
+                Assert.That(mc.Layout.Text.Length, Is.EqualTo(n));
+                var patterns = new List<string>();
+                foreach (string d in docs)
+                {
+                    for (int at = 0; at < d.Length && patterns.Count < 60; at += 3 + rng.NextInt(40))
+                    {
+                        for (int len = 1; len <= 4 && at + len <= d.Length; len++) patterns.Add(d.Substring(at, len));
+                    }
+                }
+
+                patterns.AddRange(["A", "C", "G", "T", "AC", "GT", "CA", "TT"]);
+                CollectionChecks.ListingAndCounting(tally, mc.Index, mc.Layout, patterns, 0, $"n = {n}, {documents} documents");
+                CollectionChecks.KCommon(tally, mc.Index, docs, againstCore: true, $"n = {n}, {documents} documents");
+            }
+        }
+
+        Assert.That(tally.Differences, Is.Zero, tally.First);
+        Assert.That(tally.Cases, Is.GreaterThan(30));
+    }
+
     private static void AssertEveryOffsetOnce(CollectionHit[] hits, int perDocument)
     {
         var seen = new bool[2 * perDocument];

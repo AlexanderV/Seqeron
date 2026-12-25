@@ -1045,7 +1045,8 @@ public record OrthologPairInput(
 /// <summary>Result of <c>find_paralogs</c>.</summary>
 public record FindParalogsResult(OrthologPairItem[] Items);
 
-/// <summary>A homology hit of one query / subject pair (BLAST-tabular style values).</summary>
+/// <summary>A homology hit (one HSP, or the combined HSPs) of one query / subject pair (BLAST-tabular style values);
+/// QueryStart / SubjectStart are 0-based.</summary>
 public record HomologyHitItem(
     string QueryId,
     string SubjectId,
@@ -1058,7 +1059,9 @@ public record HomologyHitItem(
     int QueryMatchLength,
     int SubjectMatchLength,
     int Identities,
-    int AlignmentColumns);
+    int AlignmentColumns,
+    int? QueryStart = null,
+    int? SubjectStart = null);
 
 /// <summary>Result of <c>search_homology_hits</c>.</summary>
 public record SearchHomologyHitsResult(HomologyHitItem[] Items);

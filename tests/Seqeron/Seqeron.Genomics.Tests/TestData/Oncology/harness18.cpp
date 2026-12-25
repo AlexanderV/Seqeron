@@ -4,7 +4,7 @@
 // Usage: harness18 <first case> <number of cases> <temporary directory> [rows] > cases.txt     (rows: also the lines of the two output files)
 // WP19 (A2-8): with "rows" the program also gets random lists of tags (TAG lines, -t) and protein domains (DOMAIN lines, -p) and the options -X and -I, from a separate random stream. The cases from 2000000 on are made
 // for the output files: genes with UTRs, start codon and open reading frame, differences between sample and reference, non-template bases that belong to a junction; and proper pairs on two contigs, one of them viral.
-// Case 1000000 is the example of docs/algorithms/Oncology/Fusion_Gene_Detection.md. `harness18 match` prints the cases of is_interesting_contig.
+// Case 1000000 is the example of docs/algorithms/Oncology/Fusion_Gene_Detection.md, case 3000000 is made by hand (two_isoforms). `harness18 match` prints the cases of is_interesting_contig.
 //   CASE number | ARG argument (the command line without the files) | CONTIG name sequence | GTF line | CHIM line of Chimeric.out.sam | SAM line of the SAM file | REPEAT n (the records of the SAM file are there
 //   n times, the names end in _0 .. _n-1) | BLACK / KNOWN / SV / TAG / DOMAIN line | ABORT text (rows: the original ended with an exception; no other output) | EXIT code | ERR line of stderr
 //   after reading: MAPPED mapped_reads | NAMES original contig names | VIRAL mapped_viral_reads_by_contig | COV contig coverage/starts/ends (value*windows) | FRAG name single_end duplicate (contig start end forward
@@ -129,8 +129,25 @@ static input example() {
 	return in;
 }
 
+// One isoform of the 5' gene only is tried when the 3' part belongs to no isoform (WP25, A2-47). Gene A has the exons 501-700, 1001-1200 and 1401-1500 and two isoforms that fit the reads equally well: A1 has the longer coding region (from 561
+// on) and no start codon, A2 starts with the ATG at 602. The reads join exon 2 to the intergenic region behind A, where they have one base; that base is behind an incomplete codon, so the peptide has no junction and every wild-type residue of A counts for both
+// sides: with A2 the fusion would be in-frame.
+static input two_isoforms() {
+	input in; in.repeat = 1; in.arguments = {"-f", "blacklist", "-X"}; in.header = {"@HD\tVN:1.4", "@SQ\tSN:chr1\tLN:3000"}; string g; for (uint32_t i = 0, x = 1; i < 3000; i++) { x = x * 1103515245 + 12345; g += "ACGT"[x >> 16 & 3]; }
+	vector<int> coding; for (int i = 601; i < 1500; i++) if (i < 700 || i >= 1000 && i < 1200 || i >= 1400) coding.push_back(i); // 0-based positions of the coding region of A2
+	for (size_t i = 0; i + 2 < coding.size(); i += 3) { const string codon = {g[coding[i]], g[coding[i + 1]], g[coding[i + 2]]}; if (codon == "TAA" || codon == "TAG" || codon == "TGA") g[coding[i]] = 'C'; }
+	g.replace(601, 3, "ATG"); g.replace(560, 3, "CCC"); in.contig_names = {"chr1"}; in.contig_lines = {g};
+	auto line = [&](const string& kind, int start, int end, const string& transcript) { in.gtf.push_back("chr1\tx\t" + kind + "\t" + to_string(start) + "\t" + to_string(end) + "\t.\t+\t.\tgene_id \"A\"; transcript_id \"" + transcript + "\"; gene_name \"A\";"); };
+	for (const string t : {"A1", "A2"}) { line("exon", 501, 700, t); line("exon", 1001, 1200, t); line("CDS", t == "A1" ? 561 : 602, 700, t); line("CDS", 1001, 1200, t); line("exon", 1401, 1500, t); line("CDS", 1401, 1500, t); }
+	auto sam = [&](const string& name, int flag, int start, const string& cigar, const string& sequence) { in.sam.push_back(name + "\t" + to_string(flag) + "\tchr1\t" + to_string(start) + "\t255\t" + cigar + "\t*\t0\t0\t" + sequence + "\t*"); };
+	for (int k = 0; k < 10; k++) { const string n = "r" + to_string(k); const int start = 1131 + 3 * k; sam(n, 99, 1011 + 2 * k, "50M", g.substr(1010 + 2 * k, 50)); sam(n, 147, start, to_string(1201 - start) + "M1000N1M", g.substr(start - 1, 1201 - start) + g[2200]); }
+	sam("d", 97, 1101, "50M", g.substr(1100, 50)); sam("d", 145, 2601, "50M", g.substr(2600, 50)); // Arriba stops when no read is chimeric
+	return in;
+}
+
 static input generate(const int c) {
 	if (c == 1000000) return example();
+	if (c == 3000000) return two_isoforms();
 	rng.seed(c * 104729 + 18); const bool rich = c >= 2000000; string inserted; map<pair<int,int>,pair<int,string>> variants; // bases that all reads of a junction have between their segments; deletions and insertions of the sample
 	input in;
 	// ---- contigs: 1, 2, X with genes; two viral ones; GL1 and MT are not interesting; KI1, KI2 only in the GTF file; HLA only in the SAM header
@@ -436,7 +453,7 @@ static const vector<pair<string,string>> STAGES = {{"Reading chimeric alignments
 	{"Filtering fusions with anchors", "short_anchor"}, {"Filtering end-to-end", "end_to_end"}, {"Filtering fusions with no coverage", "no_coverage"}, {"Filtering genes with", "homologs"}, {"Re-aligning", "mismappers"}, {"Searching for fusions with support", "genomic_support"}, {"Searching for additional isoforms", "isoforms"}};
 
 static void run(const int c) {
-	input in = generate(c); if (rows) add_output_options(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
+	input in = generate(c); if (rows && c < 3000000) add_output_options(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
 	cout << "CASE " << c << "\n"; for (auto& a : in.arguments) cout << "ARG " << a << "\n";
 	{ ofstream o(path("genome.fa")); for (size_t i = 0; i < in.contig_names.size(); i++) { const string& s = in.contig_lines[i]; o << ">" << in.contig_names[i] << "\n"; for (size_t k = 0; k < s.size(); k += 70) o << s.substr(k, 70) << "\n"; cout << "CONTIG " << in.contig_names[i].substr(0, in.contig_names[i].find(' ')) << " " << s << "\n"; } }
 	auto echo = [](const char* tag, const vector<string>& lines) { for (auto& l : lines) cout << tag << " " << l << "\n"; };

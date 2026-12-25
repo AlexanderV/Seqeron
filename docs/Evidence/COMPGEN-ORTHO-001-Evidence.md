@@ -214,3 +214,25 @@ decide the reading belongs to the owner
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+
+---
+
+## Seeded search, HSP sums and soft filtering (2026-12-25)
+
+**Moreno-Hagelsieb & Latimer 2008** (full text not retrievable; search-result excerpts of the article pages): the highest
+number of orthologs, without higher error, with soft filtering and a Smith-Waterman final alignment (`-F "m S" -s T`);
+soft filtering accounts for most of the difference. The BLAST+ equivalent is `-seg yes -soft_masking true -use_sw_tback`.
+The default of `-soft_masking` in `blastp` is false. The current pipeline of the first author's group (`getRBH.pl`,
+https://raw.githubusercontent.com/Computational-conSequences/SequenceTools/master/getRBH.pl, read) runs
+`-seg yes -soft_masking true -comp_based_stats 0` and ranks by bit score then E-value.
+
+**InParanoid 4.1** `blast_parser.pl` and `inparanoid.pl` (https://raw.githubusercontent.com/fabsta/Hieranoid/master/, read,
+not executed): HSPs of a pair are taken in BLAST order; one is skipped if it starts at the same query position as an accepted
+one or, ordered by query start, `(start2 - end1 - 1) / shorter < -0.05` on the query or on the subject; the accepted bit scores
+and lengths are summed, the sum is cut at 40 and printed `%.1f`; segment length = first start to last end. `blastall` is run
+with `-z 5000000`, `-v` / `-b` = database size; pass 1 `-C3 -F"m S"`, pass 2 `-C0 -FF`.
+
+**NCBI** `redo_alignment.c` (`Blast_RedoOneMatchSmithWaterman`): further Smith-Waterman alignments of a subject are computed,
+with the earlier ranges forbidden, while they are significant and the preliminary search found more than one HSP.
+
+**Cross-checks (blastp 2.12.0):** Ortholog_Identification.md section 5.5.

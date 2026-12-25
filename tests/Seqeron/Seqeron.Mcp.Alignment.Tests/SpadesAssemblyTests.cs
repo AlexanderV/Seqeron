@@ -424,9 +424,13 @@ public class SpadesAssemblyTests
             new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
         Assert.That(viaBwa.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreBwa.Scaffolds.Select(c => c.Sequence)));
         Assert.That(viaBwa.Contigs.Select(c => c.Sequence), Is.EqualTo(coreBwa.Contigs.Select(c => c.Sequence)));
-        // reads of no library are unpaired (-s): spades.py accepts --hqmp with -s; mate-pair reads alone are not ported
+        // a dataset of mate-pair reads only (spades.py --hqmp1-* alone, HasOnlyMP): the mates are also single-read paths (R27a; real-binary rows in the library tests)
         var mpOnly = mp.Select(i => arr[i]).ToArray();
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(mpOnly, [21], [new SpadesLibraryInput(3000, 100, "rf", null, "hq-mate-pairs")], 0.0, 0.0), "mate-pair reads only");
+        var toolMp = AlignmentTools.EstimateSpadesPaths(mpOnly, [21], [new SpadesLibraryInput(3000, 100, "rf", null, "hq-mate-pairs")], 0.0, 0.0);
+        var coreMp = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(mpOnly, [21],
+            [new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(3000, 100, global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ReverseForward, Type: global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs)], 0.0, 0.0, false,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
+        Assert.That(toolMp.Contigs.Select(c => c.Sequence), Is.EqualTo(coreMp.Contigs.Select(c => c.Sequence)));
     }
 
     [Test]

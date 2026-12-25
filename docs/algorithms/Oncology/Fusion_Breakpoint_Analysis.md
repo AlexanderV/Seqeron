@@ -66,7 +66,7 @@ Arriba scores each isoform by the transcribed exon bases and boundaries it expla
 percent = floor(100 * retained bases / total bases)        5' partner | 3' partner,   "." when neither retains a domain
 ```
 
-The breakpoint base is retained. The column does not depend on the reading frame: Arriba also lists the domains of an out-of-frame 3' partner. It is empty for a gene without CDS and for a partner fused in antisense orientation. Arriba visits a segment once per interval of its contig index, so segments overlapped by other domains weigh more; this is kept, because the percentages would otherwise differ from the original.
+The breakpoint base is retained. The column does not depend on the reading frame: Arriba also lists the domains of an out-of-frame 3' partner. It is empty for a gene without CDS and for a partner that is not transcribed in the direction of the gene. `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` take this direction either from the role of the partner (the 5' part ends at its breakpoint, the 3' part starts there) or as `FusionTranscribedStrand`, which is what Arriba does with its predicted strand. The two differ for events whose strand Arriba cannot predict (no domains) and for read-through events without split reads whose first gene is on the reverse strand (Arriba guesses that it is the 5' gene and lists its domains). For events of `RunArriba` pass `ArribaFusionEvent.TranscribedStrand1/2`. Arriba visits a segment once per interval of its contig index, so segments overlapped by other domains weigh more; this is kept, because the percentages would otherwise differ from the original.
 
 ### 2.4 Properties and Invariants
 
@@ -284,4 +284,4 @@ The junctions E2, E6, E13, E18 and E20 to ALK exon 20 are in-frame, E14, E15 and
 
 ## Review 2026-12 (B23 WP13)
 - A1-14: isoform resolution from `GffParser` records (`BuildFusionGeneAnnotation`, `ResolveFusionTranscripts`); executed Arriba v2.5.1 and AGFusion 1.5.0 as oracles.
-- A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains`; executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.
+- A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` (WP25: also with the transcribed strand, F100); executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.

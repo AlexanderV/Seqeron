@@ -25,7 +25,7 @@ least one methylated read (round(level·coverage)) is tested with a binomial tes
 each context are corrected by Benjamini–Hochberg and a site is methylated when its adjusted p ≤ `fdr` (default 0.01). Weighted
 level = Σ methylated reads of passing sites / Σ coverage of all sites (failing sites stay in the denominator and contribute no
 methylated reads); `methylatedCpGSites` is the number of CpG sites that passed. Core call:
-[EpigeneticsAnalyzer.cs#L764](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L764).
+[EpigeneticsAnalyzer.cs#L794](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L794).
 
 `controlSites` (measured cytosines of an unmethylated control: lambda spike-in, chloroplast, chrM) supplies the rate instead:
 `nonConversionRate = Σ methylated reads / Σ coverage` over the control (methylpy `calculate_non_conversion_rate`; checked on 10 control
@@ -39,7 +39,7 @@ estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversio
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L774](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L774)
+- Source: [EpigeneticsAnalyzer.cs#L804](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L804)
 
 ## Input Schema
 

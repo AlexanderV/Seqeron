@@ -137,7 +137,11 @@ public class ComparativeGenomics_NucleotideRbh_Tests
             // g1-h1 has E 4.64e-59 / 2.26e-59, g2-h2 E 4.08e-65 / 2.02e-65.
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, maxEValue: 1e-60)
                 .Select(p => p.Gene1Id), Is.EqualTo(new[] { "g2" }));
-            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01), Is.Empty);
+            // blast_rbh.py accepts a coverage of 0-100 % only; at 1 only fully covered pairs stay.
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1),
+                Is.EqualTo(FindOrthologsByNucleotideAlignment(Genome1, Genome2).Where(p => p.Coverage >= 1)));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01));
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, []), Is.Empty);
         });
     }
@@ -169,6 +173,63 @@ public class ComparativeGenomics_NucleotideRbh_Tests
         Assert.That(hits, Has.Count.EqualTo(2));
         Assert.That(hits.Select(h => (h.Identities, h.AlignmentColumns, h.QueryMatchSpan, h.SubjectMatchSpan)),
             Is.EqualTo(new[] { (80, 105, 102, 104), (101, 148, 142, 142) }), string.Join("; ", hits.Select(h => $"{h.BitScore} {h.EValue}")));
+    }
+
+    // Low-complexity input without DUST: every diagonal is a candidate. BLAST+ 2.12.0 blastn -task blastn -dust no
+    // lists 799 HSPs for 20,000 A against itself; min_diag_separation 50 keeps the alignments 50 diagonals apart.
+    [Test]
+    [CancelAfter(120_000)]
+    public void SearchNucleotideHits_LongHomopolymerAgainstItself_EqualsBlastn()
+    {
+        var gene = new Gene("a", "a", 0, 20_000, '+', new string('A', 20_000));
+
+        var hits = SearchNucleotideHits([gene], [gene], dust: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits, Has.Count.EqualTo(799));
+            Assert.That(hits.Take(3).Select(h => (h.Identities, h.AlignmentColumns)),
+                Is.EqualTo(new[] { (20_000, 20_000), (19_950, 19_950), (19_950, 19_950) }));
+            Assert.That(hits.All(h => h.Identities == h.AlignmentColumns), Is.True);
+        });
+    }
+
+    // Tandem repeats (trinucleotide run against its reverse complement). BLAST+ 2.12.0 blastn -task blastn -dust no
+    // lists seven HSPs; the alignments that share a start or an end are purged as
+    // Blast_HSPListPurgeHSPsWithCommonEndpoints does, and the cut-off rest is re-scored as NCBI does.
+    [Test]
+    public void SearchNucleotideHits_TandemRepeatCommonEndpoints_EqualBlastn()
+    {
+        const string query =
+            "TACTTTAAATAAGAAATTTTAACTCAAAAATAAATCATAATCTATTTACGAACATGTTACTTGAGTTATAATTTTCATTAGTTATACATCAATAAAAAAT" +
+            "TATATAGTATTAATAACACTATTCTTAGTGATTAGAGTTTTTAGTTAAAACTTAACCATCCAGTAATTGTTTTATTTAAGTATCCAATGATAATTTAAAG" +
+            "AATATAAACTTTTTATAACTTATATCTTAGATATCTGAGTGTGATTTTTCAAATCAATATTAAGCAAAAGAAAATACATATAACTAAACATTTATATTTA" +
+            "TGTTAAGAAGTAATATGCAAGAATTCTTTTAAATACTACATAAATTTTTCCAATCCTTATAATACGAATGTTAACGCTTAAAATGTTTTGTATAGCTTCA" +
+            "TTACCAGCAGCAGCAGCAGCCGCAGCAGCACCATTAGCAGCAGCATCAGCAGCAGCAGCCGCAGCAGCAGCATCATAAGCAGCAGTAGCAGCAGCAGAAG" +
+            "CAGCGGGAGCACCAGCAACAGCAGCGGCATCAGCAGCAGCAGCAGCAGCTGCAGCAGCGTCGTCGTCGTCGTCGTCGTCGTCTTCGTCGTCGGTCGTCGT" +
+            "CGTCGTCGTCGTCGTCGTCGTCGACGTCGGTCGTCTTCGTCGTCGTCGTCGGCGTCGTCGTCGTCGTCGTCGTCGTCGCCGTTCCCTCGTCGTCGTCGTA" +
+            "GTCGTCGTCCTCGTCGTCGTCGTCGTCGTCGTC";
+        const string record =
+            "GACGGCGACGACGACGACGACGAGGACGACGACTACGACGACGACGAGGGAACGGCGACGACGACGAAGACGACGACGACGCCGACGACGACGACGAAGA" +
+            "CGACCGACGTCGACGACGACGACGACGACGACGACGACGACCGACGACGAAGACGACGACGACGACGACGACGACGCTGGTGCAGCTGCTGCTGCTGCTG" +
+            "CTGATGCCGCTGCTGTTGCTGGTGCTCCCGATGCTTCTGCTGATGCTACTGCTGCTTATGATGCTGCTGCTTCGGCTGTTGCTGCTGATGCTGCTGCTAA" +
+            "TGGTGCTGCTGCGGCTGCTTCTGCTGCTGGTAATGAAGCTATACAAAACATTTTAAGCGTTAACATTCGTATTATAAGGATTGGAAAAATTTATGTAGTA" +
+            "TTTAAATGAATTCTTGCATATTACTTCTTAACATAAATATAAATGTTTAGTTATATGTATTTTCTTTTGCTTAATATTGATTTGAAAAATCACACTCAGA" +
+            "TATCTAAGATATAAGTTATAAAAAGTTTATATTCTTTAAATTATCATTGGATACTTAAATAAAACAATTACTGGATGGTTAAGTTTTAACCAAAAACTCT" +
+            "AATCACTAAGAATAGTGTTATTAATACTATATAATTTGTTATTGATGTATAAGTAATGAAAATTATAACTCAACTAACATGTTCGTAAATAGATTATGAT" +
+            "TTATTTTTGACTTAAAATTTCTTATTTAAAGTA";
+
+        var hits = SearchNucleotideHits(
+            [new Gene("q", "a", 0, query.Length, '+', query)], [new Gene("s", "b", 0, record.Length, '+', record)],
+            dust: false);
+
+        // identities, alignment columns, query span, subject span
+        Assert.That(hits.Select(h => (h.Identities, h.AlignmentColumns, h.QueryMatchSpan, h.SubjectMatchSpan)),
+            Is.EqualTo(new[]
+            {
+                (719, 733, 733, 733), (186, 265, 251, 261), (72, 85, 85, 82), (59, 74, 74, 74), (53, 70, 70, 70),
+                (18, 19, 19, 19), (13, 13, 13, 13),
+            }));
     }
 
     [Test]

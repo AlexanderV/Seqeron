@@ -96,16 +96,35 @@ public static partial class ComparativeGenomics
     /// penalty; overlapping codes score round(((d−1)·penalty + reward) / d), d the larger degeneracy
     /// (+2/−3: two-fold −1, three-fold −1, N −2), ties rounded away from zero.
     /// </summary>
-    private static int BlastnColumnScore(char query, char subject)
-    {
-        var scoring = SequenceAligner.BlastDna;
-        int q = BlastnBaseMask(query), s = BlastnBaseMask(subject);
-        if ((q & s) == 0)
-            return scoring.Mismatch;
+    private static int BlastnColumnScore(char query, char subject) =>
+        BlastnScoreTable.Scores[query * BlastnScoreTable.Width + subject];
 
-        int degeneracy = Math.Max(BitOperations.PopCount((uint)q), BitOperations.PopCount((uint)s));
-        return (int)Math.Round(
-            ((degeneracy - 1) * scoring.Mismatch + scoring.Match) / (double)degeneracy, MidpointRounding.AwayFromZero);
+    /// <summary><see cref="BlastnColumnScore"/> of every pair of normalized (ASCII) letters, tabulated.</summary>
+    private static class BlastnScoreTable
+    {
+        public const int Width = 128;
+
+        public static readonly int[] Scores = Create();
+
+        private static int[] Create()
+        {
+            var scoring = SequenceAligner.BlastDna;
+            var scores = new int[Width * Width];
+            foreach (char query in BlastnNucleotideCodes)
+            {
+                foreach (char subject in BlastnNucleotideCodes)
+                {
+                    int q = BlastnBaseMask(query), s = BlastnBaseMask(subject);
+                    int degeneracy = Math.Max(BitOperations.PopCount((uint)q), BitOperations.PopCount((uint)s));
+                    scores[query * Width + subject] = (q & s) == 0
+                        ? scoring.Mismatch
+                        : (int)Math.Round(((degeneracy - 1) * scoring.Mismatch + scoring.Match) / (double)degeneracy,
+                            MidpointRounding.AwayFromZero);
+                }
+            }
+
+            return scores;
+        }
     }
 
     /// <summary>BLASTN search of one query, both strands, keeping the HSPs with E ≤ <c>-evalue</c>.</summary>
@@ -128,6 +147,27 @@ public static partial class ComparativeGenomics
         bool IsSignificant(int score) => BlastStatistics.EValue(
             score, statistics, fragment.Length, databaseLength, subjects.Count) <= options.MaxEValue;
 
+        // cutoff_score (BLAST_Cutoffs, blast_parameters.c): the raw score of -evalue. It takes the score as it is, also
+        // where the E-value rounds an odd score down, so the gapped stages keep (and let contain others) alignments that
+        // the E-value test drops afterwards.
+        var rawStatistics = statistics with { RoundDown = false };
+        int low = 0, hitCutoff = int.MaxValue;
+        while (low + 1 < hitCutoff)
+        {
+            int middle = low + (hitCutoff - low) / 2;
+            if (BlastStatistics.EValue(middle, rawStatistics, fragment.Length, databaseLength, subjects.Count)
+                <= options.MaxEValue)
+            {
+                hitCutoff = middle;
+            }
+            else
+            {
+                low = middle;
+            }
+        }
+
+        bool ReachesCutoff(int score) => score >= hitCutoff;
+
         // Saving cut-off of the word finder (BlastInitialWordParametersUpdate): the gap trigger (gapped) or the raw
         // score of E = 0.05 over the average record (ungapped), never above the score -evalue asks for.
         int cutoff = gapTrigger;
@@ -139,11 +179,7 @@ public static partial class ComparativeGenomics
                 / BlastnUngappedLambda);
         }
 
-        for (int score = 1; score < cutoff; score++)
-        {
-            if (IsSignificant(score))
-                cutoff = score;
-        }
+        cutoff = Math.Min(cutoff, hitCutoff);
 
         var wordParameters = new BlastnWordParameters(cutoff, (int)(0.8 * cutoff), ungappedXDrop);
 
@@ -215,7 +251,7 @@ public static partial class ComparativeGenomics
                     var swapped = ExtendGapped(record.Packed, query, subjectStart + split - 1, queryStart + split - 1,
                         Math.Max(Math.Min(xDrop, segment.Score), -scoring.GapOpen - scoring.GapExtend), null);
                     var extent = TransposeBlastnExtent(swapped);
-                    if (IsSignificant(extent.Score))
+                    if (ReachesCutoff(extent.Score))
                     {
                         preliminary.Add((extent, queryStart, subjectStart));
                         preliminaryTree.Add(extent);
@@ -225,7 +261,9 @@ public static partial class ComparativeGenomics
                 var alignments = new List<BlastnAlignment>();
                 var operations = new List<byte>();
                 var tracebackTree = new BlastnContainmentTree();
-                foreach (var (extent, queryStart, subjectStart) in PurgePreliminaryBlastnHits(preliminary))
+                // s_Blast_HSPListReapByPrelimEvalue before the traceback.
+                foreach (var (extent, queryStart, subjectStart) in PurgePreliminaryBlastnHits(preliminary)
+                    .Where(h => IsSignificant(h.Extent.Score)))
                 {
                     // BLAST_ComputeTraceback: a preliminary alignment inside one already traced back is dropped.
                     if (tracebackTree.Contains(extent))
@@ -237,15 +275,15 @@ public static partial class ComparativeGenomics
                     var traced = ExtendGapped(
                         query, record.Sequence, queryAnchor, subjectAnchor, finalXDrop, operations);
                     var alignment = PruneBlastnAlignment(traced, operations);
-                    if (IsSignificant(alignment.Extent.Score))
-                    {
-                        alignments.Add(alignment);
-                        tracebackTree.Add(alignment.Extent);
-                    }
+                    alignments.Add(alignment);
+                    tracebackTree.Add(alignment.Extent);
                 }
 
-                foreach (var alignment in PurgeBlastnAlignments(query, record.Sequence, alignments, IsSignificant))
-                    hits.Add(CountBlastnColumns(s, query, record.Sequence, alignment));
+                foreach (var alignment in PurgeBlastnAlignments(query, record.Sequence, alignments, ReachesCutoff))
+                {
+                    if (IsSignificant(alignment.Extent.Score))
+                        hits.Add(CountBlastnColumns(s, query, record.Sequence, alignment));
+                }
             }
         }
 
@@ -377,9 +415,10 @@ public static partial class ComparativeGenomics
 
     /// <summary>
     /// The clean-up BLAST applies to the alignments of one query strand and subject after the traceback
-    /// (<c>blast_traceback.c</c>): of alignments sharing a start or an end point the higher-scoring one is kept and the
-    /// remainder of the longer one is re-scored (<c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c>,
-    /// <c>Blast_HSPReevaluateWithAmbiguitiesGapped</c>), then alignments contained in a higher-scoring one are removed.
+    /// (<c>blast_traceback.c</c>): <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c> cuts off the part of an alignment
+    /// that shares its start (then its end) with a better one and re-scores it
+    /// (<c>Blast_HSPReevaluateWithAmbiguitiesGapped</c>), a second purge drops what still shares a start or an end,
+    /// and then alignments contained in a higher-scoring one are removed.
     /// </summary>
     private static List<BlastnAlignment> PurgeBlastnAlignments(
         string query, string subject, List<BlastnAlignment> alignments, Func<int, bool> isSignificant)
@@ -387,50 +426,77 @@ public static partial class ComparativeGenomics
         if (alignments.Count < 2)
             return alignments;
 
-        var kept = new List<BlastnAlignment>(alignments);
         var remainders = new List<BlastnAlignment>();
-        foreach (bool atStart in (bool[])[true, false])
+        var kept = PurgeBlastnCommonEndpoints(alignments, (other, best, atStart) =>
         {
-            for (int i = 0; i < kept.Count; i++)
-            {
-                int j = i + 1;
-                while (j < kept.Count)
-                {
-                    if (!ShareBlastnEndpoint(kept[i].Extent, kept[j].Extent, atStart))
-                    {
-                        j++;
-                        continue;
-                    }
-
-                    if (kept[j].Extent.Score > kept[i].Extent.Score)
-                        (kept[i], kept[j]) = (kept[j], kept[i]);
-                    var (best, other) = (kept[i].Extent, kept[j]);
-                    bool longer = atStart
-                        ? other.Extent.QueryEnd > best.QueryEnd
-                        : other.Extent.QueryStart < best.QueryStart;
-                    if (longer && CutBlastnAlignment(query, subject, other, best, atStart) is { } remainder)
-                        remainders.Add(remainder);
-                    kept.RemoveAt(j);
-                }
-            }
+            if (CutBlastnAlignment(query, subject, other, best, atStart) is { } remainder)
+                remainders.Add(remainder);
+        });
+        foreach (var remainder in remainders)
+        {
+            if (BestBlastnStretch(query, subject, remainder, isSignificant) is { } rescored)
+                kept.Add(rescored);
         }
-
-        kept.AddRange(remainders.Where(r => isSignificant(r.Extent.Score)));
 
         var result = new List<BlastnAlignment>();
         var tree = new BlastnContainmentTree();
-        foreach (var alignment in kept.OrderByDescending(a => a.Extent.Score))
+        foreach (var alignment in SortBlastnByScore(PurgeBlastnCommonEndpoints(kept, null)))
         {
-            var e = alignment.Extent;
-            if (!result.Any(r => ShareBlastnEndpoint(r.Extent, e, true) || ShareBlastnEndpoint(r.Extent, e, false))
-                && !tree.Contains(e))
+            if (!tree.Contains(alignment.Extent))
             {
                 result.Add(alignment);
-                tree.Add(e);
+                tree.Add(alignment.Extent);
             }
         }
 
         return result;
+    }
+
+    /// <summary><c>ScoreCompareHSPs</c>: the order in which BLAST processes and lists alignments.</summary>
+    private static IOrderedEnumerable<BlastnAlignment> SortBlastnByScore(List<BlastnAlignment> alignments) =>
+        alignments.OrderByDescending(a => a.Extent.Score)
+            .ThenBy(a => a.Extent.SubjectStart).ThenByDescending(a => a.Extent.SubjectEnd)
+            .ThenBy(a => a.Extent.QueryStart).ThenByDescending(a => a.Extent.QueryEnd);
+
+    /// <summary>
+    /// <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c>: first of the alignments sharing a start point only the first
+    /// in <c>s_QueryOffsetCompareHSPs</c> order stays (highest score, then longest), then of those sharing an end point
+    /// only the first in <c>s_QueryEndCompareHSPs</c> order (highest score, then shortest). With
+    /// <paramref name="cut"/>, a removed alignment reaching beyond the one that stays is handed to it
+    /// (alignment, the one that stays, whether they share the start) instead of being dropped.
+    /// </summary>
+    private static List<BlastnAlignment> PurgeBlastnCommonEndpoints(
+        List<BlastnAlignment> alignments, Action<BlastnAlignment, BlastnExtent, bool>? cut)
+    {
+        var kept = alignments;
+        foreach (bool atStart in (bool[])[true, false])
+        {
+            var sorted = atStart
+                ? kept.OrderBy(a => a.Extent.QueryStart).ThenBy(a => a.Extent.SubjectStart)
+                    .ThenByDescending(a => a.Extent.Score)
+                    .ThenByDescending(a => a.Extent.QueryEnd).ThenByDescending(a => a.Extent.SubjectEnd)
+                : kept.OrderBy(a => a.Extent.QueryEnd).ThenBy(a => a.Extent.SubjectEnd)
+                    .ThenByDescending(a => a.Extent.Score)
+                    .ThenByDescending(a => a.Extent.QueryStart).ThenByDescending(a => a.Extent.SubjectStart);
+
+            var survivors = new List<BlastnAlignment>(kept.Count);
+            foreach (var alignment in sorted)
+            {
+                if (survivors.Count == 0 || !ShareBlastnEndpoint(survivors[^1].Extent, alignment.Extent, atStart))
+                {
+                    survivors.Add(alignment);
+                    continue;
+                }
+
+                var best = survivors[^1].Extent;
+                if (atStart ? alignment.Extent.QueryEnd > best.QueryEnd : alignment.Extent.QueryStart < best.QueryStart)
+                    cut?.Invoke(alignment, best, atStart);
+            }
+
+            kept = survivors;
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -440,29 +506,38 @@ public static partial class ComparativeGenomics
     /// </summary>
     private sealed class BlastnContainmentTree
     {
-        private readonly List<BlastnExtent> _extents = [];
+        // At most one stored extent per start point and per end point.
+        private readonly Dictionary<(int, int), BlastnExtent> _byStart = [];
+        private readonly Dictionary<(int, int), BlastnExtent> _byEnd = [];
 
-        public bool Contains(BlastnExtent candidate) =>
-            _extents.Exists(e => IsContainedBlastnSegment(candidate, e));
+        public bool Contains(BlastnExtent candidate)
+        {
+            foreach (var (_, stored) in _byStart)
+            {
+                if (IsContainedBlastnSegment(candidate, stored))
+                    return true;
+            }
+
+            return false;
+        }
 
         public void Add(BlastnExtent added)
         {
             foreach (bool atStart in (bool[])[true, false])
             {
-                for (int i = _extents.Count - 1; i >= 0; i--)
-                {
-                    var stored = _extents[i];
-                    if (!ShareBlastnEndpoint(stored, added, atStart))
-                        continue;
+                var map = atStart ? _byStart : _byEnd;
+                if (!map.TryGetValue(BlastnEndpoint(added, atStart), out var stored))
+                    continue;
 
-                    if (IsBetter(added, stored))
-                        _extents.RemoveAt(i);
-                    else
-                        return;
-                }
+                if (!IsBetter(added, stored))
+                    return;
+
+                _byStart.Remove(BlastnEndpoint(stored, atStart: true));
+                _byEnd.Remove(BlastnEndpoint(stored, atStart: false));
             }
 
-            _extents.Add(added);
+            _byStart[BlastnEndpoint(added, atStart: true)] = added;
+            _byEnd[BlastnEndpoint(added, atStart: false)] = added;
         }
 
         private static bool IsBetter(BlastnExtent added, BlastnExtent stored)
@@ -478,14 +553,17 @@ public static partial class ComparativeGenomics
         }
     }
 
+    private static (int Query, int Subject) BlastnEndpoint(BlastnExtent e, bool atStart) =>
+        atStart ? (e.QueryStart, e.SubjectStart) : (e.QueryEnd, e.SubjectEnd);
+
     private static bool ShareBlastnEndpoint(BlastnExtent a, BlastnExtent b, bool atStart) =>
-        atStart
-            ? a.QueryStart == b.QueryStart && a.SubjectStart == b.SubjectStart
-            : a.QueryEnd == b.QueryEnd && a.SubjectEnd == b.SubjectEnd;
+        BlastnEndpoint(a, atStart) == BlastnEndpoint(b, atStart);
 
     /// <summary>
     /// The part of <paramref name="alignment"/> beyond the end (or before the start) of <paramref name="other"/>
-    /// (<c>s_CutOffGapEditScript</c>), reduced to its best-scoring stretch of columns; null when nothing scores.
+    /// (<c>s_CutOffGapEditScript</c>): the columns after (before) the first one at which both the query and the subject
+    /// cut point are reached. An alignment that never reaches both is returned unchanged, as NCBI does; null when
+    /// nothing is left.
     /// </summary>
     private static BlastnAlignment? CutBlastnAlignment(
         string query, string subject, BlastnAlignment alignment, BlastnExtent other, bool atStart)
@@ -512,49 +590,64 @@ public static partial class ComparativeGenomics
         }
 
         if (q < queryCut || s < subjectCut)
-            return null;
+            return alignment;
 
-        return atStart
-            ? BestBlastnStretch(query, subject, operations.GetRange(column, operations.Count - column), q, s)
-            : BestBlastnStretch(query, subject, operations.GetRange(0, column), extent.QueryStart, extent.SubjectStart);
+        var rest = atStart
+            ? new BlastnAlignment(new BlastnExtent(extent.Score, q, extent.QueryEnd, s, extent.SubjectEnd),
+                operations.GetRange(column, operations.Count - column))
+            : new BlastnAlignment(new BlastnExtent(extent.Score, extent.QueryStart, q, extent.SubjectStart, s),
+                operations.GetRange(0, column));
+        return rest.Operations.Count == 0 ? null : rest;
     }
 
     /// <summary>
-    /// The best-scoring run of columns of an alignment starting at (<paramref name="queryStart"/>,
-    /// <paramref name="subjectStart"/>) (<c>Blast_HSPReevaluateWithAmbiguitiesGapped</c>), or null.
+    /// The best-scoring run of columns of an alignment (<c>Blast_HSPReevaluateWithAmbiguitiesGapped</c>: a gap run
+    /// counts as one step, so the sum is never restarted inside it), extended over identical letters; null when it
+    /// stays below the cut-off. A restart forgets a best run that had not reached the cut-off, as NCBI does: such a
+    /// run is not extended afterwards.
     /// </summary>
     private static BlastnAlignment? BestBlastnStretch(
-        string query, string subject, List<byte> operations, int queryStart, int subjectStart)
+        string query, string subject, BlastnAlignment alignment, Func<int, bool> isSignificant)
     {
+        var operations = alignment.Operations;
+        int queryStart = alignment.Extent.QueryStart, subjectStart = alignment.Extent.SubjectStart;
         var scoring = SequenceAligner.BlastDna;
         int sum = 0, best = 0, bestFrom = 0, bestTo = 0, from = 0, q = queryStart, s = subjectStart;
         (int Query, int Subject) start = (q, s), bestStart = start, bestEnd = start;
-        for (int i = 0; i < operations.Count; i++)
+        int column = 0;
+        while (column < operations.Count)
         {
-            byte operation = operations[i];
+            byte operation = operations[column];
             if (operation == 0)
             {
                 sum += BlastnColumnScore(query[q++], subject[s++]);
+                column++;
             }
             else
             {
-                sum += scoring.GapExtend + (i > 0 && operations[i - 1] == operation ? 0 : scoring.GapOpen);
+                int length = 1;
+                while (column + length < operations.Count && operations[column + length] == operation)
+                    length++;
+                sum += scoring.GapOpen + length * scoring.GapExtend;
                 if (operation == BlastnGapInSubject)
-                    q++;
+                    q += length;
                 else
-                    s++;
+                    s += length;
+                column += length;
             }
 
             if (sum < 0)
             {
                 sum = 0;
-                from = i + 1;
+                from = column;
                 start = (q, s);
+                if (best > 0 && !isSignificant(best))
+                    best = 0;
             }
             else if (sum > best)
             {
                 best = sum;
-                (bestFrom, bestTo) = (from, i + 1);
+                (bestFrom, bestTo) = (from, column);
                 (bestStart, bestEnd) = (start, (q, s));
             }
         }
@@ -580,8 +673,10 @@ public static partial class ComparativeGenomics
             best += scoring.Match;
         }
 
-        return new BlastnAlignment(
-            new BlastnExtent(best, bestStart.Query, bestEnd.Query, bestStart.Subject, bestEnd.Subject), stretch);
+        return isSignificant(best)
+            ? new BlastnAlignment(
+                new BlastnExtent(best, bestStart.Query, bestEnd.Query, bestStart.Subject, bestEnd.Subject), stretch)
+            : null;
     }
 
     private static bool IsBlastnExactMatch(char query, char subject) => query == subject && "ACGT".Contains(query);
@@ -715,33 +810,42 @@ public static partial class ComparativeGenomics
         if (m <= 0 || n <= 0)
             return (0, 0, 0);
 
-        // cells[j]: best score at column j of the previous row, and of a path ending there in a subject gap.
-        var cells = new List<(int Best, int Gap)> { (0, -openExtend) };
-        var firstRow = new List<byte> { 0 };
+        int[] scores = BlastnScoreTable.Scores;
+        int step = reverse ? -1 : 1;
+        int subjectFirst = reverse ? subjectSplit - 1 : subjectSplit;
+
+        // bests[j], gaps[j]: best score at column j of the previous row, and of a path ending there in a subject gap.
+        var bests = new int[64];
+        var gaps = new int[64];
+        gaps[0] = -openExtend;
+        int size = 1;
         for (int j = 1; j <= n; j++)
         {
             int score = -openExtend - (j - 1) * extend;
             if (score < -xDrop)
                 break;
-            cells.Add((score, score - openExtend));
-            firstRow.Add(BlastnGapInQuery);
+            EnsureBlastnCapacity(ref bests, size + 1);
+            EnsureBlastnCapacity(ref gaps, size + 1);
+            bests[size] = score;
+            gaps[size] = score - openExtend;
+            size++;
         }
 
-        var rows = operations is null ? null : new List<(int Start, List<byte> Script)> { (0, firstRow) };
-        int size = cells.Count, firstColumn = 0;
+        var traceback = operations is null ? null : new BlastnTraceback(size);
+        int firstColumn = 0;
         int best = 0, bestI = 0, bestJ = 0;
         for (int i = 1; i <= m; i++)
         {
-            char c = query[reverse ? querySplit - i : querySplit + i - 1];
-            var script = rows is null ? null : new List<byte>(size - firstColumn + 4);
+            int row = query[reverse ? querySplit - i : querySplit + i - 1] * BlastnScoreTable.Width;
+            Span<byte> script = traceback is null ? default : traceback.StartRow(firstColumn, size - firstColumn);
             int rowStart = firstColumn;
             int current = Dead, rowGap = Dead, lastColumn = firstColumn;
             for (int j = firstColumn; j < size; j++)
             {
-                var (previousBest, columnGap) = cells[j];
+                int previousBest = bests[j], columnGap = gaps[j];
                 int next = Dead;
                 if (j < n)
-                    next = previousBest + BlastnColumnScore(c, subject[reverse ? subjectSplit - j - 1 : subjectSplit + j]);
+                    next = previousBest + scores[row + subject[subjectFirst + step * j]];
 
                 int operation = 0;
                 if (current < columnGap)
@@ -759,9 +863,14 @@ public static partial class ComparativeGenomics
                 if (best - current > xDrop)
                 {
                     if (j == firstColumn)
+                    {
                         firstColumn++;
+                    }
                     else
-                        cells[j] = (Dead, columnGap);
+                    {
+                        bests[j] = Dead;
+                        gaps[j] = columnGap;
+                    }
                 }
                 else
                 {
@@ -786,15 +895,15 @@ public static partial class ComparativeGenomics
                     else
                         operation |= BlastnExtendGapInQuery;
 
-                    cells[j] = (current, columnGap);
+                    bests[j] = current;
+                    gaps[j] = columnGap;
                 }
 
                 current = next;
-                script?.Add((byte)operation);
+                if (!script.IsEmpty)
+                    script[j - rowStart] = (byte)operation;
             }
 
-            if (script is not null)
-                rows!.Add((rowStart, script));
             if (firstColumn == size)
                 break;
 
@@ -806,40 +915,77 @@ public static partial class ComparativeGenomics
             {
                 while (rowGap >= best - xDrop && size <= n)
                 {
-                    SetCell(cells, size, (rowGap, rowGap - openExtend));
+                    EnsureBlastnCapacity(ref bests, size + 1);
+                    EnsureBlastnCapacity(ref gaps, size + 1);
+                    bests[size] = rowGap;
+                    gaps[size] = rowGap - openExtend;
                     rowGap -= extend;
-                    script?.Add(BlastnGapInQuery);
+                    traceback?.Append(BlastnGapInQuery);
                     size++;
                 }
             }
 
             if (size <= n)
             {
-                SetCell(cells, size, (Dead, Dead));
+                EnsureBlastnCapacity(ref bests, size + 1);
+                EnsureBlastnCapacity(ref gaps, size + 1);
+                bests[size] = Dead;
+                gaps[size] = Dead;
                 size++;
             }
         }
 
         if (operations is not null)
-            TraceBlastnPath(rows!, bestI, bestJ, operations);
+            TraceBlastnPath(traceback!, bestI, bestJ, operations);
 
         return (best, bestI, bestJ);
     }
 
-    private static void SetCell(List<(int Best, int Gap)> cells, int index, (int Best, int Gap) value)
+    private static void EnsureBlastnCapacity<T>(ref T[] array, int length)
     {
-        if (index < cells.Count)
-            cells[index] = value;
-        else
-            cells.Add(value);
+        if (length > array.Length)
+            Array.Resize(ref array, Math.Max(length, checked(2 * array.Length)));
     }
 
-    private static void TraceBlastnPath(List<(int Start, List<byte> Script)> rows, int i, int j, List<byte> operations)
+    /// <summary>The traceback letters of the rows of one extension, each row a run of consecutive columns.</summary>
+    private sealed class BlastnTraceback
+    {
+        private byte[] _script = new byte[1024];
+        private (int Column, int Offset)[] _rows = new (int, int)[64];
+        private int _length;
+        private int _count;
+
+        /// <summary>Starts with row 0, the leading gap in the query of <paramref name="firstRowLength"/> − 1 letters.</summary>
+        public BlastnTraceback(int firstRowLength)
+        {
+            StartRow(0, firstRowLength)[1..].Fill(BlastnGapInQuery);
+        }
+
+        public Span<byte> StartRow(int column, int length)
+        {
+            EnsureBlastnCapacity(ref _rows, _count + 1);
+            _rows[_count++] = (column, _length);
+            EnsureBlastnCapacity(ref _script, _length + length);
+            var span = _script.AsSpan(_length, length);
+            _length += length;
+            return span;
+        }
+
+        public void Append(byte operation)
+        {
+            EnsureBlastnCapacity(ref _script, _length + 1);
+            _script[_length++] = operation;
+        }
+
+        public byte this[int row, int column] => _script[_rows[row].Offset + column - _rows[row].Column];
+    }
+
+    private static void TraceBlastnPath(BlastnTraceback traceback, int i, int j, List<byte> operations)
     {
         int state = 0;
         while (i > 0 || j > 0)
         {
-            byte next = rows[i].Script[j - rows[i].Start];
+            byte next = traceback[i, j];
             state = state switch
             {
                 BlastnGapInQuery when (next & BlastnExtendGapInQuery) != 0 => BlastnGapInQuery,

@@ -16,7 +16,7 @@ from mutants_s37 import MUTANTS  # noqa: E402
 PRODUCT = 'src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj'
 PROJECT = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
 STAGE1 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.CollectionQueries&Category!=Exhaustive&Category!=Large&Category!=Measurement&FullyQualifiedName!~CollectionCostTests&FullyQualifiedName!~CollectionMemoryTests'
-STAGE3 = 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.CollectionQueries.CollectionIndexExhaustiveTests'
+STAGE3 = os.environ.get('S37_STAGE3', 'FullyQualifiedName~SuffixTree.Esa.Tests.S3.CollectionQueries.CollectionIndexExhaustiveTests|FullyQualifiedName~SuffixTree.Esa.Tests.S3.CollectionQueries.CollectionConcurrencyExhaustiveTests')
 BLAME = {'1': '180s', '3': '1800s'}   # a test that runs longer than this is a hang (a mutant that loops for ever): the test host is stopped and the run counts as failed
 
 

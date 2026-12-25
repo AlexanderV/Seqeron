@@ -1,5 +1,7 @@
 using System.Text;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
@@ -118,6 +120,7 @@ public static partial class PanGenomeAnalyzer
     /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → empty result.</param>
     /// <param name="identityThreshold">CD-HIT global identity cutoff for clustering (default 0.9).</param>
     /// <param name="coreFraction">Minimum occupancy fraction for a core cluster (Roary -cd, default 0.99).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is outside [0,1] or NaN.</exception>
     public static PanGenomeResult ConstructPanGenome(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = 0.9,
@@ -145,6 +148,9 @@ public static partial class PanGenomeAnalyzer
         bool emulateCdHitWordFilter,
         bool compareBothStrands)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
+        ArgumentGuard.ThrowIfNotFraction(coreFraction);
+
         if (genomes == null || genomes.Count == 0)
         {
             return new PanGenomeResult(
@@ -155,9 +161,10 @@ public static partial class PanGenomeAnalyzer
                 new PanGenomeStatistics(0, 0, 0, 0, 0, 0, 0, PanGenomeType.Closed));
         }
 
-        // Cluster genes into ortholog groups
-        var clusters = ClusterGenes(
-            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands).ToList();
+        // Cluster genes into ortholog groups (the partition does not read the clusters' average identity)
+        var clusters = ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: false).ToList();
 
         int totalGenomes = genomes.Count;
 
@@ -193,8 +200,8 @@ public static partial class PanGenomeAnalyzer
         int totalGenes = clusters.Count;
         double coreFrac = totalGenes > 0 ? (double)coreGenes.Count / totalGenes : 0;
 
-        // Calculate genome fluidity
-        double fluidity = CalculateGenomeFluidity(genomes, clusters);
+        // Genome fluidity (Kislyuk et al., 2011) of the clusters' presence/absence matrix
+        double fluidity = EstimateGenomeFluidity(CreatePresenceAbsenceMatrix(genomes, clusters)).Fluidity;
 
         // Determine if pan-genome is open or closed
         var type = DeterminePanGenomeType(genomes, clusters);
@@ -269,6 +276,8 @@ public static partial class PanGenomeAnalyzer
     /// Global sequence-identity cutoff in [0,1]; a gene joins a cluster only when its
     /// identity to that cluster's representative is &gt;= this value (CD-HIT -c, default 0.9).
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="identityThreshold"/> is outside [0,1] or NaN
+    /// (checked by every overload). CD-HIT itself accepts 0.4-1.0 and cd-hit-est 0.8-1.0.</exception>
     public static IEnumerable<GeneCluster> ClusterGenes(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = DefaultIdentityThreshold)
@@ -376,6 +385,26 @@ public static partial class PanGenomeAnalyzer
         bool emulateCdHitWordFilter,
         bool compareBothStrands)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold); // at the call, not at the first MoveNext
+        return ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: true);
+    }
+
+    /// <summary>
+    /// The clustering of <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>.
+    /// With <paramref name="computeAverageIdentity"/> false (callers that use the partition only) the all-pairs
+    /// alignments are skipped and <see cref="GeneCluster.AverageIdentity"/> is NaN.
+    /// </summary>
+
+    private static IEnumerable<GeneCluster> ClusterGenesIterator(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands,
+        bool computeAverageIdentity)
+    {
         if (genomes == null)
             yield break;
 
@@ -478,34 +507,14 @@ public static partial class PanGenomeAnalyzer
             }
         }
 
+        var averager = computeAverageIdentity ? new CdHitAverageIdentity(encoded, strands, ctx) : null;
+
         int clusterId = 1;
         foreach (var clusterMembers in members)
         {
             var geneIds = clusterMembers.Select(m => allGenes[m].GeneId).ToList();
             var genomeIds = clusterMembers.Select(m => allGenes[m].GenomeId).Distinct().ToList();
-
-            // Average pairwise global identity within the cluster (1.0 for singletons, which
-            // are 100% identical to themselves). Members are in processing order (longest
-            // first), so the later member of each pair is CD-HIT's query (the shorter one).
-            double avgIdentity = 1.0;
-            if (clusterMembers.Count > 1)
-            {
-                double sum = 0;
-                int pairs = 0;
-                for (int a = 0; a < clusterMembers.Count; a++)
-                {
-                    for (int b = a + 1; b < clusterMembers.Count; b++)
-                    {
-                        // Members on opposite strands are compared in the matched orientation.
-                        int[] later = encoded[clusterMembers[b]];
-                        if (strands[clusterMembers[a]] != strands[clusterMembers[b]])
-                            later = CdHitReverseComplement(later);
-                        sum += CdHitGlobalIdentity(later, encoded[clusterMembers[a]], ctx);
-                        pairs++;
-                    }
-                }
-                avgIdentity = pairs > 0 ? sum / pairs : 1.0;
-            }
+            double avgIdentity = averager?.Of(clusterMembers) ?? double.NaN;
 
             // The cluster representative (longest member, per CD-HIT) is its consensus.
             string consensus = allGenes[clusterMembers[0]].Sequence ?? string.Empty;
@@ -524,6 +533,60 @@ public static partial class PanGenomeAnalyzer
     }
 
     #region CD-HIT pairwise global identity (port of weizhongli/cdhit cdhit-common.c++)
+
+    /// <summary>
+    /// Average pairwise CD-HIT global identity of a cluster (1.0 for a singleton, identical to itself). Members are in
+    /// processing order (longest first), so the later member of each pair is CD-HIT's query (the shorter one); members on
+    /// opposite strands are compared in the matched orientation. The identity depends on the two letter sequences only,
+    /// so each ordered pair of distinct sequences (per relative orientation) is aligned once.
+    /// </summary>
+    private sealed class CdHitAverageIdentity(List<int[]> encoded, char[] strands, CdHitContext ctx)
+    {
+        private readonly Dictionary<string, int> _sequenceIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<(int Later, int Earlier, bool Reversed), double> _identities = [];
+
+        public double Of(List<int> members)
+        {
+            if (members.Count < 2)
+                return 1.0;
+
+            var ids = members
+                .Select(m =>
+                {
+                    string key = string.Create(encoded[m].Length, encoded[m], static (span, codes) =>
+                    {
+                        for (int i = 0; i < span.Length; i++)
+                            span[i] = (char)codes[i];
+                    });
+                    if (!_sequenceIds.TryGetValue(key, out int id))
+                        _sequenceIds[key] = id = _sequenceIds.Count;
+                    return id;
+                })
+                .ToArray();
+
+            double sum = 0;
+            int pairs = 0;
+            for (int a = 0; a < members.Count; a++)
+            {
+                for (int b = a + 1; b < members.Count; b++)
+                {
+                    var pair = (ids[b], ids[a], strands[members[a]] != strands[members[b]]);
+                    if (!_identities.TryGetValue(pair, out double identity))
+                    {
+                        int[] later = encoded[members[b]];
+                        if (pair.Item3)
+                            later = CdHitReverseComplement(later);
+                        _identities[pair] = identity = CdHitGlobalIdentity(later, encoded[members[a]], ctx);
+                    }
+
+                    sum += identity;
+                    pairs++;
+                }
+            }
+
+            return sum / pairs;
+        }
+    }
 
     // Options defaults (cdhit-common.h Options()): -b band_width 20; word length NAA 5 (cd-hit)
     // and 10 (cd-hit-est main: options.NAA = 10).
@@ -785,9 +848,8 @@ public static partial class PanGenomeAnalyzer
         if (query.Length == 0 || rep.Length == 0)
             return (query.Length == 0 && rep.Length == 0 ? 1.0 : 0.0) >= ctx.Threshold;
 
-        var (aligned, identities, bestSum) = CdHitAlign(query, rep, ctx, required.Aa1);
-        if (wordFilter && bestSum < required.Aas)
-            return false;
+        // CheckOne/CheckOneEST: "if (best_sum < required_aas) continue;" before local_band_align.
+        var (aligned, identities) = CdHitAlign(query, rep, ctx, required.Aa1, wordFilter ? required.Aas : 0);
         if (!aligned)
             return false;
         if (identities < required.Aa1)
@@ -810,25 +872,27 @@ public static partial class PanGenomeAnalyzer
             return 1.0;
         if (query.Length == 0 || rep.Length == 0)
             return 0.0;
-        var (aligned, identities, _) = CdHitAlign(query, rep, ctx, CdHitRequiredBases(query, ctx).Aa1);
+        var (aligned, identities) = CdHitAlign(query, rep, ctx, CdHitRequiredBases(query, ctx).Aa1, requiredBestSum: 0);
         return aligned ? identities / (double)query.Length : 0.0;
     }
 
     /// <summary>
     /// diag_test_aapn (protein, dipeptides) / diag_test_aapn_est (nucleotide, 4-mers without N)
-    /// followed by local_band_align: whether the band alignment succeeded, its number of
-    /// identical aligned residues (iden_no = count3 under -G 1) and best_sum (k-mer hits in band).
+    /// followed by local_band_align: whether the band alignment succeeded and its number of
+    /// identical aligned residues (iden_no = count3 under -G 1). With fewer than
+    /// <paramref name="requiredBestSum"/> k-mer hits in the band (best_sum) nothing is aligned.
     /// </summary>
-    private static (bool Aligned, int Identities, int BestSum) CdHitAlign(
-        int[] query, int[] rep, CdHitContext ctx, int requiredAa1)
+    private static (bool Aligned, int Identities) CdHitAlign(
+        int[] query, int[] rep, CdHitContext ctx, int requiredAa1, int requiredBestSum)
     {
         int len1 = query.Length, len2 = rep.Length;
         int bandWidth = CdHitBandWidth < len1 + len2 - 2 ? CdHitBandWidth : len1 + len2 - 2;
 
         var (bandLeft, bandCenter, bandRight, bestSum) =
             CdHitDiagonalBand(query, rep, ctx.Nucleotide, bandWidth, requiredAa1, ctx.Threshold);
-        var (aligned, identities) = CdHitLocalBandAlign(query, rep, ctx.Nucleotide, bandLeft, bandCenter, bandRight);
-        return (aligned, identities, bestSum);
+        if (bestSum < requiredBestSum)
+            return (false, 0);
+        return CdHitLocalBandAlign(query, rep, ctx.Nucleotide, bandLeft, bandCenter, bandRight);
     }
 
     /// <summary>
@@ -1231,6 +1295,35 @@ public static partial class PanGenomeAnalyzer
     #region Gene Presence/Absence Matrix
 
     /// <summary>
+    /// Clusters <paramref name="genomes"/> as
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool, bool)"/>
+    /// does and returns <see cref="CreatePresenceAbsenceMatrix"/> of the clusters. Cheaper than the two calls: the
+    /// clusters' average identities (an alignment of every pair of members), which the matrix does not hold, are not computed.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → no rows.</param>
+    /// <param name="identityThreshold">CD-HIT global identity cutoff (default 0.9).</param>
+    /// <param name="sequenceType">Alphabet (CD-HIT vs CD-HIT-EST).</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">Nucleotide genes: cd-hit-est <c>-r 1</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="identityThreshold"/> is outside [0,1] or NaN.</exception>
+    public static IReadOnlyList<GenePresenceRow> ClusterPresenceAbsence(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold = DefaultIdentityThreshold,
+        GeneSequenceType sequenceType = GeneSequenceType.Auto,
+        bool emulateCdHitWordFilter = false,
+        bool compareBothStrands = true)
+    {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
+        if (genomes == null || genomes.Count == 0)
+            return Array.Empty<GenePresenceRow>();
+
+        var clusters = ClusterGenesIterator(
+            genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands,
+            computeAverageIdentity: false).ToList();
+        return CreatePresenceAbsenceMatrix(genomes, clusters).ToList();
+    }
+
+    /// <summary>
     /// Creates a gene presence/absence matrix: one row per genome, one column per gene
     /// cluster. A cluster is present in a genome when at least one of its member genes
     /// comes from that genome, i.e. when the genome is listed in the cluster's
@@ -1276,66 +1369,6 @@ public static partial class PanGenomeAnalyzer
     #endregion
 
     #region Pan-Genome Statistics
-
-    /// <summary>
-    /// Genome fluidity (Kislyuk et al., 2011):
-    /// <c>φ = [2/(N(N−1))]·Σ_{k&lt;l} (U_k + U_l)/(M_k + M_l)</c>, where U_k is the number of
-    /// gene clusters of genome k absent from genome l and M_k the number of clusters in k.
-    /// A pair of two empty genomes (M_k + M_l = 0) has an undefined term (micropan
-    /// <c>fluidity()</c> would yield NaN); such pairs are excluded from the average, which is
-    /// then taken over the defined pairs only. N &lt; 2 (no pairs) gives 0.
-    /// </summary>
-    private static double CalculateGenomeFluidity(
-        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
-        IEnumerable<GeneCluster> clusters)
-    {
-        var genomeList = genomes.Keys.ToList();
-        if (genomeList.Count < 2)
-            return 0;
-
-        var clusterList = clusters.ToList();
-
-        // Build genome to cluster map
-        var genomeToClusterIds = new Dictionary<string, HashSet<string>>();
-        foreach (var genomeId in genomeList)
-        {
-            genomeToClusterIds[genomeId] = new HashSet<string>();
-        }
-
-        foreach (var cluster in clusterList)
-        {
-            foreach (var genomeId in cluster.GenomeIds)
-            {
-                if (genomeToClusterIds.TryGetValue(genomeId, out HashSet<string>? value))
-                {
-                    value.Add(cluster.ClusterId);
-                }
-            }
-        }
-
-        double totalFluidity = 0;
-        int pairCount = 0;
-
-        for (int i = 0; i < genomeList.Count; i++)
-        {
-            for (int j = i + 1; j < genomeList.Count; j++)
-            {
-                var set1 = genomeToClusterIds[genomeList[i]];
-                var set2 = genomeToClusterIds[genomeList[j]];
-
-                int unique = set1.Except(set2).Count() + set2.Except(set1).Count();
-                int total = set1.Count + set2.Count;
-
-                if (total > 0)
-                {
-                    totalFluidity += (double)unique / total;
-                    pairCount++;
-                }
-            }
-        }
-
-        return pairCount > 0 ? totalFluidity / pairCount : 0;
-    }
 
     // The Heaps decay exponent is only identifiable when the pooled new-gene curve has at
     // least two distinct abscissae N = 2, 3 (micropan heaps() fits x = 2:ng). With fewer
@@ -1471,12 +1504,11 @@ public static partial class PanGenomeAnalyzer
         double identityThreshold = DefaultIdentityThreshold,
         int permutations = AllGenomeOrderings)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
         if (genomes == null || genomes.Count == 0)
             return EmptyHeapsFit();
 
-        var clusters = ClusterGenes(genomes, identityThreshold).ToList();
-        var matrix = CreatePresenceAbsenceMatrix(genomes, clusters);
-        return FitHeapsLaw(matrix, permutations);
+        return FitHeapsLaw(ClusterPresenceAbsence(genomes, identityThreshold), permutations);
     }
 
     /// <summary>
@@ -1580,12 +1612,17 @@ public static partial class PanGenomeAnalyzer
 
     /// <summary>
     /// Fits n(N) = K · N^(-alpha) to the (N, new-gene-count) points with micropan's
-    /// <c>heaps()</c> objective, bounds and start values.
+    /// <c>heaps()</c> objective, bounds, start values and optimiser:
+    /// <c>optim(p0, J, method = "L-BFGS-B", lower = c(0, 0), upper = c(10000, 2))</c> with R's default control
+    /// (<see cref="StatisticsHelper.MinimizeLbfgsb(Func{double[], double}, IReadOnlyList{double}, IReadOnlyList{double}, IReadOnlyList{double}, StatisticsHelper.LbfgsbOptions?, double)"/>).
+    /// The result is where that search stops (factr 1e7, difference step 1e-3), as micropan reports it, which
+    /// need not be the exact minimum of J.
     /// </summary>
     private static HeapsLawFit FitHeapsCurve(List<double> x, List<double> y, int genomeCount)
     {
         // micropan start values: p0 = c(mean(y at x==2), 1).
-        double meanAtFirst = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).Average();
+        double[] first = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).ToArray();
+        double meanAtFirst = StatisticsHelper.ExtendedPrecisionSum(first) / first.Length;
         double intercept, alpha;
 
         if (genomeCount == HeapsFirstFittedIndex || y.All(v => v == 0))
@@ -1597,7 +1634,12 @@ public static partial class PanGenomeAnalyzer
         }
         else
         {
-            (intercept, alpha) = MinimizeHeapsObjective(x, y, meanAtFirst, HeapsAlphaStart);
+            double[] fit = StatisticsHelper.MinimizeLbfgsb(
+                p => HeapsObjective(x, y, p[0], p[1]),
+                [meanAtFirst, HeapsAlphaStart],
+                [HeapsInterceptLowerBound, HeapsAlphaLowerBound],
+                [HeapsInterceptUpperBound, HeapsAlphaUpperBound]).Parameters;
+            (intercept, alpha) = (fit[0], fit[1]);
         }
 
         bool isOpen = alpha < HeapsAlphaOpenThreshold;
@@ -1613,65 +1655,19 @@ public static partial class PanGenomeAnalyzer
     }
 
     /// <summary>
-    /// Heaps' law least-squares objective from micropan heaps():
-    /// <c>J(K, alpha) = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c>.
+    /// Heaps' law objective of micropan <c>heaps()</c>:
+    /// <c>J(K, alpha) = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c> (the sum accumulated as R <c>sum</c>).
     /// </summary>
     private static double HeapsObjective(IReadOnlyList<double> x, IReadOnlyList<double> y,
         double k, double alpha)
     {
-        double ss = 0;
+        var squares = new double[x.Count];
         for (int i = 0; i < x.Count; i++)
         {
-            double yHat = k * Math.Pow(x[i], -alpha);
-            double r = y[i] - yHat;
-            ss += r * r;
+            double r = y[i] - (k * Math.Pow(x[i], -alpha));
+            squares[i] = r * r;
         }
-        return Math.Sqrt(ss) / x.Count;
-    }
-
-    /// <summary>
-    /// Bounded minimization of the Heaps' law objective over K ∈ [0,10000], alpha ∈ [0,2]
-    /// (the micropan optim() bounds). Deterministic coordinate descent with geometric
-    /// step refinement from the micropan start point; for data lying exactly on a power
-    /// curve within the bounds it recovers the analytic (K, alpha) to machine precision.
-    /// </summary>
-    private static (double K, double Alpha) MinimizeHeapsObjective(
-        IReadOnlyList<double> x, IReadOnlyList<double> y, double k0, double alpha0)
-    {
-        double k = Math.Clamp(k0, HeapsInterceptLowerBound, HeapsInterceptUpperBound);
-        double alpha = Math.Clamp(alpha0, HeapsAlphaLowerBound, HeapsAlphaUpperBound);
-        double best = HeapsObjective(x, y, k, alpha);
-
-        double kStep = Math.Max(k, 1.0);
-        double alphaStep = HeapsAlphaUpperBound;
-        const double minStep = 1e-12;
-        const int maxIterations = 200_000;
-
-        int iterations = 0;
-        while ((kStep > minStep || alphaStep > minStep) && iterations < maxIterations)
-        {
-            bool improved = false;
-            foreach (double dk in new[] { kStep, -kStep })
-            {
-                double nk = Math.Clamp(k + dk, HeapsInterceptLowerBound, HeapsInterceptUpperBound);
-                double j = HeapsObjective(x, y, nk, alpha);
-                if (j < best) { best = j; k = nk; improved = true; }
-            }
-            foreach (double da in new[] { alphaStep, -alphaStep })
-            {
-                double na = Math.Clamp(alpha + da, HeapsAlphaLowerBound, HeapsAlphaUpperBound);
-                double j = HeapsObjective(x, y, k, na);
-                if (j < best) { best = j; alpha = na; improved = true; }
-            }
-            if (!improved)
-            {
-                kStep *= 0.5;
-                alphaStep *= 0.5;
-            }
-            iterations++;
-        }
-
-        return (k, alpha);
+        return Math.Sqrt(StatisticsHelper.ExtendedPrecisionSum(squares)) / x.Count;
     }
 
     #endregion
@@ -1684,11 +1680,13 @@ public static partial class PanGenomeAnalyzer
     /// (Roary core: "a gene being in at least 99% of samples"; Page et al., 2015). Same rule
     /// as the core partition of <see cref="ConstructPanGenome"/>. totalGenomes &lt;= 0 → none.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is outside [0,1] or NaN.</exception>
     public static IEnumerable<GeneCluster> GetCoreGeneClusters(
         IEnumerable<GeneCluster> clusters,
         int totalGenomes,
         double threshold = 0.99)
     {
+        ArgumentGuard.ThrowIfNotFraction(threshold);
         // Roary core definition (Page et al., 2015): present in at least `threshold` of the
         // genomes, i.e. occupancy/totalGenomes >= threshold (a fractional test, not
         // floor(threshold*totalGenomes)).

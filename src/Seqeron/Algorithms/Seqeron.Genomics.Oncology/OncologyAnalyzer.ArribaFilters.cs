@@ -163,6 +163,18 @@ public static partial class OncologyAnalyzer
         /// <summary><c>predicted_strands_ambiguous</c> (default true).</summary>
         public bool PredictedStrandsAmbiguous { get; init; } = true;
 
+        /// <summary>The strand that is transcribed next to breakpoint 1, e.g. for <see cref="GetRetainedProteinDomains(FusionProteinDomainAnnotation, FusionGene, FusionGenomicBreakpoint, FusionTranscribedStrand)"/>.</summary>
+        public FusionTranscribedStrand TranscribedStrand1 => TranscribedStrand(PredictedStrand1Forward);
+
+        /// <summary>The strand that is transcribed next to breakpoint 2.</summary>
+        public FusionTranscribedStrand TranscribedStrand2 => TranscribedStrand(PredictedStrand2Forward);
+
+        private FusionTranscribedStrand TranscribedStrand(bool isForward)
+        {
+            FusionTranscribedStrand predicted = isForward ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse;
+            return PredictedStrandsAmbiguous ? FusionTranscribedStrand.Unknown : predicted;
+        }
+
         /// <summary><c>closest_genomic_breakpoint1</c>: coordinate of the closest WGS breakpoint (-1 = none); set by the genomic-support stages.</summary>
         public int ClosestGenomicBreakpoint1 { get; set; } = -1;
 

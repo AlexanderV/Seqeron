@@ -75,7 +75,7 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         double? Nullable(string n) => c.GetProperty(n).ValueKind == JsonValueKind.Null ? null : c.GetProperty(n).GetDouble();
-        return AssembleDeBruijnSpades(reads, ks, Nullable("ecBound"), Nullable("meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, library, disableRepeatResolution: true);
+        return AssembleDeBruijnSpades(reads, ks, Nullable("ecBound"), Nullable("meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, library, disableRepeatResolution: true, mismatchCorrection: false);
     }
 
     private static string[] Strings(JsonElement c, string name) => c.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();

@@ -206,6 +206,11 @@
           ]
         },
         "default": null
+      },
+      "searchAlgorithm": {
+        "description": "Protein search, orthologMethod 'alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.",
+        "type": "string",
+        "default": "blastp_sw_tback"
       }
     },
     "required": [
