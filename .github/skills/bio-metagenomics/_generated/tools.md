@@ -10,7 +10,9 @@
 | `alpha_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/alpha_diversity.md) |
 | `beta_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateBetaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/beta_diversity.md) |
 | `bin_contigs` | Metagenomics | `MetagenomicsAnalyzer.BinContigs` | [doc](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) |
+| `binomial_mixture_estimate` | Metagenomics | `PanGenomeAnalyzer.EstimateBinomialMixture` | [doc](../../../../docs/mcp/tools/metagenomics/binomial_mixture_estimate.md) |
 | `build_kmer_database` | Metagenomics | `MetagenomicsAnalyzer.BuildKmerDatabase` | [doc](../../../../docs/mcp/tools/metagenomics/build_kmer_database.md) |
+| `chao_pan_genome_size` | Metagenomics | `PanGenomeAnalyzer.EstimatePanGenomeSizeChao` | [doc](../../../../docs/mcp/tools/metagenomics/chao_pan_genome_size.md) |
 | `classify_reads` | Metagenomics | `MetagenomicsAnalyzer.ClassifyReads` | [doc](../../../../docs/mcp/tools/metagenomics/classify_reads.md) |
 | `cluster_genes` | Metagenomics | `PanGenomeAnalyzer.ClusterGenes` | [doc](../../../../docs/mcp/tools/metagenomics/cluster_genes.md) |
 | `construct_pangenome` | Metagenomics | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../../../docs/mcp/tools/metagenomics/construct_pangenome.md) |
@@ -19,6 +21,7 @@
 | `differential_abundance` | Metagenomics | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../../../docs/mcp/tools/metagenomics/differential_abundance.md) |
 | `find_genome_specific_genes` | Metagenomics | `PanGenomeAnalyzer.FindGenomeSpecificGenes` | [doc](../../../../docs/mcp/tools/metagenomics/find_genome_specific_genes.md) |
 | `find_resistance_genes` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) |
+| `fit_core_new_gene_decay` | Metagenomics | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../../../docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | Metagenomics | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../../../docs/mcp/tools/metagenomics/fit_heaps_law.md) |
 | `functional_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/functional_diversity.md) |
 | `gene_presence_absence_matrix` | Metagenomics | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../../../docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md) |

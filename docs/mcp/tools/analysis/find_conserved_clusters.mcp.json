@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindConservedClusters",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs",
-  "description": "Gene clusters conserved in every genome: all common intervals (maxGap 0, default) or gene teams (maxGap > 0, maximal max-gap clusters). genomeId names the chromosome. Requires >= 2 genomes.",
+  "description": "Gene clusters conserved in every genome: all common intervals (maxGap 0, default) or gene teams (maxGap > 0, maximal max-gap clusters). genomeId names the chromosome; chromosomes listed in circularChromosomes continue from the last gene to the first. Requires >= 2 genomes.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,7 +18,8 @@
       },
       "orthologGroups": { "type": "object", "additionalProperties": { "type": "string" } },
       "minClusterSize": { "type": "integer", "description": "Minimum distinct groups per cluster", "minimum": 2, "default": 3 },
-      "maxGap": { "type": "integer", "description": "Other genes allowed between neighbouring members (0: common intervals; > 0: gene teams)", "minimum": 0, "default": 0 }
+      "maxGap": { "type": "integer", "description": "Other genes allowed between neighbouring members (0: common intervals; > 0: gene teams)", "minimum": 0, "default": 0 },
+      "circularChromosomes": { "type": "array", "items": { "type": "string" }, "description": "genomeId values that are circular chromosomes (default: all linear)" }
     },
     "required": ["genomes", "orthologGroups"]
   },

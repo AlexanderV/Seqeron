@@ -303,6 +303,7 @@
 | create_pwm | Analysis | MotifFinder.CreatePwm | MotifFinder.cs#L198 | 0/0 | – | – | Build-Ready |
 | cumulative_gc_skew | Analysis | GcSkewCalculator.CalculateCumulativeGcSkew | GcSkewCalculator.cs#L305 | 0/0 | – | – | Build-Ready |
 | dangling_end_energy | Analysis | RnaSecondaryStructure.GetDanglingEndEnergy | RnaSecondaryStructure.cs#L678 | 0/0 | – | – | Build-Ready |
+| dcj_distance | Analysis | ComparativeGenomics.CalculateDcjDistance | ComparativeGenomics.Dcj.cs#L83 | 0/0 | – | – | Build-Ready |
 | detect_pseudoknots | Analysis | RnaSecondaryStructure.DetectPseudoknots | RnaSecondaryStructure.cs#L2021 | 0/0 | – | – | Build-Ready |
 | detect_rearrangements | Analysis | ComparativeGenomics.DetectRearrangements | ComparativeGenomics.cs#L320 | 0/0 | – | – | Build-Ready |
 | dinucleotide_frequencies | Analysis | SequenceStatistics.CalculateDinucleotideFrequencies | SequenceStatistics.cs#L1537 | 0/0 | – | – | Build-Ready |

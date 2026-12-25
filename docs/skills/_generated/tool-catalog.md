@@ -106,7 +106,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (161 tools)
+## Analysis (163 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -131,6 +131,7 @@
 | `create_pwm` | `MotifFinder.CreatePwm` | [doc](../../mcp/tools/analysis/create_pwm.md) |
 | `cumulative_gc_skew` | `GcSkewCalculator.CalculateCumulativeGcSkew` | [doc](../../mcp/tools/analysis/cumulative_gc_skew.md) |
 | `dangling_end_energy` | `RnaSecondaryStructure.GetDanglingEndEnergy` | [doc](../../mcp/tools/analysis/dangling_end_energy.md) |
+| `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` | [doc](../../mcp/tools/analysis/dcj_distance.md) |
 | `detect_pseudoknots` | `RnaSecondaryStructure.DetectPseudoknots` | [doc](../../mcp/tools/analysis/detect_pseudoknots.md) |
 | `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | [doc](../../mcp/tools/analysis/detect_rearrangements.md) |
 | `dinucleotide_frequencies` | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../mcp/tools/analysis/dinucleotide_frequencies.md) |
@@ -147,6 +148,7 @@
 | `find_clumps` | `KmerAnalyzer.FindClumps` | [doc](../../mcp/tools/analysis/find_clumps.md) |
 | `find_common_regions` | `GenomicAnalyzer.FindCommonRegions` | [doc](../../mcp/tools/analysis/find_common_regions.md) |
 | `find_conserved_clusters` | `ComparativeGenomics.FindConservedClusters` | [doc](../../mcp/tools/analysis/find_conserved_clusters.md) |
+| `find_conserved_genes` | `ComparativeGenomics.FindConservedGenesFromAlignments` | [doc](../../mcp/tools/analysis/find_conserved_genes.md) |
 | `find_degenerate_motif` | `MotifFinder.FindDegenerateMotif` | [doc](../../mcp/tools/analysis/find_degenerate_motif.md) |
 | `find_degenerate_repeats` | `RepeatFinder.FindDegenerateRepeats` | [doc](../../mcp/tools/analysis/find_degenerate_repeats.md) |
 | `find_direct_repeats` | `RepeatFinder.FindDirectRepeats` | [doc](../../mcp/tools/analysis/find_direct_repeats.md) |
@@ -573,7 +575,7 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Metagenomics (19 tools)
+## Metagenomics (22 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -581,7 +583,9 @@
 | `alpha_diversity` | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | [doc](../../mcp/tools/metagenomics/alpha_diversity.md) |
 | `beta_diversity` | `MetagenomicsAnalyzer.CalculateBetaDiversity` | [doc](../../mcp/tools/metagenomics/beta_diversity.md) |
 | `bin_contigs` | `MetagenomicsAnalyzer.BinContigs` | [doc](../../mcp/tools/metagenomics/bin_contigs.md) |
+| `binomial_mixture_estimate` | `PanGenomeAnalyzer.EstimateBinomialMixture` | [doc](../../mcp/tools/metagenomics/binomial_mixture_estimate.md) |
 | `build_kmer_database` | `MetagenomicsAnalyzer.BuildKmerDatabase` | [doc](../../mcp/tools/metagenomics/build_kmer_database.md) |
+| `chao_pan_genome_size` | `PanGenomeAnalyzer.EstimatePanGenomeSizeChao` | [doc](../../mcp/tools/metagenomics/chao_pan_genome_size.md) |
 | `classify_reads` | `MetagenomicsAnalyzer.ClassifyReads` | [doc](../../mcp/tools/metagenomics/classify_reads.md) |
 | `cluster_genes` | `PanGenomeAnalyzer.ClusterGenes` | [doc](../../mcp/tools/metagenomics/cluster_genes.md) |
 | `construct_pangenome` | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../mcp/tools/metagenomics/construct_pangenome.md) |
@@ -590,6 +594,7 @@
 | `differential_abundance` | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../mcp/tools/metagenomics/differential_abundance.md) |
 | `find_genome_specific_genes` | `PanGenomeAnalyzer.FindGenomeSpecificGenes` | [doc](../../mcp/tools/metagenomics/find_genome_specific_genes.md) |
 | `find_resistance_genes` | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../mcp/tools/metagenomics/find_resistance_genes.md) |
+| `fit_core_new_gene_decay` | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../mcp/tools/metagenomics/fit_heaps_law.md) |
 | `functional_diversity` | `MetagenomicsAnalyzer.CalculateFunctionalDiversity` | [doc](../../mcp/tools/metagenomics/functional_diversity.md) |
 | `gene_presence_absence_matrix` | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../mcp/tools/metagenomics/gene_presence_absence_matrix.md) |

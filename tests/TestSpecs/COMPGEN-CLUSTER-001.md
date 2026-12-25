@@ -195,3 +195,17 @@ All in-scope cases ✅ (11 cases + cleanup). Count of ✅ = total in-scope cases
 | G3 | `FindConservedClusters_ClusterDoesNotSpanChromosomes` | empty (a chromosome is one gene sequence) |
 | G4 | `FindConservedClusters_SimplePermutationOf2000Genes_ReturnsWholeSetOnly` | whole set only (simple permutation) |
 | G5 | MCP `FindConservedClusters_MaxGap_ReturnsGeneTeamAcrossInsertedGene` | {g1,g2} vs {g1,g2,g3} |
+
+---
+
+## Addendum 2026-12-25 (review B18, A20: circular chromosomes)
+
+`circularChromosomes` (default none) on `FindConservedClusters`, `FindGeneTeams` and MCP `find_conserved_clusters`.
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| C1 | `FindConservedClusters_CircularPermutations_HeberStoyeExample4` | the sets of Example 4 (Heber & Stoye, WABI 2001) |
+| C2 | `FindConservedClusters_MultipleCircularChromosomes_HeberStoyeExample5` | {5,6} yes, complement no (Example 5) |
+| C3 | `FindGeneTeams_CircularChromosome_ChainPassesTheEnd` | {a,b} only when circular (Béal et al. §5.2) |
+| C4 | `FindGeneTeams_CircularChain_IsCutByTheLinearGenome` | {a,b,d}; with both circular {a,b,c,d} (definitions) |
+| C5 | MCP `FindConservedClusters_CircularChromosome_FindsClusterAcrossTheEnd` | {g1,g2} only when circular |

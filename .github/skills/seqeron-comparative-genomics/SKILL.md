@@ -61,6 +61,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Reciprocal best hits (stricter orthology) | `find_reciprocal_best_hits` / `ComparativeGenomics.FindReciprocalBestHits` |
 | Syntenic blocks (collinear ortholog runs) from an ortholog map | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` |
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
+| DCJ distance and optimal sorting scenario (multichromosomal, linear / circular; genes without ortholog removed) | `dcj_distance` / `ComparativeGenomics.CalculateDcjDistance`, `SortByDcj` |
 | Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
 | Dot-plot: matching k-mer coordinates (dottup) or windowed-score segments (dotmatcher) | `generate_dot_plot` (`windowSize` for the scored mode) / `ComparativeGenomics.GenerateDotPlot`, `.GenerateWindowedDotPlot` |
@@ -111,7 +112,7 @@ Caveat: alpha — validate before use.
 - **[C# API]** `ComparativeGenomics.CompareGenomes(...)`. Wraps (b)+(c); for >2 genomes / Heaps' law use `bio-metagenomics`.
 
 ### (e) Conserved gene clusters across ≥2 genomes
-1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=0) → `clusters` (each a sorted list of ortholog-group ids). `maxGap`=0: all common intervals (Heber & Stoye 2001); `maxGap`>0: gene teams, maximal max-gap clusters (He & Goldwasser 2005). Needs ≥2 genomes.
+1. **[MCP]** `find_conserved_clusters`(genomes[][], orthologGroups, minClusterSize?=3, maxGap?=0) → `clusters` (each a sorted list of ortholog-group ids). `maxGap`=0: all common intervals (Heber & Stoye 2001); `maxGap`>0: gene teams, maximal max-gap clusters (He & Goldwasser 2005). `circularChromosomes` lists the `genomeId`s that are circular (clusters may pass the end). Needs ≥2 genomes.
 - **[C# API]** `ComparativeGenomics.FindConservedClusters(...)` / `FindGeneTeams(...)`.
 
 ## Envelope
@@ -119,8 +120,8 @@ Caveat: alpha — validate before use.
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
-**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; no sorting scenario
-bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
+**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; optional sorting scenario for both;
+linear or `circular`, one chromosome each); `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation / Fusion / Fission** across chromosomes; `genomeId` = chromosome), reports
 **Deletion / Insertion** gene segments only with `includeUnsharedGenes`, and never **Duplication** (→ `bio-chromosome`).
 
@@ -138,7 +139,7 @@ Provenance
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
 3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
 4) detect_rearrangements(...,orthologMap) → rearrangement breakpoints; reversal_distance(perm1,perm2) → exact reversal count
-Model floors: ANIb; Jaccard orthology; reversal distance assumes linear genomes; no duplication calls here (→ bio-chromosome).
+Model floors: ANIb; Jaccard orthology; reversal distance takes one chromosome per genome (`circular` flag); no duplication calls here (→ bio-chromosome).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

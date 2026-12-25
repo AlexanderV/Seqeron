@@ -121,6 +121,12 @@ A pair whose similarity score falls below `minIdentity`, or whose coverage falls
 - NCBI BLAST+ 2.12.0: `blastn` reports no hit for poly-A vs poly-C.
 - Independent Python implementation of the k-mer contract, 20,000 random gene sets (8,016 pairs, random thresholds including 0, ties, indels, lower case): identical pairs and metrics.
 
+## Nucleotide alignment RBH (2026-12-25)
+
+- NCBI C++ toolkit, `src/algo/blast/core/` (raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public, master): `blast_gapalign.c` (`BLAST_GetGappedScore`, `BlastGetStartForGappedAlignmentNucl`, `s_BlastDynProgNtGappedAlignment`), `blast_traceback.c`, `blast_itree.c` (`s_HSPIsContained`), `blast_hits.c` (`Blast_HSPListPurgeHSPsWithCommonEndpoints`, `s_CutOffGapEditScript`, `Blast_HSPReevaluateWithAmbiguitiesGapped`); `api/blast_nucl_options.cpp` (`min_diag_separation` 50).
+- Oracle: NCBI BLAST+ 2.12.0 `makeblastdb` + `blastn -task blastn -evalue 1e-6`, RBH computed from its HSPs by an independent Python script (same filters and ordering, raw score). 4200 random gene sets not used during development: 39 968 gene pairs, 2 missed, 0 extra, best HSP different in 27; 15 498 of 15 501 RBH pairs identical (pair set differs in 1 set).
+- The ortholog criterion of Moreno-Hagelsieb & Latimer (2008) was measured with BLASTP on proteins; applying it to BLASTN hits is this library's extension, with the same thresholds.
+
 ## Change History
 
 - **2026-06-14**: Initial documentation.

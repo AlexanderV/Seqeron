@@ -2,12 +2,12 @@ using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Analysis;
 
-// Alignment-based orthology (COMPGEN-ORTHO-001): protein reciprocal best hits (Moreno-Hagelsieb & Latimer 2008)
-// and InParanoid seed orthologs + in-paralogs (Remm, Storm & Sonnhammer 2001; InParanoid 4.1 rules).
+// Alignment-based orthology (COMPGEN-ORTHO-001): protein (Moreno-Hagelsieb & Latimer 2008) and BLASTN reciprocal
+// best hits, and InParanoid seed orthologs + in-paralogs (Remm, Storm & Sonnhammer 2001; InParanoid 4.1 rules).
 public static partial class ComparativeGenomics
 {
     /// <summary>
-    /// One protein homology hit (query → subject), with the quantities the orthology criteria read. It can be produced by
+    /// One homology hit (query → subject; protein, or nucleotide from <see cref="SearchNucleotideHits"/>), with the quantities the orthology criteria read. It can be produced by
     /// <see cref="SearchProteinHits"/> or filled from external BLASTP output (several HSPs of one pair combined by the caller:
     /// InParanoid's <c>blast_parser.pl</c> sums their bit scores and lengths).
     /// </summary>
@@ -15,8 +15,8 @@ public static partial class ComparativeGenomics
     /// <param name="SubjectId">Subject protein id.</param>
     /// <param name="BitScore">Bit score.</param>
     /// <param name="EValue">Expect value.</param>
-    /// <param name="QueryLength">Query length (residues).</param>
-    /// <param name="SubjectLength">Subject length (residues).</param>
+    /// <param name="QueryLength">Query length (residues or nt).</param>
+    /// <param name="SubjectLength">Subject length (residues or nt).</param>
     /// <param name="QueryMatchSpan">Query residues from the start of the first aligned segment to the end of the last.</param>
     /// <param name="SubjectMatchSpan">The same on the subject.</param>
     /// <param name="QueryMatchLength">Query residues inside aligned segments (sum over segments).</param>
@@ -124,6 +124,94 @@ public static partial class ComparativeGenomics
         }
 
         return hits;
+    }
+
+    /// <summary>
+    /// Nucleotide search of every query against a database of genes, as <c>blastn -task blastn</c> with its default
+    /// scoring (+2/−3, gap 5 + 2·k), 11-mer words, both strands, X-drops 20/30/100 bits and DUST soft masking
+    /// (<c>-dust "20 64 1" -soft_masking true</c>). Every HSP with E ≤ <paramref name="maxEValue"/> is returned, the
+    /// database size being the total length of the genes searched. IUPAC ambiguity codes score as in BLASTN and do not
+    /// seed; U is read as T, any other symbol as N. The engine is the port of the BLAST procedure that also computes
+    /// ANIb (<see cref="CalculateANI"/>), not NCBI's code: the word lookup and the preliminary extension over the packed
+    /// subject are not reproduced, so on repetitive or ambiguity-rich input an HSP may differ by a few columns.
+    /// </summary>
+    /// <param name="queries">Genes to search (<see cref="Gene.Sequence"/> = nucleotides; genes without a sequence are skipped).</param>
+    /// <param name="database">Genes searched.</param>
+    /// <param name="maxEValue">E-value cut-off (BLAST default 10).</param>
+    /// <param name="dust">Query DUST filtering (BLAST default on; <see langword="false"/> = <c>-dust no</c>).</param>
+    /// <returns>The hits, grouped by query in input order and sorted by decreasing bit score (ties: database order);
+    /// match spans and lengths are the query / subject extents of the HSP on either strand.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    public static IReadOnlyList<HomologyHit> SearchNucleotideHits(
+        IReadOnlyList<Gene> queries,
+        IReadOnlyList<Gene> database,
+        double maxEValue = DefaultSearchMaxEValue,
+        bool dust = true)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        ArgumentNullException.ThrowIfNull(database);
+
+        var targets = database.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+        var subjects = targets.Select(g => new BlastnSubject(NormalizeBlastnSequence(g.Sequence!))).ToList();
+        long databaseLength = subjects.Sum(s => (long)s.Sequence.Length);
+        var options = new BlastnOptions(maxEValue, BlastnFinalXDropBits, dust);
+        var statistics = BlastStatistics.GetBlastnGappedParameters(SequenceAligner.BlastDna);
+
+        var hits = new List<HomologyHit>();
+        foreach (var query in queries)
+        {
+            if (string.IsNullOrEmpty(query.Sequence) || subjects.Count == 0)
+                continue;
+
+            string sequence = NormalizeBlastnSequence(query.Sequence);
+            hits.AddRange(SearchBlastn(sequence, subjects, databaseLength, gapped: true, options)
+                .OrderByDescending(h => h.Score)
+                .ThenBy(h => h.Subject)
+                .Select(h => new HomologyHit(
+                    query.Id, targets[h.Subject].Id,
+                    BlastStatistics.BitScore(h.Score, statistics),
+                    BlastStatistics.EValue(h.Score, statistics, sequence.Length, databaseLength, subjects.Count),
+                    sequence.Length, subjects[h.Subject].Sequence.Length,
+                    h.QuerySpan, h.SubjectSpan, h.QuerySpan, h.SubjectSpan,
+                    h.Identities, h.Columns)));
+        }
+
+        return hits;
+    }
+
+    /// <summary>
+    /// Orthologs as <b>reciprocal best hits of nucleotide (BLASTN) alignments</b>: the reciprocal-best-hit rules of
+    /// <see cref="FindOrthologsByAlignment"/> (<see cref="FindOrthologsFromHits"/>: HSPs with E ≤ 1×10⁻⁶ covering at
+    /// least 50% of one of the two genes, best hit by bit score, then E-value, then ordinal gene id) applied to the
+    /// hits of <see cref="SearchNucleotideHits"/>. The criterion of Moreno-Hagelsieb &amp; Latimer (2008) was measured
+    /// on proteins; nucleotide comparison detects only closely related genes.
+    /// </summary>
+    /// <param name="genome1Genes">Genes of genome 1 (<see cref="Gene.Sequence"/> = nucleotides).</param>
+    /// <param name="genome2Genes">Genes of genome 2.</param>
+    /// <param name="maxEValue">Maximum E-value (default 1e-6).</param>
+    /// <param name="minCoverage">Minimum aligned fraction of at least one of the two genes (default 0.5).</param>
+    /// <param name="dust">Query DUST filtering (BLASTN default on).</param>
+    /// <returns>Reciprocal pairs. Identity = identities / alignment columns, AlignmentLength = columns,
+    /// Coverage = the larger of the two aligned fractions.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
+    public static IEnumerable<OrthologPair> FindOrthologsByNucleotideAlignment(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        double maxEValue = DefaultRbhMaxEValue,
+        double minCoverage = DefaultMinCoverage,
+        bool dust = true)
+    {
+        ArgumentNullException.ThrowIfNull(genome1Genes);
+        ArgumentNullException.ThrowIfNull(genome2Genes);
+        ThrowIfRepeatedGeneId(genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome2Genes));
+
+        return FindOrthologsFromHits(
+            SearchNucleotideHits(genome1Genes, genome2Genes, maxEValue, dust),
+            SearchNucleotideHits(genome2Genes, genome1Genes, maxEValue, dust),
+            maxEValue,
+            minCoverage);
     }
 
     private static void ThrowIfUnknownMode(BlastCompositionAdjustment.Mode compositionBasedStatistics)

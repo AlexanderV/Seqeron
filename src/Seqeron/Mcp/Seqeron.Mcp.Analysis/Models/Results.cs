@@ -1038,6 +1038,21 @@ public record RearrangementEventItem(
 /// <summary>Result of <c>detect_rearrangements</c>.</summary>
 public record DetectRearrangementsResult(RearrangementEventItem[] Items, double BreakpointDistance = 0);
 
+/// <summary>A gene of an intermediate genome of a DCJ scenario: genome-2 gene id and strand ("+" or "-").</summary>
+public record DcjGeneItem(string GeneId, string Strand);
+
+/// <summary>A chromosome of an intermediate genome of a DCJ scenario.</summary>
+public record DcjChromosomeItem(DcjGeneItem[] Genes, bool IsCircular);
+
+/// <summary>
+/// One DCJ operation: type (Inversion, Translocation, Fusion, Fission, Circularization, Linearization, Excision,
+/// Integration, CircularFusion, CircularFission), adjacencies / telomeres cut and joined, and the genome after it.
+/// </summary>
+public record DcjOperationItem(string Type, string[] Cut, string[] Joined, DcjChromosomeItem[] Genome);
+
+/// <summary>Result of <c>dcj_distance</c>; <c>Scenario</c> is null unless requested.</summary>
+public record DcjDistanceResult(int Distance, DcjOperationItem[]? Scenario = null);
+
 /// <summary>Result of <c>compare_genomes</c>.</summary>
 public record CompareGenomesResult(
     SyntenicBlockItem[] SyntenicBlocks,
@@ -1048,8 +1063,20 @@ public record CompareGenomesResult(
     int GenomeSpecificGenes1,
     int GenomeSpecificGenes2);
 
-/// <summary>Result of <c>reversal_distance</c>.</summary>
-public record ReversalDistanceResult(int Distance);
+/// <summary>Conservation of one gene; <c>Searches</c> are ProteinVsProteins, GeneVsGenome, ProteinVsGenome.</summary>
+public record GeneConservationItem(string GeneId, bool Conserved, string[] Searches);
+
+/// <summary>Result of <c>find_conserved_genes</c>.</summary>
+public record FindConservedGenesResult(GeneConservationItem[] Items, int ConservedGenes);
+
+/// <summary>
+/// One reversal of a sorting scenario: 0-based inclusive positions of the inverted segment (on a circular genome it
+/// wraps when <c>End &lt; Start</c>) and the gene order after it (signed ids for a signed genome).
+/// </summary>
+public record ReversalItem(int Start, int End, int[] Genome);
+
+/// <summary>Result of <c>reversal_distance</c>; <c>Scenario</c> is null unless requested.</summary>
+public record ReversalDistanceResult(int Distance, ReversalItem[]? Scenario = null);
 
 /// <summary>Result of <c>find_conserved_clusters</c>: each cluster is a list of ortholog-group IDs.</summary>
 public record FindConservedClustersResult(string[][] Clusters);

@@ -6,20 +6,34 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.CalculateReversalDistance",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs",
-  "description": "Exact reversal (inversion) distance between two linear gene orders: unsigned (branch and bound, NP-hard) or signed (Hannenhalli-Pevzner).",
+  "description": "Exact reversal (inversion) distance between two linear or circular gene orders: unsigned (branch and bound with Caprara's cycle bound, NP-hard) or signed (Hannenhalli-Pevzner), optionally with an optimal sorting scenario.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "permutation1": { "type": "array", "description": "Permutation 1", "items": { "type": "integer" } },
       "permutation2": { "type": "array", "description": "Permutation 2 (same length)", "items": { "type": "integer" } },
-      "signed": { "type": "boolean", "description": "Treat the sign of each non-zero id as the gene's strand", "default": false }
+      "signed": { "type": "boolean", "description": "Treat the sign of each non-zero id as the gene's strand", "default": false },
+      "circular": { "type": "boolean", "description": "Both genomes are one circular chromosome", "default": false },
+      "includeScenario": { "type": "boolean", "description": "Also return one optimal sorting scenario", "default": false }
     },
     "required": ["permutation1", "permutation2"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "distance": { "type": "integer", "description": "Number of reversals" }
+      "distance": { "type": "integer", "description": "Number of reversals" },
+      "scenario": {
+        "type": ["array", "null"],
+        "description": "Reversals of one optimal scenario; null unless requested",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": { "type": "integer", "description": "0-based first position of the inverted segment" },
+            "end": { "type": "integer", "description": "0-based last position (inclusive); wraps when less than start on a circle" },
+            "genome": { "type": "array", "items": { "type": "integer" }, "description": "Gene order after the reversal" }
+          }
+        }
+      }
     },
     "required": ["distance"]
   },
@@ -43,6 +57,16 @@
       "name": "Signed genomes",
       "input": { "permutation1": [-2, -3, 1, 6, -5, -4], "permutation2": [1, 2, 3, 4, 5, 6], "signed": true },
       "output": { "distance": 4 }
+    },
+    {
+      "name": "Circular chromosome with scenario",
+      "input": { "permutation1": [-5, 2, 3, 4, -1], "permutation2": [1, 2, 3, 4, 5], "signed": true, "circular": true, "includeScenario": true },
+      "output": { "distance": 1, "scenario": [ { "start": 4, "end": 0, "genome": [1, 2, 3, 4, 5] } ] }
+    },
+    {
+      "name": "Unsigned scenario",
+      "input": { "permutation1": [3, 2, 1, 4], "permutation2": [1, 2, 3, 4], "includeScenario": true },
+      "output": { "distance": 1, "scenario": [ { "start": 0, "end": 2, "genome": [1, 2, 3, 4] } ] }
     }
   ]
 }

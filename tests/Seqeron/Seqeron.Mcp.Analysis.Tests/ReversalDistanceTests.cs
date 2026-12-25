@@ -45,4 +45,41 @@ public class ReversalDistanceTests
             new[] { -2, -3, 1, 6, -5, -4 }, new[] { 1, 2, 3, 4, 5, 6 }, signed: true).Distance;
         Assert.That(d, Is.EqualTo(4));
     }
+
+    // Circle [3,4,1,2] is the identity read from gene 3; linearly it needs reversals.
+    [Test]
+    public void ReversalDistance_Circular_RotationIsTheSameGenome()
+    {
+        int[] p = [3, 4, 1, 2], identity = [1, 2, 3, 4];
+        Assert.That(AnalysisTools.ReversalDistance(p, identity, circular: true).Distance, Is.EqualTo(0));
+        Assert.That(AnalysisTools.ReversalDistance(p, identity, signed: true, circular: true).Distance, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ReversalDistance_Signed_Scenario_HasOptimalLengthAndEndsAtPermutation2()
+    {
+        int[] p = [-2, -3, 1, 6, -5, -4], identity = [1, 2, 3, 4, 5, 6];
+        var result = AnalysisTools.ReversalDistance(p, identity, signed: true, includeScenario: true);
+
+        Assert.That(result.Scenario, Has.Length.EqualTo(4));
+        Assert.That(result.Scenario![^1].Genome, Is.EqualTo(identity));
+        Assert.That(AnalysisTools.ReversalDistance(p, identity, signed: true).Scenario, Is.Null);
+    }
+
+    // Breadth-first search: d([2,3,1,6,5,4]) = 3.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ReversalDistance_Unsigned_Scenario_HasOptimalLengthAndEndsAtPermutation2(bool circular)
+    {
+        int[] p = [2, 3, 1, 6, 5, 4], identity = [1, 2, 3, 4, 5, 6];
+        var result = AnalysisTools.ReversalDistance(p, identity, circular: circular, includeScenario: true);
+
+        Assert.That(result.Distance, Is.EqualTo(AnalysisTools.ReversalDistance(p, identity, circular: circular).Distance));
+        Assert.That(result.Scenario, Has.Length.EqualTo(result.Distance));
+        if (!circular)
+        {
+            Assert.That(result.Distance, Is.EqualTo(3));
+            Assert.That(result.Scenario![^1].Genome, Is.EqualTo(identity));
+        }
+    }
 }

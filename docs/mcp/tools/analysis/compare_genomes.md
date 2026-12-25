@@ -34,7 +34,7 @@ follows Tettelin et al. (2005); orthology is by RBH (Moreno-Hagelsieb & Latimer 
 | `genome2Genes` | Gene[] | Yes | Genes of genome 2 (≥ 1) |
 | `minOrthologIdentity` | number | No | Minimum 5-mer Jaccard similarity of a `kmer` hit (default 0.3) |
 | `minSyntenicBlockSize` | integer | No | MCScanX `MATCH_SIZE` for synteny blocks (default 5); blocks also need E-value < 1e-5 |
-| `orthologMethod` | string | No | `kmer` (default; closely related nucleotide genes) or `alignment` (protein sequences, Smith-Waterman bit-score RBH) |
+| `orthologMethod` | string | No | `kmer` (default; closely related nucleotide genes) `alignment` (protein sequences, Smith-Waterman bit-score RBH) or `nucleotide_alignment` (BLASTN bit-score RBH, E ≤ 1e-6, DUST) |
 | `circularChromosomes` | string[] | No | `genomeId` values of circular chromosomes (default: all linear) |
 | `compositionBasedStatistics` | integer | No | BLASTP `-comp_based_stats` of the `alignment` search: 0, 1, 2 (default) or 3 |
 
@@ -44,7 +44,7 @@ Each **Gene** is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `syntenicBlocks` | array | Syntenic blocks between the two genomes; `identity` = mean identity of the block's ortholog pairs (5-mer Jaccard for `kmer`, alignment identity for `alignment`) |
+| `syntenicBlocks` | array | Syntenic blocks between the two genomes; `identity` = mean identity of the block's ortholog pairs (5-mer Jaccard for `kmer`, alignment identity for the alignment methods) |
 | `orthologs` | array | RBH ortholog gene pairs |
 | `rearrangements` | array | Detected rearrangement events |
 | `overallSynteny` | number | Distinct genes of both genomes in blocks / all genes of both genomes |

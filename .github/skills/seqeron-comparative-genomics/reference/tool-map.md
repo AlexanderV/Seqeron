@@ -20,7 +20,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_orthologs` | `ComparativeGenomics.FindOrthologs` | One-directional **best-hit** ortholog pairs by **5-mer Jaccard** similarity of gene sequences, kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
-| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins. | `find_reciprocal_best_hits.md` |
+| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins; `"nucleotide_alignment"` = the same rules on BLASTN alignments of nucleotide genes. | `find_reciprocal_best_hits.md` |
 
 ## Synteny & rearrangements (gene-order level)
 
@@ -28,15 +28,17 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `find_syntenic_blocks` | `ComparativeGenomics.FindSyntenicBlocks` | Collinear runs of orthologous genes from an **ortholog map** (`g1 id → g2 id`): adjacent (within `maxGap`=5) consistently ordered anchors chained; block needs ≥ `minBlockSize` (3). → `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity}`. **Owns**: gene-order level. (Chromosome-scale `find_synteny_blocks`/`ChromosomeAnalyzer.FindSyntenyBlocks` → bio-chromosome.) | `find_syntenic_blocks.md` |
 | `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | Breakpoints of the **signed gene-order permutation** (Bafna & Pevzner 1998) via `orthologMap`; every non-identity adjacency is one event, classified **Inversion** (sign flip) or **Transposition** (orientation-preserving discontinuity); multichromosomal/circular genomes also **Translocation**, **Fusion** (two chromosome ends joined) and **Fission** (chromosome cut in two); returns the Tannier distance n − a − e/2. `includeUnsharedGenes` appends **Deletion** / **Insertion** runs of genes without an ortholog (`FindUnsharedGeneSegments`). **Owns**: gene-order level. (Chromosome-scale `detect_rearrangements`/`ChromosomeAnalyzer.DetectRearrangements`, which also calls del/dup/transloc from synteny blocks → bio-chromosome.) | `detect_rearrangements.md` |
-| `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Exact** reversal (inversion) distance of two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli–Pevzner. Linear genomes; no sorting scenario. | `reversal_distance.md` |
+| `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` / `SortByDcj` | Double-cut-and-join distance `N − (C + I/2)` (Yancopoulos 2005; Bergeron et al. 2006), signed genomes with linear and circular chromosomes, optional optimal scenario; genes without an ortholog removed, no indels counted. |
+| `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Exact** reversal (inversion) distance of two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli–Pevzner. One linear or `circular` chromosome per genome; `includeScenario` gives an optimal sorting scenario (`SortByReversals` / `SortBySignedReversals`). | `reversal_distance.md` |
 
 ## Clusters, dot-plot, pipeline
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_conserved_clusters` | `ComparativeGenomics.FindConservedClusters` | Conserved gene clusters as **common intervals** of ortholog-group permutations (Uno & Yagiura 2000; Heber & Stoye 2001). Genes → groups via `orthologGroups`; ungrouped genes are non-members. `maxGap`=0 (default) all common intervals, >0 gene teams (He & Goldwasser 2005). Needs ≥2 genomes (else empty); `minClusterSize` ≥ 2 (default 3). → `clusters` (sorted group-id lists). | `find_conserved_clusters.md` |
+| `find_conserved_clusters` | `ComparativeGenomics.FindConservedClusters` | Conserved gene clusters as **common intervals** of ortholog-group permutations (Uno & Yagiura 2000; Heber & Stoye 2001). Genes → groups via `orthologGroups`; ungrouped genes are non-members. `maxGap`=0 (default) all common intervals, >0 gene teams (He & Goldwasser 2005). `circularChromosomes`: circular `genomeId`s (default none). Needs ≥2 genomes (else empty); `minClusterSize` ≥ 2 (default 3). → `clusters` (sorted group-id lists). | `find_conserved_clusters.md` |
 | `generate_dot_plot` | `ComparativeGenomics.GenerateDotPlot` | For every shared `wordSize`-mer (default 10, slid by `stepSize` 1 along seq1, located in seq2 via suffix tree) emit `{x,y}`; words with N (nucleotide) / X (protein) are skipped. With `windowSize` (+ `threshold` 23): dotmatcher-style `segments` under EDNAFULL / EBLOSUM62, `points` empty. Diagonal runs reveal collinear similarity. | `generate_dot_plot.md` |
 | `compare_genomes` | `ComparativeGenomics.CompareGenomes` | Full **two-genome** pipeline: RBH orthologs + syntenic blocks + rearrangements + summary → `syntenicBlocks`, `orthologs`, `rearrangements`, `overallSynteny`, `conservedGenes`, `genomeSpecificGenes1/2` (core/dispensable, Tettelin 2005). For >2 genomes / Heaps' law → bio-metagenomics `PanGenomeAnalyzer.*`. | `compare_genomes.md` |
+| `find_conserved_genes` | `ComparativeGenomics.FindConservedGenesFromAlignments` | Tettelin et al. (2005) conservation of strain A genes in strain B from FASTA results the caller ran (`ssearch36`, `fasta36`, `tfasty36`, all `-m 8`) → per gene `conserved`, `searches`; finds genes present in the genome DNA but not annotated. | `find_conserved_genes.md` |
 
 ## Shared tool names — who owns what
 
@@ -49,8 +51,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 - No comparative-genomics unit is **guarded** in [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md)
   (nothing throws below a `MinimumMode`) — no per-call STOP rule. Standard `bio-rigor` envelope
-  applies. Report the model floors (ANIb; 5-mer-Jaccard orthology; reversal distance assumes linear genomes and returns
-  no sorting scenario; rearrangement labels are per breakpoint; no duplication calls here).
+  applies. Report the model floors (ANIb; 5-mer-Jaccard orthology; reversal distance takes one chromosome per genome, and
+  sorting scenarios are for signed genomes only; rearrangement labels are per breakpoint; no duplication calls here).
 
 ## Not a tool here (route elsewhere)
 

@@ -10,7 +10,7 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `calculate_ani`: `fragmentSize` = 1020 nt (> 0) · `minFragmentIdentity` = 0.3. ANI is a
   **fraction**; ~0.95 ≈ 70% DDH species boundary; returns **0** on empty / no qualifying fragment.
 - `find_orthologs`: `minIdentity` = 0.3 · `minCoverage` = 0.5 (5-mer Jaccard).
-- `find_reciprocal_best_hits`: `minIdentity` = 0.3, `minCoverage` = 0.5, `method` = `kmer` (or `protein_alignment` for amino-acid sequences, `maxEValue` = 1e-6).
+- `find_reciprocal_best_hits`: `minIdentity` = 0.3, `minCoverage` = 0.5, `method` = `kmer` (or `protein_alignment` for amino-acid sequences, `nucleotide_alignment` for nucleotide genes; `maxEValue` = 1e-6).
 - `find_syntenic_blocks`: `minBlockSize` = 5 · `maxGap` = 25 (anchor gap, in genes) · `maxEValue` = 1e-5.
 - `reversal_distance`: two **equal-length** integer permutations; result = the exact reversal distance (`signed` for stranded gene ids).
 - `find_conserved_clusters`: `minClusterSize` = 3 (≥ 2) · `maxGap` = 0 (common intervals; > 0 → gene teams).
