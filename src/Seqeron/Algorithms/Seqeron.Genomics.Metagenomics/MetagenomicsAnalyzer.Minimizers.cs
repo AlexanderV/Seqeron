@@ -233,17 +233,6 @@ public static partial class MetagenomicsAnalyzer
         return (~word >> (64 - 2 * n)) & ((1UL << (2 * n)) - 1);
     }
 
-    /// <summary>kraken2 <c>kv_store.h</c> <c>MurmurHash3</c> (the 64-bit finaliser).</summary>
-    private static ulong MurmurHash3Finalizer(ulong key)
-    {
-        key ^= key >> 33;
-        key *= 0xff51afd7ed558ccdUL;
-        key ^= key >> 33;
-        key *= 0xc4ceb9fe1a85ec53UL;
-        key ^= key >> 33;
-        return key;
-    }
-
     /// <summary>
     /// Builds a Kraken 2 style database: every unambiguous minimizer of each reference is mapped to the lowest common
     /// ancestor of the taxa of all references producing it (kraken2 <c>build_db</c>).
@@ -282,7 +271,7 @@ public static partial class MetagenomicsAnalyzer
             foreach (var (minimizer, isAmbiguous) in
                      ScanMinimizers(sequence, options.K, options.L, seedMask, options.ToggleMask))
             {
-                if (isAmbiguous || MurmurHash3Finalizer(minimizer) < options.MinimumAcceptableHashValue)
+                if (isAmbiguous || KmerAnalyzer.MurmurHash3Fmix64(minimizer) < options.MinimumAcceptableHashValue)
                     continue;
                 if (!database.TryGetValue(minimizer, out int existing))
                     database[minimizer] = taxonId;
@@ -381,7 +370,7 @@ public static partial class MetagenomicsAnalyzer
                         {
                             lastMinimizer = minimizer;
                             lastTaxon = null;
-                            if (MurmurHash3Finalizer(minimizer) >= options.MinimumAcceptableHashValue &&
+                            if (KmerAnalyzer.MurmurHash3Fmix64(minimizer) >= options.MinimumAcceptableHashValue &&
                                 database.Minimizers.TryGetValue(minimizer, out int taxon) && taxonomy.Contains(taxon))
                             {
                                 lastTaxon = taxon;

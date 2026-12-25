@@ -294,31 +294,9 @@ public static partial class MetagenomicsAnalyzer
         }
     }
 
+    // The identifier is the text before the first blank or tab of the definition line.
     private static IEnumerable<(string Id, string Sequence)> ReadAmrFasta(string text)
-    {
-        string? id = null;
-        var sequence = new System.Text.StringBuilder();
-        foreach (var raw in text.Split('\n'))
-        {
-            string line = raw.Trim();
-            if (line.Length == 0)
-                continue;
-            if (line[0] == '>')
-            {
-                if (id is not null)
-                    yield return (id, sequence.ToString());
-                id = line[1..].Split([' ', '\t'], 2)[0];
-                sequence.Clear();
-            }
-            else
-            {
-                sequence.Append(line);
-            }
-        }
-
-        if (id is not null)
-            yield return (id, sequence.ToString());
-    }
+        => SequenceText.FastaRecords(text, static title => title.Split([' ', '\t'], 2)[0]);
 
     /// <summary>Options of the AMRFinderPlus classification; the defaults are those of <c>amrfinder</c> without <c>-O</c>.</summary>
     public sealed record AmrFinderOptions

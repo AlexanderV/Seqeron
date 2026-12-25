@@ -1289,14 +1289,7 @@ public static partial class MetagenomicsAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return string.Empty;
 
-        string forward = string.Create(sequence.Length, sequence, static (dest, src) =>
-        {
-            for (int i = 0; i < src.Length; i++)
-            {
-                char u = char.ToUpperInvariant(src[i]);
-                dest[i] = u is 'A' or 'C' or 'G' or 'T' ? u : 'N';
-            }
-        });
+        string forward = SequenceText.MaskNonAcgt(sequence, 'N');
 
         return forward + "N" + DnaSequence.GetReverseComplementString(forward);
     }

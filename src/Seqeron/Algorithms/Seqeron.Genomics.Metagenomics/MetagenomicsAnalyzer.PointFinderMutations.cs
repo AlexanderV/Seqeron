@@ -71,8 +71,8 @@ public static partial class MetagenomicsAnalyzer
                 position = subjectStart;
                 factor = -1;
                 prefix = "n.";
-                subject = Reverse(subject);
-                query = Reverse(query);
+                subject = SequenceExtensions.ReverseSequence(subject);
+                query = SequenceExtensions.ReverseSequence(query);
             }
 
             int shift = 0;
@@ -119,7 +119,7 @@ public static partial class MetagenomicsAnalyzer
                         {
                             if (promoter)
                             {
-                                indel = Reverse(indel);
+                                indel = SequenceExtensions.ReverseSequence(indel);
                                 (start, end) = (end, start);
                             }
 
@@ -151,12 +151,6 @@ public static partial class MetagenomicsAnalyzer
                 indel.Append(other[j]);
             return indel.ToString();
         }
-
-        private static string Reverse(string s) => string.Create(s.Length, s, static (span, text) =>
-        {
-            text.CopyTo(span);
-            span.Reverse();
-        });
 
         private static string Aa(string codon)
         {

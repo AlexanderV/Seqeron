@@ -244,15 +244,7 @@ public static partial class MetagenomicsAnalyzer
     }
 
     // gene.c write_nucleotide_seqs: upper case, every symbol other than A, C, G, T as N.
-    private static string ProdigalNucleotides(string dna) =>
-        string.Create(dna.Length, dna, static (span, source) =>
-        {
-            for (int i = 0; i < span.Length; i++)
-            {
-                char c = char.ToUpperInvariant(source[i]);
-                span[i] = c is 'A' or 'C' or 'G' or 'T' ? c : 'N';
-            }
-        });
+    private static string ProdigalNucleotides(string dna) => SequenceText.MaskNonAcgt(dna, 'N');
 
     // Base.py nudge_strict_to_perfect on the homolog hits kept for one ORF.
     private static List<RgiContigHit> NudgeStrictToPerfect(

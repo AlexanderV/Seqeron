@@ -870,29 +870,14 @@ public static partial class MetagenomicsAnalyzer
     private static Dictionary<string, string> ReadRgiConsensus(string fsa)
     {
         var records = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? id = null;
-        var sequence = new StringBuilder();
-        foreach (var raw in fsa.Split('\n'))
+        foreach (var (id, sequence) in SequenceText.FastaRecords(fsa, static title =>
+            title.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty))
         {
-            string line = raw.Trim();
-            if (line.StartsWith('>'))
-            {
-                Add();
-                id = line[1..].Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
-                sequence.Clear();
-            }
-            else if (id is not null)
-                sequence.Append(line);
-        }
-
-        Add();
-        return records;
-
-        void Add()
-        {
-            if (id is not null && !records.TryAdd(id, sequence.ToString()))
+            if (!records.TryAdd(id, sequence))
                 throw new FormatException($".fsa: duplicate record '{id}'.");
         }
+
+        return records;
     }
 
     // BWT.summary: pad with N, Biopython translate(table=11, cds=True), else cds=False; drop the padded residue.

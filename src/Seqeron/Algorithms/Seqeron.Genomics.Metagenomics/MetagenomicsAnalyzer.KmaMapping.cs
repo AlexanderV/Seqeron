@@ -98,7 +98,7 @@ public static partial class MetagenomicsAnalyzer
         var encoded = new byte[sequence.Length];
         for (int i = 0; i < sequence.Length; i++)
         {
-            encoded[i] = char.ToUpperInvariant(sequence[i]) switch
+            encoded[i] = SequenceCase.ToUpperAscii(sequence[i]) switch
             {
                 'A' or 'R' or 'M' or 'D' => 0,
                 'C' or 'Y' or 'B' => 1,

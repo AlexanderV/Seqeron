@@ -85,26 +85,5 @@ public partial class MetagenomicsTools
 
     // Whole header lines, which KMA uses as template names.
     private static IEnumerable<(string Name, string Sequence)> FastaRecords(string fasta)
-    {
-        string? name = null;
-        var sequence = new System.Text.StringBuilder();
-        foreach (string raw in fasta.Split('\n'))
-        {
-            string line = raw.Trim();
-            if (line.StartsWith('>'))
-            {
-                if (name is not null)
-                    yield return (name, sequence.ToString());
-                name = line[1..];
-                sequence.Clear();
-            }
-            else
-            {
-                sequence.Append(line);
-            }
-        }
-
-        if (name is not null)
-            yield return (name, sequence.ToString());
-    }
+        => SequenceText.FastaRecords(fasta, static title => title);
 }

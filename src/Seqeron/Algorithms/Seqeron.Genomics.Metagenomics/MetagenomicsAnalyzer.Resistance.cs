@@ -228,17 +228,7 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>Upper-cases a nucleotide sequence (U read as T) and replaces every other symbol by <paramref name="mask"/>.</summary>
-    private static string MaskAmbiguous(string sequence, char mask)
-        => string.Create(sequence.Length, (sequence, mask), static (span, state) =>
-        {
-            for (int i = 0; i < span.Length; i++)
-            {
-                char c = SequenceCase.ToUpperAscii(state.sequence[i]);
-                if (c == 'U')
-                    c = 'T';
-                span[i] = c is 'A' or 'C' or 'G' or 'T' ? c : state.mask;
-            }
-        });
+    private static string MaskAmbiguous(string sequence, char mask) => SequenceText.MaskNonAcgt(sequence, mask, uracilAsT: true);
 
     /// <summary>The HSPs of one contig in the order cgecore <c>Blaster</c> visits them: database sequences by their
     /// largest number of identities (the stable sort keeps BLAST order for ties), the HSPs of one in BLAST order.
@@ -268,15 +258,8 @@ public static partial class MetagenomicsAnalyzer
             .OrderByDescending(g => g.Max(h => h.Identities))
             .SelectMany(g => g);
 
-    private static string BlasterReverseComplement(string row)
-        => string.Create(row.Length, row, static (span, text) =>
-        {
-            for (int i = 0; i < span.Length; i++)
-            {
-                char c = text[text.Length - 1 - i];
-                span[i] = c switch { 'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C', _ => c };
-            }
-        });
+    // Gaps and every other symbol are kept; only upper-case A, C, G, T are complemented.
+    private static string BlasterReverseComplement(string row) => SequenceExtensions.ReverseComplementAcgt(row);
 
     private sealed class ResistanceHsp
     {

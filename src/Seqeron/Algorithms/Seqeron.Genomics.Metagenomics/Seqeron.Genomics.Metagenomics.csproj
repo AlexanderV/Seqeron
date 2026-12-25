@@ -35,6 +35,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
+    <!-- SequenceText (FASTA splitter shared with the read tools). -->
+    <InternalsVisibleTo Include="Seqeron.Mcp.Metagenomics" />
   </ItemGroup>
 
   <!-- Bundled universal single-copy ribosomal-protein marker HMMs (CC0 / public domain;

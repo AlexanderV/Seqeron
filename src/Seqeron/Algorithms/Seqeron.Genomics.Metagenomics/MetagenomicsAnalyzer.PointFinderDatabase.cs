@@ -99,35 +99,11 @@ public static partial class MetagenomicsAnalyzer
             => text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
 
         // Header = first blank-separated word of the definition line (blaster.py: alignment.title.split(" ")[1]).
+        // Records without a sequence line are dropped.
         internal static List<(string, string)> ParsePointFinderFasta(string text)
-        {
-            var records = new List<(string, string)>();
-            string? header = null;
-            var sequence = new System.Text.StringBuilder();
-            void Flush()
-            {
-                if (header is not null && sequence.Length > 0)
-                    records.Add((header, sequence.ToString()));
-                sequence.Clear();
-            }
-
-            foreach (var raw in text.Split('\n'))
-            {
-                string line = raw.Trim();
-                if (line.StartsWith('>'))
-                {
-                    Flush();
-                    header = line[1..].Split(' ')[0];
-                }
-                else
-                {
-                    sequence.Append(line);
-                }
-            }
-
-            Flush();
-            return records;
-        }
+            => SequenceText.FastaRecords(text, static title => title.Split(' ')[0])
+                .Where(r => r.Sequence.Length > 0)
+                .ToList();
     }
 
     /// <summary>One known mutation of a gene at a position (<c>pointfinder.py</c> <c>mut_info</c>). The lists are
