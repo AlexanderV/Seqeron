@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 812 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 814 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 812 | 812 |
-| Schema+Binding tests | 812 | 812 |
-| Docs (.md + .mcp.json) | 812 | 812 |
+| Gold-standard binding | 814 | 814 |
+| Schema+Binding tests | 814 | 814 |
+| Docs (.md + .mcp.json) | 814 | 814 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 183 | 183/183 | 183/183 | 183/183 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
