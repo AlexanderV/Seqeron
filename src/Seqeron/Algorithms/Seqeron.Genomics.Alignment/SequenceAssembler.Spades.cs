@@ -791,7 +791,8 @@ public static partial class SequenceAssembler
         public string St(int e) => _edges[e].Start;
         public string En(int e) => _edges[e].End;
         public IReadOnlyList<int> Outs(string v) => _out.TryGetValue(v, out var s) ? s.ToList() : new List<int>();
-        public IReadOnlyList<int> Ins(string v) => _in.TryGetValue(v, out var s) ? s.ToList() : new List<int>();
+        /// <summary><c>GraphCore::IncomingEdges</c>: the outgoing edges of the conjugate vertex mapped through <c>conjugate</c>, i.e. ascending conjugate edge id (F3120).</summary>
+        public IReadOnlyList<int> Ins(string v) => _in.TryGetValue(v, out var s) ? s.OrderBy(Conj).ToList() : new List<int>();
         private int OutCount(string v) => _out.TryGetValue(v, out var s) ? s.Count : 0;
         private int InCount(string v) => _in.TryGetValue(v, out var s) ? s.Count : 0;
         private static bool Related(string a, string b) => a == b || a == ReverseComplement(b);
@@ -1986,12 +1987,10 @@ public static partial class SequenceAssembler
                     }
 
                     var inc = G.Ins(v).Where(x => dist.ContainsKey(G.St(x))).ToList();
-                    inc.Sort((a, b) =>
+                    LibstdcxxSort.Sort(inc, (a, b) =>
                     {
                         int c = dist[G.St(a)].CompareTo(dist[G.St(b)]);
-                        if (c != 0) return c;
-                        c = G.Cov(b).CompareTo(G.Cov(a));
-                        return c != 0 ? c : a.CompareTo(b);
+                        return c != 0 ? c < 0 : G.Cov(a) > G.Cov(b);
                     });
                     foreach (int x in inc)
                     {

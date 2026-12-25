@@ -225,8 +225,8 @@ public static partial class SequenceAssembler
     /// the <c>PathPolisher</c> (<c>DijkstraGapCloser</c>), <c>LoopTraverser</c>, the same finalisation again; the contigs are the scaffolds broken at gaps (<c>ScaffoldBreaker</c>) and deduplicated.
     /// <para>Edge ids are those of <see cref="SpadesGraphEdge"/> (the reference's ids with the default <see cref="SpadesEdgeIdOrder.KmerIndex"/>), so ties SPAdes resolves by id (path order of equal length, the canonical edge
     /// of a pair, the vertex order of the loop traverser) follow them; for a dataset of mate-pair libraries only (<c>HasOnlyMP</c>) the reads of every library with an estimated insert size are also single-read paths with their own extender.</para>
-    /// <para><b>Declared deviations:</b> the outgoing edges of a vertex are visited in edge-id order (reference: the order of the vertex adjacency list);
-    /// the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage;
+    /// <para>The adjacency of a vertex is visited as in the reference (<c>graph_core.hpp</c>: outgoing edges kept sorted by id, incoming edges by the id of their conjugate).</para>
+    /// <para><b>Declared deviations:</b> the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage;
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
     /// <param name="distances">Result of <see cref="EstimateSpadesDistances"/> (clustered index and scaffolding index per library).</param>

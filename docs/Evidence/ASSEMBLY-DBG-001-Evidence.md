@@ -1305,3 +1305,17 @@ Sources opened as text: ablab/spades tag v3.15.5 `projects/hammer/{kmer_data,ham
 
 `bayeshammer_oracle.py` uses the same numbering and trimming (XXH3 / `mphf_positions` through the system libxxhash): 112 of its 143 expected results changed, the port agrees with all 143.
 
+
+## R33d (2026-12-25): order of `IncomingEdges` in SPAdes (F3120-F3122)
+
+Source, read as text (never built), `ablab/spades` v3.15.5 `assembler/src/common/`:
+
+- `assembly_graph/core/graph_core.hpp`: `IncomingEdges(v)` = `cvertex(v).out_begin(this, true) .. out_end(this, true)` (also `in_begin`), i.e. the outgoing list of the conjugate vertex, each element mapped through `conjugate()`; `PairedVertex::AddOutgoingEdge` inserts at `std::upper_bound`, so that list is sorted by id. Incoming edges are therefore in ascending **conjugate** id; outgoing edges in ascending id.
+- `assembly_graph/paths/path_processor.hpp`: `Traversal::Go` copies the counted incoming edges and `std::sort`s them by (distance, coverage descending). A vertex has at most a few incoming edges, so libstdc++ uses its final insertion sort and equal keys keep the conjugate order.
+- `modules/simplification/ec_threshold_finder.hpp`: the uneven-depth bulge test reads `v2 = IncomingEdges(EdgeEnd(e))` and compares `v2[0]`, `v2[1]`.
+
+- **F3120 (defect).** Both port graphs (`SpadesDeGraph.Incoming`, the simplification graph's `Ins`) listed incoming edges by edge id. Hand case (k = 3, three edges `AAC`->`GGT` with ids 1, 2, 3 and conjugate ids 13, 11, 12): reference order 2, 3, 1; old order 1, 2, 3. It is visible without the 3000-call limit wherever the first of several equal paths is taken, and in the EC threshold test.
+- **F3121 (defect).** `PathProcessor` (and the one of the relative-coverage EC remover) used `List<T>.Sort`, which is not stable even for 2-3 elements, and the remover broke ties by edge id. Both now use `LibstdcxxSort`.
+- **F3122 (stale text, deviation closed).** "Outgoing edges are visited in edge-id order (reference: adjacency list order)" was not a deviation: the reference list is sorted by id. Removed from the XML comment, `estimate_spades_paths` and the algorithm document.
+
+The transcriptions `spades_oracle.py` and `spades_de_oracle.py` had the same id order and are corrected (frozen corpora not regenerated). No real-binary row that separates the two orders was built; the evidence for the order is the source.

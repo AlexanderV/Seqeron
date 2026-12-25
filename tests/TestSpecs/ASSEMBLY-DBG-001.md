@@ -1019,3 +1019,10 @@ Oracle: `tools/review/oracles/B10/spades_r32a_hammer_reads_real.py` (installed s
 | `UnknownKmerOrder_Throws` | an undefined `BayesHammerKmerOrder` is rejected |
 
 `SequenceAssembler_DeBruijnSpadesR30a_Tests.CorrectedCareful_RealBinaryRows_ContigsAreEqual` now also holds the former misses 120, 135, 148, 151; `TrimmedEnds_AreRemoved_AndNonAcgtIsN` asserts the reference trimming. `bayeshammer_oracle.py` (143 rows) carries the same numbering and trimming. MCP: `CorrectReadsBayesHammer_Binding_KmerOrderAndFastq`.
+
+## R33d tests (2026-12-25): SPAdes incoming-edge order (F3120-F3122)
+
+| Test (`SequenceAssembler_SpadesIncomingOrder_Tests`) | Asserts |
+|---|---|
+| `IncomingEdges_AreOrderedByConjugateId_OutgoingEdgesById` | incoming by conjugate id (2, 3, 1 for ids 1, 2, 3 with conjugates 13, 11, 12), outgoing by id (`graph_core.hpp`) |
+| `ProcessPaths_EqualDistanceAndCoverage_VisitsPathsInConjugateIdOrder` | equal-distance, equal-coverage paths are reported in the conjugate order |
