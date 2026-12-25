@@ -1,0 +1,12 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C04	the stated default budget is one byte more	CollectionIndex.cs	killed	1	no	TheStatedLimits_AreThoseOfTheDesign	99
+C06	the refusal of a tree without a record table does not name the record table	CollectionIndex.cs	killed	1	no	ATreeWithoutARecordTable_IsRefusedByName_WithTheWayOut;TheMessagesOfTheRefusals_NameTheirParts	109
+C10	the separator letter is not the one of the map	CollectionIndex.cs	killed	1	yes	ADisposedTree_ThrowsObjectDisposed_FromEveryMethod_BeforeAnyArgumentCheck;TheSeparatorLetter_OfAnotherCollection_IsAnOrdinaryLetter_AndTheDocumentsAreMapped;Count_EqualsTheListing_OnEverySampledPattern (+1)	89
+C28	a pattern whose separator is the first letter is not refused	CollectionIndex.cs	killed	1	yes	PatternThatHoldsTheSeparator_IsRefusedByName_WithTheLetterAndItsIndex_InASeparatedContainer_NotInALegacyOne	91
+C30	the refusal of a separator names another parameter	CollectionIndex.cs	killed	1	yes	PatternThatHoldsTheSeparator_IsRefusedByName_WithTheLetterAndItsIndex_InASeparatedContainer_NotInALegacyOne	95
+C39	the locator is made for a text one letter longer	CollectionIndex.cs	killed	1	yes	Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;CountLocate_EqualTheOracle_DocumentOffsetStrand;LegacyContainer_CountLocate_EqualTheBorderFilterOracle (+2)	93
+C40	the offset of a hit is counted from the text, not from the document	CollectionIndex.cs	SURVIVED	1	-		97
+C46	a page that is longer than a chunk stops after the first chunk	CollectionIndex.cs	killed	1	no	APageOfMoreThanOneChunkOfHits_IsEveryHitOnce_ForALocateCallAndForTheOccurrencesOfAnEvent	85
+C47	the second chunk of a page starts again from the skip	CollectionIndex.cs	killed	1	no	APageOfMoreThanOneChunkOfHits_IsEveryHitOnce_ForALocateCallAndForTheOccurrencesOfAnEvent	87
+C53	the reverse strand offset of a legacy hit is the forward one	CollectionIndex.cs	killed	1	yes	LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy	83
+C59	the border zone is m, not m - 1, letters wide	CollectionIndex.cs	SURVIVED	1	-		89

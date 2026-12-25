@@ -20,45 +20,15 @@ public static partial class DisorderPredictor
     /// </summary>
     private static double[] TiseanSavGol(double[] series, int before, int after, int derivative, int power = 2)
     {
-        int length = series.Length;
-        int width = before + after + 1;
-
-        // mat[i][j] = Σ_k k^(i+j), k = −nb..nf; coefficients = inverse(mat) · (j − nb)^k.
-        var mat = new double[power + 1, power + 1];
-        for (int i = 0; i <= power; i++)
-            for (int j = 0; j <= power; j++)
-            {
-                double sum = 0;
-                for (int k = -before; k <= after; k++)
-                    sum += Math.Pow(k, i + j);
-                mat[i, j] = sum;
-            }
-        var inverse = InvertMatrix(mat, power + 1);
-        var coefficient = new double[width];
-        for (int j = 0; j < width; j++)
-        {
-            double sum = 0;
-            for (int k = 0; k <= power; k++)
-                sum += inverse[derivative, k] * Math.Pow(j - before, k);
-            coefficient[j] = sum;
-        }
-        double norm = 1.0;
-        for (int i = 2; i <= derivative; i++) norm *= i;
-        norm = 1.0 / norm;
-
-        var result = new double[length];
-        for (int i = 0; i < before && i < length; i++)
-            result[i] = derivative == 0 ? series[i] : 0.0;
-        for (int i = before; i < length - after; i++)
-        {
-            double help = 0;
-            for (int j = -before; j <= after; j++)
-                help += coefficient[j + before] * series[i + j];
-            result[i] = help * norm;
-        }
-        for (int i = Math.Max(length - after, 0); i < length; i++)
-            result[i] = derivative == 0 ? series[i] : 0.0;
-        return result;
+        var filtered = StatisticsHelper.SavitzkyGolayFilter(series, before, after, power, derivative, SavitzkyGolayEdgeMode.CopyEnds);
+        // sav_gol.c scales the derivative by 1/derivative! on top of the polynomial coefficient; the canonical filter returns the
+        // derivative itself (derivative! · coefficient), so the TISEAN value is derivative / (derivative!)².
+        double factorial = 1.0;
+        for (int i = 2; i <= derivative; i++) factorial *= i;
+        if (factorial != 1.0)
+            for (int i = before; i < filtered.Length - after; i++)
+                filtered[i] /= factorial * factorial;
+        return filtered;
     }
 
     /// <summary>
@@ -86,45 +56,6 @@ public static partial class DisorderPredictor
     /// <summary>Value after C <c>printf("%.<paramref name="decimals"/>f")</c> and reading back.</summary>
     private static double PrintfFixed(double value, int decimals) =>
         double.Parse(value.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-
-    private static double[,] InvertMatrix(double[,] matrix, int size)
-    {
-        var a = (double[,])matrix.Clone();
-        var inverse = new double[size, size];
-        for (int i = 0; i < size; i++) inverse[i, i] = 1;
-        for (int col = 0; col < size; col++)
-        {
-            int pivot = col;
-            for (int r = col + 1; r < size; r++)
-                if (Math.Abs(a[r, col]) > Math.Abs(a[pivot, col])) pivot = r;
-            if (a[pivot, col] == 0)
-                throw new InvalidOperationException("Singular Savitzky–Golay normal matrix.");
-            if (pivot != col)
-                for (int c = 0; c < size; c++)
-                {
-                    (a[col, c], a[pivot, c]) = (a[pivot, c], a[col, c]);
-                    (inverse[col, c], inverse[pivot, c]) = (inverse[pivot, c], inverse[col, c]);
-                }
-            double diagonal = a[col, col];
-            for (int c = 0; c < size; c++)
-            {
-                a[col, c] /= diagonal;
-                inverse[col, c] /= diagonal;
-            }
-            for (int r = 0; r < size; r++)
-            {
-                if (r == col) continue;
-                double factor = a[r, col];
-                if (factor == 0) continue;
-                for (int c = 0; c < size; c++)
-                {
-                    a[r, c] -= factor * a[col, c];
-                    inverse[r, c] -= factor * inverse[col, c];
-                }
-            }
-        }
-        return inverse;
-    }
 
     #endregion
 

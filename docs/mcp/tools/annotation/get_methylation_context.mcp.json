@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GetMethylationContext",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L248",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L264",
   "description": "Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. null when it is not a cytosine or the context is incomplete or contains non-ACGT letters.",
   "inputSchema": {
     "type": "object",

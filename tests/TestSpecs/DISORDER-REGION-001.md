@@ -54,8 +54,8 @@
 | `PredictDisorder(sequence, windowSize, threshold, minRegionLength)` | DisorderPredictor | Public API | Entry point for testing both canonical methods |
 | `ClassifyRegionFlavorMobiDbLite(regionSequence)` | DisorderPredictor | Canonical (public, opt-in) | Sourced MobiDB-lite 3.0 disorder-flavor label (Necci et al. 2020); does not affect boundaries |
 | `PredictFlavorSubregionsMobiDbLite(sequence, regions?, lcMask?)` | DisorderPredictor | Canonical (public, opt-in) | Verbatim port of MobiDB-lite v3 `get_region_features` (7-residue mirrored window, math_morphology rmax 5, merge, runs ≥ 10 within IDRs) |
-| `PredictDisorderRegions(sequence, …)` | DisorderPredictor | Public API | Alias of `PredictDisorder` (R2-A7.1): `Confidence = NaN`, `RegionType` = flavor name, never blocked by the limitation policy |
-| `PredictDisorderLegacyHeuristics(sequence, …)` | DisorderPredictor | `[Obsolete]` legacy | Pre-R2-A7.1 result: legacy `Confidence` (rescaled margin) and 0.25-cut-off `RegionType` labels; guarded by DISORDER-REGION-001 (Permissive only) |
+| `PredictDisorderRegions(sequence, …)` | DisorderPredictor | Public API | Alias of `PredictDisorder` (R2-A7.1): `RegionType` = flavor name (the `Confidence` member was deleted, R3-A8.2), never blocked by the limitation policy |
+| ~~`PredictDisorderLegacyHeuristics`~~ | DisorderPredictor | deleted (R3-A8.2) | Former `[Obsolete]` legacy overload (unsourced `Confidence`, 0.25 labels); its tests were re-pointed to `PredictDisorder` (boundaries unchanged) or removed |
 
 ---
 
@@ -68,8 +68,8 @@
 | INV-3 | Region length (End - Start + 1) ≥ minRegionLength | Yes | Algorithm definition |
 | INV-4 | Regions are non-overlapping and sorted by Start | Yes | Single-pass scan |
 | INV-5 | MeanScore is in [0, 1] (normalized TOP-IDP range) | Yes | Campen et al. (2008) |
-| INV-6 | Confidence is in [0, 1] | Yes | Formula definition |
-| INV-7 | RegionType is one of: "Proline-rich", "Acidic", "Basic", "Ser/Thr-rich", "Long IDR", "Standard IDR" | Yes | Classification definition |
+| INV-6 | ScoreMargin = MeanScore − 0.542 | Yes | Campen (2008) cut-off |
+| INV-7 | RegionType == Flavor.ToString() (MobiDB-lite 3.0 flavor name) | Yes | Necci (2020) |
 
 ---
 
@@ -84,13 +84,13 @@
 | M3 | RegionBoundariesCorrect | Verify Start and End are correct for a known disordered sequence | Start ≥ 0, End < len, End ≥ Start | Algorithm definition |
 | M5 | MinLengthFiltering | Disordered region shorter than minLength is excluded | 0 regions | Algorithm definition |
 | M6 | TrailingRegionCaptured | Disorder at end of sequence → region includes last residue | Region.End = len - 1 | Algorithm definition |
-| M7 | ProlineRichClassification | 30×P → classified as "Proline-rich" | RegionType = "Proline-rich" | Name: van der Lee (2014); threshold/algorithm: internal D1, D2 |
-| M8 | AcidicClassification | 30×E → classified as "Acidic" | RegionType = "Acidic" | Name: van der Lee (2014); threshold/groups: internal D1, D4 |
-| M9 | BasicClassification | K/R-rich sequence → classified as "Basic" | RegionType = "Basic" | Name: van der Lee (2014); threshold/groups: internal D1, D4 |
-| M10 | SerThrRichClassification | 30×S → classified as "Ser/Thr-rich" | RegionType = "Ser/Thr-rich" | Name: van der Lee (2014); threshold/groups: internal D1, D4 |
-| M11 | LongIdrClassification | Long disorder-promoting sequence with no dominant AA → "Long IDR" | RegionType = "Long IDR" | Ward (2004) |
-| M12 | StandardIdrClassification | Short disorder-promoting sequence with no dominant AA → "Standard IDR" | RegionType = "Standard IDR" | Fallback |
-| M13 | ConfidenceInRange | All region confidences in [0, 1] | Confidence ∈ [0, 1] | Cutoff: Campen (2008); formula: internal D3 |
+| M7 | Flavor_ProlineRich | 30×P region → flavor "ProlineRich" | RegionType = "ProlineRich" | Necci (2020); MobiDB-lite `states.py` |
+| M8 | Flavor_NegativePolyelectrolyte | 30×E region → flavor "NegativePolyelectrolyte" | RegionType = "NegativePolyelectrolyte" | Necci (2020); MobiDB-lite `states.py` |
+| M9 | Flavor_PositivePolyelectrolyte | 30×K region → flavor "PositivePolyelectrolyte" | RegionType = "PositivePolyelectrolyte" | Necci (2020); MobiDB-lite `states.py` |
+| M10 | Flavor_Polar | 30×S region → flavor "Polar" | RegionType = "Polar" | Necci (2020); MobiDB-lite `states.py` |
+| M11 | ~~LongIdrClassification~~ | deleted (R3-A8.2): unsourced length label | - | - |
+| M12 | ~~StandardIdrClassification~~ | deleted (R3-A8.2) | - | - |
+| M13 | ~~ConfidenceInRange~~ | deleted (R3-A8.2): `Confidence` removed | - | - |
 | M14 | RegionsNonOverlapping | Multiple regions do not overlap | No start/end intersection | Algorithm definition |
 | F1 | FlavorPolyampholyte | `RKDERKDE`: FCR=1.0>0.35, NCPR=0≤0.35 | `Polyampholyte` | Necci (2020); Das & Pappu (2013); `states.py:get_disorder_class` |
 | F2 | FlavorPositivePolyelectrolyte | `RKRKRKRKRR`: f₊=1.0>0.35 | `PositivePolyelectrolyte` | Necci (2020); `get_disorder_class` |
@@ -108,14 +108,14 @@
 | F15 | FlavorNullOrEmptyThrows | null / "" region sequence | `ArgumentException` | Input validation |
 | F16 | FlavorBoundariesUnchanged | 30×P region stays `[0,29]`; flavor `ProlineRich` | Start=0, End=29 | Boundaries from TOP-IDP (Campen 2008), unaffected |
 | FS1 | FlavorSubregions two blocks | A10+(RK)7+A11+P13+A10, IDR [0,57], no LC | PPE (9,24), ProlineRich (34,48) | MobiDB-lite v3 code run verbatim |
-| FS2 | FlavorSubregions α-synuclein | TOP-IDP IDRs (10–43,47–66,94–139), no LC | PA (94,104), NPE (111,139); region-level label of 94–139 = PA | MobiDB-lite v3 code run verbatim |
+| FS2 | FlavorSubregions α-synuclein | TOP-IDP IDRs of >= 20 residues (10–43,47–66,94–139; `minRegionLength: 20`), no LC | PA (94,104), NPE (111,139); region-level label of 94–139 = PA | MobiDB-lite v3 code run verbatim |
 | FS3 | LC beats polar | W10+(SQ)10+W10, LC mask 10–29 | LowComplexity (10,29); without mask Polar (9,30) | `consensus.py` priority G → LC → polar |
 | FS4 | Morphology closes short gaps | E12+A3+E12 / E12+A8+E12 | NPE (0,26) / NPE (0,12),(19,31) | `states.py:math_morphology(rmax=5)` |
 | FS5 | Min length 10 within IDR | E30, IDR (5,13) / (5,14) | none / NPE (5,14) | `feature_len_thr=10` |
 | FS6 | Windowed split | G12+D12 | GlycineRich (0,10), NPE (11,23); region-level NPE | MobiDB-lite v3 code run verbatim |
 | FS7 | Short / lowercase | "RK"; 12×e | none; NPE (0,11) | `tokenize` n = L−1 for short input |
 | FS8 | Invalid input | "", null, mask length ≠ L, region out of range / End<Start | ArgumentException / ArgumentOutOfRangeException | Input validation |
-| R1 | PredictDisorder α-synuclein | P37840 | (10,43,WeaklyCharged),(47,66,WeaklyCharged),(94,139,Polyampholyte) [legacy overload: Long IDR, Standard IDR, Acidic]; MeanScore 0.5851639426, 0.5699485887, 0.6185213383; Confidence NaN | Independent Python TOP-IDP recompute (Campen 2008) |
+| R1 | PredictDisorder α-synuclein | P37840 | (10,43,WeaklyCharged),(47,66,WeaklyCharged),(94,139,Polyampholyte) MeanScore 0.5851639426, 0.5699485887, 0.6185213383 | Independent Python TOP-IDP recompute (Campen 2008) |
 
 ---
 
@@ -138,3 +138,7 @@
 | R7 | missing predictor without `force` names it; wrong-length scores excluded; contracts (thresholds, 0.625) | – |
 
 Real-file parity (not committed): IUPred 1.0 long/short, GlobPlot, DisEMBL equal the programs exactly; consensus regions/sub-regions equal `mobidb_lite` for α-synuclein and p53 (Evidence).
+
+## Audit R3-A7 (B15): default `minRegionLength`
+
+`PredictDisorder` / `PredictDisorderRegions` / MCP `predict_disorder` default `minRegionLength` is 1 (`DisorderPredictor.CampenMinRegionLength`): Campen et al. 2008 classify single residues and define no minimum region length, so every maximal run is a region; the former default 5 had no source. MobiDB-lite's 20 (`MobiDbLiteMinRegionLength`, `get_regions(min_length=20)`) is passed explicitly. Tests `PredictDisorder_DefaultMinRegionLength_IsOne_EveryMaximalRunIsARegion` and `PredictDisorder_ExplicitMinRegionLength_FiltersTheRuns`: `NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN`, window 3 -> runs [7,9], [14,18], [25,27] with mean scores 0.650810618207732 / 0.7636557990379476 / 0.650810618207732 (independent Python evaluation of the TOP-IDP scale); `minRegionLength` 5 keeps [14,18], 20 none.

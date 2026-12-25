@@ -65,8 +65,8 @@ public class OncologyAnalyzer_NumPyStreams_Tests
     public void RankSelectionReplicate_Pcg64Dxsm_EqualsSigProfiler()
     {
         var streams = new NmfRandomStreams(77, RandomStream.NumPyPcg64Dxsm, 2, 4);
-        double[][] counts = PrepareReplicate(Counts, streams.Noise(2), NmfMatrixNormalization.None, double.PositiveInfinity, 5, 3);
-        double[][] normalised = PrepareReplicate(Counts, streams.Noise(2), NmfMatrixNormalization.HundredTimesChannels, 500.0, 5, 3);
+        double[][] counts = PrepareReplicate(Counts, streams.Noise(2), NmfMatrixNormalization.None, double.PositiveInfinity, 5, 3).Matrix;
+        double[][] normalised = PrepareReplicate(Counts, streams.Noise(2), NmfMatrixNormalization.HundredTimesChannels, 500.0, 5, 3).Matrix;
         double[][] expected = [[116.0, 0.0001, 95.13673890608875], [6.0, 15.0, 27.326281389748882], [42.0, 0.0001, 333.8600791193671], [0.0001, 6.0, 0.13974888200894395], [263.0, 1.0, 43.53715170278638]];
 
         Assert.Multiple(() =>

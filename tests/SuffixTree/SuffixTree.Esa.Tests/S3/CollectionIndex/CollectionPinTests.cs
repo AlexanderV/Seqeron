@@ -23,6 +23,15 @@ public class CollectionPinTests
     [TestCase(10_000_000L, 24L, 7_578_396L)]
     [TestCase(10_000_000L, 1_000L, 13_836_204L)]
     [TestCase(10_000_000L, 100_000L, 23_378_204L)]
+    [TestCase(5L, 1_000L, 8_104L)]
+    [TestCase(11L, 24L, 296L)]
+    [TestCase(20L, 5L, 144L)]
+    [TestCase(31L, 2L, 120L)]
+    [TestCase(37L, 24L, 312L)]
+    [TestCase(500L, 24L, 668L)]
+    [TestCase(1_000L, 3L, 504L)]
+    [TestCase(511L, 5L, 396L)]
+    [TestCase(1_023L, 100L, 1_928L)]
     public void CountingBytes_AreTheBytesOfTheMeasuredCells(long n, long r, long expected)
         => Assert.That(CollectionIndex.CountingBytes(n, r), Is.EqualTo(expected));
 

@@ -206,6 +206,31 @@ public class OncologyAnalyzer_ClassifyMutationalProcess_Tests
         });
     }
 
+    // Weights that add up to less than 1 (a catalog of fractions): the cutoff applies to the weights divided by their
+    // sum. Expected: the lines `weights <- w/sum(w)` to `unknown <- 1 - sum(weights)` of deconstructSigs 1.9.0
+    // R/whichSignatures.R executed on the same w with signature.cutoff = 0.06.
+    [TestCase(0.02, 0.1, 0.7142857142857143, 0.0, 0.23809523809523811)]
+    [TestCase(0.024, 0.076, 0.75, 0.060000000000000005, 0.19)]
+    public void ClassifyMutationalProcess_TotalBelowOne_IsNormalisedBeforeTheCutoff(
+        double sbs4, double sbs1, double apobec, double tobacco, double aging)
+    {
+        double[][] unitSignatures = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        SignatureFitResult fit = FitSignatures([0.3, sbs4, sbs1], unitSignatures);
+
+        var result = ClassifyMutationalProcess(
+            [("SBS2", fit.Exposures[0]), ("SBS4", fit.Exposures[1]), ("SBS1", fit.Exposures[2])]);
+
+        double Weight(MutationalProcess process) => result.ActiveProcesses.Where(a => a.Process == process).Sum(a => a.Contribution);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Weight(MutationalProcess.Apobec), Is.EqualTo(apobec).Within(1e-12));
+            Assert.That(Weight(MutationalProcess.TobaccoSmoking), Is.EqualTo(tobacco).Within(1e-12));
+            Assert.That(Weight(MutationalProcess.Aging), Is.EqualTo(aging).Within(1e-12));
+            Assert.That(result.ActiveProcesses, Has.Count.EqualTo(tobacco > 0 ? 3 : 2));
+            Assert.That(fit.NormalizedExposures.Sum(), Is.EqualTo(1.0).Within(1e-12));
+        });
+    }
+
     // Empty list -> empty result.
     [Test]
     public void ClassifyMutationalProcess_EmptyList_ReturnsEmpty()

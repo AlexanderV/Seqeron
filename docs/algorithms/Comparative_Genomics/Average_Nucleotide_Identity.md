@@ -117,8 +117,9 @@ shared 11-mer) give 0.
 ### 4.3 Complexity
 
 Each record is indexed once per word width (every 4th position for fragments); a fragment then costs its 2 x 1020
-lookups plus the word hits and the banded X-drop DP. Exact tandem repeats or homopolymers produce many hits per
-fragment and are much slower.
+lookups plus the word hits and the banded X-drop DP. Exact tandem repeats or homopolymers produce many hits and many
+alignments per fragment (as in BLAST+): 1020 nt poly-A against 8 kb poly-A has 7019 HSPs and takes about 6 s with DUST
+off (blastn 2.12.0: 3 s).
 
 ## 5. Implementation Notes
 
@@ -140,23 +141,26 @@ ungapped ANI value equal to 4 decimals of a percentage. Alignment-level comparis
 | Set | Queries | HSPs (BLAST+) | Queries with a different HSP list |
 |---|---|---|---|
 | stress fragments, gapped | 684 | 1864 | 0 |
-| new random fragments, gapped | 1500 | 23161 | 17 |
+| new random fragments, gapped | 1500 | 23161 | 1 |
 | new long queries (3.5-30 kb), gapped | 150 | 2034 | 0 |
-| stress fragments, `-ungapped` | 684 | 13351 | 5 |
-| new random fragments, `-ungapped` | 1500 | 153812 | 51 |
-| new long queries, `-ungapped` | 150 | 22754 | 2 |
+| stress fragments, `-ungapped` | 684 | 13351 | 1 |
+| new random fragments, `-ungapped` | 1500 | 153812 | 25 |
+| new long queries, `-ungapped` | 150 | 22754 | 0 |
 
 The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords.cs`, shared with
 [nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
 
 **Residual differences** (repetitive inputs):
-- gapped: mostly additional alignments on tandem repeats (same subject range, query start shifted by the repeat
-  period) that BLAST+ does not report, a few with another score; the cause has not been identified.
-- `-ungapped`: the differences seen are hits with raw score 75-86 close to the `-evalue` boundary. BLAST+'s smallest
-  reported score is not the score at which its own printed E-value crosses `-evalue` (one query: nothing below 81 at
-  1e-15, although 1e-13 lists score 78 with E = 6.3e-16); ungapped searches use sum statistics in BLAST+, not ported.
-- records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not tested against
-  BLAST+).
+- queries with IUPAC codes other than N: BLAST+ computes the ungapped lambda and K (gap trigger, ungapped X-drop)
+  from the composition of the query, which shifts the word finder's cut-off (28 -> 27 raw); here the values of an
+  unambiguous query are used, so a weak seed that BLAST+ keeps can be dropped (the one differing query above; 3 of
+  1500 with `-evalue 1e-6` and DUST).
+- `-ungapped`: every query of these sets (and of 600 repetitive ones, `-evalue 1e-3`) that differs has such a code.
+  blastn's default is no sum statistics (`-sum_stats` off), which is what is done here.
+
+Records longer than BLAST+'s chunk size (`MAX_DBSEQ_LEN` 5,000,000, overlap 100) are searched in chunks up to the
+traceback and the HSP lists merged (`Blast_HSPListsMerge`): 100 sets with homologies planted over a chunk boundary
+(records of 6.5 and 10.1 Mb) give HSP lists equal to `blastn`'s (searched whole, 7 of the first 40 sets differed).
 
 **Not implemented:** ANIm (MUMmer), TETRA, OrthoANI [4], FastANI (Mashmap).
 

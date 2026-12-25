@@ -29,9 +29,24 @@ def one(seed, mode):
     rng = random.Random(seed)
     ks = rng.choice([[21], [21], [33], [25], [21, 33], [21, 33, 55]])
     rl = 100
-    genome = mr.make_genome(rng, mode)
     err = rng.choice([0.0, 0.002, 0.004])
-    pairs = pr.sim_pairs(rng, genome, [[0, len(genome)]], rl, 300, 25, rng.choice([20, 30, 60]), err, 'fr', 0)
+    if mode == 'gaps':
+        # coverage holes that the gap closer joins with spanning pairs: several merges in one CompressAllVertices (B10 r30a, F2707)
+        k = ks[0]
+        genome, segs = '', []
+        for i in range(rng.randint(3, 6)):
+            ln = rng.randint(350, 800)
+            if i:
+                ov = rng.randint(12, k - 1)
+                genome += pr.rs(rng, ln)
+                segs.append([segs[-1][1] - ov, len(genome)])
+            else:
+                genome = pr.rs(rng, ln)
+                segs.append([0, ln])
+        pairs = pr.sim_pairs(rng, genome, segs, rl, 300, 25, rng.choice([20, 30]), err, 'fr', 12)
+    else:
+        genome = mr.make_genome(rng, mode)
+        pairs = pr.sim_pairs(rng, genome, [[0, len(genome)]], rl, 300, 25, rng.choice([20, 30, 60]), err, 'fr', 0)
     specs = []
     with tempfile.TemporaryDirectory() as w:
         with open(w + '/1.fa', 'w') as a, open(w + '/2.fa', 'w') as b:
@@ -122,7 +137,7 @@ if __name__ == '__main__':
         s0, n, outp = int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
         with open(outp, 'a') as f:
             for s in range(s0, s0 + n):
-                for mi, mode in enumerate(('long', 'short', 'tangle')):
+                for mi, mode in ([(3, 'gaps')] if os.environ.get('GAPS') else enumerate(('long', 'short', 'tangle'))):
                     r = one(s * 10 + mi, mode)
                     if r:
                         f.write(json.dumps(r, separators=(',', ':')) + '\n')

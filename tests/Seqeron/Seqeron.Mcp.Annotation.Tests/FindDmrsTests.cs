@@ -94,7 +94,7 @@ public class FindDmrsTests
     public void FindDmrs_InvalidParameters_Throw()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), windowSize: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minCpGCount: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minCpGCount: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minDifference: 1.5));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), maxQValue: 0.0));
     }
@@ -151,5 +151,35 @@ public class FindDmrsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), overdispersion: "x"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(),
             covariates: new IReadOnlyList<double>[] { new[] { 1.0 }, new[] { 2.0 } }));
+    }
+
+    [TestCase("CpG", 1)]
+    [TestCase("chg", 0)]
+    [TestCase("none", 1)]
+    public void FindDmrs_Context_KeepsOnlyThatContext(string context, int expectedRegions)
+    {
+        // The CpG window of Control/Treatment plus CHH decoys that would not make a DMR on their own.
+        var decoys = new[] { new MethylationSiteDto(40, "CHH", "CTT", 0.5, 10), new MethylationSiteDto(50, "CHH", "CAA", 0.5, 10) };
+
+        var result = AnnotationTools.FindDmrs(Control().Concat(decoys).ToList(), Treatment().Concat(decoys).ToList(), context: context);
+
+        Assert.That(result.Regions, Has.Count.EqualTo(expectedRegions));
+        if (expectedRegions == 1)
+            Assert.That(result.Regions[0].CpGCount, Is.EqualTo(context == "none" ? 5 : 3));
+    }
+
+    [Test]
+    public void FindDmrs_Context_Unknown_Throws() =>
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), context: "N6A"));
+
+    [Test]
+    public void FindDmrs_DefaultMinCpGCount_IsMethylKitCovBases0()
+    {
+        // One covered cytosine per sample: methylKit cov.bases = 0 keeps the window (audit R3-A7.4); an explicit 3 drops it.
+        var control = new List<MethylationSiteDto> { Cpg(100, 0.0, 40) };
+        var treatment = new List<MethylationSiteDto> { Cpg(100, 1.0, 40) };
+
+        Assert.That(AnnotationTools.FindDmrs(control, treatment).Regions, Has.Count.EqualTo(1));
+        Assert.That(AnnotationTools.FindDmrs(control, treatment, minCpGCount: 3).Regions, Is.Empty);
     }
 }

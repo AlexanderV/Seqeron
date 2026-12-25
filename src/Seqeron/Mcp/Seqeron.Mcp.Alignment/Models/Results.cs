@@ -98,8 +98,10 @@ public record AssemblyResultDto(
     long TotalLength);
 
 /// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
-/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend; needs a paired-end library as well).</summary>
-public record SpadesLibraryInput(double InsertSize, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end");
+/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend) or
+/// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
+/// <c>SeparateSingleReads</c>: the reads of no library are a library of their own (<c>--s1</c>) instead of the single reads of this paired-end library (<c>-s</c>).</summary>
+public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false);
 
 /// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
 public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
@@ -156,8 +158,9 @@ public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo
 /// <summary>A path of the PathExtend result: edge ids, gap before each edge, scaffold sequence, mean coverage.</summary>
 public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
 
-/// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps).</summary>
-public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null);
+/// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps);
+/// with the scaffold graph switched on, the text of <c>scaffold_graph.data</c> and <c>scaffold_graph_single.dot</c>.</summary>
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null, string? ScaffoldGraphData = null, string? ScaffoldGraphDot = null);
 
 /// <summary>A unique-edge storage of the mate-pair stage of PathExtend: the length cutoff and the unique edges (ids of <see cref="SpadesGraphEdgeDto"/>, both strands).</summary>
 public record SpadesUniqueEdgeStorageDto(int MinLength, int[] Edges);
@@ -190,7 +193,8 @@ public record BayesHammerResultDto(
     long UncorrectedNucleotides,
     long TotalNucleotides,
     int Iterations,
-    BayesHammerLibraryResultDto[]? Libraries = null);
+    BayesHammerLibraryResultDto[]? Libraries = null,
+    BayesHammerFastqDto? Fastq = null);
 
 /// <summary>One input library of correct_reads_bayes_hammer: paired mate arrays (same order) and/or unpaired reads, each with optional Phred quality strings.</summary>
 public record BayesHammerLibraryInput(
@@ -198,7 +202,10 @@ public record BayesHammerLibraryInput(
     string[]? SingleReads = null, string?[]? SingleQualities = null);
 
 /// <summary>Corrected reads of one input library (same order as the input libraries).</summary>
-public record BayesHammerLibraryResultDto(string[] LeftReads, string[] RightReads, string[] SingleReads, int[] PairIndices);
+public record BayesHammerLibraryResultDto(string[] LeftReads, string[] RightReads, string[] SingleReads, int[] PairIndices, BayesHammerFastqDto? Fastq = null);
+
+/// <summary>The corrected FASTQ records as spades-hammer writes them: N-padded reads with their quality lines.</summary>
+public record BayesHammerFastqDto(string[] LeftReads, string[] LeftQualities, string[] RightReads, string[] RightQualities, string[] SingleReads, string[] SingleQualities);
 
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages. With layout "sga" the contigs are in <c>-contigs.fa</c> order on the SGA strand, <c>ContigIds</c> are the <c>contig-N</c> names and <c>VariantsFasta</c> is <c>-variants.fa</c>; "compact-unitig" leaves them null.</summary>
 public record StringGraphResultDto(
@@ -509,11 +516,11 @@ public record SequencingReadDto(string Name, string Sequence, string? Quality = 
 
 /// <summary>Read counts of <c>trim_read_pairs</c> (pairs for paired input), as the read_counts of cutadapt's JSON report.</summary>
 public record TrimReadPairsCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
-    int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
+    int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed, int TooHighAverageErrorRate = 0, int CasavaFiltered = 0);
 
 /// <summary>Surviving reads of <c>trim_read_pairs</c>: <c>Reads1</c> (read 1, or the interleaved output for interleaved input), <c>Reads2</c> (read 2; null for single-end or interleaved input) and the counts.</summary>
 public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts,
-    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null, string? ReportText = null);
+    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null, string? ReportText = null, string? PairedInfoText = null);
 
 /// <summary>One file cutadapt would write (demultiplexing and side outputs of <c>trim_read_pairs</c>): its name and records.</summary>
 public record CutadaptFileDto(string Path, SequencingReadDto[] Reads);

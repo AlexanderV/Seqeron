@@ -69,7 +69,7 @@ public static partial class OncologyAnalyzer
                 CopyOrCreate(regions, start - 1);
 
                 // add the feature to all sets between start and end
-                for (int i = LowerBound(regions, end); i >= 0 && regions.Keys[i] >= start; i--)
+                for (int i = SortedSearch.LowerBound(regions, end); i >= 0 && regions.Keys[i] >= start; i--)
                 {
                     regions.Values[i].Add(feature);
                 }
@@ -78,35 +78,14 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        /// <summary>The regions of a contig: last coordinate and features (empty for a contig without features).</summary>
+        /// <summary>The regions of a contig: last coordinate and features (empty for a contig without features). <see cref="SortedSearch"/> finds the region of a position; <c>Count</c> stands for <c>end()</c>.</summary>
         public SortedList<int, List<int>> Regions(int contig) => _contigs.GetValueOrDefault(contig, NoRegions);
 
         public IEnumerable<SortedList<int, List<int>>> AllRegions => _contigs.Values;
 
-        /// <summary><c>lower_bound</c>: index of the first region whose key is not less than <paramref name="key"/>; <c>Count</c> stands for <c>end()</c>.</summary>
-        public static int LowerBound(SortedList<int, List<int>> regions, int key)
-        {
-            IList<int> keys = regions.Keys;
-            int lo = 0, hi = keys.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >>> 1;
-                if (keys[mid] < key)
-                {
-                    lo = mid + 1;
-                }
-                else
-                {
-                    hi = mid;
-                }
-            }
-
-            return lo;
-        }
-
         private static void CopyOrCreate(SortedList<int, List<int>> regions, int key)
         {
-            int at = LowerBound(regions, key);
+            int at = SortedSearch.LowerBound(regions, key);
             if (at == regions.Count)
             {
                 regions[key] = new List<int>();
@@ -126,7 +105,7 @@ public static partial class OncologyAnalyzer
             SortedList<int, List<int>> regions = Regions(contig);
             if (start == end)
             {
-                int at = LowerBound(regions, start);
+                int at = SortedSearch.LowerBound(regions, start);
                 return at != regions.Count ? regions.Values[at] : [];
             }
 
@@ -136,7 +115,7 @@ public static partial class OncologyAnalyzer
             }
 
             IReadOnlyList<int> atStart = [], atEnd = [];
-            int ps = LowerBound(regions, start);
+            int ps = SortedSearch.LowerBound(regions, start);
             if (ps != regions.Count)
             {
                 atStart = regions.Values[ps];
@@ -146,7 +125,7 @@ public static partial class OncologyAnalyzer
                 }
             }
 
-            int pe = LowerBound(regions, end);
+            int pe = SortedSearch.LowerBound(regions, end);
             if (pe != regions.Count)
             {
                 atEnd = regions.Values[pe];
@@ -270,7 +249,7 @@ public static partial class OncologyAnalyzer
         {
             ArgumentNullException.ThrowIfNull(gene);
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
-            int at = ArribaRegionIndex.LowerBound(regions, breakpoint);
+            int at = SortedSearch.LowerBound(regions, breakpoint);
             for (int i = Math.Max(at - 1, 0); i <= at + 1 && i < regions.Count; i++)
             {
                 if (NearSpliceSite(gene, direction, breakpoint, regions.Values[i]))
@@ -301,7 +280,7 @@ public static partial class OncologyAnalyzer
 
             SortedList<int, List<int>> regions = _index.Regions(contig);
             int distance = 0;
-            int region = ArribaRegionIndex.LowerBound(regions, position1);
+            int region = SortedSearch.LowerBound(regions, position1);
             if (region != regions.Count && regions.Keys[region] < position2)
             {
                 distance += regions.Keys[region] - position1; // to the next exon boundary
@@ -359,7 +338,7 @@ public static partial class OncologyAnalyzer
             ArgumentNullException.ThrowIfNull(gene);
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
             int intronicBases = 0, previousPosition = gene.Start;
-            for (int region = ArribaRegionIndex.LowerBound(regions, gene.Start); region != regions.Count && regions.Keys[region] <= gene.End; region++)
+            for (int region = SortedSearch.LowerBound(regions, gene.Start); region != regions.Count && regions.Keys[region] <= gene.End; region++)
             {
                 foreach (int i in regions.Values[region])
                 {
@@ -389,7 +368,7 @@ public static partial class OncologyAnalyzer
         {
             var sites = new List<int>();
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
-            for (int i = ArribaRegionIndex.LowerBound(regions, gene.Start); i < regions.Count && regions.Keys[i] <= gene.End; i++)
+            for (int i = SortedSearch.LowerBound(regions, gene.Start); i < regions.Count && regions.Keys[i] <= gene.End; i++)
             {
                 if (IsBreakpointSpliced(gene, BreakpointDirection.Downstream, regions.Keys[i]))
                 {
@@ -451,7 +430,7 @@ public static partial class OncologyAnalyzer
         internal int? NextBoundary(int contig, int position)
         {
             SortedList<int, List<int>> regions = _index.Regions(contig);
-            int at = ArribaRegionIndex.LowerBound(regions, position);
+            int at = SortedSearch.LowerBound(regions, position);
             return at != regions.Count ? regions.Keys[at] : null;
         }
     }
@@ -517,8 +496,8 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="annotation">Gene models.</param>
     /// <param name="contigNames">
-    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of genes that the list lacks get the next ids in
-    /// the order of the genes and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
+    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of the annotation that the list lacks get the
+    /// next ids in the order of the first line that names a gene on them, also for genes that are left out, and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
     /// </param>
     /// <param name="assembly">Contig id to reference sequence, to leave out genes beyond the end of a contig; <c>null</c>: no such check.</param>
     /// <exception cref="ArgumentException">A contig name is <c>null</c> or occurs twice, or a gene has a coordinate beyond the 32 bits of Arriba.</exception>
@@ -538,16 +517,15 @@ public static partial class OncologyAnalyzer
             }
         }
 
+        foreach (string name in annotation.Contigs.Where(name => contigIds.TryAdd(name, contigs.Count)))
+        {
+            contigs.Add(name);
+        }
+
         var models = new List<(FusionGene Gene, int Contig)>();
         foreach (FusionGene gene in annotation.Genes)
         {
-            string name = NormalizeContig(gene.Chromosome);
-            if (!contigIds.TryGetValue(name, out int contig))
-            {
-                contigIds[name] = contig = contigs.Count;
-                contigs.Add(name);
-            }
-
+            int contig = contigIds[NormalizeContig(gene.Chromosome)];
             if (gene.AnnotatedEnd > int.MaxValue || gene.Start < 1)
             {
                 throw new ArgumentException($"Gene {gene.GeneId} has coordinates outside 1..{int.MaxValue}.", nameof(annotation));

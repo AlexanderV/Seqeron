@@ -181,3 +181,23 @@
 ## 7. Open Questions / Decisions
 
 1. None. SBS→process map and 6% cutoff are source-backed; reference signature profiles remain caller-supplied (only labels + exposures are consumed here).
+
+---
+
+## 8. Addendum 2026-12-25 (B23 WP22)
+
+| # | Case | Source | Status |
+|---|------|--------|--------|
+| A1 | `SBS7`, `SBS10`, `SBS22` resolve to the aetiology of their children | COSMIC SBS pages of the children | ✅ |
+| A2 | `Signature.1`, `Signature 7`, `Signature_13`, `signature.29` resolve; the classification of a v2 label set | COSMIC v2 catalogue | ✅ |
+| A3 | `Signature.5`, `Signature.10`, `SBS40` stay `Unknown` (no stated aetiology) | COSMIC v2 catalogue / v3.6 map | ✅ |
+| A4 | `+∞` exposure and an overflowing total are refused | deconstructSigs normalisation is undefined there | ✅ |
+
+**In-scope cases:** 19 — **✅:** 19.
+
+## 9. Addendum 2026-12-25 (B23 WP24, WP27): chain test, totals below 1
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | step 7 of the chain: the active processes, their contributions and the dominant process at the 6 % cutoff, from the exposures that step 5 fitted | the cutoff rule of `whichSignatures.R` (deconstructSigs 1.9.0), written out in the generator and not executed from the package; signature to process as in `GetMutationalProcess` |
+| `ClassifyMutationalProcess_TotalBelowOne_IsNormalisedBeforeTheCutoff` (2 cases) in `OncologyAnalyzer_ClassifyMutationalProcess_Tests` | exposures that sum to less than 1 are divided by their sum before the cutoff | the lines from `weights <- w/sum(w)` to `unknown <- 1 - sum(weights)` of `whichSignatures.R`, executed |

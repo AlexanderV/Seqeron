@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.FitExponentialDecay",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L77",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L80",
   "description": "Extrapolate the core genome and the new genes per added genome (Tettelin et al. 2005): F(n) = Amplitude·exp(−n/DecayConstant) + Asymptote fitted by least squares to the mean counts over all genome combinations (core: n = 1..G, needs >= 3 genomes; new genes: n = 2..G, needs >= 4). Asymptote is the core-genome size, or the new genes per genome tg(θ). Converged is false (parameters null) when the data have no finite exponential fit.",
   "inputSchema": {
     "type": "object",

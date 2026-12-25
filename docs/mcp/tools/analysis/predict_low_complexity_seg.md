@@ -21,8 +21,11 @@ trimmed to the sub-segment of minimal compositional probability P0 (at most 100 
 the left remainder is searched again and overlapping segments are merged (adjacent ones stay
 separate). Each segment is labelled by its dominant residue(s) (e.g. `Q-rich`; a repository
 extension). Coordinates are 0-based inclusive; residues other than the 20 amino acids keep
-their position and do not enter the composition. `find_protein_low_complexity_regions` is a
-different, window-run-only method that does not trim.
+their position and do not enter the composition. The tool calls the `SegOptions` overload
+`DisorderPredictor.PredictLowComplexityRegions(sequence, options, minLength)` with `SegOptions.NcbiSeg` (maxTrim 100, no limit on
+non-standard residues) plus the parameters above. `find_protein_low_complexity_regions` runs the same SEG algorithm
+(`BlastSeg.FindSegments`) with the BLAST+ `segmasker` defaults (maxTrim 50, at most 2 non-standard residues) and a
+`compatibility` switch, and reports each region's entropy instead of a residue label: one algorithm, two entry points.
 
 ## Core Documentation Reference
 
@@ -37,6 +40,9 @@ different, window-run-only method that does not trim.
 | `triggerThreshold` | number | No | K1 trigger entropy threshold in bits (default 2.2) |
 | `extensionThreshold` | number | No | K2 extension entropy threshold in bits (default 2.5) |
 | `minLength` | integer | No | Minimum reported region length (default 1) |
+| `maxTrim` | integer | No | Trim limit in residues (`seg -t`, default 100); 0 or 1 switch the trim off |
+| `mergeOverlaps` | boolean | No | `false`: report overlapping segments one by one (`seg -o`); default `true` merges them |
+| `minHighComplexityLength` | integer | No | Minimum length of a high-complexity segment (`seg -m`, default 0); shorter ones are merged into the adjacent regions; ignored when `mergeOverlaps` is `false` |
 
 ## Output Schema
 
@@ -49,7 +55,7 @@ different, window-run-only method that does not trim.
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
-| — | `triggerWindow` below 1 is rejected (out of range) |
+| — | `triggerWindow` below 1, `maxTrim` or `minHighComplexityLength` below 0 are rejected (out of range) |
 
 ## Examples
 
@@ -104,6 +110,23 @@ Two homopolymer runs around a 60-residue diverse spacer:
 **Response:**
 ```json
 { "items": [ { "start": 0, "end": 19, "type": "Q-rich" }, { "start": 80, "end": 99, "type": "A-rich" } ] }
+```
+
+### Example 4: `seg -m` (merge short high-complexity segments)
+
+The construct of Example 3 with `minHighComplexityLength` 61 (the 60-residue spacer is shorter than 61, as `seg -m 61`):
+
+**Expected Tool Call:**
+```json
+{
+  "tool": "predict_low_complexity_seg",
+  "arguments": { "sequence": "QQQQQQQQQQQQQQQQQQQQACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYAAAAAAAAAAAAAAAAAAAA", "minHighComplexityLength": 61 }
+}
+```
+
+**Response:**
+```json
+{ "items": [ { "start": 0, "end": 99, "type": "Q-rich" } ] }
 ```
 
 ## Performance

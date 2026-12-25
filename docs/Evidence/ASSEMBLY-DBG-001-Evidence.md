@@ -1225,3 +1225,83 @@ Oracles: `tools/review/oracles/B10/spades_longlib_real.py SEED N OUT MODE untrus
 `--careful` rows (seed 9302) are not comparable: `spades.py --careful` runs the separate BWA-based mismatch corrector after `spades-core`, which also changes runs without any long library (3 of 5 such rows differ); that post-processing tool is outside this unit.
 
 Defects found during the port by these rows (each then locked by a corpus row): vertex processing order of the hybrid `CompressAllVertices` (ordinal k-mers gave reversed merged edges; holes rows), split / tip vertices taking free vertex ids with the allocation cursor, and `check_sink` of the long-read scaffolding extender (untrusted conflict rows: 13 of 40 wrong with the value the trusted-contig port used; the trusted-contig rows, 136 of 136 equal with either value, do not distinguish it: that part of F2404 rests on the source).
+
+## R27a (2026-12-25): SPAdes mismatch corrector, mate-pair-only datasets, several single-read libraries, vertex order (F2500-F2519; real spades 3.15.5 as oracle)
+
+Sources opened as text (curl, `User-Agent: Seqeron-review/1.0`; nothing downloaded was built or run), ablab/spades tag v3.15.5 `assembler/src`: `projects/corrector/{main.cpp, dataset_processor.{cpp,hpp}, contig_processor.{cpp,hpp}, interesting_pos_processor.{cpp,hpp}, positional_read.hpp, variants_table.hpp, config_struct.cpp}`, `common/io/sam/{sam_reader.{cpp,hpp}, read.hpp}`, `common/io/reads/osequencestream.hpp`, `projects/spades/{pair_info_count.cpp, repeat_resolving.cpp, mismatch_correction.cpp}`, `common/modules/path_extend/pipeline/{launch_support.cpp, launcher.cpp, extenders_logic.{cpp,hpp}}`, `common/assembly_graph/{core/graph_iterators.hpp, core/graph_core.hpp, construction/debruijn_graph_constructor.hpp}`, `common/sequence/rtseq.hpp`, `common/modules/alignment/bwa_index.cpp`, `common/pipeline/library.hpp`; the installed `spades_pipeline/stages/correction_stage.py`, `scripts/correction_iteration_script.py`, `configs/corrector/corrector.info` (`strategy: mapped_squared`).
+
+Oracles (apt `spades 3.15.5`, `bwa 0.7.17`): `tools/review/oracles/B10/spades_careful_real.py`, `spades_libs_r27a_real.py`.
+
+| Check | Result |
+|---|---|
+| `spades-corrector-core` on generated contigs with injected errors (paired, paired + single, single; two haplotypes, chimeric reads, N) | 1,660 of 1,660 equal (60 + 1,600 runs; reference changes the contigs in 1,585 of the 1,600); frozen: 90 rows `spades_r27a_corrector_real` |
+| `spades.py --careful` (`-s`, `-1 -2 -s`, with and without `--only-assembler`), final `contigs.fasta` / `scaffolds.fasta` | 160 runs generated, 18 changed by the corrector; frozen 25 rows `spades_r27a_careful_real`, all equal |
+| mate-pair-only datasets (`--hqmp1-*`, two `--hqmp`, `--mp` + `--hqmp`) and `--s1 --s2 [--s3]` with and without `-1 -2` | 101 of 101 runs equal (`contigs.fasta`, `scaffolds.fasta`); frozen rows `spades_r27a_libs_real` |
+
+Findings:
+- **F2500 (missing).** `--careful` ran only the graph configuration; `spades.py` also runs the mismatch corrector. Ported (`SequenceAssembler.SpadesCorrector.cs`); default of `careful: true`.
+- **F2501** reproduced reference behaviour: variant table order A C G T N D I (not the enum names of `variants_table.hpp`); the unpaired file of a paired library is split two SAM lines at a time; hard-clipped supplementary records are placed shifted by the clipped length; the insertion tie takes the first entry of a libstdc++ `unordered_map` (order modelled, checked against g++ for 30 keys).
+- **F2510 (missing).** `--hqmp`-only datasets threw `NotSupportedException`; `HasOnlyMP` single-read paths and extenders ported.
+- **F2511 (defect).** Two single-read libraries were merged into one; `SpadesPairedLibrary.Unpaired` keeps them apart (MCP `libraries[].type = single`, `pairedSeparateSingleReads`, `separateSingleReads`). `AssembleDeBruijnSpadesCorrectedLibraries`: a library whose `Library` is `Unpaired(...)` stays separate through BayesHammer.
+- **F2515 (defect; closes the seed-1197 miss of R24b).** The difference was not a bulge tie: with `correct_mismatches false` both `before_rr.fasta` were equal. `MismatchShallNotPass::CorrectAllEdges` processes the strand of an edge pair that `ConstEdgeBegin` meets first (lower vertex id); the port took the lower edge id. With two SNPs closer than k the strand decides which is corrected. Single-read corpus now 253/253. Real-binary check: of 795 runs over the reads of the R6 / R7 oracle corpora (auto cut-offs), the new rule equals `before_rr.fasta` on 787 and the old on 786; the one row that differs between the rules (row 98 of the mismatch corpus) is equal only with the new rule (the other 8 misses are common to both and are not this stage). `spades_oracle.py` uses the same vertex order now (BooPHF transcribed in Python); regenerated `spades_r6_mismatch_oracle` (row 98), `spades_r6_ctc_oracle` (row 189), `spades_r7_cbr_oracle` (row 62; `fires` of row 14).
+- **F2516** the same vertex order is used for the BWA reference (`canonical_edges`) and the PathExtend vertex ties (bounded Dijkstra, loop traverser). No frozen real row changes; source only for these two.
+
+Not reproduced: reference ids of vertices made by the simplification (they follow in ordinal order). Not ported (all off in every shipped config, no contig or scaffold effect except `amb_de`): scaffold-graph output (F1288), `amb_de`.
+
+## R28a: abyss-bloom-dbg (F2621)
+
+Sources opened (read as text only): ABySS tag 2.3.7 `BloomDBG/{bloom-dbg.cc,bloom-dbg.h,RollingHash.h,RollingHashIterator.h,RollingBloomDBG.h,BloomIO.h}`, `Graph/ExtendPath.h`, `vendor/nthash/nthash.hpp`, `vendor/btl_bloomfilter/{CountingBloomFilter,BloomFilter}.hpp`, `Common/StringUtil.h`, `DataLayer/FastaReader.cpp`.
+
+Reference: apt `abyss-bloom-dbg` 2.3.7, `-j1`; 420 random runs (FASTA / FASTQ, N and masked reads, unchaste reads, `-b` 50k..10M so that false positives occur, `-H` 1-7, `--kc` 1-4, `-t`, `-K`, `-q`) without a difference. Oracle `tools/review/oracles/B10/abyss_r28a_real_oracle.py`, corpus `abyss_r28a_real_oracle.jsonl.gz`.
+
+## R30a (2026-12-25): SPAdes leftovers - coverage-model arithmetic, vertex ids, corrector inputs, amb_de, scaffold graph (F2700-F2709; real spades 3.15.5 as oracle)
+
+Sources opened as text (nothing downloaded was built or run): ablab/spades tag v3.15.5 `assembler/src` (`modules/coverage_model/kmer_coverage_model.cpp`, `projects/spades/{construction,distance_estimation}.cpp`, `common/assembly_graph/core/{graph_core,id_distributor,graph_iterators}.*`, `common/utils/parallel_wrapper`, `common/paired_info/pair_info_filters.hpp`, `modules/path_extend/scaffold_graph/{scaffold_graph,scaffold_graph_constructor,scaffold_graph_visualizer}.*`, `modules/simplification/complex_bulge_remover.hpp`, `spades_pipeline/stages/correction_stage.py`, `ext/src/nlopt/util/stop.c`), NLopt 2.7.1 `util/stop.c`, Boost.Math 1.83 `special_functions/{erf,zeta}.hpp`.
+
+| Check (apt `spades 3.15.5`) | Result |
+|---|---|
+| `before_rr.fasta`, 795 generated runs | 795 equal (787 before); the binary repeats its own output |
+| final edge ids vs GFA segment ids (`spades_edgeids_real.py`) | 718 of 718; `GAPS=1` rows 100 of 100 (94 with the former vertex order) |
+| `--careful -1 -2 -s` with BayesHammer (`spades_r30a_hammer_careful_real.py 100 100`) | 96 of 100 (77 before) |
+| `amb_de` on / off (`spades_r30a_ambde_real.py`) | 60 of 60 both; the switch changes 34 |
+| scaffold graph `.data` / `.dot` (`spades_r30a_scaffgraph_real.py`) | paired-end 59 of 59, mate pairs 14 of 14, graph connectivity 16 of 16 (one with `System27`) |
+| complex bulge remover on / off (`spades_r30a_cbr_real.py`, `cbr { enabled true }`) | 86 read sets equal, 17 changed by the remover (first real-binary rows of the remover) |
+| Boost arithmetic vs `boost::math` (`spades_r30a_boost_vectors.cpp`, 200,000 arguments) | 1 ulp off: `erfc` 19, `zeta` 1, skew-normal pdf 3 |
+
+Findings:
+- **F2700 (defect).** A reverse-complement palindromic (k+1)-mer was counted once per read; SPAdes counts both strands.
+- **F2701 (defect).** A coverage histogram whose valley is the last bin was rejected; the reference fits it.
+- **F2702 (defect).** The likelihood used double-precision special functions; Boost evaluates them in x87 `long double` (`SequenceAssembler.SpadesSpecialFunctions.cs`).
+- **F2703 (defect).** `--careful` after BayesHammer gave the mismatch corrector the corrected reads; `spades.py` gives it the input dataset.
+- **F2704 (defect).** Corrected reads were assembled without the `N` padding of BayesHammer (read length, insert size).
+- **F2705** the Debian / Ubuntu binary links NLopt 2.7.1, whose x-tolerance test differs from the bundled one: opt-in `SpadesNloptStopRule.System27` (default stays the upstream bundled rule).
+- **F2706 (missing).** `amb_de` ported as opt-in.
+- **F2707 (deviation closed).** Reference ids of vertices made by the simplification are tracked; `CompressAllVertices`, hidden-EC, complex-bulge queue, gap joiner, BWA canonical edges and `FillMissing` chunks use them.
+- **F2708 (deviation closed).** `FillMissing` runs over the sixteen vertex chunks of the reference.
+- **F2709 (missing, with F1288).** Scaffold-graph output ported as opt-in.
+
+Transcription corpora: `spades_oracle.py` (palindrome count, valley, vertex ids) and `spades_covmodel_oracle.py` regenerated nine corpora; 50 rows changed, and the port agrees with all of them. 18 of the 50 come from the vertex ids: the 8 max-flow / gap-closer rows are rotations of circular contigs except gap-closer row 75; the complex-bulge rows examined use injected `ec_bound` or `smallBuf` values that the binary cannot take, so for them the source (`SmartSetIterator<VertexId>`) decides.
+
+Not reproduced: 4 of the 100 `--careful` rows (BayesHammer corrects a few bases differently; cause not isolated).
+
+## R32d: `velveth -noHash`, IDBA insert-size tool
+
+- `velveth -noHash` (Velvet `run.c`) writes `Sequences` / `CnyUnifiedSeq` and skips the hashing. `tools/review/oracles/B10/velvet_nohash_real_oracle.py` replays the frozen read-format corpus with the flag: 61 accepted rows byte-equal, no `Roadmaps`. MCP `velveth_no_hash`.
+- MCP `estimate_idba_insert_distance` exposes `EstimateIdbaInsertDistance`.
+
+## R32a (2026-12-25): BayesHammer against the real spades-hammer (F2800-F2803; spades 3.15.5 as oracle)
+
+Sources opened as text: ablab/spades tag v3.15.5 `projects/hammer/{kmer_data,hamcluster,kmer_cluster,read_corrector,hammer_tools,main}.cpp`, `valid_kmer_generator.hpp`, `kmer_data.hpp`, `common/utils/kmer_mph/{kmer_index,kmer_index_builder,kmer_buckets,kmer_splitter}.hpp`, `common/adt/concurrent_dsu.{hpp,cpp}`, `common/sequence/seq.hpp`, `common/io/reads/read.hpp`; `configs/hammer/config.info` of the installed package.
+
+| Check (apt spades 3.15.5, `-t 1`) | Result |
+|---|---|
+| R30a `--careful -1 -2 -s` with BayesHammer, seeds 100-199, final `contigs.fasta` | 100 of 100 equal (96 before; misses 120, 135, 148, 151) |
+| `--only-error-correction`, corrected reads of every file, seeds 5000-5299 (`genmany` of the oracle's generator) | 300 of 300 equal; 270 of 300 with the former ascending k-mer order; 298 of 300 with the new order and the former symmetric trim (seeds 5036, 5265) |
+
+- **F2800 (defect; declared deviation closed).** The k-mers are numbered by `KMerIndex::seq_idx` (16 segments of `count_numfiles`, `boomphf` rank inside a segment), and `ClusterChunk` picks the strand by `XXH3_64bits`; the port used ascending 2-bit order for both. The number decides the DSU roots, the order of the components and of equal-count k-mers. Ported (`HammerIndexOrder`, shared `SpadesKmerIndexOrder` XXH3 / BooPHF code); `BayesHammerKmerOrder.Ascending` keeps the old behaviour.
+- **F2801 (defect).** `Read::trimLeftRight` compares the right index of the untrimmed read with the left-trimmed length: after a left trim of L bases a bad tail of at most 2L bases stays (checked: `N core N` keeps the last base, header `ltrim=1`; a tail of three is trimmed, `rtrim=3`).
+- **F2802 (missing).** The quality lines of the corrected FASTQ files: `BayesHammerResult.Padded*Qualities`, MCP `includeFastq`.
+- **F2803 (stale text).** SPAdes XML comments, MCP descriptions and tool pages still listed closed deviations (port edge ids, one `FillMissing` chunk, `amb_de`, long reads, `--mp`, coordinated coverage, loop coverage check); TestSpec named a test that no longer exists.
+
+`bayeshammer_oracle.py` uses the same numbering and trimming (XXH3 / `mphf_positions` through the system libxxhash): 112 of its 143 expected results changed, the port agrees with all 143.
+

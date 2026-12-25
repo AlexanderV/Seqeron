@@ -19,7 +19,11 @@ public static partial class SequenceAssembler
     /// <param name="Greedy"><c>--greedy</c> (default <c>--no-greedy</c>); forced off when <paramref name="WriteGraph"/> is set, as the binary does for <c>-g</c>.</param>
     /// <param name="WriteGraph"><c>-g FILE</c>: also return the path overlap graph in GraphViz dot format.</param>
     /// <param name="OutName">The <c>-o</c> file name printed in the statistics line.</param>
-    public sealed record AbyssMergePathsOptions(int K, int SeedLength = 0, long GenomeSize = 0, bool Greedy = false, bool WriteGraph = false, string OutName = "out.path");
+    public sealed record AbyssMergePathsOptions(int K, int SeedLength = 0, long GenomeSize = 0, bool Greedy = false, bool WriteGraph = false, string OutName = "out.path")
+    {
+        /// <summary>Receives the <c>--db</c> counters.</summary>
+        internal SequenceAssembler.AbyssDbCounters? Db { get; init; }
+    }
 
     /// <summary>Output of <see cref="AbyssMergePaths"/>.</summary>
     /// <param name="Paths">The merged paths (<c>-o</c> file): the new contig name (one past the largest numeric contig name) and the space-separated path, sorted by path.</param>
@@ -479,9 +483,21 @@ public static partial class SequenceAssembler
                 FindPathOverlaps(paths, 2 * id, path1, g);
             }
 
+            var db = _opt.Db;
             AddMissingEdges(g, paths);
+            int initial = g.Out.Sum(edges => edges.Count);
+            db?.Add("addedMissingEdges", _addedMissingEdges);
             SequenceAssembler.RemoveTransitiveEdges(g);
+            int reduced = g.Out.Sum(edges => edges.Count);
+            db?.Add("Edges_init", initial);
+            db?.Add("Edges_removed_transitive", initial - reduced);
             RemoveSmallOverlaps(g, paths);
+            if (db != null)
+            {
+                db.Add("Edges_removed_small_overlap", reduced - g.Out.Sum(edges => edges.Count));
+                AddAbyssGraphStats(db, Enumerable.Range(0, g.NumVertices).Where(u => !g.Removed[u]).Select(u => g.Out[u].Count).ToList(),
+                    "V", "E", "degree0pctg", "degree1pctg", "degree234pctg", "degree5pctg", "degree_max");
+            }
             return g;
         }
 
@@ -496,11 +512,11 @@ public static partial class SequenceAssembler
             }
         }
 
-        private void AddOverlapEdge(PoGraph g, int pivot, int seed1, List<int> path1, int seed2, List<int> path2)
+        private bool AddOverlapEdge(PoGraph g, int pivot, int seed1, List<int> path1, int seed2, List<int> path2)
         {
             if (seed1 == seed2) throw Assertion("seed1 != seed2");
             var consensus = Align(path1, path2, pivot, same: false, out var orientation);
-            if (consensus.Count == 0) return;
+            if (consensus.Count == 0) return false;
             if (orientation == MpDir.X) throw Assertion("orientation != DIR_X");
             if (orientation == MpDir.B)
             {
@@ -512,8 +528,12 @@ public static partial class SequenceAssembler
 
             int u = orientation == MpDir.F ? seed1 : seed2;
             int v = orientation == MpDir.F ? seed2 : seed1;
-            if (!g.HasEdge(u, v)) g.AddEdge(u, v, 0);
+            if (g.HasEdge(u, v)) return false;
+            g.AddEdge(u, v, 0);
+            return true;
         }
+
+        private int _addedMissingEdges;
 
         private void AddMissingEdges(PoGraph g, PathMap paths)
         {
@@ -534,7 +554,7 @@ public static partial class SequenceAssembler
                         if (g.HasEdge(v1, v2) || g.HasEdge(v2, v1)) continue;
                         var path2 = GetPath(paths, v2);
                         if (!path2.Contains(u)) continue;
-                        AddOverlapEdge(g, u, v1, path1, v2, path2);
+                        if (AddOverlapEdge(g, u, v1, path1, v2, path2)) _addedMissingEdges++;
                     }
                 }
             }

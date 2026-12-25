@@ -163,6 +163,18 @@ public static partial class OncologyAnalyzer
         /// <summary><c>predicted_strands_ambiguous</c> (default true).</summary>
         public bool PredictedStrandsAmbiguous { get; init; } = true;
 
+        /// <summary>The strand that is transcribed next to breakpoint 1, e.g. for <see cref="GetRetainedProteinDomains(FusionProteinDomainAnnotation, FusionGene, FusionGenomicBreakpoint, FusionTranscribedStrand)"/>.</summary>
+        public FusionTranscribedStrand TranscribedStrand1 => TranscribedStrand(PredictedStrand1Forward);
+
+        /// <summary>The strand that is transcribed next to breakpoint 2.</summary>
+        public FusionTranscribedStrand TranscribedStrand2 => TranscribedStrand(PredictedStrand2Forward);
+
+        private FusionTranscribedStrand TranscribedStrand(bool isForward)
+        {
+            FusionTranscribedStrand predicted = isForward ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse;
+            return PredictedStrandsAmbiguous ? FusionTranscribedStrand.Unknown : predicted;
+        }
+
         /// <summary><c>closest_genomic_breakpoint1</c>: coordinate of the closest WGS breakpoint (-1 = none); set by the genomic-support stages.</summary>
         public int ClosestGenomicBreakpoint1 { get; set; } = -1;
 
@@ -215,7 +227,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>-A</c> default (<c>options.min_anchor_length = 23</c>).</summary>
     public const int DefaultArribaMinAnchorLength = 23;
 
-    /// <summary>Arriba <c>-m</c> default (<c>options.min_spliced_events = 4</c>).</summary>
+    /// <summary>Arriba <c>-M</c> default (<c>options.min_spliced_events = 4</c>).</summary>
     public const int DefaultArribaMinSplicedEvents = 4;
 
     /// <summary>Arriba <c>-l</c> default (<c>options.max_itd_length = 100</c>).</summary>
@@ -281,7 +293,7 @@ public static partial class OncologyAnalyzer
 
     // `toupper` of the C locale. Arriba converts the reference to upper case when it reads the FastA file (load_assembly, assembly.cpp), so soft-masked bases are ordinary bases. Here the caller's
     // sequences are used as they are (no copy of whole chromosomes); every comparison with a reference base folds the case instead. Read bases are in upper case already (ArribaAlignment.Sequence).
-    private static char ArribaUpper(char c) => char.IsAsciiLetterLower(c) ? (char)(c - 'a' + 'A') : c;
+    private static char ArribaUpper(char c) => SequenceCase.ToUpperAscii(c);
 
     // ---------------------------------------------------------------------------------------------------------------
     // filter_homologs.cpp
@@ -353,10 +365,9 @@ public static partial class OncologyAnalyzer
     /// <summary><c>dna_to_complement</c> of <c>assembly.hpp</c> (IUPAC codes map to themselves; <c>[</c>/<c>]</c> swap) — differs from the IUPAC complement.</summary>
     private static char ArribaComplement(char c) => c switch
     {
-        'a' => 't', 't' => 'a', 'c' => 'g', 'g' => 'c',
-        'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C',
         '[' => ']', ']' => '[',
-        _ => c
+        'a' or 'c' or 'g' or 't' => SequenceCase.ToLowerAscii(SequenceExtensions.GetComplementBase(c)),
+        _ => SequenceExtensions.ComplementAcgt(c)
     };
 
     /// <summary>
@@ -417,13 +428,7 @@ public static partial class OncologyAnalyzer
         string smallSeq = ArribaSubstr(smallReference, smallStart, (int)small.Length);
         if (small.ForwardStrand != big.ForwardStrand)
         {
-            char[] rc = new char[smallSeq.Length];
-            for (int i = 0; i < smallSeq.Length; i++)
-            {
-                rc[i] = ArribaComplement(smallSeq[smallSeq.Length - 1 - i]);
-            }
-
-            smallSeq = new string(rc);
+            smallSeq = ArribaReverseComplement(smallSeq);
         }
 
         var (bigSeq, bigStart) = reference.Locate(big);

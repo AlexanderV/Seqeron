@@ -28,7 +28,7 @@ proteins also get a certain segment. Neither method tells a signal peptide from 
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1289](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1289)
+- Source: [ProteinMotifFinder.cs#L1290](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1290)
 
 ## Input Schema
 

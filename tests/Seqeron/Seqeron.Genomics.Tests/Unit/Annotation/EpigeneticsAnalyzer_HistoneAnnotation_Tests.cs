@@ -10,7 +10,7 @@ using ChromatinState = EpigeneticsAnalyzer.ChromatinState;
 public class EpigeneticsAnalyzer_HistoneAnnotation_Tests
 {
     private static ChromatinState One(string? mark, double signal) =>
-        EpigeneticsAnalyzer.AnnotateHistoneModifications([(0, 10, mark!, signal)]).Single().PredictedState;
+        EpigeneticsAnalyzer.AnnotateHistoneModifications([(0, 10, mark!, signal)], presenceThreshold: 0.5).Single().PredictedState;
 
     // The single-mark table equals the collapsed Roadmap 18-state call for five of the six Roadmap marks.
     [TestCase("H3K4me3", 0, 0, 0, 0, 0)]
@@ -22,7 +22,7 @@ public class EpigeneticsAnalyzer_HistoneAnnotation_Tests
     {
         double k4me3 = mark == "H3K4me3" ? 0.9 : 0, k4me1 = mark == "H3K4me1" ? 0.9 : 0, k27ac = mark == "H3K27ac" ? 0.9 : 0;
         double k36 = mark == "H3K36me3" ? 0.9 : 0, k27me3 = mark == "H3K27me3" ? 0.9 : 0;
-        var model = EpigeneticsAnalyzer.PredictRoadmapChromatinState(k4me3, k4me1, k27ac, k36, k27me3, 0).State;
+        var model = EpigeneticsAnalyzer.PredictRoadmapChromatinState(k4me3, k4me1, k27ac, k36, k27me3, 0, presenceThreshold: 0.5).State;
         Assert.That(One(mark, 0.9), Is.EqualTo(model));
         Assert.That(a + b + c + d + e, Is.Zero);
     }
@@ -31,7 +31,7 @@ public class EpigeneticsAnalyzer_HistoneAnnotation_Tests
     public void SingleMarkLabel_K9me3_IsZnfRepeats_WhereModelIsNearTieWithHet()
     {
         Assert.That(One("H3K9me3", 0.9), Is.EqualTo(ChromatinState.ZnfRepeats), "default = Roadmap18 argmax");
-        Assert.That(EpigeneticsAnalyzer.PredictRoadmapChromatinState(0, 0, 0, 0, 0, 0.9).State, Is.EqualTo(ChromatinState.ZnfRepeats));
+        Assert.That(EpigeneticsAnalyzer.PredictRoadmapChromatinState(0, 0, 0, 0, 0, 0.9, presenceThreshold: 0.5).State, Is.EqualTo(ChromatinState.ZnfRepeats));
     }
 
     // A NaN signal is not a present mark (previously `signal < threshold` was false for NaN, so NaN counted as present).
@@ -48,7 +48,7 @@ public class EpigeneticsAnalyzer_HistoneAnnotation_Tests
     public void NullMark_IsUnrecognised_AndNullInputThrowsEagerly()
     {
         Assert.That(One(null, 0.9), Is.EqualTo(ChromatinState.LowSignal));
-        Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.AnnotateHistoneModifications(null!));
+        Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.AnnotateHistoneModifications(null!, presenceThreshold: 0.5));
     }
 
     [Test]

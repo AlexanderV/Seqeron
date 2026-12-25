@@ -163,6 +163,13 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
             "A coding-start phase must be 0, 1, or 2 (a codon offset).");
     }
 
+    // A3-5: a value that is no site (InFrame before)
+    [TestCase(99, 0)]
+    [TestCase(0, 77)]
+    [TestCase(0, -1)]
+    public void AnalyzeBreakpoint_UndefinedSite_Throws(int site5, int site3) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.AnalyzeBreakpoint(Bp((Site)site5, (Site)site3, 9, 0)));
+
     #endregion
 
     #region PredictFusionProtein — chimeric CDS, translation, first-stop truncation
@@ -200,7 +207,7 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
         });
     }
 
-    // S1 — the premature-stop case also flips HasPrematureStop, the StopCodon signal of Arriba.
+    // S1 — the premature-stop case also flips HasPrematureStop. That is not the stop-codon of Arriba, which is about a stop codon before the junction: here the stop codon lies behind it and the frame is in-frame.
     [Test]
     public void PredictFusionProtein_PrematureStop_FlagsStopCodon()
     {
@@ -211,8 +218,9 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(noStop.HasPrematureStop, Is.False, "No stop → flag false (Arriba: not stop-codon).");
-            Assert.That(withStop.HasPrematureStop, Is.True, "Stop reached → flag true (Arriba reading_frame stop-codon).");
+            Assert.That(noStop.HasPrematureStop, Is.False, "No stop → flag false.");
+            Assert.That(withStop.HasPrematureStop, Is.True, "The peptide ends one codon before the end of the chimeric CDS.");
+            Assert.That(withStop.Effect, Is.EqualTo(Frame.InFrame), "Arriba is_in_frame: no stop codon before the junction.");
         });
     }
 
@@ -268,9 +276,10 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
     //   (j5=6, j3=6)  → ATGAAA+TGGTAA      in-frame                    protein MKW*   → MKW
     //   (j5=7, j3=4)  → ATGAAAG+ATTGGTAA   in-frame (with mutation)    protein MKDW*  → MKDW
     //   (j5=7, j3=3)  → ATGAAAG+GATTGGTAA  out-of-frame                protein MKGLV  (trim 15) → MKGL (no stop: AGFusion [0:-1])
-    [TestCase(6, 3, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", true, false)]
-    [TestCase(6, 6, "ATGAAATGGTAA", Frame.InFrame, "MKW", true, false)]
-    [TestCase(7, 4, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", true, true)]
+    // The stop codon of the first three is the last codon: the regular end of the protein, not a premature stop (WP28, A3-3; the flag was true for every stop codon before).
+    [TestCase(6, 3, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", false, false)]
+    [TestCase(6, 6, "ATGAAATGGTAA", Frame.InFrame, "MKW", false, false)]
+    [TestCase(7, 4, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", false, true)]
     [TestCase(7, 3, "ATGAAAGGATTGGTAA", Frame.OutOfFrame, "MKGLV", false, false)]
     public void PredictFusionProtein_ThreePrimeOffsetBeyondPhase_MatchesAgFusionOracle(
         int j5, int j3, string chimeric, Frame effect, string peptide, bool stop, bool withMutation)
@@ -286,6 +295,20 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
             Assert.That(p.HasPrematureStop, Is.EqualTo(stop));
             Assert.That(p.InFrameWithMutation, Is.EqualTo(withMutation));
         });
+    }
+
+    // HasPrematureStop: the first stop codon is not the last whole codon of the chimeric CDS (WP28, A3-3). The 5' part is ATGAAA. Before, the flag was true for every stop codon.
+    [TestCase("GATTAA", "MKD", false)]       // natural stop codon
+    [TestCase("GATTAAG", "MKD", false)]      // one or two bases behind it are no codon
+    [TestCase("GATTAAGT", "MKD", false)]
+    [TestCase("GATTAATAA", "MKD", true)]     // a second stop codon: the first one is premature
+    [TestCase("TAAGAT", "MK", true)]
+    [TestCase("TAA", "MK", false)]
+    [TestCase("GATG", "MKD", false)]         // no stop codon
+    public void PredictFusionProtein_StopCodon_IsPrematureOnlyBeforeTheLastCodon(string suffix, string peptide, bool premature)
+    {
+        var p = OncologyAnalyzer.PredictFusionProtein(Bp(Site.Cds, Site.Cds, 6, 0), ("ATGAAA", suffix));
+        Assert.That((p.Peptide, p.HasPrematureStop, p.Effect), Is.EqualTo((peptide, premature, Frame.InFrame)));
     }
 
     // Arriba is_in_frame "stop-codon": a stop codon with >= 2 bases from the 5' partner precedes the junction.

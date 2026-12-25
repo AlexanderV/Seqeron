@@ -7,6 +7,9 @@ namespace Seqeron.Genomics.Infrastructure;
 /// </summary>
 public static class NumPyDistributions
 {
+    // numpy/random/_common.pyx POISSON_LAM_MAX: np.iinfo('l').max - np.sqrt(np.iinfo('l').max) * 10
+    private static readonly double MaxPoissonMean = long.MaxValue - (10.0 * Math.Sqrt(long.MaxValue));
+
     private static readonly double[] LogGammaCoefficients =
     {
         8.333333333333333e-02, -2.777777777777778e-03, 7.936507936507937e-04, -5.952380952380952e-04,
@@ -22,13 +25,17 @@ public static class NumPyDistributions
     /// </summary>
     /// <param name="lambda">Mean; 0 returns 0 without consuming a uniform.</param>
     /// <param name="uniform">Source of uniform doubles in [0, 1).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="lambda"/> is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="lambda"/> is negative, not a number, or above 2⁶³ − 10·√2⁶³, where the variate may not fit into
+    /// 64 bits (NumPy <c>ValueError: lam value too large</c>).
+    /// </exception>
     public static long Poisson(double lambda, Func<double> uniform)
     {
         ArgumentNullException.ThrowIfNull(uniform);
-        if (!(lambda >= 0.0) || double.IsPositiveInfinity(lambda))
+        if (!(lambda >= 0.0 && lambda <= MaxPoissonMean))
         {
-            throw new ArgumentOutOfRangeException(nameof(lambda), lambda, "The Poisson mean must be finite and non-negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(lambda), lambda, $"The Poisson mean must be in [0, {MaxPoissonMean:R}].");
         }
 
         if (lambda == 0.0)

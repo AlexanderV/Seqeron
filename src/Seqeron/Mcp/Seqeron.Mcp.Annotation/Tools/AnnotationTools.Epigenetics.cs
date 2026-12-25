@@ -67,6 +67,12 @@ public record DiscordantPairDto(MethylationSiteDto Top, MethylationSiteDto Botto
 public record MergeMethylationStrandsResult(
     IReadOnlyList<MethylationSiteDto> Sites, IReadOnlyList<DiscordantPairDto> DiscordantPairs);
 
+/// <summary>Result of filter_methylation_by_coverage.</summary>
+public record FilterMethylationByCoverageResult(IReadOnlyList<MethylationSiteDto> Sites);
+
+/// <summary>Result of normalize_methylation_coverage: one site list per input sample, in input order.</summary>
+public record NormalizeMethylationCoverageResult(IReadOnlyList<IReadOnlyList<MethylationSiteDto>> Samples);
+
 /// <summary>
 /// MCP tools for the epigenetic clocks, the ChromHMM model layer and the remaining public
 /// <see cref="EpigeneticsAnalyzer"/> methods; every tool delegates to the library.
@@ -146,6 +152,64 @@ public partial class AnnotationTools
         var result = EpigeneticsAnalyzer.BmiqCalibrate(sampleBeta, goldStandardBeta);
         static BetaMixtureDto Map(EpigeneticsAnalyzer.BetaMixtureFit f) => new(f.A, f.B, f.Weights);
         return new BmiqCalibrateResult(result.Beta, Map(result.GoldStandardFit), Map(result.SampleFit));
+    }
+
+    /// <summary>Bioconductor impute.knn.</summary>
+    [McpServerTool(Name = "impute_knn", Title = "Epigenetics — k-Nearest-Neighbour Imputation", ReadOnly = true)]
+    [Description("k-nearest-neighbour imputation of a rows × columns matrix as Bioconductor impute::impute.knn (impute 1.76.0; Troyanskaya 2001): a missing entry takes the mean of that column over the k nearest rows (mean squared difference over the columns both rows observe). Rows with more than rowMax of the columns missing are mean-imputed; more than maxP rows are split by two-means clustering on R's RNG. In Horvath's pipeline rows are CpGs and columns samples. Missing = null.")]
+    public static ImputeKnnResult ImputeKnn(
+        [Description("Rows × columns matrix (CpGs × samples); null = missing")] double?[][] matrix,
+        [Description("Number of neighbours (impute.knn default 10)")] int k = 10,
+        [Description("Largest tolerated fraction of missing entries per row, [0, 1] (default 0.5)")] double rowMax = 0.5,
+        [Description("Largest tolerated fraction of missing entries per column, [0, 1] (default 0.8)")] double colMax = 0.8,
+        [Description("Largest block of rows imputed at once (default 1500)")] int maxP = 1500,
+        [Description("Seed of R's generator for the clustering branch (default 362436069)")] int rngSeed = EpigeneticsAnalyzer.ImputeKnnDefaultSeed)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
+        if (matrix.Length == 0 || matrix.Any(r => r is null) || matrix.Any(r => r.Length != matrix[0].Length))
+            throw new ArgumentException("matrix must be a non-empty rectangular array of rows.", nameof(matrix));
+        var data = new double[matrix.Length, matrix[0].Length];
+        for (int i = 0; i < matrix.Length; i++)
+            for (int j = 0; j < matrix[i].Length; j++)
+            {
+                double v = matrix[i][j] ?? double.NaN;
+                if (double.IsInfinity(v)) throw new ArgumentException("matrix values must be finite or null.", nameof(matrix));
+                data[i, j] = v;
+            }
+
+        var imputed = EpigeneticsAnalyzer.ImputeKnn(data, k, rowMax, colMax, maxP, rngSeed);
+        var rows = new double?[matrix.Length][];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new double?[matrix[0].Length];
+            for (int j = 0; j < rows[i].Length; j++)
+                rows[i][j] = double.IsNaN(imputed[i, j]) ? null : imputed[i, j];
+        }
+
+        return new ImputeKnnResult(rows);
+    }
+
+    /// <summary>Horvath calculator for a cohort.</summary>
+    [McpServerTool(Name = "epigenetic_age_cohort", Title = "Epigenetics — Epigenetic Age of a Cohort", ReadOnly = true)]
+    [Description("Horvath (2013) DNAm age of several samples as the multi-sample path of StepwiseAnalysis.R: missing β are imputed by cohort impute.knn (CpGs × samples, k = 10) when there is more than one sample and fewer than 3000 missing per sample, otherwise by the gold standard (single sample) or left missing (3000 or more; then no BMIQ); optional BMIQ calibration of every sample to the 21,368-probe gold standard; 353-CpG clock + anti.trafo. Probes of the gold standard that no row supplies take their gold-standard value. Missing = null; an age is null when a clock CpG stays missing.")]
+    public static EpigeneticAgeCohortToolResult EpigeneticAgeCohort(
+        [Description("Illumina CpG identifier of every row (the row order matters for ties and for the clustering branch of impute.knn)")] string[] probes,
+        [Description("β-values, one row per probe, one column per sample; null = missing")] double?[][] beta,
+        [Description("BMIQ-calibrate every sample to the gold standard (script default TRUE)")] bool normalizeBmiq = true)
+    {
+        ArgumentNullException.ThrowIfNull(probes);
+        ArgumentNullException.ThrowIfNull(beta);
+        if (beta.Length != probes.Length || beta.Length == 0 || beta.Any(r => r is null) || beta.Any(r => r.Length != beta[0].Length))
+            throw new ArgumentException("beta must be a rectangular array with one row per probe.", nameof(beta));
+        var data = new double[beta.Length, beta[0].Length];
+        for (int i = 0; i < beta.Length; i++)
+            for (int j = 0; j < beta[i].Length; j++)
+                data[i, j] = beta[i][j] ?? double.NaN;
+
+        var result = EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort(probes, data, normalizeBmiq);
+        return new EpigeneticAgeCohortToolResult(
+            result.Ages.Select(a => double.IsNaN(a) ? (double?)null : a).ToList(),
+            result.MissingPerSample, result.KnnImputed, result.Normalized);
     }
 
     /// <summary>Single-locus decoding with a ChromHMM model.</summary>
@@ -288,6 +352,38 @@ public partial class AnnotationTools
         return new MergeMethylationStrandsResult(
             merged.Select(ToDto).ToList(),
             discordant.Select(p => new DiscordantPairDto(ToDto(p.Top), ToDto(p.Bottom))).ToList());
+    }
+
+    /// <summary>methylKit filterByCoverage for one sample.</summary>
+    [McpServerTool(Name = "filter_methylation_by_coverage", Title = "Epigenetics — Filter Methylation Sites by Coverage", ReadOnly = true)]
+    [Description("methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with coverage >= loCount and < hiCount; loPerc / hiPerc (0..100, R quantile type 7 of the sample's coverage) override the count cut-offs. Use hiPerc (e.g. 99.9) to remove PCR-duplicate artefacts and loCount (e.g. 10) for better statistics. Sites of coverage 0 are dropped when any cut-off is given.")]
+    public static FilterMethylationByCoverageResult FilterMethylationByCoverage(
+        [Description("The sample's methylation sites")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Lower coverage cut-off, inclusive (lo.count)")] double? loCount = null,
+        [Description("Lower coverage percentile 0..100 (lo.perc; overrides loCount)")] double? loPerc = null,
+        [Description("Upper coverage cut-off, exclusive (hi.count)")] double? hiCount = null,
+        [Description("Upper coverage percentile 0..100 (hi.perc; overrides hiCount)")] double? hiPerc = null)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        return new FilterMethylationByCoverageResult(
+            EpigeneticsAnalyzer.FilterByCoverage(sites.Select(FromDto), loCount, loPerc, hiCount, hiPerc).Select(ToDto).ToList());
+    }
+
+    /// <summary>methylKit normalizeCoverage across samples.</summary>
+    [McpServerTool(Name = "normalize_methylation_coverage", Title = "Epigenetics — Normalize Methylation Coverage", ReadOnly = true)]
+    [Description("methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the sample's median (default) or mean coverage, rounding with R's round-half-to-even; methylated and unmethylated counts are rescaled and rounded separately, and a returned site carries coverage = methylated' + unmethylated'.")]
+    public static NormalizeMethylationCoverageResult NormalizeMethylationCoverage(
+        [Description("One site list per sample")] IReadOnlyList<IReadOnlyList<MethylationSiteDto>> samples,
+        [Description("'median' (default) or 'mean'")] string method = "median")
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        var kind = ParseDmrChoice(method, nameof(method),
+            ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+            ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean));
+        if (samples.Any(static s => s is null))
+            throw new ArgumentException("A sample is null.", nameof(samples));
+        var normalized = EpigeneticsAnalyzer.NormalizeCoverage(samples.Select(s => s.Select(FromDto)).ToList(), kind);
+        return new NormalizeMethylationCoverageResult(normalized.Select(s => (IReadOnlyList<MethylationSiteDto>)s.Select(ToDto).ToList()).ToList());
     }
 
     private static (EpigeneticsAnalyzer.ChromHmmModel Model, Func<string, EpigeneticsAnalyzer.ChromatinState>? Collapse)

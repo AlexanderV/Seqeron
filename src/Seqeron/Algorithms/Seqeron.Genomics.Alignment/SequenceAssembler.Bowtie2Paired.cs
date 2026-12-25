@@ -500,23 +500,29 @@ public static partial class SequenceAssembler
         string reference, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy? policy = null,
         string name1 = "", string name2 = "", string? quality1 = null, string? quality2 = null)
     {
+        ArgumentNullException.ThrowIfNull(reference);
+        return AlignReadPairOn(new PlacementContext(reference, useSeedIndex: false), read1, read2, options, policy, name1, name2, quality1, quality2);
+    }
+
+    private static PairAlignment? AlignReadPairOn(
+        PlacementContext ctx, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy? policy,
+        string name1, string name2, string? quality1, string? quality2)
+    {
         var pe = policy ?? new Bowtie2PairedEndPolicy();
         if (options?.EffectiveHeuristic is { KMode: true }) throw new ArgumentException("options: Bowtie2SearchOptions.ReportLimit / ReportAll (-k / -a) report several records per pair: use AlignReadPairMulti.");
-        return SearchPair(reference, read1, read2, options!, pe, name1, name2, quality1, quality2) is { } r ? FinishPair(r.Pair, r.Rnd, options!, pe, r.Upper) : null;
+        return SearchPair(ctx, read1, read2, options!, pe, name1, name2, quality1, quality2) is { } r ? FinishPair(r.Pair, r.Rnd, options!, pe, r.Upper) : null;
     }
 
     private static (HeuristicPair Pair, Bowtie2RandomSource Rnd, string Upper)? SearchPair(
-        string reference, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy pe,
+        PlacementContext ctx, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy pe,
         string name1, string name2, string? quality1, string? quality2)
     {
-        ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(read1);
         ArgumentNullException.ThrowIfNull(read2);
         ArgumentNullException.ThrowIfNull(options);
         pe.Validate();
         options.Validate();
         var h = options.EffectiveHeuristic ?? throw new ArgumentException("options: AlignReadPair requires the Bowtie 2 heuristic search (ReadPlacementOptions.ExhaustiveSearch / Bowtie1Exact have no pair model).");
-        var ctx = new PlacementContext(reference, useSeedIndex: false);
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
         var sts = new HeuristicRead[2];

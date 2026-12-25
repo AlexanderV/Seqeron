@@ -279,3 +279,27 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `ReverseComplement_SingleAndPaired_KeepsTheBetterOrientation` | `--revcomp` single and paired (swap), `rc` suffix, info rc column, report |
 | `Rename_PairNames_AndTrimN_FollowTheSources` | `{comment}` alone, paired name check, `--trim-n` case-sensitive, refusals |
 | `DefaultIndex_AppliesToTrimAdaptersAndFindAdapterMatch` | ambiguous affix not trimmed by default; `adapterIndex: false` / `cutadapt44Index: true` |
+
+## R27b: remaining cutadapt read-processing options (F2550-F2557)
+
+| Test (`SequenceAssembler_CutadaptOptionsReal_R27b_Tests`) | Checks |
+|------|--------|
+| `RunCutadaptPipeline_NewOptions_EqualRealCutadapt` (direct / len2 / info2 / aer) | 600 rows from real cutadapt 4.4: `--length-tag`, `--strip-suffix`, `-z` (also `--quality-base 64` with negative qualities), `--discard-casava`, `-L`, `--info-file-paired`, `--max-aer`, filter counts |
+| `LengthTag_StripSuffix_CasavaFilter_FollowModifiersAndPredicates` | word boundary of the tag, suffix order, empty suffix, CASAVA header positions |
+| `ZeroCapAndQualityTrimming_AcceptNegativeQualities` | characters below the quality base in `-q` and `-z`; FASTA refused by `-z` |
+| `MaxAverageErrorRate_UsesFourAccumulatorSum_AndIsNotListedInTheReport` | `expected_errors.h` summation order, empty reads, FASTA, range (0, 1), report omission |
+| `Length2AndPairedInfo_NeedPairs_AndSideOutputsNeedTheirFilter` | `-L`, `--info-file-paired` without `--info-file`, refusals |
+| `R27bToolsTests` (MCP) | the new `trim_read_pairs` parameters; `action = crop` |
+
+## R32b: one cutadapt kernel (F2840-F2842)
+
+| Test (`SequenceAssembler_CutadaptKernel_R32b_Tests`) | Checks |
+|------|--------|
+| `TrimAdapters_HugeErrorCount_IsFastAndMatchesTheAdapterLength` | `-e` 7, 1e9, 1e18, infinity; bounded time |
+| `TrimAdapters_ErrorCountAboveTheLength_StillWidensTheQueryWindow` | no cap on the aligner's error count (anchored 5') |
+| `RunCutadaptPipeline_UnreportableErrorCount_Throws` | report list bound |
+| `TrimAdapters_EmptyKmers_FollowTheSelectedCutadaptVersion` | `GTN`, `T`, `A`: 5.x keeps, 4.4 empties |
+| `KmerFilter_MatchesBothCutadaptVersions` | 3,000 rows, both finders |
+| `TrimAdapters_RightmostFront_PartialAtTheStart`, `_RightmostBack_IsTheMirrorOfTheFrontAdapter` | rightmost k-mer roles |
+| `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets, refusals included (F2843) |
+| `PhredToErrorProbability_EqualsCutadaptsTable` | expected-errors constants |

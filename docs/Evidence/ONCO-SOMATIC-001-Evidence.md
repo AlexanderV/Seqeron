@@ -256,3 +256,9 @@ per-read allele prior. Left in place they changed 508 repeat-field results and 1
 
 **Caller's responsibility:** candidate-indel discovery, read realignment (the per-read path likelihoods), tier and
 mapping filtration, and the depth / filtered-basecall-window post-call filters.
+
+## Addendum 2026-12: VarScan 2 somatic comparison (final audit)
+
+Sources opened: `VarScan.v2.4.6.source.jar` from raw.githubusercontent.com/dkoboldt/varscan (net/sf/varscan/Somatic.java `comparePositions`, VarScan.java `callPosition` / `getSignificance` / `isHeterozygous` / `isHomozygous`, FishersExact.java); the paper (Koboldt 2012, Genome Res 22:568) was not opened, the algorithm is taken from the source. Defaults: `Somatic` constructor (min-coverage-normal 8, min-coverage-tumor 6, min-reads2 2, min-var-freq 0.20, p-value 0.99, somatic-p-value 0.05, min-freq-for-hom 0.75, purities 1).
+Oracle: the jar compiled with javac 17 plus a driver (package net.sf.varscan) that builds pileup lines from allele counts and calls `Somatic.comparePositions`; 2,500 random sites, 300 locked in `OncologyAnalyzer_CallSomaticVarScan_Tests`. Fisher tables also checked with scipy `fisher_exact`.
+Deviations: counts are taken after the caller's quality filter (VarScan filters bases while parsing the pileup); purity must be a fraction in (0, 1] (VarScan divides values above 1 by 100, with a typo that divides the tumor value by the normal purity); `IndelFilter` cannot occur (0 of 2,500; the normal is restricted to the tumor allele) and is not offered; the p-values use the library's hypergeometric tail instead of VarScan's log-factorial table (relative difference below 1e-9).

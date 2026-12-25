@@ -5420,7 +5420,7 @@ public class OncologyProperties
         var sigs = new IReadOnlyList<double>[] { new double[] { 1, 0 }, new double[] { 0, 1 } };
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.BootstrapExposures(null!, sigs));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.BootstrapExposures((IReadOnlyList<int>)null!, sigs));
             Assert.Throws<ArgumentException>(() => OncologyAnalyzer.BootstrapExposures(new[] { -1, 2 }, sigs));
             Assert.Throws<ArgumentException>(() => OncologyAnalyzer.BootstrapExposures(new[] { 1, 2, 3 }, sigs));
         });
@@ -6440,7 +6440,7 @@ public class OncologyProperties
     /// <summary>
     /// INV-3 + INV-5: the predicted peptide equals the independent NCBI-table-1 translation of the chimeric
     /// CDS — whole codons only, truncated at the first stop — contains no internal stop '*', has the
-    /// matching premature-stop flag, and never exceeds ⌊|chimeric|/3⌋ residues. (AGFusion translate+truncate)
+    /// matching premature-stop flag (a stop codon that is not the last whole codon), and never exceeds ⌊|chimeric|/3⌋ residues. (AGFusion translate+truncate)
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property PredictFusionProtein_Peptide_IsFirstStopTruncatedStandardTranslation()
@@ -6451,7 +6451,7 @@ public class OncologyProperties
             (string oraclePeptide, bool oracleStop) = OracleTranslate(prediction.ChimericCds);
 
             bool ok = prediction.Peptide == oraclePeptide
-                      && prediction.HasPrematureStop == oracleStop
+                      && prediction.HasPrematureStop == (oracleStop && oraclePeptide.Length + 1 < prediction.ChimericCds.Length / 3)
                       && !prediction.Peptide.Contains('*')
                       && prediction.Peptide.Length <= prediction.ChimericCds.Length / 3;
             return ok.Label($"peptide '{prediction.Peptide}' (stop={prediction.HasPrematureStop}) vs oracle '{oraclePeptide}' (stop={oracleStop})");

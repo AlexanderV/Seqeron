@@ -335,7 +335,7 @@ Not ported: `--db`, the verbose output of all tools, the OpenMP `-j > 1` edge in
 
 ### 5.16 ABySS 2.3.7 `AdjList`, `MergeContigs`, `abyss-map`, `Overlap`, `SimpleGraph`, the graph formats and the whole `abyss-pe` pipeline (R25a, F2300-F2306)
 
-`SequenceAssembler.AbyssPe` composes one forward-reverse paired-end library exactly as `abyss-pe name=N k=K lib=L L="p1 p2" [se=S] scaffolds scaffolds-graph stats` runs it when neither `np` nor `B` is given (the single-process `ABYSS`; `np=1` runs `ABYSS-P`, which is not ported):
+`SequenceAssembler.AbyssPe` composes one forward-reverse paired-end library exactly as `abyss-pe name=N k=K lib=L L="p1 p2" [se=S] scaffolds scaffolds-graph stats` runs it when neither `np` nor `B` is given (the single-process `ABYSS`; `np=1`, `mp=`, several libraries and `long=` are section 5.17):
 
 | Stage | Tool | Port |
 |-------|------|------|
@@ -357,7 +357,40 @@ Behaviour of the binaries that decides the output and is reproduced: `ABYSS` vis
 
 Verification (apt abyss 2.3.7): 184 generated libraries (64 plus 120 option variants: k 21-64, graph dot/adj/gfa1/gfa2/asqg, `ss=1`, `se=`, diploid genomes, `a b p d G e E t c kc m s n l S N`), every output file byte for byte, 44 runs that the real pipeline aborts fail here too; per tool 181 `AdjList`, 238 `abyss-todot`, 204 `MergeContigs`, 160 `abyss-map`, 240 `Overlap`, 233 `SimpleGraph` and 136 `abyss-scaffold` (GFA / ASQG / SAM / FASTA / dot graph inputs) runs equal, and every aborted run fails. Oracles `tools/review/oracles/B10/abyss_pe_real_oracle.py`, `abyss_tools_r25a_real_oracle.py`.
 
-Not ported: `ABYSS-P` / `abyss-bloom-dbg` assemblies, `abyss-rresolver`, `mp=` / several libraries, long reads (`long=`, `lr=`), `cs`, `--db`, verbose output, FASTQ quality trimming (`-q`), and the `.md` / `.html` statistics tables.
+Further variables: section 5.17.
+
+### 5.17 `abyss-pe` with several libraries, mate pairs, FASTQ, long sequences and `np=1` (R27c, F2580-F2585)
+
+`SequenceAssembler.AbyssPeWithLibraries(libraries, options, singleReads, longLibraries)`:
+
+- **Libraries** (`lib` / `pe` / `mp`). `ABYSS` reads the paired-end libraries file by file, then `se`; each paired-end library gets its own `abyss-map` / `abyss-fixmate` / `DistanceEst`, and `abyss-todot --dist -e` merges the estimates (`BetterDistanceEst`: smaller standard deviation, then larger distance; pair counts added). Each mate-pair library gets its own `-6` estimate and `abyss-scaffold` reads them all. `mp=` given implies `m=0`. A mate-pair-only library uses `l=L`, `s` = the start of `S`, `n=N`; with a range `N` (the default `15-20`) real `DistanceEst` stops with `invalid option`, so this throws.
+- **FASTQ** (`TrimAbyssRead`): `ABYSS` drops unchaste reads, trims lower-case ends, trims the ends below `q` (default 3; an all-poor read keeps one base) and masks bases below `Q`; `abyss-map` aligns the untrimmed reads.
+- **`long=`**: `bwa mem -a -S -P -k l` against the scaffolds (the `BwaMem` port), `abyss-longseqdist` (`AbyssLongSeqDist`), `abyss-scaffold -n1`, `PathConsensus`, `MergeContigs`, `PathOverlap`; one file per library (two files are aligned as pairs).
+- **`np=1`** (`AbyssPeOptions.Np1`, `AbyssAssemblyOptions.MpiOneProcess`): `ABYSS-P` with one process. Differences from `ABYSS` in the source and reproduced: 2^31 initial buckets, no table shrink after tip trimming unless the coverage pass follows, none after an erosion that removes nothing, bubbles all discovered first and then popped in discovery order. `np>1` is not offered: the output depends on MPI message timing (6 distinct outputs in 12 runs of `-np 2` on one input).
+- **Statistics**: `-stats.md` (`abyss-tabtomd`) and `-stats.html` (pandoc 3.1 table writer).
+- **`v=-v`**: only stderr and the `@PG` command line of the `.sam.gz` alignments change.
+
+Verification (apt abyss 2.3.7, bwa 0.7.17, pandoc 3.1.3): 120 runs with libraries / mate pairs / FASTQ, 100 `long=` runs and the 184 earlier runs, every returned file equal (`abyss_pe_libs_real_oracle.py`); `ABYSS-P -np 1` 400 / 400 libraries (`abyss_p_np1_real_oracle.py`, 24 of them differ from `ABYSS`).
+
+Not ported: `lr=` (the `tigmint` and `ARCS` programs are not part of ABySS, not installed and not in the apt sources here; only its `abyss-scaffold` step is available); `aligner=dida` (section 5.19); `db=` and `aligner=bowtie` are section 5.20. `B=`, `cs=` and `aligner=kaligner|bwamem` are section 5.18; `K=` without `B` and the other aligners are section 5.19.
+
+### 5.19 `abyss-pe K=` without `B`, the other aligners and threads (R29a, F2660-F2667)
+
+- **`K=`** (`AbyssPeOptions.SingleKmer`, `AbyssAssemblyOptions.SingleKmer`): `abyss-paired-dbg` is `ABYSS` compiled with `PAIRED_DBG`. A vertex is the first and last K bases of a span of k bases, extensions are 16 dinucleotides, the hash is the XOR of the two k-mer hashes, contigs hold `N` where no pair covers a base and an IUPAC code where the k-mers disagree; with k = 2K the serial binary (not the MPI one) removes edges that disagree. It writes its own graph (`-g`, `AbyssAssemblyOptions.WriteGraph`). `abyss-filtergraph` gets `--assemble --shim-max-degree=2`. With `np=1` the assembler is `abyss-paired-dbg-mpi` and the graph comes from `AdjList -K`, which compares only the K-1 bases at both ends of a k-1 overlap. `--SS` without `np` fails in the binary (assertion in the `-g` writer), so it throws.
+- **`aligner=bwa`**: `abyss-tofastq -i` (unchaste reads dropped; the longer file's remaining reads kept) into `bwa aln` + `bwa samse` with the default options (`BwaMemIndex.AlignAlnSamse`).
+- **`aligner=bowtie2`** (`AbyssBowtie2`): the shipped wrapper calls `bowtie2-align INDEX READS`; the Debian package has no program of that name and Bowtie 2 2.5 refuses the positional form, so the real pipeline always fails. The port runs the intended `bowtie2 --local` on FASTQ reads with the existing Bowtie 2 search, framing the dynamic programming on the contig of the hit. The header comment of a read is part of Bowtie 2's read seed (`AbyssPeRead.Comment`).
+- **`aligner=bwasw`**: `bwa bwasw` of the interleaved reads ([BWA-SW](../Alignment/BWA_SW.md)). The wrapper keeps the first of consecutive SAM records of one name and `bwa` strips `/1`, `/2`, so normally no pair survives and the pipeline stops, as the real one does; where discarded unchaste reads shift the interleaving, pairs survive and the pipeline runs on their alignments.
+- **`aligner=map-ssq`** and `ssq=1`: the output files equal those of `map` (8 real runs); only the `.sam.gz` alignments carry SEQ and QUAL.
+- **`aligner=bwamem`** now drops unchaste reads as `abyss-tofastq` does.
+- **`B=` with `j>1`**: real `abyss-bloom-dbg -j4` wrote 4 different FASTA files in 4 runs on 30,000 read pairs (same contigs up to strand, other order, ids and orientation); `j=1` wrote the same file 4 times. The port reproduces `j=1`.
+- **Not ported**: `aligner=dida` (`dida-wrapper` is not installed and not in the apt sources).
+
+### 5.20 `abyss-pe aligner=bowtie` and `db=` (R31a, F2740-F2741)
+
+- **`aligner=bowtie`** (`AbyssPeAligner.Bowtie`, public `AbyssBowtie(reads, targetFasta, BowtieSeedOptions?)`): the wrapper pipes `abyss-tofastq -i` into `bowtie -S TARGET -`, i.e. Bowtie 1.3.1's default `-n 2 -l 28 -e 70 -k 1` search of unpaired FASTQ reads (FASTA reads make the real pipeline fail). Ported: the four-phase search of `seededQualSearchWorkerFull`, the quality-aware randomized depth-first backtracker with its half-and-half boundary rules and the 125-backtrack limit, partial alignments, Maq quality rounding, the per-read seed (`genRandSeed` over bases, qualities and the whole header line), the joined reference of unambiguous stretches whose mirror index reverses **each stretch** in place, and the random row choice that skips hits straddling a stretch. `-n`, `-l`, `-e`, `--maxbts`, `--nomaqround` and `--seed` are exposed; `--best`, `-v`, `-m`, `-k` and paired alignment are not (the wrapper uses none). The `-v` mapping of SSPACE stays in `SspaceReadMapper`.
+- **`db=`** (`AbyssPeOptions.Db`, `AbyssPeResult.Database`, MCP `abyss_pe` `db`): one `AbyssDbRow(Table, Counters)` per tool run, in execution order, without the run id, time, path, command line and species/strain/library columns. Tables: `ABYSS_assembly`, `AdjList`, `MergeContigs`, `abyss_map`, `abyss_fixmate`, `DistanceEst`, `SimpleGraph`, `MergePaths`, `PathOverlap`, `PathConsensus`, `abyss_scaffold`. Reference behaviour kept: the first value added under a name wins (so `abyss-scaffold` reports the first evaluated `s`/`n` and the first input graph, `ABYSS` the first input file); `ABYSS-P` records another subset and names the column `K`; `contigs_assembled` is 0 (counted only with `-v`); percentages of an empty graph are `INT_MIN`; unset minima of `SimpleGraph` are -1. As in the real pipeline `db=` fails with `aligner=kaligner|bwa|bwamem|bwasw|bowtie|bowtie2` (the programs or wrappers refuse `--db`) and whenever `DistanceEst` sees a single contig (no counter to insert: SQL error).
+
+Verification (apt abyss 2.3.7, bowtie 1.3.1, python `sqlite3`): every row of every table and every `aligner=bowtie` output file equal the real ones, and real failures fail (`abyss_bowtie_db_real_oracle.py`; numbers in the Evidence file).
 
 ## 6. Edge Cases and Limitations
 
@@ -380,6 +413,20 @@ Not ported: `ABYSS-P` / `abyss-bloom-dbg` assemblies, `abyss-rresolver`, `mp=` /
 ### 6.2 Limitations
 
 See §5.3 "Not implemented". Gap estimation: §5.5.
+
+### 5.18 `abyss-pe` with `B=`, `cs=` and `aligner=kaligner|bwamem` (R28a, F2620-F2627)
+
+All opt-in (`AbyssPeOptions.BloomSize/BloomHashes/SpacedSeed/SingleKmer/Cs/Aligner/ContigsOnly`, MCP `abyss_pe`); the defaults are unchanged.
+
+- **`B=`, unitigs** (`AssembleAbyssBloomDbg`): `abyss-bloom-dbg -j1`. ntHash of every k-mer into a counting Bloom filter of `round(B / 1.125)` byte counters (rounded up to 64; incremented where minimal), solid = count >= `kc` (2). Each read that is ACGT only, not at a blunt end, all solid and not yet in the assembled-k-mer Bloom filter is extended in both directions (`ExtendPath.h`: branches no longer than `t` = k k-mers are ignored); branch k-mers are trimmed, short contigs de-duplicated by their end k-mers, longer ones by the assembled filter. Header `id length coverage read:ID`. Bloom false positives are reproduced because the hash and filter sizes are exact. `-K` / `x` are spaced seeds. `e`, `E`, `c` are not options of the program (rejected).
+- **`B=`, repeats** (`AbyssRResolver`): `abyss-rresolver-short -j1 -f0.8 -h name-1-rr`, between `AdjList` and `abyss-filtergraph`. Read lengths of the first 100,000 reads per file give the r value `min(k + 60, length - 3)`; r-mers of the reads go into a `btllib` 1.4.10 Bloom filter (7 hashes); every short repeat tests each in/out contig pair with a sliding window; supported combinations get their own copy of the repeat and unambiguous paths are merged (up to two subiterations).
+- **`cs=1`**: `MergeContigs` on the merged paths (`-cs.fa`), `KAligner --seq -m -l l` of all reads and `Consensus` (`-6.fa`), instead of `PathConsensus`. Contigs below 90 % agreement are dropped; record order is that of the program's `std::unordered_map`. The result does not depend on the thread count (base counts are sums). `DistanceEst` requires the contigs in id order, so scaffolding after `cs=1` stops in the real pipeline whenever several contigs come out of order; the port fails the same way, and `ContigsOnly` (`contigs contigs-graph`) stops before.
+- **`aligner=kaligner`** (`AbyssKAligner`, `AbyssParseAligns`): `KAligner -l l` (repeated target k-mers ignored) and `ParseAligns -h`.
+- **`aligner=bwamem`**: `abyss-bwamem` = the two read files one after the other into `bwa mem -k l` (single end), the wrapper's `awk` (first line of consecutive equal names), `abyss-fixmate`. The index files `.amb .ann .bwt .pac .sa` are not produced.
+- **F2620 (defect)**: the port of libstdc++ `std::sort` shared with `MergeContigs` replaced the heap-sort fallback by an insertion sort (noted as unreachable for `MergeContigs`); `KAligner` reaches it, and the insertion sort orders equal keys differently. The fallback is now libstdc++'s `make_heap` / `sort_heap`.
+- **F2626**: the pipeline now stops like `DistanceEst` ("input must be sorted") when the contig ids of the target are out of order.
+
+Verification (apt abyss 2.3.7, bwa 0.7.17; source of tag 2.3.7 and `btllib` 1.4.10 read as text only): `abyss-bloom-dbg` 420 random runs, `abyss-rresolver-short` 200 random graphs (194 changed by resolution; contigs, graph and histograms), `abyss-pe` `B=` 150 runs (121 equal on every file, 29 fail in both), `cs=1` 40 runs, `aligner=kaligner` 40 runs (38 equal, 2 fail in both), `aligner=bwamem` 24 runs; no difference. `j` > 1 was not compared for `B=` here. Frozen corpus `abyss_r28a_real_oracle.jsonl.gz` (`tools/review/oracles/B10/abyss_r28a_real_oracle.py`).
 
 ## 7. Examples and Related Material
 

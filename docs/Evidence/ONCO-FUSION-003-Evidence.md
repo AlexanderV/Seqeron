@@ -126,7 +126,7 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 3. **MUST Test:** breakpoint site classification drives the frame call per the Arriba site table (5'UTR/intergenic-without-transcript → not predicted, 3'UTR 5' → stop-codon, 3'UTR/no-codon 3' → out-of-frame, else codon phase) — Evidence: Arriba `annotate_protein_domains.cpp`, executed (`OncologyAnalyzer_ArribaFrameOracle_Tests`, 192 + 16 vectors); NOT "non-CDS → not predicted" as an earlier revision stated.
 4. **MUST Test:** `PredictFusionProtein` concatenates 5' CDS prefix + 3' CDS suffix, translates with the standard genetic code, and truncates at the first stop codon (worked vectors `ATGAAA|GATGGT` → `MKDG`; `ATGAAA|GATTAAGGT` → `MKD`) — Evidence: AGFusion concatenate/translate/truncate.
 5. **MUST Test:** out-of-frame fusion trims the CDS to whole codons before translation and reads the 3' partner in a shifted frame — Evidence: AGFusion out-of-frame branch.
-6. **SHOULD Test:** premature stop codon detection flag (`stop-codon`) when a stop is reached before the end of the chimeric ORF — Rationale: Arriba `stop-codon` reading_frame value.
+6. **SHOULD Test:** flag for a stop codon before the last whole codon of the chimeric CDS (`HasPrematureStop`) — Rationale: AGFusion truncates the protein at the first stop codon. (Corrected by F143: this is not Arriba's reading frame `stop-codon`, which means a stop codon before the junction and is `Effect` = StopCodon here.)
 7. **SHOULD Test:** null / empty inputs and invalid phase (outside {0,1,2}) raise the documented exceptions — Rationale: input-validation contract mirroring sibling fusion methods.
 8. **COULD Test:** stable, deterministic ordering / record-shape of the returned breakpoint analysis — Rationale: API consistency.
 
@@ -160,3 +160,8 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 
 - **Unknown reference bases and shared transcript identifiers (F94, F95):** `harness13.cpp` on four genes with three `N` in the reference and a transcript identifier that two genes use: site, peptide and reading frame of seven fusions (values in `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba`). Details:
   [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP19".
+
+## Executed oracles (B23 WP26, 2026-12)
+
+- **Transcribed strands (F128, F129):** `harness13.cpp` with given strands on 120 600 synthetic fusions (600 stored in `fusion_transcripts_strands_arriba_oracle.tsv.gz`): sites, isoforms, frame and domains identical; lines of the whole program whose strands do not follow from the breakpoints: 16 818 without strand identical; 1 781 with the other strand, isoforms identical in 1 540, the others are the deviation for non-template bases (section 5.3 of the algorithm document). Details:
+  [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP26".

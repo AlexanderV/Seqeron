@@ -382,6 +382,23 @@ public class EpigeneticsAnalyzer_PeakCallingModes_Tests
         });
     }
 
+    // Audit R3-A9 D1/D5: the 5' end of a reverse read comes from the canonical Core.Cigar (grammar of SAMv1 §1.4); a malformed CIGAR is
+    // rejected instead of being scanned leniently. MACS3's SAM parser reads only the mapping fields, so a record that the strict SAMv1
+    // reader (SequenceIO) refuses for its SEQ/QUAL (here a 1-base SEQ under a 36M CIGAR) is accepted: the call sites keep their own
+    // field extraction and share only the CIGAR kernel.
+    [Test]
+    public void ParseSamReads_UsesCanonicalCigar_AndKeepsTheLenientMappingFieldRead()
+    {
+        const string reverse = "q\t16\tchr1\t101\t60\t10M2D26M\t*\t0\t0\tA\tI\n";
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.ParseSamReads(reverse).Reads.Single(), Is.EqualTo(new ReadInterval("chr1", 137, 138, true)));
+            Assert.Throws<FormatException>(() => EpigeneticsAnalyzer.ParseSamReads(reverse.Replace("10M2D26M", "10M2Q26M")));
+            Assert.Throws<FormatException>(() => EpigeneticsAnalyzer.ParseSamReads(reverse.Replace("10M2D26M", "10M2D26")));
+            Assert.Throws<FormatException>(() => Seqeron.Genomics.IO.SequenceIO.ParseSamString(reverse).ToList());
+        });
+    }
+
     [Test]
     public void CallPeaks_ParsedReads_UsesFormatAndTagSize_AndRejectsMixedLayout()
     {

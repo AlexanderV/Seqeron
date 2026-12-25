@@ -135,6 +135,8 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(HorvathAntiTransformResult))]
 [JsonSerializable(typeof(HybridImputeClockMatrixResult))]
 [JsonSerializable(typeof(BmiqCalibrateResult))]
+[JsonSerializable(typeof(ImputeKnnResult))]
+[JsonSerializable(typeof(EpigeneticAgeCohortToolResult))]
 [JsonSerializable(typeof(RoadmapChromatinStateResult))]
 [JsonSerializable(typeof(SegmentChromatinStatesResult))]
 [JsonSerializable(typeof(BinarizeReadCountsResult))]

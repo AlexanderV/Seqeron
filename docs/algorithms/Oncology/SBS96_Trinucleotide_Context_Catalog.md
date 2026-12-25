@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-25 (B23 review: the path from called variants, §4.4) |
 
 ## 1. Overview
 
@@ -87,6 +87,8 @@ C>A) [3].
 | alternateBase | char | required | substituted base | A/C/G/T, case-insensitive, ≠ reference |
 | threePrime | char | required | reference base 3' of the mutation | A/C/G/T, case-insensitive |
 | variants | IEnumerable<(char,char,char,char)> | required | SBS variants (5', ref, alt, 3') | each a valid substitution |
+| variants | IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> | required | called variants for the overload of §4.4 (contig, 1-based position, alleles) | non-null; alleles non-null |
+| referenceSequence | Func<string, long, long, string?> | required | reference bases of (contig, start, end), 1-based inclusive, null for an unknown contig (§4.4) | non-null |
 
 ### 3.2 Output / Return Value
 
@@ -94,7 +96,8 @@ C>A) [3].
 |-------|------|-------------|
 | ClassifySbsContext | string | channel label `5'[REF>ALT]3'` with a pyrimidine reference base |
 | EnumerateSbs96Channels | IReadOnlyList<string> | the 96 canonical channel labels, deterministic order |
-| Build96ContextCatalog | IReadOnlyDictionary<string,int> | all 96 channels → variant count (zeros included) |
+| Build96ContextCatalog | IReadOnlyDictionary<string,int> | all 96 channels → variant count (zeros included), for the overload that takes resolved trinucleotides |
+| Build96ContextCatalog (§4.4) | Sbs96CatalogBuild | the same catalog plus `Substitutions` (`total_analyzed`), the count per `Sbs96SkipReason` and every skipped variant with its reason |
 
 ### 3.3 Preconditions and Validation
 
@@ -134,6 +137,26 @@ indels, doublet (DBS), and multi-base substitutions belong to other catalogues a
 | EnumerateSbs96Channels | O(96) | O(96) | constant |
 | Build96ContextCatalog | O(n) | O(1) extra (96-entry dict) | n = number of variants |
 
+### 4.4 From variants and a reference genome (SigProfilerMatrixGenerator rules)
+
+`Build96ContextCatalog(variants, referenceSequence)` reproduces what SigProfilerMatrixGenerator 1.6.0 does in
+`convert_input_to_simple_files.convertVCF` and `MutationMatrixGenerator.catalogue_generator_single` [3]:
+
+| Step | Rule of the original | Reported as |
+|------|----------------------|-------------|
+| Contig | unknown contig → "is not supported by the selected reference genome" | `UnsupportedContig` |
+| Alleles | one upper-case A/C/G/T on both sides is a substitution; two bases on both sides are split into two substitutions at `position` and `position + 1`; anything else (indel, `-`, multi-allelic `A,T`, longer alleles) goes to the indel catalog and is **not** counted as skipped | `NotASingleBaseSubstitution` |
+| Alleles | lower case or `N` → "The ref/mutation base is not recognized" | `UnrecognisedReferenceAllele`, `UnrecognisedAlternateAllele` |
+| Alleles | reference equals alternate | `ReferenceEqualsAlternate` |
+| Duplicates | a record identical to the previous accepted record → "duplicate single base substitution" (only immediate repetitions) | `DuplicateSubstitution` |
+| Context | the five bases `position − 2 … position + 2` must be readable, so the first two and the last two bases of a contig are never counted | `PositionOutOfRange` |
+| Context | the reference base must equal the genome base | `ReferenceMismatch` |
+| Context | every base of the pentanucleotide must be A/C/G/T — the outer two included, although the 96-channel label does not contain them (the original fails to find its 6144-channel key and logs "There appears to be an error in this line") | `AmbiguousContext` |
+| Doublets | substitutions at adjacent positions are counted in the DBS catalog **and** stay in the SBS catalog (both of them) | counted |
+
+The sum of all reasons but `NotASingleBaseSubstitution` is the `skipped_count` of the original, and
+`Substitutions` is its `total_analyzed`.
+
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
@@ -143,6 +166,23 @@ indels, doublet (DBS), and multi-base substitutions belong to other catalogues a
 - `OncologyAnalyzer.ClassifySbsContext(char, char, char, char)`: folds one SBS to its 96-channel label.
 - `OncologyAnalyzer.EnumerateSbs96Channels()`: returns the 96 canonical channel labels.
 - `OncologyAnalyzer.Build96ContextCatalog(...)`: tallies SBS variants into the 96-channel spectrum.
+
+Also in [OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureCatalogs.cs):
+
+- `OncologyAnalyzer.Build96ContextCatalog(variants, referenceSequence)`: the whole path from called variants
+  (contig, 1-based position, reference allele, alternate allele — the tuple or `VariantAnnotator.Variant`) and a
+  reference-genome callback `Func<string, long, long, string?>` to the catalog, by the rules of
+  SigProfilerMatrixGenerator 1.6.0 (§4.4). It returns `Sbs96CatalogBuild`: the catalog, the number of counted
+  substitutions, the count per `Sbs96SkipReason` and every skipped variant with its reason.
+- `OncologyAnalyzer.EnumerateSbs96ChannelsInFileOrder()`: the 96 labels in the ordinal order of the COSMIC and
+  `.SBS96` files.
+- `OncologyAnalyzer.ToChannelVector(...)` / `ToLabelledCatalog(...)`: conversion between a label-keyed catalog and
+  a positional vector, in either direction and in a caller-chosen channel order.
+- `OncologyAnalyzer.ReadSignatureMatrix(lines)`: reader for the tab-separated COSMIC / `.SBS96` layout from lines
+  the caller supplies.
+- `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the `IReadOnlyDictionary<string, int>`
+  overloads of `NormalizeToTrinucleotideFrequencies` and `FitSignaturesGreedy`: label-keyed entry points, so that
+  catalog → normalisation → fit needs no conversion.
 
 ### 5.2 Current Behavior
 
@@ -188,8 +228,10 @@ the repository suffix tree is not applicable to this unit.
 
 ### 6.2 Limitations
 
-Single-base substitutions only; the caller must supply the flanking reference bases (this unit does not read a
-reference genome — extracting the trinucleotide context from a genome is the responsibility of ONCO-SIG-002).
+Single-base substitutions only. The four-character overload takes the flanking bases from the caller; the
+variant overload (§4.4) resolves them through a reference callback, which the caller backs with a FASTA index
+(`IndexedFasta.Fetch`) or any other source. Neither reads a file itself. Doublet (DBS) and indel (ID) catalogs
+are not built.
 The catalog is unnormalised counts, not genome-frequency-normalised proportions; pass it to
 `NormalizeToTrinucleotideFrequencies` (deconstructSigs semantics) before direct comparison against COSMIC reference
 profiles built for a different sequencing region. The human exome/genome tables are the deconstructSigs ones (hg19).
@@ -219,6 +261,9 @@ Fold G>T at 5'-T G A-3': complement each base of TGA → ACT, reverse → TCA; c
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_ClassifySbsContext_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifySbsContext_Tests.cs) — covers `INV-01`–`INV-04`
+- Tests: [OncologyAnalyzer_Sbs96Catalog_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_Sbs96Catalog_Tests.cs) — the oracle of 1 130 cases of the real SigProfilerMatrixGenerator (§4.4), the label-keyed entry points and the file reader
+- Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — the catalog as the first step of the chain variants → catalog → normalisation → extraction → matching → refit → bootstrap → presence rule
+- Oracle generators: [sigprofiler_sbs96_oracle.py](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/sigprofiler_sbs96_oracle.py), [signature_chain_oracle.py](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/signature_chain_oracle.py)
 - Evidence: [ONCO-SIG-001-Evidence.md](../../../docs/Evidence/ONCO-SIG-001-Evidence.md)
 
 ## 8. References

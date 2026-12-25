@@ -21,8 +21,8 @@ content. A residue is disordered when its normalized score exceeds `disorderThre
 a region must be at least `minRegionLength` residues.
 
 > Note: only sourced attributes are returned (R2-A7.1): the Campen 2008 TOP-IDP boundaries, `scoreMargin` and the MobiDB-lite
-> flavor. The former uncalibrated per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels were retired
-> (C# `PredictDisorderLegacyHeuristics`, `[Obsolete]`, is their only remaining producer); the tool works under every limitation mode.
+> flavor. The former uncalibrated per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels were deleted
+> (C# `PredictDisorderLegacyHeuristics`, `DisorderedRegion.Confidence` removed, R3-A8.2); the tool works under every limitation mode.
 
 ## Core Documentation Reference
 
@@ -35,7 +35,7 @@ a region must be at least `minRegionLength` residues.
 | `sequence` | string | Yes | Protein sequence (min length 1) |
 | `windowSize` | integer | No | Sliding window size (default 21) |
 | `disorderThreshold` | number | No | Threshold on TOP-IDP normalized score (default 0.542) |
-| `minRegionLength` | integer | No | Minimum reported region length (default 5) |
+| `minRegionLength` | integer | No | Minimum reported region length (default 1: Campen 2008 defines no minimum, every maximal run is a region; was 5 before audit R3-A7.3; MobiDB-lite uses 20) |
 
 ## Output Schema
 

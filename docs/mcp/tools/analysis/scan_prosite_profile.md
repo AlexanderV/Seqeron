@@ -30,7 +30,7 @@ cut-off, with raw score, normalized score, cut-off level and alignment in PSA fo
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.PrositeProfiles.cs#L87](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L87)
+- Source: [ProteinMotifFinder.PrositeProfiles.cs#L90](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L90)
 - Algorithm: [PROSITE_Pattern_Matching.md](../../../algorithms/ProteinMotif/PROSITE_Pattern_Matching.md)
 
 ## Input Schema

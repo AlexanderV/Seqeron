@@ -58,7 +58,8 @@ public static partial class SequenceAssembler
         public int? WithAdapter2 { get; init; }
         /// <summary>Reads that were reverse-complemented; null without <c>--revcomp</c>.</summary>
         public int? ReverseComplemented { get; init; }
-        /// <summary>Filtered reads by cutadapt filter name (too_short, too_long, too_many_n, too_many_expected_errors, discard_trimmed, discard_untrimmed).</summary>
+        /// <summary>Filtered reads by cutadapt filter name (too_short, too_long, too_many_n, too_many_expected_errors, too_high_average_error_rate, casava_filtered, discard_trimmed,
+        /// discard_untrimmed). cutadapt 5.2 (report.py FILTERS) has no entry for too_high_average_error_rate, so the reports omit it.</summary>
         public IReadOnlyDictionary<string, int> Filtered { get; init; } = new Dictionary<string, int>();
         /// <summary>Reads (pairs) written by the final step.</summary>
         public int Written { get; init; }
@@ -423,6 +424,8 @@ public static partial class SequenceAssembler
         }
     }
 
+    private const int MaxReportedErrorLengths = 1_000_000;
+
     private static readonly string[] AdjacentBaseKeys = { "A", "C", "G", "T", "" };
 
     /// <summary>adapters.py <c>EndStatistics</c>: what was removed at one end of one adapter.</summary>
@@ -465,6 +468,10 @@ public static partial class SequenceAssembler
             if (partial)
             {
                 // report.py ErrorRanges
+                // one entry per allowed error: cutadapt runs out of memory on an absurd count (F2840)
+                if (rate * effective > MaxReportedErrorLengths)
+                    throw new ArgumentException(
+                        $"The error rate {rate.ToString(CultureInfo.InvariantCulture)} is too large for the report, which lists one length per allowed error (at most {MaxReportedErrorLengths}).");
                 var l = new List<int>();
                 for (int e = 1; e <= (int)(rate * effective); e++) l.Add((int)(e / rate) - 1);
                 if (l.Count == 0 || l[^1] < effective) l.Add(effective);

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesDistances",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L108",
-  "description": "The DistanceEstimation stage of SPAdes (distance_estimation) on the result of estimate_spades_pair_info: per usable paired-end library the raw paired index is clustered on the graph path lengths between the two edges (GraphDistanceFinder over a bounded PathProcessor, DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation), lighter clusters are removed (PairInfoWeightChecker, clustered_filter_threshold 2), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length 8000, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT smoothing) is filled for the edge pairs without a connecting path. Verified against the spades.log counters ('library index size' before/after the filters, 'Paired info stats') and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L122",
+  "description": "The DistanceEstimation stage of SPAdes (distance_estimation) on the result of estimate_spades_pair_info: per usable paired-end library the raw paired index is clustered on the graph path lengths between the two edges (GraphDistanceFinder over a bounded PathProcessor, DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation), lighter clusters are removed (PairInfoWeightChecker, clustered_filter_threshold 2), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length 8000, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT smoothing) is filled for the edge pairs without a connecting path. Verified against the spades.log counters ('library index size' before/after the filters, 'Paired info stats') and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription. Fidelity: edge ids are the reference ids (k-mer index order; vertices made by the simplification included), FillMissing runs over the sixteen vertex chunks of one thread, amb_de is available as ambiguousPairInfoFilter (off in every shipped configuration); remaining deviation: equal-distance equal-coverage edges of PathProcessor are ordered by edge id (visible only past the 3000-call limit).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -198,6 +198,16 @@
           ]
         },
         "description": "Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them."
+      },
+      "ambiguousPairInfoFilter": {
+        "type": "boolean",
+        "description": "amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight.",
+        "default": false
+      },
+      "ambiguousHaplomeThreshold": {
+        "type": "number",
+        "description": "amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.",
+        "default": 500
       }
     },
     "required": [

@@ -25,19 +25,24 @@ expected_CpG = (C_count * G_count) / sequence_length   (length includes N / gap 
 Gardiner-Garden & Frommer 1987; Takai & Jones 2002 ("ObsCpG/ExpCpG"). This is **not** the dinucleotide
 relative abundance ρ_CG of the Analysis `dinucleotide_ratios` tool (Karlin; different semantics, not merged).
 
+`expectedModel: "saxonov"` selects the expected value of Saxonov, Berg & Brutlag (2006, PNAS 103:1412, Methods:
+"expected CpG was calculated as (GC content/2)²"): O/E = (CpG/N) / ((C+G)/2N)² = 4·CpG·N/(C+G)². It never exceeds the
+Gardiner-Garden & Frommer value (AM-GM) and equals it when C = G. Default `gardiner_garden_frommer`.
+
 Regions where CpG dinucleotides occur roughly as often as expected from base composition (O/E ≈ 1) are
 CpG islands; most of the genome is CpG-depleted (O/E well below 1). The ratio is `0` when the sequence is
 shorter than 2 bp or contains no C/G (expected = 0).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L436](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L436)
+- Source: [EpigeneticsAnalyzer.cs#L446](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L446)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Nucleotide sequence (min length: 1) |
+| `expectedModel` | string | No | `gardiner_garden_frommer` (default) or `saxonov` |
 
 ## Output Schema
 
@@ -50,6 +55,7 @@ shorter than 2 bp or contains no C/G (expected = 0).
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| 1001 | Unknown `expectedModel` |
 
 ## Examples
 

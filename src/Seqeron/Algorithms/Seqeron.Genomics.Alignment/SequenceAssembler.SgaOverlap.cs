@@ -11,7 +11,36 @@ namespace Seqeron.Genomics.Alignment;
 /// <summary>A read of the SGA pipeline: its identifier (the hash key of the vertex) and sequence.</summary>
 /// <param name="Id">Read identifier.</param>
 /// <param name="Sequence">Read sequence.</param>
-public readonly record struct SgaRead(string Id, string Sequence);
+public readonly record struct SgaRead(string Id, string Sequence)
+{
+    /// <summary>Phred+33 quality string (same length as <see cref="Sequence"/>), or null. Used by the quality trim / filter of <c>sga preprocess</c>.</summary>
+    public string? Quality { get; init; }
+}
+
+/// <summary>The <c>sga preprocess</c> switches of <see cref="SequenceAssembler.SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/>; the defaults are those of the program.</summary>
+public sealed record SgaPreprocessOptions
+{
+    /// <summary><c>-m/--min-length</c> (40): reads shorter than this after clipping and trimming are discarded (an empty read always).</summary>
+    public int MinLength { get; init; } = SequenceAssembler.SgaDefaultMinReadLength;
+
+    /// <summary>The primer screen, on by default (false = <c>--no-primer-check</c>).</summary>
+    public bool PrimerCheck { get; init; } = true;
+
+    /// <summary><c>--dust</c>: discard low-complexity reads.</summary>
+    public bool DustFilter { get; init; }
+
+    /// <summary><c>--dust-threshold</c> (4.0): with <see cref="DustFilter"/>, a read with a score of at least this is discarded.</summary>
+    public double DustThreshold { get; init; } = 4.0;
+
+    /// <summary><c>-q/--quality-trim</c> (0 = off): 3' soft clip of reads that carry a quality string.</summary>
+    public int QualityTrim { get; init; }
+
+    /// <summary><c>-f/--quality-filter</c> (−1 = off): discard a read with more than this many bases of Phred score ≤ 3 (after trimming).</summary>
+    public int QualityFilter { get; init; } = -1;
+
+    /// <summary><c>-h/--hard-clip</c> (0 = off): keep only the first this many bases.</summary>
+    public int HardClip { get; init; }
+}
 
 /// <summary>The whole SGA route of <see cref="SequenceAssembler.AssembleSgaStringGraph"/>.</summary>
 /// <param name="Result">Contigs (in <c>-contigs.fa</c> order, SGA strand) and statistics; reads = input reads, assembled reads = summed contig coverage.</param>
@@ -28,24 +57,93 @@ public static partial class SequenceAssembler
     /// <summary>The default <c>sga preprocess --min-length</c>.</summary>
     public const int SgaDefaultMinReadLength = 40;
 
+    // Util/PrimerScreen.cpp: the (partial) primers of the Sanger PCR-free library prep (Kozarewa et al. 2009).
+    private static readonly string[] SgaPrimers = { "AATGATACGGCGACCACCGAGATCTACA", "GATCGGAAGAGCGGTTCAGCAGGAATGC" };
+
+    /// <summary><c>sga preprocess -p 0</c> with its defaults and <c>-m</c> = <paramref name="minLength"/>; see <see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/>.</summary>
+    public static IReadOnlyList<SgaRead> SgaPreprocess(IReadOnlyList<SgaRead> reads, int minLength = SgaDefaultMinReadLength) =>
+        SgaPreprocess(reads, new SgaPreprocessOptions { MinLength = minLength });
+
     /// <summary>
-    /// <c>sga preprocess -p 0</c> with its defaults: sequences are upper-cased, reads shorter than <paramref name="minLength"/> (<c>-m</c>, 40) and reads with an ambiguous base
-    /// (anything but A, C, G, T; no <c>--permute-ambiguous</c>) are discarded, the others keep their identifier and input order. Quality trimming, the dust filter and the
-    /// primer screen of the real program are not modelled (reads carry no qualities; the screen only drops reads containing the Illumina adapter/primer strings).
+    /// <c>sga preprocess -p 0</c> (<c>SGA/preprocess.cpp</c> <c>processRead</c>, in its order): sequences are upper-cased, reads with an ambiguous base (anything but A, C, G, T; no
+    /// <c>--permute-ambiguous</c>) are discarded, then hard clip (<c>-h</c>), 3' quality trim (<c>-q</c>), quality filter (<c>-f</c>), dust filter (<c>--dust</c>), the primer screen
+    /// (on by default: the read is discarded when its first 14 bases, or the whole read if shorter, occur in one of the two Sanger PCR-free primers; forward strand only) and the
+    /// minimum length. Survivors keep their identifier and input order; their sequence and quality are the clipped ones. Not ported: <c>--permute-ambiguous</c>, <c>--sample</c>
+    /// (both depend on the C library random generator), adapter removal, GC filter, <c>--phred64</c>, <c>--suffix</c> and the paired modes.
     /// </summary>
-    public static IReadOnlyList<SgaRead> SgaPreprocess(IReadOnlyList<SgaRead> reads, int minLength = SgaDefaultMinReadLength)
+    /// <exception cref="ArgumentException">A read sequence is null, or its quality string has another length or a score outside Phred+33 0..60 (the real program exits).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A negative <see cref="SgaPreprocessOptions.MinLength"/>, <see cref="SgaPreprocessOptions.QualityTrim"/> or <see cref="SgaPreprocessOptions.HardClip"/>, or a NaN dust threshold.</exception>
+    public static IReadOnlyList<SgaRead> SgaPreprocess(IReadOnlyList<SgaRead> reads, SgaPreprocessOptions options)
     {
         ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MinLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.QualityTrim);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.HardClip);
+        if (double.IsNaN(options.DustThreshold)) throw new ArgumentOutOfRangeException(nameof(options), "The dust threshold is NaN.");
         var kept = new List<SgaRead>();
         foreach (var r in reads)
         {
             if (r.Sequence is null) throw new ArgumentException("A read sequence is null.", nameof(reads));
             string s = SequenceCase.ToUpperAscii(r.Sequence);
-            if (s.Length < minLength || s.Any(c => c is not ('A' or 'C' or 'G' or 'T'))) continue;
-            kept.Add(new SgaRead(r.Id, s));
+            if (s.Any(c => c is not ('A' or 'C' or 'G' or 'T'))) continue;
+            string? q = string.IsNullOrEmpty(r.Quality) ? null : r.Quality;
+            if (q is not null && (q.Length != s.Length || q.Any(c => c is < '!' or > ']')))
+                throw new ArgumentException($"Read '{r.Id}' has a quality string of the wrong length or out of the Phred+33 range 0..60.", nameof(reads));
+
+            if (options.HardClip > 0 && s.Length > options.HardClip)
+                (s, q) = (s[..options.HardClip], q?[..options.HardClip]);
+            if (options.QualityTrim > 0 && q is not null)
+            {
+                int end = SgaSoftClipEnd(q, options.QualityTrim);
+                (s, q) = (s[..end], q[..end]);
+            }
+
+            if (options.QualityFilter >= 0 && q is not null && q.Count(c => c - 33 <= 3) > options.QualityFilter) continue;
+            if (options.DustFilter && !(SgaDustScore(s) < options.DustThreshold)) continue;
+            if (options.PrimerCheck)
+            {
+                string head = s.Length > 14 ? s[..14] : s;
+                if (SgaPrimers.Any(p => p.Contains(head, StringComparison.Ordinal))) continue;
+            }
+
+            if (s.Length == 0 || s.Length < options.MinLength) continue;
+            kept.Add(new SgaRead(r.Id, s) { Quality = q });
         }
 
         return kept;
+    }
+
+    // preprocess.cpp softClip (bwa's formula without bwa's minimum length): the number of bases to keep.
+    private static int SgaSoftClipEnd(string quality, int threshold)
+    {
+        if (quality.Length == 0 || quality[^1] - 33 >= threshold) return quality.Length;
+        int end = 0;
+        long sum = 0, max = 0;
+        for (int i = quality.Length - 1; i >= 0; i--)
+        {
+            sum += threshold - (quality[i] - 33);
+            if (sum > max) (max, end) = (sum, i);
+        }
+
+        return end;
+    }
+
+    // Util/Util.cpp calculateDustScore: sum of c(c-1)/2 over the trimers starting at 0 .. length-4 (the last one is not counted), divided by length-2.
+    private static double SgaDustScore(string s)
+    {
+        if (s.Length < 3) return 0.0;
+        var counts = new int[64];
+        long sum = 0;
+        for (int i = 0; i + 3 < s.Length; i++)
+        {
+            int code = (Code(s[i]) << 4) | (Code(s[i + 1]) << 2) | Code(s[i + 2]);
+            sum += counts[code]++;
+        }
+
+        return (double)sum / (s.Length - 2);
+
+        static int Code(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
     }
 
     /// <summary>
@@ -97,7 +195,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// The real SGA pipeline from reads to contigs, the default of <see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/>:
-    /// <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess"/>: reads shorter than 40 bases or with an ambiguous base are dropped, the rest upper-cased), <c>sga index</c> + <c>sga overlap -m MinOverlap -e 1 - MinIdentity</c>
+    /// <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/> with <see cref="StringGraphOptions.Preprocess"/>: reads shorter than 40 bases, with an ambiguous base or starting like a PCR-free primer are dropped, the rest upper-cased), <c>sga index</c> + <c>sga overlap -m MinOverlap -e 1 - MinIdentity</c>
     /// (<see cref="SgaOverlapAsqg"/>, irreducible overlaps, the ED record order of the real program) and <c>sga assemble</c> (<see cref="AssembleSgaAsqg"/>: <c>-m</c>, <c>-x</c> = TipRounds, <c>-l</c> = MinTipLength,
     /// <c>-b</c> = BubbleRounds, <c>-d/-g/--max-indel</c>, <c>-r</c> = SmallRepeatResolveLength, <c>--max-edges</c>). Contigs come out in the order and on the strand of the real <c>-contigs.fa</c>.
     /// Uses <see cref="StringGraphOptions.ReadIds"/> (default <c>r0, r1, ...</c>) as the vertex ids. Where the real <c>sga overlap</c> exits ("substring read found ... run sga rmdup", an irreducible-overlap search that meets a substring read),
@@ -151,7 +249,7 @@ public static partial class SequenceAssembler
         var raw = new List<SgaRead>(n);
         for (int i = 0; i < n; i++)
             raw.Add(new SgaRead(ids is null ? "r" + i.ToString(CultureInfo.InvariantCulture) : ids[i], list[i]));
-        var pp = SgaPreprocess(raw);
+        var pp = SgaPreprocess(raw, opt.Preprocess ?? new SgaPreprocessOptions());
         double errorRate = 1.0 - param.MinIdentity;
         string asqg;
         int rmdupRemoved = 0;

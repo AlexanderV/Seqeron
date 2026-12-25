@@ -2848,6 +2848,36 @@ public class AnalysisTools
         }
     }
 
+    [McpServerTool(Name = "hmmalign", Title = "Protein — Align Sequences to a HMMER3 Profile", ReadOnly = true)]
+    [Description("Align protein sequences to one HMMER3 profile HMM, e.g. a Pfam family (hmmalign 3.4): every sequence gets its whole-sequence optimal-accuracy alignment with 1-based inclusive sequence and profile coordinates, M/I/D state path, posterior probability codes and the residues in the profile's match columns. No score or threshold: use hmmsearch to decide whether a sequence belongs to the family.")]
+    public static HmmAlignToolResult HmmAlign(
+        [Description("Text of a HMMER3 ASCII profile file (amino acids) holding exactly one profile.")] string hmmText,
+        [Description("Protein sequences to align: { name, sequence }.")] HmmSearchTargetInput[] sequences)
+    {
+        if (string.IsNullOrWhiteSpace(hmmText))
+            throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
+        if (sequences is null || sequences.Length == 0)
+            throw new ArgumentException("At least one sequence is required", nameof(sequences));
+        if (sequences.Any(s => string.IsNullOrEmpty(s?.Sequence)))
+            throw new ArgumentException("Sequences cannot be null or empty", nameof(sequences));
+
+        using var reader = new StringReader(hmmText);
+        var profiles = Plan7ProfileHmm.ParseAll(reader).Take(2).ToArray();
+        if (profiles.Length != 1) // hmmalign.c: "HMM file %s does not contain just one HMM"
+            throw new ArgumentException("The profile text must hold exactly one profile", nameof(hmmText));
+
+        var hmm = profiles[0];
+        return new HmmAlignToolResult(hmm.Name, hmm.Accession, hmm.Description, hmm.Length, sequences
+            .Select(s => new HmmAlignItem(
+                s.Name ?? string.Empty,
+                hmm.AlignSequence(s.Sequence) is { } a
+                    ? new HmmAlignment(
+                        a.AlignmentStart, a.AlignmentEnd, a.HmmFrom, a.HmmTo,
+                        a.StatePath, a.AlignedTarget, a.PosteriorProbabilities, a.MatchColumns)
+                    : null))
+            .ToArray());
+    }
+
     #endregion
 
     #region SequenceComplexity
@@ -3407,7 +3437,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_genes", Title = "Comparative — Conserved Genes (Tettelin 2005)", ReadOnly = true)]
-    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs; the searches themselves are not run here.")]
+    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins), and the fasta and tfasty searches by giving strain B's genome sequences (otherGenome).")]
     public static FindConservedGenesResult FindConservedGenes(
         [Description("Predicted proteins of strain A (sequence = amino acids).")] GeneInput[] proteins,
         [Description("Predicted ORFs of strain A (sequence = DNA), same ids as their proteins.")] GeneInput[] genes,
@@ -3415,7 +3445,9 @@ public class AnalysisTools
         [Description("-m 8 output of 'fasta36 -m 8 A.genes.fna B.genome.fna' (default empty).")] string geneVsGenome = "",
         [Description("-m 8 output of 'tfasty36 -m 8 A.faa B.genome.fna' (default empty).")] string proteinVsGenome = "",
         [Description("Minimum percent identity of an alignment (default 50).")] double minPercentIdentity = 50.0,
-        [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5)
+        [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5,
+        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null,
+        [Description("DNA sequences of strain B's genome (chromosomes / contigs): runs natively the fasta36 DNA search of the genes (both strands, +5/-4, gaps 12/4, E() < 2) and the tfasty36 search of the proteins (both strands translated, BLOSUM50, gaps 12/2, frameshift 20, E() < 2) and adds their alignments to geneVsGenome and proteinVsGenome (default null: not run).")] GeneInput[]? otherGenome = null)
     {
         if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
             throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
@@ -3427,7 +3459,9 @@ public class AnalysisTools
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(geneVsGenome ?? ""),
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsGenome ?? ""),
             minPercentIdentity,
-            minCoverage);
+            minCoverage,
+            otherProteins is null ? null : ToGenes(otherProteins),
+            otherGenome: otherGenome is null ? null : ToGenes(otherGenome));
 
         var items = results
             .Select(r => new GeneConservationItem(
@@ -3610,7 +3644,7 @@ public class AnalysisTools
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
         [Description("Disorder threshold on TOP-IDP normalized score (default 0.542).")] double disorderThreshold = 0.542,
-        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5)
+        [Description("Minimum length for a reported disordered region (default 1: Campen 2008 defines no minimum, every maximal run of disordered residues is a region; MobiDB-lite uses 20).")] int minRegionLength = 1)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3626,19 +3660,37 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Same algorithm as find_protein_low_complexity_regions with the seg defaults and dominant-residue labels.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
         [Description("K1 trigger entropy threshold in bits (default 2.2).")] double triggerThreshold = 2.2,
         [Description("K2 extension entropy threshold in bits (default 2.5).")] double extensionThreshold = 2.5,
-        [Description("Minimum reported region length (default 1).")] int minLength = 1)
+        [Description("Minimum reported region length (default 1).")] int minLength = 1,
+        [Description("Trim limit in residues (seg -t, default 100); 0 or 1 switch the trim off.")] int maxTrim = 100,
+        [Description("False: report overlapping segments one by one (seg -o). Default true: merge them.")] bool mergeOverlaps = true,
+        [Description("Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false.")] int minHighComplexityLength = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (triggerWindow < 1)
+            throw new ArgumentOutOfRangeException(nameof(triggerWindow), "Window size must be at least 1");
+        if (maxTrim < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxTrim), "Trim limit must be at least 0");
+        if (minHighComplexityLength < 0)
+            throw new ArgumentOutOfRangeException(nameof(minHighComplexityLength), "Minimum high-complexity length must be at least 0");
 
+        var options = global::Seqeron.Genomics.Alignment.SegOptions.NcbiSeg with
+        {
+            Window = triggerWindow,
+            Locut = triggerThreshold,
+            Hicut = extensionThreshold,
+            MaxTrim = maxTrim,
+            MergeOverlaps = mergeOverlaps,
+            MinHighComplexityLength = minHighComplexityLength,
+        };
         var items = DisorderPredictor
-            .PredictLowComplexityRegions(sequence, triggerWindow, triggerThreshold, extensionThreshold, minLength)
+            .PredictLowComplexityRegions(sequence, options, minLength)
             .Select(t => new SegRegionItem(t.Start, t.End, t.Type))
             .ToArray();
         return new PredictLowComplexitySegResult(items);
@@ -3673,10 +3725,10 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
-    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder of at least 20 residues (MobiDB-lite's IDR minimum) are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
     public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
         [Description("Protein sequence.")] string sequence,
-        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
+        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions of at least 20 residues.")] DisorderSpanItem[]? disorderedRegions = null,
         [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
         [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
         [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
@@ -3688,7 +3740,7 @@ public class AnalysisTools
 
         var regions = wholeSequence
             ? new[] { new DisorderSpanItem(0, sequence.Length - 1) }
-            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence).DisorderedRegions
+            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions
                 .Select(r => new DisorderSpanItem(r.Start, r.End))
                 .ToArray();
         var items = DisorderPredictor

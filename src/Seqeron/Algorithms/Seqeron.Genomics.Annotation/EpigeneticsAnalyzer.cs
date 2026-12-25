@@ -427,7 +427,23 @@ public static partial class EpigeneticsAnalyzer
     /// are deliberately not merged.
     /// </para>
     /// </remarks>
-    public static double CalculateCpGObservedExpected(string sequence)
+    public static double CalculateCpGObservedExpected(string sequence) =>
+        CalculateCpGObservedExpected(sequence, CpGExpectedModel.GardinerGardenFrommer);
+
+    /// <summary>
+    /// CpG observed/expected ratio with a selectable expected-CpG model (see <see cref="CpGExpectedModel"/>).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CpGExpectedModel.GardinerGardenFrommer"/>: <c>CpG · N / (C · G)</c> (the default of
+    /// <see cref="CalculateCpGObservedExpected(string)"/>). <see cref="CpGExpectedModel.Saxonov"/>
+    /// (Saxonov, Berg &amp; Brutlag 2006, PNAS 103:1412, Methods): "normalized CpG fraction = (observed CpG) /
+    /// (expected CpG), where expected CpG was calculated as (GC content/2)²" with the observed CpG fraction =
+    /// CpG / N and GC content = (C + G) / N, i.e. <c>4 · CpG · N / (C + G)²</c> (N = full length; the paper does
+    /// not say whether N or N − 1 counts dinucleotide positions — N is used, as in the Gardiner-Garden &amp;
+    /// Frommer formula and the independent TaJoCGI/<c>pnas.0510310103</c> implementation). Both models return 0
+    /// for null/empty/length &lt; 2 input and when the expected value is 0.
+    /// </remarks>
+    public static double CalculateCpGObservedExpected(string sequence, CpGExpectedModel expectedModel)
     {
         if (string.IsNullOrEmpty(sequence) || sequence.Length < 2)
             return 0;
@@ -447,12 +463,20 @@ public static partial class EpigeneticsAnalyzer
                 g++;
         }
 
-        return ObservedExpected(cpg, c, g, sequence.Length);
+        return ObservedExpected(cpg, c, g, sequence.Length, expectedModel);
     }
 
     // C×G is computed in double to avoid int overflow on long sequences (c, g near 10^5).
-    private static double ObservedExpected(int cpg, int c, int g, int length)
+    private static double ObservedExpected(int cpg, int c, int g, int length,
+        CpGExpectedModel model = CpGExpectedModel.GardinerGardenFrommer)
     {
+        if (model == CpGExpectedModel.Saxonov)
+        {
+            // (CpG/N) / ((C+G)/(2N))^2 = 4·CpG·N / (C+G)^2   (Saxonov et al. 2006, Methods)
+            double cg = (double)c + g;
+            return cg > 0 ? 4.0 * cpg * length / (cg * cg) : 0;
+        }
+
         double expected = ((double)c * g) / length;
         return expected > 0 ? cpg / expected : 0;
     }
@@ -480,7 +504,7 @@ public static partial class EpigeneticsAnalyzer
     /// form a 650-bp island that passes a 500-bp filter). The search resumes after the end of the
     /// <i>untrimmed</i> extended region (the paper does not say; Takai &amp; Jones do not describe this detail).
     /// <para>
-    /// <b>Presets.</b> Default arguments = Gardiner-Garden &amp; Frommer thresholds. The stricter Takai &amp; Jones
+    /// <b>Presets.</b> Default arguments = Gardiner-Garden &amp; Frommer thresholds (<see cref="CpGIslandCriteria"/> has the named presets). The stricter Takai &amp; Jones
     /// definition (&gt; 500 bp, GC ≥ 55 %, O/E ≥ 0.65) is <c>FindCpGIslands(seq, 500, 0.55, 0.65)</c> (thresholds
     /// applied at every step, length filter last, as in the independent TaJoCGI implementation). The paper's
     /// extra condition "at least seven CpGs in these 200 bp" (excluding "mathematical CpG islands") is available
@@ -500,6 +524,9 @@ public static partial class EpigeneticsAnalyzer
     /// the paper's 200 bp (for <paramref name="minLength"/> &lt; 200 the window shrinks to it).
     /// </param>
     /// <param name="minWindowCpGCount">Minimum CpG count in every qualifying window (default 0 = off; Takai &amp; Jones: 7).</param>
+    /// <param name="expectedModel">
+    /// Expected-CpG model of the O/E criterion (default Gardiner-Garden &amp; Frommer; Saxonov et al. 2006 optional).
+    /// </param>
     public static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)>
         FindCpGIslands(
             string sequence,
@@ -508,7 +535,8 @@ public static partial class EpigeneticsAnalyzer
             double minCpGRatio = 0.6,
             int joinGap = TakaiJonesJoinGap,
             int? windowLength = null,
-            int minWindowCpGCount = 0)
+            int minWindowCpGCount = 0,
+            CpGExpectedModel expectedModel = CpGExpectedModel.GardinerGardenFrommer)
     {
         int window = windowLength ?? Math.Min(minLength, TakaiJonesWindow);
         if (string.IsNullOrEmpty(sequence) || minLength < 1 || window < 1
@@ -518,15 +546,17 @@ public static partial class EpigeneticsAnalyzer
         sequence = SequenceCase.ToUpperAscii(sequence);
 
         foreach (var (start, end) in FindCpGIslandRegions(
-                     sequence, minLength, window, minGc, minCpGRatio, Math.Max(0, joinGap), minWindowCpGCount))
+                     sequence, minLength, window, minGc, minCpGRatio, Math.Max(0, joinGap), minWindowCpGCount,
+                     expectedModel))
         {
             string island = sequence.Substring(start, end - start);
-            yield return (start, end, CalculateGcContent(island), CalculateCpGObservedExpected(island));
+            yield return (start, end, CalculateGcContent(island), CalculateCpGObservedExpected(island, expectedModel));
         }
     }
 
     private static List<(int Start, int End)> FindCpGIslandRegions(
-        string seq, int minLength, int window, double minGc, double minCpGRatio, int joinGap, int minWindowCpG)
+        string seq, int minLength, int window, double minGc, double minCpGRatio, int joinGap, int minWindowCpG,
+        CpGExpectedModel expectedModel)
     {
         int n = seq.Length;
         // Prefix counts: C, G, valid (A/C/G/T/U = canonical GC denominator) and CG starts.
@@ -548,7 +578,7 @@ public static partial class EpigeneticsAnalyzer
             int c = pc[e] - pc[s], g = pg[e] - pg[s], valid = pv[e] - pv[s];
             double gc = valid == 0 ? 0 : (double)(c + g) / valid;
             if (gc < minGc) return false;
-            return ObservedExpected(pcg[e - 1] - pcg[s], c, g, e - s) >= minCpGRatio;
+            return ObservedExpected(pcg[e - 1] - pcg[s], c, g, e - s, expectedModel) >= minCpGRatio;
         }
 
         // A window additionally needs the minimum CpG count (Takai & Jones: >= 7 CpGs in the 200 bp).
@@ -954,13 +984,12 @@ public static partial class EpigeneticsAnalyzer
 
     #region Histone Modification Analysis
 
-    // ChromHMM models each chromatin mark as present/absent (binarized) before
-    // assigning a state (Ernst & Kellis 2012, Nat Methods 9:215-216; ChromHMM
-    // BinarizeBed/BinarizeBam). For marks already normalized to [0,1] a mark is "present"
-    // when its signal meets the presence call; the numeric call is a caller convention
-    // (ChromHMM itself binarizes read COUNTS with a Poisson tail, BinarizeReadCounts), 0.5
-    // being the midpoint of the normalized scale.
-    private const double DefaultMarkPresenceThreshold = 0.5;
+    // ChromHMM models each chromatin mark as present/absent (binarized) before assigning a state (Ernst & Kellis 2012,
+    // Nat Methods 9:215-216; ChromHMM BinarizeBed/BinarizeBam/BinarizeSignal). For marks already normalized by the caller a mark
+    // is "present" when its signal meets the presence call. ChromHMM's own numeric call on a signal track is the caller-chosen
+    // `-g signalthresh` (default 0 = "effectively not used", ChromHMM manual) and its read-count call is a Poisson tail
+    // (BinarizeReadCounts); neither yields a default for an arbitrary normalized scale, so `presenceThreshold` has NO default
+    // here (audit R3-A7.2): the caller states the call (former unsourced default 0.5, "midpoint of the normalized scale").
 
     /// <summary>
     /// Predicts the chromatin state at a locus from six histone-modification signals. By default
@@ -985,7 +1014,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="h3k9me3">H3K9me3 signal (heterochromatin mark).</param>
     /// <param name="presenceThreshold">
     /// Inclusive presence call: a mark counts as present when its signal is
-    /// &gt;= this value. Defaults to <see cref="DefaultMarkPresenceThreshold"/>.
+    /// &gt;= this value (ChromHMM <c>-g signalthresh</c> semantics: "met or exceeded"); required, no default (ChromHMM's own default 0 means "not used").
     /// </param>
     /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     /// <returns>The predicted <see cref="ChromatinState"/>.</returns>
@@ -996,7 +1025,7 @@ public static partial class EpigeneticsAnalyzer
         double h3k36me3,
         double h3k27me3,
         double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold,
+        double presenceThreshold,
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
         => method switch
         {
@@ -1024,7 +1053,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     public static IEnumerable<HistoneModification> AnnotateHistoneModifications(
         IEnumerable<(int Start, int End, string Mark, double Signal)> modifications,
-        double presenceThreshold = DefaultMarkPresenceThreshold,
+        double presenceThreshold,
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
     {
         ArgumentNullException.ThrowIfNull(modifications);
@@ -1091,6 +1120,15 @@ public static partial class EpigeneticsAnalyzer
 
     #region Chromatin Accessibility
 
+    // `macs3 bdgpeakcall --help` (MACS 3.1.0): -c/--cutoff "DEFAULT: 5", -l/--min-length "DEFAULT: 200", -g/--max-gap "DEFAULT: 30"
+    // (audit R3-A7.1; the former 0.5/100/50 had no source).
+    /// <summary>MACS3 <c>bdgpeakcall -c</c> default (5).</summary>
+    public const double MacsBdgPeakCallCutoff = 5;
+    /// <summary>MACS3 <c>bdgpeakcall -l</c> default (200 bp).</summary>
+    public const int MacsBdgPeakCallMinLength = 200;
+    /// <summary>MACS3 <c>bdgpeakcall -g</c> default (30 bp).</summary>
+    public const int MacsBdgPeakCallMaxGap = 30;
+
     /// <summary>
     /// Identifies accessible chromatin regions from a per-position accessibility score track (ATAC-/DNase-seq): the
     /// <b>MACS3 <c>bdgpeakcall</c></b> narrow-peak caller (Zhang et al. 2008, Genome Biol 9:R137; MACS3
@@ -1112,15 +1150,15 @@ public static partial class EpigeneticsAnalyzer
     /// Verified bin-for-bin against <c>macs3 bdgpeakcall</c> 3.1.0 (EPIGEN-CHROM-001 oracle).
     /// </remarks>
     /// <param name="accessibilitySignal">(position, score) samples; order is irrelevant, positions must be distinct.</param>
-    /// <param name="threshold">Score cutoff (inclusive).</param>
-    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
-    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <param name="threshold">Score cutoff (inclusive); default 5 = <c>macs3 bdgpeakcall -c</c> (<see cref="MacsBdgPeakCallCutoff"/>; on a MACS3 score track 5 is p = 1e-5).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0); default 200 = <c>-l</c> (<see cref="MacsBdgPeakCallMinLength"/>).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0); default 30 = <c>-g</c> (<see cref="MacsBdgPeakCallMaxGap"/>).</param>
     /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
-        double threshold = 0.5,
-        int minWidth = 100,
-        int maxGap = 50)
+        double threshold = MacsBdgPeakCallCutoff,
+        int minWidth = MacsBdgPeakCallMinLength,
+        int maxGap = MacsBdgPeakCallMaxGap)
         => FindAccessibleRegions(accessibilitySignal, threshold, minWidth, maxGap, binWidth: 1);
 
     /// <inheritdoc cref="FindAccessibleRegions(IEnumerable{ValueTuple{int, double}}, double, int, int)"/>
@@ -1278,35 +1316,6 @@ public static partial class EpigeneticsAnalyzer
         IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes) =>
         PredictImprintedGenesByCriterion(genes, ImprintingCriterion.Akbari2022Delta);
 
-    /// <summary>
-    /// <b>Legacy.</b> The pre-R2-A7.2 screen: a gene is reported when |maternal − paternal| ≥ <paramref name="minDifference"/>.
-    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice stricter than
-    /// both published values (Court 2014 |Δ| &gt; 0.30; Akbari 2022 |Δ| &gt; 0.20); <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| /
-    /// (maternal + paternal + 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
-    /// neither is from a publication. Use <see cref="PredictImprintedGenes"/> (sourced Akbari criterion).
-    /// </summary>
-    /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
-    /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>
-    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite, or <paramref name="minDifference"/> is not in (0, 1].</exception>
-    [Obsolete("Unsourced 0.4 cut-off, relative ImprintingScore and HasDMR = |Δ| > 0.5 (R2-A7.2). Use PredictImprintedGenes (Akbari 2022) or PredictImprintedGenesByCriterion.")]
-    public static IEnumerable<ImprintedGene> PredictImprintedGenesLegacy(
-        IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
-        double minDifference = 0.4)
-    {
-        ArgumentNullException.ThrowIfNull(genes);
-        if (!(minDifference > 0 && minDifference <= 1))
-            throw new ArgumentOutOfRangeException(nameof(minDifference), minDifference, "The minimum methylation difference must lie in (0, 1].");
-
-        var list = genes.ToList();
-        foreach (var (geneId, _, _, maternal, paternal) in list)
-        {
-            if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
-                throw new ArgumentOutOfRangeException(nameof(genes), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
-        }
-
-        return PredictImprintedGenesCore(list, minDifference);
-    }
-
     /// <summary>Published allelic-DMR criterion used to call a gene imprinted from allele-specific methylation fractions.</summary>
     public enum ImprintingCriterion
     {
@@ -1397,30 +1406,6 @@ public static partial class EpigeneticsAnalyzer
         {
             if (!(maternal >= 0 && maternal <= 1) || !(paternal >= 0 && paternal <= 1))
                 throw new ArgumentOutOfRangeException(nameof(values), $"Gene '{geneId}': allele methylation fractions must lie in [0, 1].");
-        }
-    }
-
-    private static IEnumerable<ImprintedGene> PredictImprintedGenesCore(
-        List<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
-        double minDifference)
-    {
-        foreach (var (geneId, start, end, maternal, paternal) in genes)
-        {
-            double diff = Math.Abs(maternal - paternal);
-
-            if (diff >= minDifference)
-            {
-                string origin = maternal > paternal ? "Maternal" : "Paternal";
-                double score = diff / (maternal + paternal + 0.01);
-
-                yield return new ImprintedGene(
-                    GeneId: geneId,
-                    Start: start,
-                    End: end,
-                    ImprintingScore: Math.Min(score, 1.0),
-                    ParentalOrigin: origin,
-                    HasDMR: diff > 0.5);
-            }
         }
     }
 

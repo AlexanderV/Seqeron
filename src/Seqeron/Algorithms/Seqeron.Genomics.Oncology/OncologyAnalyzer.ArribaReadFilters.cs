@@ -93,40 +93,10 @@ public static partial class OncologyAnalyzer
         public static IReadOnlyList<ArribaCigarElement> ParseCigar(string cigar)
         {
             ArgumentException.ThrowIfNullOrEmpty(cigar);
-            const int maxLength = (1 << 28) - 1;
-            var result = new List<ArribaCigarElement>();
-            long length = -1; // no digit yet
-            foreach (char c in cigar)
-            {
-                if (char.IsAsciiDigit(c))
-                {
-                    int digit = c - '0';
-                    length = length < 0 ? digit : length * 10 + digit;
-                    if (length > maxLength)
-                    {
-                        throw new FormatException($"A CIGAR operation in '{cigar}' is longer than {maxLength}.");
-                    }
-
-                    continue;
-                }
-
-                ArribaCigarOperation op = c switch
-                {
-                    'M' => ArribaCigarOperation.Match, 'I' => ArribaCigarOperation.Insertion, 'D' => ArribaCigarOperation.Deletion,
-                    'N' => ArribaCigarOperation.ReferenceSkip, 'S' => ArribaCigarOperation.SoftClip, 'H' => ArribaCigarOperation.HardClip,
-                    'P' => ArribaCigarOperation.Padding, '=' => ArribaCigarOperation.SequenceMatch, 'X' => ArribaCigarOperation.SequenceMismatch,
-                    _ => throw new FormatException($"Unknown CIGAR operation '{c}'.")
-                };
-                if (length < 0)
-                {
-                    throw new FormatException($"The CIGAR operation '{c}' in '{cigar}' has no length.");
-                }
-
-                result.Add(new ArribaCigarElement(op, (int)length));
-                length = -1;
-            }
-
-            return length < 0 ? result : throw new FormatException($"The CIGAR string '{cigar}' ends with a length without an operation.");
+            const string BamOrder = "MIDNSHP=X"; // of ArribaCigarOperation
+            return cigar != "*"
+                ? [.. Core.Cigar.Parse(cigar).Select(e => new ArribaCigarElement((ArribaCigarOperation)BamOrder.IndexOf(e.Operation, StringComparison.Ordinal), e.Length))]
+                : throw new FormatException("The alignment has no CIGAR string.");
         }
     }
 
@@ -766,7 +736,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>filter_mismatches</c> is called with 0.01 as the per-base mismatch probability.</summary>
     public const float DefaultArribaMismatchProbability = 0.01f;
 
-    /// <summary>Arriba <c>-z</c> default (<c>options.mismatch_pvalue_cutoff</c>).</summary>
+    /// <summary>Arriba <c>-V</c> default (<c>options.mismatch_pvalue_cutoff</c>).</summary>
     public const float DefaultArribaMismatchPvalueCutoff = 0.01f;
 
     private static string ArribaReverseComplement(string dna)
@@ -850,25 +820,6 @@ public static partial class OncologyAnalyzer
         return (mismatches, alignmentLength);
     }
 
-    // log(1 + x) and exp(x) - 1 without cancellation (Kahan's identities; System.Math has neither and double.LogP1/ExpM1 are the naive formulas).
-    private static double ArribaLogP1(double x)
-    {
-        double u = 1 + x;
-        return u == 1 ? x : Math.Log(u) * x / (u - 1);
-    }
-
-    private static double ArribaExpM1(double x)
-    {
-        double u = Math.Exp(x);
-        if (u == 1)
-        {
-            return x;
-        }
-
-        double um1 = u - 1;
-        return um1 == -1 ? -1 : um1 * x / Math.Log(u);
-    }
-
     /// <summary><c>calculate_binomial_coefficient(k, n)</c> in the unsigned arithmetic of the original (k &gt; n wraps exactly as in C++).</summary>
     private static double ArribaBinomialCoefficient(uint k, uint n)
     {
@@ -888,6 +839,9 @@ public static partial class OncologyAnalyzer
 
         return result;
     }
+
+    // 2^64: the 80-bit long double has 64 significant bits, hence steps of 2^-64 in [0.5, 1)
+    private const double LongDoubleStepsBelowOne = 18446744073709551616.0;
 
     /// <summary>
     /// <c>test_mismatch_probability</c>: true when the read has significantly more mismatches than expected (binomial probability below
@@ -925,10 +879,18 @@ public static partial class OncologyAnalyzer
                 return true; // short sequences are practically guaranteed to have a hit in the genome by random chance
             }
 
-            // 1 - (1 - g/P)^c, evaluated as -expm1(c * log1p(-g/P)): the original uses long double, which this form matches to within double rounding
-            double x = genomeSize / permutations;
+            // 1 - (1 - g/P)^c > 0.01. The original computes this in the 80-bit long double of x86. Two of its steps matter:
+            // 1 - g/P is rounded to 64 significant bits. P is a power of 4, and beyond 2^64 (below it the difference is exact) 1 - g/P is at least 3/4, where the 64-bit numbers are the multiples of 2^-64. So
+            // g/P is in effect rounded to a multiple of 2^-64; up to 2^-65 it is lost, and 1^c is 1 even if c has overflowed to infinity.
+            // The power itself is computed here as expm1(c * log1p(-x)), whose relative error of a few 2^-53 replaces the 2^-64 of the original.
+            double x = Math.Round(genomeSize / permutations * LongDoubleStepsBelowOne) / LongDoubleStepsBelowOne;
+            if (x == 0)
+            {
+                return false;
+            }
+
             double c = ArribaBinomialCoefficient(mismatches, alignmentLength);
-            return -ArribaExpM1(c * ArribaLogP1(-x)) > 0.01;
+            return -StatisticsHelper.ExpM1(c * StatisticsHelper.Log1P(-x)) > 0.01;
         }
 
         return false;

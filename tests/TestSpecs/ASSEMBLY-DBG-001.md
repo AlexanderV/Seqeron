@@ -532,10 +532,10 @@ Oracles: `tools/review/oracles/B10/spades_pairinfo_oracle.py` (independent trans
 | `PairInfo_UniformInsertSize_EstimatesTheInsertSizeExactly` | hand-derived: 300-base fragments of a unique 1500-base genome, 100-base mates: mean 300, deviation 0, median 300, MAD 0, quantiles 300, histogram {300: n}, edge length bound 1479 = 1500 - k, raw weights sum to 2 x pairs |
 | `PairInfo_FilterThresholdZero_KeepsEveryPoint_AndRawThresholdDropsRareEdgePairs` | `raw_filter_threshold` 0 keeps at least the weight of the default filter, every stored weight is positive |
 | `PairInfo_NoPairOnALongEdge_IsNotUsable` | no pair on one edge: not usable, no estimate, empty raw index |
-| `PairInfo_ReadsShorterThanK_NeedBwaMapper_IsNotSupported` | reads shorter than k: `NotSupportedException` (BWA-mem mapper not ported) |
+| `PairInfo_ReadsShorterThanK_AreMappedWithBwa_AndLeaveAnUnusableLibraryWithoutGraph` | a library of reads shorter than k is mapped with the BWA-mem mapper (R19a, F1452); without any (k+1)-mer the graph is empty and the library unusable |
 | `PairInfo_Arguments_AreValidated`, `AssembleDeBruijnSpades_AdditionalLibraries_AreValidated` | null / even k / non-positive insert size / negative options / null or out-of-range library throw; empty reads and no library give empty results |
 
-Fuzz (`AssemblySpadesPairInfoFuzzTests`, 2 tests, 80 + 25 random iterations): random libraries (1-3, orientations, junk reads, explicit pairs, random options) never throw except `NotSupportedException` for reads shorter than k; the raw index is conjugate-symmetric, weights positive, histogram sums within the counted pairs, mean inside the histogram, quantiles ordered, results deterministic; a disabled gap closer ignores every library.
+Fuzz (`AssemblySpadesPairInfoFuzzTests`, 2 tests, 80 + 25 random iterations): random libraries (1-3, orientations, junk reads, explicit pairs, random options) never throw except the documented `NotSupportedException` (unsupported driver combinations) and argument errors; the raw index is conjugate-symmetric, weights positive, histogram sums within the counted pairs, mean inside the histogram, quantiles ordered, results deterministic; a disabled gap closer ignores every library.
 
 MCP (`Seqeron.Mcp.Alignment.Tests.SpadesAssemblyTests`): `AssembleDeBruijnSpades_Binding_AdditionalLibraries_AndDriverSettings_AreBound`, `EstimateSpadesPairInfo_Binding_DelegatesToCore`, the paired-library test now asserts `bayesHammer` + `pairedInsertSize` delegates to `AssembleDeBruijnSpadesCorrectedPaired` (it used to throw) and rejects a repeated mate / out-of-range index; `ToolRegistrationContractTests` lists `estimate_spades_pair_info`.
 
@@ -962,3 +962,60 @@ Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by defaul
 | `SpadesAssemblyTests.EstimateSpadesPairInfo_*` (MCP) | the five library types are delegated and named back; `weight`; unknown type rejected |
 
 Changed expectations: `SequenceAssembler_DeBruijnSpadesR19a_Tests.ContigLibraries_UntrustedAndSingleCell_AreAccepted_UnknownTypeIsRejected` (was `..._Untrusted_AreRejected_...`: `NotSupportedException` removed). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R26a).
+
+## R27a tests (2026-12-25): mismatch corrector, mate-pair-only datasets, single-read libraries, vertex order (F2500-F2519)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR27a_Tests.Corrector_RealSpadesCorrectorCoreRows_CorrectedContigsEqual` | 90 real `spades-corrector-core` rows |
+| `...Careful_RealSpadesRows_FinalContigsAndScaffoldsEqual` | real `spades.py --careful` final files |
+| `...MatePairOnlyDatasets_AndSeveralSingleReadLibraries_RealSpadesRows_ContigsAndScaffoldsEqual` | `--hqmp` only, two `--hqmp`, `--mp` + `--hqmp`, `--s1 --s2`, `-1 -2 --s1` |
+| `...MismatchCorrection_ScansTheStrandTheReferenceMeetsFirst_TwoCloseSnps` | seed 1197 |
+| `...Corrector_SubstitutionInsertionAndDeletionInAContig_AreRepairedFromTheReads`, `...Corrector_WithoutAlignedReads_KeepsTheContig_AndValidatesArguments`, `...Insertions_IterationOrder_IsTheLibstdcxxUnorderedMapOrder`, `...SingleReadLibrary_Validation` | hand cases, arguments, `unordered_map` order printed by g++ |
+| `R27aSpadesToolsTests.*` (MCP) | single libraries without `pairedInsertSize`, `careful`, missing `readIndices` |
+
+Changed expectations: spades-core oracle tests of R5, R6, R7, R9, R16 and `SequenceAssembler_DeBruijnSpades_Tests` pass `mismatchCorrection: false` for their `careful` rows; R15c / R24b mate-pair-only tests assert results instead of `NotSupportedException`; R24b single-read corpus has no miss; MCP `EstimateSpadesPaths_HighQualityMatePairs_DelegatesToCore` likewise.
+
+## R28a tests (`SequenceAssembler_AbyssPeBloom_Tests`)
+
+| Test | Checks |
+|------|--------|
+| `AssembleAbyssBloomDbg_MatchesRealAbyssBloomDbg` | 14 real `abyss-bloom-dbg` runs, FASTA byte for byte |
+
+Also regenerated (R27a, strand rule of MismatchCorrection, `spades_oracle.py`): `spades_r6_mismatch_oracle` (row 98, equal to the real binary), `spades_r6_ctc_oracle` (row 189), `spades_r7_cbr_oracle` (row 62; `fires` of row 14).
+
+## R30a tests (2026-12-25): SPAdes leftovers (F2700-F2709; real spades 3.15.5 as oracle)
+
+| Test | Checks |
+|------|--------|
+| `SequenceAssembler_DeBruijnSpadesR30a_Tests.BeforeRr_RealBinaryRows_FormerMisses_AreEqual` | 9 real rows: the former `before_rr` misses (F2700-F2702, F2705) |
+| `...CorrectedCareful_RealBinaryRows_ContigsAreEqual` | 12 real `--careful` rows with BayesHammer (F2703, F2704) |
+| `...AmbiguousPairInfoFilter_RealBinaryRows_ContigsAndScaffoldsEqualWithTheSwitchOnAndOff` | 10 real rows, `amb_de` on and off (F2706) |
+| `...ScaffoldGraph_RealBinaryRows_DataAndDotFilesAreEqual` | 17 real rows, `scaffold_graph.data` and `.dot` byte for byte (F2709) |
+| `...VertexIdOrder_RealBinaryGapRows_FinalEdgeIdsEqualTheGfaSegmentIds` | 9 real gap-closer rows: edge ids equal the GFA segment ids (F2707) |
+| `...ComplexBulgeRemover_RealBinaryRows_ContigsEqualWithTheSwitchOnAndOff` | 17 real rows with `cbr.enabled`, on and off (F2707) |
+| `...Erfc_EqualsBoostBitForBit`, `...Zeta_EqualsBoostBitForBit`, `...SkewNormalPdf_EqualsBoostBitForBit` | vectors of `boost::math` |
+| `R30aSpadesToolsTests.*` (MCP) | `scaffoldGraph`, `ambiguousPairInfoFilter`, `systemNloptStopRule` forwarded |
+
+Changed expectations: `SpadesKmerCoverageHistogram_TwoRecordsPerCanonicalKPlusOneMer` (palindrome counted twice, F2700); nine transcription corpora regenerated (50 rows, F2700, F2701, F2707).
+
+## R32d additions (MCP)
+
+| Test | Asserts |
+|------|---------|
+| `VelvethNoHash_WritesTheSequencesFile` | `Sequences` text / binary without hashing |
+| `EstimateIdbaInsertDistance_EqualsTheCoreMethod_FragmentLength300` | tool = core, known fragment length |
+| `AssembleDeBruijnSpades_WithQualitiesAndInsertSize_IsAssembleDeBruijnSpadesCorrectedPaired` | the existing tool covers the paired corrected route |
+
+## R32a tests (2026-12-25): BayesHammer against the real spades-hammer (F2800-F2803)
+
+Oracle: `tools/review/oracles/B10/spades_r32a_hammer_reads_real.py` (installed spades 3.15.5, `--only-error-correction -t 1`): 12 datasets `spades_r32a_hammer_reads_real.jsonl.gz` and 2 rows with quality lines (Phred+33 and +64) `spades_r32a_hammer_fastq_real.jsonl.gz`.
+
+| Test (`SequenceAssembler_BayesHammerR32a_Tests`) | Asserts |
+|---|---|
+| `CorrectedReads_RealBinaryRows_AreIdentical_AndTheAscendingOrderDiffers` | the N-padded corrected reads of every file equal the real ones with the default k-mer numbering; the ascending order differs on at least 8 rows (F2800) |
+| `Trim_KeepsABadRightTailOfAtMostTwiceTheLeftTrim` (6 cases) | `Read::trimLeftRight`: after a left trim of L bases a bad right tail of at most 2L bases stays (F2801) |
+| `CorrectedFastq_RealBinaryRows_ReadsAndQualitiesAreIdentical` | sequences and quality lines of the corrected FASTQ files, `--phred-offset` 33 and 64 (F2802) |
+| `UnknownKmerOrder_Throws` | an undefined `BayesHammerKmerOrder` is rejected |
+
+`SequenceAssembler_DeBruijnSpadesR30a_Tests.CorrectedCareful_RealBinaryRows_ContigsAreEqual` now also holds the former misses 120, 135, 148, 151; `TrimmedEnds_AreRemoved_AndNonAcgtIsN` asserts the reference trimming. `bayeshammer_oracle.py` (143 rows) carries the same numbering and trimming. MCP: `CorrectReadsBayesHammer_Binding_KmerOrderAndFastq`.

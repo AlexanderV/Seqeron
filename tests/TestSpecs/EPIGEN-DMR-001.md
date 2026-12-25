@@ -49,7 +49,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount)` | EpigeneticsAnalyzer | **Canonical** | Tiling + Fisher's exact; deep evidence-based testing |
+| `FindDMRs(sample1, sample2, windowSize, minDifference, minCpGCount)` | EpigeneticsAnalyzer | **Canonical** | Tiling + Fisher's exact; deep evidence-based testing; `minCpGCount` default 0 = methylKit `cov.bases` (R3-A7.4) |
 | `FisherExactTwoSided(a, b, c, d)` (private, exercised via FindDMRs and one direct-equivalent check) | EpigeneticsAnalyzer | **Internal** | Hypergeometric p-value; verified through worked example via a public helper test path |
 | `AnnotateDMRs(dmrs, annotations)` | EpigeneticsAnalyzer | **Delegate** | Maps gene/feature annotations onto called DMRs; smoke verification |
 
@@ -162,6 +162,10 @@
 **Total items:** 14
 **✅ Done:** 14 | **⛔ Blocked:** 0 | **Remaining:** 0
 
+### 5.5a Context stratification (audit R2-A9)
+
+`DmrOptions.Context` (methylKit `methRead(context=)`), tests in `EpigeneticsAnalyzer_DmrReplicates_Tests`: `FindDMRs_Context_EqualsMethylKitSingleContext` (CpG/CHG/CHH vs R oracle `methylkit_dmr_context_*.tsv`, 3 cases), `FindDMRs_Context_EqualsPreFilteredInput` (3), `FindDMRs_ContextNull_UsesEverySite_AndDiffersFromEachContext`, `FindDMRsWithReplicates_Context_DropsOtherContextsBeforeTiling` (3v3 replicate regime vs committed oracle with CHG/CHH decoys), `..._WithoutSitesOfThatContext_YieldsNoRegions`, `..._UndefinedValue_Throws`; MCP `FindDmrsTests` `context` (3 + 1).
+
 ### 5.6 Post-Implementation Coverage
 
 | Area / Test Case ID | Status | Resolution |
@@ -208,3 +212,11 @@
 
 1. The repo API expresses `minDifference` and `MeanDifference` as fractions in [−1,1] (consistent with `MethylationLevel`), whereas methylKit uses percentage points (25). Decision: keep fraction units; documented equivalence 0.25 fraction = 25 percentage points = methylKit `difference=25`. No correctness impact (same boundary).
 2. `AnnotateDMRs` has no single canonical specification; it is a thin mapping of region→feature labels and is tested only for delegation behavior.
+
+## Audit R3-A7 (B15): `MinCpGCount` default
+
+`DmrOptions.MinCpGCount` / `FindDMRs(..., minCpGCount)` / MCP `find_dmrs.minCpGCount` default is methylKit's `cov.bases = 0` (`regionalize.R`: `sum.dt[sum.dt$covered >= cov.bases, ]`), valid range >= 0; the former repository default 3 ("a region needs adjacent CpGs") had no source and is now the explicit value `minCpGCount: 3` (the INV-5 / S1 tests and the fuzz fixture pass it). Test `FindDMRs_DefaultMinCpGCount_IsMethylKitCovBases0_AndEqualsOracle`: 35 united windows incl. lone-site ones equal an R computation of the methylKit rules (tile -> unite -> `fisher.test` -> BH) in start/end/CpG count, p (1e-9 rel), q (1e-11), meth.diff (1e-12); 0 and 1 select the same windows, 3 fewer (`methylkit_dmr_covbases0_*`, generator `methylkit_dmr_covbases0_simulate.R`). MCP: `FindDmrs_DefaultMinCpGCount_IsMethylKitCovBases0`.
+
+## Audit R3-A6 (B15): coverage pre-processing
+
+`FilterByCoverage(sites, loCount, loPerc, hiCount, hiPerc)` (methylKit `filterByCoverage`: percentile overrides count, keep `coverage >= lo` and `< hi`, R type-7 quantile over covered bases), `NormalizeCoverage(samples, Median|Mean)` (methylKit `normalizeCoverage`: `sc.fac = max(x)/x`, `round` half-to-even of coverage, numCs, numTs) and `DmrOptions.MinCoverage/LowCoveragePercentile/HighCoverage/HighCoveragePercentile/CoverageNormalization` (default off), MCP `find_dmrs` (`minCoverage`, `lowCoveragePercentile`, `maxCoverage`, `highCoveragePercentile`, `normalizeCoverage`) plus tools `filter_methylation_by_coverage`, `normalize_methylation_coverage`. Tests (`EpigeneticsAnalyzer_CoverageFilter_Tests`, R oracle `methylkit_coverage_*.tsv`, generator `methylkit_coverage_simulate.R`): `FilterByCoverage_EqualsMethylKit` (8 configs x 3 samples), `FilterByCoverage_UpperBoundIsExclusive_LowerInclusive`, `..._NoCutoff_ReturnsInputUnchanged_AndZeroCoverageIsNotAMethylKitBase`, `..._InvalidArguments_Throw`, `NormalizeCoverage_EqualsMethylKit` (median/mean x 3), `NormalizeCoverage_RoundHalfToEven_AndCountsOfTheTiling` (2), `NormalizeCoverage_NoneAndEmptySamples`, `FindDMRs_FilterThenNormalize_EqualsMethylKitPipeline` (median/mean, 40 windows each), `DmrOptions_CoverageDefaultsAreOff_AndInvalidValuesThrow`; MCP `CoverageFilterNormalizeTests` (3).

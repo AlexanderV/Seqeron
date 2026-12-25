@@ -18,7 +18,7 @@ Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmet
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L956](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L956)
+- Source: [EpigeneticsAnalyzer.cs#L980](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L980)
 - Algorithm: [Differentially_Methylated_Regions.md](../../../algorithms/Epigenetics/Differentially_Methylated_Regions.md)
 
 ## Input Schema

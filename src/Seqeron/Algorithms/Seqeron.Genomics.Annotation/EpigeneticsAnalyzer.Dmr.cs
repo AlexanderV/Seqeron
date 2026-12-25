@@ -91,11 +91,36 @@ public static partial class EpigeneticsAnalyzer
     }
 
     /// <summary>
-    /// Options of the methylKit DMR pipeline; the defaults are methylKit's (except <see cref="MinCpGCount"/>, methylKit
-    /// <c>cov.bases</c> default 0, here 3).
+    /// Options of the methylKit DMR pipeline; every default is methylKit's (<see cref="MinCpGCount"/> = <c>cov.bases</c> = 0;
+    /// the former repository default 3, "a single site is not a region", is now an explicit option value).
     /// </summary>
     public sealed record DmrOptions
     {
+        /// <summary>
+        /// Cytosine context to analyse (methylKit <c>methRead(context = "CpG"/"CHG"/"CHH")</c>): only sites whose
+        /// <see cref="MethylationSite.Type"/> equals it enter the pipeline, the others are dropped before de-duplication,
+        /// strand pooling and tiling. <c>null</c> (default) = every site (<c>context = "none"</c>).
+        /// </summary>
+        public MethylationType? Context { get; init; }
+
+        /// <summary>
+        /// <c>filterByCoverage(lo.count)</c> per sample before tiling: sites with coverage below this are dropped
+        /// (see <see cref="FilterByCoverage"/>); <c>null</c> = off.
+        /// </summary>
+        public double? MinCoverage { get; init; }
+
+        /// <summary><c>filterByCoverage(lo.perc)</c> in [0, 100]; overrides <see cref="MinCoverage"/>; <c>null</c> = off.</summary>
+        public double? LowCoveragePercentile { get; init; }
+
+        /// <summary><c>filterByCoverage(hi.count)</c>: sites with coverage at or above this are dropped (exclusive); <c>null</c> = off.</summary>
+        public double? HighCoverage { get; init; }
+
+        /// <summary><c>filterByCoverage(hi.perc)</c> in [0, 100] (PCR-duplicate filter, e.g. 99.9); overrides <see cref="HighCoverage"/>; <c>null</c> = off.</summary>
+        public double? HighCoveragePercentile { get; init; }
+
+        /// <summary><c>normalizeCoverage(method)</c> across all samples, after the coverage filter and before tiling (<see cref="NormalizeCoverage"/>); default none.</summary>
+        public CoverageNormalization CoverageNormalization { get; init; } = CoverageNormalization.None;
+
         /// <summary>Tiling window width in bp (<c>win.size</c>).</summary>
         public int WindowSize { get; init; } = DefaultWindowSize;
 
@@ -158,10 +183,10 @@ public static partial class EpigeneticsAnalyzer
     // methylation as a fraction in [0,1], so 25 percentage points == 0.25.
     private const double DefaultMinDifference = 0.25;
 
-    // A DMR is a region of *adjacent* CpG sites (Akalin et al. 2012); a single
-    // site is not a region. Minimum number of covered cytosines per sample and window
-    // (methylKit tileMethylCounts cov.bases, there default 0; the repository default is 3).
-    private const int DefaultMinCpGCount = 3;
+    // Minimum number of covered cytosines per sample and window: methylKit tileMethylCounts `cov.bases`, default 0 (a tile
+    // exists only where a site is covered, so 0 and 1 select the same windows). Callers that want "a region needs several
+    // adjacent sites" (Akalin et al. 2012) pass minCpGCount explicitly (audit R3-A7.4; the former default was 3, unsourced).
+    private const int DefaultMinCpGCount = 0;
 
     // methylKit getMethylDiff default q-value cutoff (qvalue = 0.01).
     private const double DefaultMaxQValue = 0.01;
@@ -179,7 +204,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="sample2">Treatment sample methylation sites.</param>
     /// <param name="windowSize">Tiling window width in bp (win.size = step.size). Default 1000.</param>
     /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1], strict. Default 0.25.</param>
-    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window. Default 3.</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (methylKit <c>cov.bases</c>, default 0).</param>
     /// <returns>DMRs ordered by window position.</returns>
     /// <exception cref="ArgumentNullException">A sample enumerable is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An argument is out of range, or a site has a level outside [0,1] or negative coverage.</exception>
@@ -216,7 +241,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="sample2">Treatment sample methylation sites.</param>
     /// <param name="windowSize">Tiling window width in bp (&gt; 0).</param>
     /// <param name="minDifference">Minimum absolute window methylation difference, fraction in [0,1] (methylKit <c>difference</c>/100), strict.</param>
-    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 1; methylKit <c>cov.bases</c>).</param>
+    /// <param name="minCpGCount">Minimum covered cytosines per sample in a window (≥ 0; methylKit <c>cov.bases</c>, default 0).</param>
     /// <param name="maxQValue">q-value cutoff in (0,1] (methylKit <c>qvalue</c>, strict <c>&lt;</c>).</param>
     /// <param name="qValueMethod">Adjustment of the Fisher p-values (methylKit <c>adjust</c>; default SLIM).</param>
     /// <returns>
@@ -303,12 +328,19 @@ public static partial class EpigeneticsAnalyzer
         int step = options.StepSize ?? options.WindowSize;
         Require(options.WindowSize >= 1, "Window size must be positive.");
         Require(step >= 1, "Step size must be positive.");
-        Require(options.MinCpGCount >= 1, "Minimum CpG count must be positive.");
+        Require(options.MinCpGCount >= 0, "Minimum CpG count must not be negative.");
         Require(options.MinDifference >= 0.0 && options.MinDifference <= 1.0, "Minimum difference must be in [0, 1].");
         Require(options.MaxQValue > 0.0 && options.MaxQValue <= 1.0, "q-value cutoff must be in (0, 1].");
+        Require(options.Context is not { } context || Enum.IsDefined(context), "Unknown context.");
         Require(Enum.IsDefined(options.QValueMethod) && Enum.IsDefined(options.Direction) && Enum.IsDefined(options.PairTest)
             && Enum.IsDefined(options.Overdispersion) && Enum.IsDefined(options.DispersionTest) && Enum.IsDefined(options.Effect),
             "Unknown option value.");
+        Require(Enum.IsDefined(options.CoverageNormalization), "Unknown coverage normalisation.");
+        Require((options.MinCoverage is not { } lc || double.IsFinite(lc)) && (options.HighCoverage is not { } hc || double.IsFinite(hc)),
+            "Coverage cut-offs must be finite.");
+        Require((options.LowCoveragePercentile is not { } lp || (lp >= 0.0 && lp <= 100.0))
+            && (options.HighCoveragePercentile is not { } hp || (hp >= 0.0 && hp <= 100.0)),
+            "Coverage percentiles must lie in [0, 100].");
         int smallestGroup = Math.Min(controlCount, samples.Length - controlCount);
         Require(options.MinSamplesPerGroup is not { } minimum || (minimum >= 1 && minimum <= smallestGroup),
             "Minimum samples per group must be between 1 and the size of the smallest group.");
@@ -364,15 +396,15 @@ public static partial class EpigeneticsAnalyzer
 
         // tileMethylCounts: numTiles = floor((max.length − (win.size − step.size))/step.size) + 1 (at least 1), per sample.
         long maxLength = covered.Max(s => (long)s.Position) + 1;
-        long lastTile = Math.Max(1, FloorDiv(maxLength - ((long)windowSize - step), step) + 1) - 1;
+        long lastTile = Math.Max(1, IntegerMath.FloorDivide(maxLength - ((long)windowSize - step), step) + 1) - 1;
 
         foreach (var site in covered)
         {
             long position = site.Position;
-            long first = -FloorDiv((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
+            long first = -IntegerMath.FloorDivide((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
             if (position >= 0)
                 first = Math.Max(0, first);
-            long last = Math.Min(FloorDiv(position, step), lastTile);
+            long last = Math.Min(IntegerMath.FloorDivide(position, step), lastTile);
             long methylated = MethylatedReads(site);
             for (long tile = first; tile <= last; tile++)
             {
@@ -390,12 +422,6 @@ public static partial class EpigeneticsAnalyzer
         return tiles;
     }
 
-    private static long FloorDiv(long value, long divisor)
-    {
-        long q = value / divisor;
-        return value % divisor < 0 ? q - 1 : q;
-    }
-
     // One united window: the counts of the samples that cover it (control samples first).
     private sealed record TestedWindow(TileCounts[] Counts, int[] Samples);
 
@@ -406,13 +432,21 @@ public static partial class EpigeneticsAnalyzer
         int step,
         DmrOptions options)
     {
-        var tiles = samples.Select(sample =>
+        // methRead (context, one record per position, the last wins) -> filterByCoverage (per sample) -> normalizeCoverage (across samples).
+        var prepared = samples.Select(sample =>
         {
-            // One record per position, the last wins.
             var byPosition = new Dictionary<int, MethylationSite>();
             foreach (var s in sample)
-                byPosition[s.Position] = s;
-            IReadOnlyCollection<MethylationSite> sites = byPosition.Values;
+                if (options.Context is not { } context || s.Type == context)
+                    byPosition[s.Position] = s;
+            return ApplyCoverageFilter(byPosition.Values.ToList(), options.MinCoverage, options.LowCoveragePercentile,
+                options.HighCoverage, options.HighCoveragePercentile);
+        }).ToList();
+        prepared = ApplyCoverageNormalization(prepared, options.CoverageNormalization);
+
+        var tiles = prepared.Select(sample =>
+        {
+            IReadOnlyCollection<MethylationSite> sites = sample;
             if (options.Destrand)
                 sites = MergeStrands(sites);
             return TileSample(sites, options.WindowSize, step, options.MinCpGCount);

@@ -1118,36 +1118,75 @@ public partial class AnnotationTools
 
     /// <summary>Compute CpG observed/expected ratio.</summary>
     [McpServerTool(Name = "cpg_observed_expected", Title = "Epigenetics — CpG O/E Ratio", ReadOnly = true)]
-    [Description("Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.")]
+    [Description("Compute CpG observed/expected ratio. expectedModel 'gardiner_garden_frommer' (default): CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps); 'saxonov': 4·CpG·N/(C+G)² (Saxonov, Berg & Brutlag 2006: expected CpG = (GC content/2)²). Not the dinucleotide ρ_CG.")]
     public static CpGObservedExpectedResult CpGObservedExpected(
-        [Description("Nucleotide sequence")] string sequence)
+        [Description("Nucleotide sequence")] string sequence,
+        [Description("Expected-CpG model: 'gardiner_garden_frommer' (default) or 'saxonov'")] string expectedModel = "gardiner_garden_frommer")
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var ratio = EpigeneticsAnalyzer.CalculateCpGObservedExpected(sequence);
+        var ratio = EpigeneticsAnalyzer.CalculateCpGObservedExpected(sequence, ParseCpGExpectedModel(expectedModel, nameof(expectedModel)));
         return new CpGObservedExpectedResult(ratio);
     }
 
-    /// <summary>Identify CpG islands using Gardiner-Garden &amp; Frommer criteria.</summary>
+    private static CpGExpectedModel ParseCpGExpectedModel(string value, string parameterName) =>
+        (value ?? "").Trim().ToLowerInvariant().Replace('-', '_') switch
+        {
+            "gardiner_garden_frommer" or "ggf" or "gg&f" => CpGExpectedModel.GardinerGardenFrommer,
+            "saxonov" => CpGExpectedModel.Saxonov,
+            _ => throw new ArgumentException($"Unknown expectedModel '{value}'; use 'gardiner_garden_frommer' or 'saxonov'", parameterName)
+        };
+
+    /// <summary>Identify CpG islands (Takai &amp; Jones search, EMBOSS newcpgreport or UCSC cpgIslandExt).</summary>
     [McpServerTool(Name = "find_cpg_islands", Title = "Epigenetics — Find CpG Islands", ReadOnly = true)]
-    [Description("Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.")]
+    [Description("Identify CpG islands. method 'takai_jones' (default): the Takai & Jones (2002) search algorithm with Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E; ≥ thresholds). 'emboss': EMBOSS newcpgreport 6.6.0 (100-bp window averaged over 10 positions, strict > thresholds, minGc as percent; its trailing island ends one base early). 'ucsc': UCSC cpgIslandExt (cpg_lh running score, strict > thresholds, length > minLength). preset 'gardiner_garden_frommer' (200 bp, GC 0.5, O/E 0.6), 'takai_jones_2002' (500 bp, GC 0.55, O/E 0.65) or 'takai_jones_2002_saxonov' sets the thresholds; explicit parameters override it. expectedModel 'saxonov' uses Saxonov et al. 2006 O/E in the takai_jones method.")]
     public static FindCpGIslandsResult FindCpGIslands(
         [Description("Nucleotide sequence")] string sequence,
-        [Description("Minimum island length (nt)")] int minLength = 200,
-        [Description("Minimum GC fraction (0..1)")] double minGc = 0.5,
-        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6,
-        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)")] int joinGap = 100,
-        [Description("Search window in bp (omit = min(minLength, 200), the Takai & Jones window)")] int? windowLength = null,
-        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)")] int minWindowCpGCount = 0)
+        [Description("Minimum island length (nt); default 200 (preset or G-G&F)")] int? minLength = null,
+        [Description("Minimum GC fraction (0..1); default 0.5 (preset or G-G&F)")] double? minGc = null,
+        [Description("Minimum CpG observed/expected ratio; default 0.6 (preset or G-G&F)")] double? minCpGRatio = null,
+        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables); method takai_jones only")] int joinGap = 100,
+        [Description("Search window in bp (takai_jones: omit = min(minLength, 200); emboss: omit = 100, the newcpgreport -window)")] int? windowLength = null,
+        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7); method takai_jones only")] int minWindowCpGCount = 0,
+        [Description("Detection method: 'takai_jones' (default), 'emboss' or 'ucsc'")] string method = "takai_jones",
+        [Description("Named criteria preset: 'gardiner_garden_frommer', 'takai_jones_2002' or 'takai_jones_2002_saxonov'; omit for G-G&F defaults")] string? preset = null,
+        [Description("Expected-CpG model of the O/E criterion (method takai_jones): 'gardiner_garden_frommer' (default) or 'saxonov'; omit = the preset's model")] string? expectedModel = null,
+        [Description("Window step of method emboss (newcpgreport -shift, default 1)")] int embossShift = 1)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var islands = EpigeneticsAnalyzer
-            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)
-            .Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio))
-            .ToList();
+        var criteria = (preset ?? "").Trim().ToLowerInvariant().Replace('-', '_') switch
+        {
+            "" or "gardiner_garden_frommer" => CpGIslandCriteria.GardinerGardenFrommer1987,
+            "takai_jones_2002" => CpGIslandCriteria.TakaiJones2002,
+            "takai_jones_2002_saxonov" => CpGIslandCriteria.TakaiJones2002Saxonov,
+            _ => throw new ArgumentException($"Unknown preset '{preset}'; use 'gardiner_garden_frommer', 'takai_jones_2002' or 'takai_jones_2002_saxonov'", nameof(preset))
+        };
+        int length = minLength ?? criteria.MinLength;
+        double gc = minGc ?? criteria.MinGc;
+        double ratio = minCpGRatio ?? criteria.MinCpGRatio;
+        var model = expectedModel is null ? criteria.ExpectedModel : ParseCpGExpectedModel(expectedModel, nameof(expectedModel));
+
+        IEnumerable<(int Start, int End, double GcContent, double CpGRatio)> found;
+        switch ((method ?? "").Trim().ToLowerInvariant())
+        {
+            case "takai_jones" or "takai-jones" or "":
+                found = EpigeneticsAnalyzer.FindCpGIslands(sequence, length, gc, ratio, joinGap, windowLength, minWindowCpGCount, model);
+                break;
+            case "emboss":
+                found = EpigeneticsAnalyzer.FindCpGIslandsEmboss(
+                    sequence, windowLength ?? EpigeneticsAnalyzer.EmbossCpGWindow, embossShift, length, ratio, gc * 100.0);
+                break;
+            case "ucsc":
+                found = EpigeneticsAnalyzer.FindCpGIslandsUcsc(sequence, length, gc, ratio);
+                break;
+            default:
+                throw new ArgumentException($"Unknown method '{method}'; use 'takai_jones', 'emboss' or 'ucsc'", nameof(method));
+        }
+
+        var islands = found.Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio)).ToList();
         return new FindCpGIslandsResult(islands);
     }
 
@@ -1256,13 +1295,13 @@ public partial class AnnotationTools
 
     /// <summary>Identify differentially methylated regions between two groups of samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
+    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context) and pre-processed per sample with methylKit filterByCoverage (minCoverage / lowCoveragePercentile / maxCoverage / highCoveragePercentile) and normalizeCoverage (median / mean) before tiling; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
     public static FindDmrsResult FindDmrs(
         [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
         [Description("Tiling window width (bp)")] int windowSize = 1000,
         [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
-        [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
+        [Description("Minimum covered cytosines per sample and window (methylKit tileMethylCounts cov.bases; default 0)")] int minCpGCount = 0,
         [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
         [Description("Multiple-testing adjustment: 'SLIM' (methylKit default), 'BH', 'fdr', 'holm', 'hochberg', 'hommel', 'bonferroni', 'BY', 'none' or 'qvalue'")] string qValueMethod = "SLIM",
         [Description("Distance between window starts in bp (methylKit step.size); omit for non-overlapping windows")] int? stepSize = null,
@@ -1275,7 +1314,13 @@ public partial class AnnotationTools
         [Description("Replicates: 'F' (default; F test when overdispersion > 1) or 'Chisq'")] string test = "F",
         [Description("Replicates: definition of the difference, 'wmean' (default), 'mean' or 'predicted'")] string effect = "wmean",
         [Description("Replicates: minimum samples per group covering a window (methylKit min.per.group); omit to require all")] int? minSamplesPerGroup = null,
-        [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null)
+        [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null,
+        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none",
+        [Description("methylKit filterByCoverage lo.count, per sample before tiling: drop sites with coverage below this; omit = off")] double? minCoverage = null,
+        [Description("methylKit filterByCoverage lo.perc in [0,100] (overrides minCoverage); omit = off")] double? lowCoveragePercentile = null,
+        [Description("methylKit filterByCoverage hi.count: drop sites with coverage at or above this; omit = off")] double? maxCoverage = null,
+        [Description("methylKit filterByCoverage hi.perc in [0,100] (e.g. 99.9; overrides maxCoverage); omit = off")] double? highCoveragePercentile = null,
+        [Description("methylKit normalizeCoverage across samples after the filter: 'none' (default), 'median' or 'mean'")] string normalizeCoverage = "none")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
@@ -1320,7 +1365,20 @@ public partial class AnnotationTools
                 ("mean", EpigeneticsAnalyzer.DmrEffect.Mean),
                 ("predicted", EpigeneticsAnalyzer.DmrEffect.Predicted)),
             MinSamplesPerGroup = minSamplesPerGroup,
-            Covariates = covariates
+            Covariates = covariates,
+            MinCoverage = minCoverage,
+            LowCoveragePercentile = lowCoveragePercentile,
+            HighCoverage = maxCoverage,
+            HighCoveragePercentile = highCoveragePercentile,
+            CoverageNormalization = ParseDmrChoice(normalizeCoverage, nameof(normalizeCoverage),
+                ("none", EpigeneticsAnalyzer.CoverageNormalization.None),
+                ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+                ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean)),
+            Context = ParseDmrChoice<EpigeneticsAnalyzer.MethylationType?>(context, nameof(context),
+                ("none", null),
+                ("CpG", EpigeneticsAnalyzer.MethylationType.CpG),
+                ("CHG", EpigeneticsAnalyzer.MethylationType.CHG),
+                ("CHH", EpigeneticsAnalyzer.MethylationType.CHH))
         };
 
         var controls = new[] { sample1 }.Concat(additionalControlSamples ?? []).Select(s => s?.Select(FromDto)!).ToList();
@@ -1354,6 +1412,7 @@ public partial class AnnotationTools
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
         [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         var decoder = ParseChromatinMethod(method);
@@ -1365,15 +1424,16 @@ public partial class AnnotationTools
         ValidateSignal(h3k9me3, nameof(h3k9me3));
 
         var state = EpigeneticsAnalyzer.PredictChromatinState(
-            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, method: decoder);
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, decoder);
         return new PredictChromatinStateResult(state.ToString());
     }
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= presenceThreshold, which the caller states). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
         [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
@@ -1381,7 +1441,7 @@ public partial class AnnotationTools
 
         var input = modifications.Select(m => (m.Start, m.End, m.Mark, m.Signal));
         var annotations = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(input, method: decoder)
+            .AnnotateHistoneModifications(input, presenceThreshold, decoder)
             .Select(h => new HistoneModificationAnnotationDto(
                 h.Start, h.End, h.Mark, h.Signal, h.PredictedState.ToString()))
             .ToList();
@@ -1393,9 +1453,9 @@ public partial class AnnotationTools
     [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit; peakType is the constant 'narrowPeak' (MACS output class, not a strength grade). nearbyGenes lists the ids of the optional genes intervals that overlap the region. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
-        [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
-        [Description("Minimum region width (bp)")] int minWidth = 100,
-        [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
+        [Description("Signal cutoff for an accessible bin (inclusive; macs3 bdgpeakcall -c, default 5)")] double threshold = 5,
+        [Description("Minimum region width in bp (macs3 bdgpeakcall -l, default 200)")] int minWidth = 200,
+        [Description("Maximum gap in bp between accessible bins merged into one region (macs3 bdgpeakcall -g, default 30)")] int maxGap = 30,
         [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1,
         [Description("Optional gene/feature intervals (id, start, end; half-open) in the signal's coordinates; overlapping ones populate nearbyGenes")] IReadOnlyList<GeneIntervalInputDto>? genes = null)
     {

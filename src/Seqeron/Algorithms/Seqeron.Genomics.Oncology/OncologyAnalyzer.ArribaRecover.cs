@@ -14,7 +14,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public delegate IReadOnlyList<ArribaGene> ArribaGenesAt(int contig, int position);
 
-    /// <summary>Arriba default (<c>-q</c>, <c>options.high_expression_quantile</c> = 0.998 is passed literally by <c>main()</c> to <c>recover_both_spliced</c>).</summary>
+    /// <summary>Arriba default (<c>-Q</c>, <c>options.high_expression_quantile</c> = 0.998 is passed literally by <c>main()</c> to <c>recover_both_spliced</c>).</summary>
     public const float DefaultArribaHighExpressionQuantile = 0.998f;
 
     // `find_top_expressed_genes`: chimeric reads per gene (genes of MATE1 and of MATE2 / SUPPLEMENTARY) and the read count at the quantile of the genes sorted by

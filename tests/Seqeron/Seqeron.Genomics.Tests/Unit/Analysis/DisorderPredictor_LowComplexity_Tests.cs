@@ -250,6 +250,92 @@ public class DisorderPredictor_LowComplexity_Tests
         Assert.That(mismatches, Is.Empty);
     }
 
+    // R2-A14 — SegOptions overload: the options of `seg` (-t trim limit, -m minimum high-complexity length, -o overlapping segments)
+    // against the original program on the 300 sequences of the corpus (200 merge runs with -m 1/5/20/50, 100 -o runs).
+    [Test]
+    public void PredictLowComplexityRegions_SegOptions_EqualsNcbiSegOnOptionsCorpus()
+    {
+        using var stream = typeof(DisorderPredictor_LowComplexity_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Disorder.ncbi_seg_options_oracle.tsv")!;
+        using var reader = new System.IO.StreamReader(stream);
+
+        int cases = 0, overlapRuns = 0, mergeRunsWithMinHigh = 0, overlapping = 0;
+        var mismatches = new List<string>();
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            if (line.StartsWith('#')) continue;
+            var f = line.Split('\t');
+            bool overlapMode = f[4] == "overlap";
+            var options = SegOptions.NcbiSeg with
+            {
+                Window = int.Parse(f[0], CultureInfo.InvariantCulture),
+                Locut = double.Parse(f[1], CultureInfo.InvariantCulture),
+                Hicut = double.Parse(f[2], CultureInfo.InvariantCulture),
+                MaxTrim = int.Parse(f[3], CultureInfo.InvariantCulture),
+                MergeOverlaps = !overlapMode,
+                MinHighComplexityLength = int.Parse(f[5], CultureInfo.InvariantCulture),
+            };
+            var actual = Spans(DisorderPredictor.PredictLowComplexityRegions(f[6], options));
+            cases++;
+            if (overlapMode) overlapRuns++;
+            else if (options.MinHighComplexityLength > 0) mergeRunsWithMinHigh++;
+            if (overlapMode && actual.Zip(actual.Skip(1), (a, b) => b.Item1 <= a.Item2).Any(x => x)) overlapping++;
+            if (string.Join(";", actual.Select(s => $"{s.Item1}-{s.Item2}")) != f[7])
+                mismatches.Add(line);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cases, Is.EqualTo(300));
+            Assert.That(overlapRuns, Is.EqualTo(100));
+            Assert.That(mergeRunsWithMinHigh, Is.GreaterThan(100), "the corpus must exercise seg -m");
+            Assert.That(overlapping, Is.GreaterThan(0), "the corpus must contain -o runs whose segments overlap");
+            Assert.That(mismatches, Is.Empty);
+        });
+    }
+
+    // R2-A14 — the default-option overload is the SegOptions overload at SegOptions.NcbiSeg (maxTrim 100, merge on).
+    [TestCase(P53)]
+    [TestCase("QQQQQQQQQQQQQQQQQQQQACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYAAAAAAAAAAAAAAAAAAAA")]
+    [TestCase("qqqqqqqqqqqqXXqqqqqqqqqqqq")]
+    public void PredictLowComplexityRegions_SegOptionsNcbiSeg_EqualsWindowOverload(string sequence)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(DisorderPredictor.PredictLowComplexityRegions(sequence, SegOptions.NcbiSeg),
+                Is.EqualTo(DisorderPredictor.PredictLowComplexityRegions(sequence)));
+            Assert.That(DisorderPredictor.PredictLowComplexityRegions(sequence, SegOptions.NcbiSeg with { Window = 15, Locut = 2.0, Hicut = 2.4 }, 20),
+                Is.EqualTo(DisorderPredictor.PredictLowComplexityRegions(sequence, 15, 2.0, 2.4, 20)));
+        });
+    }
+
+    // R2-A14 — one algorithm, two entry points: the type-labelled overload and B14's entropy-reporting
+    // ProteinMotifFinder.FindLowComplexityRegions return the same spans for the same options.
+    [TestCase(SegCompatibility.None)]
+    [TestCase(SegCompatibility.BlastPlus)]
+    [TestCase(SegCompatibility.NcbiSeg)]
+    public void PredictLowComplexityRegions_SegOptions_SameSpansAsProteinMotifFinder(SegCompatibility compatibility)
+    {
+        var options = new SegOptions { Compatibility = compatibility, MergeOverlaps = false };
+        Assert.That(
+            Spans(DisorderPredictor.PredictLowComplexityRegions(P53, options)),
+            Is.EqualTo(Seqeron.Genomics.Analysis.ProteinMotifFinder.FindLowComplexityRegions(P53, options).Select(r => (r.Start, r.End)).ToArray()));
+    }
+
+    // R2-A14 — options are validated eagerly (before enumeration), as the other overload validates the window.
+    [Test]
+    public void PredictLowComplexityRegions_SegOptions_InvalidArguments_ThrowOnCall()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions(null!, SegOptions.NcbiSeg), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", (SegOptions)null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", SegOptions.NcbiSeg with { Window = 0 }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", SegOptions.NcbiSeg with { MaxTrim = -1 }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", SegOptions.NcbiSeg with { MinHighComplexityLength = -1 }), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
     #endregion
 
     #region PredictLowComplexityRegions — SHOULD / Corner

@@ -197,3 +197,27 @@
    substitution-major (C>A,C>G,C>T,T>A,T>C,T>G) then 5'(A,C,G,T) then 3'(A,C,G,T) order for determinism
    (COSMIC plot order). SigProfilerMatrixGenerator `.SBS96` / COSMIC v3.x reference files use ordinal label order,
    which equals this list sorted ordinally (M11, 2026-09-28). Align by label, never by position.
+
+---
+
+## 8. Addendum 2026-12-25 (B23 WP22): variants to catalog
+
+| # | Case | Oracle | Status |
+|---|------|--------|--------|
+| G1 | 1 130 random cases (contigs, variants, skips) through the real SigProfilerMatrixGenerator 1.6.0 | `sigprofiler_sbs96_oracle.txt.gz` | ✅ catalog, `total_analyzed`, `skipped_count` and the skips per message |
+| G2 | adjacent substitutions and a two-base substitution are both counted twice in SBS96 | reference code + oracle cases marked `ADJ` | ✅ |
+| G3 | every skip reason once, by hand | the rules of §4.4 of the algorithm doc | ✅ |
+| G4 | `VariantAnnotator.Variant` overload | — | ✅ |
+| G5 | catalog → `NormalizeToTrinucleotideFrequencies` → `FitSignaturesGreedy` compiles and fits without a conversion | — | ✅ |
+| G6 | `EnumerateSbs96ChannelsInFileOrder` vs plot order, vector round trip, missing channel refused | COSMIC file order | ✅ |
+| G7 | `ReadSignatureMatrix` on the COSMIC / `.SBS96` layout, then a label-aligned fit; malformed input | — | ✅ |
+| G8 | the two trinucleotide tables cannot be cast to `Dictionary` and changed | — | ✅ |
+| G9 | a partial catalog is normalised over the channels present (deconstructSigs `getTriContextFraction`) while the label-keyed fit refuses it (`whichSignatures`) | deconstructSigs 1.9.0 R source | ✅ |
+
+**In-scope cases:** 25 | **✅:** 25
+
+## 9. Addendum 2026-12-25 (B23 WP24, WP27): chain test
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 1 and 2 of the chain: called variants to the SBS96 catalog with `total_analyzed`, and the exome-to-genome normalisation of the catalog. The catalog is the input of the extraction, the refit and the bootstrap in the same test | SigProfilerMatrixGenerator 1.6.0 and deconstructSigs 1.9.0, executed |

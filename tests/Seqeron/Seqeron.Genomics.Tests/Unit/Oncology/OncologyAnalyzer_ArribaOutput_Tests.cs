@@ -26,10 +26,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(cases.SelectMany(c => c.Differences).Take(20), Is.Empty);
-            Assert.That(cases, Has.Count.EqualTo(18));
+            Assert.That(cases, Has.Count.EqualTo(25));
             Assert.That(cases.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
             {
-                ["ABORT"] = 1, ["DROW"] = 902, ["ERROR"] = 17, ["LENGTH"] = 17, ["MAPPED"] = 17, ["ROW"] = 81, ["STAGE"] = 1332, ["STRANDED"] = 13, ["VIRAL"] = 144, ["WARNINGS"] = 34
+                ["ABORT"] = 1, ["DROW"] = 1153, ["ERROR"] = 24, ["LENGTH"] = 24, ["MAPPED"] = 24, ["ROW"] = 110, ["STAGE"] = 1892, ["STRANDED"] = 19, ["VIRAL"] = 200, ["WARNINGS"] = 48
             }));
         });
     }
@@ -61,6 +61,194 @@ public class OncologyAnalyzer_ArribaOutput_Tests
             Assert.That(OracleRows.Value.Select(r => r["peptide_sequence"].Count(c => c == '|')).ToHashSet(), Is.EquivalentTo(new[] { 0, 1, 2 }));
             Assert.That(OracleRows.Value.Count(r => r["peptide_sequence"].Contains('?', StringComparison.Ordinal)), Is.GreaterThan(1));
             Assert.That(OracleRows.Value.Count(r => r["gene1"].Contains("),", StringComparison.Ordinal)), Is.GreaterThan(1), "closest genes on both sides");
+        });
+    }
+
+    /// <summary>
+    /// The public functions for one fusion give the column <c>retained_protein_domains</c> of the original when they get the strands that Arriba has predicted (A2-46). Without strands they take the one that follows from the
+    /// side of the breakpoint; the original differs from that when it cannot predict the strands, and for read-through events without split reads, whose 5' gene is a guess.
+    /// </summary>
+    [Test]
+    public void GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba()
+    {
+        int rows = 0;
+        var mismatches = new List<string>();
+        var differences = new List<(ArribaOutputRow Row, string FromBreakpoint)>();
+        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DOMAIN") && c.Contains("DROW")))
+        {
+            ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(stored);
+            ArribaRun run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
+            FusionProteinDomainAnnotation domains = LoadProteinDomains(stored["DOMAIN"], new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray()));
+            ArribaOutputRow[] actual = [.. GetArribaOutputRows(run), .. GetArribaOutputRows(run, discarded: true)];
+            string[] expected = [.. stored["ROW"].Skip(1), .. stored["DROW"].Skip(1)]; // without the header
+            Assert.That(actual, Has.Length.EqualTo(expected.Length));
+            foreach ((ArribaOutputRow row, string line) in actual.Zip(expected))
+            {
+                string column = line.Split('\t')[17];
+                (string predicted, string fromBreakpoint) = RetainedDomains(domains, row.Event);
+                if (predicted != column)
+                {
+                    mismatches.Add($"{line} <> {predicted}");
+                }
+
+                if (fromBreakpoint != column)
+                {
+                    differences.Add((row, fromBreakpoint));
+                }
+
+                rows++;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mismatches, Is.Empty);
+            Assert.That(rows, Is.EqualTo(731));
+            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(50));
+            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(37));
+            Assert.That(differences, Has.Count.EqualTo(50 + 37));
+        });
+    }
+
+    /// <summary>
+    /// The lines of the original whose strands do not follow from the sides of the breakpoints (A2-50): with the strands that Arriba has predicted, <see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene,
+    /// FusionGenomicBreakpoint, FusionTranscribedStrand, FusionGene, FusionGenomicBreakpoint, FusionTranscribedStrand, FusionTranscriptOptions)"/> gives their isoforms and senses. The strand of the side
+    /// gives other isoforms for some of them, which shows that the lines can tell the difference.
+    /// </summary>
+    [Test]
+    public void ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba()
+    {
+        var mismatches = new List<string>();
+        int unknown = 0, other = 0, withIsoform = 0, wrongWithoutStrand = 0, nonTemplateBasesFirst = 0, framesOfTheFarEnd = 0;
+        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DROW")))
+        {
+            ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(stored);
+            ArribaRun run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
+            var annotation = new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray());
+            IEnumerable<string> lines = stored["ROW"].Skip(1).Concat(stored["DROW"].Skip(1)); // without the header
+            foreach ((ArribaFusionEvent f, string line) in GetArribaOutputRows(run).Concat(GetArribaOutputRows(run, discarded: true)).Select(r => r.Event).Zip(lines))
+            {
+                (ArribaGene Gene, int Breakpoint, BreakpointDirection Direction, FusionTranscribedStrand Strand) one = (f.Gene1, f.Breakpoint1, f.Direction1, f.TranscribedStrand1),
+                    two = (f.Gene2, f.Breakpoint2, f.Direction2, f.TranscribedStrand2), five = f.TranscriptStartsInGene1 ? one : two, three = f.TranscriptStartsInGene1 ? two : one;
+                string[] columns = line.Split('\t');
+                bool hasReads = columns[27] != "." || f.PredictedStrandsAmbiguous; // without reads that are no duplicates the original has no transcript, and so no isoforms
+                if (five.Gene.Source is not { } gene5 || three.Gene.Source is not { } gene3 || !hasReads
+                    || five.Strand == (five.Direction == BreakpointDirection.Downstream ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse))
+                {
+                    continue;
+                }
+
+                FusionGenomicBreakpoint at5 = At(five.Gene, five.Breakpoint, five.Direction), at3 = At(three.Gene, three.Breakpoint, three.Direction);
+                var options = new FusionTranscriptOptions(TranscribedSegments5Prime: AlignedBlocks(f, f.TranscriptStartsInGene1, five.Breakpoint, five.Direction),
+                    TranscribedSegments3Prime: AlignedBlocks(f, !f.TranscriptStartsInGene1, three.Breakpoint, three.Direction));
+                FusionTranscriptResolution r = ResolveFusionTranscripts(annotation, gene5, at5, five.Strand, gene3, at3, three.Strand, options), withoutStrand = ResolveFusionTranscripts(annotation, gene5, at5, gene3, at3, options);
+                string expected = string.Join(' ', columns[2][0] == columns[2][2], columns[3][0] == columns[3][2], columns[22], columns[23], ".");
+                string Text(FusionTranscriptResolution x) => string.Join(' ', x.FivePrimeSense, x.ThreePrimeSense, x.Selected?.FivePrime.TranscriptId ?? ".", x.ThreePrimeTranscript?.TranscriptId ?? ".",
+                    x.FrameStatus == BreakpointFrameStatus.NotPredicted ? "." : x.FrameStatus);
+                if (columns[15] != ".")
+                {
+                    // Split reads that a filter has discarded: the original takes the far end of the reads for the junction and predicts a frame there. ResolveFusionTranscripts does not.
+                    Assert.That((f.SplitReads1 + f.SplitReads2, f.SplitReadList1.Count + f.SplitReadList2.Count > 0), Is.EqualTo((0, true)));
+                    framesOfTheFarEnd++;
+                }
+
+                if (columns[27].Split('|') is [var first, _, _] && !first.Any(char.IsAsciiLetterUpper))
+                {
+                    // The original puts the non-template bases next to the breakpoint, which is the wrong end here, so that they come first. It then takes them for the 5' part and finds no isoform.
+                    Assert.That((columns[22], r.FrameStatus), Is.EqualTo((".", BreakpointFrameStatus.NotPredicted)));
+                    nonTemplateBasesFirst++;
+                    continue;
+                }
+
+                if (Text(r) != expected)
+                {
+                    mismatches.Add($"{line} <> {Text(r)}");
+                }
+
+                unknown += five.Strand == FusionTranscribedStrand.Unknown ? 1 : 0;
+                other += five.Strand != FusionTranscribedStrand.Unknown ? 1 : 0;
+                withIsoform += r.Selected is not null ? 1 : 0;
+                wrongWithoutStrand += Text(withoutStrand) != expected ? 1 : 0;
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mismatches, Is.Empty);
+            Assert.That((unknown, other, withIsoform, wrongWithoutStrand, nonTemplateBasesFirst, framesOfTheFarEnd), Is.EqualTo((73, 4, 4, 68, 4, 2)));
+        });
+    }
+
+    /// <summary>The aligned blocks of the reads of one gene on the retained side of a breakpoint, 1-based. A split read of gene 1 has its supplementary alignment in gene 2 and the other way round.</summary>
+    private static List<(long, long)> AlignedBlocks(ArribaFusionEvent f, bool isGene1, int breakpoint, BreakpointDirection direction)
+    {
+        bool downstream = direction == BreakpointDirection.Downstream;
+        var blocks = new List<(long, long)>();
+        IEnumerable<ArribaAlignment> Reads(List<ArribaFragment> fragments, Func<ArribaFragment, IEnumerable<ArribaAlignment>> alignments) => fragments.Where(r => r.Filter != ArribaFilter.Duplicates).SelectMany(alignments);
+        foreach (ArribaAlignment mate in Reads(isGene1 ? f.SplitReadList1 : f.SplitReadList2, r => r.Alignments.Take(2))
+            .Concat(Reads(isGene1 ? f.SplitReadList2 : f.SplitReadList1, r => r.Alignments.Skip(2)))
+            .Concat(Reads(f.DiscordantMateList, r => r.Alignments.Where(m => m.Contig == (isGene1 ? f.Contig1 : f.Contig2) && m.ForwardStrand == downstream))))
+        {
+            long start = mate.Start + 1L;
+            foreach (ArribaCigarElement e in mate.Cigar.Where(e => e.Operation is not (ArribaCigarOperation.Insertion or ArribaCigarOperation.SoftClip or ArribaCigarOperation.HardClip or ArribaCigarOperation.Padding)))
+            {
+                long from = downstream ? start : Math.Max(start, breakpoint + 1L), to = downstream ? Math.Min(start + e.Length - 1, breakpoint + 1L) : start + e.Length - 1;
+                if (e.Operation != ArribaCigarOperation.ReferenceSkip && from <= to)
+                {
+                    blocks.Add((from, to));
+                }
+
+                start += e.Length;
+            }
+        }
+
+        return blocks;
+    }
+
+    private static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
+    {
+        int number = 0;
+        return ArribaPipelineOracle.Resource("arriba_output_oracle.txt.gz").GroupBy(l => number += l.StartsWith("CASE ", StringComparison.Ordinal) ? 1 : 0)
+            .Select(c => ArribaPipelineOracle.ByKind(c.ToArray())).Where(c => c.Contains("SAM")).ToArray();
+    });
+
+    private static (string Predicted, string FromBreakpoint) RetainedDomains(FusionProteinDomainAnnotation domains, ArribaFusionEvent f)
+    {
+        FusionGenomicBreakpoint at1 = At(f.Gene1, f.Breakpoint1, f.Direction1), at2 = At(f.Gene2, f.Breakpoint2, f.Direction2);
+        (FusionGene? gene5, FusionGenomicBreakpoint at5, FusionTranscribedStrand strand5) = f.TranscriptStartsInGene1 ? (f.Gene1.Source, at1, f.TranscribedStrand1) : (f.Gene2.Source, at2, f.TranscribedStrand2);
+        (FusionGene? gene3, FusionGenomicBreakpoint at3, FusionTranscribedStrand strand3) = f.TranscriptStartsInGene1 ? (f.Gene2.Source, at2, f.TranscribedStrand2) : (f.Gene1.Source, at1, f.TranscribedStrand1);
+        if (gene5 is not null && gene3 is not null)
+        {
+            return (AnnotateRetainedProteinDomains(domains, gene5, at5, strand5, gene3, at3, strand3), AnnotateRetainedProteinDomains(domains, gene5, at5, gene3, at3));
+        }
+
+        // an intergenic partner has no domains
+        string Column(Func<FusionGene, IReadOnlyList<RetainedProteinDomain>> five, Func<FusionGene, IReadOnlyList<RetainedProteinDomain>> three) =>
+            string.Join(',', gene5 is null ? [] : five(gene5)) + "|" + string.Join(',', gene3 is null ? [] : three(gene3)) is { Length: > 1 } text ? text : ".";
+        return (Column(g => GetRetainedProteinDomains(domains, g, at5, strand5), g => GetRetainedProteinDomains(domains, g, at3, strand3)),
+            Column(g => GetRetainedProteinDomains(domains, g, at5, isFivePrimePartner: true), g => GetRetainedProteinDomains(domains, g, at3, isFivePrimePartner: false)));
+    }
+
+    private static FusionGenomicBreakpoint At(ArribaGene gene, int position, BreakpointDirection direction) => new(gene.Source?.Chromosome ?? "", position + 1L, direction);
+
+    /// <summary>
+    /// Case 3000000, made by hand (two_isoforms in harness18.cpp; A2-47): the reads join gene A to an intergenic region, where they have one base. Both isoforms of A fit the reads; A1 has the longer coding region and
+    /// no start codon. Without an isoform of the 3' part the original tries the first isoform only, so the row says A1 and no reading frame, although A2 would be in-frame: that is its line for the same reads when
+    /// the GTF file has A2 alone.
+    /// </summary>
+    [TestCase(true, "A1", ".", ".")]
+    [TestCase(false, "A2", "in-frame", "DQETLDLAYINLCLAPQVSDGR")]
+    public void GetArribaOutputRows_NoThreePrimeIsoform_TriesOneFivePrimeIsoform(bool withLongerIsoform, string isoform, string frame, string peptide)
+    {
+        ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(StoredOutputCases.Value.Single(c => c["CASE"].Single() == "3000000"));
+        string gtf = string.Join('\n', input.Gtf.Split('\n').Where(l => withLongerIsoform || !l.Contains("\"A1\"", StringComparison.Ordinal)));
+        ArribaRun run = RunArriba(input.Assembly, BuildFusionGeneAnnotation(GffParser.Parse(gtf, GffParser.GffFormat.GTF)), input.Records, input.ChimericRecords, input.Options);
+        ArribaOutputRow row = GetArribaOutputRows(run, discarded: true).Single(r => r.Breakpoint2 == "chr1:2201");
+        Assert.Multiple(() =>
+        {
+            Assert.That((row.TranscriptId1, row.ReadingFrame, row.PeptideSequence), Is.EqualTo((isoform, frame, peptide)));
+            Assert.That((row.TranscriptId2, row.Site1, row.Site2), Is.EqualTo((".", "CDS/splice-site", "intergenic")));
+            Assert.That(row.FusionTranscript, Does.EndWith("GGTCTCCGATGGCCGCAC|A"));
         });
     }
 

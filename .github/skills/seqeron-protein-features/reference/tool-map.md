@@ -47,6 +47,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | COILS coiled-coil regions + probability (`windowSize` 14/21/28, `threshold`, `matrix`, `weightCorePositions`, `scoreAllRegisters`). | `predict_coiled_coils.md` |
 | `coiled_coil_profile` | `ProteinMotifFinder.PredictCoiledCoilProfile` | COILS score, probability and heptad position (`a`-`g`) of every residue. | `coiled_coil_profile.md` |
 | `find_protein_domains_hmm` | `ProteinMotifFinder.FindDomainHitsByHmm` | SH3, PDZ and WD40 domains by bundled Pfam HMMs (GA cutoffs, or `minBitScore`); envelope, bit score, E-value (`databaseSize`). | `find_protein_domains_hmm.md` |
+| `hmmalign` | `Plan7ProfileHmm.AlignSequence` | Whole-sequence alignment of each sequence to one HMMER3 profile (as `hmmalign`): 1-based coordinates, state path, PP codes, match columns; no score |
 | `hmmsearch` | `Plan7ProfileHmm.HmmSearch` | Any HMMER3 profile text against many sequences, with the options of `hmmsearch` (`cutoff="ga"` for Pfam). 1-based coordinates. | `hmmsearch.md` |
 | `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Domains with an exact PROSITE pattern: C2H2 zinc finger, WD signature, kinase ATP site, P-loop. | `find_protein_domains.md` |
 | `find_protein_motifs` | `ProteinMotifFinder.FindCommonMotifs` | Common protein sequence motifs. | `find_protein_motifs.md` |

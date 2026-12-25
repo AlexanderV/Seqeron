@@ -333,6 +333,8 @@ public static partial class EpigeneticsAnalyzer
             if (len == 0)
                 return post;
             var emit = new double[len][];
+            var emitLog = new double[len];
+            var order = new int[len];
             for (int t = 0; t < len; t++)
             {
                 emit[t] = new double[n];
@@ -340,55 +342,14 @@ public static partial class EpigeneticsAnalyzer
                 for (int s = 0; s < n; s++) lg[s] = LogEmission(s, bins[t]);
                 double mx = lg.Max();
                 for (int s = 0; s < n; s++) emit[t][s] = Math.Exp(lg[s] - mx);   // per-bin scaling cancels in the posterior
+                emitLog[t] = mx;
+                order[t] = t;
             }
 
-            var alpha = new double[len][];
-            var scale = new double[len];
-            alpha[0] = new double[n];
-            for (int s = 0; s < n; s++) alpha[0][s] = _initial[s] * emit[0][s];
-            scale[0] = alpha[0].Sum();
-            for (int s = 0; s < n; s++) alpha[0][s] /= scale[0];
-            for (int t = 1; t < len; t++)
-            {
-                alpha[t] = new double[n];
-                for (int j = 0; j < n; j++)
-                {
-                    double a = 0;
-                    for (int i = 0; i < n; i++) a += alpha[t - 1][i] * _transition[i, j];
-                    alpha[t][j] = a * emit[t][j];
-                }
-
-                scale[t] = alpha[t].Sum();
-                for (int j = 0; j < n; j++) alpha[t][j] /= scale[t];
-            }
-
-            var beta = new double[n];
-            Array.Fill(beta, 1.0);
-            post[len - 1] = Normalize(alpha[len - 1], beta);
-            for (int t = len - 2; t >= 0; t--)
-            {
-                var nb = new double[n];
-                for (int i = 0; i < n; i++)
-                {
-                    double b = 0;
-                    for (int j = 0; j < n; j++) b += _transition[i, j] * emit[t + 1][j] * beta[j];
-                    nb[i] = b / scale[t + 1];
-                }
-
-                beta = nb;
-                post[t] = Normalize(alpha[t], beta);
-            }
-
+            // The recursion LearnModel uses (ExpectationStep) with -scalebeta and the emission clamps off.
+            ScaledForwardBackward(_initial, _transition, order, emit, emitLog, new double[len, n], new double[len],
+                scaleBeta: false, scaleEmissions: true, onGamma: (t, gamma) => post[t] = (double[])gamma.Clone(), xiSum: null);
             return post;
-
-            static double[] Normalize(double[] a, double[] b)
-            {
-                var r = new double[a.Length];
-                double sum = 0;
-                for (int i = 0; i < r.Length; i++) { r[i] = a[i] * b[i]; sum += r[i]; }
-                for (int i = 0; i < r.Length; i++) r[i] /= sum;
-                return r;
-            }
         }
 
         /// <summary>
@@ -466,6 +427,13 @@ public static partial class EpigeneticsAnalyzer
     /// Het → Heterochromatin; TssBiv → BivalentPromoter; EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed;
     /// Quies → LowSignal.
     /// </summary>
+    /// <remarks>
+    /// <b>An API-level summary, not a result of the model</b> (audit R3-A7.3): the Roadmap release publishes per state only the
+    /// number, mnemonic, description and colour (<c>labelmap_/colormap_18_core_K27ac.tab</c>; the colour families, e.g. one
+    /// OrangeRed for TssFlnk/TssFlnkU/TssFlnkD and one Orange for EnhA1/EnhA2, are the only grouping it carries) and no
+    /// nine-class grouping, so the table cannot be derived from the release files. Use <see cref="RoadmapStateCall.Mnemonic"/>
+    /// when the published 18 states are needed.
+    /// </remarks>
     /// <exception cref="ArgumentException">The mnemonic is not an 18-state mnemonic.</exception>
     public static ChromatinState CollapseRoadmap18Mnemonic(string mnemonic)
     {
@@ -490,9 +458,14 @@ public static partial class EpigeneticsAnalyzer
     /// Collapses a Roadmap 15-state mnemonic (<see cref="ChromHmmModel.Roadmap15CoreMarks"/>) to <see cref="ChromatinState"/>:
     /// TssA/TssAFlnk → ActivePromoter; TxFlnk/Tx/TxWk → Transcribed; EnhG/Enh → WeakEnhancer (the 15-state model has no H3K27ac,
     /// so an enhancer cannot be called active); ZNF/Rpts → ZnfRepeats; Het → Heterochromatin; TssBiv/BivFlnk → BivalentPromoter;
-    /// EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed; Quies → LowSignal. The collapse is a library summary of the
-    /// published mnemonics (labelmap_15_coreMarks.tab), not part of the Roadmap release.
+    /// EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed; Quies → LowSignal.
     /// </summary>
+    /// <remarks>
+    /// <b>An API-level summary, not a result of the model</b> (audit R3-A7.3): <c>labelmap_15_coreMarks.tab</c> publishes only the
+    /// mnemonic, description and colour of each state, no grouping into these nine classes (BivFlnk, "flanking bivalent TSS/Enh", is
+    /// assigned to BivalentPromoter by this library; EnhG "genic enhancers" and Enh "enhancers" both to WeakEnhancer because the model has
+    /// no H3K27ac). Use <see cref="RoadmapStateCall.Mnemonic"/> when the published 15 states are needed.
+    /// </remarks>
     /// <exception cref="ArgumentException">The mnemonic is not a Roadmap 15-state mnemonic.</exception>
     public static ChromatinState CollapseRoadmap15Mnemonic(string mnemonic)
     {
@@ -523,7 +496,7 @@ public static partial class EpigeneticsAnalyzer
     /// </remarks>
     public static RoadmapStateCall PredictRoadmapChromatinState(
         double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        double presenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
         => PredictRoadmapLocus(ChromHmmModel.Roadmap18CoreK27ac, CollapseRoadmap18Mnemonic,
             h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
 
@@ -535,7 +508,7 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     public static RoadmapStateCall PredictRoadmap15ChromatinState(
         double h3k4me3, double h3k4me1, double h3k36me3, double h3k27me3, double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        double presenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
         => PredictRoadmapLocus(ChromHmmModel.Roadmap15CoreMarks, CollapseRoadmap15Mnemonic,
             h3k4me3, h3k4me1, double.NaN, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
 

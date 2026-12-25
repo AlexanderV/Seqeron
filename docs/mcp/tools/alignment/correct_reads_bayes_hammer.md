@@ -18,11 +18,11 @@ Port of BayesHammer (Nikolenko, Korobeynikov, Alekseyev 2013, BMC Genomics 14 Su
 
 With `libraries` the tool corrects several libraries at once as `spades.py` does: one k-mer index over all of them (`CorrectReadsBayesHammerLibraries`; R16-WP12: corrected reads of every library equal the real `spades.py` corrected FASTQ on 52 datasets of 2-3 libraries), per-library results in `libraries` (F2276).
 
-The result lists the trimmed corrected reads (the real files pad the trimmed ends with `N`, available in C# as `Padded*Reads`). Single thread; the k-mer index order is the ascending 2-bit order (reference: perfect-hash order; only ties of equal-count k-mers), `tau > 1` is not ported (SPAdes never sets it), reads without quality get Phred 40. Oracle `bayeshammer_oracle.py`: 143 rows identical.
+The result lists the trimmed corrected reads (the real files pad the trimmed ends with `N`, available in C# as `Padded*Reads`). The ends are trimmed as `Read::trimNsAndBadQuality` / `trimLeftRight` do it: the left end is erased first and the right test then uses the shortened length, so after a left trim of `L` bases a bad right tail of at most `2L` bases stays in the read and is corrected. k-mers are numbered by the reference index (16 segments by `XXH3_64bits`, BooPHF rank inside a segment; `kmerOrder = spades`); this numbering decides the ties of equal-count k-mers and the order of the Hamming components, so `kmerOrder = ascending` (the earlier 2-bit order) corrects a few bases differently (30 of 300 generated datasets). Single thread, `tau > 1` is not ported (SPAdes never sets it), reads without quality get Phred 40. Oracles: real `spades.py --only-error-correction` reads (300 of 300 generated datasets equal, 2026-12-25) and `bayeshammer_oracle.py` (143 rows identical).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L118)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L147](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L147)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.5)
 
 ## Input Schema
@@ -49,16 +49,18 @@ The result lists the trimmed corrected reads (the real files pad the trimmed end
 | `maxIterations` | integer | No | `general_max_iterations` (default 1, as `spades.py`). |
 | `defaultQuality` | integer | No | Phred value for reads given without quality (default 40; extension, hammer requires FASTQ). |
 | `libraries` | array<object> | No | Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads). |
+| `kmerOrder` | string | No | `spades` (default): k-mer numbering of the `spades-hammer` perfect-hash index; `ascending`: the earlier 2-bit order. |
+| `includeFastq` | boolean | No | Default false. True adds the FASTQ records that `spades.py --only-error-correction` writes: N-padded corrected reads and their quality lines (input offset, `offset+2` at trimmed positions). |
 
 ## Output Schema
 
-`leftReads`, `rightReads` (surviving pairs, same order), `singleReads` (mates of dropped partners in pair order, then the corrected single reads), `pairIndices` (input pair index of every surviving pair), `libraries` (with the `libraries` input: `{leftReads, rightReads, singleReads, pairIndices}` per library; the top-level read arrays are then empty), counters of the last iteration `indexedKmers`, `solidKmers`, `nonReadCenters`, `expansionIterations`, `changedReads`, `changedNucleotides`, `uncorrectedNucleotides`, `totalNucleotides`, `iterations`.
+`leftReads`, `rightReads` (surviving pairs, same order), `singleReads` (mates of dropped partners in pair order, then the corrected single reads), `pairIndices` (input pair index of every surviving pair), `fastq` (with `includeFastq`: `{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}`, else null), `libraries` (with the `libraries` input: `{leftReads, rightReads, singleReads, pairIndices}` per library; the top-level read arrays are then empty), counters of the last iteration `indexedKmers`, `solidKmers`, `nonReadCenters`, `expansionIterations`, `changedReads`, `changedNucleotides`, `uncorrectedNucleotides`, `totalNucleotides`, `iterations`.
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| — | ArgumentException: quality count/length differs from the reads, a quality character outside Phred 0..93 for the offset, offset not determinable, unequal numbers of left and right reads |
+| — | ArgumentException: unknown `kmerOrder`, quality count/length differs from the reads, a quality character outside Phred 0..93 for the offset, offset not determinable, unequal numbers of left and right reads |
 | — | ArgumentOutOfRangeException: `maxIterations` < 1, negative `trimQuality`/`expandMaxIterations` |
 
 ## Examples

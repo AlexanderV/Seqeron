@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-004 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-25 (B23 review: aetiology map completed, legacy labels, input checks) |
 
 ## 1. Overview
 
@@ -17,6 +17,12 @@ normalized relative contributions; signatures contributing below a fixed cutoff 
 are mapped to their processes and aggregated, and the process with the largest aggregated contribution is the
 dominant process. It is a deterministic, threshold-driven classification built on the deconstructSigs
 presence rule [1] and the COSMIC SBS→aetiology map [3].
+
+Signature labels of older COSMIC releases are accepted as well: `SBS7`, `SBS10` and `SBS22` (the v3.0-v3.3
+labels that were later split, whose children all carry one aetiology) and the v2 `Signature.N` labels
+(`Signature 7`, `Signature_7`, `Signature.7` are the same label), but only for the v2 signatures for which the
+COSMIC v2 catalogue states an aetiology — the v2 numbering and the SBS numbering are not one to one
+(`OncologyAnalyzer.SignatureLabelAliases`, with the quoted source per entry).
 
 ## 2. Scientific / Formal Basis
 
@@ -76,8 +82,10 @@ contribution of a process P is `C(P) = Σ_{i: p(sᵢ)=P, wᵢ≥τ} wᵢ` (addit
 
 ### 3.3 Preconditions and Validation
 
-`exposures` null → `ArgumentNullException`; a null label → `ArgumentNullException`; a negative or NaN exposure
-→ `ArgumentException`; `contributionCutoff` NaN or outside `[0, 1)` → `ArgumentOutOfRangeException`. An empty
+`exposures` null → `ArgumentNullException`; a null label → `ArgumentNullException`; an exposure that is
+negative or not finite (NaN, ±∞), or a set of finite exposures whose sum is not finite, → `ArgumentException`
+(an infinite exposure made every contribution 0 and the result silently empty); `contributionCutoff` NaN or
+outside `[0, 1)` → `ArgumentOutOfRangeException`. An empty
 list, or one whose total is 0, yields an empty active set and `Unknown` dominant. Signature-label matching is
 case-insensitive; labels outside the COSMIC map resolve to `Unknown` and contribute to no recognized process.
 
@@ -122,7 +130,7 @@ case-insensitive; labels outside the COSMIC map resolve to `Unknown` and contrib
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `ClassifyMutationalProcess` | O(k log k) | O(k) | k signatures; the log k is the final ordering of ≤ 5 processes (effectively O(k)) |
+| `ClassifyMutationalProcess` | O(k log k) | O(k) | k signatures; the log k is the final ordering of the processes that are active, at most the 21 of the enum (effectively O(k)) |
 | `GetMutationalProcess` | O(1) | O(1) | dictionary lookup |
 
 ## 5. Implementation Notes
@@ -154,11 +162,23 @@ repository suffix tree is not applicable.
 **Intentionally simplified:**
 
 - Signatures that COSMIC itself lists with aetiology "Unknown" resolve to `Unknown`. Aetiologies are grouped into enum categories (e.g. SBS10a-d proofreading deficiency, SBS31/35 platinum); the grouping is a design choice, the per-label aetiology is verbatim COSMIC.
-- The map is the COSMIC v3.6 SBS set; legacy v2 labels without a/b suffix (e.g. "SBS7", "SBS10") are not mapped.
+- Of the COSMIC v2 signatures, only those with a stated aetiology are mapped (`SignatureLabelAliases`, §1); the other
+  15 v2 labels resolve to `Unknown` on purpose, because the v2 and the SBS numbering are not one to one.
 
 **Not implemented:**
 
-- Confidence-based presence (bootstrap-CI lower bound > 0); **users should rely on:** `OncologyAnalyzer.BootstrapExposures` (ONCO-SIG-003) for interval estimates, combined with this cutoff rule.
+- A presence rule read off the bootstrap confidence interval (e.g. "lower bound > 0"). None of the sources read for
+  this unit states such a rule: the presence decisions of MSA `run_NNLS.py` are contribution thresholds
+  (`weak_threshold`, `strong_threshold`), deconstructSigs uses the 6 % cut-off below, and sigminer tests a threshold
+  on the replicate exposures rather than the interval; the papers behind them were not re-read for this question. It
+  would also not be the same decision as the cut-off above (a signature with a narrow interval around 1 % of the
+  burden would become "present"). The confidence-based presence rule that *is* sourced is sigminer
+  `report_bootstrap_p_value` after Huang et al. 2018 [5]: the one-sided test that a signature's mean relative
+  exposure over the bootstrap replicates exceeds a threshold θ (default θ ∈ {0.01, 0.05, 0.1}), which this library
+  implements as `OncologyAnalyzer.BootstrapExposurePValues` (ONCO-SIG-003). **Users should rely on:** that
+  function for a presence decision with confidence, and on
+  `OncologyAnalyzer.BootstrapExposures` for the interval of an exposure; the 6 % cutoff here is the
+  deconstructSigs point-estimate rule and stays as it is.
 
 ## 6. Edge Cases and Limitations
 
@@ -171,7 +191,7 @@ repository suffix tree is not applicable.
 | Contribution exactly 0.06 | retained | strict `<` cutoff [2] |
 | Contribution just below 0.06 | excluded | `weights < signature.cutoff` [2] |
 | Unmapped SBS label | contributes to no process | COSMIC unknown aetiology |
-| Negative / NaN exposure | `ArgumentException` | invalid input |
+| Negative, NaN or infinite exposure, or a total that overflows | `ArgumentException` | invalid input; the result would silently be empty |
 
 ### 6.2 Limitations
 
@@ -198,6 +218,7 @@ var result = OncologyAnalyzer.ClassifyMutationalProcess(exposures);
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_ClassifyMutationalProcess_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyMutationalProcess_Tests.cs) — covers INV-01..INV-05
+- Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — the classification at the end of the chain variants → catalog → normalisation → extraction → matching → refit → bootstrap, against the original programs
 - Evidence: [ONCO-SIG-004-Evidence.md](../../../docs/Evidence/ONCO-SIG-004-Evidence.md)
 - Related algorithms: [Mutational_Signature_Fitting](Mutational_Signature_Fitting.md), [Mutational_Signature_Exposure_Bootstrap](Mutational_Signature_Exposure_Bootstrap.md)
 
@@ -207,3 +228,4 @@ var result = OncologyAnalyzer.ClassifyMutationalProcess(exposures);
 2. deconstructSigs reference implementation, `whichSignatures.R` (`signature.cutoff = 0.06`; `weights[weights < signature.cutoff] <- 0`). https://github.com/raerose01/deconstructSigs/blob/master/R/whichSignatures.R
 3. COSMIC Mutational Signatures — SBS (proposed aetiologies). Wellcome Sanger Institute. https://cancer.sanger.ac.uk/signatures/sbs/
 4. Alexandrov LB, Kim J, Haradhvala NJ, et al. 2020. The repertoire of mutational signatures in human cancer. *Nature* 578(7793):94–101. https://doi.org/10.1038/s41586-020-1943-3
+5. Huang X, Wojtowicz D, Przytycka TM. 2018. Detecting presence of mutational signatures in cancer with confidence. *Bioinformatics* 34(2):330–337. https://doi.org/10.1093/bioinformatics/btx604 (the citation is the one in the sigminer source of `sig_fit_bootstrap` / `report_bootstrap_p_value`, the presence rule of ONCO-SIG-003; the paper itself was not opened for this review)

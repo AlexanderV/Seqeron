@@ -59,16 +59,19 @@ public static partial class ProteinMotifFinder
         return SelectPrositeEntries(entries, PrositeEntryType.Profile, accessions, skipFrequentMotifs, nameof(accessions))
             .ConvertAll(Load);
 
-        static PrositeProfileEntry Load(PrositeEntry entry)
+        static PrositeProfileEntry Load(PrositeEntry entry) => new(entry, ParseEntryProfile(entry));
+    }
+
+    /// <summary>The profile of a <c>MATRIX</c> entry; a syntax error names the entry.</summary>
+    private static PrositeProfile ParseEntryProfile(PrositeEntry entry)
+    {
+        try
         {
-            try
-            {
-                return new PrositeProfileEntry(entry, PrositeProfile.Parse(entry.Matrix));
-            }
-            catch (FormatException e)
-            {
-                throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
-            }
+            return PrositeProfile.Parse(entry.Matrix);
+        }
+        catch (FormatException e) when (entry.Accession.Length > 0)
+        {
+            throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
         }
     }
 
@@ -109,14 +112,7 @@ public static partial class ProteinMotifFinder
         if (entry is null)
             throw new FormatException("No PROSITE profile entry: no MA line (content from column 6).");
 
-        try
-        {
-            return new PrositeProfileEntry(entry, PrositeProfile.Parse(entry.Matrix));
-        }
-        catch (FormatException e) when (entry.Accession.Length > 0)
-        {
-            throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
-        }
+        return new PrositeProfileEntry(entry, ParseEntryProfile(entry));
     }
 
     /// <summary>
