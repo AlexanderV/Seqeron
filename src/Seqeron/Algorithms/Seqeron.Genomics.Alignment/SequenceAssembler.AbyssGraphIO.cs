@@ -253,10 +253,11 @@ public static partial class SequenceAssembler
                 if (!addVertices || added.Count == 0) return;
                 for (int v = 0; v < added.Count; v += 2)
                 {
-                    string plus = added[v].Name;
-                    if (v + 1 >= added.Count || plus[^1] != '+' || added[v + 1].Name != plus[..^1] + "-")
+                    // the two strands of a contig may be listed in either order (abyss-paired-dbg -g writes name- first for some contigs)
+                    string first = added[v].Name;
+                    if (v + 1 >= added.Count || first[^1] is not ('+' or '-') || added[v + 1].Name != first[..^1] + (first[^1] == '+' ? "-" : "+"))
                         throw new ArgumentException("dot: vertices must be listed as name+ name- pairs.");
-                    AddNamed(plus[..^1], added[v].Length, added[v].Coverage);
+                    AddNamed(first[..^1], added[v].Length, added[v].Coverage);
                 }
 
                 added.Clear();

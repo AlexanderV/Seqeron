@@ -13,11 +13,25 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="MinKmerMultiplicity"><c>--kc</c>: remove k-mers with multiplicity below this.</param>
 /// <param name="BubbleLength"><c>-b</c>: pop bubbles shorter than this many bases (null = 3k, 0 = off).</param>
 /// <param name="StrandSpecific"><c>--SS</c>: strand-specific mode (no reverse-complement merging; reads named …/1 are reverse complemented).</param>
+/// <param name="MpiOneProcess">Behave as <c>mpirun -np 1 ABYSS-P</c> (the assembler of <c>abyss-pe np=1</c>) instead of <c>ABYSS</c>: the k-mer table starts with 2^31 buckets, is not
+/// shrunk after tip trimming or bubble popping (only where ABYSS-P calls <c>cleanup</c>), and bubbles are first all discovered on the unchanged graph and then
+/// popped in discovery order, skipping those no longer ambiguous at their origin.</param>
 /// <param name="BinaryContigOrder">Return the contigs in the order (and with the ids) of the binary's output FASTA, the iteration order of its
 /// k-mer hash table, instead of sorted by sequence.</param>
 public sealed record AbyssAssemblyOptions(
     int? Erode = null, int? ErodeStrand = null, int? TrimLength = null, double? Coverage = null,
-    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false, bool BinaryContigOrder = false);
+    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false, bool BinaryContigOrder = false, bool MpiOneProcess = false)
+{
+    /// <summary><c>-K</c> of <c>abyss-paired-dbg</c> (0 = off, the ordinary <c>ABYSS</c>): a vertex is then a pair of K-mers, the first and the last K bases of a span of k bases
+    /// (k ≥ 2K), and the bases between them are not stored. A read window is skipped when any base of its whole span is not A, C, G or T. Contigs write <c>N</c> where no pair
+    /// covers a base and an IUPAC ambiguity code where the two k-mers disagree. With k = 2K the serial binary removes edges whose gap bases disagree (the MPI binary keeps them). <see cref="MpiOneProcess"/> then
+    /// stands for <c>mpirun -np 1 abyss-paired-dbg-mpi</c>.</summary>
+    public int SingleKmer { get; init; }
+
+    /// <summary><c>-g</c>: also return the contig overlap graph of the k-mer graph in dot format (<see cref="AbyssAssemblyResult.Graph"/>), as
+    /// <c>abyss-paired-dbg -g</c> writes it (not with <see cref="StrandSpecific"/>, where the binary stops with a failed assertion).</summary>
+    public bool WriteGraph { get; init; }
+}
 
 /// <summary>A contig of the ABySS k-mer assembler: the sequence and the summed k-mer multiplicity (the third header field of the contig FASTA).</summary>
 public sealed record AbyssContig(string Sequence, long KmerCoverage);
@@ -37,6 +51,9 @@ public sealed record AbyssAssemblyResult(IReadOnlyList<AbyssContig> Contigs, int
 
     /// <summary>The <c>--coverage-hist</c> file: k-mer multiplicity and number of distinct k-mers, ascending.</summary>
     public IReadOnlyList<KeyValuePair<int, long>> CoverageHistogram { get; init; } = [];
+
+    /// <summary>The <c>-g</c> dot graph (empty without <see cref="AbyssAssemblyOptions.WriteGraph"/>).</summary>
+    public string Graph { get; init; } = "";
 }
 
 public static partial class SequenceAssembler
@@ -61,7 +78,12 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentOutOfRangeException.ThrowIfLessThan(k, 2);
         options ??= new AbyssAssemblyOptions();
-        var g = new AbyssGraph(k, options.StrandSpecific);
+        int singleKmer = options.SingleKmer;
+        if (singleKmer < 0 || (singleKmer > 0 && k < 2L * singleKmer))
+            throw new ArgumentOutOfRangeException(nameof(options), "abyss-paired-dbg requires 0 < K and k >= 2K (KmerPair::setLength).");
+        if (options.WriteGraph && options.StrandSpecific)
+            throw new ArgumentException("options: the -g graph cannot be written with --SS (the binary stops with a failed assertion).", nameof(options));
+        var g = new AbyssGraph(k, options.StrandSpecific, singleKmer);
         for (int i = 0; i < reads.Count; i++)
         {
             string? r = reads[i];
@@ -71,7 +93,7 @@ public static partial class SequenceAssembler
                 r = ReverseComplementAbyss(r);
             g.LoadRead(r);
         }
-        g.InitialiseHashOrder();
+        g.InitialiseHashOrder(options.MpiOneProcess);
         if (g.Count == 0) return new AbyssAssemblyResult(Array.Empty<AbyssContig>(), 0, 0, 0, 0, CalculateStats(Array.Empty<string>(), reads.Count, 0));
         int loaded = g.Count;
 
@@ -82,6 +104,7 @@ public static partial class SequenceAssembler
             g.Cleanup();
         }
         g.GenerateAdjacency();
+        if (singleKmer > 0 && k == 2 * singleKmer && !options.MpiOneProcess) g.RemoveInconsistentPairedEdges(); // only abyss.cc calls it, not ABYSS-P
         double effectiveCoverage = coverage;
         int trimLen = options.TrimLength ?? k;
         int bubbleLen = options.BubbleLength ?? 3 * k;
@@ -91,11 +114,12 @@ public static partial class SequenceAssembler
         {
             if (erode > 0)
             {
+                int before = g.LiveCount;
                 g.ErodeEnds(erode, erodeStrand);
-                g.Cleanup();
+                if (!options.MpiOneProcess || g.LiveCount != before) g.Cleanup();
             }
             g.PerformTrim(trimLen);
-            g.Cleanup();
+            if (!options.MpiOneProcess || coverage > 0) g.Cleanup();
             if (coverage > 0)
             {
                 g.MarkAmbiguous();
@@ -108,14 +132,15 @@ public static partial class SequenceAssembler
             }
             break;
         }
-        if (bubbleLen > 0) g.PopBubbles(bubbleLen);
+        if (bubbleLen > 0) g.PopBubbles(bubbleLen, discoverFirst: options.MpiOneProcess);
+        string graph = options.WriteGraph ? g.WriteDotGraph() : "";
         g.MarkAmbiguous();
         var contigs = g.Assemble(0, write: true);
         if (!options.BinaryContigOrder) contigs.Sort((a, b) => string.CompareOrdinal(a.Sequence, b.Sequence));
         var sequences = contigs.Select(c => c.Sequence).ToList();
         var upper = reads.Select(r => r?.ToUpperInvariant()).ToList();
         var stats = CalculateStats(sequences, reads.Count, CountReadsInContigs(upper, sequences, k, !options.StrandSpecific));
-        return new AbyssAssemblyResult(contigs, loaded, erode, erodeStrand, effectiveCoverage, stats) { Bubbles = g.Bubbles, CoverageHistogram = g.Histogram };
+        return new AbyssAssemblyResult(contigs, loaded, erode, erodeStrand, effectiveCoverage, stats) { Bubbles = g.Bubbles, CoverageHistogram = g.Histogram, Graph = graph };
     }
 
     private static string ReverseComplementAbyss(string s)
@@ -132,16 +157,19 @@ public static partial class SequenceAssembler
         private const int FlagMarkSense = 1, FlagMarkAntisense = 2, FlagDelete = 4;
         private const int CoverageMax = 32767;
 
-        private readonly int k;
+        private readonly int k;         // the vertex span (V::length())
+        private readonly int pair;      // abyss-paired-dbg -K (0 = plain k-mers)
+        private readonly int symbols;   // extension alphabet: 4 bases, or 16 dinucleotides (first | second << 2)
         private readonly bool ss;
         private readonly Dictionary<string, int> index = new(StringComparer.Ordinal);
         private readonly List<string> seq = new();     // the first-seen orientation (the binary's hash key)
         private readonly List<int[]> mult = new();      // per strand, relative to the canonical orientation
-        private readonly List<int[]> ext = new();       // 4-bit base sets, [Sense, Antisense], canonical orientation
+        private readonly List<int[]> ext = new();       // symbol sets, [Sense, Antisense], canonical orientation
         private readonly List<int> flags = new();
         private Action<int>? observer;
 
-        public AbyssGraph(int k, bool ss) { this.k = k; this.ss = ss; }
+        // A k-mer pair is held as the concatenation of its two K-mers: the reverse complement, the order and the equality of the string are those of KmerPair.
+        public AbyssGraph(int k, bool ss, int pair = 0) { this.k = k; this.ss = ss; this.pair = pair; symbols = pair > 0 ? 16 : 4; }
 
         private readonly System.Text.StringBuilder bubbles = new();
         private int bubbleId;
@@ -152,13 +180,12 @@ public static partial class SequenceAssembler
 
         // ---- k-mer helpers (oriented k-mers are strings; bases index A=0 C=1 G=2 T=3) ----
         private static int BaseIndex(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
-        private static char BaseChar(int b) => "ACGT"[b];
-        private static int CompBase(int b) => 3 - b;
-        private static int CompSet(int s)
+        private int CompSymbol(int x) => pair > 0 ? (3 - (x >> 2)) | ((3 - (x & 3)) << 2) : 3 - x;
+        private int CompSet(int s)
         {
             int o = 0;
-            for (int b = 0; b < 4; b++)
-                if ((s & (1 << b)) != 0) o |= 1 << (3 - b);
+            for (int x = 0; x < symbols; x++)
+                if ((s & (1 << x)) != 0) o |= 1 << CompSymbol(x);
             return o;
         }
         private static bool HasExt(int s) => s > 0;
@@ -172,22 +199,42 @@ public static partial class SequenceAssembler
             return string.CompareOrdinal(kmer, rc) <= 0 ? kmer : rc;
         }
 
-        private bool IsPalindrome(string kmer) => k % 2 == 0 && kmer == Rc(kmer);
+        private static bool IsPalindrome(string kmer) => kmer.Length % 2 == 0 && kmer == Rc(kmer);
 
         private bool IsPalindrome(string kmer, int dir)
         {
-            if (k % 2 == 0) return false;
+            if (pair == 0 && k % 2 == 0) return false;
+            int n = pair > 0 ? pair : k; // KmerPair::isPalindrome(dir) compares the overlap of the first k-mer with the reverse complement of the second
             string rc = Rc(kmer);
             return dir == Sense
-                ? string.CompareOrdinal(kmer, 1, rc, 0, k - 1) == 0
-                : string.CompareOrdinal(kmer, 0, rc, 1, k - 1) == 0;
+                ? string.CompareOrdinal(kmer, 1, rc, 0, n - 1) == 0
+                : string.CompareOrdinal(kmer, 0, rc, 1, n - 1) == 0;
         }
 
-        /// <summary>Shift out one base in <paramref name="dir"/> and put <paramref name="x"/> at the new end; returns the neighbour.</summary>
-        private static string Shift(string kmer, int dir, int x) =>
-            dir == Sense ? kmer.Substring(1) + BaseChar(x) : BaseChar(x) + kmer.Substring(0, kmer.Length - 1);
+        /// <summary>Shift out one symbol in <paramref name="dir"/> and put <paramref name="x"/> at the new end; returns the neighbour.</summary>
+        private string Shift(string kmer, int dir, int x)
+        {
+            if (pair == 0) return dir == Sense ? string.Concat(kmer.AsSpan(1), "ACGT".AsSpan(x, 1)) : string.Concat("ACGT".AsSpan(x, 1), kmer.AsSpan(0, kmer.Length - 1));
+            return string.Create(2 * pair, (kmer, dir, x, pair), static (s, t) =>
+            {
+                for (int half = 0; half < 2; half++)
+                {
+                    var from = t.kmer.AsSpan(half * t.pair, t.pair);
+                    var to = s.Slice(half * t.pair, t.pair);
+                    char c = "ACGT"[(t.x >> (2 * half)) & 3];
+                    if (t.dir == Sense) { from[1..].CopyTo(to); to[^1] = c; }
+                    else { from[..^1].CopyTo(to[1..]); to[0] = c; }
+                }
+            });
+        }
 
-        private static int ShiftedOut(string kmer, int dir) => BaseIndex(dir == Sense ? kmer[0] : kmer[^1]);
+        private int ShiftedOut(string kmer, int dir)
+        {
+            int end = dir == Sense ? 0 : kmer.Length - 1;
+            if (pair == 0) return BaseIndex(kmer[end]);
+            int first = dir == Sense ? 0 : pair - 1, second = dir == Sense ? pair : kmer.Length - 1;
+            return BaseIndex(kmer[first]) | (BaseIndex(kmer[second]) << 2);
+        }
 
         private int Find(string kmer, out bool rc)
         {
@@ -207,14 +254,13 @@ public static partial class SequenceAssembler
             foreach (char c in read) if (c is not ('A' or 'C' or 'G' or 'T')) { good = false; break; }
             for (int i = 0; i + k <= read.Length; i++)
             {
-                string kmer = read.Substring(i, k);
                 if (!good)
                 {
                     bool ok = true;
-                    foreach (char c in kmer) if (c is not ('A' or 'C' or 'G' or 'T')) { ok = false; break; }
+                    foreach (char c in read.AsSpan(i, k)) if (c is not ('A' or 'C' or 'G' or 'T')) { ok = false; break; }
                     if (!ok) continue;
                 }
-                Add(kmer);
+                Add(pair == 0 ? read.Substring(i, k) : string.Concat(read.AsSpan(i, pair), read.AsSpan(i + k - pair, pair)));
             }
         }
 
@@ -267,10 +313,10 @@ public static partial class SequenceAssembler
         private int[] order = [];       // the live entries in bucket order
         private long buckets;
 
-        /// <summary>The table after loading: 2^30 buckets (<c>rehash(1&lt;&lt;29)</c>), maximum load 0.4, minimum load 0.2, then <c>shrink()</c>.</summary>
-        public void InitialiseHashOrder()
+        /// <summary>The table after loading: 2^30 buckets (<c>rehash(1&lt;&lt;29)</c>), maximum load 0.4, minimum load 0.2, then <c>shrink()</c> (ABYSS-P: 2^31 buckets).</summary>
+        public void InitialiseHashOrder(bool mpi)
         {
-            buckets = 1L << 30;
+            buckets = mpi ? 1L << 31 : 1L << 30; // ABYSS-P: rehash(2^30) at the default maximum load gives 2^31 buckets
             var entries = Enumerable.Range(0, seq.Count).ToArray();
             order = Place(entries, buckets);
             ShrinkHashTable();
@@ -305,7 +351,9 @@ public static partial class SequenceAssembler
             var result = new int[entries.Length];
             for (int e = 0; e < entries.Length; e++)
             {
-                long bucket = (long)(AbyssKmerHash(seq[entries[e]]) & (ulong)(size - 1));
+                string key = seq[entries[e]];
+                ulong hash = pair == 0 ? AbyssKmerHash(key) : AbyssKmerHash(key[..pair]) ^ AbyssKmerHash(key[pair..]);
+                long bucket = (long)(hash & (ulong)(size - 1));
                 long probes = 0;
                 while (!taken.Add(bucket)) bucket = (bucket + ++probes) & (size - 1);
                 position[e] = bucket;
@@ -394,7 +442,7 @@ public static partial class SequenceAssembler
                 for (int dir = Sense; dir <= Antisense; dir++)
                 {
                     int adj = ShiftedOut(u, dir);
-                    for (int b = 0; b < 4; b++)
+                    for (int b = 0; b < symbols; b++)
                     {
                         string test = Shift(u, dir, b);
                         SetBaseExtension(test, 1 - dir, adj);
@@ -410,7 +458,7 @@ public static partial class SequenceAssembler
             if (ss) { ext[i][dir] |= 1 << b; return; }
             bool pal = IsPalindrome(kmer);
             if (!rc || pal) ext[i][dir] |= 1 << b;
-            if (rc || pal) ext[i][1 - dir] |= 1 << CompBase(b);
+            if (rc || pal) ext[i][1 - dir] |= 1 << CompSymbol(b);
         }
 
         private void RemoveExtension(string kmer, int dir, int set)
@@ -438,12 +486,122 @@ public static partial class SequenceAssembler
         {
             int set = dir == Sense ? extView.fwd : extView.rev;
             int outBase = ShiftedOut(kmer, dir);
-            for (int b = 0; b < 4; b++)
+            for (int b = 0; b < symbols; b++)
                 if ((set & (1 << b)) != 0)
                     RemoveExtension(Shift(kmer, dir, b), 1 - dir, 1 << outBase);
         }
 
         private void RemoveSequenceAndExtensions(int i) => RemoveSequenceAndExtensions(seq[i], ExtView(i, false));
+
+        /// <summary><c>removePairedDBGInconsistentEdges</c> (only for k = 2K): an edge u → v needs the first base of the second k-mer of u to be the last base of the first k-mer of v.</summary>
+        public void RemoveInconsistentPairedEdges()
+        {
+            for (int i = 0; i < seq.Count; i++)
+            {
+                if (Deleted(i)) continue;
+                string u = seq[i];
+                for (int x = 0; x < 16; x++)
+                {
+                    if ((x & 3) != BaseIndex(u[pair])) ext[i][Sense] &= ~(1 << x);
+                    if ((x >> 2) != BaseIndex(u[pair - 1])) ext[i][Antisense] &= ~(1 << x);
+                }
+            }
+        }
+
+        // ---- -g (Assembly/DotWriter.h) ----
+        public string WriteDotGraph()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("digraph g {\ngraph [k=").Append(k).Append("]\nedge [d=").Append(-(k - 1)).Append("]\n");
+            // vertex_iterator: every table entry in both orientations; the second occurrence of a palindrome is skipped
+            var vertices = new List<(int Index, string Kmer)>(2 * order.Length);
+            foreach (int i in order)
+            {
+                if (Deleted(i)) continue;
+                vertices.Add((i, seq[i]));
+                if (!IsPalindrome(seq[i])) vertices.Add((i, Rc(seq[i])));
+            }
+
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            int id = 0;
+            foreach (var (_, u) in vertices)
+            {
+                if (ContiguousIn(u)) continue;
+                int n = 0;
+                long coverage = 0;
+                string v = u;
+                for (; ContiguousOut(v); v = Neighbours(v, Sense)[0])
+                {
+                    n++;
+                    coverage += Mult(Find(v, out _));
+                }
+
+                n++;
+                coverage += Mult(Find(v, out _));
+                string vrc = Rc(v);
+                if (string.CompareOrdinal(vrc, u) < 0) continue;
+                string uname = id + "+", vname = id + "-";
+                id++;
+                Find(u, out bool rc);
+                if (rc) (uname, vname) = (vname, uname);
+                names[u] = uname;
+                if (u != vrc) names[vrc] = vname;
+                int length = n + k - 1;
+                sb.Append('"').Append(uname).Append("\" [l=").Append(length).Append(" C=").Append(coverage).Append("]\n")
+                  .Append('"').Append(vname).Append("\" [l=").Append(length).Append(" C=").Append(coverage).Append("]\n");
+            }
+
+            static string Complement(string name) => name[..^1] + (name[^1] == '+' ? '-' : '+');
+            void WriteEdges(string u, string uname)
+            {
+                var targets = Neighbours(u, Sense);
+                if (targets.Count == 0) return;
+                sb.Append('"').Append(uname).Append("\" -> {");
+                foreach (string v in targets)
+                {
+                    string vname = names[v];
+                    sb.Append(" \"").Append(vname).Append('"');
+                    if (IsPalindrome(v)) sb.Append(" \"").Append(Complement(vname)).Append('"');
+                }
+
+                sb.Append(" }\n");
+            }
+
+            foreach (var (_, u) in vertices)
+            {
+                if (ContiguousOut(u)) continue;
+                string uname = Complement(names[Rc(u)]);
+                WriteEdges(u, uname);
+                if (IsPalindrome(u)) WriteEdges(u, Complement(uname));
+            }
+
+            return sb.Append("}\n").ToString();
+        }
+
+        private List<string> Neighbours(string kmer, int dir)
+        {
+            int i = Find(kmer, out bool rc);
+            var (fwd, rev) = ExtView(i, rc);
+            int set = dir == Sense ? fwd : rev;
+            var result = new List<string>();
+            for (int x = 0; x < symbols; x++)
+                if ((set & (1 << x)) != 0) result.Add(Shift(kmer, dir, x));
+            return result;
+        }
+
+        private bool ContiguousOut(string u)
+        {
+            var targets = Neighbours(u, Sense);
+            return targets.Count == 1 && Neighbours(targets[0], Antisense).Count == 1
+                && !IsPalindrome(u) && !IsPalindrome(u, Sense) && !IsPalindrome(targets[0]);
+        }
+
+        private bool ContiguousIn(string u)
+        {
+            var sources = Neighbours(u, Antisense);
+            return sources.Count == 1 && Neighbours(sources[0], Sense).Count == 1
+                && !IsPalindrome(u) && !IsPalindrome(u, Antisense) && !IsPalindrome(sources[0]);
+        }
 
         // ---- erode ----
         public void ErodeEnds(int erode, int erodeStrand)
@@ -500,7 +658,7 @@ public static partial class SequenceAssembler
             return (Mult(i), f, r);
         }
 
-        private static bool ExtendBranch(Branch br, ref string kmer, int extSet)
+        private bool ExtendBranch(Branch br, ref string kmer, int extSet)
         {
             if (!HasExt(extSet)) { br.State = BranchState.NoExt; return false; }
             if (Ambiguous(extSet)) { br.State = BranchState.AmbiSame; return false; }
@@ -592,7 +750,7 @@ public static partial class SequenceAssembler
         private void MarkNeighbours(int i, int sense)
         {
             string u = seq[i];
-            for (int b = 0; b < 4; b++)
+            for (int b = 0; b < symbols; b++)
                 if ((ext[i][sense] & (1 << b)) != 0)
                     Mark(Shift(u, sense, b), 1 - sense);
         }
@@ -646,8 +804,29 @@ public static partial class SequenceAssembler
             return string.CompareOrdinal(first, last) < 0;
         }
 
-        private static string Spell(Branch br)
+        /// <summary><c>branchRecordToStr</c> of PairedDBG/BranchRecord.h: the first pair with the gap as <c>N</c>, then one base of each k-mer per step; a disagreement gives the ambiguity code of both.</summary>
+        private string SpellPaired(Branch br)
         {
+            int n = br.Data.Count;
+            var s = new char[k + n - 1];
+            Array.Fill(s, 'N');
+            string first = br.Dir == Sense ? br.Data[0].kmer : br.Data[^1].kmer;
+            first.AsSpan(0, pair).CopyTo(s);
+            first.AsSpan(pair).CopyTo(s.AsSpan(k - pair));
+            for (int j = 1; j < n; j++)
+            {
+                string kmer = (br.Dir == Sense ? br.Data[j] : br.Data[n - 1 - j]).kmer;
+                int a = pair + j - 1;
+                char x = kmer[pair - 1];
+                s[a] = s[a] == 'N' || s[a] == x ? x : AbyssAmbiguityOr(s[a], x);
+                s[k + j - 1] = kmer[^1];
+            }
+            return new string(s);
+        }
+
+        private string Spell(Branch br)
+        {
+            if (pair > 0) return SpellPaired(br);
             var sb = new System.Text.StringBuilder();
             if (br.Dir == Sense)
             {
@@ -717,8 +896,12 @@ public static partial class SequenceAssembler
             }
         }
 
-        public void PopBubbles(int bubbleLen)
+        /// <summary>The k-mers that are not marked deleted.</summary>
+        public int LiveCount => order.Count(i => !Deleted(i));
+
+        public void PopBubbles(int bubbleLen, bool discoverFirst)
         {
+            var discovered = new List<(int Origin, BranchGroup Group)>();
             const int maxNumBranches = 3;
             uint maxLength = (uint)(bubbleLen - k + 1);
             foreach (int i in order)
@@ -730,7 +913,7 @@ public static partial class SequenceAssembler
                     int snapSet = dir == Sense ? snapshot.Item1 : snapshot.Item2;
                     if (!Ambiguous(snapSet)) continue;
                     var group = new BranchGroup(dir, maxNumBranches);
-                    for (int b = 0; b < 4; b++)
+                    for (int b = 0; b < symbols; b++)
                         if ((snapSet & (1 << b)) != 0)
                             group.AddBranch(new Branch(dir), Shift(seq[i], dir, b));
                     bool stop = false;
@@ -747,12 +930,24 @@ public static partial class SequenceAssembler
                         if (status is 3 or 4 or 1) stop = true;
                         else if (status == 2)
                         {
-                            WriteBubble(group);
-                            CollapseJoinedBranches(group);
+                            if (discoverFirst) discovered.Add((i, group));
+                            else
+                            {
+                                WriteBubble(group);
+                                CollapseJoinedBranches(group);
+                            }
+
                             stop = true;
                         }
                     }
                 }
+            }
+
+            foreach (var (origin, group) in discovered)
+            {
+                if (Deleted(origin) || !Ambiguous(ext[origin][group.Dir])) continue;
+                WriteBubble(group);
+                CollapseJoinedBranches(group);
             }
         }
 
@@ -777,7 +972,7 @@ public static partial class SequenceAssembler
             if (Ambiguous(extOpp))
             {
                 if (branch.Data.Count < 2) { group.NoExt = true; return; }
-                for (int b = 0; b < 4; b++)
+                for (int b = 0; b < symbols; b++)
                 {
                     if ((extOpp & (1 << b)) == 0) continue;
                     string nb = Shift(kmer, 1 - dir, b);
@@ -789,7 +984,7 @@ public static partial class SequenceAssembler
             {
                 var original = branch.Copy();
                 bool first = true;
-                for (int b = 0; b < 4; b++)
+                for (int b = 0; b < symbols; b++)
                 {
                     if ((extDir & (1 << b)) == 0) continue;
                     string nb = Shift(kmer, dir, b);
