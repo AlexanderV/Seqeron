@@ -14,7 +14,10 @@
       "triggerWindow": { "type": "integer", "description": "Trigger window length (default 12)", "default": 12, "minimum": 1 },
       "triggerThreshold": { "type": "number", "description": "K1 trigger entropy threshold in bits (default 2.2)", "default": 2.2 },
       "extensionThreshold": { "type": "number", "description": "K2 extension entropy threshold in bits (default 2.5)", "default": 2.5 },
-      "minLength": { "type": "integer", "description": "Minimum reported region length (default 1)", "default": 1 }
+      "minLength": { "type": "integer", "description": "Minimum reported region length (default 1)", "default": 1 },
+      "maxTrim": { "type": "integer", "description": "Trim limit in residues (seg -t, default 100); 0 or 1 switch the trim off", "default": 100, "minimum": 0 },
+      "mergeOverlaps": { "type": "boolean", "description": "False: report overlapping segments one by one (seg -o). Default true: merge them", "default": true },
+      "minHighComplexityLength": { "type": "integer", "description": "Minimum length of a high-complexity segment (seg -m, default 0); shorter ones are merged into the adjacent regions. Ignored when mergeOverlaps is false", "default": 0, "minimum": 0 }
     },
     "required": ["sequence"]
   },

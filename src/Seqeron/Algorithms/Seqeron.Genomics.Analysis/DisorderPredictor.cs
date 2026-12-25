@@ -947,22 +947,57 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentOutOfRangeException.ThrowIfLessThan(triggerWindow, 1);
-        return PredictLowComplexityRegionsCore(sequence, triggerWindow, triggerThreshold, extensionThreshold, minLength);
+        return PredictLowComplexityRegions(sequence, Seqeron.Genomics.Alignment.SegOptions.NcbiSeg with
+        {
+            Window = triggerWindow,
+            Locut = triggerThreshold,
+            Hicut = extensionThreshold,
+        }, minLength);
     }
 
-    private static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegionsCore(
-        string sequence, int triggerWindow, double triggerThreshold, double extensionThreshold, int minLength)
+    /// <summary>
+    /// SEG low-complexity regions of a protein with every setting of the segmentation exposed
+    /// (<see cref="Seqeron.Genomics.Alignment.SegOptions"/>): window, K1, K2, trim limit (<c>seg -t</c>), the limit on non-standard
+    /// residues, the minimum high-complexity length (<c>seg -m</c>), overlap merging (<c>seg -o</c> when off) and the program to
+    /// reproduce (<see cref="Seqeron.Genomics.Alignment.SegCompatibility"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>Same segmentation core as <see cref="PredictLowComplexityRegions(string, int, double, double, int)"/>
+    /// (<see cref="Seqeron.Genomics.Alignment.BlastSeg.FindSegments(byte[], Seqeron.Genomics.Alignment.SegOptions)"/>), which equals this
+    /// overload with <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> (the settings and arithmetic of the original
+    /// <c>seg</c>); <c>ProteinMotifFinder.FindLowComplexityRegions(string, SegOptions)</c> runs the same algorithm with the BLAST+
+    /// <c>segmasker</c> defaults (the defaults of <see cref="Seqeron.Genomics.Alignment.SegOptions"/> itself) and reports each region's
+    /// entropy instead of its dominant-residue label. With <c>MergeOverlaps = false</c> the raw segments may overlap; they are ordered by start.</para>
+    /// Source: Wootton &amp; Federhen (1993, 1996); <c>seg.c</c>/<c>genwin.c</c> (ncbi-seg 0.0.20000620, options <c>-t -m -o</c>);
+    ///         <c>blast_seg.c</c> (NCBI BLAST+).
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (ASCII case-insensitive).</param>
+    /// <param name="options">SEG settings; <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> reproduces the overload with window, K1, K2.</param>
+    /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
+    /// <returns>(Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="options"/> is out of range.</exception>
+    public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
+        string sequence,
+        Seqeron.Genomics.Alignment.SegOptions options,
+        int minLength = 1)
     {
-        sequence = SequenceCase.ToUpperAscii(sequence);
-        var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegmentsNcbiSeg(
-            Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(sequence),
-            triggerWindow, triggerThreshold, extensionThreshold);
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(options);
+        string upper = SequenceCase.ToUpperAscii(sequence);
+        var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegments(
+            Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(upper), options);
+        return ClassifySegments(upper, segments, minLength);
+    }
 
+    private static IEnumerable<(int Start, int End, string Type)> ClassifySegments(
+        string upper, List<(int Begin, int End)> segments, int minLength)
+    {
         foreach (var (start, end) in segments)
         {
             int length = end - start + 1;
             if (length >= minLength)
-                yield return (start, end, ClassifyLowComplexityType(sequence, start, length));
+                yield return (start, end, ClassifyLowComplexityType(upper, start, length));
         }
     }
 

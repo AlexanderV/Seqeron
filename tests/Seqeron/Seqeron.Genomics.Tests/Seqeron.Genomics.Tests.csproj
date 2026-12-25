@@ -36,6 +36,7 @@
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\ncbi_seg_options_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\iupred_synth_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\mdb_flavor_v3v4.tsv" />
     <EmbeddedResource Include="TestData\Disorder\iupred1_oracle.tsv" />
