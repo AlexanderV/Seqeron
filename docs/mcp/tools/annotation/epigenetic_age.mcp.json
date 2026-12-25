@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1661",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1608",
   "description": "Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).",
   "inputSchema": {
     "type": "object",
