@@ -110,7 +110,16 @@ public static class EmbossProgramRunner
         var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment, ValidatingPrograms.Contains(program)));
         // ajNamInit (embInit, before the ACD library): a run that has configuration files of its own reads them first; their messages come in front of everything, whatever the flags of the command line, and their errors stop the program
         // (B09 WP112x: every program, not only those that ask for a database or an external command)
-        EmbossNames? names = HasConfigurationFiles(files, environment) || ValidatingPrograms.Contains(program) ? configuration.Value : null;
+        EmbossNames? names;
+        try
+        {
+            names = HasConfigurationFiles(files, environment) || ValidatingPrograms.Contains(program) ? configuration.Value : null;
+        }
+        catch (EmbossProgramFatalException e)
+        {
+            return new EmbossRunResult("", e.Message + "\n", 1, new Dictionary<string, string>());          // ajFatal while the configuration files are read (an INCLUDE of a directory)
+        }
+
         string configurationMessages = names is null ? "" : EmbossRunResult.Join(names.Messages);
         if (names is { ErrorCount: > 0 })
             return new EmbossRunResult("", configurationMessages + "Died: Error(s) in configuration files\n", 1, new Dictionary<string, string>());
@@ -139,7 +148,8 @@ public static class EmbossProgramRunner
     private static readonly Dictionary<string, string> ExternalPrograms = new(StringComparer.Ordinal) { ["emma"] = "clustalw" };
 
     private static bool HasConfigurationFiles(IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment) =>
-        files.ContainsKey(".embossrc") || (environment.RcDirectory is { } dir && files.ContainsKey(dir.TrimEnd('/') + "/.embossrc"));
+        files.ContainsKey(".embossrc") || (environment.RcDirectory is { } dir && files.ContainsKey(dir.TrimEnd('/') + "/.embossrc"))
+            || (environment.InstallationFiles?.ContainsKey(EmbossConfigurationFiles.SiteFile) ?? false);
 
     private static EmbossRunResult RunConfigured(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
         Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, Lazy<EmbossNames> configuration, EmbossNames? names, IReadOnlyDictionary<string, EmbossAcdItemReader>? readers, EmbossRunDisk disk)

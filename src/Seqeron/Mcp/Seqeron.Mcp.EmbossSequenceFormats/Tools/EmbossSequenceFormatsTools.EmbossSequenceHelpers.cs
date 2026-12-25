@@ -64,11 +64,11 @@ public partial class EmbossSequenceFormatsTools
     }
 
     // B09 WP63 (F282): a program with several outputs: the text of the main output (a file, or the standard output when it is "stdout") and the other files the program wrote
-    private static EmbossProgramToolResult RunEmbossMultiProgram(string program, List<string> args, IReadOnlyDictionary<string, string> files, string parameter, string main)
+    private static EmbossProgramToolResult RunEmbossMultiProgram(string program, List<string> args, IReadOnlyDictionary<string, string> files, string parameter, string main, EmbossRunEnvironment? environment = null)
     {
         try
         {
-            var r = EmbossProgramRunner.Run(program, args, files, new EmbossRunEnvironment());
+            var r = EmbossProgramRunner.Run(program, args, files, environment ?? new EmbossRunEnvironment());
             var messages = r.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (r.ExitCode != 0)
                 throw new ArgumentException(string.Join("; ", messages), parameter);

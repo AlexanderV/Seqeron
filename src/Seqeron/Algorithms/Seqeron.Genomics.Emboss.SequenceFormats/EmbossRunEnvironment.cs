@@ -66,12 +66,25 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     public IReadOnlyCollection<string>? ExecutablePrograms { get; init; }
 
     /// <summary>
+    /// The standard output of commands that the run starts to read a file (<c>ajFileNewInPipe</c>: a name that ends with <c>|</c>, as in the configuration line <c>INCLUDE ./definitions|</c> or in an input name), by the command line without
+    /// that <c>|</c> and without outer blanks. This port runs no program: a command that may run and has no output here is refused (<see cref="NotSupportedException"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? CommandOutputs { get; init; }
+
+    /// <summary>
     /// The variable <c>EMBOSSRC</c> of the run: a directory of the files of the run (relative to the work directory, for example <c>rcdir</c>) whose <c>.embossrc</c> the library reads before the one of the home directory; null = the variable is not set.
     /// </summary>
     public string? RcDirectory { get; init; }
 
     /// <summary>The variable <c>EMBOSS_RCHOME</c>: whether the library reads <c>$HOME/.embossrc</c> (<c>ajStrToBool</c> of the value: anything but a true value switches the file off); null = the variable is not set (the file is read).</summary>
     public string? RcHome { get; init; }
+
+    /// <summary>
+    /// The files of the installation directory <c>/usr/share/EMBOSS</c> of the run, by their path relative to it (<c>server.ensembl</c>): the cache files of the servers that <c>dbtell -server</c> reads are third-party data of the installation and
+    /// are not part of the port (B09 WP113c). null = not given: a run that needs a file that a standard installation holds is refused; a dictionary (also an empty one) is the content of the directory: a file that is not in it does not exist.
+    /// <c>emboss.standard</c> is part of the port and is always there.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? InstallationFiles { get; init; }
 
     /// <summary>The environment variables of the run that the library looks up by name (the function <c>@(value:name)</c> of an ACD file, <c>ajNamGetValueS</c> / <c>ajNamGetenvS</c>); null = none.</summary>
     public IReadOnlyDictionary<string, string>? Variables { get; init; }
@@ -139,58 +152,88 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The date of the run: <c>ajTimeSetLocal</c> (the variable <c>timetoday</c> when it reads as a time, else the clock); null = the clock of the machine.</summary>
     public DateTime? RunDate => TimeToday is not null && ParseTimeToday(TimeToday) is { } t ? t : Now;
 
-    // ajTimeSetS: "%4d-%2d-%2d %2d:%2d:%2d" (the fields that the text does not give are 0), the year is years since 1900 (a year above 1899 is reduced), mktime normalises the fields; no field at all: not a time
+    // ajTimeSetS on the variable timetoday: the date of the run; no field at all, or a date that .NET cannot hold: not a time
     private static DateTime? ParseTimeToday(string text)
     {
-        var field = new int[6];
-        int[] width = [4, 2, 2, 2, 2, 2];
-        char[] literal = ['-', '-', ' ', ':', ':', '\0'];
-        int pos = 0, n = 0;
-        for (int i = 0; i < 6; i++)
-        {
-            while (pos < text.Length && char.IsWhiteSpace(text[pos]))
-                pos++;
-            int start = pos, digits = 0;
-            if (pos < text.Length && text[pos] is '+' or '-' && width[i] > 1)
-                pos++;
-            while (pos < text.Length && pos - start < width[i] && char.IsAsciiDigit(text[pos]))
-            {
-                pos++;
-                digits++;
-            }
-
-            if (digits == 0)
-                break;
-            field[i] = int.Parse(text.AsSpan(start, pos - start), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture);
-            n++;
-            if (i == 5)
-                break;
-            if (literal[i] == ' ')
-            {
-                while (pos < text.Length && char.IsWhiteSpace(text[pos]))
-                    pos++;
-            }
-            else if (pos < text.Length && text[pos] == literal[i])
-            {
-                pos++;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        if (n == 0)
+        if (ScanTime(text) is not { } t)
             return null;
-        int year = field[0] > 1899 ? field[0] - 1900 : field[0];
+        long seconds = SecondsOfEpoch(t) - SecondsOfEpoch((70, 0, 1, 0, 0, 0));
         try
         {
-            return new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Unspecified).AddYears(year).AddMonths(field[1] - 1).AddDays(field[2] - 1).AddHours(field[3]).AddMinutes(field[4]).AddSeconds(field[5]);
+            return DateTime.SpecifyKind(DateTime.UnixEpoch, DateTimeKind.Unspecified).AddSeconds(seconds);
         }
         catch (ArgumentOutOfRangeException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The fields of the time structure <c>ajTimeSetS</c> builds from a text (<c>ajFmtScanS</c> with <c>"%4d-%2d-%2d %2d:%2d:%2d"</c>: blanks, tabs and line feeds are skipped, a field that the text does not give is 0, a lone sign reads as 0); the year
+    /// is years since 1900 (a year above 1899 is reduced), the month starts at 0. null = the text gives no field (the structure is left as it was).
+    /// </summary>
+    internal static (int Year, int Month, int Day, int Hour, int Minute, int Second)? ScanTime(string text)
+    {
+        const string format = "%4d-%2d-%2d %2d:%2d:%2d";
+        var field = new int[6];
+        int pos = 0, n = 0;
+        for (int q = 0; pos < text.Length && q < format.Length;)
+        {
+            if (text[pos] is ' ' or '\n' or '\t')
+            {
+                pos++;
+                continue;
+            }
+
+            if (format[q] == ' ')
+            {
+                q++;
+                continue;
+            }
+
+            if (format[q] != '%')
+            {
+                if (format[q] != text[pos])
+                    break;
+                pos++;
+                q++;
+                continue;
+            }
+
+            int width = format[q + 1] - '0', end = pos;
+            while (end < text.Length && text[end] is not (' ' or '\n' or '\t') && end - pos < width && (char.IsAsciiDigit(text[end]) || (end == pos && text[end] is '+' or '-')))
+                end++;
+            if (end == pos)
+                break;
+            _ = int.TryParse(text.AsSpan(pos, end - pos), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out field[n]);
+            n++;
+            pos = end;
+            q += 3;
+        }
+
+        if (n == 0)
+            return null;
+        return (field[0] > 1899 ? field[0] - 1900 : field[0], field[1] - 1, field[2], field[3], field[4], field[5]);
+    }
+
+    /// <summary><c>mktime</c> in UTC: the seconds of the fields of a time structure since 1970, fields out of their range carried over (the month into the year, the day, hour, minute and second into the days that follow).</summary>
+    internal static long SecondsOfEpoch((int Year, int Month, int Day, int Hour, int Minute, int Second) time)
+    {
+        long year = 1900L + time.Year + Math.DivRem(time.Month, 12, out int month);
+        if (month < 0)
+        {
+            month += 12;
+            year--;
+        }
+
+        // days from 1970-01-01 to the first of the month (the civil calendar: eras of 400 years, the year starts in March)
+        int m = month + 1;
+        long y = m <= 2 ? year - 1 : year;
+        long era = (y >= 0 ? y : y - 399) / 400;
+        long yearOfEra = y - era * 400;
+        long dayOfYear = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5;
+        long days = era * 146097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719468 + time.Day - 1;
+        return days * 86400 + time.Hour * 3600L + time.Minute * 60L + time.Second;
     }
 
     private sealed class Scope(EmbossRunEnvironment? previous) : IDisposable

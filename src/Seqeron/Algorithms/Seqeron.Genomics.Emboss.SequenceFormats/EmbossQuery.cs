@@ -512,7 +512,7 @@ public static class EmbossQueryParse
             }
             else
             {
-                context.Error($"unknown format '{qry.Formatstr}' for '{pqry}' type '{qry.DbType}'\n");
+                context.Error($"unknown format '{qry.Formatstr}' for '{pqry}' type '{DbTypeText(qry)}'\n");
                 return new ReadResult(false, null, "", false);
             }
         }
@@ -720,16 +720,19 @@ public static class EmbossQueryParse
     /// <c>ajFileNewInPipe</c>: the name less its final <c>|</c> is a command; the library runs it and reads its standard output as the file. The child
     /// of a command that cannot be run prints why and closes the pipe: the file is empty. This port runs no program: it gives that result for a command
     /// that cannot be run - one that is not among the executable programs of the run (<see cref="EmbossRunEnvironment.ExecutablePrograms"/>) or, when the
-    /// run does not name them, one with a <c>:</c> (a query <c>db:id|id</c>) - and refuses every other command.
+    /// run does not name them, one with a <c>:</c> (a query <c>db:id|id</c>) - and refuses every other command whose output the run does not give
+    /// (<see cref="EmbossRunEnvironment.CommandOutputs"/>).
     /// </summary>
     /// <exception cref="NotSupportedException">The command may exist: its output is not known.</exception>
     internal static string PipeOutput(string name, EmbossFeatureReadContext context)
     {
         string command = name[..^1];
+        if (EmbossRunEnvironment.Current.CommandOutputs is { } outputs && outputs.TryGetValue(command.Trim(), out var output))
+            return output;
         string program = command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
         var executable = EmbossRunEnvironment.Current.ExecutablePrograms;
         if (program.Length > 0 && (executable?.Contains(program, StringComparer.Ordinal) ?? !program.Contains(':', StringComparison.Ordinal)))
-            throw new NotSupportedException($"The input name '{name}' ends with '|': the library runs it as a command, which this port does not do.");
+            throw new NotSupportedException($"The input name '{name}' ends with '|': the library runs it as a command, which this port does not do; give what it writes in {nameof(EmbossRunEnvironment)}.{nameof(EmbossRunEnvironment.CommandOutputs)}.");
         context.Error($"ajSysCreateInpipeC: execvp ('{command}', NULL) failed: 'No such file or directory'\n");
         return "";
     }
@@ -861,6 +864,9 @@ public static class EmbossQueryParse
         return true;
     }
 
+    // the type of the database in a message: a database without the attribute type leaves the string unset, which the library prints as <null>
+    private static string DbTypeText(EmbossQuery qry) => qry.DbType.Length > 0 ? qry.DbType : "<null>";
+
     // ajNamDbData for the data type sequence
     private static bool NamDbData(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, Func<string, bool> findFormat)
     {
@@ -906,7 +912,7 @@ public static class EmbossQueryParse
         {
             if (!FormatTest(qry.Formatstr, qry.DbType))
             {
-                context.Error($"Query format '{qry.Formatstr}' does not support datatype '{qry.DbType}'");
+                context.Error($"Query format '{qry.Formatstr}' does not support datatype '{DbTypeText(qry)}'");
                 return false;
             }
         }
@@ -924,7 +930,7 @@ public static class EmbossQueryParse
 
             if (!ok)
             {
-                context.Error($"Database {qry.DbName} format(s) '{liststr}' do not support datatype '{qry.DbType}'");
+                context.Error($"Database {qry.DbName} format(s) '{liststr}' do not support datatype '{DbTypeText(qry)}'");
                 return false;
             }
         }

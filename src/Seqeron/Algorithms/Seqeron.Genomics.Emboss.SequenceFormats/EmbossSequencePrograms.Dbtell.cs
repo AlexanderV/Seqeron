@@ -38,65 +38,88 @@ public static partial class EmbossSequencePrograms
         var db = names.Database(name);
         if (db is null)
             return null;
-        bool id = false, qry = false, all = false;
-        string type = "", comment = "", release = "";
-        var methods = new StringBuilder();
-        string dbtype = db.Get("type") ?? "";
-        foreach (string attr in DbDetailAttrs)
+        var scan = new DetailScan();
+        scan.Read(db, db.Get("type") ?? "");
+        return scan.Finish(name, db.Defined, ctx);
+    }
+
+    // ajNamDbDetailsSvr: the attributes of the server, then those of its database (whose type, when it has one, names the access methods of its own attributes)
+    private static DbDetails ServerDetails(EmbossDatabase server, EmbossDatabase database, string name, EmbossFeatureReadContext ctx)
+    {
+        var scan = new DetailScan();
+        scan.Read(server, server.Get("type") ?? "");
+        scan.Read(database, database.Get("type") ?? server.Get("type") ?? "");
+        return scan.Finish(name, database.Defined, ctx);
+    }
+
+    // the values ajNamDbDetails and ajNamDbDetailsSvr gather from the single-value attributes of a table
+    private sealed class DetailScan
+    {
+        private bool _id, _qry, _all;
+        private string _type = "", _comment = "", _release = "";
+        private readonly StringBuilder _methods = new();
+
+        public void Read(EmbossDatabase table, string dbtype)
         {
-            string? value = db.Get(attr);
-            if (string.IsNullOrEmpty(value))
-                continue;
-            switch (attr)
+            foreach (string attr in DbDetailAttrs)
             {
-                case "type":
-                    type = value.Equals("N", StringComparison.OrdinalIgnoreCase) ? "Nucleotide" : value.Equals("P", StringComparison.OrdinalIgnoreCase) ? "Protein" : char.ToUpperInvariant(value[0]) + value[1..].ToLowerInvariant();
-                    break;
-                case "method":
+                string? value = table.Get(attr);
+                if (string.IsNullOrEmpty(value))
+                    continue;
+                switch (attr)
                 {
-                    int s = EmbossAccessMethods.Scope(value, dbtype);
-                    id |= EmbossAccessMethods.HasEntry(s);
-                    qry |= EmbossAccessMethods.HasQuery(s);
-                    all |= EmbossAccessMethods.HasAll(s);
-                    methods.Append(value);
-                    break;
-                }
+                    case "type":
+                        _type = value.Equals("N", StringComparison.OrdinalIgnoreCase) ? "Nucleotide" : value.Equals("P", StringComparison.OrdinalIgnoreCase) ? "Protein" : char.ToUpperInvariant(value[0]) + value[1..].ToLowerInvariant();
+                        break;
+                    case "method":
+                    {
+                        int s = EmbossAccessMethods.Scope(value, dbtype);
+                        _id |= EmbossAccessMethods.HasEntry(s);
+                        _qry |= EmbossAccessMethods.HasQuery(s);
+                        _all |= EmbossAccessMethods.HasAll(s);
+                        _methods.Append(value);
+                        break;
+                    }
 
-                case "methodentry":
-                    id |= EmbossAccessMethods.HasEntry(EmbossAccessMethods.Scope(value, dbtype));
-                    methods.Append(methods.Length > 0 ? "," : "").Append(value).Append("(id)");
-                    break;
-                case "methodquery":
-                {
-                    int s = EmbossAccessMethods.Scope(value, dbtype);
-                    id |= EmbossAccessMethods.HasEntry(s);
-                    qry |= EmbossAccessMethods.HasQuery(s);
-                    methods.Append(methods.Length > 0 ? "," : "").Append(value).Append("(qry)");
-                    break;
-                }
+                    case "methodentry":
+                        _id |= EmbossAccessMethods.HasEntry(EmbossAccessMethods.Scope(value, dbtype));
+                        _methods.Append(_methods.Length > 0 ? "," : "").Append(value).Append("(id)");
+                        break;
+                    case "methodquery":
+                    {
+                        int s = EmbossAccessMethods.Scope(value, dbtype);
+                        _id |= EmbossAccessMethods.HasEntry(s);
+                        _qry |= EmbossAccessMethods.HasQuery(s);
+                        _methods.Append(_methods.Length > 0 ? "," : "").Append(value).Append("(qry)");
+                        break;
+                    }
 
-                case "methodall":
-                    all |= EmbossAccessMethods.HasAll(EmbossAccessMethods.Scope(value, dbtype));
-                    methods.Append(methods.Length > 0 ? "," : "").Append(value).Append("(all)");
-                    break;
-                case "comment":
-                    comment = value;
-                    break;
-                case "release":
-                    release = value;
-                    break;
+                    case "methodall":
+                        _all |= EmbossAccessMethods.HasAll(EmbossAccessMethods.Scope(value, dbtype));
+                        _methods.Append(_methods.Length > 0 ? "," : "").Append(value).Append("(all)");
+                        break;
+                    case "comment":
+                        _comment = value;
+                        break;
+                    case "release":
+                        _release = value;
+                        break;
+                }
             }
         }
 
-        if (type.Length == 0)
+        public DbDetails Finish(string name, string defined, EmbossFeatureReadContext ctx)
         {
-            ctx.Warn($"Bad database definition for {name}: No type. 'P' assumed");
-            type = "P";
-        }
+            if (_type.Length == 0)
+            {
+                ctx.Warn($"Bad database definition for {name}: No type. 'P' assumed");
+                _type = "P";
+            }
 
-        if (!id && !qry && !all)
-            ctx.Warn($"Bad database definition for {name}: No method(s) for access");
-        return new DbDetails(type, id, qry, all, comment, release, methods.ToString(), db.Defined);
+            if (!_id && !_qry && !_all)
+                ctx.Warn($"Bad database definition for {name}: No method(s) for access");
+            return new DbDetails(_type, _id, _qry, _all, _comment, _release, _methods.ToString(), defined);
+        }
     }
 
     // ajNamInit: the definitions of the run (emboss.standard, the user's .embossrc files); the runner has printed their messages and stopped on their errors (EmbossProgramRunner)
@@ -107,8 +130,9 @@ public static partial class EmbossSequencePrograms
     private static EmbossRunResult WriteOutfile(string path, string text, string messages = "") => EmbossProgramBase.TextOutcome(path, text, messages);
 
     /// <summary>
-    /// <c>dbtell</c> of EMBOSS 6.6.0 (<c>emboss/dbtell.c</c>): the definition of a database as the configuration holds it (a database defined in <c>emboss.standard</c>: header with the file and the access levels, the attributes; with <c>-full</c> the aliases), or, when
-    /// there is no such definition, the line that says a data resource of the catalogue <c>DRCAT</c> has that name. A server (<c>-server</c>) and the databases of a user configuration file are not read.
+    /// <c>dbtell</c> of EMBOSS 6.6.0 (<c>emboss/dbtell.c</c>): the definition of a database as the configuration holds it (<c>emboss.standard</c> and the user's <c>.embossrc</c>: header with the file and the access levels, the attributes; with
+    /// <c>-full</c> the aliases), or, with <c>-server</c>, as the cache file of that server holds it (the attributes the database does not have are those of the server; B09 WP113c), or, when there is no such definition, the line that says a data
+    /// resource of the catalogue <c>DRCAT</c> has that name.
     /// </summary>
     internal static EmbossRunResult Dbtell(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
     {
@@ -125,27 +149,50 @@ public static partial class EmbossSequencePrograms
             truedb = truedb.ToLowerInvariant();
             bool isalias = dbname != truedb;
             var sb = new StringBuilder();
-            // ajNamDbDetailsSvr: a server the configuration does not define is an error and the database is then looked for in the catalogue; the databases of a defined server are those of its cache file (server.NAME of the installation), which this port does not read (row A5-8c3h-svr)
-            if (svrname.Length > 0 && names.IsServerName(svrname))
-                throw new NotSupportedException("The databases of a defined server (-server) are read from its cache file of the installation (server.NAME), which this port does not read.");
-            var details = svrname.Length > 0 ? null : DatabaseDetails(names, truedb, ctx);
+            DbDetails? details = null;
+            EmbossDatabase? db = null, server = null;
             if (svrname.Length > 0)
-                ctx.Messages.Add($"Error: Server '{svrname}' not found, unable to search for database '{truedb}'");
+            {
+                int before = names.Messages.Count;
+                try
+                {
+                    var found = names.ServerDatabase(truedb, svrname);
+                    ctx.Messages.AddRange(names.Messages.Skip(before));
+                    if (found is { } f)
+                    {
+                        (server, db) = f;
+                        details = ServerDetails(f.Server, f.Database, truedb, ctx);
+                    }
+                }
+                catch (EmbossProgramFatalException e)
+                {
+                    ctx.Messages.AddRange(names.Messages.Skip(before));
+                    return EmbossProgramBase.Fatal(ctx, e.Message);
+                }
+            }
+            else
+            {
+                details = DatabaseDetails(names, truedb, ctx);
+                db = names.Database(truedb);
+            }
+
             string stderr = EmbossRunResult.Join(ctx.Messages);
             if (details is not null)
             {
-                var db = names.Database(truedb)!;
                 sb.Append(isalias ? $"# {dbname} is an alias for {truedb} defined in {details.Defined}\n" : $"# {truedb} is defined in {details.Defined}\n");
                 sb.Append($"# access levels id: {(details.Id ? "Yes" : "No")} query: {(details.Qry ? "Yes" : "No")} all: {(details.All ? "Yes" : "No")}\n\n");
                 sb.Append($"DBNAME {truedb} [\n");
+                // ajNamDbGetAttrlist / ajNamDbGetAttrlistSvr: the value of the database, else that of the server
                 foreach (var (name, list) in DbPrintAttrs)
                 {
-                    IEnumerable<string> values = list ? db.Lists.GetValueOrDefault(name) ?? [] : db.Get(name) is { } v ? [v] : [];
-                    foreach (string value in values)
+                    IEnumerable<string>? Values(EmbossDatabase? table) => table is null ? null : list ? table.Lists.GetValueOrDefault(name) : table.Get(name) is { } v ? [v] : null;
+                    foreach (string value in Values(db) ?? Values(server) ?? [])
                         sb.Append($"   {name}:{new string(' ', Math.Max(0, 15 - name.Length))}\"{value}\"\n");
                 }
 
                 sb.Append("]\n");
+                if (verbose)
+                    AppendAliases(sb, names.FindAliases(truedb), truedb);
             }
             else
             {
@@ -155,12 +202,25 @@ public static partial class EmbossSequencePrograms
                 stderr += EmbossRunResult.Join(messages);
             }
 
-            _ = verbose;
             return WriteOutfile(outfile, sb.ToString(), stderr);
         }
         catch (EmbossAcdDieException e)
         {
             return EmbossProgramBase.Died(ctx, e);
+        }
+    }
+
+    // dbtell -full: the aliases of the database, padded to the longest of them in bytes ("%-*S"); a name with ':' is not printed
+    private static void AppendAliases(StringBuilder sb, IReadOnlyList<string> aliases, string database)
+    {
+        if (aliases.Count == 0)
+            return;
+        sb.Append('\n');
+        int width = Math.Max(1, aliases.Max(Encoding.UTF8.GetByteCount));
+        foreach (string alias in aliases)
+        {
+            if (!alias.Contains(':', StringComparison.Ordinal))
+                sb.Append("ALIAS ").Append(alias).Append(' ', width - Encoding.UTF8.GetByteCount(alias)).Append(' ').Append(database).Append('\n');
         }
     }
 

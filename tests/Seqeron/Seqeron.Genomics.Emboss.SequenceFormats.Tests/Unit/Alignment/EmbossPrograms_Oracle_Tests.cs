@@ -401,6 +401,11 @@ public class EmbossPrograms_Oracle_Tests
                 Display = j.TryGetProperty("display", out var display) && display.ValueKind == JsonValueKind.True ? ":99" : null,
                 // the environment variables of the run that the function @(value:name) of an ACD file reads (B09 WP112z)
                 Variables = j.TryGetProperty("env", out var env) ? env.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
+                // the files the generator put into the installation directory of the run (B09 WP113c: server cache files of its own; scripts/alignment/generate_emboss_prog_wp113c_oracle.py)
+                InstallationFiles = j.TryGetProperty("install", out var install) ? install.EnumerateObject().ToDictionary(v => v.Name, v => v.Value.GetString()!, StringComparer.Ordinal) : null,
+                // the directory of EMBOSSRC (a subdirectory of the work directory) and EMBOSS_RCHOME
+                RcDirectory = j.TryGetProperty("rc_dir", out var rcDir) ? rcDir.GetString() : null,
+                RcHome = j.TryGetProperty("rchome_env", out var rcHome) ? rcHome.GetString() : null,
             };
             try
             {
