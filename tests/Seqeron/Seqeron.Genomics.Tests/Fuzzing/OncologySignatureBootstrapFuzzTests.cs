@@ -543,7 +543,7 @@ public sealed class OncologySignatureBootstrapFuzzTests
     {
         var signatures = new IReadOnlyList<double>[] { new double[] { 1, 0 }, new double[] { 0, 1 } };
 
-        FluentActions.Invoking(() => BootstrapExposures(null!, signatures))
+        FluentActions.Invoking(() => BootstrapExposures((IReadOnlyList<int>)null!, signatures))
             .Should().Throw<ArgumentNullException>("a null catalog is a documented guard (§3.3)");
         FluentActions.Invoking(() => BootstrapExposures(new[] { 1, 2 }, null!))
             .Should().Throw<ArgumentNullException>("a null signature matrix is a documented guard (§3.3)");

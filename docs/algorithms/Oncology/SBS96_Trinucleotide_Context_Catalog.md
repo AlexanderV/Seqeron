@@ -144,6 +144,23 @@ indels, doublet (DBS), and multi-base substitutions belong to other catalogues a
 - `OncologyAnalyzer.EnumerateSbs96Channels()`: returns the 96 canonical channel labels.
 - `OncologyAnalyzer.Build96ContextCatalog(...)`: tallies SBS variants into the 96-channel spectrum.
 
+Also in [OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureCatalogs.cs):
+
+- `OncologyAnalyzer.Build96ContextCatalog(variants, referenceSequence)`: the whole path from called variants
+  (contig, 1-based position, reference allele, alternate allele — the tuple or `VariantAnnotator.Variant`) and a
+  reference-genome callback `Func<string, long, long, string?>` to the catalog, by the rules of
+  SigProfilerMatrixGenerator 1.6.0 (§4.4). It returns `Sbs96CatalogBuild`: the catalog, the number of counted
+  substitutions, the count per `Sbs96SkipReason` and every skipped variant with its reason.
+- `OncologyAnalyzer.EnumerateSbs96ChannelsInFileOrder()`: the 96 labels in the ordinal order of the COSMIC and
+  `.SBS96` files.
+- `OncologyAnalyzer.ToChannelVector(...)` / `ToLabelledCatalog(...)`: conversion between a label-keyed catalog and
+  a positional vector, in either direction and in a caller-chosen channel order.
+- `OncologyAnalyzer.ReadSignatureMatrix(lines)`: reader for the tab-separated COSMIC / `.SBS96` layout from lines
+  the caller supplies.
+- `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the `IReadOnlyDictionary<string, int>`
+  overloads of `NormalizeToTrinucleotideFrequencies` and `FitSignaturesGreedy`: label-keyed entry points, so that
+  catalog → normalisation → fit needs no conversion.
+
 ### 5.2 Current Behavior
 
 All 96 channels are always present in the catalog (zero-count channels included) so the spectrum has a fixed
@@ -174,6 +191,26 @@ the repository suffix tree is not applicable to this unit.
   itself stays unnormalised counts.
 - DBS / ID / SBS-1536 catalogues: out of scope; **users should rely on** dedicated catalogues.
 
+### 4.4 From variants and a reference genome (SigProfilerMatrixGenerator rules)
+
+`Build96ContextCatalog(variants, referenceSequence)` reproduces what SigProfilerMatrixGenerator 1.6.0 does in
+`convert_input_to_simple_files.convertVCF` and `MutationMatrixGenerator.catalogue_generator_single` [3]:
+
+| Step | Rule of the original | Reported as |
+|------|----------------------|-------------|
+| Contig | unknown contig → "is not supported by the selected reference genome" | `UnsupportedContig` |
+| Alleles | one upper-case A/C/G/T on both sides is a substitution; two bases on both sides are split into two substitutions at `position` and `position + 1`; anything else (indel, `-`, multi-allelic `A,T`, longer alleles) goes to the indel catalog and is **not** counted as skipped | `NotASingleBaseSubstitution` |
+| Alleles | lower case or `N` → "The ref/mutation base is not recognized" | `UnrecognisedReferenceAllele`, `UnrecognisedAlternateAllele` |
+| Alleles | reference equals alternate | `ReferenceEqualsAlternate` |
+| Duplicates | a record identical to the previous accepted record → "duplicate single base substitution" (only immediate repetitions) | `DuplicateSubstitution` |
+| Context | the five bases `position − 2 … position + 2` must be readable, so the first two and the last two bases of a contig are never counted | `PositionOutOfRange` |
+| Context | the reference base must equal the genome base | `ReferenceMismatch` |
+| Context | every base of the pentanucleotide must be A/C/G/T — the outer two included, although the 96-channel label does not contain them (the original fails to find its 6144-channel key and logs "There appears to be an error in this line") | `AmbiguousContext` |
+| Doublets | substitutions at adjacent positions are counted in the DBS catalog **and** stay in the SBS catalog (both of them) | counted |
+
+The sum of all reasons but `NotASingleBaseSubstitution` is the `skipped_count` of the original, and
+`Substitutions` is its `total_analyzed`.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -188,8 +225,10 @@ the repository suffix tree is not applicable to this unit.
 
 ### 6.2 Limitations
 
-Single-base substitutions only; the caller must supply the flanking reference bases (this unit does not read a
-reference genome — extracting the trinucleotide context from a genome is the responsibility of ONCO-SIG-002).
+Single-base substitutions only. The four-character overload takes the flanking bases from the caller; the
+variant overload (§4.4) resolves them through a reference callback, which the caller backs with a FASTA index
+(`IndexedFasta.Fetch`) or any other source. Neither reads a file itself. Doublet (DBS) and indel (ID) catalogs
+are not built.
 The catalog is unnormalised counts, not genome-frequency-normalised proportions; pass it to
 `NormalizeToTrinucleotideFrequencies` (deconstructSigs semantics) before direct comparison against COSMIC reference
 profiles built for a different sequencing region. The human exome/genome tables are the deconstructSigs ones (hg19).
@@ -219,6 +258,8 @@ Fold G>T at 5'-T G A-3': complement each base of TGA → ACT, reverse → TCA; c
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_ClassifySbsContext_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifySbsContext_Tests.cs) — covers `INV-01`–`INV-04`
+- Tests: [OncologyAnalyzer_Sbs96Catalog_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_Sbs96Catalog_Tests.cs) — the oracle of 1 130 cases of the real SigProfilerMatrixGenerator (§4.4), the label-keyed entry points and the file reader
+- Oracle generator: [sigprofiler_sbs96_oracle.py](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/sigprofiler_sbs96_oracle.py)
 - Evidence: [ONCO-SIG-001-Evidence.md](../../../docs/Evidence/ONCO-SIG-001-Evidence.md)
 
 ## 8. References

@@ -83,13 +83,72 @@ public static partial class OncologyAnalyzer
         BootstrapRefit refit = BootstrapRefit.NonNegativeLeastSquares)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        return BootstrapReplicates(
+            [.. catalog.Select(count => (double)count)], signatures, replicates, seed, resampling, stream,
+            selection, refit);
+    }
+
+    /// <summary>
+    /// As <see cref="BootstrapExposureReplicates(IReadOnlyList{int}, IReadOnlyList{IReadOnlyList{double}}, int, int, BootstrapResampling, RandomStream, SignatureSelection, BootstrapRefit)"/>
+    /// for a catalog that is not integral — a catalog normalised by trinucleotide frequency
+    /// (<see cref="NormalizeToTrinucleotideFrequencies(IReadOnlyDictionary{string, double}, TrinucleotideNormalization)"/>),
+    /// an exome-to-genome rescaled one, or the mean of several. The resampling probabilities are the catalog
+    /// divided by its own sum, and the number of mutations drawn is that sum truncated towards zero, as MSA
+    /// (<c>run_NNLS.py</c>: <c>np.random.binomial(int(col_sum), column / col_sum)</c>) and SigProfiler do;
+    /// a catalog summing to less than 1 therefore resamples to all zeros.
+    /// </summary>
+    /// <param name="catalog">Observed non-negative, finite per-channel counts; need not be whole numbers.</param>
+    /// <param name="signatures">Reference signatures as equal-length channel vectors.</param>
+    /// <param name="replicates">Number of bootstrap replicates (≥ 1).</param>
+    /// <param name="seed">Seed of the resampling.</param>
+    /// <param name="resampling">Resampling scheme.</param>
+    /// <param name="stream">Random stream, see <see cref="ResampleCatalogs(IReadOnlyList{int}, int, int, BootstrapResampling, RandomStream)"/>.</param>
+    /// <param name="selection">Optional signature-set optimisation per resample, see the integer overload.</param>
+    /// <param name="refit">Fitting method.</param>
+    /// <returns>The point estimate and every replicate.</returns>
+    /// <exception cref="ArgumentNullException">An argument (or a signature vector) is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No signatures, ragged signatures, catalog length ≠ channel count, or a negative or non-finite count.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// replicates &lt; 1, an unrecognised enum value, or a negative seed with a NumPy stream.
+    /// </exception>
+    public static SignatureExposureBootstrap BootstrapExposureReplicates(
+        IReadOnlyList<double> catalog,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        int replicates = DefaultBootstrapReplicates,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet,
+        SignatureSelection? selection = null,
+        BootstrapRefit refit = BootstrapRefit.NonNegativeLeastSquares)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        return BootstrapReplicates(
+            [.. catalog], signatures, replicates, seed, resampling, stream, selection, refit);
+    }
+
+    private static SignatureExposureBootstrap BootstrapReplicates(
+        double[] catalog,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        int replicates,
+        int seed,
+        BootstrapResampling resampling,
+        RandomStream stream,
+        SignatureSelection? selection,
+        BootstrapRefit refit)
+    {
         int channelCount = ValidateSignatures(signatures);
-        if (catalog.Count != channelCount)
+        if (catalog.Length != channelCount)
         {
             throw new ArgumentException(
-                $"Catalog length ({catalog.Count}) must equal the signature channel count ({channelCount}).",
+                $"Catalog length ({catalog.Length}) must equal the signature channel count ({channelCount}).",
                 nameof(catalog));
         }
+
+        // The sum-constrained refit went straight into the NNLS solver, which gives an all-zero fit for a NaN
+        // signature instead of refusing it; every entry point now shares the check of the reference.
+        RequireFiniteSignatures(signatures, channelCount, nameof(signatures));
 
         if (!Enum.IsDefined(refit))
         {
@@ -97,7 +156,7 @@ public static partial class OncologyAnalyzer
         }
 
         return RefitResamples(
-            catalog.Select(count => (double)count).ToArray(),
+            catalog,
             Resamples(catalog, replicates, seed, resampling, stream),
             signatures,
             selection,
@@ -204,12 +263,39 @@ public static partial class OncologyAnalyzer
         RandomStream stream = RandomStream.DotNet)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        return Resamples(catalog, replicates, seed, resampling, stream).ToArray();
+        return [.. Resamples([.. catalog.Select(count => (double)count)], replicates, seed, resampling, stream)];
+    }
+
+    /// <summary>
+    /// As <see cref="ResampleCatalogs(IReadOnlyList{int}, int, int, BootstrapResampling, RandomStream)"/> for a
+    /// catalog that is not integral: the probabilities are the catalog divided by its own sum and the number of
+    /// mutations drawn is that sum truncated towards zero (MSA <c>run_NNLS.py</c>: <c>int(col_sum)</c>).
+    /// </summary>
+    /// <param name="catalog">Observed non-negative, finite per-channel counts; need not be whole numbers.</param>
+    /// <param name="replicates">Number of resamples (≥ 1).</param>
+    /// <param name="seed">Seed of the stream.</param>
+    /// <param name="resampling">Resampling scheme.</param>
+    /// <param name="stream">Random stream.</param>
+    /// <returns>One count vector per replicate.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/> is null.</exception>
+    /// <exception cref="ArgumentException">A count is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// replicates &lt; 1, an unrecognised enum value, or a negative seed with a NumPy stream.
+    /// </exception>
+    public static IReadOnlyList<IReadOnlyList<double>> ResampleCatalogs(
+        IReadOnlyList<double> catalog,
+        int replicates = DefaultBootstrapReplicates,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        return [.. Resamples([.. catalog], replicates, seed, resampling, stream)];
     }
 
     // Validates at once and draws lazily, one replicate per step.
     private static IEnumerable<double[]> Resamples(
-        IReadOnlyList<int> catalog, int replicates, int seed, BootstrapResampling resampling, RandomStream stream)
+        double[] catalog, int replicates, int seed, BootstrapResampling resampling, RandomStream stream)
     {
         if (replicates < 1)
         {
@@ -228,9 +314,9 @@ public static partial class OncologyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(stream), stream, "Unrecognised random stream.");
         }
 
-        if (catalog.Any(count => count < 0))
+        if (catalog.Any(count => !double.IsFinite(count) || count < 0.0))
         {
-            throw new ArgumentException("Catalog counts cannot be negative.", nameof(catalog));
+            throw new ArgumentException("Catalog counts must be finite and non-negative.", nameof(catalog));
         }
 
         Func<int, CatalogResampler> resampler;
@@ -248,8 +334,10 @@ public static partial class OncologyAnalyzer
             resampler = _ => single;
         }
 
-        double[] observed = catalog.Select(count => (double)count).ToArray();
-        long total = catalog.Sum(count => (long)count);
+        double[] observed = catalog;
+        // MSA run_NNLS.py draws int(col_sum) mutations, i.e. the total truncated towards zero; for integer
+        // catalogs this is the exact burden.
+        long total = (long)observed.Sum();
         return Enumerable.Range(0, replicates).Select(replicate =>
         {
             var resampled = new double[observed.Length];
@@ -278,9 +366,12 @@ public static partial class OncologyAnalyzer
                 return;
             }
 
+            // Un-normalized mass; equals N for integer counts. MSA and sigminer take the probabilities from the
+            // catalog itself (`column / sum(column)`) and only the number of draws from the truncated total.
+            double mass = observed.Sum();
             if (scheme == BootstrapResampling.Multinomial)
             {
-                long[] drawn = random.Multinomial(total, observed.Select(count => count / total).ToArray());
+                long[] drawn = random.Multinomial(total, observed.Select(count => count / mass).ToArray());
                 Array.Copy(drawn, destination, drawn.Length);
                 return;
             }
@@ -289,7 +380,7 @@ public static partial class OncologyAnalyzer
             {
                 destination[k] = scheme == BootstrapResampling.Poisson
                     ? random.Poisson(observed[k])
-                    : random.Binomial(total, observed[k] / total);
+                    : random.Binomial(total, observed[k] / mass);
             }
         };
 

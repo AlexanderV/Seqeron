@@ -328,17 +328,7 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        for (int j = 0; j < signatures.Count; j++)
-        {
-            for (int k = 0; k < channelCount; k++)
-            {
-                if (!double.IsFinite(signatures[j][k]))
-                {
-                    throw new ArgumentException(
-                        $"Signature {j} value at channel {k} is not finite.", nameof(signatures));
-                }
-            }
-        }
+        RequireFiniteSignatures(signatures, channelCount, nameof(signatures));
 
         double[] exposures = SolveNonNegativeLeastSquares(signatures, catalog, channelCount);
 
@@ -836,6 +826,30 @@ public static partial class OncologyAnalyzer
         }
 
         return channelCount;
+    }
+
+    /// <summary>
+    /// The finiteness check that every signature entry point shares: the reference NNLS rejects non-finite input
+    /// (<c>scipy.optimize.nnls</c>: <c>np.asarray_chkfinite</c>), and a NaN or infinity would otherwise travel
+    /// through the fit, the bootstrap refits and the classification as a silent zero or NaN.
+    /// </summary>
+    /// <param name="signatures">Signature matrix, already checked for shape by <see cref="ValidateSignatures"/>.</param>
+    /// <param name="channelCount">The common channel count.</param>
+    /// <param name="paramName">Parameter name for the exception.</param>
+    /// <exception cref="ArgumentException">A value is NaN or infinite.</exception>
+    internal static void RequireFiniteSignatures(
+        IReadOnlyList<IReadOnlyList<double>> signatures, int channelCount, string paramName)
+    {
+        for (int j = 0; j < signatures.Count; j++)
+        {
+            for (int k = 0; k < channelCount; k++)
+            {
+                if (!double.IsFinite(signatures[j][k]))
+                {
+                    throw new ArgumentException($"Signature {j} value at channel {k} is not finite.", paramName);
+                }
+            }
+        }
     }
 
     #endregion
@@ -2707,10 +2721,8 @@ public static partial class OncologyAnalyzer
                 + $"{referenceChannels}; they must match.", nameof(referenceSignatures));
         }
 
-        if (extractedSignatures.Concat(referenceSignatures).Any(sig => sig.Any(x => !double.IsFinite(x))))
-        {
-            throw new ArgumentException("Signature values must be finite.", nameof(extractedSignatures));
-        }
+        RequireFiniteSignatures(extractedSignatures, extractedChannels, nameof(extractedSignatures));
+        RequireFiniteSignatures(referenceSignatures, referenceChannels, nameof(referenceSignatures));
 
         if (oneToOne)
         {
@@ -2807,7 +2819,9 @@ public static partial class OncologyAnalyzer
     /// the human exome as distributed with deconstructSigs 1.9.0 (<c>data/tri.counts.exome.rda</c>, object
     /// <c>tri.counts.exome</c>, dumped with R; GPL ≥ 2 data table of sequence counts).
     /// </summary>
-    public static IReadOnlyDictionary<string, long> ExomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    public static IReadOnlyDictionary<string, long> ExomeTrinucleotideCounts { get; } = ExomeCounts().AsReadOnly();
+
+    private static Dictionary<string, long> ExomeCounts() => new()
     {
             ["ACA"] = 1749730,
             ["ACC"] = 1508395,
@@ -2847,7 +2861,9 @@ public static partial class OncologyAnalyzer
     /// Number of times each of the 32 pyrimidine-centred trinucleotides occurs in the human genome as distributed
     /// with deconstructSigs 1.9.0 (<c>data/tri.counts.genome.rda</c>, object <c>tri.counts.genome</c>).
     /// </summary>
-    public static IReadOnlyDictionary<string, long> GenomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    public static IReadOnlyDictionary<string, long> GenomeTrinucleotideCounts { get; } = GenomeCounts().AsReadOnly();
+
+    private static Dictionary<string, long> GenomeCounts() => new()
     {
             ["ACA"] = 115415924,
             ["ACC"] = 66550070,
@@ -3054,16 +3070,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException($"Tumor fractions must sum to 1 (sum = {tumorSum}); normalise the counts first.", nameof(tumor));
         }
 
-        for (int j = 0; j < signatures.Count; j++)
-        {
-            for (int k = 0; k < channels; k++)
-            {
-                if (!double.IsFinite(signatures[j][k]))
-                {
-                    throw new ArgumentException($"Signature {j} value at channel {k} is not finite.", nameof(signatures));
-                }
-            }
-        }
+        RequireFiniteSignatures(signatures, channels, nameof(signatures));
 
         if (signaturesLimit is { } lim && lim < 1)
         {
@@ -3499,19 +3506,67 @@ public static partial class OncologyAnalyzer
         BootstrapResampling resampling = BootstrapResampling.Multinomial,
         RandomStream stream = RandomStream.DotNet)
     {
+        RequireConfidence(confidence);
+        return PercentileIntervals(
+            BootstrapExposureReplicates(catalog, signatures, replicates, seed, resampling, stream),
+            signatures.Count,
+            confidence);
+    }
+
+    /// <summary>
+    /// As <see cref="BootstrapExposures(IReadOnlyList{int}, IReadOnlyList{IReadOnlyList{double}}, int, double, int, BootstrapResampling, RandomStream)"/>
+    /// for a catalog that is not integral (a normalised or rescaled catalog): the resampling probabilities come
+    /// from the catalog itself and the number of mutations drawn is its sum truncated towards zero, as MSA
+    /// (<c>run_NNLS.py</c>) and SigProfiler do.
+    /// </summary>
+    /// <param name="catalog">Observed non-negative, finite per-channel counts; need not be whole numbers.</param>
+    /// <param name="signatures">Reference signatures as equal-length channel vectors.</param>
+    /// <param name="replicates">Number of bootstrap replicates (≥ 1).</param>
+    /// <param name="confidence">Two-sided confidence level in (0, 1).</param>
+    /// <param name="seed">RNG seed for the resampling.</param>
+    /// <param name="resampling">The bootstrap resampling scheme.</param>
+    /// <param name="stream">Random stream of the resampling.</param>
+    /// <returns>One interval per signature, in signature order.</returns>
+    /// <exception cref="ArgumentNullException">Any argument (or a signature vector) is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No signatures, ragged signatures, catalog length ≠ channel count, or a negative or non-finite count.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// replicates &lt; 1, confidence outside (0, 1), an unrecognised enum value, or a negative seed with a NumPy stream.
+    /// </exception>
+    public static IReadOnlyList<ExposureConfidenceInterval> BootstrapExposures(
+        IReadOnlyList<double> catalog,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        int replicates = DefaultBootstrapReplicates,
+        double confidence = DefaultBootstrapConfidence,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet)
+    {
+        RequireConfidence(confidence);
+        return PercentileIntervals(
+            BootstrapExposureReplicates(catalog, signatures, replicates, seed, resampling, stream),
+            signatures.Count,
+            confidence);
+    }
+
+    private static void RequireConfidence(double confidence)
+    {
         if (double.IsNaN(confidence) || confidence <= 0.0 || confidence >= 1.0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(confidence), confidence, "Confidence must be in the open interval (0, 1).");
         }
+    }
 
-        SignatureExposureBootstrap bootstrap = BootstrapExposureReplicates(
-            catalog, signatures, replicates, seed, resampling, stream);
-
+    // The percentile interval of Efron (1979) per signature, as Senkin (2021) reports it.
+    private static IReadOnlyList<ExposureConfidenceInterval> PercentileIntervals(
+        SignatureExposureBootstrap bootstrap, int signatureCount, double confidence)
+    {
         double lowerProbability = (1.0 - confidence) / 2.0;
         double upperProbability = 1.0 - lowerProbability;
 
-        var intervals = new ExposureConfidenceInterval[signatures.Count];
+        var intervals = new ExposureConfidenceInterval[signatureCount];
         for (int j = 0; j < intervals.Length; j++)
         {
             IReadOnlyList<double> distribution = bootstrap.Exposures[j];
@@ -3593,9 +3648,10 @@ public static partial class OncologyAnalyzer
     /// </summary>
     private static void BinomialResample(double[] observed, long total, Random random, double[] destination)
     {
+        double mass = observed.Sum(); // un-normalized; equals N for integer counts (MSA: p = column / sum(column)).
         for (int k = 0; k < observed.Length; k++)
         {
-            destination[k] = total == 0 ? 0 : SampleBinomial(total, observed[k] / total, random);
+            destination[k] = total == 0 ? 0 : SampleBinomial(total, observed[k] / mass, random);
         }
     }
 
@@ -3794,9 +3850,15 @@ public static partial class OncologyAnalyzer
     public static MutationalProcess GetMutationalProcess(string signatureLabel)
     {
         ArgumentNullException.ThrowIfNull(signatureLabel);
-        return SbsToProcess.TryGetValue(signatureLabel, out MutationalProcess process)
-            ? process
-            : MutationalProcess.Unknown;
+        if (SbsToProcess.TryGetValue(signatureLabel, out MutationalProcess process))
+        {
+            return process;
+        }
+
+        return SignatureLabelAliases.TryGetValue(NormalizeSignatureLabel(signatureLabel), out string? current)
+            && SbsToProcess.TryGetValue(current, out process)
+                ? process
+                : MutationalProcess.Unknown;
     }
 
     /// <summary>
@@ -3877,12 +3939,21 @@ public static partial class OncologyAnalyzer
         {
             (string signature, double exposure) = exposures[i];
             ArgumentNullException.ThrowIfNull(signature);
-            if (double.IsNaN(exposure) || exposure < 0.0)
+            if (!double.IsFinite(exposure) || exposure < 0.0)
             {
-                throw new ArgumentException("Exposures must be non-negative.", nameof(exposures));
+                // +infinity made every contribution exposure/infinity = 0 (NaN for the infinite one itself), so a
+                // sample with an infinite exposure was reported as having no active process at all.
+                throw new ArgumentException("Exposures must be finite and non-negative.", nameof(exposures));
             }
 
             total += exposure;
+        }
+
+        if (!double.IsFinite(total))
+        {
+            // Finite exposures whose sum overflows: every contribution would be 0 and the result silently empty.
+            throw new ArgumentException(
+                "The exposures add up to more than a double can hold; scale them down.", nameof(exposures));
         }
 
         var empty = new MutationalProcessClassification(
