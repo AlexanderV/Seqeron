@@ -517,6 +517,9 @@ public static partial class SequenceAssembler
                 _ => throw new ArgumentOutOfRangeException(nameof(spec)),
             };
             _prefixOrSuffixComparer = anchored && !indels;
+            // _align.pyx PrefixComparer (4.4 and 5.2): an anchored --no-indels adapter takes no more errors than it has non-N bases (F2843)
+            if (_prefixOrSuffixComparer && _maxErrorRate > 1.0)
+                throw new ArgumentException("max_error_rate must be between 0 and 1 for an anchored adapter without indels");
             if (_adapterWildcards && _sequence.Count(c => c == 'N') == _sequence.Length)
                 throw new ArgumentException("Cannot have only N wildcards in the sequence");
             if (kmerHeuristic)

@@ -301,5 +301,5 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `TrimAdapters_EmptyKmers_FollowTheSelectedCutadaptVersion` | `GTN`, `T`, `A`: 5.x keeps, 4.4 empties |
 | `KmerFilter_MatchesBothCutadaptVersions` | 3,000 rows, both finders |
 | `TrimAdapters_RightmostFront_PartialAtTheStart`, `_RightmostBack_IsTheMirrorOfTheFrontAdapter` | rightmost k-mer roles |
-| `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets |
+| `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets, refusals included (F2843) |
 | `PhredToErrorProbability_EqualsCutadaptsTable` | expected-errors constants |

@@ -2,7 +2,7 @@
 """ASSEMBLY-TRIM-001 (B10 F2840-F2842): REAL cutadapt 4.4 (apt) for the adapter kernel, error counts >= 1 and rightmost adapters.
 
   cutadapt44_kernel_real_oracle.py SEED N OUT.jsonl.gz
-Every row: {"args": [cutadapt arguments], "reads": [...], "out": [sequences cutadapt writes]}. Huge counts stay <= 2000: with
+Every row: {"args": [cutadapt arguments], "reads": [...], "out": [sequences cutadapt writes], or null when cutadapt refuses}. Huge counts stay <= 2000: with
 `-e 1e9` cutadapt 4.4 itself runs out of memory (one k-mer chunk per error).
 """
 import contextlib
@@ -59,7 +59,14 @@ def main_cli():
     with open(sys.argv[3], "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as out:
         for _ in range(int(sys.argv[2])):
             args, reads = generate(rng)
-            out.write((json.dumps({"args": args, "reads": reads, "out": run(args, reads)}, separators=(",", ":")) + "\n").encode())
+            try:
+                want = run(args, reads)
+            except SystemExit:
+                # the only refusal this generator can provoke: PrefixComparer's "max_error_rate must be between 0 and 1"
+                if "--no-indels" not in args or args[1][0] != "^" and args[1][-1] != "$":
+                    raise
+                want = None
+            out.write((json.dumps({"args": args, "reads": reads, "out": want}, separators=(",", ":")) + "\n").encode())
 
 
 main_cli()

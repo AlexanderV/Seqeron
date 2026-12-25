@@ -307,7 +307,7 @@ Cross-checks (`tools/review/oracles/B10/`):
 - 4.4 mode vs real cutadapt 4.4, 9,703 comparable cases: 42 reads-sets differed before (all `;rightmost`), 0 after.
 - 3' `;rightmost` (not in 4.4) vs real 4.4 `-g reverse(ADAPTER)` on reversed reads, 24,000 reads: 0 differences.
 - `cutadapt_kmer_filter_oracle.py` 1..4 25000: 5.2 mode vs transcription 0 of 100,000 differ; 4.4 mode vs the real finder 0 differ at rates >= 1, 219 differ at 0.34 / 0.9, all with a window ending past the read (out-of-bounds read in the 4.4 C code).
-- `cutadapt44_kernel_real_oracle.py 3201 1500` -> `cutadapt44_kernel_real.jsonl.gz` (all adapter classes, `-e` 0..2000).
+- `cutadapt44_kernel_real_oracle.py 3201 1500` -> `cutadapt44_kernel_real.jsonl.gz` (all adapter classes, `-e` 0..2000; refusals are rows with `out: null`: both 4.4 and 5.2 `PrefixComparer` reject a rate above 1 on an anchored `--no-indels` adapter, which the port accepted, F2843).
 - `PhredToErrorProbability(q)` equals the `expected_errors.h` table bit for bit for q = 0..93.
 
 Timing: `errorRate: 1e9`, one 13-nt read, was about 10 s (B20 A2-4); with the bounded chunk count the test limit of 5 s covers adapter compilation and matching.

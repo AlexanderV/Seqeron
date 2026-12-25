@@ -31,14 +31,14 @@ public class SequenceAssembler_CutadaptKernel_R32b_Tests
     }
 
     // A count above the adapter length is NOT capped for the aligner: an anchored / non-internal 5' adapter reads min(n, m + k) bases.
-    // Real cutadapt 4.4 `-g ^A -e 1 -O 3` and `-e 5` on CCACACCCG keep "CACCCG" and "CCCG".
+    // Real cutadapt 4.4 `-g ^A -e 1` and `-e 5` on CCACACCCG keep "CACACCCG" and "CACCCG".
     [Test]
     public void TrimAdapters_ErrorCountAboveTheLength_StillWidensTheQueryWindow()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(Trim("CCACACCCG", "^A", 1, cutadapt44: true, option: AdapterOption.Front), Is.EqualTo("CACCCG"));
-            Assert.That(Trim("CCACACCCG", "^A", 5, cutadapt44: true, option: AdapterOption.Front), Is.EqualTo("CCCG"));
+            Assert.That(Trim("CCACACCCG", "^A", 1, cutadapt44: true, option: AdapterOption.Front), Is.EqualTo("CACACCCG"));
+            Assert.That(Trim("CCACACCCG", "^A", 5, cutadapt44: true, option: AdapterOption.Front), Is.EqualTo("CACCCG"));
         });
     }
 
@@ -54,7 +54,7 @@ public class SequenceAssembler_CutadaptKernel_R32b_Tests
     // empties the read; 5.x (shift-and) does not and keeps it.
     [TestCase("GTN", "AC", 2.0, 8)]
     [TestCase("T", "AC", 2.0, 8)]
-    [TestCase("A", "AC", 1.0, 5)]
+    [TestCase("T", "A", 1.0, 5)]
     public void TrimAdapters_EmptyKmers_FollowTheSelectedCutadaptVersion(string read, string adapter, double errors, int minOverlap)
     {
         Assert.Multiple(() =>
@@ -116,20 +116,31 @@ public class SequenceAssembler_CutadaptKernel_R32b_Tests
         var rows = OracleData.ReadRows("cutadapt44_kernel_real.jsonl");
         Assert.That(rows.Count, Is.EqualTo(1500));
         var failures = new List<string>();
+        int refused = 0;
         foreach (var row in rows)
         {
             var args = row.GetProperty("args").EnumerateArray().Select(a => a.GetString()!).ToList();
             string Value(string flag) => args[args.IndexOf(flag) + 1];
             var specs = ParseAdapters(args[1], args[0] switch { "-a" => AdapterOption.Back, "-g" => AdapterOption.Front, _ => AdapterOption.Anywhere });
             var reads = row.GetProperty("reads").EnumerateArray().Select(r => r.GetString()!).ToList();
-            var got = TrimAdapters(reads, specs, double.Parse(Value("-e"), CultureInfo.InvariantCulture), int.Parse(Value("-O"), CultureInfo.InvariantCulture),
-                int.Parse(Value("-n"), CultureInfo.InvariantCulture), indels: !args.Contains("--no-indels"), cutadapt44Index: true, cutadapt44Scoring: true);
+            IReadOnlyList<AdapterTrimmedRead> Run() => TrimAdapters(reads, specs, double.Parse(Value("-e"), CultureInfo.InvariantCulture),
+                int.Parse(Value("-O"), CultureInfo.InvariantCulture), int.Parse(Value("-n"), CultureInfo.InvariantCulture),
+                indels: !args.Contains("--no-indels"), cutadapt44Index: true, cutadapt44Scoring: true);
+            if (row.GetProperty("out").ValueKind == JsonValueKind.Null)
+            {
+                refused++;
+                Assert.That(() => Run(), NUnit.Framework.Throws.ArgumentException, string.Join(' ', args));
+                continue;
+            }
+
+            var got = Run();
             var want = row.GetProperty("out").EnumerateArray().Select(r => r.GetString()!).ToList();
             for (int i = 0; i < reads.Count; i++)
                 if (got[i].Sequence != want[i])
                     failures.Add($"{string.Join(' ', args)} | {reads[i]}: got {got[i].Sequence}, cutadapt {want[i]}");
         }
 
+        Assert.That(refused, Is.GreaterThan(10), "option sets cutadapt refuses");
         Assert.That(failures, Is.Empty, $"{failures.Count} reads differ:\n{string.Join('\n', failures.Take(15))}");
     }
 
