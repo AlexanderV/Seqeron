@@ -25,6 +25,18 @@ public class CollectionIndexExhaustiveTests
     public void KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings_At1e5() => CollectionStreams.KCommon(Cases, S3Seeds.Exhaustive, "exhaustive", 500);
 
     [Test]
+    public void CountLocate_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5() => CollectionStreams.CountAndLocate(Cases, S3Seeds.Exhaustive + 3, "exhaustive-letters", 500, CollectionStreams.TableLetters);
+
+    [Test]
+    public void Listing_AndCounting_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5() => CollectionStreams.Listing(Cases, S3Seeds.Exhaustive + 3, "exhaustive-letters", 500, CollectionStreams.TableLetters);
+
+    [Test]
+    public void MsMemMumSmem_PerDocument_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5() => CollectionStreams.Walks(Cases, S3Seeds.Exhaustive + 3, "exhaustive-letters", 1_000, CollectionStreams.TableLetters);
+
+    [Test]
+    public void KCommon_EqualsTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5() => CollectionStreams.KCommon(Cases, S3Seeds.Exhaustive + 3, "exhaustive-letters", 500, CollectionStreams.TableLetters);
+
+    [Test]
     public void RecordedCorpus_OneToThreeReferences_Anchors_AtEverySetting() => CollectionCorpus.Anchors(exhaustive: true, "exhaustive");
 
     [Test]
@@ -76,14 +88,16 @@ public class CollectionIndexExhaustiveTests
         foreach (CollectionCase c in S3Cases.CollectionCases(S3Seeds.Exhaustive + 1, 10_000, 60))
         {
             if (!c.Documents.Any(d => d.Length > 0)) continue;
-            foreach (char? separator in new char?[] { '#', null })
+            char letter = CollectionStreams.SeparatorOf(c.Index);
+            string[] documents = CollectionStreams.Sanitize(c.Documents, letter);
+            foreach (char? separator in new char?[] { letter, null })
             {
-                using ContainerCollection cc = ContainerCollection.Of(dir, c.Documents, separator, (int)c.Index, "rt" + c.Index);
-                using MemoryCollection mc = MemoryCollection.Of(c.Documents, separator);
-                string[] patterns = [.. c.Patterns, .. CollectionStreams.ExtraPatterns(c.Documents, 0)];
+                using ContainerCollection cc = ContainerCollection.Of(dir, documents, separator, (int)c.Index, "rt" + c.Index);
+                using MemoryCollection mc = MemoryCollection.Of(documents, separator);
+                string[] patterns = [.. c.Patterns, .. CollectionStreams.ExtraPatterns(documents, 0), .. CollectionStreams.SeparatorPatterns(documents, letter, 0)];
                 CollectionChecks.CountAndLocate(tally, cc.Index, cc.Layout, patterns, 0, c + " " + separator);
                 CollectionChecks.ListingAndCounting(tally, cc.Index, cc.Layout, patterns, 0, c + " " + separator);
-                foreach (string p in patterns.Where(p => !p.Contains('#') && !p.Contains('Z')))
+                foreach (string p in patterns.Where(p => !p.Contains('#') && !p.Contains('Z') && !p.Contains(letter)))
                 {
                     Assert.That(CollectionChecks.LocateAll(cc.Index, p, StrandMode.Both, StrandAlphabet.Dna, 5), Is.EqualTo(CollectionChecks.LocateAll(mc.Index, p, StrandMode.Both, StrandAlphabet.Dna, 5)), $"{c} {separator} '{p}': the container and the memory form give the same hits in the same order");
                 }

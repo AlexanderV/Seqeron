@@ -56,7 +56,12 @@ public class CollectionSeparatorLetterTests
             foreach ((string form, CollectionIndex index) in new[] { ("memory", memory.Index), ("container", container.Index) })
             {
                 // the reverse complement of Y is R, of YA it is TR: the text holds the separator after each ACGT, and that is not a hit
-                foreach ((string pattern, StrandMode mode) in new[] { ("Y", StrandMode.Reverse), ("Y", StrandMode.Both), ("Y", StrandMode.Forward), ("YA", StrandMode.Reverse), ("YA", StrandMode.Both), ("AY", StrandMode.Both), ("AY", StrandMode.Reverse) })
+                foreach ((string pattern, StrandMode mode) in new[]
+                {
+                    ("Y", StrandMode.Reverse), ("Y", StrandMode.Both), ("Y", StrandMode.Forward), ("YA", StrandMode.Reverse), ("YA", StrandMode.Both), ("AY", StrandMode.Both), ("AY", StrandMode.Reverse),
+                    ("TYA", StrandMode.Reverse), ("TYA", StrandMode.Both),   // the reverse complement TRA holds the separator in the middle, between two documents
+                    ("YAC", StrandMode.Reverse), ("YAC", StrandMode.Both),   // the reverse complement GTR holds it at its end
+                })
                 {
                     AssertFourMembers(index, pattern, mode, 0, [], Where(form, 'R', pattern, mode));
                 }
@@ -317,6 +322,19 @@ public class CollectionSeparatorLetterTests
         e = Assert.Throws<ArgumentException>(() => r.Index.FindMaximalUniqueMatches("ARYGT", 3, StrandMode.Both, Dna, MumUniqueness.Both, ref sink))!;
         Assert.That(e.Message, Does.Contain("'R'").And.Contain("index 1").And.Contain("forward strand"), "Both: the forward strand is checked first");
         Assert.That(sink.Matches, Is.Zero, "nothing was walked");
+
+        // two occurrences of the letter: the first is named, in every walk
+        e = Assert.Throws<ArgumentException>(() => r.Index.FindMaximalExactMatches("ARCRG", 3, StrandMode.Forward, Dna, ref sink))!;
+        Assert.That(e.Message, Does.Contain("'R'").And.Contain("index 1").And.Contain("forward strand"));
+        e = Assert.Throws<ArgumentException>(() => r.Index.FindMaximalUniqueMatches("AYCYG", 3, StrandMode.Reverse, Dna, MumUniqueness.Reference, ref sink))!;
+        Assert.That(e.Message, Does.Contain("'Y'").And.Contain("index 1").And.Contain("reverse strand"));
+        var statistics = new MsStrandListSink([]);
+        e = Assert.Throws<ArgumentException>(() => r.Index.StreamMatchingStatistics("AYCYG", StrandMode.Both, Dna, ref statistics))!;
+        Assert.That(e.Message, Does.Contain("'Y'").And.Contain("index 1").And.Contain("reverse strand"));
+        e = Assert.Throws<ArgumentException>(() => r.Index.StreamMatchingStatistics("RCRG", StrandMode.Forward, Dna, ref statistics))!;
+        Assert.That(e.Message, Does.Contain("'R'").And.Contain("index 0").And.Contain("forward strand"), "a query that starts with the separator");
+        e = Assert.Throws<ArgumentException>(() => r.Index.StreamMatchingStatistics("ACGR", StrandMode.Both, Dna, ref statistics))!;
+        Assert.That(e.Message, Does.Contain("'R'").And.Contain("index 3").And.Contain("forward strand"), "a query that ends with the separator");
     }
 
     [Test]
@@ -343,10 +361,20 @@ public class CollectionSeparatorLetterTests
     {
         using MemoryCollection mc = MemoryCollection.Of(["ACGT", "GGAC", "TTYA"], 'R');
         var ms = new MsStrandListSink([]);
+        var seedSink = new SeedListSink([]);
         Assert.That(Assert.Throws<ArgumentNullException>(() => mc.Index.StreamMatchingStatistics("ARY", StrandMode.Both, null!, ref ms))!.ParamName, Is.EqualTo("alphabet"), "a null alphabet first");
         Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => mc.Index.StreamMatchingStatistics("ARY", (StrandMode)7, Dna, ref ms))!.ParamName, Is.EqualTo("mode"), "then the mode");
         ArgumentException e = Assert.Throws<ArgumentException>(() => mc.Index.StreamMatchingStatistics("YZ", StrandMode.Reverse, Dna, ref ms))!;
         Assert.That(e.Message, Does.Contain("'Z'").And.Contain("complement"), "then the complement: Y would be refused for the separator, but Z has no complement and is met first in the order of the checks");
+        var found = new MatchCountSink();
+        foreach (StrandMode mode in new[] { StrandMode.Reverse, StrandMode.Both })
+        {
+            Assert.That(Assert.Throws<ArgumentException>(() => mc.Index.StreamMatchingStatistics("YZ", mode, Dna, ref ms))!.Message, Does.Contain("'Z'").And.Contain("complement"), $"{mode}: statistics");
+            Assert.That(Assert.Throws<ArgumentException>(() => mc.Index.FindMaximalExactMatches("YZ", 1, mode, Dna, ref found))!.Message, Does.Contain("'Z'").And.Contain("complement"), $"{mode}: MEM");
+            Assert.That(Assert.Throws<ArgumentException>(() => mc.Index.FindMaximalUniqueMatches("YZ", 1, mode, Dna, MumUniqueness.Both, ref found))!.Message, Does.Contain("'Z'").And.Contain("complement"), $"{mode}: MUM");
+            Assert.That(Assert.Throws<ArgumentException>(() => mc.Index.CreateSeedFinder(new SeedOptions(1)).Find("YZ", mode, Dna, ref seedSink))!.Message, Does.Contain("'Z'").And.Contain("complement"), $"{mode}: seeds");
+        }
+
         e = Assert.Throws<ArgumentException>(() => mc.Index.StreamMatchingStatistics("AY", StrandMode.Reverse, Dna, ref ms))!;
         Assert.That(e.Message, Does.Contain("'Y'").And.Contain("index 1").And.Contain("reverse strand"), "then the separator");
         e = Assert.Throws<ArgumentException>(() => mc.Index.StreamMatchingStatistics("RZ", StrandMode.Forward, Dna, ref ms))!;
@@ -401,7 +429,15 @@ public class CollectionSeparatorLetterTests
 
         // the letter that a reverse complement turns into the separator: R and Y
         using MemoryCollection r = MemoryCollection.Of(["ACGT", "ACGT", "TTGA"], 'R');
-        var finderR = r.Index.CreateSeedFinder(new SeedOptions(2));
+        var finderR = r.Index.CreateSeedFinder(new SeedOptions(2) { MinOccurrences = 2 });
+        Assert.That(finderR.Options.MinLength, Is.EqualTo(2));
+        Assert.That(finderR.Options.MinOccurrences, Is.EqualTo(2), "the options are those of the finder of S3.5");
+        foreach (StrandMode mode in new[] { StrandMode.Reverse, StrandMode.Both })
+        {
+            Assert.That(Assert.Throws<ArgumentException>(() => finderR.Find("YZ", mode, Dna, ref seeds))!.Message, Does.Contain("'Z'").And.Contain("complement"), $"{mode}: the complement is checked before the separator");
+            Assert.That(Assert.Throws<ArgumentNullException>(() => finderR.Find("ACGT", mode, null!, ref seeds))!.ParamName, Is.EqualTo("alphabet"), $"{mode}: a null alphabet");
+        }
+
         ArgumentException reverse = Assert.Throws<ArgumentException>(() => finderR.Find("ACYGT", StrandMode.Reverse, Dna, ref seeds))!;
         Assert.That(reverse.Message, Does.Contain("'Y'").And.Contain("index 2").And.Contain("reverse strand"));
         Assert.That(Assert.Throws<ArgumentException>(() => finderR.Find("ACYGT", StrandMode.Both, Dna, ref seeds))!.Message, Does.Contain("reverse strand"));

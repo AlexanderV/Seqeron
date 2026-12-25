@@ -21,8 +21,15 @@ internal static class CollectionStreams
     /// <summary>The separators that the streams rotate through: <c>#</c> (the letter that the complement table does not know) half of the time, and the letters of the complement table that are in no document (R, Y, N, K, M, S, W, B, V, D, H): the separator of a collection may be a letter that a reverse complement produces.</summary>
     internal const string Separators = "#R#Y#N#K#M#S#W#B#V#D#H#";
 
-    /// <summary>The separator of the case with the index <paramref name="index"/>.</summary>
-    internal static char SeparatorOf(long index) => Separators[(int)(index % Separators.Length)];
+    /// <summary>The letters of the complement table that a separator may be (the Exhaustive streams of the round of the separator letter use only these).</summary>
+    internal const string TableLetters = "RYKMBVDHSWN";
+
+    /// <summary>The separator of the case with the index <paramref name="index"/>, from <paramref name="palette"/> (the default rotation, <see cref="Separators"/>, when null).</summary>
+    internal static char SeparatorOf(long index, string? palette = null)
+    {
+        palette ??= Separators;
+        return palette[(int)(index % palette.Length)];
+    }
 
     /// <summary>The documents of a case without the separator letter (a document may not hold it): the letter is replaced by A.</summary>
     internal static string[] Sanitize(string[] documents, char separator) => separator == '#' ? documents : [.. documents.Select(d => d.Replace(separator, 'A'))];
@@ -52,7 +59,7 @@ internal static class CollectionStreams
 
     internal static bool HasText(CollectionLayout layout) => layout.Text.Length > 0;
 
-    internal static void CountAndLocate(int cases, ulong seed, string stage, int containerEvery)
+    internal static void CountAndLocate(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -62,7 +69,7 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            char sep = SeparatorOf(c.Index);
+            char sep = SeparatorOf(c.Index, separators);
             string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
             string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind), .. SeparatorPatterns(docs, sep, kind)];
             using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
@@ -83,7 +90,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void Walks(int cases, ulong seed, string stage, int containerEvery)
+    internal static void Walks(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -93,7 +100,7 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            char sep = SeparatorOf(c.Index);
+            char sep = SeparatorOf(c.Index, separators);
             string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
             SplitMix64 rng = S3Random.For(seed, 37, 1, (ulong)c.Index);
             List<string> queries = CollectionChecks.QueriesOf(docs, CollectionAlphabets.Letters(kind), CollectionAlphabets.OracleOf(kind), rng);
@@ -116,7 +123,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void Listing(int cases, ulong seed, string stage, int containerEvery)
+    internal static void Listing(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var legacy = new Tally();
@@ -127,7 +134,7 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            char sep = SeparatorOf(c.Index);
+            char sep = SeparatorOf(c.Index, separators);
             string[] docs = Sanitize(CollectionAlphabets.Convert(c.Documents, kind, c.Index), sep);
             string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index), .. ExtraPatterns(docs, kind), .. SeparatorPatterns(docs, sep, kind)];
             using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
@@ -154,7 +161,7 @@ internal static class CollectionStreams
         Assert.That(collections, Is.EqualTo(cases));
     }
 
-    internal static void KCommon(int cases, ulong seed, string stage, int containerEvery)
+    internal static void KCommon(int cases, ulong seed, string stage, int containerEvery, string? separators = null)
     {
         var memory = new Tally();
         var containers = new Tally();
@@ -164,7 +171,7 @@ internal static class CollectionStreams
         {
             collections++;
             int kind = (int)(c.Index % CollectionAlphabets.Kinds);
-            char sep = SeparatorOf(c.Index);
+            char sep = SeparatorOf(c.Index, separators);
             string[] docs = Sanitize(CollectionAlphabets.Convert(c.KCommonDocuments, kind, c.Index), sep);
             using (MemoryCollection mc = MemoryCollection.Of(docs, sep))
             {
