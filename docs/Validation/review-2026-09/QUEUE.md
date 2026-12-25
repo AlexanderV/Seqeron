@@ -496,6 +496,8 @@ hold the batch back (user 2026-10-14 23:15).
 
 **For B21 (from B19, 2026-12-24):** `OncologyAnnotationFuzzTests` / `VariantAnnotationFuzzTests` `Mc_*` (5 tests) fail since 675b3168d: the reference-allele check rejects their variants.
 
+**B14 finished 2026-12-25** (protein motifs, PROSITE, signal peptide, TM, coiled coil, low complexity, Plan7 HMM): units, audit rounds 1-9, one duplication sweep, final audit (zero DOABLE), heavy tier once (45,992 of 45,993 completed; 5 failures are B21's `Mc_*`, passing on the later tip; 1 B32 performance test did not finish in 88 min). Open owner request: TMHMM reference run (`B14-TMHMM-handoff.md`). `## Leftovers` in `B14.md`.
+
 ## Requests to finished batches (register — orchestrator checks it on every check-in)
 | # | Target | File:line / test | Evidence | From | Status |
 |---|---|---|---|---|---|

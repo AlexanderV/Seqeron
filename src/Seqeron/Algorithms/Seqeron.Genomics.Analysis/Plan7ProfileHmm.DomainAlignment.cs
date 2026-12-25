@@ -88,16 +88,101 @@ public sealed partial class Plan7ProfileHmm
         return new SequenceHit(seqScore, biasNats / Ln2, pValue, details.Select(d => d.Hit).ToList());
     }
 
+    /// <summary>A whole-sequence profile alignment, as <c>hmmalign</c> computes it for one sequence.</summary>
+    /// <param name="AlignmentStart">1-based sequence position of the first match state; residues before it are unaligned (N-terminal flank).</param>
+    /// <param name="AlignmentEnd">1-based sequence position of the last match state; residues after it are unaligned (C-terminal flank).</param>
+    /// <param name="HmmFrom">Model position of the first match state, 1-based.</param>
+    /// <param name="HmmTo">Model position of the last match state, 1-based.</param>
+    /// <param name="StatePath">M/I/D state of every alignment column from the first to the last match state.</param>
+    /// <param name="AlignedTarget">One character per <paramref name="StatePath"/> column: residue for M, lower-case residue for I, '-' for D.</param>
+    /// <param name="PosteriorProbabilities">One character per <paramref name="StatePath"/> column: <c>hmmalign</c>'s <c>#=GR PP</c> code of the
+    /// residue's posterior probability ('0'..'9', '*' for 0.95 and above), '.' for D.</param>
+    /// <param name="MatchColumns">One character per model position (length <see cref="Length"/>): the match columns of the sequence's row in the
+    /// <c>hmmalign</c> alignment, i.e. the residue aligned to match state k, or '-' (deleted or outside the alignment).</param>
+    public sealed record ProfileAlignment(
+        int AlignmentStart, int AlignmentEnd, int HmmFrom, int HmmTo,
+        string StatePath, string AlignedTarget, string PosteriorProbabilities, string MatchColumns);
+
+    /// <summary>
+    /// Aligns a whole sequence to the profile as HMMER 3.4 <c>hmmalign</c> does (<c>tracealign.c</c> <c>p7_tracealign_computeTraces</c>):
+    /// the profile is configured unihit local with the length model set to the sequence length, Forward, Backward and posterior decoding
+    /// run over the whole sequence, and the alignment is the optimal-accuracy alignment (<c>p7_OptimalAccuracy</c> + <c>p7_OATrace</c>).
+    /// </summary>
+    /// <remarks>
+    /// Unlike <see cref="FindDomainHits"/> / <see cref="SearchSequence"/> there is no domain definition: no envelope, no score threshold,
+    /// and at most one pass through the model (a sequence with several domains gets one of them, or one path across them).
+    /// When posterior decoding overflows single precision (typically two or more strong domains in one sequence), the alignment is recomputed
+    /// with HMMER's generic log-space routines, as <c>hmmalign</c> does. Characters outside the amino-acid alphabet are scored as unknown
+    /// residues and shown as 'X' (<c>hmmalign</c> rejects such a file). The <c>--mapali</c> and <c>--trim</c> options concern the
+    /// multiple-alignment output and are not part of a per-sequence alignment.
+    /// </remarks>
+    /// <param name="sequence">Target residues.</param>
+    /// <returns>The alignment, or <c>null</c> for an empty sequence or one that no path of the profile can emit (for example only '*').</returns>
+    public ProfileAlignment? AlignSequence(string sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        int n = sequence.Length;
+        if (n == 0) return null; // p7_tracealign_computeTraces: empty trace
+
+        var dsq = SseDigitize(sequence);
+        var om = Sse;
+        var unihit = SseLengthModel.For(n, multihit: false);
+        var oxf = om.NewMatrix(n, full: true);
+        var oxb = om.NewMatrix(n, full: true);
+        // As in tracealign.c the eslERANGE status of Forward and Backward is not examined; p7_Decoding decides.
+        om.Forward(dsq, 1, unihit, oxf);
+        om.Backward(dsq, 1, unihit, oxf, oxb);
+
+        List<TraceStep> trace;
+        float[] pp;
+        if (SseProfile.Decoding(unihit, oxf, oxb))
+        {
+            om.OptimalAccuracy(oxb, oxf);
+            trace = om.OptimalAccuracyTrace(oxb, oxf);
+            pp = new float[trace.Count];
+            for (int z = 0; z < pp.Length; z++)
+                if (trace[z].St is StM or StI) pp[z] = om.Posterior(oxb, trace[z]);
+        }
+        else if (!om.GenericAlignment(dsq, n, out trace, out pp))
+        {
+            return null;
+        }
+
+        var (first, last, states, aseq) = AlignmentColumns(trace, dsq, 0);
+        var post = new StringBuilder(states.Length);
+        var match = new char[Length];
+        Array.Fill(match, '-');
+        for (int z = first, c = 0; z >= last; z--, c++)
+        {
+            var (st, k, _) = trace[z];
+            post.Append(st == StD ? '.' : EncodePosterior(pp[z]));
+            if (st == StM) match[k - 1] = aseq[c];
+        }
+
+        return new ProfileAlignment(
+            trace[first].I, trace[last].I, trace[first].K, trace[last].K, states, aseq, post.ToString(), new string(match));
+    }
+
+    // p7_alidisplay_EncodePostProb
+    private static char EncodePosterior(float p) => p + 0.05 >= 1.0 ? '*' : (char)((int)((p + 0.05) * 10.0) + '0');
+
     // Coordinates and display lines of p7_alidisplay_Create from the optimal-accuracy trace of envelope <env> (reverse order, envelope-relative positions):
     // from the first to the last match state of the first B..E segment.
     private static DomainHit AlignEnvelope(List<TraceStep> trace, int[] dsq, DomainEnvelope env)
+    {
+        int offset = env.EnvelopeStart - 1;
+        var (z1, z2, states, aseq) = AlignmentColumns(trace, dsq, offset);
+        return new DomainHit(env, trace[z1].I + offset, trace[z2].I + offset, trace[z1].K, trace[z2].K, states, aseq);
+    }
+
+    // Trace indices of the first and last match state (the trace is in reverse order) and the state path and target line between them.
+    private static (int First, int Last, string States, string Target) AlignmentColumns(List<TraceStep> trace, int[] dsq, int offset)
     {
         int z1 = trace.FindLastIndex(t => t.St == StM);
         if (z1 < 0) throw new InvalidOperationException("OA trace contains no match state.");
         int end = z1;
         while (trace[end].St != StE) end--;
         int z2 = trace.FindIndex(end, t => t.St == StM);
-        int offset = env.EnvelopeStart - 1;
         var states = new StringBuilder(); var aseq = new StringBuilder();
         for (int z = z1; z >= z2; z--)
         {
@@ -107,7 +192,7 @@ public sealed partial class Plan7ProfileHmm
             else { states.Append('D'); aseq.Append('-'); }
         }
 
-        return new DomainHit(env, trace[z1].I + offset, trace[z2].I + offset, trace[z1].K, trace[z2].K, states.ToString(), aseq.ToString());
+        return (z1, z2, states.ToString(), aseq.ToString());
     }
 
     // Residue letter of a digital code (SseDigitize) in the alignment display, which is the input letter as in hmmsearch; a character outside the alphabet is shown as 'X'.

@@ -106,7 +106,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (166 tools)
+## Analysis (167 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -198,6 +198,7 @@
 | `generate_emboss_consensus` | `MotifFinder.GenerateEmbossConsensus` | [doc](../../mcp/tools/analysis/generate_emboss_consensus.md) |
 | `generate_random_rna` | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../mcp/tools/analysis/hairpin_loop_energy.md) |
+| `hmmalign` | `Plan7ProfileHmm.AlignSequence` | [doc](../../mcp/tools/analysis/hmmalign.md) |
 | `hmmsearch` | `Plan7ProfileHmm.HmmSearch` | [doc](../../mcp/tools/analysis/hmmsearch.md) |
 | `hydrophobicity_profile` | `SequenceStatistics.CalculateHydrophobicityProfile` | [doc](../../mcp/tools/analysis/hydrophobicity_profile.md) |
 | `internal_loop_energy` | `RnaSecondaryStructure.CalculateInternalLoopEnergy` | [doc](../../mcp/tools/analysis/internal_loop_energy.md) |

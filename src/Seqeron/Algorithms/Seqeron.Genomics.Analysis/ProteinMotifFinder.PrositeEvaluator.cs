@@ -76,16 +76,7 @@ public static partial class ProteinMotifFinder
             }
         }
 
-        private PrositeProfile Profile(PrositeEntry entry) => _profiles.GetOrAdd(entry.Accession, _ =>
-        {
-            try
-            {
-                return PrositeProfile.Parse(entry.Matrix);
-            }
-            catch (FormatException e)
-            {
-                throw new FormatException($"PROSITE entry {entry.Accession}: {e.Message}", e);
-            }
-        });
+        private PrositeProfile Profile(PrositeEntry entry) =>
+            _profiles.GetOrAdd(entry.Accession, _ => ParseEntryProfile(entry));
     }
 }
