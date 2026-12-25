@@ -6,7 +6,7 @@
 | Test Unit ID | COMPGEN-ORTHO-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production (alignment RBH, InParanoid); heuristic (k-mer RBH) |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
@@ -128,9 +128,15 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 **Not implemented:**
 
 - Multi-genome ortholog groups (COG, OrthoMCL, MultiParanoid) [2][5].
-- InParanoid's optional bootstrap confidence of seed orthologs (off by default in InParanoid 4.1; uses the external `seqstat.jar`).
-- Composition-based score adjustment in the built-in search (InParanoid runs BLASTP `-C2/-C3` passes). Pass BLASTP hits to
-  `FindInParanoidGroupsFromHits` / `FindOrthologsFromHits` to use it.
+- InParanoid's optional bootstrap confidence of seed orthologs (off by default in InParanoid 4.1; uses the external
+  `seqstat.jar`). **Blocked:** the published description does not define the resampling. Remm et al. 2001 [4] say that the
+  columns of the alignments A1B1 and A1B2 are sampled with replacement, "considering an insertion as a single unit", and
+  that the value is the fraction of samples that support B1 over B2 (B2 = first alternative ortholog not clustered in the
+  group; repeated as B1: A1 against A2). They do not say whether the two alignments are resampled jointly (by the column of
+  the shared sequence) or independently, how an equal score counts, how a gap unit is scored in a sample, or how many
+  samples are drawn. These change the value: see the numbers in [COMPGEN-ORTHO-001-Evidence.md](../../../docs/Evidence/COMPGEN-ORTHO-001-Evidence.md).
+- Further HSPs of a protein pair: the built-in search keeps the best local alignment, whereas InParanoid adds up the
+  non-overlapping HSPs of a pair. Pass BLASTP hits to `FindInParanoidGroupsFromHits` to use them.
 
 ### 5.4 Deviations and Assumptions
 
@@ -154,17 +160,39 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 
 ### 6.2 Limitations
 
-Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similarity and never qualify sequences shorter than 5 nt. The alignment methods take amino-acid sequences (translate CDS first) and are exhaustive: cost O(n·m·L²) for n×m proteins of length L (BLAST's seeding heuristics are not used).
+Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similarity and never qualify sequences shorter than 5 nt. The alignment methods take amino-acid sequences (translate CDS first) and are exhaustive: cost O(n·m·L²) for n×m proteins of length L (BLAST's seeding heuristics are not used). blastp's results can depend on its seeding: it computes further HSPs of a pair only when seeding found several, and its near-identity test uses the preliminary HSP.
 
 ### 5.5 Alignment-based methods (added 2026-12-23)
 
-**Search** (`SearchProteinHits`): optimal Smith-Waterman per pair, BLOSUM62, gap 11 + k, bit score (λ = 0.267, K = 0.041),
-BLAST+ Spouge E-value scaled to the database length; equals `blastp -use_sw_tback -comp_based_stats 0` without seeding.
+**Search** (`SearchProteinHits`): `blastp -use_sw_tback -comp_based_stats m` (BLOSUM62, gap 11 + k; m = 0..3, default 2 as
+blastp) without the seeding heuristics, for every query-subject pair (`BlastCompositionRedo.ProteinQuery`, a port of
+`Blast_RedoOneMatchSmithWaterman`, `redo_alignment.c` / `blast_kappa.c` / `smith_waterman.c` [7]):
+
+1. Plain BLOSUM62 Smith-Waterman (BLAST+ table `sm_blosum62.c`; U scored as C, query O as X). Pairs whose Spouge E-value
+   exceeds `maxEValue` (x 5 for m = 2, 3: the preliminary stretch of `blast_parameters.c`) are dropped.
+2. m > 0: the whole subject is SEG-filtered (10, 1.8, 2.1) unless nearly identical to the query; the matrix, scaled by 32,
+   is rescaled or adjusted to the two compositions (`BlastCompositionAdjustment`, the port already used for tblastn).
+3. Smith-Waterman under that matrix; the Karlin-Altschul E-value with effective lengths must be below `maxEValue`; X-drop
+   traceback (25 bits, doubled up to twice) from the alignment start. If the traceback stays below the Smith-Waterman
+   score, later alignments (earlier ones forbidden, Waterman-Eggert) are computed and the best is kept.
+4. Spouge E-value of the fractional score (kept if <= `maxEValue`), bit score of the rounded score (lambda 0.267, K 0.041).
+
+Confirmation against blastp 2.12.0 (2026-12-25): 60 random protein sets (biased composition, low complexity, ambiguity
+letters, diverged and truncated copies) and 40 sets of near-identical long proteins, E <= 10, m = 0..3: all 29,568 pairs
+blastp reports are found; bit score and E-value agree on all of them for m = 1, 2, 3; alignment extent, length and
+identities agree with blastp's best HSP (or one of its equally scoring HSPs) except in 2 pairs of m = 0, where the score is
+equal and the equally scoring alignment reported differs. The search also reports pairs blastp's seeding misses (with
+`-word_size 2 -threshold 1 -window_size 0` blastp finds nearly all of them; that run also showed one m = 2, 3 pair whose
+score differs from ours, because other preliminary HSPs changed blastp's SEG decision).
 
 **RBH** (`FindOrthologsByAlignment`): best hit = highest bit score, then lowest E-value (then ordinal id); E ≤ 1e-6; the
 aligned span covers ≥ 50 % of at least one of the two proteins [3].
 
-**InParanoid** [4] (rules and defaults of InParanoid 4.1): hits need ≥ 40 bits, match span ≥ 50 % and aligned segments
+**InParanoid search** [4]: InParanoid 4.1 `do_blast_2pass` (default, `InParanoidOptions.TwoPassBlast`): pass 1 `-C3 -F"m S"`
+selects pairs of at least 40 bits, pass 2 `-C0 -FF` gives their scores and lengths. Off: `do_blast_1pass` (BLASTP default
+`-C2`). Differences from InParanoid's own run: legacy `blastall` heuristics and the summing of HSPs are not reproduced.
+
+**InParanoid clustering** (rules and defaults of InParanoid 4.1): hits need ≥ 40 bits, match span ≥ 50 % and aligned segments
 ≥ 25 % of both sequences; A→B and B→A scores are averaged (a missing direction counts as 40); seed orthologs are mutual best
 hits; an in-paralog x of seed a satisfies score(a,x) ≥ best inter-species score of both a and x, with confidence
 (score(a,x) − S)/(score(a,a) − S) ≥ 0.05 (S = seed pair score); overlapping groups are merged (same seeds, equal scores,
@@ -198,3 +226,4 @@ var orthologs = ComparativeGenomics.FindOrthologs(g1, g2).ToList();
 4. Remm M, Storm CEV, Sonnhammer ELL. 2001. Automatic clustering of orthologs and in-paralogs from pairwise species comparisons. *J. Mol. Biol.* 314(5):1041–1052. https://doi.org/10.1006/jmbi.2000.5197
 5. Li L, Stoeckert CJ, Roos DS. 2003. OrthoMCL: identification of ortholog groups for eukaryotic genomes. *Genome Res.* 13(9):2178–2189. https://doi.org/10.1101/gr.1224503
 6. Ondov BD, et al. 2016. Mash: fast genome and metagenome distance estimation using MinHash. *Genome Biol.* 17:132. https://doi.org/10.1186/s13059-016-0997-x
+7. NCBI C++ Toolkit, `algo/blast/core` and `composition_adjustment`: https://github.com/ncbi/ncbi-cxx-toolkit-public (accessed 2026-12-25).

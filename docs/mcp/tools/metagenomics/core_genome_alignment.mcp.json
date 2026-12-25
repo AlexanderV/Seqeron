@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.CreateCoreGenomeAlignment",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1562",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672",
   "description": "Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).",
   "inputSchema": {
     "type": "object",
@@ -40,6 +40,7 @@
             "genomeIds": { "type": "array", "items": { "type": "string" } },
             "genomeCount": { "type": "integer" },
             "averageIdentity": { "type": "number" },
+            "geneStrands": { "type": "array", "items": { "type": "string" }, "description": "Per gene: '+' or '-' strand matched to the representative (optional)." },
             "consensusSequence": { "type": "string" }
           },
           "required": ["clusterId", "geneIds", "genomeIds", "genomeCount", "averageIdentity", "consensusSequence"]

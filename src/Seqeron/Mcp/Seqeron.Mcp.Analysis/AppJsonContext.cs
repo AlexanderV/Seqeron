@@ -226,6 +226,7 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(RearrangementEventItem[]))]
 [JsonSerializable(typeof(DetectRearrangementsResult))]
 [JsonSerializable(typeof(CompareGenomesResult))]
+[JsonSerializable(typeof(FindConservedGenesResult))]
 [JsonSerializable(typeof(ReversalDistanceResult))]
 [JsonSerializable(typeof(FindConservedClustersResult))]
 [JsonSerializable(typeof(AniResult))]

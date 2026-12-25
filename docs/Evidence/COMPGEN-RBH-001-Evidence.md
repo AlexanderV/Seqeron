@@ -20,7 +20,7 @@
 1. **RBH definition:** *"two genes residing in two different genomes are deemed orthologs if their protein products find each other as the best hit in the opposite genome."* → orthology = mutual (reciprocal) best hit; a one-directional best hit is not enough.
 2. **Best-hit ranking:** hits are *"sorted the BLASTP hits from highest to lowest bit-score, then, if the bit-scores were identical, from smallest to highest E-values."* → best hit = maximum similarity score, with a deterministic tie-break.
 3. **Coverage threshold:** *"we also required coverage of at least 50% of any of the protein sequences in the alignments."* → qualifying gate of ≥ 50% coverage (the fetched text says 50%, not 60%; a search-engine summary that said "60%" was contradicted by the article body and is rejected).
-4. **E-value threshold:** *"maximum E-value threshold of 1×10−6."* → a significance gate; in an alignment-free implementation it maps to a minimum-similarity gate.
+4. **E-value threshold:** *"maximum E-value threshold of 1×10−6."* → a significance gate. (Corrected 2026-12: a minimum 5-mer similarity does not reproduce it; unrelated DNA exceeds 0.3 by chance at gene lengths. Nucleotide hits are tested for E ≤ 1e-6 separately.)
 
 ### Tatusov, Koonin & Lipman (1997) — COG, symmetrical (reciprocal) best hits
 
@@ -120,6 +120,12 @@ A pair whose similarity score falls below `minIdentity`, or whose coverage falls
 - **Cock et al. 2015 reference tool** — `tools/blast_rbh/blast_rbh.py` and `best_hits.py`, https://raw.githubusercontent.com/peterjc/galaxy_blast/master/tools/blast_rbh/ (GigaScience 4:39). Identity/coverage filters before best-hit selection; repeated identifiers within an input are an error; hits come only from BLAST output (no similarity, no hit); tied best hits to different sequences are dropped (this library instead breaks ties deterministically: Moreno-Hagelsieb & Latimer give bit score then E-value and no rule for a full tie).
 - NCBI BLAST+ 2.12.0: `blastn` reports no hit for poly-A vs poly-C.
 - Independent Python implementation of the k-mer contract, 20,000 random gene sets (8,016 pairs, random thresholds including 0, ties, indels, lower case): identical pairs and metrics.
+
+## Nucleotide alignment RBH (2026-12-25)
+
+- NCBI C++ toolkit, `src/algo/blast/core/` (raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public, master): `blast_gapalign.c` (`BLAST_GetGappedScore`, `BlastGetStartForGappedAlignmentNucl`, `s_BlastDynProgNtGappedAlignment`), `blast_traceback.c`, `blast_itree.c` (`s_HSPIsContained`), `blast_hits.c` (`Blast_HSPListPurgeHSPsWithCommonEndpoints`, `s_CutOffGapEditScript`, `Blast_HSPReevaluateWithAmbiguitiesGapped`); `api/blast_nucl_options.cpp` (`min_diag_separation` 50).
+- Oracle: NCBI BLAST+ 2.12.0 `makeblastdb` + `blastn -task blastn -evalue 1e-6`, RBH computed from its HSPs by an independent Python script (same filters and ordering, raw score). 4200 random gene sets not used during development: 39 968 gene pairs, 2 missed, 0 extra, best HSP different in 27; 15 498 of 15 501 RBH pairs identical (pair set differs in 1 set).
+- The ortholog criterion of Moreno-Hagelsieb & Latimer (2008) was measured with BLASTP on proteins; applying it to BLASTN hits is this library's extension, with the same thresholds.
 
 ## Change History
 

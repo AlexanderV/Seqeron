@@ -212,7 +212,24 @@ All in-scope cases ✅. Count of ✅ (14 planned cases) equals total in-scope ca
 | T7 | circular rotation / circular inversion | 0 / 2 Inversion |
 | T8 | many-to-one anchors | `ArgumentException` |
 
-`CalculateBreakpointDistance` is a third canonical method. Assumption 3 now covers only Deletion/Insertion/Duplication.
+`CalculateBreakpointDistance` is a third canonical method. Assumption 3 now covers only Duplication (see 6b).
+
+## 6b. 2026-12-25: fusion / fission and unshared gene segments
+
+| ID | Test case | Expected |
+|----|-----------|----------|
+| F1 | one chromosome split (direct or reversed pieces) | 1 Fission event, distance 1 |
+| F2 | two chromosomes joined (either end) | 2 Fusion events, distance 1 |
+| F3 | paper example `(1 2 3 4 5)` vs five chromosomes (T1) | 4 Fission events |
+| F4 | circularization / linearization | neither Fusion nor Fission |
+| U1 | Braga et al. Fig. 1 genome | 3 Deletion segments (x, y, zw) |
+| U2 | runs at chromosome ends and between markers, both genomes | Deletion and Insertion segments with flanks |
+| U3 | circular chromosome: wrapping run; circle without markers | one segment each |
+| U4 | same gene content | none |
+| U5 | null / many-to-one input | exception |
+
+`FindUnsharedGeneSegments` is a fourth canonical method (Braga, Willing & Stoye 2010). T1 and T5 above expected
+Translocation before this date.
 
 ## 7. Open Questions / Decisions
 

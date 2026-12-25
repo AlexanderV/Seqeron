@@ -18,9 +18,10 @@ public class PanGenomeCombinatorialTests
 {
     // Pairwise-distinct gene families (≤ 50% cross-identity): identical within a family across genomes,
     // so families never merge at identity thresholds ≥ 0.7 and members of a family always cluster.
+    // No family is the reverse complement of another (cd-hit-est -r 1 compares both strands).
     private static readonly string[] Families =
     {
-        "ACACACACACAC", "GTGTGTGTGTGT", "AGAGAGAGAGAG", "CTCTCTCTCTCT",
+        "ACACACACACAC", "AAAAAAAAAAAA", "AGAGAGAGAGAG", "CCCCCCCCCCCC",
     };
 
     private static IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> Genomes(

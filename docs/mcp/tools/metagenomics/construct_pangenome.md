@@ -26,7 +26,7 @@ from the Heaps'-law decay exponent of the new-gene curve (Tettelin 2008; open wh
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L103)
+- Source: [PanGenomeAnalyzer.cs#L121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L121)
 
 ## Input Schema
 

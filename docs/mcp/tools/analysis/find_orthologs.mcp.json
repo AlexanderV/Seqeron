@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindOrthologs",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L335",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L468",
   "description": "Reciprocal-best-hit ortholog pairs between two genomes by k-mer (5-mer Jaccard) similarity. Requires each gene's sequence to be populated. Returns pairs with identity, coverage and alignment length.",
   "inputSchema": {
     "type": "object",

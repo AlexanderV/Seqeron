@@ -26,7 +26,7 @@ For duplicated segments inside one genome (MCScanX `-b 1`) use `find_collinear_b
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L151)
+- Source: [ComparativeGenomics.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192)
 
 ## Input Schema
 
@@ -80,5 +80,6 @@ Seven adjacent collinear anchors form one forward block (MCScanX reports the sam
 ## See Also
 
 - [find_orthologs](find_orthologs.md)
+- `find_collinear_blocks_within_genome` (Chromosome server) — duplicated segments inside one genome
 - [detect_rearrangements](detect_rearrangements.md)
 - [reversal_distance](reversal_distance.md)

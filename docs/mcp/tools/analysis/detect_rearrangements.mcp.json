@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.DetectRearrangements",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L777",
-  "description": "Detects rearrangements as breakpoints of the signed gene-order permutation (Bafna & Pevzner 1998). Each non-adjacency is an event classified Inversion or Transposition (Translocation for multichromosomal genomes); also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009).",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L886",
+  "description": "Detects rearrangements as breakpoints of the signed gene-order permutation (Bafna & Pevzner 1998). Each non-adjacency is an event classified Inversion or Transposition (Translocation, Fusion or Fission for multichromosomal genomes); also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). includeUnsharedGenes appends Deletion / Insertion runs of genes without an ortholog.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -28,7 +28,8 @@
       },
       "genome2Genes": { "type": "array", "minItems": 1 },
       "orthologMap": { "type": "object", "additionalProperties": { "type": "string" } },
-      "circularChromosomes": { "type": ["array", "null"], "items": { "type": "string" } }
+      "circularChromosomes": { "type": ["array", "null"], "items": { "type": "string" } },
+      "includeUnsharedGenes": { "type": "boolean", "default": false }
     },
     "required": ["genome1Genes", "genome2Genes", "orthologMap"]
   },

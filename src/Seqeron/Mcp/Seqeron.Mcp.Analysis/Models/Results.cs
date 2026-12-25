@@ -1027,7 +1027,7 @@ public record FindOrthologsResult(OrthologPairItem[] Items);
 /// <summary>Result of <c>find_reciprocal_best_hits</c>.</summary>
 public record FindReciprocalBestHitsResult(OrthologPairItem[] Items);
 
-/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Deletion, Insertion, Duplication, Transposition).</summary>
+/// <summary>A genome rearrangement event (type as string: Inversion, Translocation, Transposition, Fusion, Fission, Deletion, Insertion).</summary>
 public record RearrangementEventItem(
     string Type,
     string GenomeId,
@@ -1047,6 +1047,12 @@ public record CompareGenomesResult(
     int ConservedGenes,
     int GenomeSpecificGenes1,
     int GenomeSpecificGenes2);
+
+/// <summary>Conservation of one gene; <c>Searches</c> are ProteinVsProteins, GeneVsGenome, ProteinVsGenome.</summary>
+public record GeneConservationItem(string GeneId, bool Conserved, string[] Searches);
+
+/// <summary>Result of <c>find_conserved_genes</c>.</summary>
+public record FindConservedGenesResult(GeneConservationItem[] Items, int ConservedGenes);
 
 /// <summary>Result of <c>reversal_distance</c>.</summary>
 public record ReversalDistanceResult(int Distance);

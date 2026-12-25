@@ -440,6 +440,20 @@ public static class BlastProteinExtension
         return bestScore;
     }
 
+    /// <summary>
+    /// One forward <c>ALIGN_EX</c> with traceback from the start of a Smith-Waterman alignment towards its end
+    /// (<c>s_SWFindFinalEndsUsingXdrop</c> of <c>blast_kappa.c</c>): <paramref name="ops"/> are in alignment order.
+    /// </summary>
+    internal static int ForwardXDrop(byte[] q, int qStart, int qLength, byte[] s, int sStart, int sLength, int xdrop,
+        int[,] matrix, int open, int ext, out int queryExtent, out int subjectExtent, out List<byte> ops)
+    {
+        int score = AlignEx(i => q[qStart + i - 1], k => s[sStart + k], qLength, sLength, xdrop, open, ext, true,
+            out queryExtent, out subjectExtent, out var reversed, matrix);
+        ops = reversed ?? [];
+        ops.Reverse();
+        return score;
+    }
+
     // ---------------- preliminary gapped stage ----------------
 
     /// <summary>

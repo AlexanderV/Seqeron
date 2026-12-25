@@ -101,7 +101,8 @@ Smith-Waterman as a substitute for BLASTN, a hand-derived dataset with 4 nt frag
 
 20 simulated genome pairs: gapped and ungapped ANI equal to 4 decimals (percent) in all 20; 272 qualifying fragments
 with identical identities and columns. 120 random pairs with tandem repeats, IUPAC codes and contigs: gapped 115
-equal, 4 differ by 0.01-0.085 points, 1 by 0.0026; ungapped 119 equal, 1 by 0.59 points.
+equal, 2 differ (largest 0.14 points; before the 2026-12-25 port of BLAST's seeding and purge rules 5 differed, largest
+0.085); ungapped 119 equal, 1 by 0.59 points.
 
 ## Assumptions
 

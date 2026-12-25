@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindReciprocalBestHits",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs",
-  "description": "Reciprocal best hits (RBH) between two genomes for stricter ortholog identification: a pair is returned only when each gene is the other's best hit. method kmer (default): 5-mer Jaccard ranking; protein_alignment: Moreno-Hagelsieb & Latimer (2008) bit-score RBH on amino-acid sequences. Requires gene sequences.",
+  "description": "Reciprocal best hits (RBH) between two genomes for stricter ortholog identification: a pair is returned only when each gene is the other's best hit. method kmer (default): 5-mer Jaccard ranking; protein_alignment: Moreno-Hagelsieb & Latimer (2008) bit-score RBH on amino-acid sequences; nucleotide_alignment: the same rules on BLASTN alignments of nucleotide sequences. Requires gene sequences.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,8 +14,10 @@
       "genome2Genes": { "type": "array", "description": "Genes of genome 2 (with sequence)" },
       "minIdentity": { "type": "number", "description": "Minimum 5-mer Jaccard identity, kmer only (default 0.3)", "default": 0.3 },
       "minCoverage": { "type": "number", "description": "Minimum coverage of at least one of the two sequences (default 0.5)", "default": 0.5 },
-      "method": { "type": "string", "description": "kmer (default) or protein_alignment", "default": "kmer" },
-      "maxEValue": { "type": "number", "description": "Maximum E-value, protein_alignment only (default 1e-6)", "default": 1e-6 }
+      "method": { "type": "string", "description": "kmer (default), protein_alignment or nucleotide_alignment", "default": "kmer" },
+      "maxEValue": { "type": "number", "description": "Maximum E-value, alignment methods only (default 1e-6)", "default": 1e-6 },
+      "compositionBasedStatistics": { "type": "integer", "minimum": 0, "maximum": 3, "description": "BLASTP -comp_based_stats, protein_alignment only (default 2)", "default": 2 },
+      "dust": { "type": "boolean", "description": "BLASTN DUST soft masking, nucleotide_alignment only (default true)", "default": true }
     },
     "required": ["genome1Genes", "genome2Genes"]
   },

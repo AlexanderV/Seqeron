@@ -25,7 +25,7 @@ data do not determine α and `Alpha = 1` (not open) is returned.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L588](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L588)
+- Source: [PanGenomeAnalyzer.cs#L1398](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1398)
 
 ## Input Schema
 

@@ -52,6 +52,21 @@ public static partial class ComparativeGenomics
     /// <summary>
     /// Represents a genome rearrangement event.
     /// </summary>
+    /// <remarks>
+    /// The meaning of the fields depends on the analysis that made the event:
+    /// <list type="bullet">
+    /// <item><description><see cref="DetectRearrangements"/>, one linear chromosome per genome: one breakpoint <c>(x, y)</c> of the
+    /// signed permutation. <c>Position</c> = genome-1 start of the marker after the breakpoint (of the last marker at the right
+    /// end); <c>Length</c> = <c>|y − x|</c>, the jump in marker numbers across the breakpoint (not a segment length);
+    /// <c>TargetPosition</c> = <c>"x-&gt;y"</c>.</description></item>
+    /// <item><description><see cref="DetectRearrangements"/>, several or circular chromosomes: one genome-1 adjacency or telomere
+    /// absent from genome 2. <c>Length</c> = 1 for an adjacency, 0 for a telomere; <c>TargetPosition</c> = the two genome-2
+    /// extremities (<c>"h1_h|h4_t"</c>, <c>"h1_t|telomere"</c>).</description></item>
+    /// <item><description><see cref="FindUnsharedGeneSegments"/>: one segment of genes without an ortholog. <c>GenomeId</c> and
+    /// <c>Position</c> are those of its first gene (in the genome that carries it: genome 1 for a deletion, genome 2 for an
+    /// insertion), <c>Length</c> = number of genes, <c>TargetPosition</c> = the flanking marker extremities.</description></item>
+    /// </list>
+    /// </remarks>
     public readonly record struct RearrangementEvent(
         RearrangementType Type,
         string GenomeId,
@@ -64,12 +79,38 @@ public static partial class ComparativeGenomics
     /// </summary>
     public enum RearrangementType
     {
+        /// <summary>Breakpoint whose two markers change their relative orientation (a reversed segment).</summary>
         Inversion,
+
+        /// <summary>Breakpoint involving an exchange between chromosomes that is not a fusion or a fission.</summary>
         Translocation,
+
+        /// <summary>Genes of genome 1 without an ortholog in genome 2 (<see cref="FindUnsharedGeneSegments"/>).</summary>
         Deletion,
+
+        /// <summary>Genes of genome 2 without an ortholog in genome 1 (<see cref="FindUnsharedGeneSegments"/>).</summary>
         Insertion,
+
+        /// <summary>
+        /// Not produced by any method of this class: the breakpoint and unshared-segment models are defined on genomes
+        /// without duplicated markers (one-to-one orthologs), and the input carries no homology between genes of one genome.
+        /// </summary>
         Duplication,
-        Transposition
+
+        /// <summary>Breakpoint within one chromosome whose two markers keep their relative orientation.</summary>
+        Transposition,
+
+        /// <summary>
+        /// Two chromosome ends joined: telomeres of two different genome-1 chromosomes that are adjacent in genome 2
+        /// (the DCJ operation on two telomeres, Bergeron, Mixtacki &amp; Stoye 2006/2008).
+        /// </summary>
+        Fusion,
+
+        /// <summary>
+        /// A chromosome cut in two: a genome-1 adjacency whose extremities are both telomeres in genome 2, on two
+        /// different genome-2 chromosomes (the inverse of <see cref="Fusion"/>).
+        /// </summary>
+        Fission
     }
 
     /// <summary>
@@ -400,9 +441,10 @@ public static partial class ComparativeGenomics
     private const double DefaultMinCoverage = 0.5;
 
     /// <summary>
-    /// Minimum similarity score for a hit to qualify, mapping the significance gate
-    /// (max E-value 1e-6 in Moreno-Hagelsieb &amp; Latimer 2008) onto the alignment-free
-    /// similarity used here (default 0.3). See Evidence Assumption 1.
+    /// Minimum 5-mer Jaccard similarity for a hit to qualify (default 0.3). A convention of this library, not a published
+    /// cutoff, and not equivalent to the E-value gate of Moreno-Hagelsieb &amp; Latimer (2008): unrelated DNA sequences
+    /// exceed 0.3 by chance from a few hundred nucleotides on (about 0.4 at 900 nt). Significance is tested separately for
+    /// nucleotide pairs (<see cref="IsSignificantSimilarity"/>, E ≤ 1×10⁻⁶).
     /// </summary>
     private const double DefaultMinIdentity = 0.3;
 
@@ -819,12 +861,20 @@ public static partial class ComparativeGenomics
     /// reported for each genome-1 adjacency and each genome-1 telomere absent from genome 2;
     /// <see cref="RearrangementEvent.TargetPosition"/> names the two extremities with genome-2 gene
     /// ids (<c>"h1_h|h4_t"</c>; a telomere is <c>"h1_t|telomere"</c>).
-    /// <see cref="RearrangementType.Translocation"/>: the disrupted adjacency (for a telomere, the
+    /// The type follows the DCJ operations on linear chromosomes (Bergeron, Mixtacki &amp; Stoye):
+    /// <see cref="RearrangementType.Fission"/> for an adjacency whose two extremities are telomeres of two
+    /// different genome-2 chromosomes; <see cref="RearrangementType.Fusion"/> for a telomere that genome 2
+    /// joins to a telomere of another genome-1 chromosome (both joined telomeres are reported, so one fusion
+    /// gives two events and one fission one, each fusion or fission adding 1 to
+    /// <see cref="CalculateBreakpointDistance"/>). Otherwise
+    /// <see cref="RearrangementType.Translocation"/> if the disrupted adjacency (for a telomere, the
     /// adjacency that replaces it in genome 2) joins markers of two different chromosomes of the
-    /// other genome (translocation, fusion or fission); otherwise
-    /// <see cref="RearrangementType.Inversion"/> if the two markers' relative orientation differs
-    /// between the genomes, else <see cref="RearrangementType.Transposition"/>.
+    /// other genome, <see cref="RearrangementType.Inversion"/> if the two markers' relative orientation differs
+    /// between the genomes, else <see cref="RearrangementType.Transposition"/>. Like the other labels, these
+    /// describe one breakpoint, not a rearrangement scenario.
     /// </para>
+    /// <para>Genes without an ortholog (insertions and deletions) are reported by
+    /// <see cref="FindUnsharedGeneSegments"/>.</para>
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order.</param>
     /// <param name="genome2Genes">Genes of genome 2 in chromosomal order.</param>
@@ -880,6 +930,110 @@ public static partial class ComparativeGenomics
             .Where(l => !(links2.TryGetValue(l.First, out var partner) && partner == l.Second))
             .Sum(l => l.Second is null ? TelomereWeight : 1.0);
     }
+
+    /// <summary>
+    /// Finds the gene content that only one of the two genomes has, as <b>segments</b>: maximal runs of consecutive genes
+    /// without an ortholog on one chromosome, the units that the DCJ-indel model inserts or deletes in one operation
+    /// (the labels of the <i>G</i>-adjacencies of Braga, Willing &amp; Stoye 2010/2011). Runs of genome 1 are
+    /// <see cref="RearrangementType.Deletion"/> events, runs of genome 2 <see cref="RearrangementType.Insertion"/> events.
+    /// </summary>
+    /// <remarks>
+    /// A run may be flanked by two common markers, by one marker and a chromosome end, or be a whole chromosome without any
+    /// common marker; on a circular chromosome a run continues from the last gene to the first.
+    /// <see cref="RearrangementEvent.TargetPosition"/> names the two flanking extremities with genome-2 gene ids, as
+    /// <see cref="DetectRearrangements"/> does (<c>"h1_h|h2_t"</c>, <c>"telomere|h1_t"</c>, <c>"telomere|telomere"</c>),
+    /// and is null for a whole circular chromosome. Each event is one segment present in the genomes as given; a
+    /// rearrangement scenario can bring segments together first and remove them in fewer operations, so the number of
+    /// events is an upper bound of the indel operations, not the DCJ-indel distance. Duplicated genes are not modelled:
+    /// a copy without an ortholog pair is part of an unshared segment.
+    /// </remarks>
+    /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
+    /// <param name="orthologMap">Anchor map: genome-1 gene id → orthologous genome-2 gene id (one-to-one).</param>
+    /// <param name="circularChromosomes">Chromosome ids that are circular; null or empty: all linear.</param>
+    /// <returns>Deletions in genome-1 order, then insertions in genome-2 order (chromosomes in order of first appearance).</returns>
+    /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
+    /// <exception cref="ArgumentException">A gene takes part in more than one anchor (thrown on enumeration).</exception>
+    public static IEnumerable<RearrangementEvent> FindUnsharedGeneSegments(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IReadOnlyDictionary<string, string> orthologMap,
+        IReadOnlyCollection<string>? circularChromosomes = null)
+    {
+        ArgumentNullException.ThrowIfNull(genome1Genes);
+        ArgumentNullException.ThrowIfNull(genome2Genes);
+        ArgumentNullException.ThrowIfNull(orthologMap);
+
+        return FindUnsharedGeneSegmentsIterator(genome1Genes, genome2Genes, orthologMap, circularChromosomes);
+    }
+
+    private static IEnumerable<RearrangementEvent> FindUnsharedGeneSegmentsIterator(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IReadOnlyDictionary<string, string> orthologMap,
+        IReadOnlyCollection<string>? circularChromosomes)
+    {
+        var (markers1, markers2) = CollectMarkers(genome1Genes, genome2Genes, orthologMap);
+        var byRank2 = markers2.ToDictionary(m => m.Rank);
+
+        // Common markers by gene id; in genome 1 they carry the genome-2 rank, so both sides name the same extremities.
+        var common1 = markers1.ToDictionary(m => m.Gene.Id);
+        var common2 = markers2.ToDictionary(m => m.Gene.Id);
+
+        foreach (var deletion in UnsharedRuns(genome1Genes, common1, byRank2, circularChromosomes, RearrangementType.Deletion))
+            yield return deletion;
+        foreach (var insertion in UnsharedRuns(genome2Genes, common2, byRank2, circularChromosomes, RearrangementType.Insertion))
+            yield return insertion;
+    }
+
+    private static IEnumerable<RearrangementEvent> UnsharedRuns(
+        IReadOnlyList<Gene> genes,
+        IReadOnlyDictionary<string, Marker> common,
+        IReadOnlyDictionary<int, Marker> byRank2,
+        IReadOnlyCollection<string>? circularChromosomes,
+        RearrangementType type)
+    {
+        foreach (var chromosome in genes.GroupBy(g => g.GenomeId))
+        {
+            var order = chromosome.ToList();
+            bool isCircular = circularChromosomes?.Contains(chromosome.Key) == true;
+            var anchors = Enumerable.Range(0, order.Count).Where(i => common.ContainsKey(order[i].Id)).ToList();
+
+            if (anchors.Count == 0)
+            {
+                yield return Segment(order[0], order.Count, isCircular ? null : "telomere|telomere");
+                continue;
+            }
+
+            if (!isCircular && anchors[0] > 0)
+                yield return Segment(order[0], anchors[0], $"telomere|{Name(LeftEnd(common[order[anchors[0]].Id]))}");
+
+            for (int a = 0; a < anchors.Count; a++)
+            {
+                bool last = a == anchors.Count - 1;
+                int from = anchors[a];
+                // The run after this marker ends at the next marker: around the circle, or at the chromosome end.
+                int end = isCircular ? anchors[0] + order.Count : order.Count;
+                int to = last ? end : anchors[a + 1];
+                int length = to - from - 1;
+                if (length == 0)
+                    continue;
+
+                string left = Name(RightEnd(common[order[from].Id]));
+                string right = last && !isCircular ? "telomere" : Name(LeftEnd(common[order[to % order.Count].Id]));
+                yield return Segment(order[(from + 1) % order.Count], length, $"{left}|{right}");
+            }
+        }
+
+        string Name(Extremity x) => ExtremityName(x, byRank2);
+
+        RearrangementEvent Segment(Gene first, int length, string? flanks) =>
+            new(type, first.GenomeId, first.Start, length, flanks);
+    }
+
+    /// <summary>A gene extremity named by the genome-2 gene id of its marker: <c>"h1_h"</c> (head) or <c>"h1_t"</c> (tail).</summary>
+    private static string ExtremityName(Extremity x, IReadOnlyDictionary<int, Marker> byRank2) =>
+        $"{byRank2[x.Rank].Gene.Id}_{(x.Head ? 'h' : 't')}";
 
     /// <summary>A common marker: its identity (genome-2 rank), strand and source gene.</summary>
     private readonly record struct Marker(int Rank, int Sign, Gene Gene);
@@ -1043,6 +1197,7 @@ public static partial class ComparativeGenomics
         IReadOnlyList<Marker> markers2,
         IReadOnlyCollection<string>? circularChromosomes)
     {
+        var links1 = BuildExtremityLinks(markers1, circularChromosomes);
         var links2 = BuildExtremityLinks(markers2, circularChromosomes);
         var byRank1 = markers1.ToDictionary(m => m.Rank);
         var byRank2 = markers2.ToDictionary(m => m.Rank);
@@ -1054,7 +1209,10 @@ public static partial class ComparativeGenomics
         bool SameOrientation(int a, int b) =>
             byRank1[a].Sign * byRank1[b].Sign == byRank2[a].Sign * byRank2[b].Sign;
 
-        string Name(Extremity x) => $"{byRank2[x.Rank].Gene.Id}_{(x.Head ? 'h' : 't')}";
+        string Name(Extremity x) => ExtremityName(x, byRank2);
+
+        bool DifferentChromosomes(IReadOnlyDictionary<int, Marker> genome, Extremity x, Extremity y) =>
+            genome[x.Rank].Gene.GenomeId != genome[y.Rank].Gene.GenomeId;
 
         var events = new List<(int Order, RearrangementEvent Event)>();
         foreach (var (first, second, after) in EnumerateLinks(markers1, circularChromosomes))
@@ -1063,16 +1221,29 @@ public static partial class ComparativeGenomics
             if (partner == second)
                 continue;
 
-            // The pair of markers that decides the type: the genome-1 adjacency itself, or (for a
-            // genome-1 telomere) the genome-2 adjacency that joins this end to another marker.
-            var other = second ?? partner!.Value;
-            var chromosomes = second is null ? byRank1 : byRank2;
-            var type = RearrangementType.Translocation;
-            if (chromosomes[first.Rank].Gene.GenomeId == chromosomes[other.Rank].Gene.GenomeId)
+            RearrangementType type;
+            if (second is { } end && partner is null && links2[end] is null &&
+                DifferentChromosomes(byRank2, first, end))
             {
-                type = SameOrientation(first.Rank, other.Rank)
-                    ? RearrangementType.Transposition
-                    : RearrangementType.Inversion;
+                // Adjacency -> two telomeres on two chromosomes: the chromosome was cut.
+                type = RearrangementType.Fission;
+            }
+            else if (second is null && links1[partner!.Value] is null &&
+                DifferentChromosomes(byRank1, first, partner.Value))
+            {
+                // Two telomeres of two chromosomes -> adjacency: the chromosomes were joined.
+                type = RearrangementType.Fusion;
+            }
+            else
+            {
+                // The pair of markers that decides the type: the genome-1 adjacency itself, or (for a
+                // genome-1 telomere) the genome-2 adjacency that joins this end to another marker.
+                var other = second ?? partner!.Value;
+                var chromosomes = second is null ? byRank1 : byRank2;
+                if (DifferentChromosomes(chromosomes, first, other))
+                    type = RearrangementType.Translocation;
+                else
+                    type = SameOrientation(first.Rank, other.Rank) ? RearrangementType.Transposition : RearrangementType.Inversion;
             }
 
             events.Add((index1[after.Id], new RearrangementEvent(

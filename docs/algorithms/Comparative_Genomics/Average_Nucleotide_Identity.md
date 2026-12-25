@@ -133,10 +133,11 @@ homopolymers produce many seeds per fragment and are much slower (20 kb homopoly
 indels, reverse complement, rearrangements, contigs, repeats, N runs, GC 30-70 %, unrelated): all 20 gapped and all 20
 ungapped values equal to 4 decimals of a percentage, and every qualifying fragment (272 inspected) has the same
 identities and columns. 120 further random pairs with injected tandem repeats, IUPAC codes and contigs: gapped 115
-equal, 4 differ by 0.01-0.085 points, 1 by 0.0026; ungapped 119 equal, 1 differs by 0.59 points (IUPAC-rich input).
+equal, 2 differ (largest 0.14 points); ungapped 119 equal, 1 differs by 0.59 points (IUPAC-rich input).
+The engine is `ComparativeGenomics.Blastn.cs`, shared with [nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
 
-**Residual difference:** this is a port of the BLAST procedure, not NCBI's binary. The start point of an extension is
-chosen from this library's own seeds rather than BLAST's lookup table and byte-packed preliminary pass, so in
+**Residual difference:** this is a port of the BLAST procedure, not NCBI's binary. BLAST's lookup table and byte-packed
+preliminary pass are not reproduced, so in
 repetitive or ambiguity-rich regions a different (higher- or lower-scoring) alignment can be reported.
 
 **Not implemented:** ANIm (MUMmer), TETRA, OrthoANI [4], FastANI (Mashmap).

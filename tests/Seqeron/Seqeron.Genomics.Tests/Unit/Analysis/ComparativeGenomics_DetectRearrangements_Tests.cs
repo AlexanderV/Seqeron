@@ -413,8 +413,9 @@ public class ComparativeGenomics_DetectRearrangements_Tests
         {
             Assert.That(distance, Is.EqualTo(4.0));
             Assert.That(events, Has.Count.EqualTo(4));
+            // Four chromosome cuts: each adjacency becomes two telomeres of two chromosomes.
             Assert.That(events.Select(e => e.Type),
-                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Translocation));
+                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Fission));
         });
     }
 
@@ -464,10 +465,15 @@ public class ComparativeGenomics_DetectRearrangements_Tests
         });
     }
 
-    // Fusion/fission count as one breakpoint (g = psi = 0 in the paper), in either direction.
-    [TestCase("x:1 2 3 4", "a:1 2;b:3 4", 1)]
-    [TestCase("a:1 2;b:3 4", "x:1 2 3 4", 2)]
-    public void DetectRearrangements_FusionFission_DistanceOne(string genome1, string genome2, int expectedEvents)
+    // Fusion/fission count as one breakpoint (g = psi = 0 in the paper), in either direction. DCJ on telomeres
+    // (Bergeron, Mixtacki & Stoye): two telomeres -> adjacency is a fusion, its inverse a fission.
+    [TestCase("x:1 2 3 4", "a:1 2;b:3 4", 1, ComparativeGenomics.RearrangementType.Fission)]
+    [TestCase("a:1 2;b:3 4", "x:1 2 3 4", 2, ComparativeGenomics.RearrangementType.Fusion)]
+    [TestCase("x:1 2 3 4", "a:1 2;b:-4 -3", 1, ComparativeGenomics.RearrangementType.Fission)]
+    [TestCase("a:1 2;b:3 4", "x:1 2 -4 -3", 2, ComparativeGenomics.RearrangementType.Fusion)]
+    [TestCase("a:1;b:2", "x:-2 1", 2, ComparativeGenomics.RearrangementType.Fusion)]
+    public void DetectRearrangements_FusionFission_DistanceOne(
+        string genome1, string genome2, int expectedEvents, ComparativeGenomics.RearrangementType expected)
     {
         var (distance, events) = Compare(genome1, genome2);
 
@@ -475,8 +481,25 @@ public class ComparativeGenomics_DetectRearrangements_Tests
         {
             Assert.That(distance, Is.EqualTo(1.0));
             Assert.That(events, Has.Count.EqualTo(expectedEvents));
-            Assert.That(events.Select(e => e.Type),
-                Is.All.EqualTo(ComparativeGenomics.RearrangementType.Translocation));
+            Assert.That(events.Select(e => e.Type), Is.All.EqualTo(expected));
+            Assert.That(events.Select(ComparativeGenomics.ClassifyRearrangement), Is.All.EqualTo(expected));
+        });
+    }
+
+    // Circularization and linearization are not fusions/fissions: both telomeres lie on one chromosome.
+    [Test]
+    public void DetectRearrangements_Circularization_IsNotFusionOrFission()
+    {
+        var circularized = Compare("x:1 2 3", "y:1 2 3", "y");
+        var linearized = Compare("x:1 2 3", "y:1 2 3", "x");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(circularized.Distance, Is.EqualTo(1.0));
+            Assert.That(linearized.Distance, Is.EqualTo(1.0));
+            Assert.That(circularized.Events.Concat(linearized.Events).Select(e => e.Type),
+                Has.None.EqualTo(ComparativeGenomics.RearrangementType.Fusion)
+                    .And.None.EqualTo(ComparativeGenomics.RearrangementType.Fission));
         });
     }
 
@@ -523,6 +546,91 @@ public class ComparativeGenomics_DetectRearrangements_Tests
                 Is.All.EqualTo(ComparativeGenomics.RearrangementType.Inversion));
         });
     }
+
+    #endregion
+
+    #region Unshared gene segments (Braga, Willing & Stoye 2010: labels of the G-adjacencies)
+
+    // Markers 1..9 are common; letters occur in one genome only.
+    private static List<ComparativeGenomics.RearrangementEvent> Segments(
+        string genome1, string genome2, params string[] circular)
+    {
+        var g1 = Karyotype("g", genome1);
+        var g2 = Karyotype("h", genome2);
+        var ids2 = g2.Select(g => g.Id).ToHashSet();
+        var map = g1.Where(g => ids2.Contains("h" + g.Id[1..])).ToDictionary(g => g.Id, g => "h" + g.Id[1..]);
+        return ComparativeGenomics.FindUnsharedGeneSegments(g1, g2, map, circular).ToList();
+    }
+
+    // Braga et al. Fig. 1 / text: genome A = {oaexco, odybo, ozwo}, common set {a..e} = {1..5}. Its labelled
+    // G-adjacencies are e(x)c, d(y)b and the whole chromosome o(zw)o; A holds x, y, z, w only.
+    [Test]
+    public void FindUnsharedGeneSegments_BragaFigureGenome_ThreeDeletions()
+    {
+        var events = Segments("p:1 5 x 3;q:4 y 2;r:z w", "s:1 2 3 4 5");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(e => e.Type), Is.All.EqualTo(ComparativeGenomics.RearrangementType.Deletion));
+            Assert.That(events.Select(e => (e.GenomeId, e.Position, e.Length)),
+                Is.EqualTo(new[] { ("p", 200, 1), ("q", 500, 1), ("r", 700, 2) }));
+            Assert.That(events.Select(e => e.TargetPosition),
+                Is.EqualTo(new[] { "h5_h|h3_t", "h4_h|h2_t", "telomere|telomere" }));
+        });
+    }
+
+    [Test]
+    public void FindUnsharedGeneSegments_RunsAtChromosomeEndsAndInsertions()
+    {
+        var events = Segments("x:a b 1 2 c", "y:1 d e -2 f");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(e => (e.Type, e.GenomeId, e.Position, e.Length, e.TargetPosition)), Is.EqualTo(new[]
+            {
+                (ComparativeGenomics.RearrangementType.Deletion, "x", 0, 2, "telomere|h1_t"),
+                (ComparativeGenomics.RearrangementType.Deletion, "x", 400, 1, "h2_h|telomere"),
+                (ComparativeGenomics.RearrangementType.Insertion, "y", 100, 2, "h1_h|h2_h"),
+                (ComparativeGenomics.RearrangementType.Insertion, "y", 400, 1, "h2_t|telomere"),
+            }));
+        });
+    }
+
+    // On a circle the run continues from the last gene to the first; a circle without markers is one segment.
+    [Test]
+    public void FindUnsharedGeneSegments_CircularChromosome_RunWrapsAround()
+    {
+        var events = Segments("x:a 1 2 b c;z:d e", "y:1 2", "x", "z");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(e => (e.Position, e.Length, e.TargetPosition)),
+                Is.EqualTo(new (int, int, string?)[] { (300, 3, "h2_h|h1_t"), (500, 2, null) }));
+        });
+    }
+
+    [Test]
+    public void FindUnsharedGeneSegments_SameGeneContent_NoEvents()
+        => Assert.That(Segments("x:1 2 3", "y:-3 1;z:2"), Is.Empty);
+
+    [Test]
+    public void FindUnsharedGeneSegments_InvalidInput_Throws()
+    {
+        var genome = new List<ComparativeGenomics.Gene> { G1(0, '+'), G1(1, '+') };
+        var manyToOne = new Dictionary<string, string> { ["g0"] = "h0", ["g1"] = "h0" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(
+                () => ComparativeGenomics.FindUnsharedGeneSegments(null!, genome, manyToOne));
+            Assert.Throws<ArgumentException>(
+                () => ComparativeGenomics.FindUnsharedGeneSegments(genome, Genome2Ref(1), manyToOne).ToList());
+        });
+    }
+
+    #endregion
+
+    #region Permutation model preconditions
 
     // Permutation model: every marker is present exactly once in each genome.
     [Test]

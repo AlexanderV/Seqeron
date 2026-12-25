@@ -119,7 +119,7 @@ Expected with threshold 0.8: Q2 (longest, becomes rep), then R joins Q2 (1.0), Q
 
 ## Assumptions
 
-1. ~~ASSUMPTION: Ungapped alignment~~ — **removed 2026-12-22 (B18 F3):** identity is now CD-HIT's own band alignment (ported from `cdhit-common.c++`), so internal indels are scored as CD-HIT scores them. Remaining documented choices: forward strand only (cd-hit-est `-r 0`); by default every representative is aligned in creation order (no short-word filter) — `emulateCdHitWordFilter: true` reproduces the CD-HIT program exactly.
+1. ~~ASSUMPTION: Ungapped alignment~~ — **removed 2026-12-22 (B18 F3):** identity is now CD-HIT's own band alignment (ported from `cdhit-common.c++`), so internal indels are scored as CD-HIT scores them. Remaining documented choice: by default every representative is aligned in creation order (no short-word filter) — `emulateCdHitWordFilter: true` reproduces the CD-HIT program exactly.
 2. **ASSUMPTION: Paralog splitting not performed** — Roary splits homolog groups into orthologs using gene neighbourhood; this clusterer produces homolog groups only (no synteny step). Justification: the canonical method `ClusterGenes` is a sequence-identity clusterer, matching CD-HIT pre-clustering, not the full Roary pipeline.
 
 ---
@@ -150,3 +150,11 @@ Expected with threshold 0.8: Q2 (longest, becomes rep), then R joins Q2 (1.0), Q
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-22**: B18 review — CD-HIT source added; ungapped assumption removed (F3), single-precision cutoff and letter-only reading (F4), word-filter emulation (F5).
+
+## Both strands (2026-12-25, B18 WP3)
+
+**Source opened:** weizhongli/cdhit `cdhit-common.c++` (`CheckOneEST`: `for(comp=0; comp<2; comp++)`, `Comp_AAN_idx` word complement, `make_comp_iseq` c = {3,2,1,0,4,5}, the rule `not cluster_best and flag != 0 and rep->cluster_id >= seq->cluster_id` ⇒ skip, `flag = comp ? -1 : 1`, `IS_MINUS_STRAND`; `Sequence::PrintInfo` `+/`,`-/`), `cdhit-common.h` (`option_r = 1`), `cdhit-est.c++` (`make_comp_short_word_index` when `option_r`; `MAX_UAA` 4). Master and tag V4.8.1 `cdhit-common.c++` are identical. `cd-hit-est -h`: "-r 1 or 0, default 1, by default do both +/+ & +/- alignments".
+
+**Oracle:** Debian `cd-hit` 4.8.1, `cd-hit-est -n 10 -d 0 -T 1`, `-r 1` and `-r 0`, against `ClusterGenes(..., emulateCdHitWordFilter: true, compareBothStrands)`: 1,500 random datasets (c ∈ {0.8, 0.81, 0.83, 0.85, 0.88, 0.9, 0.92, 0.95, 0.97, 0.99, 1.0}; 78,427 sequences of 11–700 nt; families with substitutions, indels, truncations, reverse-complemented members, reverse-complemented ancestors, inverted repeats, tandem repeats, N, U) — 0 differences in cluster members, representatives, matched strand and printed identity; 14,890 members matched on the minus strand. Sensitivity check: with the "earlier cluster" rule replaced by plus-strand priority, 774 of 1,200 datasets differ.
+
+**Worked cases (cd-hit-est -c 0.9):** reverse-complemented 100-nt copy `-/100.00%` (`-r 0`: two clusters); q matching cluster 1 `+/93.00%` and cluster 0 `-/96.00%`: `-r 1` puts it in cluster 0; 80-nt reverse-complement palindrome `+/100.00%`.

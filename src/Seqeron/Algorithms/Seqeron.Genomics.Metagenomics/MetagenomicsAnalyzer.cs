@@ -607,7 +607,7 @@ public static class MetagenomicsAnalyzer
     /// f1 = singletons (species with count = 1), f2 = doubletons (count = 2).
     /// Requires integer count data; for proportional data, returns S_obs.
     /// </summary>
-    private static double CalculateChao1(List<double> values, int observedSpecies)
+    internal static double CalculateChao1(List<double> values, int observedSpecies)
     {
         const double intTolerance = 1e-9;
         bool isCountData = values.All(v => Math.Abs(v - Math.Round(v)) < intTolerance);

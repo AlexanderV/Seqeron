@@ -3076,14 +3076,16 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_reciprocal_best_hits", Title = "Comparative — Reciprocal Best Hits", ReadOnly = true)]
-    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. Requires Gene.sequence populated; gene ids unique within a genome.")]
+    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. method 'nucleotide_alignment': the same rules on nucleotide sequences aligned as BLASTN (-task blastn, +2/-3, gap 5/2, both strands, DUST). Requires Gene.sequence populated; gene ids unique within a genome.")]
     public static FindReciprocalBestHitsResult FindReciprocalBestHits(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
         [Description("Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).")] double minIdentity = 0.3,
         [Description("Minimum coverage of at least one of the two sequences (default 0.5).")] double minCoverage = 0.5,
-        [Description("'kmer' (default) or 'protein_alignment'.")] string method = "kmer",
-        [Description("Maximum E-value, method 'protein_alignment' only (default 1e-6).")] double maxEValue = 1e-6)
+        [Description("'kmer' (default), 'protein_alignment' or 'nucleotide_alignment'.")] string method = "kmer",
+        [Description("Maximum E-value, alignment methods only (default 1e-6).")] double maxEValue = 1e-6,
+        [Description("BLASTP -comp_based_stats of the protein search, method 'protein_alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2,
+        [Description("BLASTN DUST filtering of the query (soft mask), method 'nucleotide_alignment' only (default true, as blastn).")] bool dust = true)
     {
         var genes1 = ToGenes(genome1Genes);
         var genes2 = ToGenes(genome2Genes);
@@ -3092,19 +3094,24 @@ public class AnalysisTools
             "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindReciprocalBestHits(genes1, genes2, minIdentity, minCoverage),
             "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
-                .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage),
-            _ => throw new ArgumentException($"Unknown method '{method}': expected 'kmer' or 'protein_alignment'.", nameof(method)),
+                .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage,
+                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+            "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByNucleotideAlignment(genes1, genes2, maxEValue, minCoverage, dust),
+            _ => throw new ArgumentException(
+                $"Unknown method '{method}': expected 'kmer', 'protein_alignment' or 'nucleotide_alignment'.", nameof(method)),
         };
         return new FindReciprocalBestHitsResult(pairs.Select(MapOrtholog).ToArray());
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
-    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). Does not report deletions, insertions or duplications.")]
+    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation, fusion and fission for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). With includeUnsharedGenes it appends deletion / insertion events: runs of consecutive genes without an ortholog. Duplications are not reported.")]
     public static DetectRearrangementsResult DetectRearrangements(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
-        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
+        [Description("Also report runs of genes without an ortholog as Deletion (genome 1 only) / Insertion (genome 2 only) events (default false).")] bool includeUnsharedGenes = false)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -3115,24 +3122,30 @@ public class AnalysisTools
 
         var genes1 = ToGenes(genome1Genes);
         var genes2 = ToGenes(genome2Genes);
-        var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes)
-            .Select(MapRearrangement)
-            .ToArray();
+        var events = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes);
+        if (includeUnsharedGenes)
+        {
+            events = events.Concat(global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindUnsharedGeneSegments(genes1, genes2, orthologMap, circularChromosomes));
+        }
+
+        var items = events.Select(MapRearrangement).ToArray();
         var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .CalculateBreakpointDistance(genes1, genes2, orthologMap, circularChromosomes);
         return new DetectRearrangementsResult(items, distance);
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for 'alignment').")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for the alignment methods).")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
         [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
-        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
-        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH) or 'nucleotide_alignment' (nucleotide sequences: BLASTN bit-score RBH, E <= 1e-6, DUST).")] string orthologMethod = "kmer",
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
+        [Description("BLASTP -comp_based_stats of the protein search, orthologMethod 'alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -3146,9 +3159,12 @@ public class AnalysisTools
             "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity),
             "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
-                .FindOrthologsByAlignment(genes1, genes2),
+                .FindOrthologsByAlignment(genes1, genes2, compositionBasedStatistics:
+                    (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+            "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByNucleotideAlignment(genes1, genes2),
             _ => throw new ArgumentException(
-                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+                "orthologMethod must be 'kmer', 'alignment' or 'nucleotide_alignment'", nameof(orthologMethod))
         };
 
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics
@@ -3161,6 +3177,41 @@ public class AnalysisTools
             r.ConservedGenes,
             r.GenomeSpecificGenes1,
             r.GenomeSpecificGenes2);
+    }
+
+    [McpServerTool(Name = "find_conserved_genes", Title = "Comparative — Conserved Genes (Tettelin 2005)", ReadOnly = true)]
+    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs; the searches themselves are not run here.")]
+    public static FindConservedGenesResult FindConservedGenes(
+        [Description("Predicted proteins of strain A (sequence = amino acids).")] GeneInput[] proteins,
+        [Description("Predicted ORFs of strain A (sequence = DNA), same ids as their proteins.")] GeneInput[] genes,
+        [Description("-m 8 output of 'ssearch36 -m 8 A.faa B.faa' (default empty: no hits).")] string proteinVsProteins = "",
+        [Description("-m 8 output of 'fasta36 -m 8 A.genes.fna B.genome.fna' (default empty).")] string geneVsGenome = "",
+        [Description("-m 8 output of 'tfasty36 -m 8 A.faa B.genome.fna' (default empty).")] string proteinVsGenome = "",
+        [Description("Minimum percent identity of an alignment (default 50).")] double minPercentIdentity = 50.0,
+        [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5)
+    {
+        if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
+            throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
+
+        var results = global::Seqeron.Genomics.Analysis.ComparativeGenomics.FindConservedGenesFromAlignments(
+            ToGenes(proteins),
+            ToGenes(genes),
+            global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsProteins ?? ""),
+            global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(geneVsGenome ?? ""),
+            global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsGenome ?? ""),
+            minPercentIdentity,
+            minCoverage);
+
+        var items = results
+            .Select(r => new GeneConservationItem(
+                r.GeneId,
+                r.Conserved,
+                Enum.GetValues<global::Seqeron.Genomics.Analysis.ComparativeGenomics.ConservationSearches>()
+                    .Where(f => f != 0 && r.Searches.HasFlag(f))
+                    .Select(f => f.ToString())
+                    .ToArray()))
+            .ToArray();
+        return new FindConservedGenesResult(items, items.Count(i => i.Conserved));
     }
 
     [McpServerTool(Name = "reversal_distance", Title = "Comparative — Reversal Distance", ReadOnly = true)]
