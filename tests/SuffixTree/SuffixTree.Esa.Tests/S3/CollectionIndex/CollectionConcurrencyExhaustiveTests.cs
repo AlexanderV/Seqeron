@@ -4,7 +4,7 @@ namespace SuffixTree.Esa.Tests.S3.CollectionQueries;
 
 /// <summary>
 /// Work package S3.7, row R9 (the mutants that take no registration with the reader gate in <c>PrepareCounting</c> and <c>KCommon</c>, which no single-threaded test can tell from the original, because a disposed tree refuses the next member that the call reaches
-/// itself): a tree that is disposed while a pass runs on another thread. With the registration <c>Dispose</c> waits for the pass (the pass completes), or the pass finds the tree disposed before it starts (<see cref="ObjectDisposedException"/>); without it the pass
+/// itself): a tree that is disposed while a pass runs on another thread. With the registration <c>Dispose</c> waits for the pass (the pass completes), or the pass finds the tree disposed (<see cref="ObjectDisposedException"/>: before it starts, or, for <c>KCommon</c>, at one of the members of the document map that it calls while the disposal is waiting: a registration that is made after the disposal has begun is refused); without it the pass
 /// reads a mapping that has been released. Forty attempts for each pass, the disposal 0 to 7 ms after the start of the pass over a container of 2 x 10^6 letters.
 /// </summary>
 [TestFixture]
@@ -44,8 +44,8 @@ public class CollectionConcurrencyExhaustiveTests
             }
         }
 
-        TestContext.Out.WriteLine($"S37-REPORT definition=DisposeDuringAPass kcommon={kCommon} attempts=40 completed={completed} refused_before_the_start={refused}");
+        TestContext.Out.WriteLine($"S37-REPORT definition=DisposeDuringAPass kcommon={kCommon} attempts=40 completed={completed} refused={refused}");
         Assert.That(completed + refused, Is.EqualTo(40));
-        Assert.That(completed, Is.GreaterThan(0), "some of the disposals came while the pass was running, and waited for it");
+        if (!kCommon) Assert.That(completed, Is.GreaterThan(0), "some of the disposals came while the pass was running, and waited for it");
     }
 }
