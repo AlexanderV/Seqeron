@@ -21,7 +21,9 @@ release/115 predicates (`VariationEffect.pm`, `BaseTranscriptVariationAllele::_i
 - `referenceSequence[0]` is genomic position `sequenceStart`; bases outside it read as N. Without a reference,
   coding substitutions are `coding_sequence_variant` and indels are classified by length.
 - Genetic code is a parameter (default NCBI table 1).
-- A REF allele that disagrees with the supplied reference throws (VEP `--check_ref`, `bcftools norm -c e`). One
+- A REF allele that disagrees with the supplied reference throws (VEP `--check_ref`, `bcftools norm -c e`).
+  `PredictFunctionalImpact` and `Annotate` take `checkReference: false` for the unchecked mode (VEP without
+  `--check_ref`): the stated REF is not validated and codons are read from the reference. One
   `referenceSequence` serves one chromosome; `AnnotateByChromosome` / `AnnotateVariantsByChromosome` take a
   `ReferenceWindow` per chromosome.
 - Incomplete CDS: `Transcript.CdsPhase` (GFF3 phase of the first CDS segment) pads the CDS with N as

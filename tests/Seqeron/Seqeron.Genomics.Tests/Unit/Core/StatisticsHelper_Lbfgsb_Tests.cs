@@ -99,6 +99,57 @@ public class StatisticsHelper_Lbfgsb_Tests
         Assert.That(start[0], Is.EqualTo(-5));
     }
 
+    // R 4.3.3: optim(start, rosenbrock, method = "L-BFGS-B", lower = <vector>, upper = <vector>) without a gradient
+    // (finite differences, ndeps 1e-3, cut off at the bounds); par, value and counts[1]. The count is checked where it
+    // does not depend on rounding: with 1-ulp noise in the objective R takes 33-41 and 25-38 evaluations in the first
+    // two cases (the last line searches run at the rounding floor) and always 8 in the third.
+    [TestCase(new[] { -1.2, 1.0 }, new[] { -2.0, -1.0 }, new[] { 0.5, 3.0 }, 0.5, 0.25, 0.25, null)]
+    [TestCase(new[] { 5.0, -5.0 }, new[] { -1.5, 0.5 }, new[] { 2.0, 1.5 }, -0.69845579409472114, 0.5, 2.8995374375060479, null)]
+    [TestCase(new[] { 0.0, 0.0 }, new[] { 0.0, 0.0 }, new[] { 1.0, 1e-4 }, 0.16145434919992618, 1e-4, 0.77058994980900575, 8)]
+    public void MinimizeLbfgsb_VectorBoundsAndDifferenceGradient_FollowsROptim(
+        double[] start, double[] lower, double[] upper, double first, double second, double value, int? evaluations)
+    {
+        static double Function(double[] x) =>
+            (100 * Math.Pow(x[1] - (x[0] * x[0]), 2)) + Math.Pow(1 - x[0], 2);
+
+        OptimResult result = StatisticsHelper.MinimizeLbfgsb(Function, start, lower, upper);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Parameters, Is.EqualTo(new[] { first, second }).Within(1e-9));
+            Assert.That(result.Value, Is.EqualTo(value).Within(1e-9));
+            if (evaluations is { } expected)
+                Assert.That(result.FunctionEvaluations, Is.EqualTo(expected));
+        });
+    }
+
+    // A line search that fails discards the stored steps; the model matrices must go with them (micropan heaps()
+    // objective on the new-gene curve [2, 1], which R ends at alpha 1.70930, or 1.70953 after other rounding).
+    [Test]
+    public void MinimizeLbfgsb_RestartAfterFailedLineSearch_Continues()
+    {
+        static double Heaps(double[] p) => Math.Sqrt(
+            Math.Pow(2 - (p[0] * Math.Pow(2, -p[1])), 2) + Math.Pow(1 - (p[0] * Math.Pow(3, -p[1])), 2)) / 2;
+
+        OptimResult result = StatisticsHelper.MinimizeLbfgsb(Heaps, [2, 1], [0, 0], [10000, 2]);
+
+        Assert.That(result.Parameters[1], Is.EqualTo(1.709297).Within(1e-3));
+    }
+
+    [Test]
+    public void MinimizeLbfgsb_VectorBounds_InvalidArguments_Throw()
+    {
+        static double Sum(double[] x) => x[0] + x[1];
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => StatisticsHelper.MinimizeLbfgsb(Sum, [0, 0], [0], [1, 1]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.MinimizeLbfgsb(Sum, [0, 0], [0, 1], [1, 1]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => StatisticsHelper.MinimizeLbfgsb(Sum, [0, 0], [0, 0], [1, 1], gradientStep: 0));
+        });
+    }
+
     // set.seed(5); rnorm(3)
     [Test]
     public void RDefaultRandom_NextNormal_DrawsAsR()

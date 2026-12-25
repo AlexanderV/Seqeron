@@ -569,15 +569,8 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentOutOfRangeException">A count is negative.</exception>
     public static double CalculateGivScore(int r1Count, int r2Count)
     {
-        if (r1Count < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(r1Count), "Read-1 count cannot be negative.");
-        }
-
-        if (r2Count < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(r2Count), "Read-2 count cannot be negative.");
-        }
+        RequireNonNegative(r1Count, nameof(r1Count));
+        RequireNonNegative(r2Count, nameof(r2Count));
 
         if (r2Count == 0)
         {
