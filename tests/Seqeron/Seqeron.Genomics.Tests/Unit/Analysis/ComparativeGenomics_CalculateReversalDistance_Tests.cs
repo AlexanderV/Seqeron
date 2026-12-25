@@ -268,22 +268,141 @@ public class ComparativeGenomics_CalculateReversalDistance_Tests
         });
     }
 
-    #endregion
+    // Unsigned scenarios of every order are replayed by AssertEqualsBreadthFirstSearch (linear and circular n <= 7).
+    [TestCase(new[] { 2, 3, 1, 6, 5, 4 }, 3)]
+    [TestCase(new[] { 3, 1, 5, 2, 7, 4, 9, 6, 11, 8, 12, 10 }, 11)] // Gollan
+    [TestCase(new[] { 18, 15, 12, 9, 6, 3, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17 }, 12)]
+    public void SortByReversals_ReturnsAScenarioOfExactLength(int[] p, int distance)
+    {
+        var steps = ComparativeGenomics.SortByReversals(p, Identity(p.Length));
 
-    #region Bounds and argument checks
+        Assert.Multiple(() =>
+        {
+            Assert.That(steps, Has.Count.EqualTo(distance));
+            Assert.That(Unsigned(p), Is.EqualTo(distance));
+            Assert.That(UnsignedScenarioError(p, Identity(p.Length), circular: false, distance), Is.Null);
+        });
+    }
 
     [Test]
-    public void CalculateReversalDistanceBounds_NoSearchBudget_ReturnsBracketingBounds()
+    public void SortByReversals_ArbitraryIdsAndCircles_EndAtTheSecondGenome()
+    {
+        var rng = new Random(11);
+        var errors = new List<string>();
+        for (int round = 0; round < 100; round++)
+        {
+            int n = rng.Next(1, 30);
+            var ids = Identity(n).Select(i => 7 * i - 40).ToArray(); // includes 0 and negative ids
+            var p = ids.OrderBy(_ => rng.Next()).ToArray();
+            foreach (bool circular in new[] { false, true })
+            {
+                int d = ComparativeGenomics.CalculateReversalDistance(p, ids, circular);
+                if (UnsignedScenarioError(p, ids, circular, d) is { } error)
+                    errors.Add(error);
+            }
+        }
+
+        Assert.That(errors, Is.Empty);
+    }
+
+    [Test]
+    public void SortByReversals_IdenticalAndEmptyGenomes_NoStep()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ComparativeGenomics.SortByReversals([1, 2, 3], [1, 2, 3]), Is.Empty);
+            Assert.That(ComparativeGenomics.SortByReversals([], [], circular: true), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void SortByReversals_InvalidInputOrUnprovenDistance_Throws()
+    {
+        // Gene order whose root bounds are [10, 12]: not proven without a search.
+        int[] p = [18, 15, 12, 9, 6, 3, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17];
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => ComparativeGenomics.SortByReversals(p, Identity(18), maxSearchNodes: 0));
+            Assert.Throws<ArgumentNullException>(() => ComparativeGenomics.SortByReversals(null!, [1]));
+            Assert.Throws<ArgumentException>(() => ComparativeGenomics.SortByReversals([1, 1], [1, 2]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ComparativeGenomics.SortByReversals([1], [1], maxSearchNodes: -1));
+        });
+    }
+
+    #endregion
+
+    #region Caprara's cycle bound
+
+    // Caprara, Lancia & Ng 2001, proof of Theorem 7: for π = (3m, 3m−3, …, 3, 1, 2, 4, 5, …, 3m−2, 3m−1) there are
+    // b = 2m+1 breakpoints and the surrogate-cycle program has value m/2, so its bound is 2m+1 − ⌊m/2⌋ (the
+    // breakpoint bound is only ⌈b/2⌉ = m+1). With no search budget the lower bound is the root program's.
+    [TestCase(2, 4)]
+    [TestCase(3, 6)]
+    [TestCase(4, 7)]
+    [TestCase(5, 9)]
+    [TestCase(6, 10)]
+    public void CalculateReversalDistanceBounds_CapraraFamily_RootBoundIsTheCycleProgram(int m, int bound)
+    {
+        var p = Enumerable.Range(1, m).Reverse().Select(i => 3 * i)
+            .Concat(Enumerable.Range(1, m).SelectMany(i => new[] { 3 * i - 2, 3 * i - 1 }))
+            .ToArray();
+
+        var bounds = ComparativeGenomics.CalculateReversalDistanceBounds(p, Identity(3 * m), maxSearchNodes: 0);
+
+        Assert.That(bounds.LowerBound, Is.EqualTo(bound));
+    }
+
+    // Random orders of 60 genes are beyond the breakpoint bound (about 15 reversals short) but close with the
+    // cycle program; the scenario certifies the upper bound and the program the lower one.
+    [Test]
+    public void CalculateReversalDistanceBounds_RandomSixtyGenes_IsExact()
+    {
+        var rng = new Random(60);
+        var p = Identity(60).OrderBy(_ => rng.Next()).ToArray();
+
+        var bounds = ComparativeGenomics.CalculateReversalDistanceBounds(p, Identity(60));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bounds.IsExact, Is.True);
+            Assert.That(bounds.LowerBound,
+                Is.GreaterThan(ComparativeGenomics.CalculateReversalDistanceLowerBound(p, Identity(60)) + 8));
+            Assert.That(UnsignedScenarioError(p, Identity(60), circular: false, bounds.UpperBound), Is.Null);
+        });
+    }
+
+    // Gollan γ12: b = 13 and the surrogate-cycle program has value 2 (scipy linprog over all surrogate cycles),
+    // so the root bound 11 already equals the distance.
+    [Test]
+    public void CalculateReversalDistanceBounds_Gollan12_IsProvenByTheRootBound()
     {
         int[] gollan = [3, 1, 5, 2, 7, 4, 9, 6, 11, 8, 12, 10];
 
         var bounds = ComparativeGenomics.CalculateReversalDistanceBounds(gollan, Identity(12), maxSearchNodes: 0);
 
+        Assert.That(bounds, Is.EqualTo(new ComparativeGenomics.ReversalDistanceBounds(11, 11)));
+    }
+
+    #endregion
+
+    #region Bounds and argument checks
+
+    // Caprara family with m = 6 (d = 12, see below): without a search the program's bound 10 is below d.
+    [Test]
+    public void CalculateReversalDistanceBounds_NoSearchBudget_ReturnsBracketingBounds()
+    {
+        int[] p = [18, 15, 12, 9, 6, 3, 1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17];
+
+        var bounds = ComparativeGenomics.CalculateReversalDistanceBounds(p, Identity(18), maxSearchNodes: 0);
+
         Assert.Multiple(() =>
         {
             Assert.That(bounds.IsExact, Is.False);
-            Assert.That(bounds.LowerBound, Is.LessThan(11));
-            Assert.That(bounds.UpperBound, Is.GreaterThanOrEqualTo(11));
+            Assert.That(bounds.LowerBound, Is.EqualTo(10));
+            Assert.That(bounds.UpperBound, Is.GreaterThanOrEqualTo(12));
         });
     }
 
@@ -293,7 +412,7 @@ public class ComparativeGenomics_CalculateReversalDistance_Tests
     public void CalculateReversalDistance_LargeRandomOrder_ThrowsInsteadOfGuessing()
     {
         var rng = new Random(1);
-        var p = Identity(100).OrderBy(_ => rng.Next()).ToArray();
+        var p = Identity(300).OrderBy(_ => rng.Next()).ToArray();
 
         Assert.Throws<InvalidOperationException>(() => Unsigned(p));
     }
@@ -351,6 +470,37 @@ public class ComparativeGenomics_CalculateReversalDistance_Tests
         return Key(genome, circular, signed: true) == Key(target, circular, signed: true) ? null : Fail("end");
     }
 
+    /// <summary>
+    /// Replays an unsigned scenario: each step must invert the stated segment, and after exactly
+    /// <paramref name="distance"/> steps the genome is the second one (the same circle when circular).
+    /// </summary>
+    private static string? UnsignedScenarioError(int[] p, int[] target, bool circular, int distance)
+    {
+        int n = p.Length, steps = 0;
+        var genome = (int[])p.Clone();
+        string Fail(string what) => $"[{string.Join(',', p)}] circular={circular}: {what}";
+
+        foreach (var reversal in ComparativeGenomics.SortByReversals(p, target, circular))
+        {
+            steps++;
+            if (reversal.Start < 0 || reversal.Start >= n || reversal.End < 0 || reversal.End >= n
+                || (!circular && reversal.End < reversal.Start))
+                return Fail($"segment {reversal.Start}..{reversal.End}");
+
+            int length = (reversal.End - reversal.Start + n) % n + 1;
+            var segment = Enumerable.Range(0, length).Select(i => genome[(reversal.Start + i) % n]).ToArray();
+            for (int i = 0; i < length; i++)
+                genome[(reversal.Start + i) % n] = segment[length - 1 - i];
+
+            if (!genome.SequenceEqual(reversal.Genome))
+                return Fail($"step {steps} genome");
+        }
+
+        if (steps != distance)
+            return Fail($"{steps} steps, distance {distance}");
+        return Key(genome, circular, signed: false) == Key(target, circular, signed: false) ? null : Fail("end");
+    }
+
     /// <summary>Canonical text of a genome: for a circle the least over all starting genes and both directions.</summary>
     private static string Key(int[] order, bool circular, bool signed)
     {
@@ -396,7 +546,10 @@ public class ComparativeGenomics_CalculateReversalDistance_Tests
                 : ComparativeGenomics.CalculateReversalDistance(order, identity, circular);
             if (actual != d)
                 mismatches.Add($"[{string.Join(',', order)}] expected {d}, got {actual}");
-            if (signed && ScenarioError(order, identity, circular, d) is { } error)
+            string? error = signed
+                ? ScenarioError(order, identity, circular, d)
+                : UnsignedScenarioError(order, identity, circular, d);
+            if (error is not null)
                 mismatches.Add(error);
 
             for (int i = 0; i < n; i++)

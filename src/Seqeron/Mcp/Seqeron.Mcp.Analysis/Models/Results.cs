@@ -1071,12 +1071,12 @@ public record FindConservedGenesResult(GeneConservationItem[] Items, int Conserv
 
 /// <summary>
 /// One reversal of a sorting scenario: 0-based inclusive positions of the inverted segment (on a circular genome it
-/// wraps when <c>End &lt; Start</c>) and the signed gene order after it.
+/// wraps when <c>End &lt; Start</c>) and the gene order after it (signed ids for a signed genome).
 /// </summary>
-public record SignedReversalItem(int Start, int End, int[] Genome);
+public record ReversalItem(int Start, int End, int[] Genome);
 
 /// <summary>Result of <c>reversal_distance</c>; <c>Scenario</c> is null unless requested.</summary>
-public record ReversalDistanceResult(int Distance, SignedReversalItem[]? Scenario = null);
+public record ReversalDistanceResult(int Distance, ReversalItem[]? Scenario = null);
 
 /// <summary>Result of <c>find_conserved_clusters</c>: each cluster is a list of ortholog-group IDs.</summary>
 public record FindConservedClustersResult(string[][] Clusters);

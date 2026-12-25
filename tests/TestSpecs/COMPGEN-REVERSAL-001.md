@@ -16,6 +16,7 @@ See [Evidence](../../docs/Evidence/COMPGEN-REVERSAL-001-Evidence.md) (revision 2
 
 - Signed distance `d = n + 1 − c + t` (Hannenhalli–Pevzner; Bergeron–Mixtacki–Stoye Theorems 10.24–10.25).
 - Unsigned distance = minimum signed distance over sign assignments; NP-hard (Caprara 1997).
+- Lower bound `d ≥ b − c`, c bounded by the surrogate alternating-cycle program (Caprara, Lancia & Ng 2001).
 
 ## 2. Canonical Methods Under Test
 
@@ -26,6 +27,7 @@ See [Evidence](../../docs/Evidence/COMPGEN-REVERSAL-001-Evidence.md) (revision 2
 | `CalculateReversalDistanceBounds` | bounds under a search budget |
 | `CalculateReversalDistanceLowerBound` | breakpoint bound ⌈b/2⌉ |
 | `SortBySignedReversals` | optimal signed scenario |
+| `SortByReversals` | optimal unsigned scenario |
 
 All take `circular` (default false).
 
@@ -40,6 +42,7 @@ All take `circular` (default false).
 | INV-5 | ⌈b/2⌉ ≤ d ≤ number of reversals applied |
 | INV-6 | a scenario has d reversals, each lowering d by one, and ends at the second genome (same circle when circular) |
 | INV-7 | circular distance is unchanged by rotating or reflecting either genome |
+| INV-8 | an unsigned scenario has exactly d reversals and ends at the second genome |
 
 ## 4. Test Cases
 
@@ -56,8 +59,13 @@ File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_Cal
 | Hunter signed; chapter P1, P2 | 4; 5; 13 | GRIMM, chapter |
 | [2,1] signed; strands of both genomes | 3; 0/1/1 | breadth-first search |
 | fortress (21 genes) | 16 | Hannenhalli–Pevzner formula |
-| zero budget | bounds bracket 11, not exact | contract |
-| random 100 genes | `InvalidOperationException` | contract (NP-hard) |
+| zero budget, family m = 6 | lower bound 10, not exact (d = 12) | Caprara–Lancia–Ng Theorem 7 family |
+| zero budget, Gollan γ12 | exact 11 | reference program (scipy) |
+| zero budget, family m = 2…6 | lower bound 4, 6, 7, 9, 10 | published value m/2 |
+| random 60 genes | exact, cycle bound far above ⌈b/2⌉ | scenario certifies the upper bound |
+| unsigned scenarios: all orders n ≤ 7 (linear, circular); Hunter, γ12, family; random arbitrary ids n < 30 | d steps ending at the second genome | breadth-first search |
+| unsigned scenario: unproven, null, repeated id, negative budget | exceptions | contract |
+| random 300 genes | `InvalidOperationException` | contract (NP-hard) |
 | different lengths, repeated/foreign/zero ids, null | `ArgumentException` / `ArgumentNullException` | contract |
 | circular rotations / reflections; [2,1], [-1], [1,-2] signed circles | 0; 0, 0, 1 | definition, breadth-first search |
 | all circular unsigned n ≤ 7, signed n ≤ 6 | breadth-first search | definition |
@@ -76,4 +84,4 @@ The MCP wrapper is covered by `Seqeron.Mcp.Analysis.Tests/ReversalDistanceTests.
 
 ## 6. Open Questions
 
-None for the signed problem. Unsigned genomes have no scenario method.
+None.

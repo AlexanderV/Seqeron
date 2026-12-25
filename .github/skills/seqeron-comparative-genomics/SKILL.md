@@ -120,7 +120,7 @@ Caveat: alpha — validate before use.
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
-**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed with an optional sorting scenario;
+**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; optional sorting scenario for both;
 linear or `circular`, one chromosome each); `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation / Fusion / Fission** across chromosomes; `genomeId` = chromosome), reports
 **Deletion / Insertion** gene segments only with `includeUnsharedGenes`, and never **Duplication** (→ `bio-chromosome`).

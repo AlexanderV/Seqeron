@@ -66,7 +66,20 @@ public class ReversalDistanceTests
         Assert.That(AnalysisTools.ReversalDistance(p, identity, signed: true).Scenario, Is.Null);
     }
 
-    [Test]
-    public void ReversalDistance_UnsignedScenario_Throws()
-        => Assert.Throws<ArgumentException>(() => AnalysisTools.ReversalDistance([2, 1], [1, 2], includeScenario: true));
+    // Breadth-first search: d([2,3,1,6,5,4]) = 3.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ReversalDistance_Unsigned_Scenario_HasOptimalLengthAndEndsAtPermutation2(bool circular)
+    {
+        int[] p = [2, 3, 1, 6, 5, 4], identity = [1, 2, 3, 4, 5, 6];
+        var result = AnalysisTools.ReversalDistance(p, identity, circular: circular, includeScenario: true);
+
+        Assert.That(result.Distance, Is.EqualTo(AnalysisTools.ReversalDistance(p, identity, circular: circular).Distance));
+        Assert.That(result.Scenario, Has.Length.EqualTo(result.Distance));
+        if (!circular)
+        {
+            Assert.That(result.Distance, Is.EqualTo(3));
+            Assert.That(result.Scenario![^1].Genome, Is.EqualTo(identity));
+        }
+    }
 }

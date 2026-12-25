@@ -18,13 +18,14 @@ Minimum number of reversals (inversions of a contiguous segment) that turns one 
 Each genome is one chromosome: linear with fixed ends (default), or circular (`circular = true`), where rotations
 and reflections are the same genome.
 
-- `signed = false` (default): gene ids carry no strand. NP-hard; solved exactly by branch and bound. If the
-  search budget is exhausted the call fails and the message gives the proven bounds.
+- `signed = false` (default): gene ids carry no strand. NP-hard; solved exactly by branch and bound, pruned with
+  Caprara's alternating-cycle bound (linear programming relaxation). If the search budget is exhausted the call
+  fails and the message gives the proven bounds.
 - `signed = true`: the sign of each non-zero id is the gene's strand and a reversal flips it
   (Hannenhalli–Pevzner, `ComparativeGenomics.CalculateSignedReversalDistance`, linear time).
-- `includeScenario = true` (signed only): also one optimal sorting scenario
-  (`ComparativeGenomics.SortBySignedReversals`), one item per reversal with the inverted positions and the gene
-  order after it.
+- `includeScenario = true`: also one optimal sorting scenario (`ComparativeGenomics.SortBySignedReversals`, or
+  `ComparativeGenomics.SortByReversals` for unsigned genes), one item per reversal with the inverted positions and
+  the gene order after it.
 
 ## Core Documentation Reference
 
@@ -39,7 +40,7 @@ and reflections are the same genome.
 | `permutation2` | array of integer | Yes | Same genes, second order |
 | `signed` | boolean | No (false) | Treat signs as gene strands |
 | `circular` | boolean | No (false) | Both genomes are one circular chromosome |
-| `includeScenario` | boolean | No (false) | Also return the reversals; requires `signed` |
+| `includeScenario` | boolean | No (false) | Also return the reversals |
 
 ## Output Schema
 
@@ -56,7 +57,6 @@ and reflections are the same genome.
 | 1001 | Permutations must have the same length |
 | 1001 | Repeated gene, different gene sets, or a zero id when `signed` |
 | 1001 | Unsigned search budget exhausted (message gives the bounds) |
-| 1001 | `includeScenario` without `signed` |
 
 ## Examples
 
@@ -129,7 +129,21 @@ One reversal of the segment running from the last position to the first.
 ## Performance
 
 - Signed: O(n); scenario O(n³).
-- Unsigned: exponential worst case (NP-hard).
+- Unsigned: exponential worst case (NP-hard); random orders of up to about 80 genes are solved in a few seconds.
+
+### Example 5: Unsigned scenario
+
+```json
+{
+  "tool": "reversal_distance",
+  "arguments": { "permutation1": [3, 2, 1, 4], "permutation2": [1, 2, 3, 4], "includeScenario": true }
+}
+```
+
+**Response:**
+```json
+{ "distance": 1, "scenario": [ { "start": 0, "end": 2, "genome": [1, 2, 3, 4] } ] }
+```
 
 ## See Also
 

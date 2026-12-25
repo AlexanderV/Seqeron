@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.CalculateReversalDistance",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs",
-  "description": "Exact reversal (inversion) distance between two linear or circular gene orders: unsigned (branch and bound, NP-hard) or signed (Hannenhalli-Pevzner), signed optionally with an optimal sorting scenario.",
+  "description": "Exact reversal (inversion) distance between two linear or circular gene orders: unsigned (branch and bound with Caprara's cycle bound, NP-hard) or signed (Hannenhalli-Pevzner), optionally with an optimal sorting scenario.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,7 +14,7 @@
       "permutation2": { "type": "array", "description": "Permutation 2 (same length)", "items": { "type": "integer" } },
       "signed": { "type": "boolean", "description": "Treat the sign of each non-zero id as the gene's strand", "default": false },
       "circular": { "type": "boolean", "description": "Both genomes are one circular chromosome", "default": false },
-      "includeScenario": { "type": "boolean", "description": "Also return one optimal sorting scenario (signed only)", "default": false }
+      "includeScenario": { "type": "boolean", "description": "Also return one optimal sorting scenario", "default": false }
     },
     "required": ["permutation1", "permutation2"]
   },
@@ -40,7 +40,7 @@
   "errors": [
     { "code": 1001, "message": "Permutation cannot be null" },
     { "code": 1001, "message": "Permutations must have the same length" },
-    { "code": 1001, "message": "Repeated gene, different gene sets, zero signed id, scenario without signed, or unsigned search budget exhausted" }
+    { "code": 1001, "message": "Repeated gene, different gene sets, zero signed id, or unsigned search budget exhausted" }
   ],
   "examples": [
     {
@@ -62,6 +62,11 @@
       "name": "Circular chromosome with scenario",
       "input": { "permutation1": [-5, 2, 3, 4, -1], "permutation2": [1, 2, 3, 4, 5], "signed": true, "circular": true, "includeScenario": true },
       "output": { "distance": 1, "scenario": [ { "start": 4, "end": 0, "genome": [1, 2, 3, 4, 5] } ] }
+    },
+    {
+      "name": "Unsigned scenario",
+      "input": { "permutation1": [3, 2, 1, 4], "permutation2": [1, 2, 3, 4], "includeScenario": true },
+      "output": { "distance": 1, "scenario": [ { "start": 0, "end": 2, "genome": [1, 2, 3, 4] } ] }
     }
   ]
 }
