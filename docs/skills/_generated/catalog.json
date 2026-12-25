@@ -1295,6 +1295,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L705"
   },
   {
+    "tool": "hmmalign",
+    "server": "Analysis",
+    "methodId": "Plan7ProfileHmm.AlignSequence",
+    "docPath": "docs/mcp/tools/analysis/hmmalign.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Plan7ProfileHmm.DomainAlignment.cs#L121"
+  },
+  {
     "tool": "hmmsearch",
     "server": "Analysis",
     "methodId": "Plan7ProfileHmm.HmmSearch",

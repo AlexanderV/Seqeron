@@ -118,6 +118,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "generate_emboss_consensus",
         "generate_random_rna",
         "hairpin_loop_energy",
+        "hmmalign",
         "hmmsearch",
         "hydrophobicity_profile",
         "internal_loop_energy",

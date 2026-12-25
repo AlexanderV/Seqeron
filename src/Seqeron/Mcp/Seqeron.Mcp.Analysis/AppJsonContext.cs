@@ -193,6 +193,10 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(HmmSearchHitItem[]))]
 [JsonSerializable(typeof(HmmSearchDomainItem))]
 [JsonSerializable(typeof(HmmSearchDomainItem[]))]
+[JsonSerializable(typeof(HmmAlignToolResult))]
+[JsonSerializable(typeof(HmmAlignItem))]
+[JsonSerializable(typeof(HmmAlignItem[]))]
+[JsonSerializable(typeof(HmmAlignment))]
 
 // SequenceComplexity
 [JsonSerializable(typeof(ComplexityPointItem))]
