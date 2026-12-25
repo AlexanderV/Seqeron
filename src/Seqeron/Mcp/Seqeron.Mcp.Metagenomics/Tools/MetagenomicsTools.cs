@@ -328,6 +328,60 @@ public class MetagenomicsTools
     }
 
     /// <summary>
+    /// Tettelin et al. 2005 exponential decay fits of the core genome and of the new genes;
+    /// delegates to <see cref="PanGenomeAnalyzer.FitExponentialDecay(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>.
+    /// </summary>
+    [McpServerTool(Name = "fit_core_new_gene_decay", Title = "Pan-genome — Fit Core/New Gene Decay", ReadOnly = true)]
+    [Description("Extrapolate the core genome and the new genes per added genome (Tettelin et al. 2005): F(n) = Amplitude·exp(−n/DecayConstant) + Asymptote fitted by least squares to the mean counts over all genome combinations (core: n = 1..G, needs >= 3 genomes; new genes: n = 2..G, needs >= 4). Asymptote is the core-genome size, or the new genes per genome tg(θ). Converged is false (parameters null) when the data have no finite exponential fit.")]
+    public static ExponentialDecayModelDto FitCoreNewGeneDecay(
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9)
+    {
+        var model = PanGenomeAnalyzer.FitExponentialDecay(ToGenomesDict(genomes), identityThreshold);
+        return new ExponentialDecayModelDto(ToDto(model.CoreGenes), ToDto(model.NewGenes));
+
+        static double? Defined(double value) => double.IsFinite(value) ? value : null;
+
+        static ExponentialDecayFitDto ToDto(PanGenomeAnalyzer.ExponentialDecayFit fit) => new(
+            Defined(fit.Amplitude), Defined(fit.DecayConstant), Defined(fit.Asymptote),
+            Defined(fit.AmplitudeStandardError), Defined(fit.DecayConstantStandardError),
+            Defined(fit.AsymptoteStandardError), Defined(fit.RSquared),
+            fit.Converged, fit.FirstGenomeCount, fit.MeanCurve);
+    }
+
+    /// <summary>
+    /// micropan chao() pan-genome size; delegates to <see cref="PanGenomeAnalyzer.EstimatePanGenomeSizeChao"/>.
+    /// </summary>
+    [McpServerTool(Name = "chao_pan_genome_size", Title = "Pan-genome — Chao Size Estimate", ReadOnly = true)]
+    [Description("Chao lower-bound estimate of the pan-genome size, round(S + y1²/(2·y2)) (micropan chao(); S = observed gene clusters, yk = clusters in exactly k genomes). Fails when no cluster is in exactly 2 genomes.")]
+    public static ChaoPanGenomeSizeResult ChaoPanGenomeSize(
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9)
+    {
+        var dict = ToGenomesDict(genomes);
+        var clusters = PanGenomeAnalyzer.ClusterGenes(dict, identityThreshold).ToList();
+        return new ChaoPanGenomeSizeResult(PanGenomeAnalyzer.EstimatePanGenomeSizeChao(
+            PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(dict, clusters)));
+    }
+
+    /// <summary>
+    /// micropan binomixEstimate(); delegates to
+    /// <see cref="PanGenomeAnalyzer.EstimateBinomialMixture(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, IReadOnlyList{int}?, double)"/>.
+    /// </summary>
+    [McpServerTool(Name = "binomial_mixture_estimate", Title = "Pan-genome — Binomial Mixture Estimate", ReadOnly = true)]
+    [Description("Binomial mixture estimates of pan- and core-genome size (micropan binomixEstimate(); Hogg 2007, Snipen 2009): one model per component count K with core size, pan size, BIC and components (detection probability, mixing proportion); best = smallest BIC (widen componentCounts if that is the largest K).")]
+    public static BinomialMixtureResultDto BinomialMixtureEstimate(
+        [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
+        [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
+        [Description("Component counts K to fit, each >= 2 (default 3, 4, 5).")] IReadOnlyList<int>? componentCounts = null,
+        [Description("Detection probability of core genes, in (0, 1] (default 1).")] double coreDetectionProbability = 1.0)
+    {
+        var result = PanGenomeAnalyzer.EstimateBinomialMixture(
+            ToGenomesDict(genomes), identityThreshold, componentCounts, coreDetectionProbability);
+        return new BinomialMixtureResultDto(result.Models, result.Best);
+    }
+
+    /// <summary>
     /// Filter clusters down to the "core" set: those whose occupancy fraction
     /// genomeCount / <paramref name="totalGenomes"/> is at least <paramref name="threshold"/>
     /// (Roary: present in at least 99% of samples; Page et al. 2015).

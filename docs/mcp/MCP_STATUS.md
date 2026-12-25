@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 790 | 790 |
-| Schema+Binding tests | 790 | 790 |
-| Docs (.md + .mcp.json) | 790 | 790 |
+| Gold-standard binding | 793 | 793 |
+| Schema+Binding tests | 793 | 793 |
+| Docs (.md + .mcp.json) | 793 | 793 |
 
 ## Per-server summary
 
@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 22 | 22/22 | 22/22 | 22/22 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -687,7 +687,7 @@
 | 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
 | 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 22 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -695,21 +695,24 @@
 | 2 | `alpha_diversity` | ☑ | ☑ | ☑ |
 | 3 | `beta_diversity` | ☑ | ☑ | ☑ |
 | 4 | `bin_contigs` | ☑ | ☑ | ☑ |
-| 5 | `build_kmer_database` | ☑ | ☑ | ☑ |
-| 6 | `classify_reads` | ☑ | ☑ | ☑ |
-| 7 | `cluster_genes` | ☑ | ☑ | ☑ |
-| 8 | `construct_pangenome` | ☑ | ☑ | ☑ |
-| 9 | `core_gene_clusters` | ☑ | ☑ | ☑ |
-| 10 | `core_genome_alignment` | ☑ | ☑ | ☑ |
-| 11 | `differential_abundance` | ☑ | ☑ | ☑ |
-| 12 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
-| 13 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 14 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 15 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 16 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 17 | `predict_functions` | ☑ | ☑ | ☑ |
-| 18 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 19 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 5 | `binomial_mixture_estimate` | ☑ | ☑ | ☑ |
+| 6 | `build_kmer_database` | ☑ | ☑ | ☑ |
+| 7 | `chao_pan_genome_size` | ☑ | ☑ | ☑ |
+| 8 | `classify_reads` | ☑ | ☑ | ☑ |
+| 9 | `cluster_genes` | ☑ | ☑ | ☑ |
+| 10 | `construct_pangenome` | ☑ | ☑ | ☑ |
+| 11 | `core_gene_clusters` | ☑ | ☑ | ☑ |
+| 12 | `core_genome_alignment` | ☑ | ☑ | ☑ |
+| 13 | `differential_abundance` | ☑ | ☑ | ☑ |
+| 14 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
+| 15 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 16 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
+| 17 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 18 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 19 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 20 | `predict_functions` | ☑ | ☑ | ☑ |
+| 21 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 22 | `taxonomic_profile` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

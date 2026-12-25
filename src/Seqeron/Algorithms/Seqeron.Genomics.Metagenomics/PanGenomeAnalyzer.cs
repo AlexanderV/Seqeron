@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Metagenomics;
 /// <summary>
 /// Provides algorithms for pan-genome analysis.
 /// </summary>
-public static class PanGenomeAnalyzer
+public static partial class PanGenomeAnalyzer
 {
     #region Records and Types
 
@@ -1475,6 +1475,17 @@ public static class PanGenomeAnalyzer
     }
 
     /// <summary>
+    /// Element k is the number of clusters present in exactly k of the G genomes (k = 0..G).
+    /// </summary>
+    private static int[] ClustersByOccupancy(bool[][] presence)
+    {
+        var counts = new int[presence.Length + 1];
+        for (int c = 0; c < presence[0].Length; c++)
+            counts[presence.Count(row => row[c])]++;
+        return counts;
+    }
+
+    /// <summary>
     /// Mean number of new clusters at positions N = 2..G over all G! genome orderings.
     /// A cluster present in k of G genomes first appears at position N with probability
     /// C(G−N, k−1)/C(G, k) = [Π_{i=0}^{N−2} (G−k−i)/(G−i)] · k/(G−N+1).
@@ -1482,9 +1493,7 @@ public static class PanGenomeAnalyzer
     private static double[] ExpectedNewGeneCurve(bool[][] presence)
     {
         int genomeCount = presence.Length;
-        var clustersByOccupancy = new int[genomeCount + 1];
-        for (int c = 0; c < presence[0].Length; c++)
-            clustersByOccupancy[presence.Count(row => row[c])]++;
+        var clustersByOccupancy = ClustersByOccupancy(presence);
 
         var expected = new double[genomeCount - 1];
         for (int k = 1; k <= genomeCount; k++)
