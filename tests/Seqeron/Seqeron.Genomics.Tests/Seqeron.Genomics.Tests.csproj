@@ -315,6 +315,7 @@
     <EmbeddedResource Include="TestData\Assembly\blast_prelim_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\windowmasker_counts_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\quast_meta_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle_unbiased.jsonl.gz" />
     <!-- ASSEMBLY-OLC-001 (B10 R4-WP11b, A21-42): OLC tip-pruning oracle rows (tools/review/oracles/B10/olc_tip_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\olc_tip_oracle.jsonl.gz" />

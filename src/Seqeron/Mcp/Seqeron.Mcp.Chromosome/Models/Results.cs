@@ -10,6 +10,9 @@ namespace Seqeron.Mcp.Chromosome.Models;
 /// </summary>
 public record NamedSequence(string Id, string Sequence);
 
+/// <summary>One reference genome of <c>evaluate_assembly_metaquast</c>.</summary>
+public record MetaReference(string Name, IReadOnlyList<NamedSequence> Sequences);
+
 /// <summary>One external splice-site score of miniprot's <c>--spsc</c> file: contig name, 0-based position, strand, type D (donor) or A (acceptor), score.</summary>
 public record SpliceSiteScore(string Contig, long Position, string Strand, string Type, int Score);
 
@@ -156,7 +159,8 @@ public record SyntenicBlockItem(
 public record SyntenicBlocksResult(IReadOnlyList<SyntenicBlockItem> Items);
 
 // ===== WP24 (A13-3/A13-4): nucmer anchor extension + delta-filter =====
-public record NucmerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerAlignment> Items, string? Sam = null);
+public record NucmerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerAlignment> Items, string? Sam = null,
+    IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerAnchor>? Anchors = null);
 
 public record LocalQualityWindow(
     string SequenceId,

@@ -45,6 +45,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 | `samFormat` | string | No | `none` (default), `short` (nucmer `--sam-short`) or `long` (`--sam-long`: SEQ and MD tag); the SAM text is returned in `sam`. |
 | `samProgramVersion` | string | No | Version written in the `@PG` line (default `4.0.0`). |
 | `shadowScanIncludesFirstAlignment` | boolean | No | `false` (default) = MUMmer 4.0.1 `isShadowedCluster`, whose backwards scan never visits alignment 0; `true` = MUMmer 3.23 (scan includes it; no duplicate block for clusters shadowed only by the first alignment). Observable only with `simplify = true`. |
+| `includeAnchors` | boolean | No | Also return the exact-match anchors nucmer finds before clustering (anchors field): reference, query, referenceStart and queryStart (1-based; queryStart on the searched strand, i.e. on the reverse complement when reverse is true), length, reverse; match type and strands follow uniqueInBoth / maxMatch / forwardOnly / reverseOnly and minMatch. Method `GenomeAssemblyAnalyzer.FindNucmerAnchors`. |
 
 ## Output Schema
 
@@ -52,6 +53,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 |-------|------|-------------|
 | `items[]` | array | `{ reference, query, referenceLength, queryLength, referenceStart, referenceEnd, queryStart, queryEnd, errors, similarityErrors, nonAlphas, delta[], isReverse, alignmentLength, identity, similarity }`. |
 | `sam` | string or null | SAM text (nucmer `--sam-short` / `--sam-long`: `@HD`, `@SQ`, `@PG` header; per alignment flag 0x10 reverse / 0x800 hard-clipped, MAPQ 30 or 10, CIGAR, NM, long: SEQ and MD) when `samFormat` is `short` / `long`; otherwise null. |
+| `anchors` | array or null | With `includeAnchors`: {reference, query, referenceStart, queryStart, length, reverse}; otherwise null. |
 
 ## Errors
 

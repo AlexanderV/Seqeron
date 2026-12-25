@@ -686,7 +686,8 @@ public partial class ChromosomeTools
         [Description("All maximal exact matches regardless of uniqueness (nucmer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
         [Description("SAM output: 'none' (default), 'short' (nucmer --sam-short) or 'long' (--sam-long: SEQ and MD tag); the text is returned in the sam field.")] string samFormat = "none",
         [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0",
-        [Description("false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).")] bool shadowScanIncludesFirstAlignment = false)
+        [Description("false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).")] bool shadowScanIncludesFirstAlignment = false,
+        [Description("Also return the exact-match anchors nucmer finds before clustering (anchors field): reference, query, referenceStart and queryStart (1-based; queryStart on the searched strand, i.e. on the reverse complement when reverse is true), length, reverse; match type and strands follow uniqueInBoth / maxMatch / forwardOnly / reverseOnly and minMatch.")] bool includeAnchors = false)
     {
         ArgumentNullException.ThrowIfNull(assembly1);
         ArgumentNullException.ThrowIfNull(assembly2);
@@ -708,13 +709,14 @@ public partial class ChromosomeTools
         };
         var reference = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
         var query = assembly2.Select(s => (s.Id, s.Sequence)).ToList();
+        var anchors = includeAnchors ? SourceGa.FindNucmerAnchors(reference, query, opts) : null;
         if (sam == "none")
-            return new(SourceGa.NucmerAlign(reference, query, opts));
+            return new(SourceGa.NucmerAlign(reference, query, opts), Anchors: anchors);
 
         // the SAM writer applies its own -L filter and counts the unfiltered alignments for MAPQ: align unfiltered, filter the records as the delta writer
         var all = SourceGa.NucmerAlign(reference, query, opts with { MinAlignment = 0 });
         var items = all.Where(a => !(Math.Abs(a.ReferenceEnd - a.ReferenceStart) + 1 < minAlignment && Math.Abs(a.QueryEnd - a.QueryStart) + 1 < minAlignment)).ToList();
-        return new(items, SourceGa.FormatNucmerSam(all, reference, query, sam == "long", minAlignment, samProgramVersion ?? "4.0.0"));
+        return new(items, SourceGa.FormatNucmerSam(all, reference, query, sam == "long", minAlignment, samProgramVersion ?? "4.0.0"), anchors);
     }
 
     [McpServerTool(Name = "delta_filter_alignments", Title = "Assembly — delta-filter (MUMmer alignment filtering)", ReadOnly = true)]
@@ -912,6 +914,39 @@ public partial class ChromosomeTools
         return alignments is null
             ? SourceGa.AnalyzeAssemblyAgainstReference(refs, asm, options, extend)
             : SourceGa.AnalyzeReferenceAlignments(refs, asm, alignments, options);
+    }
+
+    [McpServerTool(Name = "evaluate_assembly_metaquast", Title = "Assembly — metaQUAST evaluation against several reference genomes", ReadOnly = true)]
+    [Description("metaQUAST with supplied references (metaquast.py -R): the references are combined (sequence names <reference>_<sequence>) and the assembly is evaluated against the combined reference (interspecies translocations, possibly misassembled contigs / possible misassemblies, ambiguity usage all), contigs are partitioned by the references they align to, every reference is evaluated with its own contigs, and the contigs aligned nowhere are listed; also the reference-by-reference interspecies-translocation matrix. Alignments are computed with the nucmer pipeline unless supplied (reference = combined sequence name; the per-reference runs then reuse them, like --reuse-combined-alignments). Defaults of metaquast: min identity 90, min contig 500, other QUAST thresholds as evaluate_assembly_reference. The reference search and download of metaQUAST (used only without -R) is not part of this tool.")]
+    public static SourceGa.MetaQuastReport EvaluateAssemblyMetaQuast(
+        [Description("Reference genomes {name, sequences: [{id, sequence}]}; names unique.")] IReadOnlyList<MetaReference> references,
+        [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Optional alignments to the combined reference {reference: '<name>_<sequence id>', contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments.")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
+        [Description("QUAST --unique-mapping: do not use all alignments of ambiguously mapped contigs in the combined run (then ambiguityUsage applies).")] bool uniqueMapping = false,
+        [Description("QUAST --min-identity in percent (metaQUAST default 90).")] double minIdentity = 90.0,
+        [Description("QUAST --min-contig (default 500).")] int minContig = 500,
+        [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
+        [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
+        [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
+        [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
+        [Description("QUAST --unaligned-part-size (default 500).")] int unalignedPartSize = 500,
+        [Description("QUAST --ambiguity-usage none|one|all of the per-reference runs (and of the combined run with uniqueMapping); default one.")] string ambiguityUsage = "one",
+        [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
+        [Description("QUAST --strict-NA.")] bool strictNA = false,
+        [Description("QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly.")] bool fragmented = false,
+        [Description("Use the nucmer anchor extension (real identity; default true) when alignments are computed.")] bool extend = true)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(assembly);
+        var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
+            circularReference, strictNA, ambiguityUsage, ambiguityScore: 0.99, unalignedPartSize: unalignedPartSize,
+            fragmented: fragmented) with { MinContig = minContig };
+        var refs = references.Select(r => new SourceGa.MetaQuastReference(r?.Name ?? string.Empty,
+            r?.Sequences?.Select(s => (s.Id, s.Sequence)).ToList() ?? [])).ToList();
+        var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
+        return alignments is null
+            ? SourceGa.AnalyzeAssemblyAgainstReferences(refs, asm, options, uniqueMapping, extend)
+            : SourceGa.AnalyzeReferencesAlignments(refs, asm, alignments, options, uniqueMapping);
     }
 
     [McpServerTool(Name = "analyze_reference_alignments", Title = "Assembly — QUAST analysis of supplied alignments", ReadOnly = true)]

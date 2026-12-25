@@ -230,3 +230,9 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R20b).
 ## R16-WP19 addendum (C3): MCP value test for `compare_assemblies_minhash`
 
 `Seqeron.Mcp.Chromosome.Tests.McpValueTestsR22a.CompareAssembliesMinHash_MatchesMmh3MashOracle` (2 cases): 600-base LCG sequence against a copy with every 40th base substituted plus a 100-base novel tail, k = 15 / s = 100 (lengths 600 / 700, 100 / 100 hashes, 47 shared of 100, Jaccard 0.47, Mash distance 0.029809186967248835) and k = 11 / s = 50 (24 of 50, 0.48, 0.039351280208752615). Oracle: oracle `tools/review/oracles/B10/mcp_value_oracle_r22a.py` (reuses the independent oracles; sequences from a 31-bit LCG that the C# test re-implements) on top of `minhash_assembly_oracle.py` (pip mmh3 = MurmurHash3_x64_128 as Mash `hash.cpp`, Mash `CommandDistance` merge).
+
+## R33a addendum (2026-12-25): metaQUAST with supplied references
+
+- `GenomeAssemblyAnalyzer_MetaQuast_Tests`: `AnalyzeReferencesAlignments_MatchesMetaQuastPort` (160 cases: combined report, events, partition, per-reference reports and counts, matrix, not aligned), `TwoGenomesInOneContig_IsAnInterspeciesTranslocation_OneGenomeTwoSequences_IsNot`, `PartiallyUnalignedContig_IsAPossibleMisassembly_OfTheReferenceItAligns`, `AnalyzeAssemblyAgainstReferences_Nucmer_FindsTheChimera_AndUsesAllAmbiguousAlignments`, `References_AreValidated`, `SequenceNames_AreCorrectedAndMadeUnique`.
+- MCP (`MetaQuastAndNucmerAnchorToolsTests`): `EvaluateAssemblyMetaQuast_ForwardsToTheLibrary`, `NucmerAlignAssemblies_IncludeAnchors_ReturnsTheLibraryAnchors`, `EvaluateAssemblyReference_SerializesTheMisassemblyGff`.
+- Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R33a).

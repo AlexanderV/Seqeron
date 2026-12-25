@@ -129,6 +129,11 @@
         "type": "boolean",
         "description": "false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).",
         "default": false
+      },
+      "includeAnchors": {
+        "type": "boolean",
+        "description": "Also return the exact-match anchors nucmer finds before clustering (anchors field): reference, query, referenceStart and queryStart (1-based; queryStart on the searched strand, i.e. on the reverse complement when reverse is true), length, reverse; match type and strands follow uniqueInBoth / maxMatch / forwardOnly / reverseOnly and minMatch.",
+        "default": false
       }
     },
     "required": [
@@ -197,6 +202,16 @@
             }
           }
         }
+      },
+      "anchors": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Nucmer anchors when includeAnchors is true.",
+        "items": {
+          "type": "object"
+        }
       }
     },
     "required": [
@@ -236,13 +251,13 @@
         "assembly1": [
           {
             "id": "r",
-            "sequence": "…(600 bp)"
+            "sequence": "\u2026(600 bp)"
           }
         ],
         "assembly2": [
           {
             "id": "q",
-            "sequence": "…(same, base 300 substituted)"
+            "sequence": "\u2026(same, base 300 substituted)"
           }
         ]
       },
