@@ -295,27 +295,26 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(sequence);
         if (qualityPhred33 is not null && qualityPhred33.Length != sequence.Length)
             throw new ArgumentException("qualityPhred33: Quality length must equal the sequence length.");
+        int slash = name.IndexOf('/');
+        return BowtieReadSeed(slash < 0 ? name : name[..slash], BowtieCodes(sequence), qualityPhred33, globalSeed);
+    }
+
+    /// <summary><c>genRandSeed</c> as Bowtie 1 applies it: the whole name (header line).</summary>
+    private static uint BowtieReadSeed(string name, byte[] codes, string? qualityPhred33, uint globalSeed)
+    {
         unchecked
         {
             uint rseed = (globalSeed + 101u) * 59u * 61u * 67u * 71u * 73u * 79u * 83u;
-            for (int i = 0; i < sequence.Length; i++)
-            {
-                uint p = SequenceCase.ToUpperAscii(sequence[i]) switch { 'A' => 0u, 'C' => 1u, 'G' => 2u, 'T' => 3u, _ => 4u };
-                rseed ^= p << ((i & 15) << 1);
-            }
-
-            for (int i = 0; i < sequence.Length; i++)
+            for (int i = 0; i < codes.Length; i++)
+                rseed ^= (uint)codes[i] << ((i & 15) << 1);
+            for (int i = 0; i < codes.Length; i++)
             {
                 uint q = qualityPhred33 is null ? (uint)'I' : qualityPhred33[i];
                 rseed ^= q << ((i & 3) << 3);
             }
 
             for (int i = 0; i < name.Length; i++)
-            {
-                if (name[i] == '/') break;
                 rseed ^= (uint)name[i] << ((i & 3) << 3);
-            }
-
             return rseed;
         }
     }
@@ -477,6 +476,10 @@ public static partial class SequenceAssembler
         public string Text { get; }
         public int[] Sa { get; }
 
+        /// <summary>The bounds [start, end) in the joined text of the unambiguous stretches.</summary>
+        public IEnumerable<(int Start, int End)> Fragments =>
+            _joinedStart.Select((start, i) => (start, i + 1 < _joinedStart.Length ? _joinedStart[i + 1] : Text.Length));
+
         /// <summary>
         /// <c>Ebwt::joinedToTextOff</c> for the hit of <paramref name="qlen"/> characters at joined-text offset <paramref name="joinedPos"/>: the reference offset of its first character.
         /// <paramref name="straddled"/> is set when the hit runs past the end of its fragment; with <paramref name="rejectStraddle"/> (the end-to-end modes) such a hit is rejected (-1).
@@ -495,6 +498,8 @@ public static partial class SequenceAssembler
             return straddled && rejectStraddle ? -1 : _refStart[lo] + (joinedPos - _joinedStart[lo]);
         }
 
+        /// <summary>The suffix array of the joined text, with the end of the text ordering after every base (R29a, checked against bowtie2 2.5.2: the order decides which of
+        /// equally good hits the seeded row sampling picks).</summary>
         private static int[] BuildSuffixArray(string s)
         {
             int n = s.Length;
@@ -506,7 +511,7 @@ public static partial class SequenceAssembler
             for (int k = 1; k < 2 * n + 2; k <<= 1)
             {
                 int kk = k;
-                int Second(int i) => i + kk < n ? rank[i + kk] + 1 : 0;
+                int Second(int i) => i + kk < n ? rank[i + kk] : int.MaxValue;
                 Array.Sort(sa, (a, b) =>
                 {
                     int c = rank[a].CompareTo(rank[b]);
@@ -530,7 +535,7 @@ public static partial class SequenceAssembler
             while (a < b)
             {
                 int mid = (a + b) / 2;
-                if (Text.AsSpan(Sa[mid], Math.Min(m, Text.Length - Sa[mid])).CompareTo(pattern, StringComparison.Ordinal) < 0) a = mid + 1; else b = mid;
+                if (CompareSuffix(Sa[mid], pattern) < 0) a = mid + 1; else b = mid;
             }
 
             int lo = a;
@@ -538,10 +543,17 @@ public static partial class SequenceAssembler
             while (a < b)
             {
                 int mid = (a + b) / 2;
-                if (Text.AsSpan(Sa[mid], Math.Min(m, Text.Length - Sa[mid])).CompareTo(pattern, StringComparison.Ordinal) <= 0) a = mid + 1; else b = mid;
+                if (CompareSuffix(Sa[mid], pattern) <= 0) a = mid + 1; else b = mid;
             }
 
             return (lo, a);
+
+            int CompareSuffix(int start, ReadOnlySpan<char> p)
+            {
+                int available = Math.Min(m, Text.Length - start);
+                int c = Text.AsSpan(start, available).SequenceCompareTo(p[..available]);
+                return c != 0 || available == m ? c : 1; // a suffix that ends inside the pattern orders after its extensions
+            }
         }
     }
 
@@ -928,8 +940,9 @@ public static partial class SequenceAssembler
                 int elt = sp.Rand.Next(rnd);
                 int toff = index.RefOffset(index.Sa[sp.Top + elt], st.L, true, out _);
                 if (toff < 0) continue; // joinedToTextOff(eeMode = true): a hit straddling a fragment end (a removed N stretch) is rejected
-                if (DiagSeen(st, sp.Fw, toff)) continue;
-                st.Seen.Add((sp.Fw, toff, toff + 1));
+                long diagonal = toff + ctx.SequenceBounds(toff).Key;
+                if (DiagSeen(st, sp.Fw, diagonal)) continue;
+                st.Seen.Add((sp.Fw, diagonal, diagonal + 1));
                 if (toff + st.L > ctx.Upper.Length) continue;
                 var aln = UngappedHit(sp.Fw ? st.Read : st.Rc, sp.Fw, sp.Fw ? st.PenFw : st.PenRc, ctx.Upper, toff, o.NPenalty, st.Bonus);
                 if (st.Pair is not null) eeFail++; // nEeFail++: failed until proven successful
@@ -1327,9 +1340,11 @@ public static partial class SequenceAssembler
                     var hit = sp.Hit;
                     int toff = index.RefOffset(index.Sa[hit.Lo + sp.Row0 + elt], hit.SeedLen, false, out _); // a straddling seed hit is kept (eeMode = false): the DP frames the diagonal of its first fragment
                     bool fw = hit.Fw;
+                    // the DP is framed on the reference sequence of the hit's first base: its ends trim the window
+                    var (refStart, refEnd, key) = ctx.SequenceBounds(toff);
                     int rdoff = fw ? hit.ReadOffset : L - hit.ReadOffset - hit.SeedLen;
                     long refoff = (long)toff - rdoff;
-                    if (DiagSeen(st, fw, refoff)) continue;
+                    if (DiagSeen(st, fw, refoff + key)) continue;
                     int minsc = st.MinSc;
                     int gaps = MaxGapsFor(o, minsc, L);
                     int maxgap = Math.Min(gaps, h.MaxHalf);
@@ -1337,8 +1352,11 @@ public static partial class SequenceAssembler
                     if (h.Ungapped && gaps == 0)
                     {
                         // doUngapped && (maxReadGaps == 0 && maxRefGaps == 0): SwAligner::ungappedAlign on the seed diagonal instead of the DP
-                        int code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, o.NCeilFor(L), !fw, out var ug);
-                        st.Seen.Add((fw, refoff, refoff + 1));
+                        GappedHit? ug = null;
+                        int code = 0; // the whole read must lie on the sequence
+                        if (refoff >= refStart && refoff + L <= refEnd)
+                            code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, o.NCeilFor(L), !fw, out ug);
+                        st.Seen.Add((fw, refoff + key, refoff + key + 1));
                         st.ExUgs++;
                         if (st.Pair is not null) ugFail++; // failed until proven successful
                         if (code == 0)
@@ -1359,16 +1377,15 @@ public static partial class SequenceAssembler
                     }
 
                     long refl = refoff - 2L * maxgap, refr = refoff + (L - 1) + 2L * maxgap;
-                    int reflen = ctx.Upper.Length;
-                    long triml = Math.Max(0, -refl), trimr = Math.Max(0, refr - (reflen - 1));
+                    long triml = Math.Max(0, refStart - refl), trimr = Math.Max(0, refr - (refEnd - 1));
                     long rl = refl + triml, rr = refr - trimr;
                     IEnumerator<GappedHit> results;
                     bool any;
                     if (ungappedHit is null)
                     {
-                        st.Seen.Add((fw, refoff, refoff + 1));
+                        st.Seen.Add((fw, refoff + key, refoff + key + 1));
                         if (rr < rl) continue;
-                        st.Seen.Add((fw, refoff - maxgap, refoff + maxgap + 1));
+                        st.Seen.Add((fw, refoff + key - maxgap, refoff + key + maxgap + 1));
                         string oriented = fw ? st.Read : st.Rc;
                         int[] pens = fw ? st.PenFw : st.PenRc;
                         st.ExDps++;
