@@ -147,8 +147,8 @@ def fit(cov, pthr=0.05, sthr=0.999):
         v = sc[idx]; idx += 1
     valley = idx - 1
     maxcov = valley + 1
-    if maxcov >= n: return None
-    mh = cov[maxcov]
+    at = lambda i: cov[i] if i < n else 0       # AtMaxCov: the valley can be the last bin; 0 stands for the out-of-range read (F2701)
+    mh = at(maxcov)
     for i in range(valley + 1, n):
         if cov[i] > mh: mh = cov[i]; maxcov = i
     second = min(2 * maxcov - valley, n)
@@ -159,7 +159,7 @@ def fit(cov, pthr=0.05, sthr=0.999):
             maxcov = max(i, maxcov); break
         cc += cov[i]
     mv = [0] * (1 + maxcov - valley)
-    mv[0] = cov[maxcov]; tm = mv[0]
+    mv[0] = at(maxcov); tm = mv[0]
     for i in range(1, min(maxcov - valley, n - maxcov)):
         mv[i] = cov[maxcov + i] + cov[maxcov - i]; tm += mv[i]
     mad = 0; sd = math.sqrt(5 * maxcov)

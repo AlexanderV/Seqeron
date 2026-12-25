@@ -58,7 +58,8 @@ public static partial class SequenceAssembler
         public int? WithAdapter2 { get; init; }
         /// <summary>Reads that were reverse-complemented; null without <c>--revcomp</c>.</summary>
         public int? ReverseComplemented { get; init; }
-        /// <summary>Filtered reads by cutadapt filter name (too_short, too_long, too_many_n, too_many_expected_errors, discard_trimmed, discard_untrimmed).</summary>
+        /// <summary>Filtered reads by cutadapt filter name (too_short, too_long, too_many_n, too_many_expected_errors, too_high_average_error_rate, casava_filtered, discard_trimmed,
+        /// discard_untrimmed). cutadapt 5.2 (report.py FILTERS) has no entry for too_high_average_error_rate, so the reports omit it.</summary>
         public IReadOnlyDictionary<string, int> Filtered { get; init; } = new Dictionary<string, int>();
         /// <summary>Reads (pairs) written by the final step.</summary>
         public int Written { get; init; }

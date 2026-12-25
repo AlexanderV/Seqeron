@@ -70,8 +70,11 @@ public sealed record BayesHammerResult(
     IReadOnlyList<string> LeftReads, IReadOnlyList<string> RightReads, IReadOnlyList<string> SingleReads,
     IReadOnlyList<int> PairIndices, BayesHammerStatistics Statistics)
 {
-    /// <summary>All reads in SPAdes dataset order (left, right, single), the input of the assembly stage.</summary>
+    /// <summary>All reads in SPAdes dataset order (left, right, single), trimmed.</summary>
     public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).ToList();
+
+    /// <summary>All reads in SPAdes dataset order as hammer writes them (N-padded): the input of the assembly stage, where the position of a base in its read counts for the pair information (F2704).</summary>
+    internal IReadOnlyList<string> GetAllPaddedReads() => PaddedLeftReads.Concat(PaddedRightReads).Concat(PaddedSingleReads).ToList();
 
     /// <summary>Left mates as hammer writes them (<c>Read::print</c>): the trimmed bases come back as 'N' so that every read keeps its input length; empty when not recorded.</summary>
     public IReadOnlyList<string> PaddedLeftReads { get; init; } = Array.Empty<string>();
@@ -150,8 +153,9 @@ public static partial class SequenceAssembler
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllReads();
-        return AssembleDeBruijnSpades(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution);
+        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllPaddedReads();
+        var raw = mode == SpadesAssemblyMode.Isolate ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
+        return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, null, raw);
     }
 
     /// <summary>
@@ -187,33 +191,36 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(library);
         if (library.Pairs != null)
             throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(library));
-        if (mode == SpadesAssemblyMode.Isolate)
+        ArgumentNullException.ThrowIfNull(leftReads);
+        ArgumentNullException.ThrowIfNull(rightReads);
+        if (leftReads.Count != rightReads.Count)
+            throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
+        // the input dataset: what the assembler gets with --isolate (= --only-assembler), and what the mismatch corrector always gets
+        var input = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
+        var inputLibrary = library with
         {
-            // --isolate implies --only-assembler: the mates go to the assembler as they are
-            ArgumentNullException.ThrowIfNull(leftReads);
-            ArgumentNullException.ThrowIfNull(rightReads);
-            if (leftReads.Count != rightReads.Count)
-                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
-            var raw = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
-            var rawPairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList();
-            var rawSingles = Enumerable.Range(2 * leftReads.Count, raw.Count - 2 * leftReads.Count).ToList();
-            return AssembleDeBruijnSpades(raw, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library with { Pairs = rawPairs, SingleReadIndices = rawSingles }, null, mode, coverageCutoff, disableRepeatResolution);
-        }
+            Pairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList(),
+            SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count).ToList(),
+        };
+        if (mode == SpadesAssemblyMode.Isolate)
+            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
 
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
-        var all = corrected.GetAllReads();
+        var all = corrected.GetAllPaddedReads();
         var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount).ToList();
-        return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution);
+        return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution, null,
+            new SpadesCorrectorDataset(input, new[] { inputLibrary }));
     }
 
     /// <summary>
     /// <see cref="AssembleDeBruijnSpadesCorrectedPaired"/> for several libraries (<c>spades.py --pe1-* --pe2-* -s ...</c>, hammer on): BayesHammer over all libraries at once
     /// (<see cref="CorrectReadsBayesHammerLibraries"/>: one global k-mer index), then the corrected dataset is assembled with every paired library
     /// forwarded in order (the first as <c>pairedLibrary</c>, the others as <c>additionalPairedLibraries</c>); the reads of a library are its surviving pairs (left mates, right mates) followed by its unpaired reads.
-    /// A library without <see cref="SpadesHammerLibrary.Library"/> is a single-end library.
+    /// A library without <see cref="SpadesHammerLibrary.Library"/> holds unpaired reads of <c>-s</c> (they join the first paired-end library, if there is one); a library whose
+    /// <see cref="SpadesHammerLibrary.Library"/> is <see cref="SpadesPairedLibrary.Unpaired"/> (with any index list, e.g. an empty one: its reads are the library's) stays a library of its own (<c>--s&lt;i&gt;</c>).
     /// </summary>
     /// <exception cref="ArgumentException">A paired library carries explicit pairs, or has no mates; a library with mates has none.</exception>
     public static AssemblyResult AssembleDeBruijnSpadesCorrectedLibraries(
@@ -228,39 +235,45 @@ public static partial class SequenceAssembler
             ArgumentNullException.ThrowIfNull(l);
             if (l.Library?.Pairs != null)
                 throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(libraries));
-            if (l.Library == null && l.Reads.LeftReads.Count > 0)
+            if ((l.Library == null || l.Library.Type == SpadesLibraryType.SingleReads) && l.Reads.LeftReads.Count > 0)
                 throw new ArgumentException("A library with mate reads needs a SpadesPairedLibrary.", nameof(libraries));
         }
 
-        var all = new List<string>();
-        var paired = new List<SpadesPairedLibrary>();
-        if (mode == SpadesAssemblyMode.Isolate)
+        // the input dataset: what the assembler gets with --isolate (= --only-assembler), and what the mismatch corrector always gets
+        var input = new List<string>();
+        var inputLibraries = new List<SpadesPairedLibrary>();
+        foreach (var l in libraries)
         {
-            // --isolate implies --only-assembler: the mates go to the assembler as they are
-            foreach (var l in libraries)
-            {
-                if (l.Reads.LeftReads.Count != l.Reads.RightReads.Count)
-                    throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
-                int start = all.Count, n = l.Reads.LeftReads.Count;
-                all.AddRange(l.Reads.LeftReads); all.AddRange(l.Reads.RightReads); all.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
-                if (l.Library != null)
-                    paired.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(i => (start + i, start + n + i)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
-            }
-        }
-        else
-        {
-            var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
-            for (int i = 0; i < libraries.Count; i++)
-            {
-                int start = all.Count, n = corrected[i].LeftReads.Count;
-                all.AddRange(corrected[i].GetAllReads());
-                if (libraries[i].Library != null)
-                    paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
-            }
+            if (l.Reads.LeftReads.Count != l.Reads.RightReads.Count)
+                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
+            int start = input.Count, n = l.Reads.LeftReads.Count;
+            input.AddRange(l.Reads.LeftReads); input.AddRange(l.Reads.RightReads); input.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
+            if (l.Library?.Type == SpadesLibraryType.SingleReads)
+                inputLibraries.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, input.Count - start).ToList()));
+            else if (l.Library != null)
+                inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, input.Count - start - 2 * n).ToList() });
         }
 
-        return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
+        if (mode == SpadesAssemblyMode.Isolate)
+            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+                inputLibraries.Count > 0 ? inputLibraries[0] : null, inputLibraries.Count > 1 ? inputLibraries.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
+
+        var all = new List<string>();
+        var paired = new List<SpadesPairedLibrary>();
+        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
+        for (int i = 0; i < libraries.Count; i++)
+        {
+            int start = all.Count, n = corrected[i].LeftReads.Count;
+            all.AddRange(corrected[i].GetAllPaddedReads());
+            if (libraries[i].Library?.Type == SpadesLibraryType.SingleReads)
+                paired.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, all.Count - start).ToList()));
+            else if (libraries[i].Library != null)
+                paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
+        }
+
+        return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution, null,
+            new SpadesCorrectorDataset(input, inputLibraries));
     }
 
     private const int HammerK = 21;

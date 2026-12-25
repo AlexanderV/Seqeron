@@ -52,6 +52,7 @@ two tips (the reference merges OpenMP thread maps) is the ascending edge id, the
 
 `python3 spades_oracle.py gen <seed> <n> <out.jsonl>` writes one row per case.
 """
+import ctypes
 import json
 import math
 import os
@@ -163,6 +164,9 @@ class Graph:
         self.nid = 0
         self.free = None        # ReclaimingIdDistributor free map (index numbering only)
         self.last_alloc = 0
+        self.vid = {}           # vertex -> reference id (each strand is a vertex of its own); used only when vfree is set
+        self.vfree = None       # the vertex ReclaimingIdDistributor
+        self.vlast = 0
         self.out = {}
         self.inc = {}
         self.queues = []
@@ -222,27 +226,48 @@ class Graph:
     def related(self, a, b): return a == b or a == rc(b)
 
     # ---- raw graph edits (no events)
+    def init_vertex_ids(self, numbered):
+        """FastGraphFromSequencesConstructor: vreserve(2.01 * pairs), the i-th vertex pair in k-mer index order gets the ids 2i (canonical) and 2i + 1."""
+        self.vfree = [True] * max(1, int(2.01 * len(numbered)))
+        self.vlast = 0
+        for i, v in enumerate(numbered):
+            self.vid[v], self.vid[rc(v)] = 2 * i, 2 * i + 1
+            self.vfree[2 * i] = self.vfree[2 * i + 1] = False
+
+    def vkey(self, v):
+        """The order of the reference's VertexId sets and queues (string order when the oracle has no ids)."""
+        return (self.vid.get(v, 1 << 62), v)
+
     def _link(self, e):
         d = self.E[e]
+        if self.vfree is not None:
+            for v in (d['s'], d['e']):
+                if v not in self.vid:
+                    self.vid[v], self.vlast = self._allocate(self.vfree, self.vlast)
+                    self.vid[rc(v)], self.vlast = self._allocate(self.vfree, self.vlast)
         self.out.setdefault(d['s'], set()).add(e)
         self.inc.setdefault(d['e'], set()).add(e)
 
     def _alloc(self):
+        n, self.last_alloc = self._allocate(self.free, self.last_alloc)
+        return n
+
+    @staticmethod
+    def _allocate(f, last):
         # ReclaimingIdDistributor::allocate: first free slot at or after the last allocated one, else the first free slot, else the map doubles
-        f = self.free
-        n = next((i for i in range(min(self.last_alloc, len(f)), len(f)) if f[i]), None)
+        n = next((i for i in range(min(last, len(f)), len(f)) if f[i]), None)
         if n is None:
             n = next((i for i in range(len(f)) if f[i]), None)
         if n is None:
             n = len(f)
             f.extend([True] * len(f))
-        self.last_alloc = n
         f[n] = False
-        return n
+        return n, n
 
     def clear_state(self):
         # Graph::clear_state() = ReclaimingIdDistributor::clear_state(): last_allocated_ = 0, called by GraphPack::PrepareForStage at the start of every pipeline stage (R20a, F1403)
         self.last_alloc = 0
+        self.vlast = 0
 
     def init_ids(self, pairs):
         self.free = [True] * max(1, int(2.01 * pairs))
@@ -258,6 +283,13 @@ class Graph:
             self.free[e] = True
         self.out[d['s']].discard(e)
         self.inc[d['e']].discard(e)
+        if self.vfree is not None:
+            for v in (d['s'], d['e']):
+                w = rc(v)
+                if not (self.out.get(v) or self.inc.get(v) or self.out.get(w) or self.inc.get(w)):
+                    for x in (v, w):
+                        if x in self.vid:
+                            self.vfree[self.vid.pop(x)] = True
 
     def add_pair(self, vs, ve, seq, raw, fa=0, fb=0):
         a = self.nid if self.free is None else self._alloc()
@@ -362,9 +394,9 @@ class Graph:
 
     def compress_all(self):
         """omnigraph::CompressAllVertices (CompressingProcessor over the canonical vertices): the longest unique-way path through the vertex is merged by one MergePath
-        (Compressor::CompressWithoutChecks); vertices in ascending string order (the reference: its vertex ids)."""
-        for v in sorted(set(list(self.out) + list(self.inc))):
-            if v > rc(v) or not self.can_compress(v):
+        (Compressor::CompressWithoutChecks); vertices in the reference's id order (vkey)."""
+        for v in sorted(set(list(self.out) + list(self.inc)), key=self.vkey):
+            if self.vkey(v) > self.vkey(rc(v)) or not self.can_compress(v):
                 continue
             e = self.outs(v)[0]
             start = e
@@ -561,6 +593,83 @@ def early_tip_clip(cnt, k, bound):
     return out
 
 
+_XXH128 = []
+
+
+def xxh3_128(data):
+    """(high64, low64) of XXH3_128bits (system libxxhash)."""
+    if not _XXH128:
+        class H(ctypes.Structure):
+            _fields_ = [('low', ctypes.c_uint64), ('high', ctypes.c_uint64)]
+        lib = ctypes.CDLL('libxxhash.so.0')
+        lib.XXH3_128bits.restype = H
+        lib.XXH3_128bits.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+        _XXH128.append(lib)
+    h = _XXH128[0].XXH3_128bits(data, len(data))
+    return h.high, h.low
+
+
+def mphf_positions(keys, levels=25, gamma=4.0):
+    """(level, bit) of every key in boomphf::mphf (BooPHF.h: the hash of level 0 / 1 the high / low half of XXH3_128, then XorshiftHashFunctors::next); ranks increase in this order."""
+    mask = (1 << 64) - 1
+    n = len(keys)
+    domain = math.ceil(n * gamma)
+    collision = 1.0 - ((gamma * n - 1) / (gamma * n)) ** (n - 1)
+    pending = []
+    for key in keys:
+        high, low = xxh3_128(b''.join(w.to_bytes(8, 'little') for w in eo.words(key)))
+        pending.append([key, high, low, high])
+    out = {}
+    for level in range(levels - 1):
+        if not pending:
+            break
+        size = (int(domain * collision ** level) + 63) // 64 * 64 or 64
+        for p in pending:
+            if level == 1:
+                p[3] = p[2]
+            elif level > 1:
+                s1, s0 = p[1], p[2]
+                p[1] = s0
+                s1 ^= (s1 << 23) & mask
+                p[2] = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26)
+                p[3] = (p[2] + s0) & mask
+        hits = {}
+        for p in pending:
+            b = (p[3] * size) >> 64
+            hits[b] = hits.get(b, 0) + 1
+        rest = []
+        for p in pending:
+            b = (p[3] * size) >> 64
+            if hits[b] == 1:
+                out[p[0]] = (level, b)
+            else:
+                rest.append(p)
+        pending = rest
+    for p in pending:
+        out[p[0]] = (levels, 0)
+    return out
+
+
+def kmer_index_order(g, vertices):
+    """The canonical vertices sorted by their place in the reference's k-mer index (segment, MPHF position)."""
+    kmers, _ = g.index_info
+    segments = {}
+    for w in kmers:
+        for x in (w[:g.k], w[1:]):
+            c = min(x, rc(x))
+            segments.setdefault(eo.key(c, SEGMENTS[0])[0], set()).add(c)
+    where = {}
+    for seg, keys in segments.items():
+        for kmer, pos in mphf_positions(sorted(keys)).items():
+            where[kmer] = (seg,) + pos
+    return sorted(vertices, key=lambda v: (where.get(v, (1 << 30,)), v))
+
+
+def vertex_positions(g):
+    """The reference's vertex ids (Graph.vid: index order at construction, then the ReclaimingIdDistributor); None without index numbering."""
+    return dict(g.vid) if g.vfree is not None else None
+
+
 def build_graph(k, counts, trusted, early=None):
     """counts: canonical (k+1)-mer -> read count; trusted: contigs whose (k+1)-mers are added with count 0."""
     cnt = dict(counts)
@@ -569,6 +678,7 @@ def build_graph(k, counts, trusted, early=None):
             w = c[i:i + k + 1]
             cw = min(w, rc(w))
             cnt.setdefault(cw, 0)
+    indexed = list(cnt)
     if early is not None:
         cnt = early_tip_clip(cnt, k, early)
     outs, ins = {}, {}
@@ -659,7 +769,9 @@ def build_graph(k, counts, trusted, early=None):
                 visited.add((rrot[(i + 1) % len(rrot)], rrot[i]))
     g = Graph(k)
     done = set()
+    g.index_info = None
     if EDGE_ORDER[0] == 'index':
+        g.index_info = (indexed, [v for v in verts if v <= rc(v)])
         # UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order; the outgoing edges of the stored k-mer, then those of its reverse
         # complement; a path is kept when !(s < !s) (the larger strand); then the perfect loops in index order. Edge i has id 2*i (its conjugate 2*i + 1).
         junc = sorted((v for v in verts if is_node(v) and v <= rc(v)), key=lambda v: eo.key(v, SEGMENTS[0]))
@@ -683,6 +795,7 @@ def build_graph(k, counts, trusted, early=None):
             g.add_pair(vs2, ve2, sq, raw2, sum(cl2[:FLANK_RANGE]), sum(cl3[:FLANK_RANGE]))
         g.nid = 2 * len(order)
         g.init_ids(len(order))
+        g.init_vertex_ids(kmer_index_order(g, {min(x, rc(x)) for x in list(g.out) + list(g.inc)}))
         return g, skipped_cycle
     for seq in sorted(raw_edges):
         if seq in done:
@@ -1161,7 +1274,7 @@ def hidden_ec_pass(g, ec_bound, opt):
     unrel = opt['hecUnreliability'] * ec_bound
     STATS['HiddenEC'] = STATS.get('HiddenEC', 0)
     trim = g.k + 1
-    cand = sorted(v for v in set(list(g.out) + list(g.inc)) if hidden_ec_suspicious(g, v, opt['hecUniqueness']))
+    cand = sorted((v for v in set(list(g.out) + list(g.inc)) if hidden_ec_suspicious(g, v, opt['hecUniqueness'])), key=g.vkey)
     trig = 0
     for v in cand:
         if not hidden_ec_suspicious(g, v, opt['hecUniqueness']):
@@ -2358,7 +2471,7 @@ class CbrAlgo:
                 g.handlers = []
             if not ok:
                 continue
-            return True, sorted(comp.depth)
+            return True, sorted(comp.depth, key=g.vkey)
         return False, []
 
     def run(self, primary=False, progress=1.0):
@@ -2370,7 +2483,7 @@ class CbrAlgo:
         g.vqueues.append(vq)
         n = 0
         while vq:
-            v = min(vq)
+            v = min(vq, key=g.vkey)
             if g.vertex_exists(v):
                 added = set()
                 g.vqueues.append(added)
@@ -2387,7 +2500,7 @@ class CbrAlgo:
                         g.compress(p_p)
                     n += 1
                 else:
-                    for a in sorted(added):
+                    for a in sorted(added, key=g.vkey):
                         g.compress(a)
             vq.discard(v)
         g.vqueues.remove(vq)
@@ -2709,9 +2822,12 @@ def mismatch_correction(g, reads, rel=2.0):
                 if m0 + i in cand[e]:
                     stat.setdefault(e, {}).setdefault(m0 + i, [0, 0, 0, 0])[code[r[i0 + i]]] += 1
     total = 0
+    vpos = vertex_positions(g)
     for e in sorted(g.E):
         c = g.conj(e)
-        if e > c or e not in stat or g.related(g.st(e), g.en(e)):
+        # ConstEdgeBegin meets the edge of a pair whose start vertex has the lower id first; FindMismatches scans that strand
+        first = e <= c if vpos is None else (vpos[g.st(e)], e) <= (vpos[g.st(c)], c)
+        if not first or e not in stat or g.related(g.st(e), g.en(e)):
             continue
         sq = list(g.E[e]['seq'])
         i = k
@@ -2754,7 +2870,7 @@ def count_kp1(reads, k):
         for i in range(len(r) - k):
             w = r[i:i + k + 1]
             c = min(w, rc(w))
-            cnt[c] = cnt.get(c, 0) + 1
+            cnt[c] = cnt.get(c, 0) + (2 if w == rc(w) else 1)     # a reverse-complement palindrome is counted on both strands (F2700)
     return cnt
 
 
