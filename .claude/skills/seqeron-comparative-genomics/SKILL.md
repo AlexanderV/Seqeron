@@ -21,7 +21,7 @@ allowed-tools: Read, Bash, Grep, Glob
 # seqeron-comparative-genomics — ANI, orthologs/RBH, synteny, rearrangements, dot-plots
 
 Routing + orchestration skill for the genome-comparison family on the **analysis** server
-(10 tools, one backing class: `ComparativeGenomics.*`). It picks the right tool for an
+(one backing class: `ComparativeGenomics.*`). It picks the right tool for an
 ANI / ortholog / RBH / synteny / rearrangement / reversal-distance / dot-plot question and
 gives a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C#
 `Method ID`). Carved out of `bio-annotation`, which name-drops this family shallowly.
@@ -57,11 +57,15 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Question | Tool ([MCP] / `Method ID`) |
 |---|---|
 | Genome-wide identity between two sequences (ANIb, fraction; ~0.95 = species) | `calculate_ani` / `ComparativeGenomics.CalculateANI` |
-| Ortholog pairs (best-hit, 5-mer Jaccard) between two gene sets | `find_orthologs` / `ComparativeGenomics.FindOrthologs` |
-| Reciprocal best hits (stricter orthology) | `find_reciprocal_best_hits` / `ComparativeGenomics.FindReciprocalBestHits` |
-| Syntenic blocks (collinear ortholog runs) from an ortholog map | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` |
+| Ortholog pairs (reciprocal best hit; `method` as below) between two gene sets | `find_orthologs` / `ComparativeGenomics.FindOrthologs` |
+| Reciprocal best hits (stricter orthology); `method`: `kmer`, `protein_alignment`, `nucleotide_alignment`, `hits` (precomputed) | `find_reciprocal_best_hits` / `ComparativeGenomics.FindReciprocalBestHits` |
+| All BLASTP-like / BLASTN-like hits of genes against genes | `search_homology_hits` / `ComparativeGenomics.SearchProteinHits`, `SearchNucleotideHits` |
+| Ortholog groups with in-paralogs (InParanoid; optional outgroup) | `find_inparanoid_groups` / `ComparativeGenomics.FindInParanoidGroups` |
+| Paralog pairs inside one genome | `find_paralogs` / `ComparativeGenomics.FindParalogs` |
+| Syntenic blocks (collinear ortholog runs) from an ortholog map or many-to-many `anchorPairs` | `find_syntenic_blocks` / `ComparativeGenomics.FindSyntenicBlocks` |
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
 | DCJ distance and optimal sorting scenario (multichromosomal, linear / circular; genes without ortholog removed) | `dcj_distance` / `ComparativeGenomics.CalculateDcjDistance`, `SortByDcj` |
+| DCJ-indel distance and scenario (unequal gene content, segment insertions / deletions, no duplicates) | `dcj_distance` with `countIndels` / `ComparativeGenomics.CalculateDcjIndelDistance`, `SortByDcjIndel` |
 | Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
 | Dot-plot: matching k-mer coordinates (dottup) or windowed-score segments (dotmatcher) | `generate_dot_plot` (`windowSize` for the scored mode) / `ComparativeGenomics.GenerateDotPlot`, `.GenerateWindowedDotPlot` |
@@ -70,7 +74,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 ## Canonical dual-mode pipelines
 
 ### (a) Genome identity — ANI + dot-plot cross-check
-1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize?=1020, minFragmentIdentity?=0.3) → `ani` (fraction in [0,1]; ~0.95 = 70% DDH species boundary; 0 if nothing qualifies).
+1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize?=1020, minFragmentIdentity?=0.3; drafts: `genome1Contigs` / `genome2Contigs`) → `ani` (fraction in [0,1]; ~0.95 = 70% DDH species boundary; 0 if nothing qualifies).
 2. **[MCP]** corroborate visually: `generate_dot_plot`(sequence1, sequence2, wordSize?=10, stepSize?=1) → `points`; a strong main diagonal is consistent with high ANI.
 - **[C# API]** `ComparativeGenomics.CalculateANI(...)` · `.GenerateDotPlot(...)`.
 ```
@@ -80,14 +84,14 @@ Provenance
 Caveat: alpha — not for clinical use; validate before relying on any call.
 ```
 
-### (b) Orthology — RBH (strict) with best-hit corroboration
+### (b) Orthology — reciprocal best hits
 1. **[MCP]** `find_reciprocal_best_hits`(genome1Genes, genome2Genes, minIdentity?=0.3) → RBH pairs `{gene1Id, gene2Id, identity, coverage, alignmentLength}`.
-2. **[MCP]** compare against the looser one-directional set: `find_orthologs`(genome1Genes, genome2Genes, minIdentity?=0.3, minCoverage?=0.5). RBH ⊆ best-hits — RBH should be a subset.
+2. **[MCP]** for diverged proteins rerun with `method: protein_alignment`; `find_orthologs` is the same reciprocal-best-hit criterion (not a looser one-directional set).
 - **[C# API]** `ComparativeGenomics.FindReciprocalBestHits(...)` · `.FindOrthologs(...)`. Each `Gene` = `{id, genomeId, start, end, strand, sequence}`; `sequence` must be populated.
 ```
 Provenance
 1) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH pairs (Moreno-Hagelsieb 2008)
-2) find_orthologs(g1Genes,g2Genes,minIdentity=0.3,minCoverage=0.5) → best-hit pairs (RBH ⊆ this)
+2) find_reciprocal_best_hits(...,method=protein_alignment) → bit-score RBH pairs (diverged proteins)
 Caveat: alpha — validate before use.
 ```
 
@@ -120,7 +124,7 @@ Caveat: alpha — validate before use.
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
 **model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
-**5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; optional sorting scenario for both;
+**5-mer Jaccard** by default (alignment methods and InParanoid are opt-in); `reversal_distance` is exact (unsigned NP-hard search, or signed; optional sorting scenario for both;
 linear or `circular`, one chromosome each); `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation / Fusion / Fission** across chromosomes; `genomeId` = chromosome), reports
 **Deletion / Insertion** gene segments only with `includeUnsharedGenes`, and never **Duplication** (→ `bio-chromosome`).
@@ -145,7 +149,7 @@ Caveat: alpha software; not for clinical use — independently validate before r
 
 ## Reference
 
-- **This family's tool map (all 10 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance + shared-name disambiguation:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas/citations — link, don't copy):**

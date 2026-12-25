@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.DinucleotideShuffle",
-  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3659",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3668",
   "description": "Seeded dinucleotide-preserving shuffles (Altschul-Erickson 1985; uShuffle) - the negative-set convention of randfold, Triplet-SVM and microPred.",
   "inputSchema": {
     "type": "object",

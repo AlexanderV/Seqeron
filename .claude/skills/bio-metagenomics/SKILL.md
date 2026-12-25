@@ -57,7 +57,7 @@ the domain-level estimate.
 | Resistance genes in **contigs** (RGI 6.0.8) / in **reads** (ResFinder + KMA) | `find_resistance_genes_in_contigs`, `find_resistance_genes_in_reads` |
 | Chromosomal **point mutations** (PointFinder) in sequences / reads | `find_point_mutations`, `find_point_mutations_in_reads` |
 | **AMRFinderPlus** (proteins / contigs, optional `organism` for point mutations, StxTyper) | `find_amr_elements` / `MetagenomicsAnalyzer.FindAmrElements` |
-| **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, … / `PanGenomeAnalyzer.*` |
+| **Pan-genome** from many genomes / core/accessory / markers | `construct_pangenome`, `cluster_genes`, `align_gene_sequences`, … / `PanGenomeAnalyzer.*` |
 
 Rule of thumb: **classification** needs a database first (`build_kmer_database` → `classify_reads`);
 **profiling** aggregates those classifications; **alpha** is within-sample, **beta** is between-sample;
@@ -99,7 +99,7 @@ Envelope: none guarded on this path. Caveat: alpha — validate before decision 
 - Marker-based quality (⚠ META-BIN-001): predicted proteins of the bins → `.AssignBinQuality(bins, genes, markerSets, hmms)` (C#) or `estimate_bin_quality` per bin.
 
 ### (e) Multi-genome set → pan-genome (core / accessory / markers)
-1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome.
+1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome. Pan-genome tools take `sequenceType` / `compareBothStrands`; the size estimators also accept a `presenceAbsence` matrix.
 - **[C# API]** `PanGenomeAnalyzer.ConstructPanGenome` → `.GetCoreGeneClusters` / `.AnalyzeAccessoryGenes` / `.SelectPhylogeneticMarkers` / `.FitHeapsLaw`.
 - Full tool list + Method IDs: [`reference/tool-map.md`](reference/tool-map.md).
 

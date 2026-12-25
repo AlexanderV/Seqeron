@@ -19,9 +19,10 @@ sequences, keeping mutual best hits above `minIdentity` and `minCoverage`. Each 
 `sequence` must be populated. Each pair reports the two gene ids, the identity,
 coverage and alignment length (the shorter sequence length; no alignment is computed).
 
-5-mer ranking suits closely related sequences; diverged proteins share few 5-mers and are missed. For protein
-orthologs ranked by alignment bit score, or InParanoid groups with in-paralogs, use the library methods
-`ComparativeGenomics.FindOrthologsByAlignment` / `FindInParanoidGroups`.
+5-mer ranking suits closely related sequences; diverged proteins share few 5-mers and are missed (use an alignment
+method for them).
+
+`method` selects the ranking: `kmer` (default), `protein_alignment` or `nucleotide_alignment`, as in [find_reciprocal_best_hits](find_reciprocal_best_hits.md). In-paralog groups: [find_inparanoid_groups](find_inparanoid_groups.md).
 
 ## Core Documentation Reference
 
@@ -31,10 +32,14 @@ orthologs ranked by alignment bit score, or InParanoid groups with in-paralogs, 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genome1Genes` | array of Gene | Yes | Genes of genome 1 (with sequence) |
-| `genome2Genes` | array of Gene | Yes | Genes of genome 2 (with sequence) |
-| `minIdentity` | number | No | Minimum identity (default 0.3) |
-| `minCoverage` | number | No | Minimum coverage (default 0.5) |
+| `genome1Genes` | object[] | Yes | Genes of genome 1 (with sequence). |
+| `genome2Genes` | object[] | Yes | Genes of genome 2 (with sequence). |
+| `minIdentity` | number | No | Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3). |
+| `minCoverage` | number | No | Minimum coverage (default 0.5). |
+| `method` | string | No | 'kmer' (default), 'protein_alignment' or 'nucleotide_alignment'. |
+| `maxEValue` | number | No | Maximum E-value, alignment methods only (default 1e-6). |
+| `compositionBasedStatistics` | integer | No | BLASTP -comp_based_stats (0-3, default 2), method 'protein_alignment' only. |
+| `dust` | boolean | No | BLASTN DUST soft masking of the query, method 'nucleotide_alignment' only (default true). |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence }`.
 

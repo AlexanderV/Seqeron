@@ -190,6 +190,24 @@ target): all pairs on 1-3 genes, 40,000 on 4, 60,000 on 5 (60 targets), 24,000 o
 (1 target). Linear, circular and mixed genomes, random reading directions and rotations. 0 differences; all ten
 operation types occurred.
 
+## Addendum 2026-12-25: DCJ-indel distance and sorting (WP16)
+
+Opened (pdftotext and page images): M.D.V. Braga, habilitation thesis "Genome Comparison: Large-scale Rearrangements and
+Indels" (cebitec.uni-bielefeld.de), chapter 5: relational graph, runs, Proposition 17 (indel-potential), Tables 5.1-5.4,
+Theorem 8 (distance), Algorithms 5.1 / 5.2, Figures 5.2, 5.4, 5.5, 5.6. It restates Braga, Willing & Stoye (WABI 2010;
+J. Comput. Biol. 18:1167-1184, 2011); the journal article and Compeau 2013 were not opened (publisher returned 503).
+
+Published distances reproduced: Fig. 5.2: 4; Fig. 5.4: 2 and 5; Fig. 5.5: 5; Fig. 5.6: 6 with 3 DCJs and 3 indels
+(the minimum-DCJ scenario of the figure).
+
+Cross-check (independent Python search: all gene-level DCJs, deletions of a contiguous segment of genome-1-only genes,
+insertions of a segment of genome-2-only genes): exhaustive BFS for (common, unique1, unique2) = (1,1,1), (2,1,1),
+(1,2,1), (2,2,0), (0,2,2), (2,2,1), (3,1,1), (3,2,0), (2,2,2), (all or sampled targets), about 950,000 pairs, 0 distance
+differences and 0 illegal scenarios; on (2,1,1), (3,1,1), (3,2,0), (2,2,1) the scenario also has the minimum number of
+DCJs among optimal ones. Random pairs (up to 8 common and 6 or more unique genes per genome): several hundred thousand
+scenarios legal and of formula length, all recombination groups of Table 5.3 occurring; on over 2,000 pairs no operation
+lowers the formula by more than one and the distance is symmetric.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

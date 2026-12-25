@@ -1,0 +1,6 @@
+S37-LIST-INPUT n=10000000 r=1000 fasta_bytes=10173041
+S37-LIST n=10000000 r=1000 target=10 patterns=20 occurrences=187 median_ns_per_occurrence=165.2 min_ns=147.6 max_ns=191.4 scan_only_median_ns=28.3 rounds=5 wrong=0 sink=2611
+S37-LIST n=10000000 r=1000 target=1000 patterns=20 occurrences=12055 median_ns_per_occurrence=43.4 min_ns=39.2 max_ns=46.8 scan_only_median_ns=41.4 rounds=5 wrong=0 sink=137298
+S37-LIST n=10000000 r=1000 target=100000 patterns=20 occurrences=3126319 median_ns_per_occurrence=16.0 min_ns=15.6 max_ns=16.8 scan_only_median_ns=15.9 rounds=5 wrong=0 sink=22023386
+S37-LIST n=10000000 r=1000 target=10000000 skipped=the text is too short
+S37-LIST-VERDICT a size above 120 ns per occurrence

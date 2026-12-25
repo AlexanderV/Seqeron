@@ -127,6 +127,11 @@ A pair whose similarity score falls below `minIdentity`, or whose coverage falls
 - Oracle: NCBI BLAST+ 2.12.0 `makeblastdb` + `blastn -task blastn -evalue 1e-6`, RBH computed from its HSPs by an independent Python script (same filters and ordering, raw score). 4200 random gene sets not used during development: 39 968 gene pairs, 2 missed, 0 extra, best HSP different in 27; 15 498 of 15 501 RBH pairs identical (pair set differs in 1 set).
 - The ortholog criterion of Moreno-Hagelsieb & Latimer (2008) was measured with BLASTP on proteins; applying it to BLASTN hits is this library's extension, with the same thresholds.
 
+## Protein search filtering (2026-12-25)
+
+Moreno-Hagelsieb & Latimer also recommend soft filtering with a Smith-Waterman final alignment (`-F "m S" -s T`); see
+COMPGEN-ORTHO-001-Evidence.md, "Seeded search, HSP sums and soft filtering".
+
 ## Change History
 
 - **2026-06-14**: Initial documentation.

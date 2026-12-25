@@ -200,3 +200,5 @@ Tests: `ComparativeGenomics_NucleotideRbh_Tests` (expected HSPs are BLAST+ 2.12.
 
 1. **Decision:** `FindReciprocalBestHits` and `FindOrthologs` implement the identical RBH criterion. To prevent divergence, `FindOrthologs` now delegates to `FindReciprocalBestHits`. Deep ortholog/paralog tests stay under COMPGEN-ORTHO-001; this unit owns the dedicated RBH entry point.
 2. **Decision:** the prior `FindReciprocalBestHits` was nonconforming (no coverage gate, no deterministic tie-break, placeholder `Coverage=1.0`/`AlignmentLength=0`, `Identity` set to the score product). Corrected to the canonical RBH (Phase 5).
+
+**WP13 (2026-12-25):** `SearchNucleotideHits_AmbiguousDatabaseRecord_EqualsBlastn` locks BLAST+ 2.12.0 HSPs for an IUPAC-rich query and record (database packing, word finder, preliminary extension).

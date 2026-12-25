@@ -7,6 +7,7 @@
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
 | `accessory_genes` | Metagenomics | `PanGenomeAnalyzer.AnalyzeAccessoryGenes` | [doc](../../../../docs/mcp/tools/metagenomics/accessory_genes.md) |
+| `align_gene_sequences` | Metagenomics | `PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites` | [doc](../../../../docs/mcp/tools/metagenomics/align_gene_sequences.md) |
 | `alpha_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/alpha_diversity.md) |
 | `beta_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateBetaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/beta_diversity.md) |
 | `bin_contigs` | Metagenomics | `MetagenomicsAnalyzer.BinContigs` | [doc](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) |
@@ -28,8 +29,10 @@
 | `find_length_biased_pathway_enrichment` | Metagenomics | `MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased` | [doc](../../../../docs/mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md) |
 | `find_pathway_enrichment` | Metagenomics | `MetagenomicsAnalyzer.FindPathwayEnrichment` | [doc](../../../../docs/mcp/tools/metagenomics/find_pathway_enrichment.md) |
 | `find_point_mutations` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutations` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations.md) |
+| `find_point_mutations_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutationsInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md) |
 | `find_resistance_genes` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) |
 | `find_resistance_genes_in_contigs` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) |
+| `find_resistance_genes_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md) |
 | `find_significant_taxa` | Metagenomics | `MetagenomicsAnalyzer.FindSignificantTaxa` | [doc](../../../../docs/mcp/tools/metagenomics/find_significant_taxa.md) |
 | `fit_core_new_gene_decay` | Metagenomics | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../../../docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | Metagenomics | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../../../docs/mcp/tools/metagenomics/fit_heaps_law.md) |

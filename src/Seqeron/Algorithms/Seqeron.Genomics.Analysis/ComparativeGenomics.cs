@@ -1,6 +1,8 @@
 using System.Text;
 using Seqeron.Genomics.Alignment;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>
@@ -486,12 +488,15 @@ public static partial class ComparativeGenomics
     /// <returns>Within-genome reciprocal best-hit paralog pairs (each unordered pair reported once).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="genes"/> is null.</exception>
     /// <exception cref="ArgumentException">Two genes with a sequence have the same id.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is outside [0, 1] or NaN.</exception>
     public static IEnumerable<OrthologPair> FindParalogs(
         IReadOnlyList<Gene> genes,
         double minIdentity = DefaultMinIdentity,
         double minCoverage = DefaultMinCoverage)
     {
         ArgumentNullException.ThrowIfNull(genes);
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
 
         var seqGenes = genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         ThrowIfRepeatedGeneId(seqGenes, nameof(genes));
@@ -738,6 +743,8 @@ public static partial class ComparativeGenomics
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
 
         var seqGenes1 = genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         var seqGenes2 = genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
@@ -944,7 +951,7 @@ public static partial class ComparativeGenomics
     /// <see cref="DetectRearrangements"/> does (<c>"h1_h|h2_t"</c>, <c>"telomere|h1_t"</c>, <c>"telomere|telomere"</c>),
     /// and is null for a whole circular chromosome. Each event is one segment present in the genomes as given; a
     /// rearrangement scenario can bring segments together first and remove them in fewer operations, so the number of
-    /// events is an upper bound of the indel operations, not the DCJ-indel distance. Duplicated genes are not modelled:
+    /// events is an upper bound of the indel operations (see <see cref="CalculateDcjIndelDistance"/>). Duplicated genes are not modelled:
     /// a copy without an ortholog pair is part of an unshared segment.
     /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
@@ -1384,6 +1391,33 @@ public static partial class ComparativeGenomics
         IEnumerable<OrthologPair> orthologs,
         int minSyntenicBlockSize = DefaultCompareMinSyntenicBlockSize,
         IReadOnlyCollection<string>? circularChromosomes = null)
+        => CompareGenomes(
+            genome1Genes, genome2Genes, orthologs, minSyntenicBlockSize, circularChromosomes,
+            DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow);
+
+    /// <summary>
+    /// <see cref="CompareGenomes(IReadOnlyList{Gene}, IReadOnlyList{Gene}, IEnumerable{OrthologPair}, int, IReadOnlyCollection{string})"/>
+    /// with the remaining MCScanX parameters of the synteny step (see <see cref="FindSyntenicBlocks"/>).
+    /// </summary>
+    /// <param name="genome1Genes">Genes of genome 1.</param>
+    /// <param name="genome2Genes">Genes of genome 2.</param>
+    /// <param name="orthologs">Ortholog pairs (genome-1 id, genome-2 id).</param>
+    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c> (≥ 1).</param>
+    /// <param name="circularChromosomes">Chromosome ids that are circular (rearrangement analysis); null: all linear.</param>
+    /// <param name="maxGap">MCScanX <c>MAX_GAPS</c> (MCScanX default 25).</param>
+    /// <param name="maxEValue">MCScanX <c>E_VALUE</c> of a syntenic block (MCScanX default 1e-5).</param>
+    /// <param name="overlapWindow">MCScanX <c>OVERLAP_WINDOW</c> (MCScanX default 5).</param>
+    /// <returns>The comparison result.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An MCScanX parameter is out of range.</exception>
+    public static ComparisonResult CompareGenomes(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IEnumerable<OrthologPair> orthologs,
+        int minSyntenicBlockSize,
+        IReadOnlyCollection<string>? circularChromosomes,
+        int maxGap,
+        double maxEValue,
+        int overlapWindow)
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
@@ -1409,7 +1443,7 @@ public static partial class ComparativeGenomics
         var collinear2 = new HashSet<string>();
         var syntenicBlocks = ChainSyntenicBlocks(
             RankGenes(genome1Genes), RankGenes(genome2Genes), pairs.Select(o => (o.Gene1Id, o.Gene2Id)),
-            ChainingOptions(minSyntenicBlockSize, DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow),
+            ChainingOptions(minSyntenicBlockSize, maxGap, maxEValue, overlapWindow),
             isOneGenome: false,
             identities: pairs.ToDictionary(o => (o.Gene1Id, o.Gene2Id), o => o.Identity),
             onCollinearPair: (id1, id2) =>
@@ -1496,6 +1530,13 @@ public static partial class ComparativeGenomics
     /// <returns>Clusters as ordinally sorted group-label lists, ordered by size then labels; empty for fewer than two genomes.</returns>
     /// <exception cref="ArgumentNullException">A genome list, genome or map is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxGap"/> is negative.</exception>
+    /// <remarks>
+    /// Memory with <paramref name="maxGap"/> = 0 is quadratic in genome length: for every genome after the first, a table
+    /// of the number of distinct groups in each window is held, one 32-bit integer per window of consecutive member genes
+    /// (genes of a group), about 2·n² bytes for a run of n member genes (about 200 MB per further genome at n = 10,000;
+    /// a circular chromosome of n genes counts as 2n − 1 positions). Non-member genes split the runs and shrink the
+    /// tables. With <paramref name="maxGap"/> &gt; 0 (<see cref="FindGeneTeams"/>) no such table is built.
+    /// </remarks>
     public static IEnumerable<IReadOnlyList<string>> FindConservedClusters(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,

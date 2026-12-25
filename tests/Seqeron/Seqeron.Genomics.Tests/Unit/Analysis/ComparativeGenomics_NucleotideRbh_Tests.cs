@@ -85,6 +85,33 @@ public class ComparativeGenomics_NucleotideRbh_Tests
         Assert.That((hits[0].QueryLength, hits[0].SubjectLength), Is.EqualTo((G1.Length, H1.Length)));
     }
 
+    // Query and record with IUPAC ambiguity codes and N runs. The word finder and the preliminary extension see the
+    // record as makeblastdb packs it (ambiguities replaced by CRandom(length) draws). Oracle: BLAST+ 2.12.0,
+    // blastn -task blastn -evalue 1e-6 -dust "20 64 1" -soft_masking true.
+    [Test]
+    public void SearchNucleotideHits_AmbiguousDatabaseRecord_EqualsBlastn()
+    {
+        const string query =
+            "CCATCNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNGGCAGGCGCTCGCGGTCTCGGGTTGCATCTTGCMCGCGGA" +
+            "GGAACTGGCCAGTGAGCCCTCACGTGGTCGTTAACACATCCATCCACCGGGGGTTGCACTCTGTGCTTTACGACGGATTCSCCCTGCGTG" +
+            "ACCRCTGGCGCAGTCTGAGATTGGTCGAVAACATGAGGCGTCGCCAGCGTACGCACAGACAGATTCTCTCGACAGAGGGCCCCCGCGAAC" +
+            "AGCTCGCACGGCGGTGCATCCGGGCTCGTGGAAGTCCGGGAACGTTGATGCGGTGTAGCACTACATTTCCTAGTGCCCAGAGAACCCGGC" +
+            "KCGCCAACATTAAGAGTAACCT";
+        const string record =
+            "AGAHTTACTCTTCATGTTGAAGCGGGCCGGGTTCTCTGABCACTAGGAAATGAAGTGCTCCTTHMAKCGCGTCAAKGNTCHCGGACTTNN" +
+            "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNGARAGBANCTGTCTGTDCGBCGCTGVCGACGCCTTCAGTC" +
+            "ASCTTANCGACWARTCTCAMACTGNGCCAMGDTCNCGCAGGGGGATKCGNCGTAAAGKCAGAGTRCAACCCHCGGTGGATTGGARMGTGA" +
+            "TAACMBCCANGTBGAGGGKMCACTGGCCHGTTNCTCCGCWCKCAAGATNNAACCCGNGACCGCCAGCGHCTGCCRCCACAAGCCCGCAGT" +
+            "GCVCCWTVCATTGGGGTCGTACGCTCGCWGATGG";
+
+        var hits = SearchNucleotideHits([new Gene("q", "a", 0, query.Length, '+', query)],
+            [new Gene("s0", "b", 0, record.Length, '+', record)], 1e-6);
+
+        Assert.That(hits, Has.Count.EqualTo(2));
+        AssertHit(hits[0], "q", "s0", 149, 1.77e-40, 156, 208, 200, 204);
+        AssertHit(hits[1], "q", "s0", 77.0, 9.17e-19, 67, 84, 78, 84);
+    }
+
     [Test]
     public void FindOrthologsByNucleotideAlignment_ReturnsReciprocalBestHitsOfBlastn()
     {
@@ -110,7 +137,11 @@ public class ComparativeGenomics_NucleotideRbh_Tests
             // g1-h1 has E 4.64e-59 / 2.26e-59, g2-h2 E 4.08e-65 / 2.02e-65.
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, maxEValue: 1e-60)
                 .Select(p => p.Gene1Id), Is.EqualTo(new[] { "g2" }));
-            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01), Is.Empty);
+            // blast_rbh.py accepts a coverage of 0-100 % only; at 1 only fully covered pairs stay.
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1),
+                Is.EqualTo(FindOrthologsByNucleotideAlignment(Genome1, Genome2).Where(p => p.Coverage >= 1)));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01));
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, []), Is.Empty);
         });
     }

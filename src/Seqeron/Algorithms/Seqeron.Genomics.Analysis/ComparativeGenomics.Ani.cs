@@ -1,5 +1,7 @@
 using Seqeron.Genomics.Alignment;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>
@@ -42,10 +44,11 @@ public static partial class ComparativeGenomics
     /// (150 bits; NCBI <c>blast_gapalign.c</c> <c>ALIGN_EX</c> tie rules) under
     /// <see cref="SequenceAligner.BlastDna"/> (+2/−3, gap 5 + 2·k). A hit needs E ≤ 10⁻¹⁵
     /// (<see cref="BlastStatistics"/>, database = the whole reference). IUPAC ambiguity codes score as in BLASTN
-    /// (N against anything −2) and do not seed. The engine is a port of the BLAST procedure (diagonal bookkeeping,
-    /// containment, traceback start, removal of alignments sharing an end point), not NCBI's code: the word lookup
-    /// and the preliminary extension over the packed subject are not reproduced, so on repetitive or diverged input an
-    /// alignment may still differ by a few columns.</para>
+    /// (N against anything −2) and do not seed. The engine is a port of the BLAST+ procedure (query lookup table and
+    /// scan of the database as <c>makeblastdb</c> packs it, ungapped and preliminary gapped extensions, containment,
+    /// traceback start, removal of alignments sharing an end point); it is not NCBI's code, and on a few repetitive
+    /// inputs it can report an additional alignment that BLAST+ does not. Records over BLAST+'s chunk size
+    /// (several million letters) are searched whole, not in chunks.</para>
     /// <para><b>Filter and mean.</b> A fragment counts when identities / fragment length &gt;
     /// <paramref name="minIdentity"/> and (alignment columns − gap columns) / fragment length ≥
     /// <paramref name="minAlignableFraction"/>. ANI is the mean, over those fragments, of the BLAST identity of the
@@ -63,7 +66,8 @@ public static partial class ComparativeGenomics
     /// search (<c>blastn -ungapped</c>), a variant that ends every match at the first insertion or deletion.
     /// </param>
     /// <returns>ANI as a fraction in [0, 1]; 0 when an input is null/empty or no fragment has a qualifying hit.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive, or a cut-off is
+    /// outside [0, 1] or NaN (all ANI methods).</exception>
     public static double CalculateANI(
         string querySequence,
         string referenceSequence,
@@ -72,6 +76,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         if (string.IsNullOrEmpty(querySequence) || string.IsNullOrEmpty(referenceSequence))
             return 0;
 
@@ -100,6 +106,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         ArgumentNullException.ThrowIfNull(querySequences);
         ArgumentNullException.ThrowIfNull(referenceSequences);
         if (fragmentLength <= 0)
@@ -157,11 +165,47 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         if (string.IsNullOrEmpty(genomeA) || string.IsNullOrEmpty(genomeB))
             return 0;
 
         double forward = CalculateANI(genomeA, genomeB, fragmentLength, minIdentity, minAlignableFraction, gapped);
         double reverse = CalculateANI(genomeB, genomeA, fragmentLength, minIdentity, minAlignableFraction, gapped);
+        return (forward + reverse) / 2.0;
+    }
+
+    /// <summary>
+    /// Reciprocal (two-way) ANI of multi-sequence (draft) genomes: the mean of
+    /// <see cref="CalculateAniForContigs"/> A → B and B → A, as <see cref="CalculateReciprocalAni"/> does for single
+    /// sequences (Goris et al. 2007).
+    /// </summary>
+    /// <param name="contigsA">Contigs / replicons of the first genome.</param>
+    /// <param name="contigsB">Contigs / replicons of the second genome.</param>
+    /// <param name="fragmentLength">See <see cref="CalculateANI"/>.</param>
+    /// <param name="minIdentity">See <see cref="CalculateANI"/>.</param>
+    /// <param name="minAlignableFraction">See <see cref="CalculateANI"/>.</param>
+    /// <param name="gapped">See <see cref="CalculateANI"/>.</param>
+    /// <returns>The mean of the two directional values, or 0 when a genome has no sequence.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive.</exception>
+    public static double CalculateReciprocalAniForContigs(
+        IReadOnlyList<string> contigsA,
+        IReadOnlyList<string> contigsB,
+        int fragmentLength = DefaultAniFragmentLength,
+        double minIdentity = DefaultAniMinIdentity,
+        double minAlignableFraction = DefaultAniMinAlignableFraction,
+        bool gapped = true)
+    {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
+        ArgumentNullException.ThrowIfNull(contigsA);
+        ArgumentNullException.ThrowIfNull(contigsB);
+        if (contigsA.All(string.IsNullOrEmpty) || contigsB.All(string.IsNullOrEmpty))
+            return 0;
+
+        double forward = CalculateAniForContigs(contigsA, contigsB, fragmentLength, minIdentity, minAlignableFraction, gapped);
+        double reverse = CalculateAniForContigs(contigsB, contigsA, fragmentLength, minIdentity, minAlignableFraction, gapped);
         return (forward + reverse) / 2.0;
     }
 

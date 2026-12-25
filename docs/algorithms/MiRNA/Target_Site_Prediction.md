@@ -166,14 +166,15 @@ The **`TA_3UTR`** (transcriptome-wide target-site abundance) feature is now comp
 
 **Not implemented:**
 
-- Bulged / mismatched seed sites and 3'-compensatory sites; **users should rely on:** an external miRNA target-prediction tool for broader site classes. 3'-supplementary pairing is not a site class: Grimson et al. (2007) score it as the 3' pairing term of a seed site (`ScoreTargetSiteGrimson(...).ThreePrimePairingScore`).
+- Bulged seed sites (Friedman 2009: no conserved enrichment); the *conservation* filter of the 3'-compensatory list is opt-in (`FindThreePrimeCompensatorySites(..., branchLengthScore, minBranchLength)`, F63; its 1.0 default belongs to Friedman's own tree, see below); **users should rely on:** an external miRNA target-prediction tool for broader site classes. 3'-supplementary pairing is not a site class: Grimson et al. (2007) score it as the 3' pairing term of a seed site (`ScoreTargetSiteGrimson(...).ThreePrimePairingScore`).
 - The full context++ headline score needs inputs that are not in a single 3'UTR: the transcript ORF (`OrfSequence`) and the multi-species 3'UTR alignment for PCT (from which `FindTargetScanSiteGroups` / `ScoreTargetScanConservation` derive the species with the site and the bin tree). TA_3UTR, SPS, the PCT sigmoid parameters and the bin trees are bundled, and SA is the library's windowed RNAplfold (`-W 80 -L 40 -u 20`, column l=14; B13 F50, 2026-12-09; the exact TargetScan value is only an optional `PlfoldUnpairedProbability` override). **Users should rely on:** supplying these via `ContextPlusPlusInputs`, the official TargetScan distribution, or treating `ContextScorePartial` as a partial score.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | `TargetSiteType.Supplementary` was removed (R2-A4: never emitted; 3'-supplementary pairing is the 3' pairing term of a seed site, Grimson 2007, not a site class); `TargetSiteType.Centered` is emitted only by `FindCenteredSites` (Shin et al. 2010), never by `FindTargetSites`. | Deviation | — | accepted | centered sites: ≥ 11 contiguous Watson–Crick pairs at miRNA nt 4–14 / 5–15 / 4–15, nt 2–7 not all paired, G:U not counted (abstract + reprint wording; no reference implementation, the oracle is the hand construction in the tests); the "lacks 3'-compensatory pairing" criterion is not tested. |
+| 1 | `TargetSiteType.Supplementary` was removed (R2-A4: never emitted; 3'-supplementary pairing is the 3' pairing term of a seed site, Grimson 2007, not a site class); `TargetSiteType.Centered` is emitted only by `FindCenteredSites` (Shin et al. 2010), never by `FindTargetSites`. | Deviation | — | accepted | centered sites: ≥ 11 contiguous Watson–Crick pairs at miRNA nt 4–14 / 5–15 / 4–15, nt 2–7 not all paired, G:U not counted (abstract + reprint wording; no reference implementation, the oracle is the hand construction in the tests); the "lacks 3'-compensatory pairing" criterion is applied by default (`excludeThreePrimeCompensatory`, F61) with the Friedman 2009 definition below; Shin's "without substantial pairing to either end" has no published number and is not tested. |
+| 2 | `TargetSiteType.ThreePrimeCompensatory` is emitted only by `FindThreePrimeCompensatorySites` (opt-in), never by `FindTargetSites`. Rule (Friedman et al. 2009 Genome Res 19:92, Fig. 3/4 legends, Table 1; Bartel 2009): 7mer-m8 / 7mer-A1 / 8mer shape (nt 8 Watson–Crick and/or A opposite nt 1) with exactly ONE G:U wobble or single-nucleotide mismatch opposite miRNA nt 2–7 and Grimson (2007) 3'-pairing score ≥ 6.0 (G:U) / ≥ 7.0 (mismatch). | Source-defined | — | accepted | Table 1 additionally requires branch length ≥ 1.0: opt-in conservation filter (F63), off by default. The 6.5 ≙ ≥ 9 contiguous pairs at nt 13–17 value is the paper's rationale for validated examples, not an enumeration cutoff; the statistical enrichment analysis used 4.0. Oracle: hand construction from the definition (Table 1 is an image; no TargetScan code). |
 
 ## 6. Edge Cases and Limitations
 
@@ -190,7 +191,7 @@ The **`TA_3UTR`** (transcriptome-wide target-site abundance) feature is now comp
 
 ### 6.2 Limitations
 
-`FindTargetSites` reports exact canonical seed-complement sites (8mer, 7mer-m8, 7mer-A1, 6mer) and offset-6mer sites; centered sites (Shin 2010) come from the separate `FindCenteredSites`. It does not model bulges, gaps, 3'-compensatory sites (only described, no numeric threshold or oracle — see Seed_Sequence_Analysis.md §5.3), evolutionary conservation (separate PCT API) or transcript isoforms. The 6mer is scored by the opt-in context++ model (Agarwal 2015 6mer columns); the TargetScan 5.0 `Score` has no 6mer / offset-6mer coefficients. `FreeEnergy` is the NNDB Turner 2004 energy of the fixed-register ungapped duplex (F11), a biophysical value that does not enter `Score`; `Score` is the Grimson (2007) fitted model.
+`FindTargetSites` reports exact canonical seed-complement sites (8mer, 7mer-m8, 7mer-A1, 6mer) and offset-6mer sites; centered sites (Shin 2010) come from the separate `FindCenteredSites`. 3'-compensatory sites come from the opt-in `FindThreePrimeCompensatorySites` (Friedman 2009 thresholds, §5.4 #2). It does not model bulges, gaps, evolutionary conservation (separate PCT API) or transcript isoforms. The 6mer is scored by the opt-in context++ model (Agarwal 2015 6mer columns); the TargetScan 5.0 `Score` has no 6mer / offset-6mer coefficients. `FreeEnergy` is the NNDB Turner 2004 energy of the fixed-register ungapped duplex (F11), a biophysical value that does not enter `Score`; `Score` is the Grimson (2007) fitted model.
 
 ## 7. Examples and Related Material
 
@@ -272,3 +273,21 @@ var withPct = MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus(
 10. Garcia DM, Baek D, Shin C, Bell GW, Grimson A, Bartel DP. 2011. Weak seed-pairing stability and high target-site abundance decrease the proficiency of lsy-6 and other microRNAs. Nature Structural & Molecular Biology. 18(10):1139-1146. doi:10.1038/nsmb.2115. https://pmc.ncbi.nlm.nih.gov/articles/PMC3190056/ (TA = number of non-overlapping 3′UTR 8mer/7mer-m8/7mer-A1 sites; stored as log10 in TargetScan's `TA_SPS_by_seed_region.txt`).
 11. TargetScan 7.0 context-score kit `TargetScan7_context_scores.zip` (www.targetscan.org/vert_70/vert_70_data_download/; SHA-256 bc79560d…118e): `TA_SPS_by_seed_region.txt` (bundled as `MiRnaAnalyzer.TargetScanTaSps.cs`), `targetscan_count_8mers.pl` (ORF length and ORF 8mer counts), `README_CONTEXT_SCORES_70.txt`, and the sample output `targetscan_70_context_scores_output.txt` used as the oracle.
 12. TargetScan 7.0 target-prediction kit `targetscan_70.zip` (www.targetscan.org/vert_70/vert_70_data_download/; SHA-256 6e23c72a…d749; opened 2026-11-25): `targetscan_70.pl` 7.0 (site finding and cross-species grouping; same logic as the nsoranzo mirror up to an unused `%pairToDistance` and an equivalent split of the same-start/same-end test), sample `UTR_Sequences_sample.txt`, `miR_Family_info_sample.txt`, `targetscan_70_output.txt`; and `targetscan_70_BL_bins.pl`, `UTRs_median_BLs_bins.txt`, `PCT_parameters/Tree.bin_01..10.txt`, `Tree.generic.txt` from `targetscan_70_BL_PCT.zip` (SHA-256 5ecd0e90…5885).
+
+
+### 3'-compensatory conservation filter (F63, 2026-12-25)
+
+`FindThreePrimeCompensatorySites(mRna, miRna, minScoreGu = 6.0, minScoreMismatch = 7.0, branchLengthScore = null, minBranchLength = 1.0)`
+keeps, when `branchLengthScore` is given, the sites whose branch-length score is `>= minBranchLength` (Friedman et al. 2009, Table 1
+legend: "all 7mer and 8mer G:U wobble sites with 3'-pairing score >= 6.0 and branch length >= 1.0"; here applied to every returned site
+because the legend names the mismatch list only by its human 3'-pairing score of >= 7.0 — a documented choice).
+
+- Score source: any `Func<TargetSite, double>`; `CreateAlignedSiteBranchLengthScorer(mRna, alignedUtrs, referenceSpecies, tree)` builds it from a
+  multi-species 3'UTR alignment (species -> aligned row, `-` gaps) and a tree: the species "with the site" are those whose non-gap letters in the
+  alignment columns spanned by the reference site spell exactly the site (case-insensitive, T = U; gaps tolerated between letters; an extra or
+  different letter = no site); the score is `ComputeBranchLengthScore` (connecting-subtree length, 4 decimals, F35) of those species; one species = 0.
+  The reference row, gaps removed, must equal `mRna`. No TargetScan 14-nt masking and no canonical-seed requirement (this is not `ScoreTargetScanConservation`).
+- Scale caveat: the 1.0 of Table 1 is defined on Friedman's own tree (UCSC 28-genome vertebrate alignments, branch lengths by DNAML; the 3'UTR
+  analysis used 22 non-fish genomes), which the library does not bundle. The bundled TargetScan trees (84 species, `GetTargetScanBinTree`)
+  have another scale (the bin thresholds of the generic tree run 0 ... 5.78), so `minBranchLength` stays a caller parameter. No oracle list of Table 1 sites exists (image only).
+- MCP: `find_three_prime_compensatory_sites` (alignment + exactly one of `newick` / `targetScanBin`; returns `branchLengthScores`).

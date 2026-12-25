@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 // Gene conservation of Tettelin et al. (2005), PNAS 102:13950, "Shared and Strain-Specific Genes" (COMPGEN-COMPARE-001).
@@ -146,8 +148,7 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(proteinVsGenome);
         if (!(minPercentIdentity >= 0 && minPercentIdentity <= 100))
             throw new ArgumentOutOfRangeException(nameof(minPercentIdentity));
-        if (!(minCoverage >= 0 && minCoverage <= 1))
-            throw new ArgumentOutOfRangeException(nameof(minCoverage));
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
 
         var order = new List<string>();
         var found = new Dictionary<string, ConservationSearches>(StringComparer.Ordinal);

@@ -1,0 +1,6 @@
+# the lines of the test host output of memory_n100000000_r1048575.txt with the S37 figures and the verdict lines only (the rest holds paths of the checkout)
+Passed ColourCounting_RssAnon_AtMost320MB_PeakSampler [21 s]
+S37-COUNT n=100000000 r=1048575 pass_seconds=3.58 ns_per_symbol=35.8 peak_rssanon_mb=350.2 peak_above_open_mb=274.7 samples=356
+S37-COUNT-INPUT n=100000000 r=1048575 fasta_bytes=111608106 after_open_rssanon_mb=75.5 counting_bytes=271669912 max_r_at_n=1048575
+S37-COUNT-READ n=100000000 r=1048575 reads=100000 ns_per_read=1728 sink=2125851124
+Test Run Successful.

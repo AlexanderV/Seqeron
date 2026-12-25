@@ -106,7 +106,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (163 tools)
+## Analysis (166 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -153,6 +153,7 @@
 | `find_degenerate_repeats` | `RepeatFinder.FindDegenerateRepeats` | [doc](../../mcp/tools/analysis/find_degenerate_repeats.md) |
 | `find_direct_repeats` | `RepeatFinder.FindDirectRepeats` | [doc](../../mcp/tools/analysis/find_direct_repeats.md) |
 | `find_exact_motif` | `MotifFinder.FindExactMotif` | [doc](../../mcp/tools/analysis/find_exact_motif.md) |
+| `find_inparanoid_groups` | `ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits` | [doc](../../mcp/tools/analysis/find_inparanoid_groups.md) |
 | `find_inverted_repeats` | `RepeatFinder.FindInvertedRepeats` | [doc](../../mcp/tools/analysis/find_inverted_repeats.md) |
 | `find_inverted_repeats_scored` | `RepeatFinder.FindInvertedRepeatsScored` | [doc](../../mcp/tools/analysis/find_inverted_repeats_scored.md) |
 | `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/analysis/find_known_motifs.md) |
@@ -166,6 +167,7 @@
 | `find_open_reading_frames` | `GenomicAnalyzer.FindOpenReadingFrames` | [doc](../../mcp/tools/analysis/find_open_reading_frames.md) |
 | `find_orthologs` | `ComparativeGenomics.FindOrthologs` | [doc](../../mcp/tools/analysis/find_orthologs.md) |
 | `find_palindromes` | `RepeatFinder.FindPalindromes` | [doc](../../mcp/tools/analysis/find_palindromes.md) |
+| `find_paralogs` | `ComparativeGenomics.FindParalogs` | [doc](../../mcp/tools/analysis/find_paralogs.md) |
 | `find_promoter_elements_by_matrix` | `MotifFinder.FindPromoterElementsByMatrix` | [doc](../../mcp/tools/analysis/find_promoter_elements_by_matrix.md) |
 | `find_protein_domains` | `ProteinMotifFinder.FindDomains` | [doc](../../mcp/tools/analysis/find_protein_domains.md) |
 | `find_protein_domains_hmm` | `ProteinMotifFinder.FindDomainHitsByHmm` | [doc](../../mcp/tools/analysis/find_protein_domains_hmm.md) |
@@ -262,6 +264,7 @@
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../mcp/tools/analysis/scan_with_pwm_both_strands.md) |
+| `search_homology_hits` | `ComparativeGenomics.SearchProteinHits / SearchNucleotideHits` | [doc](../../mcp/tools/analysis/search_homology_hits.md) |
 | `shared_motifs_significance` | `MotifFinder.FindSharedMotifs` | [doc](../../mcp/tools/analysis/shared_motifs_significance.md) |
 | `spaced_word_distance` | `KmerAnalyzer.SpacedWordDistance` | [doc](../../mcp/tools/analysis/spaced_word_distance.md) |
 | `standardize_repeat_motif` | `RepeatFinder.GetStandardMotif` | [doc](../../mcp/tools/analysis/standardize_repeat_motif.md) |
@@ -274,7 +277,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (181 tools)
+## Annotation (183 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -284,6 +287,7 @@
 | `align_bisulfite_read_pairs` | `EpigeneticsAnalyzer.AlignBisulfiteReadPairs` | [doc](../../mcp/tools/annotation/align_bisulfite_read_pairs.md) |
 | `align_bisulfite_reads` | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../mcp/tools/annotation/align_mirna_to_target.md) |
+| `analyze_hairpindex` | `MiRnaAnalyzer.AnalyzeHairpIndex` | [doc](../../mcp/tools/annotation/analyze_hairpindex.md) |
 | `analyze_target_context` | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_dmrs` | `EpigeneticsAnalyzer.AnnotateDMRs` | [doc](../../mcp/tools/annotation/annotate_dmrs.md) |
 | `annotate_histone_modifications` | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../mcp/tools/annotation/annotate_histone_modifications.md) |
@@ -387,6 +391,7 @@
 | `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | [doc](../../mcp/tools/annotation/find_split_read_breakpoints.md) |
 | `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | [doc](../../mcp/tools/annotation/find_split_reads.md) |
 | `find_targetscan_site_groups` | `MiRnaAnalyzer.FindTargetScanSiteGroups` | [doc](../../mcp/tools/annotation/find_targetscan_site_groups.md) |
+| `find_three_prime_compensatory_sites` | `MiRnaAnalyzer.FindThreePrimeCompensatorySites` | [doc](../../mcp/tools/annotation/find_three_prime_compensatory_sites.md) |
 | `fisher_exact_test` | `EpigeneticsAnalyzer.FisherExactProbability` | [doc](../../mcp/tools/annotation/fisher_exact_test.md) |
 | `fold_mirna_duplex` | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../mcp/tools/annotation/fold_mirna_duplex.md) |
 | `format_vcf_info` | `VariantAnnotator.FormatAsVcfInfo` | [doc](../../mcp/tools/annotation/format_vcf_info.md) |
@@ -575,11 +580,12 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Metagenomics (37 tools)
+## Metagenomics (38 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `accessory_genes` | `PanGenomeAnalyzer.AnalyzeAccessoryGenes` | [doc](../../mcp/tools/metagenomics/accessory_genes.md) |
+| `align_gene_sequences` | `PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites` | [doc](../../mcp/tools/metagenomics/align_gene_sequences.md) |
 | `alpha_diversity` | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | [doc](../../mcp/tools/metagenomics/alpha_diversity.md) |
 | `beta_diversity` | `MetagenomicsAnalyzer.CalculateBetaDiversity` | [doc](../../mcp/tools/metagenomics/beta_diversity.md) |
 | `bin_contigs` | `MetagenomicsAnalyzer.BinContigs` | [doc](../../mcp/tools/metagenomics/bin_contigs.md) |

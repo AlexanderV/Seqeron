@@ -19,8 +19,11 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_orthologs` | `ComparativeGenomics.FindOrthologs` | One-directional **best-hit** ortholog pairs by **5-mer Jaccard** similarity of gene sequences, kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
+| `find_orthologs` | `ComparativeGenomics.FindOrthologs` | **Reciprocal** best-hit ortholog pairs by **5-mer Jaccard** similarity of gene sequences (`method` selects alignment ranking), kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
 | `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins; `"nucleotide_alignment"` = the same rules on BLASTN alignments of nucleotide genes. | `find_reciprocal_best_hits.md` |
+| `find_paralogs` | `ComparativeGenomics.FindParalogs` | Mutual best 5-mer hits inside one genome. | `find_paralogs.md` |
+| `search_homology_hits` | `ComparativeGenomics.SearchProteinHits` / `SearchNucleotideHits` | All BLASTP-like / BLASTN-like hits of genes against genes. | `search_homology_hits.md` |
+| `find_inparanoid_groups` | `ComparativeGenomics.FindInParanoidGroups` | InParanoid ortholog groups with in-paralogs (built-in search or precomputed hits). | `find_inparanoid_groups.md` |
 
 ## Synteny & rearrangements (gene-order level)
 
@@ -28,7 +31,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `find_syntenic_blocks` | `ComparativeGenomics.FindSyntenicBlocks` | Collinear runs of orthologous genes from an **ortholog map** (`g1 id → g2 id`): adjacent (within `maxGap`=5) consistently ordered anchors chained; block needs ≥ `minBlockSize` (3). → `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity}`. **Owns**: gene-order level. (Chromosome-scale `find_synteny_blocks`/`ChromosomeAnalyzer.FindSyntenyBlocks` → bio-chromosome.) | `find_syntenic_blocks.md` |
 | `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | Breakpoints of the **signed gene-order permutation** (Bafna & Pevzner 1998) via `orthologMap`; every non-identity adjacency is one event, classified **Inversion** (sign flip) or **Transposition** (orientation-preserving discontinuity); multichromosomal/circular genomes also **Translocation**, **Fusion** (two chromosome ends joined) and **Fission** (chromosome cut in two); returns the Tannier distance n − a − e/2. `includeUnsharedGenes` appends **Deletion** / **Insertion** runs of genes without an ortholog (`FindUnsharedGeneSegments`). **Owns**: gene-order level. (Chromosome-scale `detect_rearrangements`/`ChromosomeAnalyzer.DetectRearrangements`, which also calls del/dup/transloc from synteny blocks → bio-chromosome.) | `detect_rearrangements.md` |
-| `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` / `SortByDcj` | Double-cut-and-join distance `N − (C + I/2)` (Yancopoulos 2005; Bergeron et al. 2006), signed genomes with linear and circular chromosomes, optional optimal scenario; genes without an ortholog removed, no indels counted. |
+| `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` / `SortByDcj` | Double-cut-and-join distance `N − (C + I/2)` (Yancopoulos 2005; Bergeron et al. 2006), signed genomes with linear and circular chromosomes, optional optimal scenario; genes without an ortholog removed (default) or, with `countIndels`, the DCJ-indel distance (Braga, Willing & Stoye 2011). |
 | `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Exact** reversal (inversion) distance of two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli–Pevzner. One linear or `circular` chromosome per genome; `includeScenario` gives an optimal sorting scenario (`SortByReversals` / `SortBySignedReversals`). | `reversal_distance.md` |
 
 ## Clusters, dot-plot, pipeline

@@ -24,6 +24,8 @@ amino acids, so gaps, N, X and ambiguity codes are missing data, as in IQ-TREE).
 markers are returned ordered by descending parsimony-informative-site count (ties broken by
 ordinal cluster id), capped at `maxMarkers`. A member on the `-` strand (`geneStrands`) is reverse-complemented before alignment.
 
+`sequenceType` defines the character states of the informative-site count.
+
 ## Core Documentation Reference
 
 - Source: [PanGenomeAnalyzer.cs#L2118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L2118)
@@ -32,10 +34,11 @@ ordinal cluster id), capped at `maxMarkers`. A member on the `-` strand (`geneSt
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genomes` | GenomeInput[] | Yes | Genomes (used to recover member sequences). |
-| `coreClusters` | GeneCluster[] | Yes | Candidate core clusters. |
-| `totalGenomes` | integer | Yes | Total number of genomes. |
-| `maxMarkers` | integer | No | Maximum markers to return (default 100). |
+| `genomes` | object[] | Yes | Genomes (id + ordered list of genes), used to recover each cluster's member sequences. |
+| `coreClusters` | object[] | Yes | Core gene clusters to filter (e.g. from core_gene_clusters). |
+| `totalGenomes` | integer | Yes | Total number of genomes in the analysis. |
+| `maxMarkers` | integer | No | Maximum number of markers to return (default 100). |
+| `sequenceType` | string | No | Alphabet that defines the character states of the informative-site count: 'auto' (default; IQ-TREE's detection), 'nucleotide' or 'protein'. |
 
 ## Output Schema
 

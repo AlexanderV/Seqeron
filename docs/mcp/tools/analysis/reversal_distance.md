@@ -27,6 +27,8 @@ and reflections are the same genome.
   `ComparativeGenomics.SortByReversals` for unsigned genes), one item per reversal with the inverted positions and
   the gene order after it.
 
+`boundsOnly` (unsigned) returns the bounds of the budgeted branch and bound (`ComparativeGenomics.CalculateReversalDistanceBounds`, budget `maxSearchNodes`) instead of failing when the distance is not proven, plus the breakpoint bound `ceil(b/2)`; `distance` is then the upper bound and is exact only when `isExact`.
+
 ## Core Documentation Reference
 
 - Source: [ComparativeGenomics.Reversals.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs)
@@ -36,11 +38,13 @@ and reflections are the same genome.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `permutation1` | array of integer | Yes | Gene ids in order |
-| `permutation2` | array of integer | Yes | Same genes, second order |
-| `signed` | boolean | No (false) | Treat signs as gene strands |
-| `circular` | boolean | No (false) | Both genomes are one circular chromosome |
-| `includeScenario` | boolean | No (false) | Also return the reversals |
+| `permutation1` | integer[] | Yes | Permutation 1 (gene ids in order). |
+| `permutation2` | integer[] | Yes | Permutation 2 (same genes as permutation1). |
+| `signed` | boolean | No | Treat the sign of each non-zero id as the gene's strand (default false). |
+| `circular` | boolean | No | Both genomes are one circular chromosome (default false). |
+| `includeScenario` | boolean | No | Also return one optimal sorting scenario from permutation1 to permutation2 (default false). |
+| `boundsOnly` | boolean | No | Unsigned only: return lowerBound / upperBound / isExact of the budgeted search (and the breakpoint bound ceil(b/2)) instead of failing when the distance is not proven; distance is then the upper bound (default false). |
+| `maxSearchNodes` | integer | No | Search budget of boundsOnly (>= 0; default: the library budget; 0 returns the root LP bound and a heuristic upper bound). |
 
 ## Output Schema
 
@@ -48,6 +52,9 @@ and reflections are the same genome.
 |-------|------|-------------|
 | `distance` | integer | Number of reversals |
 | `scenario` | array or null | `{ start, end, genome }` per reversal: 0-based inclusive positions (wrapping when `end < start` on a circle) and the order after it; null unless requested |
+| `lowerBound / upperBound` | integer or null | Proven bounds (`boundsOnly`) |
+| `isExact` | boolean or null | Bounds coincide (`boundsOnly`) |
+| `breakpointLowerBound` | integer or null | ceil(b/2) (`boundsOnly`) |
 
 ## Errors
 

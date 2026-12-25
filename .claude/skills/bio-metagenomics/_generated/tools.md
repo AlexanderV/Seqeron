@@ -7,6 +7,7 @@
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
 | `accessory_genes` | Metagenomics | `PanGenomeAnalyzer.AnalyzeAccessoryGenes` | [doc](../../../../docs/mcp/tools/metagenomics/accessory_genes.md) |
+| `align_gene_sequences` | Metagenomics | `PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites` | [doc](../../../../docs/mcp/tools/metagenomics/align_gene_sequences.md) |
 | `alpha_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateAlphaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/alpha_diversity.md) |
 | `beta_diversity` | Metagenomics | `MetagenomicsAnalyzer.CalculateBetaDiversity` | [doc](../../../../docs/mcp/tools/metagenomics/beta_diversity.md) |
 | `bin_contigs` | Metagenomics | `MetagenomicsAnalyzer.BinContigs` | [doc](../../../../docs/mcp/tools/metagenomics/bin_contigs.md) |

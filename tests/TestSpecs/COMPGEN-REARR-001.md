@@ -247,6 +247,19 @@ Methods: `CalculateDcjDistance`, `SortByDcj` (Bergeron, Mixtacki & Stoye 2006). 
 | D7 | Null arguments, repeated marker | exceptions | contract |
 | D8 | All pairs on 1-3 genes, all 764 genomes on 4 genes to 8 targets, vs BFS | equal distance, valid scenario | independent oracle |
 
+## 6d. 2026-12-25: DCJ-indel distance and sorting (WP16)
+
+Methods: `CalculateDcjIndelDistance`, `SortByDcjIndel` (Braga, Willing & Stoye 2010/2011). File:
+`ComparativeGenomics_DcjIndelDistance_Tests.cs`; MCP `dcj_distance` (`countIndels`): `DcjDistanceTests.cs`.
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| I1 | Braga thesis Figures 5.2, 5.4, 5.5, 5.6 | distances 4, 4, 2, 5, 5, 6; legal scenario of that length | published scenarios |
+| I2 | Unique segments, no common gene, singletons, circles | 0, 1, 1, 2, 2, 2, 3, 3 | exhaustive search |
+| I3 | Equal gene content | DCJ distance 5 | Bergeron et al. 2006, Example 3 |
+| I4 | Deletion operation: type, segment, cut, joined | one contiguous segment | model definition |
+| I5 | Null arguments, repeated anchor | exceptions | contract |
+
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `DetectRearrangements` is reframed from the prior ad-hoc heuristic (which reported Inversion/Deletion/Insertion from gaps without a source basis) to **breakpoint detection**, the formally defined quantity. The checklist abbreviation "DetectRearrangements(blocks)" is satisfied by detecting rearrangement boundaries (breakpoints) over the ordered ortholog markers. Conflict with the prior checklist text noted; behavior follows the external evidence (Tannier, Hunter, Bafna–Pevzner).

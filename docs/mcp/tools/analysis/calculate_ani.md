@@ -22,6 +22,8 @@ at least `minAlignableFraction`. ANI is the mean BLAST identity (identities / co
 in `[0, 1]`. ANI of about 0.95 corresponds to the 70% DDH species boundary. Returns 0 when no fragment has a
 qualifying match, which includes all sequences too short to give a significant hit (a few dozen nt).
 
+Draft genomes: `genome1Contigs` / `genome2Contigs` (`CalculateAniForContigs`, `CalculateReciprocalAniForContigs`); give either the sequence or the contigs of a genome.
+
 ## Core Documentation Reference
 
 - Source: [ComparativeGenomics.Ani.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Ani.cs)
@@ -31,13 +33,15 @@ qualifying match, which includes all sequences too short to give a significant h
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genome1Sequence` | string | Yes | Query genome (fragmented), min length 1 |
-| `genome2Sequence` | string | Yes | Reference genome, min length 1 |
-| `fragmentSize` | integer | No | Fragment length in nt (default 1020, > 0) |
-| `minFragmentIdentity` | number | No | Identity over the fragment length a match must exceed (default 0.3) |
-| `minAlignableFraction` | number | No | Minimum aligned fraction of the fragment (default 0.7) |
-| `gapped` | boolean | No | Gapped search (default true); false = ungapped BLASTN |
-| `reciprocal` | boolean | No | Mean of both directions (default false) |
+| `genome1Sequence` | string | No | Genome 1 sequence (query, fragmented); or use genome1Contigs. |
+| `genome2Sequence` | string | No | Genome 2 sequence (reference); or use genome2Contigs. |
+| `fragmentSize` | integer | No | Fragment size (default 1020). |
+| `minFragmentIdentity` | number | No | Identity over the fragment length a match must exceed (0-1, default 0.3). |
+| `minAlignableFraction` | number | No | Minimum fraction of the fragment that must align (0-1, default 0.7). |
+| `gapped` | boolean | No | Gapped search (default true); false = ungapped BLASTN. |
+| `reciprocal` | boolean | No | Average both directions (1->2 and 2->1), default false. |
+| `genome1Contigs` | string[] | No | Genome 1 as contigs / replicons (instead of genome1Sequence). |
+| `genome2Contigs` | string[] | No | Genome 2 as contigs / replicons (instead of genome2Sequence). |
 
 ## Output Schema
 

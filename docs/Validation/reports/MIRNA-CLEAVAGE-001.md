@@ -132,7 +132,10 @@ The 2026-06-25 verdict accepted a model that did not fold the hairpin. Re-checke
 - **F29 — CNNC measured from the wrong site.** Auyeung numbers positive positions downstream of the 3p
   Drosha cut; the code scanned 16–18 nt 3' of the 5p cut (inside the 5p product) and missed the CNNC of
   mir-16-1 and mir-30a (the paper's own examples). Basal UG (−14/−13) flag added. Apical UGU/GUG has no
-  positional rule in the text (documented, not flagged).
+  positional rule in the text (documented, not flagged). **Superseded by F62 (2026-12-25):** with the owner-supplied
+  supplements the window is defined (UGU/GUG starting at P22–P24, Auyeung Fig. S7F) and flagged
+  (`ApicalUguGugStarts`); `AnalyzeHairpIndex` (Roden 2017) adds the structure-anchored stem base / apical / basal / CNNC
+  annotation (B13.md F62).
 - **F30 — no stem required; 3' counting missing.** Poly-A returned "ruler coordinates"; now a junction that
   is not the 5' base of a ≥ 12-pair stem gives null, a malformed structure throws. Park 2011 3' counting
   added as `DicerCountingRule.ThreePrimeCounting`.
