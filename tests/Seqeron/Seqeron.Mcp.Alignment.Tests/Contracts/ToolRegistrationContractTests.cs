@@ -18,6 +18,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     {
         "alignment_statistics",
         "bwa_mem",
+        "bwa_bwasw",
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
