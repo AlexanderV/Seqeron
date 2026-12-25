@@ -28,7 +28,12 @@
       "effect": { "type": "string", "enum": ["wmean", "mean", "predicted"], "description": "Replicates: definition of the difference", "default": "wmean" },
       "minSamplesPerGroup": { "type": ["integer", "null"], "description": "Replicates: min.per.group; null = all samples", "default": null },
       "covariates": { "type": ["array", "null"], "description": "Replicates: numeric covariates, one row per sample, controls first", "items": { "type": "array", "items": { "type": "number" } }, "default": null },
-      "context": { "type": "string", "enum": ["none", "CpG", "CHG", "CHH"], "description": "Cytosine context to analyse (methylKit methRead context); none = all sites", "default": "none" }
+      "context": { "type": "string", "enum": ["none", "CpG", "CHG", "CHH"], "description": "Cytosine context to analyse (methylKit methRead context); none = all sites", "default": "none" },
+      "minCoverage": { "type": ["number", "null"], "description": "methylKit filterByCoverage lo.count per sample before tiling (coverage below this is dropped)", "default": null },
+      "lowCoveragePercentile": { "type": ["number", "null"], "description": "lo.perc in [0,100]; overrides minCoverage", "default": null },
+      "maxCoverage": { "type": ["number", "null"], "description": "hi.count: coverage at or above this is dropped", "default": null },
+      "highCoveragePercentile": { "type": ["number", "null"], "description": "hi.perc in [0,100]; overrides maxCoverage", "default": null },
+      "normalizeCoverage": { "type": "string", "enum": ["none", "median", "mean"], "description": "methylKit normalizeCoverage across samples after the filter", "default": "none" }
     },
     "required": ["sample1", "sample2"]
   },

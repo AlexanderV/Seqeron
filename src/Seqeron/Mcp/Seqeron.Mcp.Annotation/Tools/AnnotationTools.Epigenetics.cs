@@ -67,6 +67,12 @@ public record DiscordantPairDto(MethylationSiteDto Top, MethylationSiteDto Botto
 public record MergeMethylationStrandsResult(
     IReadOnlyList<MethylationSiteDto> Sites, IReadOnlyList<DiscordantPairDto> DiscordantPairs);
 
+/// <summary>Result of filter_methylation_by_coverage.</summary>
+public record FilterMethylationByCoverageResult(IReadOnlyList<MethylationSiteDto> Sites);
+
+/// <summary>Result of normalize_methylation_coverage: one site list per input sample, in input order.</summary>
+public record NormalizeMethylationCoverageResult(IReadOnlyList<IReadOnlyList<MethylationSiteDto>> Samples);
+
 /// <summary>
 /// MCP tools for the epigenetic clocks, the ChromHMM model layer and the remaining public
 /// <see cref="EpigeneticsAnalyzer"/> methods; every tool delegates to the library.
@@ -346,6 +352,38 @@ public partial class AnnotationTools
         return new MergeMethylationStrandsResult(
             merged.Select(ToDto).ToList(),
             discordant.Select(p => new DiscordantPairDto(ToDto(p.Top), ToDto(p.Bottom))).ToList());
+    }
+
+    /// <summary>methylKit filterByCoverage for one sample.</summary>
+    [McpServerTool(Name = "filter_methylation_by_coverage", Title = "Epigenetics — Filter Methylation Sites by Coverage", ReadOnly = true)]
+    [Description("methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with coverage >= loCount and < hiCount; loPerc / hiPerc (0..100, R quantile type 7 of the sample's coverage) override the count cut-offs. Use hiPerc (e.g. 99.9) to remove PCR-duplicate artefacts and loCount (e.g. 10) for better statistics. Sites of coverage 0 are dropped when any cut-off is given.")]
+    public static FilterMethylationByCoverageResult FilterMethylationByCoverage(
+        [Description("The sample's methylation sites")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Lower coverage cut-off, inclusive (lo.count)")] double? loCount = null,
+        [Description("Lower coverage percentile 0..100 (lo.perc; overrides loCount)")] double? loPerc = null,
+        [Description("Upper coverage cut-off, exclusive (hi.count)")] double? hiCount = null,
+        [Description("Upper coverage percentile 0..100 (hi.perc; overrides hiCount)")] double? hiPerc = null)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        return new FilterMethylationByCoverageResult(
+            EpigeneticsAnalyzer.FilterByCoverage(sites.Select(FromDto), loCount, loPerc, hiCount, hiPerc).Select(ToDto).ToList());
+    }
+
+    /// <summary>methylKit normalizeCoverage across samples.</summary>
+    [McpServerTool(Name = "normalize_methylation_coverage", Title = "Epigenetics — Normalize Methylation Coverage", ReadOnly = true)]
+    [Description("methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the sample's median (default) or mean coverage, rounding with R's round-half-to-even; methylated and unmethylated counts are rescaled and rounded separately, and a returned site carries coverage = methylated' + unmethylated'.")]
+    public static NormalizeMethylationCoverageResult NormalizeMethylationCoverage(
+        [Description("One site list per sample")] IReadOnlyList<IReadOnlyList<MethylationSiteDto>> samples,
+        [Description("'median' (default) or 'mean'")] string method = "median")
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        var kind = ParseDmrChoice(method, nameof(method),
+            ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+            ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean));
+        if (samples.Any(static s => s is null))
+            throw new ArgumentException("A sample is null.", nameof(samples));
+        var normalized = EpigeneticsAnalyzer.NormalizeCoverage(samples.Select(s => s.Select(FromDto)).ToList(), kind);
+        return new NormalizeMethylationCoverageResult(normalized.Select(s => (IReadOnlyList<MethylationSiteDto>)s.Select(ToDto).ToList()).ToList());
     }
 
     private static (EpigeneticsAnalyzer.ChromHmmModel Model, Func<string, EpigeneticsAnalyzer.ChromatinState>? Collapse)
