@@ -227,19 +227,30 @@ public class PackedIndexTests
 
     private static PackedDnaText PackedOf(int n) => PackedDnaText.Pack(StringFamilies.RandomDna(n, 4));
 
+    /// <summary>Builds in a frame of its own, so that the slot holds the only reference to the index; returns the bytes of the native text.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static long BuildOverPackedText(int n, EsaIndex?[] slot)
+    {
+        PackedDnaText packed = PackedOf(n);
+        EsaIndex index = EsaIndex.Build(packed);
+        packed.Dispose(); // the index keeps its own lease on the native text
+        slot[0] = index;
+        return index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
+    }
+
     [Test]
     public void TheIndexOfAPackedText_RetainsNineAndAQuarterBytesPerSymbol_WithTheSourceReleased()
     {
         const int n = 1_000_000;
         int blocks = LiveBlockCount.Settled();
-        PackedDnaText packed = PackedOf(n);
-        long baseline = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes(); // the source string of PackedOf is garbage by now
-        EsaIndex index = EsaIndex.Build(packed);
-        packed.Dispose(); // the index keeps its own lease on the native text
-        long retained = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - baseline;
-        long nativeText = index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
-        GC.KeepAlive(index);
+        var slot = new EsaIndex?[1];
+        long nativeText = BuildOverPackedText(n, slot);
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");
+        // What the heap loses when the index is let go. The two readings are only that release apart: a reading taken before the build would also count
+        // whatever the rest of the test host gave back while the index was being built (some kilobytes, more than the margin of the lower bound).
+        long held = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
+        slot[0] = null;
+        long retained = held - global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
         Assert.That(retained, Is.InRange((long)(8.99 * n), (long)(9.03 * n)), $"managed bytes retained: {retained / (double)n:F3} B/char (SA 4 + LCP 1 + CHILD 4)");
         Assert.That(nativeText, Is.InRange((long)(0.25 * n), (long)(0.25 * n) + 64));
         Assert.That(retained + nativeText, Is.LessThan((long)(9.26 * n) + 64), "9.25 B/char with the text");
