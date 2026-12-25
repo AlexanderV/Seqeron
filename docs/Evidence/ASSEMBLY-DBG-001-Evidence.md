@@ -1283,3 +1283,25 @@ Findings:
 Transcription corpora: `spades_oracle.py` (palindrome count, valley, vertex ids) and `spades_covmodel_oracle.py` regenerated nine corpora; 50 rows changed, and the port agrees with all of them. 18 of the 50 come from the vertex ids: the 8 max-flow / gap-closer rows are rotations of circular contigs except gap-closer row 75; the complex-bulge rows examined use injected `ec_bound` or `smallBuf` values that the binary cannot take, so for them the source (`SmartSetIterator<VertexId>`) decides.
 
 Not reproduced: 4 of the 100 `--careful` rows (BayesHammer corrects a few bases differently; cause not isolated).
+
+## R32d: `velveth -noHash`, IDBA insert-size tool
+
+- `velveth -noHash` (Velvet `run.c`) writes `Sequences` / `CnyUnifiedSeq` and skips the hashing. `tools/review/oracles/B10/velvet_nohash_real_oracle.py` replays the frozen read-format corpus with the flag: 61 accepted rows byte-equal, no `Roadmaps`. MCP `velveth_no_hash`.
+- MCP `estimate_idba_insert_distance` exposes `EstimateIdbaInsertDistance`.
+
+## R32a (2026-12-25): BayesHammer against the real spades-hammer (F2800-F2803; spades 3.15.5 as oracle)
+
+Sources opened as text: ablab/spades tag v3.15.5 `projects/hammer/{kmer_data,hamcluster,kmer_cluster,read_corrector,hammer_tools,main}.cpp`, `valid_kmer_generator.hpp`, `kmer_data.hpp`, `common/utils/kmer_mph/{kmer_index,kmer_index_builder,kmer_buckets,kmer_splitter}.hpp`, `common/adt/concurrent_dsu.{hpp,cpp}`, `common/sequence/seq.hpp`, `common/io/reads/read.hpp`; `configs/hammer/config.info` of the installed package.
+
+| Check (apt spades 3.15.5, `-t 1`) | Result |
+|---|---|
+| R30a `--careful -1 -2 -s` with BayesHammer, seeds 100-199, final `contigs.fasta` | 100 of 100 equal (96 before; misses 120, 135, 148, 151) |
+| `--only-error-correction`, corrected reads of every file, seeds 5000-5299 (`genmany` of the oracle's generator) | 300 of 300 equal; 270 of 300 with the former ascending k-mer order; 298 of 300 with the new order and the former symmetric trim (seeds 5036, 5265) |
+
+- **F2800 (defect; declared deviation closed).** The k-mers are numbered by `KMerIndex::seq_idx` (16 segments of `count_numfiles`, `boomphf` rank inside a segment), and `ClusterChunk` picks the strand by `XXH3_64bits`; the port used ascending 2-bit order for both. The number decides the DSU roots, the order of the components and of equal-count k-mers. Ported (`HammerIndexOrder`, shared `SpadesKmerIndexOrder` XXH3 / BooPHF code); `BayesHammerKmerOrder.Ascending` keeps the old behaviour.
+- **F2801 (defect).** `Read::trimLeftRight` compares the right index of the untrimmed read with the left-trimmed length: after a left trim of L bases a bad tail of at most 2L bases stays (checked: `N core N` keeps the last base, header `ltrim=1`; a tail of three is trimmed, `rtrim=3`).
+- **F2802 (missing).** The quality lines of the corrected FASTQ files: `BayesHammerResult.Padded*Qualities`, MCP `includeFastq`.
+- **F2803 (stale text).** SPAdes XML comments, MCP descriptions and tool pages still listed closed deviations (port edge ids, one `FillMissing` chunk, `amb_de`, long reads, `--mp`, coordinated coverage, loop coverage check); TestSpec named a test that no longer exists.
+
+`bayeshammer_oracle.py` uses the same numbering and trimming (XXH3 / `mphf_positions` through the system libxxhash): 112 of its 143 expected results changed, the port agrees with all 143.
+

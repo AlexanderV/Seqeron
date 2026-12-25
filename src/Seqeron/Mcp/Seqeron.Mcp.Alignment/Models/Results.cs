@@ -193,7 +193,8 @@ public record BayesHammerResultDto(
     long UncorrectedNucleotides,
     long TotalNucleotides,
     int Iterations,
-    BayesHammerLibraryResultDto[]? Libraries = null);
+    BayesHammerLibraryResultDto[]? Libraries = null,
+    BayesHammerFastqDto? Fastq = null);
 
 /// <summary>One input library of correct_reads_bayes_hammer: paired mate arrays (same order) and/or unpaired reads, each with optional Phred quality strings.</summary>
 public record BayesHammerLibraryInput(
@@ -201,7 +202,10 @@ public record BayesHammerLibraryInput(
     string[]? SingleReads = null, string?[]? SingleQualities = null);
 
 /// <summary>Corrected reads of one input library (same order as the input libraries).</summary>
-public record BayesHammerLibraryResultDto(string[] LeftReads, string[] RightReads, string[] SingleReads, int[] PairIndices);
+public record BayesHammerLibraryResultDto(string[] LeftReads, string[] RightReads, string[] SingleReads, int[] PairIndices, BayesHammerFastqDto? Fastq = null);
+
+/// <summary>The corrected FASTQ records as spades-hammer writes them: N-padded reads with their quality lines.</summary>
+public record BayesHammerFastqDto(string[] LeftReads, string[] LeftQualities, string[] RightReads, string[] RightQualities, string[] SingleReads, string[] SingleQualities);
 
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages. With layout "sga" the contigs are in <c>-contigs.fa</c> order on the SGA strand, <c>ContigIds</c> are the <c>contig-N</c> names and <c>VariantsFasta</c> is <c>-variants.fa</c>; "compact-unitig" leaves them null.</summary>
 public record StringGraphResultDto(

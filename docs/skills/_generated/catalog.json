@@ -133,6 +133,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L499"
   },
   {
+    "tool": "align_reads",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.Bowtie2ReferenceIndex.AlignReads",
+    "docPath": "docs/mcp/tools/alignment/align_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2ReferenceIndex.cs#L14"
+  },
+  {
     "tool": "alignment_statistics",
     "server": "Alignment",
     "methodId": "SequenceAligner.CalculateStatistics",
@@ -252,6 +259,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2272"
   },
   {
+    "tool": "bwa_bwasw",
+    "server": "Alignment",
+    "methodId": "BwaMemIndex.AlignBwaSw",
+    "docPath": "docs/mcp/tools/alignment/bwa_bwasw.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaSw.cs"
+  },
+  {
     "tool": "bwa_mem",
     "server": "Alignment",
     "methodId": "BwaMemIndex.AlignSingleEnd",
@@ -284,7 +298,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
     "docPath": "docs/mcp/tools/alignment/correct_reads_bayes_hammer.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L133"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L147"
   },
   {
     "tool": "count_qmers",
@@ -334,6 +348,13 @@
     "methodId": "SequenceAssembler.EstimateGapSize",
     "docPath": "docs/mcp/tools/alignment/estimate_gap_size.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2349"
+  },
+  {
+    "tool": "estimate_idba_insert_distance",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.EstimateIdbaInsertDistance",
+    "docPath": "docs/mcp/tools/alignment/estimate_idba_insert_distance.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaLocal.cs#L25"
   },
   {
     "tool": "estimate_insert_size",
@@ -637,6 +658,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68"
   },
   {
+    "tool": "sga_preprocess",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaPreprocess",
+    "docPath": "docs/mcp/tools/alignment/sga_preprocess.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L76"
+  },
+  {
     "tool": "sspace_scaffold",
     "server": "Alignment",
     "methodId": "SequenceAssembler.RunSspace",
@@ -677,6 +705,13 @@
     "methodId": "SequenceAssembler.RunCutadaptPipeline",
     "docPath": "docs/mcp/tools/alignment/trim_read_pairs.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L199"
+  },
+  {
+    "tool": "velveth_no_hash",
+    "server": "Alignment",
+    "methodId": "VelvetReadFiles.Read",
+    "docPath": "docs/mcp/tools/alignment/velveth_no_hash.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/VelvetReadFiles.cs#L95"
   },
   {
     "tool": "alphabet_pwm_score_pvalue",

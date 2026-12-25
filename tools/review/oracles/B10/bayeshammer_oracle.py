@@ -38,6 +38,8 @@ DEFAULTS = dict(qvoffset=None, trim_quality=4, filter_singletons=False, singleto
 # ---- libstdc++ std::sort / std::priority_queue helpers (bits/stl_algo.h, bits/stl_heap.h) ----------------------------------
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from libstdcxx_sort import std_sort  # noqa: E402,F401
+import spades_edgeid_oracle as eo  # noqa: E402  (XXH3-64, packed words)
+from spades_oracle import mphf_positions  # noqa: E402  (boomphf; needs the system libxxhash)
 
 
 def _push_heap2(a, hole, top, value, comp):
@@ -100,9 +102,11 @@ class Rd:
     def __init__(self, seq, qual):
         self.seq = seq
         self.qual = list(qual)
+        self.ltrim = 0
+        self.rtrim = 0
 
     def trim(self, thr):
-        """Read::trimNsAndBadQuality"""
+        """Read::trimNsAndBadQuality + Read::trimLeftRight (the right test compares the untrimmed right index with the left-trimmed length: up to 2*ltrim bad tail bases stay)"""
         n = len(self.seq)
         start = 0
         while start < n and not (self.seq[start] != 'N' and self.qual[start] > thr):
@@ -114,8 +118,13 @@ class Rd:
             self.seq = ""
             self.qual = []
             return 0
-        self.seq = self.seq[start:end + 1]
-        self.qual = self.qual[start:end + 1]
+        kept = n - start
+        if end - start + 1 < kept and end < kept - start - 1:
+            kept = end - start + 1
+        self.ltrim += start
+        self.rtrim += n - start - kept
+        self.seq = self.seq[start:start + kept]
+        self.qual = self.qual[start:start + kept]
         return len(self.seq)
 
 
@@ -264,6 +273,24 @@ class Data:
         return len(self.kmers) + len(self.extra) - 1
 
 
+def seg_hash(kmer):
+    """XXH3_64bits of the 64-bit word of a 21-mer (Seq::GetHash; bucket of the k-mer index)"""
+    return eo.xxh3_64(b''.join(w.to_bytes(8, 'little') for w in eo.words(kmer)))
+
+
+def index_order(kmers, segments=16):
+    """KMerIndex::seq_idx order of hammer: count_numfiles = 16 buckets (XXH3 * 16 >> 64), inside a bucket the boomphf rank"""
+    out = []
+    buckets = [[] for _ in range(segments)]
+    for k in kmers:
+        buckets[(seg_hash(k) * segments) >> 64].append(k)
+    for b in buckets:
+        if b:
+            pos = mphf_positions(b)
+            out += sorted(b, key=lambda k: pos[k])
+    return out
+
+
 def build_data(reads, o):
     counts = {}
     if o["filter_singletons"]:
@@ -285,7 +312,7 @@ def build_data(reads, o):
                 continue
             ks.add(kmer)
             ks.add(rc(kmer))
-    return Data(sorted(ks))
+    return Data(index_order(sorted(ks)))
 
 
 def fill_data(data, reads, o):
@@ -316,7 +343,7 @@ def hamming_cluster(data):
         for idx in range(start, end):
             kmer = data.kmers[idx]
             kr = rc(kmer)
-            if kmer > kr:
+            if seg_hash(kmer) > seg_hash(kr):
                 continue
             rckidx = -1
             for k in range(K):
@@ -801,7 +828,13 @@ def hammer(lib, opts):
 
     left, right, single = mk(lib.get("left", [])), mk(lib.get("right", [])), mk(lib.get("single", []))
     stats = {}
+    def reread(lst):
+        """the next iteration reads the written file: trimmed bases are 'N' with Phred 2 (Read::print)"""
+        return [Rd("N" * r.ltrim + r.seq + "N" * r.rtrim, [2] * r.ltrim + r.qual + [2] * r.rtrim) for r in lst]
+
     for it in range(o["max_iterations"]):
+        if it > 0:
+            left, right, single = reread(left), reread(right), reread(single)
         flat = left + right + single
         data = build_data(flat, o)
         fill_data(data, flat, o)
@@ -824,6 +857,7 @@ def hammer(lib, opts):
             res = []
             for r in lst:
                 rr = Rd(r.seq, r.qual)
+                rr.ltrim, rr.rtrim = r.ltrim, r.rtrim
                 rr.trim(o["trim_quality"])
                 if len(rr.seq) >= K:
                     ok = correct_one_read(data, rr, ctr)

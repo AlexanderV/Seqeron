@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bwa_bwasw",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BwaMemIndex.AlignBwaSw",
+  "docRef": "Seqeron.Genomics.Alignment/BwaSw.cs",
+  "description": "Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference names (SN), one per sequence; [] with indexPrefix."
+      },
+      "referenceSequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference sequences; [] with indexPrefix."
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reads (mate 1 when reads2 is given)."
+      },
+      "reads2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Mate 2 of each read (paired-end mode); omit for single-end.",
+        "default": null
+      },
+      "readNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read names (a trailing /digit is removed); default read1, read2, ...",
+        "default": null
+      },
+      "qualities": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *).",
+        "default": null
+      },
+      "qualities2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of reads2.",
+        "default": null
+      },
+      "indexPrefix": {
+        "type": "string",
+        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb on the server); replaces referenceNames / referenceSequences.",
+        "default": null
+      },
+      "matchScore": {
+        "type": "integer",
+        "description": "-a score of a match.",
+        "default": 1
+      },
+      "mismatchPenalty": {
+        "type": "integer",
+        "description": "-b mismatch penalty.",
+        "default": 3
+      },
+      "gapOpen": {
+        "type": "integer",
+        "description": "-q gap open penalty.",
+        "default": 5
+      },
+      "gapExtension": {
+        "type": "integer",
+        "description": "-r gap extension penalty.",
+        "default": 2
+      },
+      "minScore": {
+        "type": "integer",
+        "description": "-T score threshold divided by the match score.",
+        "default": 30
+      },
+      "bandWidth": {
+        "type": "integer",
+        "description": "-w band width.",
+        "default": 50
+      },
+      "maskLevel": {
+        "type": "number",
+        "description": "-m mask level of overlapping hits on the read.",
+        "default": 0.5
+      },
+      "coefficient": {
+        "type": "number",
+        "description": "-c coefficient of the length-dependent threshold c * ln(read length).",
+        "default": 5.5
+      },
+      "zBest": {
+        "type": "integer",
+        "description": "-z Z-best.",
+        "default": 1
+      },
+      "maxSeedInterval": {
+        "type": "integer",
+        "description": "-s maximum seeding interval size.",
+        "default": 3
+      },
+      "seedsToSkipReverse": {
+        "type": "integer",
+        "description": "-N number of seeds that skips the reverse alignment (twice this is the chaining threshold).",
+        "default": 5
+      },
+      "maxChainGap": {
+        "type": "integer",
+        "description": "-G maximum gap during chaining.",
+        "default": 10000
+      },
+      "maxInsert": {
+        "type": "integer",
+        "description": "-I pairs with an insert of this size or more are not used to infer the insert-size distribution.",
+        "default": 20000
+      },
+      "markSecondary": {
+        "type": "boolean",
+        "description": "-M: flag 0x100 on every hit of a read after the first.",
+        "default": false
+      },
+      "hardClip": {
+        "type": "boolean",
+        "description": "-H: hard clipping instead of soft clipping.",
+        "default": false
+      },
+      "skipMateRescue": {
+        "type": "boolean",
+        "description": "-S: no Smith-Waterman mate rescue (paired-end).",
+        "default": false
+      },
+      "appendComment": {
+        "type": "boolean",
+        "description": "-C: append a read comment of the form XX:t:value to the record.",
+        "default": false
+      },
+      "comments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read comments (text after the read name), for appendComment.",
+        "default": null
+      },
+      "comments2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Comments of reads2.",
+        "default": null
+      }
+    },
+    "required": [
+      "referenceNames",
+      "referenceSequences",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "header": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "One @SQ line per reference sequence (no @PG)."
+      },
+      "records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readIndex": {
+              "type": "integer"
+            },
+            "mate": {
+              "type": "integer"
+            },
+            "flag": {
+              "type": "integer"
+            },
+            "referenceName": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "mapq": {
+              "type": "integer"
+            },
+            "cigar": {
+              "type": "string"
+            },
+            "mateReferenceName": {
+              "type": "string"
+            },
+            "matePosition": {
+              "type": "integer"
+            },
+            "templateLength": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "quality": {
+              "type": "string"
+            },
+            "editDistance": {
+              "type": "integer"
+            },
+            "mismatchString": {
+              "type": "string"
+            },
+            "alignmentScore": {
+              "type": "integer"
+            },
+            "suboptimalScore": {
+              "type": "integer"
+            },
+            "sam": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "One object per SAM record in bwa order: readIndex, mate (0 single end, 1 / 2 paired), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, alignmentScore, suboptimalScore, sam (the whole line)."
+      }
+    },
+    "required": [
+      "header",
+      "records"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Quality length differs from the sequence, empty read, per-read arrays of a different length, invalid penalties (matchScore, gapExtension and zBest must be positive), indexPrefix together with in-memory reference arguments, or unreadable / inconsistent index files"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Single read",
+      "input": {
+        "referenceNames": [
+          "r"
+        ],
+        "referenceSequences": [
+          "ACGTTGCAGGATCCAGTACGATTTACGCAGGACTAGCATCAGGTTCAACGGATTACAGGCATGAGCCACCG"
+        ],
+        "reads": [
+          "GCAGGATCCAGTACGATTTACGCAGGACTAGCATCAGGTTCAACGGATTA"
+        ]
+      },
+      "output": {
+        "header": [
+          "@SQ\tSN:r\tLN:71"
+        ],
+        "records": [
+          {
+            "readIndex": 0,
+            "mate": 0,
+            "flag": 0,
+            "referenceName": "r",
+            "position": 6,
+            "mapq": 20,
+            "cigar": "50M",
+            "mateReferenceName": "*",
+            "matePosition": 0,
+            "templateLength": 0,
+            "sequence": "GCAGGATCCAGTACGATTTACGCAGGACTAGCATCAGGTTCAACGGATTA",
+            "quality": "*",
+            "editDistance": 0,
+            "mismatchString": null,
+            "alignmentScore": 50,
+            "suboptimalScore": 0,
+            "sam": "read1\t0\tr\t6\t20\t50M\t*\t0\t0\tGCAGGATCCAGTACGATTTACGCAGGACTAGCATCAGGTTCAACGGATTA\t*\tAS:i:50\tXS:i:0\tXF:i:3\tXE:i:1\tNM:i:0"
+          }
+        ]
+      }
+    }
+  ]
+}

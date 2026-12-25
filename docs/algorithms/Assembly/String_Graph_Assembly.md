@@ -14,7 +14,7 @@ A **string graph** is the overlap graph of the non-contained reads from which ev
 (Myers 2005 [1]). A walk in it spells a path of the genome; branch vertices mark repeats longer than the reads and end the
 unbranched paths (**unitigs**), so, unlike the GREEDY layout of [OLC](Overlap_Layout_Consensus.md), no read is placed by
 guessing. `SequenceAssembler.AssembleStringGraph` is, **by default (R16-WP16, F1500-F1509), the real SGA pipeline** (`StringGraphOptions.Layout` null / `StringGraphLayout.Sga`; double-stranded and ungapped):
-`sga preprocess -p 0` (`SgaPreprocess`: upper-case, reads shorter than 40 bases or with an ambiguous base dropped), `sga index` + `sga overlap -m MinOverlap -e 1 − MinIdentity` (`SgaOverlapAsqg`: irreducible overlaps, the
+`sga preprocess -p 0` (`SgaPreprocess`: upper-case, reads shorter than 40 bases, with an ambiguous base or starting like a PCR-free primer dropped), `sga index` + `sga overlap -m MinOverlap -e 1 − MinIdentity` (`SgaOverlapAsqg`: irreducible overlaps, the
 `ED` record order of the real program) and `sga assemble` (`AssembleSgaAsqg`: containment rounds, `simplify`, trim rounds, `simplify`, smoothing rounds, `simplify`, `renameVertices("contig-")`, vertex hash order),
 see §2.3. The earlier compact-unitig route (`Layout = CompactUnitig`; the only route for single-strand graphs and `allowIndels`) runs: (1) containment removal, (2) overlap graph with edge overhang lengths,
 (3) Myers transitive edge reduction, (4) the SGA `assemble` graph clean-up (edge cap, tip trimming, small-repeat resolution, bubble smoothing; Simpson & Durbin 2012 [2]), (5) unitig layout and
@@ -84,7 +84,7 @@ and edge-cap decisions can differ from the all-overlaps path; the Myers reductio
 
 ### 2.3 The SGA route (default of `AssembleStringGraph`; R16-WP16, F1500-F1509)
 
-`AssembleStringGraph(reads)` = `AssembleSgaStringGraph(reads)`: (1) `SgaPreprocess` (`sga preprocess -p 0` defaults: `--min-length 40`, ambiguous bases discard the read, no quality trimming / dust / primer screen); (2) `SgaOverlapAsqg`
+`AssembleStringGraph(reads)` = `AssembleSgaStringGraph(reads)`: (1) `SgaPreprocess` (`sga preprocess -p 0` defaults: `--min-length 40`, ambiguous bases discard the read, primer check on; see below); (2) `SgaOverlapAsqg`
 (`sga index` + `sga overlap -m M -e E`, irreducible overlaps): the ASQG text is the header `HT VN:i:1 ER OL IN CN:i:1 TE`, one `VT id seq SS:i:n` per read in input order and the `ED` records in the order of the hits file
 (`FindOverlapsFmIndex(...).Hits`: reads in input order; per read the block list order of `overlapReadExact` / `overlapReadInexact`; per block the suffix-array ranks; `convertHitsToASQG` / `parseHitsString` skip a record whose first id is
 ordinally lower than the second and a containment of a reversed query; a read shorter than `-m` returns at once); (3) `AssembleSgaAsqg` (`assemble.cpp` `assemble()`, §6.2) with `-x TipRounds`, `-l MinTipLength`, `-b BubbleRounds`, `-d/-g/--max-indel`, `-r`, `--max-edges`.
@@ -163,3 +163,14 @@ Repeats longer than the reads end unitigs (no read-pair resolution). The edge ca
 1. Myers EW. 2005. The fragment assembly string graph. *Bioinformatics* 21(Suppl 2):ii79–ii85. https://doi.org/10.1093/bioinformatics/bti1114
 2. Simpson JT, Durbin R. 2012. Efficient de novo assembly of large genomes using compressed data structures. *Genome Res* 22:549–556. https://doi.org/10.1101/gr.126953.111
 3. SGA source, https://github.com/jts/sga: `src/StringGraph/SGVisitors.cpp`, `SGSearch.cpp`, `SGA/assemble.cpp` (read 2026-12-03); 2026-12-04 additionally `GraphSearchTree.h`, `SGSearch.h`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `SGWalk.cpp`, `Bigraph/{Bigraph,Vertex,Edge}.cpp`.
+
+## `sga preprocess` switches (R32d)
+
+`SgaPreprocess(reads, SgaPreprocessOptions)` follows `SGA/preprocess.cpp` `processRead` in its order: ambiguity discard, `-h` hard clip, `-q` quality trim, `-f` quality filter, `--dust`, primer check, `-m` minimum length.
+
+- **Primer check (on by default, `--no-primer-check` = `PrimerCheck = false`).** `Util/PrimerScreen.cpp`: the read is discarded when its first 14 bases (the whole read if shorter) occur in `AATGATACGGCGACCACCGAGATCTACA` or `GATCGGAAGAGCGGTTCAGCAGGAATGC`; forward strand only.
+- **Dust (`--dust`, `--dust-threshold` 4.0).** `calculateDustScore`: Σ c(c−1)/2 over the trimers at positions 0 … L−4 (the last is not counted), divided by L−2; the read passes when the score is below the threshold.
+- **Quality trim (`-q`).** BWA's argmax of Σ(q − Phred) from the 3' end, applied only when the last base is below q, without BWA's minimum read length.
+- Not ported: `--permute-ambiguous` and `--sample` (C library random generator), adapter removal, GC filter, `--phred64`, `--suffix`, paired modes.
+
+`assemble_string_graph` takes `primerCheck` / `dustFilter` / `dustThreshold` (`StringGraphOptions.Preprocess`); `sga_preprocess` exposes the quality switches.
