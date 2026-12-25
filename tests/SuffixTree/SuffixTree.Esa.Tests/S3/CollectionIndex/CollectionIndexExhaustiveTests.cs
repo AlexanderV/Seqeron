@@ -47,7 +47,7 @@ public class CollectionIndexExhaustiveTests
     }
 
     [Test]
-    public void TheAllocationTest_At1e5Calls_InFiveWindows() => CollectionAllocationTests.Run(100_000, 5);
+    public void TheAllocationTest_At1e5Calls_InFiveWindows() => CollectionAllocationTests.Run(100_000, 5, allModes: true);
 
     [Test]
     public void Generated10000Collections_ContainersAnswerLikeTheMemoryForm()
