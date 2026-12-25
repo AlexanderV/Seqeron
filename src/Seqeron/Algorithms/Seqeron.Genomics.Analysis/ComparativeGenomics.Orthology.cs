@@ -340,6 +340,10 @@ public static partial class ComparativeGenomics
     /// best inter-species hit of both genes, with confidence values; merging, deletion and division of overlapping groups;
     /// reassignment of the members of a group left empty on one side.
     /// </summary>
+    /// <remarks>
+    /// InParanoid's optional bootstrap values of seed orthologs are not computed: the published description does not define
+    /// the resampling (docs/Evidence/COMPGEN-ORTHO-001-Evidence.md).
+    /// </remarks>
     /// <param name="idsA">All proteins of species A, in FASTA order (the order breaks ties).</param>
     /// <param name="idsB">All proteins of species B.</param>
     /// <param name="hitsAB">Hits A→B, per query in decreasing score order.</param>

@@ -128,7 +128,13 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 **Not implemented:**
 
 - Multi-genome ortholog groups (COG, OrthoMCL, MultiParanoid) [2][5].
-- InParanoid's optional bootstrap confidence of seed orthologs (off by default in InParanoid 4.1; uses the external `seqstat.jar`).
+- InParanoid's optional bootstrap confidence of seed orthologs (off by default in InParanoid 4.1; uses the external
+  `seqstat.jar`). **Blocked:** the published description does not define the resampling. Remm et al. 2001 [4] say that the
+  columns of the alignments A1B1 and A1B2 are sampled with replacement, "considering an insertion as a single unit", and
+  that the value is the fraction of samples that support B1 over B2 (B2 = first alternative ortholog not clustered in the
+  group; repeated as B1: A1 against A2). They do not say whether the two alignments are resampled jointly (by the column of
+  the shared sequence) or independently, how an equal score counts, how a gap unit is scored in a sample, or how many
+  samples are drawn. These change the value: see the numbers in [COMPGEN-ORTHO-001-Evidence.md](../../../docs/Evidence/COMPGEN-ORTHO-001-Evidence.md).
 - Further HSPs of a protein pair: the built-in search keeps the best local alignment, whereas InParanoid adds up the
   non-overlapping HSPs of a pair. Pass BLASTP hits to `FindInParanoidGroupsFromHits` to use them.
 

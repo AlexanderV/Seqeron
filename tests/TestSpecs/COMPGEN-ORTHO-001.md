@@ -203,4 +203,6 @@ confidence 0.5, out-paralog exclusion, 0.05 cut-off, score averaging, merge of e
 
 1. **Decision:** `FindOrthologs` was rewritten from a one-directional best hit to RBH to conform to Tatusov (1997) and Moreno-Hagelsieb (2008). The pre-existing behavior violated INV-1 and was a defect.
 2. **Decision:** `FindParalogs(genes, minIdentity, minCoverage)` added (Registry-listed method that did not exist) implementing within-genome mutual best hits per Fitch (1970) / Remm et al. (2001).
-3. **Assumption 1** (score metric) is documented and order-preserving for the evidence datasets; the correctness-critical reciprocity logic is source-backed, so it does not block completion.
+3. **Blocked:** InParanoid's bootstrap values of seed orthologs have no tests because the published description does not
+   define the resampling (Evidence, "InParanoid bootstrap of seed orthologs"); no reference-tool run was made.
+4. **Assumption 1** (score metric) is documented and order-preserving for the evidence datasets; the correctness-critical reciprocity logic is source-backed, so it does not block completion.
