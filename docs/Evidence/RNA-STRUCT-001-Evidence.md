@@ -453,33 +453,29 @@ contains two NNDB special-GU-closure hairpins (−2.2 each). No algorithmic resi
 - NNDB Turner 1999 pages `rna.urmc.rochester.edu/NNDB/turner_1999/` (Watson-Crick, GU, hairpin, bulge, internal,
   multibranch, exterior, coaxial, terminal-mismatch, dangling-end pages with their worked examples and figures) and
   tables `parameter_tables/turner_1999/tuner_1999_*_dg.txt`.
-- NNDB enthalpy tables `parameter_tables/turner_2004_rnastructure/turner_2004_{watson_crick_stack,terminal_mismatch,dangle}_dh.txt`
-  (the NNDB publishes no Turner 1999 enthalpy tables).
-- Mathews, Sabina, Zuker, Turner (1999) multiloop constants as quoted by arXiv:2503.20977 ("T99 = (3.4, 0, 0.4)") and
-  arXiv:1509.04090; the article itself and Xia et al. (1998) were **not** opened (paywalled).
+- The Mathews et al. (1999) article and Xia et al. (1998) were **not** opened (paywalled).
 - ViennaRNA 2.7.0 `COPYING` and `misc/rna_turner1999.par`; ViennaRNA 2.8.0 (python `RNA`) as oracle.
 
 ### Licence decision
-ViennaRNA's licence allows use and modification but restricts redistribution for a fee, which is not clearly compatible
-with this MIT repository. No number of `rna_turner1999.par` is stored here: the built-in set is generated from the NNDB
-and the papers, and the file can be supplied by the caller. UNAfold `*.DH` files were not opened or used.
+ViennaRNA's licence allows use and modification but restricts redistribution for a fee (not MIT). On the repository
+owner's decision of 2026-12-25 `rna_turner1999.par` is bundled unchanged, with its authors, citation, `COPYING` and
+`AUTHORS` beside it (`src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md`, `docs/THIRD_PARTY_DATA.md`). It replaced the earlier NNDB-generated set, which matched
+ViennaRNA's energies on only 1 077 of 3 000 sequences. UNAfold `*.DH` files were not opened or used.
 
 ### Oracle
 `tools/review/oracles/B12/gen_turner1999_oracle.py` → `TestData/RnaStructure/turner1999_oracle.jsonl.gz`: ViennaRNA
-2.8.0, `dangles = 2`, `noLP = 0`, 37 °C, with (a) the built-in file and (b) a seeded random perturbation of it
+2.8.0, `dangles = 2`, `noLP = 0`, 37 °C, with (a) its own `params_load_RNA_Turner1999()` against `Turner1999` and (b) a seeded random perturbation of the bundled file
 (`turner1999_synthetic.par.gz`, exercises every table of the reader): 2 400 + 800 MFE folds, 1 266 structure evaluations, and 300 + 300 folds of input with N / R / Y and lower-case letters
 (added 2026-12-24; DNA `T` is left out because ViennaRNA's special-hairpin lookup does not read it as U).
 
 ### NNDB 1999 worked examples
-Loop-term examples are reproduced to the 0.1 kcal/mol precision of the 1999 tables (tests T99-003, T99-004). Examples
+Loop-term examples are reproduced to the 0.1 kcal/mol precision of the parameter file (tests T99-003, T99-004). Examples
 that rest on terms ViennaRNA 2.x does not have (all-C penalty, special GU closure, GGUC context, coaxial stacking,
 terminal mismatch of a free duplex end under -d2) are not reproduced; the all-C case is asserted at its ViennaRNA value.
 
-### Measured agreement with ViennaRNA's own 1999 parameters (not committed as a corpus: needs the par file)
-3 000 random sequences, 10–300 nt, against ViennaRNA 2.8.0 `params_load_RNA_Turner1999()`, `-d2`, `noLP = 0`:
-parsed `rna_turner1999.par` — energy equal 3 000/3 000, structure identical 2 933, equal-energy alternative 67;
-built-in `Turner1999` — energy equal 1 077/3 000, structure identical 2 091, mean abs difference 0.34 kcal/mol
-(maximum 4.8). The built-in set therefore does **not** reproduce ViennaRNA's 1999 model exactly.
+### Measured agreement with ViennaRNA's own 1999 parameters
+3 000 random sequences, 10–300 nt, against ViennaRNA 2.8.0 `params_load_RNA_Turner1999()`, `-d2`, `noLP = 0`, with the
+file that is now bundled: energy equal 3 000/3 000, structure identical 2 933, equal-energy alternative 67.
 
 ### microPred dS (B13 consumer)
 1 973 shipped hairpins of `jrgreen7/SMIRP` `progs/HuntMi/results/{691_xtrclust,dme_500,anolis_positive,anolis_negative_pred}`
@@ -489,13 +485,11 @@ difference of `CalculateFreeEnergy` at 310.15 ± 1 K:
 | Parameters | Pearson (all 1 973) | Pearson (691 set) | mean bias, cal/(mol·K) | Pearson dS/L |
 |---|---|---|---|---|
 | Turner 2004 | 0.9294 | 0.9756 | +10.1 | 0.39 |
-| built-in `Turner1999` | 0.9540 | 0.9667 | −5.7 | 0.60 |
-| parsed `rna_turner1999.par` | 0.9729 | 0.9850 | −111.2 | 0.71 |
+| `Turner1999` (bundled file) | 0.9729 | 0.9850 | −111.2 | 0.71 |
 | ViennaRNA 2.8.0 T99 (eval at 27/47 °C) | 0.9729 | 0.9850 | −112.6 | 0.71 |
 
 The 0.985 quoted in request 3c is the 691-hairpin figure (bias −121.5), reproduced exactly. **Bias:** ViennaRNA shows
 the same one, so it is in its enthalpy tables relative to UNAfold's, not in this library. Setting the interior-loop
 enthalpy tables (int11/21/22 and interior mismatches) of the parsed file to zero moves the bias from −111 to −31;
 hairpin and multiloop/exterior mismatch enthalpies contribute about −19 and −15 separately. Which UNAfold values differ
-was not determined (its `*.DH` files may not be used). The small bias of the built-in set comes with its zero
-internal-loop enthalpies and is not evidence of correctness.
+was not determined (its `*.DH` files may not be used).

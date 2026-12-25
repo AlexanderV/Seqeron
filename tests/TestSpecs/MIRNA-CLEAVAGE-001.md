@@ -24,6 +24,8 @@
 | 5 | miRDeep2 `find_star` (rajewsky-lab/mirdeep2 `src/miRDeep2_core_algorithm.pl`, opened) | Star from mature: start = bp(end − 2 − off) − off, end = bp(start + off) + off + 2. |
 | 6 | Gu et al. (2012), *Cell* 151:900 (PMC3499986) | Loop counting = precision condition (cut 2 nt from a loop/bulge), not a placement rule. |
 | 7 | Zeng, Yi & Cullen (2005), *EMBO J* 24:138 (PMC544904, opened) | "From the junction of the loop and the adjacent stem, Drosha then cleaves approximately two helical RNA turns" (~22 bp along the stem, "allowance for distortions"): the opt-in `DroshaCountingRule.ApicalJunction` ruler (test DD2b). |
+| 10 | Auyeung et al. (2013) supplements, owner-supplied 2026-12-25 (`NIHMS459086-supplement-02.xlsx` Table S2, `-supplement-03.pdf` Fig. S7F) | Human UGU/GUG window = P22, P23, P24 (P1 = first nt after the 5p cut); per-position fractions of Table S2 reproduce the heat map; window enrichment human / zebrafish / fly significant, C. elegans not (F62, Evidence "Apical UGU/GUG window"). |
+| 11 | Roden et al. (2017), Genome Res 27:374, Supplemental Material (HairpIndex MATLAB code) + Supplemental Table S1 (owner-supplied) | The only published algorithm that locates the stem base (ssRNA-dsRNA junction) of a folded RNA and the apical UGUG/UGU (start at the 5' base of the apical pair), basal UG, CNNC (3..12 nt 3' of the stem base); implemented as `AnalyzeHairpIndex` (literal port), 1776/1784 apical loops and 1784/1784 motif calls equal to Table S1 with ViennaRNA 2.8 folds (F62). |
 | 9 | miRBase 23.1 (hairpin.fa, mature.fa, hsa.gff3; public domain per README §4 / `download/LICENSE`) + UCSC hg38 flanks (93 x ±30 nt) | Oracle for the 5p/3p product positions on 371 human hairpins (F54): `docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md`. |
 | 8 | miRBase hairpins MI0000077, MI0000060, MI0000070, MI0000088, MI0000681 + UCSC hg38 flanks + ViennaRNA 2.8 RNA.fold | Real pri-miRNA oracle (see §4). |
 
@@ -33,16 +35,17 @@
 `PredictDroshaDicerCleavage(string sequence, int basalJunction, string? dotBracket, DicerCountingRule dicerRule = FivePrimeCounting)` → `DroshaDicerCleavage?`
 
 - **Source:** `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs`
+- **F62 tests:** `Unit/Annotation/MiRnaAnalyzer_HairpIndex_Tests.cs` (H1-H9 hand-derived hairpins, 30 Roden Table S1 rows `MiRnaHairpIndexReferenceData`, U1-U4 Auyeung window incl. 11 Table S2 rows and the cleavage-result flag), heavy `Properties/B13HeavyHairpIndex.cs` (4: definitional invariants on 2500 random structures, DNA/lowercase invariance, stem-length floor, window definition + shift), MCP `PredictDroshaDicerCleavageTests` (apical flags) + `MiRnaToolDelegationTests`.
 - **Tests:** `Unit/Annotation/MiRnaAnalyzer_PreMiRna_Tests.cs` (DD1–DD14, DD2b), `MiRnaAnalyzer_StructureCleavageKernels_Tests.cs`, `MiRnaAnalyzer_ContextScoreAssembly_Tests.cs` (CNNC bound), heavy tier `Fuzzing/MiRnaCleavageFuzzTests.cs`, `Properties/MiRnaProperties.cs`, `Metamorphic/MiRnaMetamorphicTests.cs`, `Algebraic/MiRnaAlgebraicTests.cs`, `Combinatorial/MiRnaCombinatorialTests.cs`.
 
 ## 3. Contract / Invariants
 
 - Input normalised (upper, T→U); structure = caller dot-bracket (must be balanced and same length, else `ArgumentException`) or `RnaSecondaryStructure.CalculateMfeStructure`.
 - `basalJunction` must be the 5' base of a pair; the unbranched stem from it is walked pair by pair (interior loops and bulges crossed, a multiloop ends it).
-- `DroshaCountingRule.ApicalJunction` (opt-in 5-argument overload): `DroshaCut5'` = 5' base of the 22nd pair counted from the apical junction pair (innermost pair of the unbranched stem); needs ≥ 22 pairs. Apical UGU/GUG stays unflagged (BLOCKED, no reproducible window: see B13.md WP-8).
+- `DroshaCountingRule.ApicalJunction` (opt-in 5-argument overload): `DroshaCut5'` = 5' base of the 22nd pair counted from the apical junction pair (innermost pair of the unbranched stem); needs ≥ 22 pairs. The apical UGU/GUG flag (`ApicalUguGugStarts` / `HasApicalUguGugMotif`) = UGU or GUG STARTING at P22..P24 from the 5p cut (Auyeung 2013 Fig. S7F, F62; `FindApicalUguGugMotifs`).
 - `DroshaCut5' = 5' base of pair 12` (11 bp below it); `DroshaCut3' = partner(DroshaCut5') + 2`.
 - 5' counting: 5p = [DroshaCut5', +21]; 3p = [find_star start, DroshaCut3']. 3' counting: 3p = [DroshaCut3' − 21, DroshaCut3']; 5p end = partner(3p start + off) + off + 2.
-- `MatureEnd < StarStart` (opposite arms). `HasBasalUgMotif`: U at DroshaCut5' − 14, G at − 13. `HasCnncMotif`: C..C starting at DroshaCut3' + 16..18.
+- `MatureEnd < StarStart` (opposite arms). `HasBasalUgMotif`: U at DroshaCut5' − 14, G at − 13. `ApicalUguGugStarts`: 0-based starts of UGU/GUG at DroshaCut5' + 21..23 (P22..P24). `HasCnncMotif`: C..C starting at DroshaCut3' + 16..18.
 - `null`: null/empty, junction ∉ [0,len), junction not a 5' pair base, < 12 stem pairs, a product off the sequence or not on opposite arms. No LimitationPolicy guard (nothing approximate is returned).
 
 ## 4. Cross-check / Differential Oracle

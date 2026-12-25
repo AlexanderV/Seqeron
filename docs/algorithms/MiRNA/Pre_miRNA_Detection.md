@@ -116,9 +116,13 @@ classifier:
   from RNAfold structures [12].
 - **Motifs (confidence flags, not required) [12]:** positions are numbered from the Drosha sites
   (negative = upstream of the 5p cut, positive = downstream of the 3p cut). `HasBasalUgMotif` = U at −14
-  and G at −13; `HasCnncMotif` = a C-N-N-C starting at +16..+18. The apical UGU/GUG motif is not flagged:
-  the paper gives only "enrichment in this region of the loop" (window in Fig. S7F; P22–P24 in Fig. 7A vs
-  UGUG at P24–P27 for mir-30a, which RNAfold pairs in the apical stem), so there is no reproducible rule.
+  and G at −13; `HasCnncMotif` = a C-N-N-C starting at +16..+18; `HasApicalUguGugMotif` / `ApicalUguGugStarts` = a
+  UGU or GUG trinucleotide STARTING at P22, P23 or P24 (P1 = the first nucleotide after the 5p cut; Fig. S7F "Human
+  UGU/GUG window", read from the owner-supplied supplement in F62; `FindApicalUguGugMotifs`). The window is purely
+  positional; the mir-30a UGUG (P24–P27) starts at P24 and is inside; Fang & Bartel's designed apical UGU (stem position
+  35 = P22) is the left edge. The structure-anchored definition of Roden et al. 2017 (UGU/UGUG starting at the 5' base
+  of the apical pair, stem base, basal UG and CNNC 3..12 nt after the stem base of a folded RNA) is implemented
+  separately as `AnalyzeHairpIndex` (literal port of the authors' MATLAB code; Evidence file, F62).
 - Gu et al. 2012 "loop counting" is a precision condition (Dicer cuts accurately when the cut is 2 nt from
   a loop/bulge), not a rule that places a cut; it is not a counting option.
 

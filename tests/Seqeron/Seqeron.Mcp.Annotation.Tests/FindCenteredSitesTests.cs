@@ -24,6 +24,16 @@ public class FindCenteredSitesTests
     }
 
     [Test]
+    public void FindCenteredSites_Binding_SingleMismatch_OptIn()
+    {
+        char[] c = Rc(MiRnaTestSequences.Let7a.Substring(3, 12)).ToCharArray();
+        c[15 - 9] = 'C';   // nt 9 opposite a mismatch
+        string utr = "GGGGGGGGGG" + new string(c) + "GGGGGGGGGG";
+        Assert.That(AnnotationTools.FindCenteredSites(utr, Let7a).Sites, Is.Empty);
+        Assert.That(AnnotationTools.FindCenteredSites(utr, Let7a, allowSingleMismatch: true).Sites, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void FindCenteredSites_Binding_12ntRun_Nt4to15()
     {
         // Mirrors Seqeron.Genomics.Tests FindCenteredSites_12ntRun_Nt4to15_Found (Shin 2010: 11-12 contiguous pairs at nt 4-15).

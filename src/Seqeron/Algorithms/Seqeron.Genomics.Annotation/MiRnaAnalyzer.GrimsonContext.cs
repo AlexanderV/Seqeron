@@ -170,17 +170,24 @@ public static partial class MiRnaAnalyzer
     /// <see cref="FindThreePrimeCompensatorySites"/> (Friedman et al. 2009 thresholds) is not reported as
     /// centered. Pass <c>false</c> for the bare 11-contiguous-pair rule.
     /// </param>
+    /// <param name="allowSingleMismatch">
+    /// When <c>true</c> also reports the "near-perfect" 11-mer class analysed by Shin et al. 2010 (Fig. S1D/F legend):
+    /// 10 of the 11 positions of a window (nt 4–14 or nt 5–15) are Watson–Crick pairs and the remaining position is a
+    /// mismatch or G:U wobble. A defect at the first or the last position of the window is excluded, as in the paper
+    /// (those sites are perfect 10-mers). Default <c>false</c>: only perfect runs.
+    /// </param>
     /// <remarks>
     /// <see cref="TargetSite.Start"/>/<see cref="TargetSite.End"/> span the contiguous paired run (11 or 12 nt,
     /// <see cref="TargetSite.SeedMatchLength"/>); the duplex fields are built like those of
     /// <see cref="FindTargetSites"/>. TargetScan has no coefficients for centered sites, so
     /// <see cref="TargetSite.Score"/> is 0 and <see cref="TargetSite.ContextScore"/> is <c>null</c>.
     /// The miRNA must be at least 15 nt long (nt 4–15 are examined); a shorter miRNA yields no sites.
+    /// The near-perfect class (<paramref name="allowSingleMismatch"/>) follows the Shin et al. supplement (Fig. S1D/F legend).
     /// Shin's wording "without substantial pairing to either the 5' or the 3' ends" has no published
     /// number and is not tested (see docs/Validation/review-2026-09/B13.md F61).
     /// </remarks>
     public static IEnumerable<TargetSite> FindCenteredSites(
-        string mRnaSequence, MiRna miRna, bool excludeThreePrimeCompensatory = true)
+        string mRnaSequence, MiRna miRna, bool excludeThreePrimeCompensatory = true, bool allowSingleMismatch = false)
     {
         if (string.IsNullOrEmpty(mRnaSequence) || string.IsNullOrEmpty(miRna.Sequence))
             yield break;
@@ -200,9 +207,8 @@ public static partial class MiRnaAnalyzer
                 seed = i + lastNt - nt < mrna.Length && Paired(nt);
             if (seed) continue;   // a canonical seed site, not a centered one
 
-            bool run4to14 = true, run5to15 = true;
-            for (int nt = 4; nt <= 14; nt++) run4to14 &= Paired(nt);
-            for (int nt = 5; nt <= 15; nt++) run5to15 &= Paired(nt);
+            bool run4to14 = CenteredWindowPairs(4, 14, Paired, allowSingleMismatch);
+            bool run5to15 = CenteredWindowPairs(5, 15, Paired, allowSingleMismatch);
             if (!run4to14 && !run5to15) continue;
 
             if (excludeThreePrimeCompensatory
@@ -218,6 +224,20 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // True when nt from..to are all Watson–Crick pairs, or (allowSingleMismatch) exactly one interior position
+    // (not the first or last of the window) is a mismatch / wobble and the rest are Watson–Crick pairs.
+    private static bool CenteredWindowPairs(int from, int to, Func<int, bool> paired, bool allowSingleMismatch)
+    {
+        int defects = 0, defectNt = 0;
+        for (int nt = from; nt <= to; nt++)
+        {
+            if (paired(nt)) continue;
+            if (!allowSingleMismatch || ++defects > 1) return false;
+            defectNt = nt;
+        }
+        return defects == 0 || (defectNt != from && defectNt != to);
+    }
+
     #endregion
 
     #region 3'-compensatory sites (Friedman et al. 2009; Bartel 2009)
@@ -229,6 +249,13 @@ public static partial class MiRnaAnalyzer
     public const double CompensatoryMinScoreMismatch = 7.0;
 
     /// <summary>
+    /// Friedman et al. 2009 Table 1: minimum branch-length score (conservation) of a 3'-compensatory site — defined for
+    /// Friedman's own tree (UCSC 28-genome vertebrate alignments, branch lengths by DNAML; the 3'UTR analysis used 22 non-fish genomes); the TargetScan trees bundled here have a different scale (see
+    /// <see cref="FindThreePrimeCompensatorySites"/>). Default of the optional conservation filter.
+    /// </summary>
+    public const double CompensatoryMinBranchLength = 1.0;
+
+    /// <summary>
     /// Finds 3'-compensatory sites (Friedman et al. 2009, Genome Res 19:92; Bartel 2009, Cell 136:215): a 7mer-m8,
     /// 7mer-A1 or 8mer seed match that carries exactly ONE imperfection — a G:U wobble or a single-nucleotide
     /// mismatch — opposite miRNA nt 2–7, compensated by 3' pairing (Grimson et al. 2007 3'-pairing score) of at
@@ -238,15 +265,36 @@ public static partial class MiRnaAnalyzer
     /// <param name="miRna">The query miRNA.</param>
     /// <param name="minScoreGu">3'-pairing score cut-off for a G:U wobble site (default 6.0 = Friedman 2009 Table 1).</param>
     /// <param name="minScoreMismatch">3'-pairing score cut-off for a mismatch site (default 7.0 = Friedman 2009 Table 1).</param>
+    /// <param name="branchLengthScore">
+    /// Optional conservation filter (Friedman 2009 Table 1: "branch length ≥ 1.0"): the branch-length score of a found
+    /// site (the total branch length of the species in which that site is perfectly aligned, see
+    /// <see cref="ComputeBranchLengthScore"/>). <c>null</c> (default) = no conservation filter. Build one from a
+    /// multi-species 3'UTR alignment and a tree with <see cref="CreateAlignedSiteBranchLengthScorer"/>, or pass any
+    /// own function (the argument is the site as returned, coordinates relative to <paramref name="mRnaSequence"/>).
+    /// </param>
+    /// <param name="minBranchLength">
+    /// Minimum branch-length score for a site to be kept when <paramref name="branchLengthScore"/> is given
+    /// (<c>score ≥ minBranchLength</c>; default <see cref="CompensatoryMinBranchLength"/> = 1.0). Ignored without a scorer.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minBranchLength"/> is negative or not finite.</exception>
     /// <remarks>
     /// Definition, as published: "A mismatch or G:U wobble must occur opposite miRNA seed nucleotides 2–7" (Fig. 3
     /// legend); the site must otherwise be a 7mer or 8mer (nt 8 and/or the A opposite nt 1 present, nt 8 a
     /// Watson–Crick pair); Table 1 lists "all 7mer and 8mer G:U wobble sites with 3'-pairing score ≥ 6.0" and
     /// mismatched sites with a score ≥ 7.0 (bulged sites showed no conserved enrichment and are not emitted).
     /// The score is <see cref="ThreePrimePairingRaw"/> in the register of the equivalent canonical site
-    /// (Friedman: ≥ 6.5 ≙ ≥ 9 contiguous 3' pairs centred on nt 13–17, all validated examples). The conservation
-    /// filter (branch length ≥ 1.0) of Table 1 is a separate step and is not applied here. TargetScan 7/8 distributes
-    /// the resulting sets as data only, so no reference code exists; the numbers above are the published definition.
+    /// (Friedman: ≥ 6.5 ≙ ≥ 9 contiguous 3' pairs centred on nt 13–17, all validated examples). TargetScan 7/8
+    /// distributes the resulting sets as data only, so no reference code exists; the numbers above are the published definition.
+    /// <para>
+    /// Conservation filter (opt-in, <paramref name="branchLengthScore"/>): Table 1 additionally requires a branch
+    /// length ≥ 1.0 (legend, verbatim: "all 7mer and 8mer G:U wobble sites with 3'-pairing score ≥6.0 and branch length ≥1.0"). The legend attaches it to the G:U wobble list; it is applied here to every returned site
+    /// (the sentence for the mismatch list names only the human 3'-pairing score), so the filter is a documented
+    /// choice, not a verified reading of the table. IMPORTANT: the value 1.0 is defined for Friedman's own tree (UCSC
+    /// 28-genome vertebrate alignments, branch lengths by DNAML; the 3'UTR analysis used the 22 non-fish genomes). The TargetScan 7 trees bundled in this library (84 species,
+    /// <see cref="GetTargetScanBinTree"/>; <see cref="GetTargetScanGenericTree"/>) have a different scale
+    /// (e.g. the bin thresholds of <see cref="TargetScanUtrBinThresholds"/> run from 0 to 5.78), so 1.0 has no fixed meaning there and
+    /// <paramref name="minBranchLength"/> stays a caller parameter; Friedman's tree itself is not bundled.
+    /// </para>
     /// Sites are returned as <see cref="TargetSiteType.ThreePrimeCompensatory"/>: Start/End as the canonical
     /// site of the same shape, <see cref="TargetSite.SeedMatchLength"/> = number of Watson–Crick pairs in nt 2–8,
     /// <see cref="TargetSite.Score"/> = 0 and <see cref="TargetSite.ContextScore"/> = null (no TargetScan coefficients).
@@ -254,7 +302,17 @@ public static partial class MiRnaAnalyzer
     /// </remarks>
     public static IEnumerable<TargetSite> FindThreePrimeCompensatorySites(
         string mRnaSequence, MiRna miRna,
-        double minScoreGu = CompensatoryMinScoreGu, double minScoreMismatch = CompensatoryMinScoreMismatch)
+        double minScoreGu = CompensatoryMinScoreGu, double minScoreMismatch = CompensatoryMinScoreMismatch,
+        Func<TargetSite, double>? branchLengthScore = null, double minBranchLength = CompensatoryMinBranchLength)
+    {
+        if (branchLengthScore is not null && !(double.IsFinite(minBranchLength) && minBranchLength >= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(minBranchLength), minBranchLength, "minBranchLength must be a finite value >= 0.");
+        return FindThreePrimeCompensatorySitesCore(mRnaSequence, miRna, minScoreGu, minScoreMismatch, branchLengthScore, minBranchLength);
+    }
+
+    private static IEnumerable<TargetSite> FindThreePrimeCompensatorySitesCore(
+        string mRnaSequence, MiRna miRna, double minScoreGu, double minScoreMismatch,
+        Func<TargetSite, double>? branchLengthScore, double minBranchLength)
     {
         if (string.IsNullOrEmpty(mRnaSequence) || string.IsNullOrEmpty(miRna.Sequence))
             yield break;
@@ -268,8 +326,11 @@ public static partial class MiRnaAnalyzer
         {
             var c = ClassifyThreePrimeCompensatory(mrna, mirna, n1, minScoreGu, minScoreMismatch);
             if (c is null) continue;
-            yield return CreateTargetSite(mrna, c.Value.Start, c.Value.End - c.Value.Start + 1, n1, mirna,
+            var site = CreateTargetSite(mrna, c.Value.Start, c.Value.End - c.Value.Start + 1, n1, mirna,
                 miRna.Name, TargetSiteType.ThreePrimeCompensatory, c.Value.WcPairs);
+            if (branchLengthScore is not null && !(branchLengthScore(site) >= minBranchLength))
+                continue;
+            yield return site;
         }
     }
 

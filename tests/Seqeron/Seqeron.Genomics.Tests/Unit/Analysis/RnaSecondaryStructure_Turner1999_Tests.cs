@@ -33,14 +33,14 @@ public class RnaSecondaryStructure_Turner1999_Tests
             .ToList();
 
     private static RnaEnergyParameters Model(string name) =>
-        name == "nndb" ? T99 : RnaEnergyParameters.ParseViennaRnaParameterFile(SyntheticText(), "synthetic");
+        name == "turner1999" ? T99 : RnaEnergyParameters.ParseViennaRnaParameterFile(SyntheticText(), "synthetic");
 
     // T99-001: MFE equals ViennaRNA 2.8.0 (-d2, noLP off, 37 °C) loaded with the same parameter file. A different
     // structure is accepted only as an equal-energy alternative (both structures evaluate to the MFE).
     // The "mfe_other" rows hold N / IUPAC and lower-case input (those bases never pair).
-    [TestCase("nndb", "mfe", 2400)]
+    [TestCase("turner1999", "mfe", 2400)]
     [TestCase("synthetic", "mfe", 800)]
-    [TestCase("nndb", "mfe_other", 300)]
+    [TestCase("turner1999", "mfe_other", 300)]
     [TestCase("synthetic", "mfe_other", 300)]
     public void Mfe_EqualsViennaRnaWithTheSameParameters(string model, string kind, int expectedRows)
     {
@@ -67,7 +67,7 @@ public class RnaSecondaryStructure_Turner1999_Tests
     }
 
     // T99-002: evaluation of given structures (Boltzmann samples and every listed special hairpin).
-    [TestCase("nndb")]
+    [TestCase("turner1999")]
     [TestCase("synthetic")]
     public void FreeEnergy_EqualsViennaRnaEvalStructure(string model)
     {
@@ -83,9 +83,8 @@ public class RnaSecondaryStructure_Turner1999_Tests
         Assert.That(failures, Is.Empty);
     }
 
-    // T99-003: NNDB Turner 1999 hairpin examples. The built-in set carries the published 1999 model at the
-    // 0.1 kcal/mol precision of the NNDB tables (AU end penalty 0.45 → 0.5), so totals differ from the page's
-    // 2-decimal arithmetic by ≤ 0.1. The ViennaRNA 2.x rules have no all-C penalty (6·0.3 + 1.6 in example 4).
+    // T99-003: NNDB Turner 1999 hairpin examples. The built-in set (ViennaRNA's file) is at 0.1 kcal/mol precision,
+    // so totals differ from the page's 2-decimal arithmetic by ≤ 0.1. The ViennaRNA 2.x rules have no all-C penalty (6·0.3 + 1.6 in example 4).
     [TestCase("CACAAAAAAAUGUG", "((((......))))", -1.3)]   // NNDB −1.4: 6-nt loop
     [TestCase("CACAGGAAAUGUG", "((((.....))))", -1.9)]     // NNDB −2.0: GA first mismatch
     [TestCase("CACCGAAAGGUG", "((((....))))", -7.2)]       // NNDB −7.2: tetraloop bonus CGAAAG
@@ -244,7 +243,7 @@ public class RnaSecondaryStructure_Turner1999_Tests
                 NUnit.Framework.Throws.TypeOf<FormatException>());
             Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text.Replace("# NINIO\n", "# NINIO\nabc ")),
                 NUnit.Framework.Throws.TypeOf<FormatException>());
-            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text.Replace("#END", "")),
+            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(System.Text.RegularExpressions.Regex.Replace(text, "# ?END", "")),
                 NUnit.Framework.Throws.TypeOf<FormatException>(), "a truncated file has no #END");
             Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text + "\n# NINIO\n1 2 3\n"),
                 NUnit.Framework.Throws.Nothing, "content after #END is ignored");
