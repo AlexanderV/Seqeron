@@ -984,13 +984,12 @@ public static partial class EpigeneticsAnalyzer
 
     #region Histone Modification Analysis
 
-    // ChromHMM models each chromatin mark as present/absent (binarized) before
-    // assigning a state (Ernst & Kellis 2012, Nat Methods 9:215-216; ChromHMM
-    // BinarizeBed/BinarizeBam). For marks already normalized to [0,1] a mark is "present"
-    // when its signal meets the presence call; the numeric call is a caller convention
-    // (ChromHMM itself binarizes read COUNTS with a Poisson tail, BinarizeReadCounts), 0.5
-    // being the midpoint of the normalized scale.
-    private const double DefaultMarkPresenceThreshold = 0.5;
+    // ChromHMM models each chromatin mark as present/absent (binarized) before assigning a state (Ernst & Kellis 2012,
+    // Nat Methods 9:215-216; ChromHMM BinarizeBed/BinarizeBam/BinarizeSignal). For marks already normalized by the caller a mark
+    // is "present" when its signal meets the presence call. ChromHMM's own numeric call on a signal track is the caller-chosen
+    // `-g signalthresh` (default 0 = "effectively not used", ChromHMM manual) and its read-count call is a Poisson tail
+    // (BinarizeReadCounts); neither yields a default for an arbitrary normalized scale, so `presenceThreshold` has NO default
+    // here (audit R3-A7.2): the caller states the call (former unsourced default 0.5, "midpoint of the normalized scale").
 
     /// <summary>
     /// Predicts the chromatin state at a locus from six histone-modification signals. By default
@@ -1015,7 +1014,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="h3k9me3">H3K9me3 signal (heterochromatin mark).</param>
     /// <param name="presenceThreshold">
     /// Inclusive presence call: a mark counts as present when its signal is
-    /// &gt;= this value. Defaults to <see cref="DefaultMarkPresenceThreshold"/>.
+    /// &gt;= this value (ChromHMM <c>-g signalthresh</c> semantics: "met or exceeded"); required, no default (ChromHMM's own default 0 means "not used").
     /// </param>
     /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     /// <returns>The predicted <see cref="ChromatinState"/>.</returns>
@@ -1026,7 +1025,7 @@ public static partial class EpigeneticsAnalyzer
         double h3k36me3,
         double h3k27me3,
         double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold,
+        double presenceThreshold,
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
         => method switch
         {
@@ -1054,7 +1053,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="method">How the state is called (default: the published Roadmap 18-state model).</param>
     public static IEnumerable<HistoneModification> AnnotateHistoneModifications(
         IEnumerable<(int Start, int End, string Mark, double Signal)> modifications,
-        double presenceThreshold = DefaultMarkPresenceThreshold,
+        double presenceThreshold,
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
     {
         ArgumentNullException.ThrowIfNull(modifications);
@@ -1121,6 +1120,15 @@ public static partial class EpigeneticsAnalyzer
 
     #region Chromatin Accessibility
 
+    // `macs3 bdgpeakcall --help` (MACS 3.1.0): -c/--cutoff "DEFAULT: 5", -l/--min-length "DEFAULT: 200", -g/--max-gap "DEFAULT: 30"
+    // (audit R3-A7.1; the former 0.5/100/50 had no source).
+    /// <summary>MACS3 <c>bdgpeakcall -c</c> default (5).</summary>
+    public const double MacsBdgPeakCallCutoff = 5;
+    /// <summary>MACS3 <c>bdgpeakcall -l</c> default (200 bp).</summary>
+    public const int MacsBdgPeakCallMinLength = 200;
+    /// <summary>MACS3 <c>bdgpeakcall -g</c> default (30 bp).</summary>
+    public const int MacsBdgPeakCallMaxGap = 30;
+
     /// <summary>
     /// Identifies accessible chromatin regions from a per-position accessibility score track (ATAC-/DNase-seq): the
     /// <b>MACS3 <c>bdgpeakcall</c></b> narrow-peak caller (Zhang et al. 2008, Genome Biol 9:R137; MACS3
@@ -1142,15 +1150,15 @@ public static partial class EpigeneticsAnalyzer
     /// Verified bin-for-bin against <c>macs3 bdgpeakcall</c> 3.1.0 (EPIGEN-CHROM-001 oracle).
     /// </remarks>
     /// <param name="accessibilitySignal">(position, score) samples; order is irrelevant, positions must be distinct.</param>
-    /// <param name="threshold">Score cutoff (inclusive).</param>
-    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0).</param>
-    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0).</param>
+    /// <param name="threshold">Score cutoff (inclusive); default 5 = <c>macs3 bdgpeakcall -c</c> (<see cref="MacsBdgPeakCallCutoff"/>; on a MACS3 score track 5 is p = 1e-5).</param>
+    /// <param name="minWidth">Minimum peak length in bp (&gt;= 0); default 200 = <c>-l</c> (<see cref="MacsBdgPeakCallMinLength"/>).</param>
+    /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0); default 30 = <c>-g</c> (<see cref="MacsBdgPeakCallMaxGap"/>).</param>
     /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
-        double threshold = 0.5,
-        int minWidth = 100,
-        int maxGap = 50)
+        double threshold = MacsBdgPeakCallCutoff,
+        int minWidth = MacsBdgPeakCallMinLength,
+        int maxGap = MacsBdgPeakCallMaxGap)
         => FindAccessibleRegions(accessibilitySignal, threshold, minWidth, maxGap, binWidth: 1);
 
     /// <inheritdoc cref="FindAccessibleRegions(IEnumerable{ValueTuple{int, double}}, double, int, int)"/>

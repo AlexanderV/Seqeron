@@ -3437,7 +3437,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_conserved_genes", Title = "Comparative — Conserved Genes (Tettelin 2005)", ReadOnly = true)]
-    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins); fasta and tfasty are not run here.")]
+    [Description("Tettelin et al. (2005) gene conservation of strain A in strain B from FASTA results the caller computed: a gene is conserved if ssearch (protein vs B proteins), fasta (gene DNA vs B genome DNA) or tfasty (protein vs B genome DNA) reports one alignment with >= 50% identity over >= 50% of the protein / gene length. Inputs are the queries of strain A and the three tabular (-m 8) outputs. The ssearch search can instead be run here by giving strain B's proteins (otherProteins), and the fasta and tfasty searches by giving strain B's genome sequences (otherGenome).")]
     public static FindConservedGenesResult FindConservedGenes(
         [Description("Predicted proteins of strain A (sequence = amino acids).")] GeneInput[] proteins,
         [Description("Predicted ORFs of strain A (sequence = DNA), same ids as their proteins.")] GeneInput[] genes,
@@ -3446,7 +3446,8 @@ public class AnalysisTools
         [Description("-m 8 output of 'tfasty36 -m 8 A.faa B.genome.fna' (default empty).")] string proteinVsGenome = "",
         [Description("Minimum percent identity of an alignment (default 50).")] double minPercentIdentity = 50.0,
         [Description("Minimum fraction of the query protein / gene length covered (default 0.5).")] double minCoverage = 0.5,
-        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null)
+        [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null,
+        [Description("DNA sequences of strain B's genome (chromosomes / contigs): runs natively the fasta36 DNA search of the genes (both strands, +5/-4, gaps 12/4, E() < 2) and the tfasty36 search of the proteins (both strands translated, BLOSUM50, gaps 12/2, frameshift 20, E() < 2) and adds their alignments to geneVsGenome and proteinVsGenome (default null: not run).")] GeneInput[]? otherGenome = null)
     {
         if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
             throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
@@ -3459,7 +3460,8 @@ public class AnalysisTools
             global::Seqeron.Genomics.Analysis.ComparativeGenomics.ParseFastaTabularAlignments(proteinVsGenome ?? ""),
             minPercentIdentity,
             minCoverage,
-            otherProteins is null ? null : ToGenes(otherProteins));
+            otherProteins is null ? null : ToGenes(otherProteins),
+            otherGenome: otherGenome is null ? null : ToGenes(otherGenome));
 
         var items = results
             .Select(r => new GeneConservationItem(
@@ -3642,7 +3644,7 @@ public class AnalysisTools
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
         [Description("Disorder threshold on TOP-IDP normalized score (default 0.542).")] double disorderThreshold = 0.542,
-        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5)
+        [Description("Minimum length for a reported disordered region (default 1: Campen 2008 defines no minimum, every maximal run of disordered residues is a region; MobiDB-lite uses 20).")] int minRegionLength = 1)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3723,10 +3725,10 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_flavor_subregions", Title = "Disorder — Flavor Sub-regions (MobiDB-lite)", ReadOnly = true)]
-    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
+    [Description("MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder of at least 20 residues (MobiDB-lite's IDR minimum) are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5).")]
     public static DisorderFlavorSubregionsResult DisorderFlavorSubregions(
         [Description("Protein sequence.")] string sequence,
-        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions.")] DisorderSpanItem[]? disorderedRegions = null,
+        [Description("Disordered regions, 0-based inclusive; default: TOP-IDP regions of at least 20 residues.")] DisorderSpanItem[]? disorderedRegions = null,
         [Description("Per-residue low-complexity mask, same length as the sequence; default: SEG.")] bool[]? lowComplexityMask = null,
         [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
         [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
@@ -3738,7 +3740,7 @@ public class AnalysisTools
 
         var regions = wholeSequence
             ? new[] { new DisorderSpanItem(0, sequence.Length - 1) }
-            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence).DisorderedRegions
+            : disorderedRegions ?? DisorderPredictor.PredictDisorderRegions(sequence, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions
                 .Select(r => new DisorderSpanItem(r.Start, r.End))
                 .ToArray();
         var items = DisorderPredictor

@@ -12,9 +12,9 @@ public class AnnotateHistoneModificationsTests
     [Test]
     public void AnnotateHistoneModifications_Schema_ValidatesCorrectly()
     {
-        Assert.Throws<ArgumentNullException>(() => AnnotationTools.AnnotateHistoneModifications(null!));
+        Assert.Throws<ArgumentNullException>(() => AnnotationTools.AnnotateHistoneModifications(null!, presenceThreshold: 0.5));
         // Empty list is valid (yields no annotations).
-        Assert.DoesNotThrow(() => AnnotationTools.AnnotateHistoneModifications(new List<HistoneModificationInputDto>()));
+        Assert.DoesNotThrow(() => AnnotationTools.AnnotateHistoneModifications(new List<HistoneModificationInputDto>(), presenceThreshold: 0.5));
     }
 
     [Test]
@@ -32,7 +32,7 @@ public class AnnotateHistoneModificationsTests
             Mod("H3K4me3", 0.3),   // below 0.5 threshold -> LowSignal
         };
 
-        var result = AnnotationTools.AnnotateHistoneModifications(input);
+        var result = AnnotationTools.AnnotateHistoneModifications(input, presenceThreshold: 0.5);
 
         Assert.That(result.Annotations, Has.Count.EqualTo(7));
         Assert.Multiple(() =>
@@ -55,11 +55,11 @@ public class AnnotateHistoneModificationsTests
     public void AnnotateHistoneModifications_MethodParameter_SelectsDecoder()
     {
         var input = new List<HistoneModificationInputDto> { Mod("H3K9me3", 0.9), Mod("H3K9ac", 0.9), Mod("H3K27ac", 0.9) };
-        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateHistoneModifications(input, "SignatureTable"));   // retired (R2-A7.3)
-        Assert.That(AnnotationTools.AnnotateHistoneModifications(input, "Roadmap15").Annotations.Select(a => a.PredictedState),
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateHistoneModifications(input, 0.5, "SignatureTable"));   // retired (R2-A7.3)
+        Assert.That(AnnotationTools.AnnotateHistoneModifications(input, 0.5, "Roadmap15").Annotations.Select(a => a.PredictedState),
             Is.EqualTo(new[] { "Heterochromatin", "LowSignal", "LowSignal" }));
-        Assert.That(AnnotationTools.AnnotateHistoneModifications(input).Annotations.Select(a => a.PredictedState),
+        Assert.That(AnnotationTools.AnnotateHistoneModifications(input, presenceThreshold: 0.5).Annotations.Select(a => a.PredictedState),
             Is.EqualTo(new[] { "ZnfRepeats", "LowSignal", "ActiveEnhancer" }));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateHistoneModifications(input, "nope"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AnnotateHistoneModifications(input, 0.5, "nope"));
     }
 }

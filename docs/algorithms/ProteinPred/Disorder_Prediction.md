@@ -51,7 +51,7 @@ where $p_{\min} = -0.884$ for tryptophan and $p_{\max} = 0.987$ for proline (Cam
 | `sequence` | `string` | required | Protein sequence to score residue by residue. | `null` or empty input returns an empty result instead of throwing ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
 | `windowSize` | `int` | `21` | Width of the local scoring window used for TOP-IDP averaging (centered, ⌊w/2⌋ residues each side, truncated at termini). | Must be ≥ 1, otherwise `ArgumentOutOfRangeException` (2026-09 review). Campen et al. (2008) use an odd window (21); an even `w` spans `w + 1` residues. |
 | `disorderThreshold` | `double` | `0.542` | Score cutoff used to set `ResiduePrediction.IsDisordered`. | Default matches the TOP-IDP cutoff cited in the code comments and tests (Campen et al. 2008; [DisorderPredictor_DisorderPrediction_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderPrediction_Tests.cs)). |
-| `minRegionLength` | `int` | `5` | Minimum contiguous run length used when constructing `DisorderedRegions`. | Applied after residue-level scoring; shorter runs are omitted from the region list ([Disordered_Region_Detection.md](Disordered_Region_Detection.md)). |
+| `minRegionLength` | `int` | `1` | Minimum contiguous run length used when constructing `DisorderedRegions` (default 1 = every maximal run: Campen 2008 defines no minimum, the former 5 had no source, R3-A7.3; MobiDB-lite uses 20). | Applied after residue-level scoring; shorter runs are omitted from the region list ([Disordered_Region_Detection.md](Disordered_Region_Detection.md)). |
 
 ### 3.2 Output / Return Value
 
@@ -156,7 +156,7 @@ The prediction tests use homopolymeric anchor sequences to verify the normalizat
 
 - `new string('W', 30)` produces an interior disorder score of `0.0`, the normalized minimum.
 - `new string('P', 30)` produces an interior disorder score of `1.0` and `OverallDisorderContent = 1.0`.
-- Human α-synuclein (UniProt P37840, 140 aa), default parameters, cross-checked against an independent Python re-implementation of the Campen (2008) normalized-scale window mean: score[0] = 0.472134, score[10] = 0.542236 (disordered), score[69] = 0.540684 (ordered), content = 102/140 = 0.728571, mean = 0.576684, regions (0-based inclusive) [10–43], [47–66], [94–139] — the NAC core (≈61–95) is predicted ordered.
+- Human α-synuclein (UniProt P37840, 140 aa), default parameters, cross-checked against an independent Python re-implementation of the Campen (2008) normalized-scale window mean: score[0] = 0.472134, score[10] = 0.542236 (disordered), score[69] = 0.540684 (ordered), content = 102/140 = 0.728571, mean = 0.576684, regions (0-based inclusive) [10–43], [47–66], [87–88], [94–139] (every maximal run: Campen 2008 defines no minimum length, R3-A7.3; the 2-residue run 87–88 is dropped by a MobiDB-lite-style minimum of 20) — the NAC core (≈61–95) is predicted ordered.
 - `new string('E', 30)` produces an interior disorder score of about `0.866`, which is above the default `0.542` cutoff.
 
 ## 8. References

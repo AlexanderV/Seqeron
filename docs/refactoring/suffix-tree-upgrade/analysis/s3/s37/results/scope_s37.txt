@@ -1,0 +1,35 @@
+# S3.7 row R12: the own non-merge commits (title 'ST-S3: S3.7') over 5c9f1594d .. HEAD (5dffa3eba)
+commits:
+  861def597 ST-S3: S3.7 pre-registered rows (collections 2: CollectionIndex), before any code or measurement
+  93ac8876d ST-S3: S3.7 the red suite: CollectionIndex tests against types that do not exist yet (the build fails)
+  7e909f6b5 ST-S3: S3.7 the code: CollectionIndex (count and locate per document, the walks per document, listing, the c
+  add8fc14d ST-S3: S3.7 the speed of the document lookups and of the counting pass (attempt 2 of the code)
+  b53ad1989 ST-S3: S3.7 a damaged suffix array is refused by name in the passes, the walk-cost probe, the runner scripts
+  3761b933b ST-S3: S3.7 the timed measurements of the listing, the counting pass and the walks, the mutant list and its 
+  0e2601349 ST-S3: S3.7 tests for the first survivors of the mutation audit (the stated numbers, the k-common budget and
+  08f365161 ST-S3: S3.7 tests for the survivors of the first sweep of the mutation audit (the counts and bytes, the dama
+  8c34ea01d ST-S3: S3.7 more tests for the audit: the byte counts at the rounding edges, an argument error before the re
+  04468a3f2 ST-S3: S3.7 tests for the last survivors of the audit (the map lookup beyond 4 million documents, a MUM mini
+  688faccde ST-S3: S3.7 the table of the mutation audit: 334 mutants, 296 killed, 38 equivalent with their arguments, no
+  e5d4623a2 ST-S3: S3.7 the containers of both kinds against the in-memory form on 200 collections each (row R17), the d
+  e6bf4ed8b ST-S3: S3.7 the R17 containers built by four threads and the default tests trimmed again, so that the new de
+files of the own commits outside docs/refactoring/suffix-tree-upgrade, src/SuffixTree/Algorithms/SuffixTree.Esa, tests/SuffixTree/SuffixTree.Esa.Tests, tests/SuffixTree/SuffixTree.Esa.FrozenS2: 0
+files of the own commits under tests/SuffixTree/SuffixTree.Esa.Tests outside S3/CollectionIndex, Api, Golden, skips.tsv, the project file: 
+csproj, props or workflow files, wiki, rebase_enzymes, apps among the own files (the test project file and the frozen reader project file and the probe project file are the three expected): docs/refactoring/suffix-tree-upgrade/analysis/s3/s37/probe/S37Probe.csproj 
+files under src and apps among the own commits (new, or an existing file listed with its reason in the hand-off):
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionHit.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.Documents.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.KCommon.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.Walks.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionMatch.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/DocumentCounts.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/DocumentLocator.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/KCommonSubstrings.cs
+new files under src and apps: 9; existing files edited: 0
+existing files of src/SuffixTree and apps that are deleted at the head (diff-filter D; 0 expected): 0
+API snapshot additions file: removed lines 0, added lines 54
+existing test files of tests/SuffixTree/SuffixTree.Esa.Tests that the own commits changed (the project file, skips.tsv and the API list expected): tests/SuffixTree/SuffixTree.Esa.Tests/Api/public_api_additions.txt tests/SuffixTree/SuffixTree.Esa.Tests/skips.tsv 
+lines removed from existing test files (skips.tsv, the project file and the API list excepted): 0
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native call, runtime knob or unsafe keyword in the new product files: 1

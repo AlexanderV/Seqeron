@@ -59,7 +59,7 @@ public class EpigeneticsAnalyzer_DmrReplicates_Tests
     private static readonly IReadOnlyList<double>[] AgeBatch = Age
         .Select((row, i) => (IReadOnlyList<double>)new[] { row[0], i % 2 }).ToArray();
 
-    private static readonly DmrOptions Base = new() { WindowSize = 100, MaxQValue = 1, MinDifference = 0 };
+    private static readonly DmrOptions Base = new() { WindowSize = 100, MaxQValue = 1, MinDifference = 0, MinCpGCount = 3 };   // the oracle datasets were run with cov.bases = 3
 
     private static IEnumerable<TestCaseData> OracleCases()
     {
@@ -167,7 +167,7 @@ public class EpigeneticsAnalyzer_DmrReplicates_Tests
             Assert.That(() => FindDMRsWithReplicates(new IEnumerable<MethylationSite>[] { null! }, treatment), NUnit.Framework.Throws.ArgumentException);
             foreach (var bad in new[]
                      {
-                         Base with { WindowSize = 0 }, Base with { StepSize = 0 }, Base with { MinCpGCount = 0 },
+                         Base with { WindowSize = 0 }, Base with { StepSize = 0 }, Base with { MinCpGCount = -1 },
                          Base with { MinDifference = 2 }, Base with { MaxQValue = 0 }, Base with { MinSamplesPerGroup = 0 },
                          Base with { MinSamplesPerGroup = 4 }, Base with { Direction = (DmrDirection)9 },
                          Base with { Overdispersion = (DmrOverdispersion)9 }
@@ -257,6 +257,46 @@ public class EpigeneticsAnalyzer_DmrReplicates_Tests
     [TestCase(1000, 0.0010005001666666335)]
     public void Trigamma_EqualsR(double x, double expected)
         => Assert.That(StatisticsHelper.Trigamma(x), Is.EqualTo(expected).Within(1e-11).Percent);
+
+    // ---- DmrOptions.MinCpGCount default (audit R3-A7.4): methylKit tileMethylCounts cov.bases = 0 (regionalize.R: `covered >= cov.bases`). ----
+    // Oracle: methylkit_dmr_covbases0_simulate.R (that rule -> unite -> R fisher.test -> p.adjust BH), 35 united windows incl. lone-site ones.
+
+    private static List<MethylationSite> CovBases0Sample(int sample) =>
+        LoadRows("methylkit_dmr_covbases0_sites.tsv").Where(r => int.Parse(r[0], CultureInfo.InvariantCulture) == sample)
+            .Select(r =>
+            {
+                int c = int.Parse(r[2], CultureInfo.InvariantCulture), t = int.Parse(r[3], CultureInfo.InvariantCulture);
+                return new MethylationSite(int.Parse(r[1], CultureInfo.InvariantCulture), MethylationType.CpG, "CG", (double)c / (c + t), c + t);
+            }).ToList();
+
+    [Test]
+    public void FindDMRs_DefaultMinCpGCount_IsMethylKitCovBases0_AndEqualsOracle()
+    {
+        var options = new DmrOptions { WindowSize = 100, MaxQValue = 1, MinDifference = 0, QValueMethod = DmrQValueMethod.BenjaminiHochberg };
+        Assert.That(options.MinCpGCount, Is.EqualTo(0), "methylKit cov.bases default");
+        var expected = LoadRows("methylkit_dmr_covbases0_expected.tsv").Where(r => D(r[4]) < 1 - 1e-9).ToList();
+
+        var actual = FindDMRs(CovBases0Sample(0), CovBases0Sample(1), options).Where(r => r.QValue < 1 - 1e-9).ToList();
+
+        Assert.That(actual, Has.Count.EqualTo(expected.Count));
+        Assert.That(actual.Count, Is.GreaterThan(25));
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < actual.Count; i++)
+            {
+                var (a, e) = (actual[i], expected[i]);
+                Assert.That((a.Start, a.End, a.CpGCount),
+                    Is.EqualTo((int.Parse(e[0], CultureInfo.InvariantCulture), int.Parse(e[1], CultureInfo.InvariantCulture),
+                        int.Parse(e[2], CultureInfo.InvariantCulture))), $"window {i}");
+                Assert.That(a.PValue, Is.EqualTo(D(e[3])).Within(1e-9).Percent, $"p {i}");
+                Assert.That(a.QValue, Is.EqualTo(D(e[4])).Within(1e-11), $"q {i}");
+                Assert.That(a.MeanDifference, Is.EqualTo(D(e[5])).Within(1e-12), $"meth.diff {i}");
+            }
+        });
+        // cov.bases = 0 and 1 select the same tiles (a tile exists only where a base is covered); an explicit 3 is a stricter, opt-in rule.
+        Assert.That(FindDMRs(CovBases0Sample(0), CovBases0Sample(1), options with { MinCpGCount = 1 }).Count(), Is.EqualTo(FindDMRs(CovBases0Sample(0), CovBases0Sample(1), options).Count()));
+        Assert.That(FindDMRs(CovBases0Sample(0), CovBases0Sample(1), options with { MinCpGCount = 3 }).Count(), Is.LessThan(FindDMRs(CovBases0Sample(0), CovBases0Sample(1), options).Count()));
+    }
 
     // ---- DmrOptions.Context (audit R2-A9): methylKit methRead(context = ...) keeps one cytosine context. ----
 

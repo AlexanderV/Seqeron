@@ -243,7 +243,7 @@ public class EpigeneticsMetamorphicTests
 
     private static List<EpigeneticsAnalyzer.ChromatinState> States(
         IEnumerable<(double, double, double, double, double, double)> loci) =>
-        loci.Select(m => EpigeneticsAnalyzer.PredictChromatinState(m.Item1, m.Item2, m.Item3, m.Item4, m.Item5, m.Item6)).ToList();
+        loci.Select(m => EpigeneticsAnalyzer.PredictChromatinState(m.Item1, m.Item2, m.Item3, m.Item4, m.Item5, m.Item6, presenceThreshold: 0.5)).ToList();
 
     #region EPIGEN-CHROM-001 INV — states are independent of locus order
 
