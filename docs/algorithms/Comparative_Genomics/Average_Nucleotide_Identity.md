@@ -143,9 +143,9 @@ ungapped ANI value equal to 4 decimals of a percentage. Alignment-level comparis
 | stress fragments, gapped | 684 | 1864 | 0 |
 | new random fragments, gapped | 1500 | 23161 | 1 |
 | new long queries (3.5-30 kb), gapped | 150 | 2034 | 0 |
-| stress fragments, `-ungapped` | 684 | 13351 | 5 |
-| new random fragments, `-ungapped` | 1500 | 153812 | 51 |
-| new long queries, `-ungapped` | 150 | 22754 | 2 |
+| stress fragments, `-ungapped` | 684 | 13351 | 1 |
+| new random fragments, `-ungapped` | 1500 | 153812 | 25 |
+| new long queries, `-ungapped` | 150 | 22754 | 0 |
 
 The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords.cs`, shared with
 [nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
@@ -155,9 +155,8 @@ The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords
   from the composition of the query, which shifts the word finder's cut-off (28 -> 27 raw); here the values of an
   unambiguous query are used, so a weak seed that BLAST+ keeps can be dropped (the one differing query above; 3 of
   1500 with `-evalue 1e-6` and DUST).
-- `-ungapped`: the differences seen are hits with raw score 75-86 close to the `-evalue` boundary. BLAST+'s smallest
-  reported score is not the score at which its own printed E-value crosses `-evalue` (one query: nothing below 81 at
-  1e-15, although 1e-13 lists score 78 with E = 6.3e-16); ungapped searches use sum statistics in BLAST+, not ported.
+- `-ungapped`: every query of these sets (and of 600 repetitive ones, `-evalue 1e-3`) that differs has such a code.
+  blastn's default is no sum statistics (`-sum_stats` off), which is what is done here.
 - records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not tested against
   BLAST+).
 

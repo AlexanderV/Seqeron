@@ -121,6 +121,26 @@ a gold-standard β vector, `goldstandard2` of `probeAnnotation21kdatMethUsed.csv
 
 The class thresholds are those R computes from `mean(max(..), min(..))`, i.e. the first argument (reference behaviour).
 
+### 2.8 Cohort path: `impute.knn` (`ImputeKnn`, `CalculateEpigeneticAgeCohort`; B15 audit R2-A10)
+
+For more than one sample `StepwiseAnalysis.R` imputes the missing β of the CpG × sample table with
+`impute.knn(t(datMethUsed))` of Bioconductor `impute` 1.76.0 (Troyanskaya et al. 2001), then (when every sample has fewer
+than 3000 missing) calibrates each sample (§2.7) and predicts. `ImputeKnn(matrix, k = 10, rowMax = 0.5, colMax = 0.8,
+maxP = 1500, rngSeed = 362436069)` is that function, including its details: the distance of two rows is the mean squared
+difference over the columns observed in both; the `k` nearest other rows (`porder`, ties keep the earlier row) supply the
+column means; rows with more than `trunc(rowMax · columns)` missing entries are column-mean imputed and are not
+neighbours; entries without a neighbour value fall back to the column mean; more than `maxP` rows are split recursively
+by a two-means clustering started from two rows drawn by R's `sample` after `set.seed(rngSeed)` (`RDefaultRandom`). Two
+quirks of the reference are reproduced because they change its output: `knnimp.split` clusters the zero-filled matrix with
+no missingness information and leaves the missing entries of a block of at most `k` rows at 0, and `mean.miss` receives
+the integer 0/1 missing pattern as an index vector, so the first-row/first-column value counts as 0 in its column mean
+(`x[imiss] <- 0`). `CalculateEpigeneticAgeCohort` follows the script around it: `noMissingPerSample`; knn when
+samples > 1 and 0 < max missing < 3000; a single sample (or max ≥ 3000) skips it and fills a missing β with its gold-standard
+value (< 3000) or leaves it missing and switches the BMIQ step off (≥ 3000); an age is NaN when a clock CpG stays missing.
+Probes of the gold standard that no sample supplies take their gold-standard value (library convention, as `NormalizeBmiq`;
+the script presumes a table aligned to the 21,368 probes). The row order of the table is part of the result for the split
+branch and for ties.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -260,7 +280,8 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 - Other clocks require caller-supplied coefficients.
 - Normalisation is opt-in (`normalizeBmiq`) and needs the whole array (the 21,368 gold-standard probes); the calculator's
   k-nearest-neighbour imputation across a cohort (`impute.knn`, used by `StepwiseAnalysis.R` for more than one sample) is
-  not part of the single-sample API: a missing probe takes its gold-standard value (the script's single-sample path).
+  not part of the single-sample API (a missing probe takes its gold-standard value, the script's single-sample path); the
+  cohort path is `CalculateEpigeneticAgeCohort` / `ImputeKnn` (§2.8).
 - Imputation hides a poor array: an age computed mostly from gold-standard means carries little information; check
   how many clock CpGs were measured (use `Throw` to reject incomplete profiles).
 - Sesame medians come from biolearn's bundled file; biolearn does not document their derivation (cohort/array), and the
@@ -330,4 +351,4 @@ gives 92.40752651977084 y; the gold-standard profile gives 37.206298507985167 y.
 
 ## MCP exposure
 
-MCP: `epigenetic_age` (`model` = custom / custom_linear / horvath2013 / skin_blood / phenoage, missing-CpG handling), `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `horvath_anti_transform`.
+MCP: `epigenetic_age` (`model` = custom / custom_linear / horvath2013 / skin_blood / phenoage, missing-CpG handling), `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `horvath_anti_transform`, `impute_knn`, `epigenetic_age_cohort`.

@@ -197,6 +197,19 @@ by the reference calibration (the audit's A12.1 premise), so none is embedded.
 5. Horvath S. (2013). Additional file 3 (353-CpG `CoefficientTraining` table), Genome Biology 14:R115. https://static-content.springer.com/esm/art%3A10.1186%2Fgb-2013-14-10-r115/MediaObjects/13059_2013_3156_MOESM3_ESM.csv (accessed 2026-06-22)
 6. aldringsvitenskap/epigeneticclock. AdditionalFile3.csv (GitHub mirror of the supplement; cross-verification source). https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/AdditionalFile3.csv (accessed 2026-06-22)
 
+### Cohort `impute.knn` (B15 audit R2-A10, 2026-12-25; all opened and executed)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 17 | Bioconductor 3.18 `impute_1.76.0.tar.gz` (`bioconductor.org/packages/3.18/bioc/src/contrib/`): `R/allknnimp.R` (`impute.knn`, `knnimp`, `knnimp.internal`, `knnimp.split`, `mean.miss`, `meanimp`, `twomeans.miss`), `src/knnimpute.f` (`knnimp`, `misdis`, `misave`, `porder`, `twomis`), `man/impute.knn.Rd`; built with `R CMD INSTALL` | the algorithm and the oracle (R 4.3.3) |
+| 18 | `StepwiseAnalysis.R` lines 21-60 (aldringsvitenskap/epigeneticclock) | `noMissingPerSample`, `impute.knn(t(datMethUsed))`, the 3000 rule, gold-standard fill for a single sample |
+| 19 | Troyanskaya O et al. (2001) Bioinformatics 17:520-525 (cited by the package man page; not opened) | method description |
+
+**Oracle run:** `impute.knn` on nine matrices (17-digit output) and the unmodified `StepwiseAnalysis.R` + `NORMALIZATION.R`
+(RPMM 1.25) on a 4-sample × 21,368-probe table (the >`maxp` branch ran on 21,368 rows: 16 clusterings); the C# values agree
+to 1e-12 (matrices) and 1e-6 (ages with BMIQ; 1e-9 without). The first oracle run exposed the `mean.miss` index-vector quirk
+(first-row/first-column value averaged as 0): R 0.5012609 vs the plain mean 0.5167022 on the omit-3 matrix.
+
 ---
 
 ## Change History
@@ -205,3 +218,4 @@ by the reference calibration (the audit's A12.1 premise), so none is embedded.
 - **2026-06-22**: Embedded the published Horvath (2013) 353-CpG multi-tissue clock coefficients (intercept 0.695507258 + 353 weights from Additional file 3), cross-verified byte-identical against an independent GitHub mirror; resolved the "coefficients are caller-supplied" assumption (sources #5, #6).
 - **2026-10-24 (B15 review)**: all three coefficient tables re-verified against the primary supplements, biolearn and pyaging; added gold-standard imputation (`goldstandard2`) and `ClockMissingCpGHandling`; added clinical Phenotypic Age (Levine 2018, BioAge-run); recorded the discrepancies above.
 - **2026-12-23 (B15 audit A13)**: the claim "no reference means exist for skin & blood / PhenoAge" was wrong — biolearn 0.9.1 imputes every clock from `sesame_450k_median.csv` (source #12). Embedded the 1,119 clock-CpG medians (BSD-3 note), made them the default reference of `CalculateSkinBloodAge` / `CalculatePhenoAge`, added `referenceMeans` to the Horvath 2013 overload and `HybridImputeClockMatrix` (= `hybrid_impute`); verified against the biolearn run. Note: biolearn is BSD-3, not MIT. Horvath 2013 keeps `goldstandard2` (the clock author's own reference) by default.
+- **2026-12-25 (B15 audit R2-A10)**: cohort `impute.knn` (`ImputeKnn`) and the multi-sample `StepwiseAnalysis.R` path (`CalculateEpigeneticAgeCohort`); sources #17-#19, tests K1-K6, MCP `impute_knn` / `epigenetic_age_cohort`.

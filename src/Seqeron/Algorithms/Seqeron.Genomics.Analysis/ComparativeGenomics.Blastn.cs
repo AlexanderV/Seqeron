@@ -21,11 +21,14 @@ public static partial class ComparativeGenomics
     /// <summary>blastn-task default <c>-xdrop_gap_final</c> (<c>BLAST_GAP_X_DROPOFF_FINAL_NUCL</c>).</summary>
     private const double BlastnFinalXDropBits = 100.0;
 
-    // Ungapped Karlin-Altschul λ, K, H of reward 2 / penalty −3 at uniform base composition, as BLAST+ 2.12 prints
-    // them for this scoring system (used by the gap trigger and by the ungapped (−ungapped) search).
-    private const double BlastnUngappedLambda = 0.634;
-    private const double BlastnUngappedK = 0.408;
-    private const double BlastnUngappedH = 0.912;
+    // Ungapped Karlin-Altschul λ, K, H of reward 2 / penalty −3 for an unambiguous query (Statistics_lambda, _kappa,
+    // _entropy of the BLAST+ 2.12 XML report), used by the gap trigger and by the ungapped (−ungapped) search.
+    private const double BlastnUngappedLambda = 0.633731443099174;
+    private const double BlastnUngappedK = 0.408145662544724;
+    private const double BlastnUngappedH = 0.91243839227971;
+
+    /// <summary>β of the ungapped length adjustment (<c>s_GetUngappedBeta</c>: −2 for reward 2 / penalty −3).</summary>
+    private const double BlastnUngappedBeta = -2;
 
     /// <summary><c>BlastGetStartForGappedAlignmentNucl</c>: an identity run longer than this is a good start.</summary>
     private const int BlastnMaxStartIdentityRun = 10;
@@ -135,7 +138,7 @@ public static partial class ComparativeGenomics
         var gappedStatistics = BlastStatistics.GetBlastnGappedParameters(scoring);
         var ungappedStatistics = new BlastStatistics.Parameters(
             scoring.Match, scoring.Mismatch, 0, 0, BlastnUngappedLambda, BlastnUngappedK, BlastnUngappedH,
-            BlastnUngappedLambda / BlastnUngappedH, 0, false);
+            BlastnUngappedLambda / BlastnUngappedH, BlastnUngappedBeta, false);
         var statistics = gapped ? gappedStatistics : ungappedStatistics;
 
         // BLAST_Cutoffs: raw scores equivalent to the bit values of the gap trigger and the gapped X-drops.
@@ -212,7 +215,9 @@ public static partial class ComparativeGenomics
                             h.SubjectStart, h.SubjectStart + h.Length)));
                 if (!gapped)
                 {
-                    foreach (var (_, _, segment) in initial)
+                    // blast_engine.c reaps by E-value on the preliminary score (packed subject) before the segments are
+                    // re-evaluated with the ambiguity codes, and again after.
+                    foreach (var (_, _, segment) in initial.Where(h => IsSignificant(h.Segment.Score)))
                     {
                         if (ReevaluateBlastnSegment(query, record.Sequence, segment, cutoff) is { } kept
                             && IsSignificant(kept.Score))

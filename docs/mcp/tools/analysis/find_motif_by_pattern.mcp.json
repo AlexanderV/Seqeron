@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindMotifByPattern",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L331",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L335",
   "description": "Find all (overlapping, case-insensitive) matches of a .NET regex in a protein sequence. Hits included in the previous one are dropped by default; zero-width matches are skipped.",
   "inputSchema": {
     "type": "object",

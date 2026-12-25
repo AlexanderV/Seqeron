@@ -75,3 +75,17 @@ ScoreDomainHmm, FindDomainHitsByHmm, ScoreDomainHmmEValue, FindDomainEnvelopes(Ã
 Oracles: `tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c`, `hmmer_filter_thresholds_oracle.py` with `hmmer_filter_scores_oracle.c` (HMMER 3.4).
 Expected values replaced because they locked defects: glocal SH3 Forward 41.78686 nats (scored against `COMPO`; HMMER: 34.46626),
 whole-sequence spans of `FindDomainsByHmm`, one-number GA and partial STATS accepted by the parser.
+
+## 7. Whole-sequence alignment `AlignSequence` (2026-12-25, review batch B14, R7-1)
+
+Fixture `Plan7ProfileHmm_AlignSequence_Tests`; every expected row is printed by the HMMER 3.4 `hmmalign` binary.
+
+| # | Requirement | Test |
+|---|-------------|------|
+| A1 | Internal insertion, deleted model end, unaligned flanks | `AlignSequence_Pdz_InternalInsertionAndDeletedCTail_MatchesHmmalign` |
+| A2 | Several copies: one pass through the model, no domain definition | `AlignSequence_Pdz_TwoCopies_TakesOnePass_MatchesHmmalign`, `AlignSequence_S19_TwoCopies_MatchesHmmalign` |
+| A3 | `p7_Decoding` overflow: generic log-space fallback | `AlignSequence_S19_ThreeCopies_GenericFallback_MatchesHmmalign` |
+| A4 | Nonresidue `*` inside the alignment; lower-case input | `AlignSequence_S19_StopSymbolInside_MatchesHmmalign`, `AlignSequence_DigitisationIsCaseInsensitive` |
+| A5 | No emitting path (empty, `*` only) gives `null`; null argument throws | `AlignSequence_NoEmittingPath_ReturnsNull`, `AlignSequence_Null_Throws` |
+
+Oracle: `tools/review/oracles/B14/hmmalign_oracle.py` (bundled Pfam and random `hmmbuild` profiles; every row compared).
