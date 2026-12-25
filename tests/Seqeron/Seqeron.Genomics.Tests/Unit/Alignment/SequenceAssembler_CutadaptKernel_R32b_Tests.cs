@@ -47,7 +47,7 @@ public class SequenceAssembler_CutadaptKernel_R32b_Tests
     {
         var reads = new[] { new SequencingRead("r", "ACGTACGTAGATC") };
         var options = new CutadaptPipelineOptions { Adapters1 = ParseAdapters("AGATCGG", AdapterOption.Back), ErrorRate = 1e9 };
-        Assert.That(() => RunCutadaptPipeline(reads, null, options), Throws.ArgumentException.With.Message.Contains("too large for the report"));
+        Assert.That(() => RunCutadaptPipeline(reads, null, options), NUnit.Framework.Throws.ArgumentException.With.Message.Contains("too large for the report"));
     }
 
     // F2841: with error counts >= 1 the k-mer chunks include the empty string. cutadapt 4.4 (real, apt) finds it in every window and
