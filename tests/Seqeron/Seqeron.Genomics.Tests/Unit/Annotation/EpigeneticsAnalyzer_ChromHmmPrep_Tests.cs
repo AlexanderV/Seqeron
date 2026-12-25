@@ -192,6 +192,16 @@ public class EpigeneticsAnalyzer_ChromHmmPrep_Tests
         Assert.Throws<ArgumentException>(() => Analyzer.BinarizeBam([new Length("c", 1000)], "x\tK\tr.sam\n", sam, new ReadOptions { Paired = true }));
     }
 
+    // Audit R3-A9 D1: the reference length comes from the canonical Core.Cigar, so a CIGAR outside the SAMv1 grammar is an error.
+    [TestCase("10M2Q26M")]
+    [TestCase("36")]
+    [TestCase("M36")]
+    public void BinarizeBam_InvalidCigar_Throws(string cigar)
+    {
+        var sam = new Dictionary<string, string> { ["r.sam"] = $"q\t16\tc\t5\t60\t{cigar}\t*\t0\t0\tA\tI\n" };
+        Assert.Throws<FormatException>(() => Analyzer.BinarizeBam([new Length("c", 1000)], "x\tK\tr.sam\n", sam));
+    }
+
     [Test]
     public void BinarizeBam_CigarReferenceLengthDecidesTheEndOfAReverseRead()
     {

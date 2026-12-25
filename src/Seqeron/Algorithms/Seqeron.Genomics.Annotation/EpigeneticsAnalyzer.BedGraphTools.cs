@@ -253,7 +253,7 @@ public static partial class EpigeneticsAnalyzer
                     float lambda = y + pseudocount;
                     if (!(lambda > 0))
                         throw new ArgumentException("The control (plus pseudocount) must be positive for a Poisson score (MACS3: Lambda must > 0).");
-                    score[i] = (float)(-1.0 * PoissonUpperTailLog10((int)(x + pseudocount), lambda));
+                    score[i] = (float)(-1.0 * StatisticsHelper.Log10PoissonUpperTailMacs3((int)(x + pseudocount), lambda));
                     break;
                 }
                 case BedGraphComparison.Subtract:

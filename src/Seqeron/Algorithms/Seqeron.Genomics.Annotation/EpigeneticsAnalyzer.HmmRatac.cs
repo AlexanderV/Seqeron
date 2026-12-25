@@ -633,7 +633,9 @@ public static partial class EpigeneticsAnalyzer
         return MathF.Round(value * factor, MidpointRounding.ToEven) / factor;
     }
 
-    // pnorm2: the normal density at x in single precision for the difference and its square, double for the rest, a float result.
+    // pnorm2 (MACS3 HMMR_EM): the normal density at x in single precision for the difference and its square, double for the rest, a float result.
+    // Kept apart from StatisticsHelper.NormalPDF on purpose: the float32 difference/square and the float32 result are the MACS3 arithmetic, and the
+    // fragment-length EM compares densities and ties at that precision (a double-precision density changes which component wins a tie).
     private static float NormalDensity(float x, float mean, float variance)
     {
         float difference = x - mean;
