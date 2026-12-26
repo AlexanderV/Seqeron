@@ -176,13 +176,8 @@ public static partial class ComparativeGenomics
         private static int Pam(int a, int b) => FastaDnaPam[a * FastaDnaCodes + b];
 
         // ELK_to_s()
-        private static int ScoreOfExpect(double e, int n0, int n1)
-        {
-            const double lambda = 0.1915283203125, k = 0.17292511615109113, h = 0.35672371893300681;
-            double f = Math.Log(k * n0 * (double)n1) / h;
-            double m = Math.Max(n0 - f, 1.0), n = Math.Max(n1 - f, 1.0);
-            return (int)(Math.Log(k * m * n / e) / lambda);
-        }
+        private static int ScoreOfExpect(double e, int n0, int n1) =>
+            FastaScoreOfExpect(e, n0, n1, lambda: 0.1915283203125, k: 0.17292511615109113, h: 0.35672371893300681);
 
         /// <summary>The search stage (<c>do_work</c>): statistical join / optimization thresholds, band of 16.</summary>
         public Scores Score(ReadOnlySpan<byte> subject) =>
@@ -313,7 +308,10 @@ public static partial class ComparativeGenomics
             }
 
             int init1 = runs[best].Score;
-            int joined = init1 >= joinCut ? Join(runs, kept[..saved], joinCut, noff) : init1;
+            int joinPenalty = -(_gapOpen + 2 * _gapExtend); // pgap
+            int joined = init1 >= joinCut
+                ? Join(runs, kept[..saved], joinCut, noff, joinPenalty, overlap: 0)
+                : init1;
             result.Init1 = init1;
             result.Initn = Math.Max(joined, init1);
             result.Opt = result.Initn;
@@ -460,9 +458,9 @@ public static partial class ComparativeGenomics
         }
 
         // sconn(): initn, the best chain of compatible initial regions (kpsort by library start first).
-        private int Join(ReadOnlySpan<Run> runs, Span<int> order, int joinCut, int noff)
+        internal static int Join(
+            ReadOnlySpan<Run> runs, Span<int> order, int joinCut, int noff, int joinPenalty, int overlap)
         {
-            int joinPenalty = -(_gapOpen + 2 * _gapExtend); // pgap
             SortByLibraryStart(runs, order);
 
             Span<int> score = stackalloc int[BestDiagonals];
@@ -478,9 +476,7 @@ public static partial class ComparativeGenomics
                 for (int l = 0; l < listed; l++)
                 {
                     var previous = runs[region[list[l]]];
-                    int stop = previous.Stop;
-                    int queryStop = stop - previous.Diagonal + noff;
-                    if (stop < start && queryStop < queryStart)
+                    if (previous.Stop < start + overlap && previous.Stop - previous.Diagonal + noff < queryStart + overlap)
                     {
                         chain = score[list[l]] + runs[r].Score + joinPenalty;
                         break;
@@ -1110,7 +1106,16 @@ public static partial class ComparativeGenomics
         }
     }
 
-    // merge_ares_chains(): two chains of alignments of one library sequence, each headed by its best.
+    // ELK_to_s(): the score whose expectation is e under the Karlin-Altschul parameters, with the length correction.
+    private static int FastaScoreOfExpect(double e, int n0, int n1, double lambda, double k, double h)
+    {
+        double f = Math.Log(k * n0 * (double)n1) / h;
+        double m = Math.Max(n0 - f, 1.0), n = Math.Max(n1 - f, 1.0);
+        return (int)(Math.Log(k * m * n / e) / lambda);
+    }
+
+    // merge_ares_chains(): merge two score-ordered chains. Among equal scores the chain that supplied the previous
+    // alignment goes on (the current one at the head).
     private static List<T> MergeFastaChains<T>(List<T> current, List<T>? other, Func<T, int> score)
     {
         if (other is null) return current;

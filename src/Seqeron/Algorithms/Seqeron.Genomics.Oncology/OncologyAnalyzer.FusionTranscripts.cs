@@ -55,10 +55,17 @@ public static partial class OncologyAnalyzer
         internal bool Contains(long position) => Start <= position && position <= End;
     }
 
+    /// <summary>Arriba's view of an exon of a <see cref="FusionTranscript"/>.</summary>
+    /// <param name="Order">The number of the record among all exon records of the annotation, the order in which Arriba keeps the exons.</param>
+    /// <param name="Gene">The <see cref="FusionGene.Order"/> of the gene that the record names; files that use a transcript identifier in several genes have transcripts with exons of several genes.</param>
+    /// <param name="Previous"><c>previous_exon</c>: the exon before it in <see cref="FusionTranscript.Exons"/>, <see langword="null"/>: none.</param>
+    /// <param name="Next"><c>next_exon</c>. Both link only exons whose records have the same transcript identifier with the same version.</param>
+    internal readonly record struct FusionExonRecord(int Order, int Gene, int? Previous, int? Next);
+
     /// <summary>A transcript isoform built from annotation records.</summary>
     public sealed class FusionTranscript
     {
-        internal FusionTranscript(string id, int order, bool forward, IReadOnlyList<FusionExon> exons, IReadOnlyList<(int Order, int Gene)> exonRecords,
+        internal FusionTranscript(string id, int order, bool forward, IReadOnlyList<FusionExon> exons, IReadOnlyList<FusionExonRecord> exonRecords,
             IReadOnlyList<long> stopCodon, bool? hasStartCodon, bool isCanonical)
         {
             (TranscriptId, Order, OnForwardStrand, Exons, ExonRecords, StopCodon, HasStartCodon, IsCanonical) =
@@ -66,6 +73,9 @@ public static partial class OncologyAnalyzer
             Start = exons.Min(e => e.Start);
             End = exons.Max(e => e.End);
             CodingLength = exons.Sum(e => e.CodingLength);
+            IEnumerable<int> inFile = Enumerable.Range(0, exons.Count).OrderBy(e => exonRecords[e].Order);
+            FirstExon = inFile.MinBy(e => exons[e].Start);
+            LastExon = inFile.MaxBy(e => exons[e].End);
         }
 
         /// <summary>Transcript identifier as written in the annotation (version included).</summary>
@@ -74,7 +84,7 @@ public static partial class OncologyAnalyzer
         /// <summary>Strand of the gene.</summary>
         public bool OnForwardStrand { get; }
 
-        /// <summary>Exons sorted by genome coordinate.</summary>
+        /// <summary>Exons sorted by genome coordinate (end, then start). An exon that the annotation repeats is listed as often as it occurs.</summary>
         public IReadOnlyList<FusionExon> Exons { get; }
 
         /// <summary>
@@ -108,11 +118,30 @@ public static partial class OncologyAnalyzer
         /// <summary>Order of first appearance in the annotation (Arriba's tie breaker).</summary>
         internal int Order { get; }
 
+        /// <summary>What Arriba knows about every exon of <see cref="Exons"/> besides its coordinates.</summary>
+        internal IReadOnlyList<FusionExonRecord> ExonRecords { get; }
+
+        /// <summary>Arriba's <c>first_exon</c>: the exon with the lowest start, of several the first one in the file. It is not the first of <see cref="Exons"/> (sorted by end) when a longer exon contains others.</summary>
+        internal int FirstExon { get; }
+
+        /// <summary>Arriba's <c>last_exon</c>: the exon with the highest end, of several the first one in the file.</summary>
+        internal int LastExon { get; }
+
         /// <summary>
-        /// For every exon of <see cref="Exons"/> its number among all exon records of the annotation (the order in which Arriba keeps the exons) and the <see cref="FusionGene.Order"/> of the gene
-        /// that the record names; files that use a transcript identifier in several genes have transcripts with exons of several genes.
+        /// The exons on Arriba's way through the transcript: from <c>first_exon</c> over <c>next_exon</c>, or from <c>last_exon</c> over <c>previous_exon</c>. These are all exons in their order,
+        /// unless exons occur twice or overlap: then the way can begin behind some of them.
         /// </summary>
-        internal IReadOnlyList<(int Order, int Gene)> ExonRecords { get; }
+        /// <param name="ascending">In the order of the coordinates.</param>
+        internal IEnumerable<int> WalkExons(bool ascending) => WalkExons(ascending ? FirstExon : LastExon, ascending);
+
+        /// <summary>The same from the exon <paramref name="from"/> on.</summary>
+        internal IEnumerable<int> WalkExons(int from, bool ascending)
+        {
+            for (int? exon = from; exon is { } e; exon = ascending ? ExonRecords[e].Next : ExonRecords[e].Previous)
+            {
+                yield return e;
+            }
+        }
 
         /// <summary>Maps a genome position to a coordinate that increases in the direction of transcription.</summary>
         internal long ToSense(long position) => OnForwardStrand ? position : -position;
@@ -122,10 +151,10 @@ public static partial class OncologyAnalyzer
     public sealed class FusionGene
     {
         internal FusionGene(string geneId, string geneName, string chromosome, bool forward, IReadOnlyList<FusionTranscript> transcripts,
-            bool isProteinCoding, int order, (long Start, long End) bounds, long annotatedEnd, int lastExonRecord, bool hasSymbol)
+            bool isProteinCoding, int order, (long Start, long End) bounds, long annotatedEnd, int lastExonRecord, string? starSymbol)
         {
-            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding, Order, (Start, End), AnnotatedEnd, LastExonRecord, HasSymbol) =
-                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding, order, bounds, annotatedEnd, lastExonRecord, hasSymbol);
+            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding, Order, (Start, End), AnnotatedEnd, LastExonRecord, StarSymbol) =
+                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding, order, bounds, annotatedEnd, lastExonRecord, starSymbol);
         }
 
         /// <summary>The exons of a transcript that the annotation records under this gene.</summary>
@@ -137,8 +166,11 @@ public static partial class OncologyAnalyzer
         /// <summary>Gene symbol (gene identifier when the annotation has no symbol).</summary>
         public string GeneName { get; }
 
-        /// <summary>The annotation names a symbol that is not empty, even if it is the same as the identifier (UCSC GTF files of RefSeq genes).</summary>
-        internal bool HasSymbol { get; }
+        /// <summary>
+        /// The symbol that STAR-Fusion reads, <see langword="null"/>: none. It differs from <see cref="GeneName"/> for a gene without symbol, and where the first symbol of the record is empty: from <c>gene_name ""; ref_gene_name "X"</c> Arriba takes the empty text,
+        /// the regular expressions of STAR-Fusion (<c>gene_name \"([^\"]+)\"</c>) find <c>X</c>.
+        /// </summary>
+        internal string? StarSymbol { get; }
 
         /// <summary>Contig name as written in the annotation.</summary>
         public string Chromosome { get; }
@@ -199,6 +231,9 @@ public static partial class OncologyAnalyzer
 
         /// <summary>The contigs of all lines that name a gene, also of genes that are left out, in order of first appearance (without <c>chr</c>).</summary>
         internal IReadOnlyList<string> Contigs { get; init; }
+
+        /// <summary>A gene was found, even if all genes are left out as malformed: otherwise Arriba stops ("failed to parse GTF file, please consider using -G").</summary>
+        internal bool HasExonRecords { get; init; }
 
         /// <summary>
         /// Finds a gene by identifier (an Ensembl version suffix is ignored) and otherwise by symbol; <see langword="null"/> when there is
@@ -425,10 +460,80 @@ public static partial class OncologyAnalyzer
     #region Annotation loading
 
     /// <summary>
+    /// The names of the features and attributes that <see cref="BuildFusionGeneAnnotation(IEnumerable{GffParser.GffRecord}, bool?, Func{string, long, long, string?}?, GtfFeatureNames)"/> looks for in a GTF file: option <c>-G</c> of Arriba. Each list holds alternatives:
+    /// of the attributes the first name counts that a record has, a feature may have any of the names.
+    /// </summary>
+    public sealed record GtfFeatureNames
+    {
+        /// <summary>Arriba's default (<c>DEFAULT_GTF_FEATURES</c>): <c>gene_name=gene_name|gene_id gene_id=gene_id transcript_id=transcript_id feature_exon=exon feature_CDS=CDS</c>.</summary>
+        public static GtfFeatureNames Default { get; } = new();
+
+        /// <summary><c>gene_name</c>: attributes with the name of the gene. STAR-Fusion uses those that are not in <see cref="GeneId"/> as its symbol.</summary>
+        public IReadOnlyList<string> GeneName { get; init; } = ["gene_name", "gene_id"];
+
+        /// <summary><c>gene_id</c>: attributes with the identifier of the gene.</summary>
+        public IReadOnlyList<string> GeneId { get; init; } = ["gene_id"];
+
+        /// <summary><c>transcript_id</c>: attributes with the identifier of the transcript.</summary>
+        public IReadOnlyList<string> TranscriptId { get; init; } = ["transcript_id"];
+
+        /// <summary><c>feature_exon</c>: features (third column) that are exons.</summary>
+        public IReadOnlyList<string> Exon { get; init; } = ["exon"];
+
+        /// <summary><c>feature_CDS</c>: features that are coding regions.</summary>
+        public IReadOnlyList<string> Cds { get; init; } = ["CDS"];
+
+        /// <summary>
+        /// Reads the text of the option <c>-G</c> (<c>parse_gtf_features</c>): <c>name=value</c> pairs separated by commas or white space, alternatives in a value separated by <c>|</c>. All five names must occur; a name that is repeated adds its values,
+        /// text behind a second <c>=</c> is ignored.
+        /// </summary>
+        /// <param name="text">E.g. <c>gene_name=gene|gene_id gene_id=gene_id transcript_id=transcript_id feature_exon=exon|noncoding_exon feature_CDS=CDS</c>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+        /// <exception cref="ArgumentException">A name is unknown, has no value or is missing.</exception>
+        public static GtfFeatureNames Parse(string text)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            string[] names = ["gene_name", "gene_id", "transcript_id", "feature_exon", "feature_CDS"];
+            List<string>[] values = Array.ConvertAll(names, _ => new List<string>());
+            foreach (string[] pair in text.Split([',', ' ', '\t', '\n', '\v', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=')).Where(p => p[0].Length > 0))
+            {
+                int name = Array.IndexOf(names, pair[0]);
+                if (name < 0 || pair.Length == 1 || pair[1].Length == 0)
+                {
+                    throw Malformed(text);
+                }
+
+                values[name].AddRange(pair[1].Split('|', StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            return Array.TrueForAll(values, v => v.Count > 0)
+                ? new GtfFeatureNames { GeneName = values[0], GeneId = values[1], TranscriptId = values[2], Exon = values[3], Cds = values[4] }
+                : throw Malformed(text);
+
+            static ArgumentException Malformed(string text) => new($"Malformed GTF features: {text}", nameof(text));
+        }
+
+        /// <summary>The text that <see cref="Parse"/> reads.</summary>
+        public override string ToString() =>
+            $"gene_name={string.Join('|', GeneName)} gene_id={string.Join('|', GeneId)} transcript_id={string.Join('|', TranscriptId)} feature_exon={string.Join('|', Exon)} feature_CDS={string.Join('|', Cds)}";
+
+        internal void Check(string parameter)
+        {
+            foreach (IReadOnlyList<string>? list in new[] { GeneName, GeneId, TranscriptId, Exon, Cds })
+            {
+                if (list is not { Count: > 0 } || list.Any(string.IsNullOrEmpty))
+                {
+                    throw new ArgumentException("Every list of names needs at least one name, and no name may be empty.", parameter);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Builds gene models from the records of <see cref="GffParser"/> (GTF or GFF3; e.g. <c>GffParser.ParseFile(path)</c>), with the rules
     /// of Arriba's <c>read_annotation_gtf</c>: <c>exon</c> and <c>CDS</c> records are used, isoforms and genes are identified by
     /// (identifier without Ensembl version, contig, strand), the gene bounds are those of its exons, coding bounds are the overlap of CDS
-    /// and exon, a CDS without exon is ignored, genes and transcripts spanning more than 3 Mb (non-unique identifiers) and six erroneous GENCODE
+    /// and exon (of records whose transcript identifiers have the same version), a CDS without exon is ignored, genes and transcripts spanning more than 3 Mb (non-unique identifiers) and six erroneous GENCODE
     /// transcripts are dropped.
     /// <para>
     /// When a transcript is dropped, Arriba (<c>remove_transcript</c>) adapts only the gene of its last exon record: the gene shrinks to its other transcripts or is dropped with its last one. If the transcript has exons in further
@@ -437,7 +542,7 @@ public static partial class OncologyAnalyzer
     /// </para>
     /// <para>
     /// GTF records name gene and transcript by <c>gene_id</c>, <c>gene_name</c>, <c>transcript_id</c>; as in Arriba and STAR-Fusion the first attribute counts whose name ends with one of these, so that
-    /// <c>ref_gene_name</c> of StringTie is a symbol, too. GFF3 records (records with a <c>Parent</c>; not read by Arriba) are resolved through <c>Parent</c>/<c>ID</c>; the symbol is <c>gene_name</c>, <c>Name</c> or
+    /// <c>ref_gene_name</c> of StringTie is a symbol, too. The overload with <see cref="GtfFeatureNames"/> reads files with other names. GFF3 records (records with a <c>Parent</c>; not read by Arriba) are resolved through <c>Parent</c>/<c>ID</c>; the symbol is <c>gene_name</c>, <c>Name</c> or
     /// <c>gene</c> of the gene record.
     /// </para>
     /// <para>
@@ -461,39 +566,59 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentException">The reference callback returns a sequence of the wrong length.</exception>
     public static FusionGeneAnnotation BuildFusionGeneAnnotation(
         IEnumerable<GffParser.GffRecord> records, bool? cdsIncludesStopCodon = null,
-        Func<string, long, long, string?>? referenceSequence = null)
+        Func<string, long, long, string?>? referenceSequence = null) => BuildFusionGeneAnnotation(records, cdsIncludesStopCodon, referenceSequence, GtfFeatureNames.Default);
+
+    /// <summary>
+    /// The same for a GTF file whose features or attributes have other names: option <c>-G</c> of Arriba. A record without gene name, gene identifier or transcript identifier under one of the given names is ignored. A feature that is named as exon and as CDS
+    /// is an exon. For GFF3 records only the names of the features apply.
+    /// </summary>
+    /// <param name="records">Annotation records in file order.</param>
+    /// <param name="cdsIncludesStopCodon">Whether CDS records include the stop codon; <see langword="null"/> = GFF3 yes, GTF no.</param>
+    /// <param name="referenceSequence">Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases or null for an unknown contig.</param>
+    /// <param name="names">The names of features and attributes.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="records"/> or <paramref name="names"/> is null.</exception>
+    /// <exception cref="ArgumentException">A list of <paramref name="names"/> is empty or has an empty name, or the reference callback returns a sequence of the wrong length.</exception>
+    public static FusionGeneAnnotation BuildFusionGeneAnnotation(
+        IEnumerable<GffParser.GffRecord> records, bool? cdsIncludesStopCodon, Func<string, long, long, string?>? referenceSequence, GtfFeatureNames names)
     {
         ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(names);
+        names.Check(nameof(names));
 
-        var features = new List<GffParser.GffRecord>();
+        var exonRecords = new List<GffParser.GffRecord>();
+        var codingRecords = new List<(GffParser.GffRecord Record, AnnotatedCodingFeature Feature)>();
         var parents = new Dictionary<string, GffParser.GffRecord>(StringComparer.Ordinal);
         bool startCodonsAnnotated = false;
         var contigs = new List<string>();
         var namesInFile = new HashSet<string>(StringComparer.Ordinal);
         foreach (GffParser.GffRecord record in records)
         {
-            if (!namesInFile.Contains(record.Seqid) && (record.Attributes.ContainsKey("Parent") || GtfAttribute(record, "gene_id") is not null))
+            if (!namesInFile.Contains(record.Seqid) && (record.Attributes.ContainsKey("Parent") || (GtfAttribute(record, names.GeneName) is not null && GtfAttribute(record, names.GeneId) is not null)))
             {
                 namesInFile.Add(record.Seqid);
                 contigs.Add(NormalizeContig(record.Seqid));
             }
 
-            switch (record.Type)
+            if (names.Exon.Contains(record.Type))
             {
-                case "start_codon":
-                    startCodonsAnnotated = true;
-                    features.Add(record);
-                    break;
-                case "exon" or "CDS" or "stop_codon":
-                    features.Add(record);
-                    break;
-                default:
-                    if (record.Attributes.TryGetValue("ID", out string? id))
-                    {
-                        parents.TryAdd(id, record);
-                    }
-
-                    break;
+                exonRecords.Add(record);
+            }
+            else if (names.Cds.Contains(record.Type))
+            {
+                codingRecords.Add((record, AnnotatedCodingFeature.Cds));
+            }
+            else if (record.Type == "start_codon")
+            {
+                startCodonsAnnotated = true;
+                codingRecords.Add((record, AnnotatedCodingFeature.StartCodon));
+            }
+            else if (record.Type == "stop_codon")
+            {
+                codingRecords.Add((record, AnnotatedCodingFeature.StopCodon));
+            }
+            else if (record.Attributes.TryGetValue("ID", out string? id))
+            {
+                parents.TryAdd(id, record);
             }
         }
 
@@ -501,14 +626,9 @@ public static partial class OncologyAnalyzer
         var genes = new Dictionary<(string Id, string Contig, bool Forward), GeneBuilder>();
         var geneOrder = new List<GeneBuilder>();
         int order = 0, exonOrder = 0;
-        foreach (GffParser.GffRecord record in features)
+        foreach (GffParser.GffRecord record in exonRecords)
         {
-            if (record.Type != "exon")
-            {
-                continue;
-            }
-
-            foreach (TranscriptReference reference in TranscriptReferences(record, parents))
+            foreach (TranscriptReference reference in TranscriptReferences(record, parents, names))
             {
                 string contig = NormalizeContig(record.Seqid);
                 bool forward = record.Strand == '+';
@@ -522,30 +642,25 @@ public static partial class OncologyAnalyzer
                 var geneKey = (StripEnsemblVersion(reference.GeneId), contig, forward);
                 if (!genes.TryGetValue(geneKey, out GeneBuilder? gene))
                 {
-                    gene = new GeneBuilder(reference.GeneId, reference.Symbol, record.Seqid, forward, geneOrder.Count);
+                    gene = new GeneBuilder(reference.GeneId, (reference.Symbol, reference.StarSymbol), record.Seqid, forward, geneOrder.Count);
                     genes.Add(geneKey, gene);
                     geneOrder.Add(gene);
                 }
 
-                transcript.Exons.Add((record.Start, record.End, exonOrder, gene.Order));
+                transcript.Exons.Add((record.Start, record.End, exonOrder, gene.Order, reference.TranscriptId));
                 transcript.IsCanonical |= reference.HasTag(record, "Ensembl_canonical");
-                gene.Add(record.Start, record.End, exonOrder++, transcript);
+                gene.Add(record.Start, record.End, exonOrder++, transcript, reference.TranscriptId);
             }
         }
 
-        foreach (GffParser.GffRecord record in features)
+        foreach ((GffParser.GffRecord record, AnnotatedCodingFeature feature) in codingRecords)
         {
-            if (record.Type == "exon")
-            {
-                continue;
-            }
-
-            foreach (TranscriptReference reference in TranscriptReferences(record, parents))
+            foreach (TranscriptReference reference in TranscriptReferences(record, parents, names))
             {
                 var key = (StripEnsemblVersion(reference.TranscriptId), NormalizeContig(record.Seqid), record.Strand == '+');
                 if (transcripts.TryGetValue(key, out TranscriptBuilder? transcript))
                 {
-                    transcript.AddCodingRecord(record, reference);
+                    transcript.AddCodingRecord(record, feature, reference);
                 }
             }
         }
@@ -561,10 +676,11 @@ public static partial class OncologyAnalyzer
                 ? null
                 : ReadTranscribedBases(referenceSequence, gene.Chromosome, gene.Forward, MergeAdjacent([.. codon.Select(p => (p, p))]))?.Sequence;
             result.Add(new FusionGene(gene.GeneId, gene.Symbol ?? gene.GeneId, gene.Chromosome, gene.Forward, [.. gene.Transcripts.Select(t => t.Build(cdsIncludesStopCodon, startCodonsAnnotated, readCodon))],
-                gene.Exons.Exists(e => e.Transcript.Coding.Exists(c => c.Start <= e.End && e.Start <= c.End)), gene.Order, (gene.Start, gene.End), gene.Exons.Max(e => e.End), gene.Exons[^1].Order, !string.IsNullOrEmpty(gene.Symbol)));
+                gene.Exons.Exists(e => e.Transcript.Coding.Exists(c => c.TranscriptId == e.TranscriptId && c.Start <= e.End && e.Start <= c.End)), gene.Order, (gene.Start, gene.End), gene.Exons.Max(e => e.End), gene.Exons[^1].Order,
+                gene.StarSymbol));
         }
 
-        return new FusionGeneAnnotation(result) { Contigs = contigs.Distinct(StringComparer.Ordinal).ToArray() };
+        return new FusionGeneAnnotation(result) { Contigs = contigs.Distinct(StringComparer.Ordinal).ToArray(), HasExonRecords = geneOrder.Count > 0 };
     }
 
     /// <summary>"remove transcripts that are non-unique or unreasonably large", after those in <see cref="MalformedAnnotationTranscripts"/> (<c>remove_transcript</c>, <c>remove_gene</c>).</summary>
@@ -582,8 +698,16 @@ public static partial class OncologyAnalyzer
         }
     }
 
+    private enum AnnotatedCodingFeature { Cds, StartCodon, StopCodon }
+
+    /// <param name="TranscriptId">Identifier with version.</param>
+    /// <param name="GeneId">Identifier with version.</param>
+    /// <param name="Symbol">Gene name as Arriba reads it, <see langword="null"/>: none.</param>
+    /// <param name="StarSymbol"><see cref="FusionGene.StarSymbol"/>.</param>
+    /// <param name="FromParent">GFF3.</param>
+    /// <param name="TranscriptRecord">GFF3: the record of the transcript.</param>
     private readonly record struct TranscriptReference(
-        string TranscriptId, string GeneId, string? Symbol, bool FromParent, GffParser.GffRecord? TranscriptRecord = null)
+        string TranscriptId, string GeneId, string? Symbol, string? StarSymbol, bool FromParent, GffParser.GffRecord? TranscriptRecord = null)
     {
         /// <summary>The feature or, in GFF3 files that do not repeat the tags on every feature (Ensembl), its transcript carries the tag.</summary>
         public bool HasTag(GffParser.GffRecord feature, string tag) =>
@@ -593,14 +717,14 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Gene and transcript of a feature: GFF3 <c>Parent</c> chain when present, otherwise the GTF attributes.</summary>
     private static IEnumerable<TranscriptReference> TranscriptReferences(
-        GffParser.GffRecord record, Dictionary<string, GffParser.GffRecord> parents)
+        GffParser.GffRecord record, Dictionary<string, GffParser.GffRecord> parents, GtfFeatureNames names)
     {
         IReadOnlyList<string> parentIds = AttributeValues(record, "Parent");
         if (parentIds.Count == 0)
         {
-            if (GtfAttribute(record, "gene_id") is { } geneId && GtfAttribute(record, "transcript_id") is { } transcriptId)
+            if (GtfAttribute(record, names.GeneName) is { } geneName && GtfAttribute(record, names.GeneId) is { } gtfGeneId && GtfAttribute(record, names.TranscriptId) is { } transcriptId)
             {
-                yield return new TranscriptReference(transcriptId, geneId, GtfAttribute(record, "gene_name"), false);
+                yield return new TranscriptReference(transcriptId, gtfGeneId, geneName, GtfAttributeValues(record, names.GeneName.Except(names.GeneId)).FirstOrDefault(value => value.Length > 0), false);
             }
 
             yield break;
@@ -610,32 +734,31 @@ public static partial class OncologyAnalyzer
         {
             if (!parents.TryGetValue(parentId, out GffParser.GffRecord transcript))
             {
-                yield return new TranscriptReference(parentId, parentId, null, true);
+                yield return new TranscriptReference(parentId, parentId, null, null, true);
                 continue;
             }
 
             string geneKey = AttributeValues(transcript, "Parent") is [string first, ..] ? first : parentId;
             GffParser.GffRecord gene = parents.GetValueOrDefault(geneKey, transcript);
             string geneId = gene.Attributes.GetValueOrDefault("gene_id", geneKey);
+            string? symbol = FirstAttribute(gene, "gene_name", "Name", "gene");
             yield return new TranscriptReference(
-                transcript.Attributes.GetValueOrDefault("transcript_id", parentId), geneId, FirstAttribute(gene, "gene_name", "Name", "gene"), true, transcript);
+                transcript.Attributes.GetValueOrDefault("transcript_id", parentId), geneId, symbol, string.IsNullOrEmpty(symbol) ? null : symbol, true, transcript);
         }
     }
 
     /// <summary>
-    /// Arriba <c>get_gtf_attribute</c>: the text of the attributes is searched for <c>name "</c>, so the first attribute counts whose name ends with <paramref name="name"/>, e.g. <c>ref_gene_name</c> (StringTie) for <c>gene_name</c>.
+    /// Arriba <c>get_gtf_attribute</c>: the text of the attributes is searched for <c>name "</c>, for one name after the other, so the first attribute counts whose name ends with the name, e.g. <c>ref_gene_name</c> (StringTie) for <c>gene_name</c>.
     /// STAR-Fusion does the same with regular expressions (<c>gtf_to_exon_gene_records.pl</c>, <c>gtf_to_gene_spans.pl</c>). Of an attribute that is repeated the first value counts.
     /// </summary>
-    private static string? GtfAttribute(GffParser.GffRecord record, string name)
-    {
-        string tag = record.Attributes.Keys.FirstOrDefault(key => key.EndsWith(name, StringComparison.Ordinal)) ?? name; // the parser keeps the tags in the order of the line
-        if (!record.Attributes.TryGetValue(tag, out string? value))
-        {
-            return null;
-        }
+    private static string? GtfAttribute(GffParser.GffRecord record, IEnumerable<string> names) => GtfAttributeValues(record, names).FirstOrDefault();
 
-        return record.AttributeValues is { } lists && lists.TryGetValue(tag, out IReadOnlyList<string>? values) && values.Count > 0 ? values[0] : value;
-    }
+    private static IEnumerable<string> GtfAttributeValues(GffParser.GffRecord record, IEnumerable<string> names) =>
+        from name in names
+        from tag in record.Attributes.Keys // the parser keeps the tags in the order of the line
+        where tag.EndsWith(name, StringComparison.Ordinal)
+        from value in record.AttributeValues is { } lists && lists.TryGetValue(tag, out IReadOnlyList<string>? values) && values.Count > 0 ? values : [record.Attributes[tag]]
+        select value;
 
     private static string? FirstAttribute(GffParser.GffRecord record, params ReadOnlySpan<string> tags)
     {
@@ -660,10 +783,11 @@ public static partial class OncologyAnalyzer
         return record.Attributes.TryGetValue(tag, out string? joined) ? joined.Split(',') : [];
     }
 
-    private sealed class GeneBuilder(string geneId, string? symbol, string chromosome, bool forward, int order)
+    private sealed class GeneBuilder(string geneId, (string? Arriba, string? Star) symbols, string chromosome, bool forward, int order)
     {
         public string GeneId { get; } = geneId;
-        public string? Symbol { get; } = symbol;
+        public string? Symbol { get; } = symbols.Arriba;
+        public string? StarSymbol { get; } = symbols.Star;
         public string Chromosome { get; } = chromosome;
         public bool Forward { get; } = forward;
         public int Order { get; } = order;
@@ -672,15 +796,15 @@ public static partial class OncologyAnalyzer
         public List<TranscriptBuilder> Transcripts { get; } = [];
 
         /// <summary>The exon records that name the gene, in the order of the file, with those of removed transcripts.</summary>
-        public List<(long Start, long End, int Order, TranscriptBuilder Transcript)> Exons { get; } = [];
+        public List<(long Start, long End, int Order, TranscriptBuilder Transcript, string TranscriptId)> Exons { get; } = [];
 
         public long Start { get; private set; } = long.MaxValue;
         public long End { get; private set; } = long.MinValue;
         public bool IsRemoved { get; private set; }
 
-        public void Add(long start, long end, int exonOrder, TranscriptBuilder transcript)
+        public void Add(long start, long end, int exonOrder, TranscriptBuilder transcript, string transcriptId)
         {
-            Exons.Add((start, end, exonOrder, transcript));
+            Exons.Add((start, end, exonOrder, transcript, transcriptId));
             (Start, End) = (Math.Min(Start, start), Math.Max(End, end));
             if (!Transcripts.Contains(transcript))
             {
@@ -709,21 +833,23 @@ public static partial class OncologyAnalyzer
         private bool _fromGff3;
 
         public int Order { get; } = order;
-        public List<(long Start, long End, int Order, int Gene)> Exons { get; } = [];
-        public List<(long Start, long End, int? Phase)> Coding { get; } = [];
+
+        /// <summary>The exon records in the order of the file; <c>TranscriptId</c> has the version of the record: Arriba links exons with each other and with CDS records by the whole identifier (<c>exons_by_transcript_id</c>).</summary>
+        public List<(long Start, long End, int Order, int Gene, string TranscriptId)> Exons { get; } = [];
+        public List<(long Start, long End, int? Phase, string TranscriptId)> Coding { get; } = [];
         public bool IsCanonical { get; set; }
 
-        public void AddCodingRecord(GffParser.GffRecord record, TranscriptReference reference)
+        public void AddCodingRecord(GffParser.GffRecord record, AnnotatedCodingFeature feature, TranscriptReference reference)
         {
             _fromGff3 |= reference.FromParent;
             _codingEndNotFound |= reference.HasTag(record, "cds_end_NF");
             _codingStartNotFound |= reference.HasTag(record, "cds_start_NF");
-            switch (record.Type)
+            switch (feature)
             {
-                case "CDS":
-                    Coding.Add((record.Start, record.End, record.Phase));
+                case AnnotatedCodingFeature.Cds:
+                    Coding.Add((record.Start, record.End, record.Phase, reference.TranscriptId));
                     break;
-                case "start_codon":
+                case AnnotatedCodingFeature.StartCodon:
                     _hasStartCodon = true;
                     break;
                 default:
@@ -744,11 +870,11 @@ public static partial class OncologyAnalyzer
             // Arriba annotation_record_t::operator<: by end, then start.
             var sorted = Exons.OrderBy(e => e.End).ThenBy(e => e.Start).ToArray();
             var exons = Array.ConvertAll(sorted, e => new FusionExon(e.Start, e.End, 0, 0));
-            foreach ((long start, long end, int? _) in Coding)
+            foreach ((long start, long end, int? _, string transcriptId) in Coding)
             {
                 for (int i = 0; i < exons.Length; i++)
                 {
-                    if (exons[i].Start <= end && start <= exons[i].End)
+                    if (sorted[i].TranscriptId == transcriptId && exons[i].Start <= end && start <= exons[i].End)
                     {
                         exons[i] = exons[i] with { CodingStart = Math.Max(start, exons[i].Start), CodingEnd = Math.Min(end, exons[i].End) };
                     }
@@ -766,7 +892,21 @@ public static partial class OncologyAnalyzer
                 CutStopCodon(exons);
             }
 
-            return new FusionTranscript(id, Order, forward, exons, Array.ConvertAll(sorted, e => (e.Order, e.Gene)), [.. _stopCodon],
+            var records = new FusionExonRecord[sorted.Length];
+            var last = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                int? previous = last.TryGetValue(sorted[i].TranscriptId, out int before) ? before : null;
+                records[i] = new FusionExonRecord(sorted[i].Order, sorted[i].Gene, previous, null);
+                if (previous is { } p)
+                {
+                    records[p] = records[p] with { Next = i };
+                }
+
+                last[sorted[i].TranscriptId] = i;
+            }
+
+            return new FusionTranscript(id, Order, forward, exons, records, [.. _stopCodon],
                 HasStartCodon(startCodonsAnnotated, coding, readCodon), IsCanonical);
         }
 
@@ -1033,8 +1173,8 @@ public static partial class OncologyAnalyzer
                     return BreakpointSite.Cds;
                 }
 
-                bool codingAbove = exon.IsCoding ? exon.CodingStart > position : transcript.Exons.Skip(i + 1).Any(e => e.IsCoding);
-                bool codingBelow = !codingAbove && (exon.IsCoding || transcript.Exons.Take(i).Any(e => e.IsCoding));
+                bool codingAbove = exon.IsCoding ? exon.CodingStart > position : transcript.WalkExons(i, ascending: true).Any(e => transcript.Exons[e].IsCoding);
+                bool codingBelow = !codingAbove && (exon.IsCoding || transcript.WalkExons(i, ascending: false).Any(e => transcript.Exons[e].IsCoding));
                 if (codingAbove || codingBelow)
                 {
                     _ = codingAbove == gene.OnForwardStrand ? before++ : after++;
@@ -1173,7 +1313,7 @@ public static partial class OncologyAnalyzer
         void ScoreBase(FusionTranscript transcript, int number, long position)
         {
             FusionExon exon = transcript.Exons[number];
-            bool isFirst = number == 0, isLast = number == transcript.Exons.Count - 1;
+            bool isFirst = number == transcript.FirstExon, isLast = number == transcript.LastExon;
             score[transcript] = score.GetValueOrDefault(transcript) + 1;
             if (isFirst || isLast)
             {

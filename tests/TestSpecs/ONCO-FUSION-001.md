@@ -414,3 +414,16 @@ New class `OncologyAnalyzer_StarFusionOutput_Tests` (oracles = the unmodified sc
 
 Sensitivity: 30 single changes (one round) in the three new files and in `DetectFusions`. 24 were found at once. Four were not: empty entries at the start of a list of genes, two longest reading frames of the same length, an identifier on two contigs, and the conversion of Pfam positions for a CDS with an incomplete first codon. Tests with the output of the original scripts were added for the first three
 (`AnnotateFusion_ListsOfGenes_AreCombined`, `PredictStarFusionCodingEffects_TwoLongestReadingFrames_TheLaterOneCounts`, `PredictStarFusionCodingEffects_GeneOnTwoContigs_TheIdentifierDecides`) and an assertion with a value derived by hand for the last, which has no counterpart in the original. Two changes make no difference: a start codon never begins at the stop codon that ended the reading frame before it, and the fixed-point format of .NET rounds like the hand-written `sprintf` rounding of F33, which is removed for that reason (F151).
+
+## Audit round 3, WP30 additions (F152-F158)
+
+- `OncologyAnalyzer_ArribaOutput_Tests.OutputFiles_EqualArriba`: seven further whole-program cases. 5000141, 5000259, 5000285, 5000424, 5000430 and 5000457 have exons that occur twice, overlap or touch, versions of transcript identifiers (F152, F153), `-G` (F154) and irregular domain files (F155); 6000238 has a read that only the 80-bit rounding of `filter_mismatches` discards (F139).
+  The lines counted by `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` and `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` grow from 731 to 809 and from 77 to 92, without a line that differs; the first leaves out domain files with `gene_id=;`, which belong to a region of the sample.
+- `GtfFeatureNames_*`, `BuildFusionGeneAnnotation_OtherGtfFeatureNames` (F154): 15 texts and 50 000 random ones (checksum) through the executed `parse_gtf_features`.
+- `BuildFusionGeneAnnotation_GtfAttribute_IsTheFirstWhoseNameEndsWithTheTag` and the same test of `OncologyAnalyzer_StarFusionPredict_Tests`: `gene_name ""; ref_gene_name "REF"` is empty for Arriba and `REF` for STAR-Fusion (F156).
+- `LoadProteinDomains_Line_IsReadAsText`, `LoadProteinDomains_Records_FirstAttributeWithTheEndingCounts` (F155).
+- New class `OncologyAnalyzer_FusionScripts_Tests` (F157, F158; oracles = the unmodified scripts, `fusion_scripts_oracle.jsonl.gz`, made by `fusion_scripts_oracle.py`, 16 cases of each kind): `ExonNumbersAndVcf_EqualTheScripts`, `VirusExpression_EqualsTheScript`, `SupportingAlignments_EqualTheScript`, `StarFusionByCell_EqualsTheScript`; `AnnotateArribaExonNumbers_ComparesPositionsAsNumbers` (deviation 20),
+  `ArribaOutputLines_AreTheLinesOfTheFile`, `FusionsOfCells_FromCalls_EqualThoseOfTheTable`, `InvalidInput_Throws`, `VirusExpression_RelatedStrains_EqualTheScript`, `VirusExpression_DefaultsOfTheScript`.
+
+Sensitivity: 17 single changes (one round), among them the formula of before F139. 14 were found at once. Not found: a percent code at the end of a domain name, the last word of a viral read, and the order of two viruses with the same expression. Tests with the output of the executed originals were added for them
+(`LoadProteinDomains_Line_IsReadAsText`, `VirusExpression_RelatedStrains_EqualTheScript`); they find all three.

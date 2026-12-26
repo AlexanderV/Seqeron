@@ -231,7 +231,9 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 | Breakpoint site that is no value of `BreakpointSite` | ArgumentOutOfRangeException | |
 | Reference base `N` in a transcribed part | counts as a base; the codon is `?` unless the residue does not depend on it | Arriba `get_fusion_transcript_sequence`, `dna_to_protein` |
 | Two genes share a transcript identifier | only the exons of the gene itself count for its site and its isoforms | Arriba `get_fusion_site`, `get_transcripts` |
-| Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
+| Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig, line with fewer than nine columns | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
+| Domain record that starts below 1 or behind its end | skipped and counted in `SkippedRecords` | GFF3 allows no such interval; Arriba keeps it (executed) and computes percentages with a length that is wrong or, unsigned, very large |
+| Domain attribute under a longer name (`ref_gene_name=`), twice, or empty | the first occurrence of `gene_name=`, `gene_id=`, `Name=` counts; an empty value is a value | Arriba `get_gff3_attribute` |
 | ThreePrimeStartPhase ∉ {0,1,2} in `AnalyzeBreakpoint` (CDS::CDS) | ArgumentOutOfRangeException via IsInFrame | Phase is a codon offset (0,1,2) |
 
 ### 6.2 Limitations
