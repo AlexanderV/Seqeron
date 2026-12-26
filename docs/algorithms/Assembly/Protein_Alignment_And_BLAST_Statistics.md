@@ -25,6 +25,7 @@ port of named functions of the NCBI C++ toolkit `src/algo/blast/core`.
 | `BlastSeg` | SEG low-complexity filter for protein (kappa subject filter: window 10, locut 1.8, hicut 2.1; masked residues become X). Default: all left-trim segments are kept; `SegCompatibility.BlastPlus` (`MaskSequence`, `BlastCompositionRedo.Settings.SegCompatibility`) drops those that the BLAST+ binary loses | `blast_seg.c` |
 | `BlastCompositionAdjustment` / `BlastCompositionData` | Composition-based score-matrix adjustment (`-comp_based_stats` 1, 2, 3), BLOSUM62 only, NCBIstdaa alphabet | `composition_adjustment.c`, `compo_mode_condition.c`, `optimize_target_freq.c`, `nlm_linear_algebra.c` |
 | `BlastCompositionRedo` | tblastn traceback under composition-based statistics (200-residue windows, contained-HSP reaping) | `blast_kappa.c`, `redo_alignment.c` |
+| `BlastTranslatedSearch` | The one tblastn pipeline: six-frame translation (real and 2-bit packed), neighbourhood / compressed word lookup, per-subject preliminary search, sum-statistics reap, composition redo or traceback, E-values; used by its `-subject -dbsize` search and, with `-db` statistics, by the protein marker search | `blast_engine.c`, `blast_traceback.c`, `blast_kappa.c` |
 | `BlastProteinExtension` | tblastn HSP pipeline per frame: two-hit ungapped X-drop, preliminary gapped X-drop, containment, traceback, parameter derivation | `aa_ungapped.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_parameters.c` |
 
 ## 3. Behavioural contract

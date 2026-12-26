@@ -1,10 +1,10 @@
 using Seqeron.Genomics.Alignment;
 namespace Seqeron.Genomics.Chromosome;
 
-// Translated protein marker search (tblastn-style; A11-2 of the B10 audit): protein markers against the six-frame
-// translation of the assembly with the BLAST+ neighbourhood-word two-hit seeding, BLOSUM62 affine local alignment
-// (ProteinAligner) and Karlin-Altschul statistics (BlastStatistics.GetBlosum62GappedParameters), classified with the
-// compleasm rules shared with the nucleotide marker search.
+// Translated protein marker search (tblastn; A11-2 of the B10 audit): protein markers against the six-frame translation
+// of the assembly, classified with the compleasm rules shared with the nucleotide marker search. The tblastn pipeline
+// (translation, word lookup, extension, composition-based statistics, E-values) is BlastTranslatedSearch of the Alignment
+// project; this file holds the -db statistics, the explicit exhaustive engine and the marker-level results.
 public static partial class GenomeAssemblyAnalyzer
 {
     /// <summary>BLAST+ <c>tblastn</c> word size (protein words are 3 residues).</summary>
@@ -129,9 +129,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// Finds the local protein alignments of one marker to the six-frame translation of the assembly (tblastn).
     /// </summary>
     /// <remarks>
-    /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all 20³ words with BLOSUM62 score ≥
-    /// <paramref name="neighborhoodThreshold"/>) is looked up in each translated frame; a pair of non-overlapping word hits
-    /// on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
+    /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all words over the 24 letters
+    /// <c>ARNDCQEGHILKMFPSTWYVBZX*</c> scoring ≥ <paramref name="neighborhoodThreshold"/> with the BLAST+ toolkit BLOSUM62, in which
+    /// X scores −1; marker words containing B, Z or X are seeded too) is looked up in each translated frame; a pair of non-overlapping
+    /// word hits on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
+    /// The word finder and the preliminary extension of the X-drop pipeline read the translation of the 2-bit packed contig (every
+    /// ambiguity code replaced by the pseudo-random base that <c>makeblastdb</c> stores); the traceback and composition-based
+    /// statistics read the contig as given, with every ambiguous codon that has no single residue as X.
     /// With the default <see cref="ProteinExtension.BlastXDrop"/> every trigger is extended by the BLAST+ ungapped and gapped X-drop
     /// engine (<see cref="BlastProteinExtension"/>; BLOSUM62, gap 11 + k·1), which yields any number of HSPs per diagonal. With
     /// <see cref="ProteinExtension.Exhaustive"/> the triggered diagonals are clustered (split where they differ by more than half the

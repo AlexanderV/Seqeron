@@ -550,3 +550,20 @@ MCP `assess_busco_proteins_completeness` added over `ParseBuscoProfiles` (extrac
 
 - Oracle `tools/review/oracles/B10/tblastn_seg_marker_oracle.py`, apt ncbi-blast+ `tblastn -seg no -evalue 10`, subjects with a low-complexity stretch whose left trim matters.
 - 400 cases (seed 3): `BlastPlus` gives the same HSP coordinates in all cases, bit scores within print rounding; `None` differs in 298 cases (62 of the `BlastPlus` rows differ by one printed bit). Frozen: 200 cases.
+
+## Protein word lookup, ambiguity codes, shared tblastn pipeline (F3950-F3953)
+
+Oracle `tools/review/oracles/B10/tblastn_marker_words_oracle.py` (driver `tblastn_marker_driver.cs`), apt ncbi-blast+ `tblastn` 2.12.0. Frozen: 44 runs in `tblastn_marker_words_oracle.jsonl.gz`.
+
+| Probe (`-db`, `-comp_based_stats 0 -seg no`) | tblastn | previous code |
+|---|---|---|
+| `WWWDDDDCSA` against `WWWGGGGCXA` (X from NNN) | no hit | hit (matrix-file CSA/CXA = 13, toolkit = 12, T = 13) |
+| `WWXDDDDWWW`, `WWBDDDDWWW`, `WWZDDDDWWW` | raw 50, 55, 55 | no hit |
+| codons RAY, SAR, MTH opposite N, E, I | raw 83 (X), E 7.72e-12 | B, Z, J scored |
+
+| Seed 1 (400 cases) + seed 7 (200 cases), `-evalue` 1e-3 / 1 / 10 | previous code | now |
+|---|---|---|
+| marker path vs `-db`, seed 1 (`-comp_based_stats` 0, 2; `-sum_stats` true / false), identical runs | 705 / 1010 | all |
+| seed 7: marker path and `-subject -dbsize 1000000` runs, identical | 769 / 918 | 901 / 918 |
+
+The 17 remaining seed-7 runs are all `-task tblastn-fast -word_size 5 -threshold 19.3`; the previous code differs on the same word-size-5 cases. The port finds the missing hits with a lower threshold, so its compressed-alphabet neighbourhood (`BlastCompressedWords`, at T = 19.3) is smaller than BLAST+'s: open, outside this item. Seed 1 `-subject` word size 3 has two runs whose E-value differs by one unit of the third printed digit (7.7256e-07 / `7.72e-07`, 1.08507e-10 / `1.08e-10`), as before.

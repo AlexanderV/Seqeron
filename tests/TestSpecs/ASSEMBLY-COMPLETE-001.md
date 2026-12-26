@@ -393,3 +393,12 @@ MCP `BuscoProteinsToolTests`: `AssessBuscoProteinsCompleteness_Busco5_EqualsReal
 |------|---------|
 | `FindProteinMarkerHits_Default_EqualsTblastn_NoneDiffers` | 200 real tblastn cases equal with the default SEG variant; the old variant differs on more than a quarter |
 | `ProteinMarkerTools_SegFilter_IsValidated` (MCP) | `segFilter` values |
+
+## Protein word lookup and shared tblastn pipeline (F3950-F3953)
+
+| Test (`GenomeAssemblyAnalyzer_ProteinWords_Tests`) | Asserts |
+|------|---------|
+| `NeighbourhoodWords_UseTheToolkitMatrix_XScoresMinusOne` | CSA/CXA gives no hit, CSA/CSA does (tblastn) |
+| `QueryWordsWithBZX_AreSeeded` | marker words with X, B, Z seed; raw scores 50, 55, 55 |
+| `AmbiguousCodons_AreScoredAsX` | RAY/SAR/MTH score as X (raw 83, E 7.72e-12) |
+| `RecordedTblastnRuns_AreReproduced` | 44 recorded `-db` and `-subject` runs reproduced (ambiguity codes, B/Z/X markers, linked weak HSPs) |

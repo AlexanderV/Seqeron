@@ -18,7 +18,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L153](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L153)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L157)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -89,6 +89,10 @@ Lists the local alignments of one protein marker to the six-frame translation of
   ]
 }
 ```
+
+## Notes (F3950-F3952)
+
+Words use the BLAST+ toolkit BLOSUM62 (X scores -1) and marker words containing B, Z or X are seeded. Ambiguous codons of the assembly are scored as X (never B/J/Z) and, as in `tblastn`, seeding reads the 2-bit packed contig. Weak HSPs are not dropped before HSP linking.
 
 ## Notes (F370)
 
