@@ -498,6 +498,8 @@ hold the batch back (user 2026-10-14 23:15).
 
 **B14 finished 2026-12-25** (protein motifs, PROSITE, signal peptide, TM, coiled coil, low complexity, Plan7 HMM): units, audit rounds 1-9, one duplication sweep, final audit (zero DOABLE), heavy tier once (45,992 of 45,993 completed; 5 failures are B21's `Mc_*`, passing on the later tip; 1 B32 performance test did not finish in 88 min). Open owner request: TMHMM reference run (`B14-TMHMM-handoff.md`). `## Leftovers` in `B14.md`.
 
+**B17 finished 2026-12-26** (metagenomics): 11 units, F1-F99, audit rounds 1-3 and incoming requests (WP31), one duplication sweep, final audit, heavy tier once (full unfiltered run 47,605 / 0 / 9 skipped; all MCP test projects 3,968 / 0; then merged with later commits of other batches, verified by build, 3,282 targeted and all MCP tests); `## Leftovers` in `B17.md`: DOABLE none, BLOCKED A1-36 and GPL parts (FragGeneScan, Bowtie2); open requests to B10 and B18 are registered below.
+
 ## Requests to finished batches (register — orchestrator checks it on every check-in)
 | # | Target | File:line / test | Evidence | From | Status |
 |---|---|---|---|---|---|
