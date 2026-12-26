@@ -145,6 +145,9 @@ internal static unsafe class DerivedSectionChecks
             if (payload[at] != 0) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the bits past the last entry of the {name} section are not zero: the file is damaged"));
         }
 
-        if (new ReadOnlySpan<byte>(payload + (8 * usedWords), (int)(length - (8 * usedWords))).IndexOfAnyExcept((byte)0) >= 0) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the spare word that ends the {name} section is not zero: the file is damaged"));
+        for (long at = 8 * usedWords; at < length; at++)
+        {
+            if (payload[at] != 0) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the spare word that ends the {name} section is not zero: the file is damaged"));
+        }
     }
 }
