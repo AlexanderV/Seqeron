@@ -933,3 +933,15 @@ public record AbyssScaffoldResultDto(AbyssPathDto[] Paths, string Stderr, int Mi
 /// <summary>Result of <c>abyss_filter_graph</c> (R23a): the filtered graph (ADJ) and the assembled paths (standard output).</summary>
 public record AbyssFilterGraphResultDto(string Graph, string Stdout);
 
+
+/// <summary>Accuracy of a multiple alignment against a reference alignment (<c>msa_accuracy</c>): counts of columns and residue pairs and the scores (null where the denominator is zero).</summary>
+public record MsaAccuracyResultDto(
+    int SequenceCount, int ReferenceLength, int TestLength, long SharedHomologies, long ReferenceHomologies, long TestHomologies, long ReferenceAlignedColumns, long TestAlignedColumns,
+    long ReferenceSingletonColumns, long TestSingletonColumns, long ReferenceUnalignedResidues, long TestUnalignedResidues, long CorrectColumns, long ExactlyCorrectColumns,
+    double? SumOfPairs, double? Modeler, double? Spfn, double? Spfp, double? TotalColumn, double? ExactTotalColumn, double? CompressionNaive, double? Compression);
+
+/// <summary>Result of <c>bali_score</c> 3.01: SP, TC, whether the core blocks of the reference were used and the program's standard output.</summary>
+public record BaliScoreResultDto(double? SumOfPairs, double TotalColumn, bool CoreBlocks, string Stdout);
+
+/// <summary>Result of <c>bali_score</c> 4.0: the column score, the core blocks and the program's standard output.</summary>
+public record BaliColumnScoreResultDto(double ColumnScore, Seqeron.Genomics.Alignment.BaliScoreBlock[] Blocks, string Stdout);

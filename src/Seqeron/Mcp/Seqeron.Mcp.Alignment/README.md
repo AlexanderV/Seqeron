@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **143 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **146 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (143)
+## Tools (146)
 
 | Tool | Description |
 |------|-------------|
@@ -182,3 +182,6 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `estimate_idba_insert_distance` | idba_ud EstimateDistance: aligns mate pairs (read 2i, read 2i + 1) to the contigs with IDBA's HashAligner and reports the mean and standard deviation of the pair distance histogram after the 1 % trim, the number of pairs used and whether idba_ud would accept the library. |
 | `sga_preprocess` | sga preprocess -p 0 (SGA 0.10.15): upper-cases reads, drops reads with an ambiguous base, then optionally hard clips, quality trims (-q, needs qualities), quality filters and dust filters them, runs the primer check (on by default) and drops reads shorter than minLength. |
 | `velveth_no_hash` | velveth -noHash (Velvet 1.2.10): reads the read files and writes the Sequences file (or, with createBinary, CnyUnifiedSeq and CnyUnifiedSeq.names) without hashing the reads, so no Roadmaps file and no k is involved. |
+| `msa_accuracy` | Accuracy of a multiple alignment against a reference alignment: SP / Q, modeler, SPFN, SPFP, TC, compression. |
+| `bali_score` | BAliBASE bali_score 3.01: SP and TC, with the program's output. |
+| `bali_column_score` | BAliBASE bali_score 4.0: column score of the core blocks (overall / reliable / per block). |

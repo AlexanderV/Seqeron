@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 1073 MCP tools across 23 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 1080 MCP tools across 23 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 1073 | 1073 |
-| Schema+Binding tests | 1073 | 1073 |
-| Docs (.md + .mcp.json) | 1073 | 1073 |
+| Gold-standard binding | 1080 | 1080 |
+| Schema+Binding tests | 1080 | 1080 |
+| Docs (.md + .mcp.json) | 1080 | 1080 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 143 | 143/143 | 143/143 | 143/143 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 146 | 146/146 | 146/146 | 146/146 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 197 | 197/197 | 197/197 | 197/197 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 185 | 185/185 | 185/185 | 185/185 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
@@ -38,7 +38,7 @@
 | EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
 | AlignmentConsensus | Seqeron.Mcp.AlignmentConsensus | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
 | Last | Seqeron.Mcp.Last | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
-| MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
+| MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 30 | 30/30 | 30/30 | 30/30 | ✅ done |
 | Workspace | Seqeron.Mcp.Workspace | 10 | 10/10 | 10/10 | 10/10 | ✅ done |
 
 ## Per-tool ledger
@@ -173,7 +173,7 @@
 | 61 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 62 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 143 tools
+### Alignment (Seqeron.Mcp.Alignment) — 146 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -320,6 +320,9 @@
 | 141 | `align_reads` | ☑ | ☑ | ☑ |
 | 142 | `sga_preprocess` | ☑ | ☑ | ☑ |
 | 143 | `estimate_idba_insert_distance` | ☑ | ☑ | ☑ |
+| 144 | `msa_accuracy` | ☑ | ☑ | ☑ |
+| 145 | `bali_score` | ☑ | ☑ | ☑ |
+| 146 | `bali_column_score` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 
@@ -506,7 +509,7 @@
 | 2 | `lastdb` | ☑ | ☑ | ☑ |
 | 3 | `mafft_command_last` | ☑ | ☑ | ☑ |
 
-### MultipleAlignment (Seqeron.Mcp.MultipleAlignment) — 26 tools
+### MultipleAlignment (Seqeron.Mcp.MultipleAlignment) — 30 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -536,6 +539,10 @@
 | 24 | `tcoffee_primary_library` | ☑ | ☑ | ☑ |
 | 25 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
 | 26 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
+| 27 | `tcoffee_aln_compare` | ☑ | ☑ | ☑ |
+| 28 | `probcons_compare` | ☑ | ☑ | ☑ |
+| 29 | `probcons_project` | ☑ | ☑ | ☑ |
+| 30 | `probcons_makegnuplot` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 197 tools
 

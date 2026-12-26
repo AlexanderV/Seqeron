@@ -5,7 +5,7 @@ MCP server — **Multiple sequence alignment programs (Kalign, POA, ClustalW, T-
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **26 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **30 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/multiplealignment/`](../../../../docs/mcp/tools/multiplealignment).
 
 ## Run
@@ -16,7 +16,7 @@ dotnet run --project Seqeron.Mcp.MultipleAlignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.MultipleAlignment"]`).
 
-## Tools (25)
+## Tools (30)
 
 | Tool | Description |
 |------|-------------|
@@ -37,7 +37,11 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `multiple_align_progressive` | Guide-tree progressive MSA (Feng & Doolittle 1987 / Clustal-style): the ClustalW pairwise distance of every pairwise alignment, d = 1 − (... |
 | `multiple_align_tcoffee` | The multiple alignment of the T-Coffee 13.41 program (t_coffee; Notredame, Higgins & Heringa 2000) reproduced end to end: its own primary... |
 | `poa_command` | command line (FASTA / matrix / pair-score files) |
+| `probcons_compare` | ProbCons 1.12 compare (pc-compare): residue pairs or columns of an alignment found in a reference. |
+| `probcons_makegnuplot` | ProbCons 1.12 makegnuplot: gnuplot script of column reliability scores. |
+| `probcons_project` | ProbCons 1.12 project: every pairwise alignment of a multiple alignment. |
 | `probcons_command` | command line (options, MFA / MSF / Clustal input files) |
+| `tcoffee_aln_compare` | T-Coffee 13.41 aln_compare: comparison of a test alignment with a reference (sp / column / tc, structure categories). |
 | `tcoffee_blast_msa_library` | T-Coffee blastp_msa library built from the XML of an all-against-all BLAST search. |
 | `tcoffee_evaluate` | T-Coffee 13.41 evaluation of an alignment (score_ascii) |
 | `tcoffee_guide_tree` | The guide tree T-Coffee builds for a set of sequences, as Newick. |

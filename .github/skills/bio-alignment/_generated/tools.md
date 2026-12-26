@@ -38,6 +38,8 @@
 | `assemble_sga_asqg` | Alignment | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
+| `bali_column_score` | Alignment | `BaliScore.ColumnScore` | [doc](../../../../docs/mcp/tools/alignment/bali_column_score.md) |
+| `bali_score` | Alignment | `BaliScore.Score` | [doc](../../../../docs/mcp/tools/alignment/bali_score.md) |
 | `banded_align` | Alignment | `SequenceAligner.BandedAlign` | [doc](../../../../docs/mcp/tools/alignment/banded_align.md) |
 | `blast_evalue` | Alignment | `BlastStatistics.SpougeEValue` | [doc](../../../../docs/mcp/tools/alignment/blast_evalue.md) |
 | `blast_karlin_p_to_e` | Alignment | `BlastSumStatistics.KarlinPtoE` | [doc](../../../../docs/mcp/tools/alignment/blast_karlin_p_to_e.md) |
@@ -105,6 +107,7 @@
 | `merge_sequences` | Alignment | `SequenceAssembler.MergeSequences` | [doc](../../../../docs/mcp/tools/alignment/merge_sequences.md) |
 | `minimap2_chains` | Alignment | `Minimap2Chaining.MapChains` | [doc](../../../../docs/mcp/tools/alignment/minimap2_chains.md) |
 | `minimap2_map` | Alignment | `Minimap2Program.Run` | [doc](../../../../docs/mcp/tools/alignment/minimap2_map.md) |
+| `msa_accuracy` | Alignment | `MsaAccuracy.Compare` | [doc](../../../../docs/mcp/tools/alignment/msa_accuracy.md) |
 | `multiple_align` | Alignment | `SequenceAligner.MultipleAlign` | [doc](../../../../docs/mcp/tools/alignment/multiple_align.md) |
 | `multiple_align_anchored` | Alignment | `SequenceAligner.MultipleAlignAnchored` | [doc](../../../../docs/mcp/tools/alignment/multiple_align_anchored.md) |
 | `multiple_align_exact` | Alignment | `SequenceAligner.MultipleAlignExact` | [doc](../../../../docs/mcp/tools/alignment/multiple_align_exact.md) |
@@ -216,6 +219,10 @@
 | `multiple_align_tcoffee` | MultipleAlignment | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram` | [doc](../../../../docs/mcp/tools/multiplealignment/multiple_align_tcoffee.md) |
 | `poa_command` | MultipleAlignment | `PoaProgram.Run` | [doc](../../../../docs/mcp/tools/multiplealignment/poa_command.md) |
 | `probcons_command` | MultipleAlignment | `ProbConsProgram.Run` | [doc](../../../../docs/mcp/tools/multiplealignment/probcons_command.md) |
+| `probcons_compare` | MultipleAlignment | `ProbConsProgram.RunCompare` | [doc](../../../../docs/mcp/tools/multiplealignment/probcons_compare.md) |
+| `probcons_makegnuplot` | MultipleAlignment | `ProbConsProgram.RunMakeGnuPlot` | [doc](../../../../docs/mcp/tools/multiplealignment/probcons_makegnuplot.md) |
+| `probcons_project` | MultipleAlignment | `ProbConsProgram.RunProject` | [doc](../../../../docs/mcp/tools/multiplealignment/probcons_project.md) |
+| `tcoffee_aln_compare` | MultipleAlignment | `TCoffeeAligner.TCoffeeAlnCompare` | [doc](../../../../docs/mcp/tools/multiplealignment/tcoffee_aln_compare.md) |
 | `tcoffee_blast_msa_library` | MultipleAlignment | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeBlastMsaLibraryEntries` | [doc](../../../../docs/mcp/tools/multiplealignment/tcoffee_blast_msa_library.md) |
 | `tcoffee_evaluate` | MultipleAlignment | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeEvaluate` | [doc](../../../../docs/mcp/tools/multiplealignment/tcoffee_evaluate.md) |
 | `tcoffee_guide_tree` | MultipleAlignment | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeGuideTree` | [doc](../../../../docs/mcp/tools/multiplealignment/tcoffee_guide_tree.md) |

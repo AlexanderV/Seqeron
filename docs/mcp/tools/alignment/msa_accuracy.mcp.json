@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "msa_accuracy",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MsaAccuracy.Compare",
+  "docRef": "Seqeron.Genomics.Alignment/MsaAccuracy.cs",
+  "description": "Compares a test multiple alignment with a reference alignment of the same sequences: sum-of-pairs score (= Q score of Edgar 2004 = FastSP SP-Score), modeler score, SPFN and SPFP (Mirarab & Warnow 2011), the total-column score in two definitions (totalColumn: all residues of a reference column are in one test column - BAliBASE, qscore, MUSCLE; exactTotalColumn: the test column holds exactly these residues - FastSP) and the FastSP compression factors, with the underlying counts of residue pairs and columns. Rows are equal-length strings; gap characters - . ~ ?; rows are paired by name when both name lists are given, else by position; residues compare without case. Lower-case letters can be treated as unaligned in the reference (qscore / MUSCLE convention, FastSP -mlr) or in the test alignment (FastSP -ml). A score whose denominator is zero is null. VERIFICATION: hand-computed cases; Q and TC equal MUSCLE 5.1 -qscore on 600 committed cases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceRows": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Rows of the reference alignment (equal length)."
+      },
+      "testRows": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Rows of the alignment to evaluate (equal length; the same sequences)."
+      },
+      "referenceNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the reference rows (unique); give both name lists or neither."
+      },
+      "testNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the test rows (unique)."
+      },
+      "referenceLowercaseUnaligned": {
+        "type": "boolean",
+        "description": "Lower-case letters of the reference are aligned to nothing.",
+        "default": false
+      },
+      "testLowercaseUnaligned": {
+        "type": "boolean",
+        "description": "Lower-case letters of the test alignment are aligned to nothing.",
+        "default": false
+      }
+    },
+    "required": [
+      "referenceRows",
+      "testRows"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequenceCount": {
+        "type": "integer",
+        "description": "Sequences."
+      },
+      "referenceLength": {
+        "type": "integer",
+        "description": "Reference columns."
+      },
+      "testLength": {
+        "type": "integer",
+        "description": "Test columns."
+      },
+      "sharedHomologies": {
+        "type": "integer",
+        "description": "Residue pairs aligned in both."
+      },
+      "referenceHomologies": {
+        "type": "integer",
+        "description": "Residue pairs of the reference."
+      },
+      "testHomologies": {
+        "type": "integer",
+        "description": "Residue pairs of the test alignment."
+      },
+      "referenceAlignedColumns": {
+        "type": "integer",
+        "description": "Reference columns with two or more residues."
+      },
+      "testAlignedColumns": {
+        "type": "integer",
+        "description": "Test columns with two or more residues."
+      },
+      "referenceSingletonColumns": {
+        "type": "integer",
+        "description": "Reference columns with one residue."
+      },
+      "testSingletonColumns": {
+        "type": "integer",
+        "description": "Test columns with one residue."
+      },
+      "referenceUnalignedResidues": {
+        "type": "integer",
+        "description": "Lower-case reference residues treated as unaligned."
+      },
+      "testUnalignedResidues": {
+        "type": "integer",
+        "description": "Lower-case test residues treated as unaligned."
+      },
+      "correctColumns": {
+        "type": "integer",
+        "description": "Reference columns whose residues share a test column."
+      },
+      "exactlyCorrectColumns": {
+        "type": "integer",
+        "description": "Reference columns present as identical test columns."
+      },
+      "sumOfPairs": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "SP = Q score."
+      },
+      "modeler": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Modeler score."
+      },
+      "spfn": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "1 - SP."
+      },
+      "spfp": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "1 - modeler."
+      },
+      "totalColumn": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "TC of BAliBASE / qscore / MUSCLE."
+      },
+      "exactTotalColumn": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "TC of FastSP."
+      },
+      "compressionNaive": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Test columns / reference columns."
+      },
+      "compression": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "FastSP compression factor."
+      }
+    },
+    "required": [
+      "sequenceCount",
+      "referenceLength",
+      "testLength",
+      "sharedHomologies",
+      "referenceHomologies",
+      "testHomologies",
+      "referenceAlignedColumns",
+      "testAlignedColumns",
+      "referenceSingletonColumns",
+      "testSingletonColumns",
+      "referenceUnalignedResidues",
+      "testUnalignedResidues",
+      "correctColumns",
+      "exactlyCorrectColumns",
+      "sumOfPairs",
+      "modeler",
+      "spfn",
+      "spfp",
+      "totalColumn",
+      "exactTotalColumn",
+      "compressionNaive",
+      "compression"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A row is null, rows of unequal length, different sequences or residues in the two alignments, or names given for one side only"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two of the ten reference pairs are lost",
+      "input": {
+        "referenceRows": [
+          "AC-GT",
+          "ACAGT",
+          "A--GT"
+        ],
+        "testRows": [
+          "ACG-T",
+          "ACAGT",
+          "A-G-T"
+        ]
+      },
+      "output": {
+        "sequenceCount": 3,
+        "referenceLength": 5,
+        "testLength": 5,
+        "sharedHomologies": 8,
+        "referenceHomologies": 10,
+        "testHomologies": 10,
+        "referenceAlignedColumns": 4,
+        "testAlignedColumns": 4,
+        "referenceSingletonColumns": 1,
+        "testSingletonColumns": 1,
+        "referenceUnalignedResidues": 0,
+        "testUnalignedResidues": 0,
+        "correctColumns": 3,
+        "exactlyCorrectColumns": 3,
+        "sumOfPairs": 0.8,
+        "modeler": 0.8,
+        "spfn": 0.19999999999999996,
+        "spfp": 0.19999999999999996,
+        "totalColumn": 0.75,
+        "exactTotalColumn": 0.75,
+        "compressionNaive": 1,
+        "compression": 1
+      }
+    }
+  ]
+}

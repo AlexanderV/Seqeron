@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bali_score",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BaliScore.Score",
+  "docRef": "Seqeron.Genomics.Alignment/BaliScore.cs",
+  "description": "The BAliBASE scoring program bali_score 3.01 (Thompson, Plewniak & Poch 1999): SP and TC of a test alignment in GCG MSF form against a reference in BAliBASE XML or GCG MSF form, with the program's standard output and error messages. With the core blocks of an XML reference (column score 'coreblock') only those columns count, else the columns with fewer than 20 % gaps (at least one). Sequences are paired by name without case. TC is truncated to whole percents as in the program. VERIFICATION: written after the program's behaviour, checked on hand-computed cases; the byte comparison with the program is pending (hand-off R15-16-msa-scorers).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "string",
+        "description": "Text of the reference alignment (BAliBASE XML or MSF)."
+      },
+      "test": {
+        "type": "string",
+        "description": "Text of the alignment to score (MSF)."
+      },
+      "referenceName": {
+        "type": "string",
+        "description": "The reference file name the output names.",
+        "default": "ref_aln"
+      },
+      "testName": {
+        "type": "string",
+        "description": "The test file name the output names.",
+        "default": "test_aln"
+      },
+      "verbose": {
+        "type": "boolean",
+        "description": "The program's -v listing of the test alignment with the column results.",
+        "default": false
+      }
+    },
+    "required": [
+      "reference",
+      "test"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sumOfPairs": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "SP score."
+      },
+      "totalColumn": {
+        "type": "number",
+        "description": "TC score (whole percents)."
+      },
+      "coreBlocks": {
+        "type": "boolean",
+        "description": "Core blocks of the XML reference used."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "The program's standard output."
+      }
+    },
+    "required": [
+      "sumOfPairs",
+      "totalColumn",
+      "coreBlocks",
+      "stdout"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Error: no sequences in <file>"
+    },
+    {
+      "code": 1002,
+      "message": "Error: N sequences in <reference> and M in <test>"
+    },
+    {
+      "code": 1003,
+      "message": "Error: sequence <name> not found in test aln <file>"
+    },
+    {
+      "code": 1004,
+      "message": "Error in reference alignment"
+    }
+  ],
+  "examples": [
+    {
+      "name": "MSF reference and test alignment",
+      "input": {
+        "reference": "PileUp\n\n MSF: 4  Type: P  Check: 0 ..\n\n Name: a  Len: 4  Check: 0  Weight: 1.00\n Name: b  Len: 4  Check: 0  Weight: 1.00\n\n//\n\na  ACGT\nb  ACGT\n\n",
+        "test": "PileUp\n\n MSF: 5  Type: P  Check: 0 ..\n\n Name: a  Len: 5  Check: 0  Weight: 1.00\n Name: b  Len: 5  Check: 0  Weight: 1.00\n\n//\n\na  ACG.T\nb  AC.GT\n\n"
+      },
+      "output": {
+        "sumOfPairs": 0.75,
+        "totalColumn": 0.75,
+        "coreBlocks": false,
+        "stdout": "Using GCG format reference alignment\n\nComparing test alignment in test_aln\nwith reference alignment in ref_aln\n\n\tSP score= 0.750\n\n\tTC score= 0.750\nauto test_aln 0.750 0.750\n"
+      }
+    }
+  ]
+}

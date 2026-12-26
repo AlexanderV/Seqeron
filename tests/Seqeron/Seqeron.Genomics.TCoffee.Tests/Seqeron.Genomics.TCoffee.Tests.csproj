@@ -62,6 +62,10 @@
     <EmbeddedResource Include="TestData\Alignment\tcoffee_options_ub_cases.tsv" />
     <!-- ProbCons 1.12 (B09 A2-23): 400+ runs of the installed program (arguments, input files, stdout, stderr, written files); scripts/alignment/generate_probcons_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\probcons_oracle.tsv" />
+    <!-- B09 WP116 (R15-16): 800 runs of `t_coffee -other_pg aln_compare` (13.41) and 500 runs of probcons-extra's pc-compare / pc-project / pc-makegnuplot (1.12);
+         scripts/alignment/generate_msa_accuracy_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\aln_compare_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\probcons_extra_oracle.tsv.gz" />
     <!-- T-Coffee score_ascii evaluation (B09 A2-27d, F237): runs of the installed t_coffee 13.41; scripts/alignment/generate_tcoffee_score_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\tcoffee_score_oracle.tsv" />
     <EmbeddedResource Include="TestData\Alignment\tcoffee_sap_dali_runs_oracle.tsv.gz" />

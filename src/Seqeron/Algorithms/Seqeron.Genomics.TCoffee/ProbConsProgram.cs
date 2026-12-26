@@ -42,7 +42,7 @@ public sealed record ProbConsProgramResult(int ExitCode, string Stdout, string S
 /// (<c>LoadMFA</c>, <c>ParseMSF</c>), the MFA and Clustal writers (<c>WriteMFA</c>, <c>WriteALN</c> with the conservation line) and the program's standard-error text. Input and output files are text
 /// given as a dictionary (a missing input name is the program's "Could not open file" error).
 /// </summary>
-public static class ProbConsProgram
+public static partial class ProbConsProgram
 {
     private const string Version = "1.12";
 
@@ -351,13 +351,13 @@ public static class ProbConsProgram
     }
 
     /// <summary><c>MultiSequence::LoadMFA</c>: appends the sequences of one file to <paramref name="names"/> / <paramref name="residues"/>.</summary>
-    private static void LoadMfa(string text, List<string> names, List<string> residues)
+    private static void LoadMfa(string text, List<string> names, List<string> residues, bool stripGaps = true)
     {
         var infile = new Buffer(text);
         while (true)
         {
             int index = names.Count;
-            var seq = ReadSequence(infile, true);
+            var seq = ReadSequence(infile, stripGaps);
             if (!seq.Valid)
             {
                 if (index == 0)

@@ -17,6 +17,9 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "align_gap_profile",
+        "msa_accuracy",
+        "bali_score",
+        "bali_column_score",
         "alignment_counts",
         "alignment_operation",
         "alignment_statistics",

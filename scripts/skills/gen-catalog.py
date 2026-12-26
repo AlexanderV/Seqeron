@@ -71,8 +71,8 @@ EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
     "parsers": 62,
-    "alignment": 143,
-    "multiplealignment": 26,
+    "alignment": 146,
+    "multiplealignment": 30,
     "alignmentconsensus": 1,
     "last": 3,
     "embossfeaturetools": 10,
@@ -92,7 +92,7 @@ EXPECTED_COUNTS = {
     "population": 37,
     "workspace": 10,
 }
-EXPECTED_TOTAL = 1073
+EXPECTED_TOTAL = 1080
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

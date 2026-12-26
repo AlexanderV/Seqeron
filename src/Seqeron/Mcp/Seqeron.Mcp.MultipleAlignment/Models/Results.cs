@@ -36,3 +36,6 @@ public record EmmaResultDto(
     string Stdout,
     string[] Messages,
     Dictionary<string, string> Files);
+
+/// <summary>Result of <c>tcoffee_aln_compare</c>: exit status, standard output and error, the written files and the parsed numbers of an alignment comparison.</summary>
+public record TCoffeeAlnCompareDto(int ExitCode, string Stdout, string Stderr, Dictionary<string, string> Files, Seqeron.Genomics.TCoffee.TCoffeeAlnCompareScores? Scores);

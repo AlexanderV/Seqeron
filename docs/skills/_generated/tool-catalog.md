@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (143 tools)
+## Alignment (146 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -40,6 +40,8 @@
 | `assemble_sga_asqg` | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
+| `bali_column_score` | `BaliScore.ColumnScore` | [doc](../../mcp/tools/alignment/bali_column_score.md) |
+| `bali_score` | `BaliScore.Score` | [doc](../../mcp/tools/alignment/bali_score.md) |
 | `banded_align` | `SequenceAligner.BandedAlign` | [doc](../../mcp/tools/alignment/banded_align.md) |
 | `blast_evalue` | `BlastStatistics.SpougeEValue` | [doc](../../mcp/tools/alignment/blast_evalue.md) |
 | `blast_karlin_p_to_e` | `BlastSumStatistics.KarlinPtoE` | [doc](../../mcp/tools/alignment/blast_karlin_p_to_e.md) |
@@ -107,6 +109,7 @@
 | `merge_sequences` | `SequenceAssembler.MergeSequences` | [doc](../../mcp/tools/alignment/merge_sequences.md) |
 | `minimap2_chains` | `Minimap2Chaining.MapChains` | [doc](../../mcp/tools/alignment/minimap2_chains.md) |
 | `minimap2_map` | `Minimap2Program.Run` | [doc](../../mcp/tools/alignment/minimap2_map.md) |
+| `msa_accuracy` | `MsaAccuracy.Compare` | [doc](../../mcp/tools/alignment/msa_accuracy.md) |
 | `multiple_align` | `SequenceAligner.MultipleAlign` | [doc](../../mcp/tools/alignment/multiple_align.md) |
 | `multiple_align_anchored` | `SequenceAligner.MultipleAlignAnchored` | [doc](../../mcp/tools/alignment/multiple_align_anchored.md) |
 | `multiple_align_exact` | `SequenceAligner.MultipleAlignExact` | [doc](../../mcp/tools/alignment/multiple_align_exact.md) |
@@ -950,7 +953,7 @@
 | `sticky_cutters` | `RestrictionAnalyzer.GetStickyCutters` | [doc](../../mcp/tools/moltools/sticky_cutters.md) |
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
 
-## MultipleAlignment (26 tools)
+## MultipleAlignment (30 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -972,6 +975,10 @@
 | `multiple_align_tcoffee` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram` | [doc](../../mcp/tools/multiplealignment/multiple_align_tcoffee.md) |
 | `poa_command` | `PoaProgram.Run` | [doc](../../mcp/tools/multiplealignment/poa_command.md) |
 | `probcons_command` | `ProbConsProgram.Run` | [doc](../../mcp/tools/multiplealignment/probcons_command.md) |
+| `probcons_compare` | `ProbConsProgram.RunCompare` | [doc](../../mcp/tools/multiplealignment/probcons_compare.md) |
+| `probcons_makegnuplot` | `ProbConsProgram.RunMakeGnuPlot` | [doc](../../mcp/tools/multiplealignment/probcons_makegnuplot.md) |
+| `probcons_project` | `ProbConsProgram.RunProject` | [doc](../../mcp/tools/multiplealignment/probcons_project.md) |
+| `tcoffee_aln_compare` | `TCoffeeAligner.TCoffeeAlnCompare` | [doc](../../mcp/tools/multiplealignment/tcoffee_aln_compare.md) |
 | `tcoffee_blast_msa_library` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeBlastMsaLibraryEntries` | [doc](../../mcp/tools/multiplealignment/tcoffee_blast_msa_library.md) |
 | `tcoffee_evaluate` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeEvaluate` | [doc](../../mcp/tools/multiplealignment/tcoffee_evaluate.md) |
 | `tcoffee_guide_tree` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeGuideTree` | [doc](../../mcp/tools/multiplealignment/tcoffee_guide_tree.md) |

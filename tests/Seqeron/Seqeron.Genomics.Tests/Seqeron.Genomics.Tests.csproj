@@ -494,6 +494,8 @@
     <EmbeddedResource Include="TestData\Alignment\pairwise_wsb_oracle.jsonl.gz" />
     <!-- B09 WP67 (F307, R14-10b): Biopython 1.88 CodonAligner; scripts/alignment/generate_codon_aligner_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\codon_aligner_oracle.jsonl.gz" />
+    <!-- B09 WP116 (R15-16): Q and TC of MUSCLE 5.1 `-qscore` on random reference / test alignments; scripts/alignment/generate_msa_accuracy_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\msa_qscore_oracle.tsv" />
     <EmbeddedResource Include="TestData\Alignment\parasail_library_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\parasail_cross_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\parasail_aligner_oracle.jsonl.gz" />

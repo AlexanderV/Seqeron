@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "probcons_makegnuplot",
+  "serverName": "MultipleAlignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProbConsProgram.RunMakeGnuPlot",
+  "docRef": "Seqeron.Genomics.TCoffee/ProbConsProgram.Extras.cs",
+  "description": "ProbCons 1.12's makegnuplot program (probcons-extra pc-makegnuplot): ANNOTSCORES [REFSCORES]. Writes the gnuplot script 'temporary_gnuplot_script' that plots the column reliability scores of probcons -annot (or pc-compare -annot), with the reference scores as boxes when a second file is given. The program then runs gnuplot to draw reliability.ps; no external program is run here. VERIFICATION: script equal to the installed pc-makegnuplot on the committed command lines (scripts/alignment/generate_msa_accuracy_oracle.py).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "arguments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The command-line arguments: the score file and optionally the reference score file."
+      },
+      "files": {
+        "type": "object",
+        "description": "The text of the files the arguments name: file name -> text."
+      }
+    },
+    "required": [
+      "arguments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "exitCode": {
+        "type": "integer",
+        "description": "The program's exit status (1 = error)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Standard output."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "Standard error."
+      },
+      "files": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Written files: name -> text."
+      }
+    },
+    "required": [
+      "exitCode",
+      "stdout",
+      "stderr",
+      "files"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "arguments is null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Script for one score file",
+      "input": {
+        "arguments": [
+          "scores"
+        ],
+        "files": {
+          "scores": "100\n50\n0\n"
+        }
+      },
+      "output": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "files": {
+          "temporary_gnuplot_script": "set title \"Column Reliability Scores\"\nset xlabel \"Alignment Position\"\nset ylabel \"Column Reliability\"\nset xr [1:3]\nset term postscript enhanced color\nset output \"reliability.ps\"\nplot \"scores\" title \"predicted\" with histeps lt 1 lw 3\n"
+        }
+      }
+    }
+  ]
+}

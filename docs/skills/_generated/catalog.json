@@ -224,6 +224,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1450"
   },
   {
+    "tool": "bali_column_score",
+    "server": "Alignment",
+    "methodId": "BaliScore.ColumnScore",
+    "docPath": "docs/mcp/tools/alignment/bali_column_score.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BaliScore.cs"
+  },
+  {
+    "tool": "bali_score",
+    "server": "Alignment",
+    "methodId": "BaliScore.Score",
+    "docPath": "docs/mcp/tools/alignment/bali_score.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BaliScore.cs"
+  },
+  {
     "tool": "banded_align",
     "server": "Alignment",
     "methodId": "SequenceAligner.BandedAlign",
@@ -691,6 +705,13 @@
     "methodId": "Minimap2Program.Run",
     "docPath": "docs/mcp/tools/alignment/minimap2_map.md",
     "sourceLink": ""
+  },
+  {
+    "tool": "msa_accuracy",
+    "server": "Alignment",
+    "methodId": "MsaAccuracy.Compare",
+    "docPath": "docs/mcp/tools/alignment/msa_accuracy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/MsaAccuracy.cs"
   },
   {
     "tool": "multiple_align",
@@ -6221,6 +6242,34 @@
     "methodId": "ProbConsProgram.Run",
     "docPath": "docs/mcp/tools/multiplealignment/probcons_command.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.TCoffee/ProbConsProgram.cs"
+  },
+  {
+    "tool": "probcons_compare",
+    "server": "MultipleAlignment",
+    "methodId": "ProbConsProgram.RunCompare",
+    "docPath": "docs/mcp/tools/multiplealignment/probcons_compare.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.TCoffee/ProbConsProgram.Extras.cs"
+  },
+  {
+    "tool": "probcons_makegnuplot",
+    "server": "MultipleAlignment",
+    "methodId": "ProbConsProgram.RunMakeGnuPlot",
+    "docPath": "docs/mcp/tools/multiplealignment/probcons_makegnuplot.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.TCoffee/ProbConsProgram.Extras.cs"
+  },
+  {
+    "tool": "probcons_project",
+    "server": "MultipleAlignment",
+    "methodId": "ProbConsProgram.RunProject",
+    "docPath": "docs/mcp/tools/multiplealignment/probcons_project.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.TCoffee/ProbConsProgram.Extras.cs"
+  },
+  {
+    "tool": "tcoffee_aln_compare",
+    "server": "MultipleAlignment",
+    "methodId": "TCoffeeAligner.TCoffeeAlnCompare",
+    "docPath": "docs/mcp/tools/multiplealignment/tcoffee_aln_compare.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.TCoffee/TCoffeeAligner.AlnCompare.cs"
   },
   {
     "tool": "tcoffee_blast_msa_library",
