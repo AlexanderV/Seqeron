@@ -292,7 +292,7 @@ public class OncologyAnalyzer_ArribaOutput_Tests
     /// harness13.cpp on these four genes (genome in <see cref="Genome"/>). Arriba replaces unknown bases by question marks before it translates; the C# code left them out, which shifted the reading frame
     /// (MQYGlsllh|eifNTQSCGFGDLKPIDC for the first one). At 680 only gene C has an exon, although an exon of D belongs to a transcript with the same identifier: intron, not CDS; D has no coding region.
     /// </summary>
-    [TestCase("B", 404, "", BreakpointSite.Cds, "MQYG??PYCM|KS?NTQSCGFGDLKPIDC", BreakpointFrameStatus.InFrame)]
+    [TestCase("B", 404, "", BreakpointSite.Cds, "MQYG??PYCM|KS?NTQSCGFGDLKPIDCV", BreakpointFrameStatus.InFrame)]
     [TestCase("B", 406, "", BreakpointSite.Cds, "MQYG??PYCM|if?ysilrvr*", BreakpointFrameStatus.OutOfFrame)]
     [TestCase("B", 404, "AN", BreakpointSite.Cds, "MQYG??PYCM|?|nl?ilnpagsvt*", BreakpointFrameStatus.OutOfFrame)]
     [TestCase("D", 680, "", BreakpointSite.Intron, "MQYG??PYCM|ialn*", BreakpointFrameStatus.OutOfFrame)]

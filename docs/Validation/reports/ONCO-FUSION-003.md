@@ -5,7 +5,7 @@
 - **Stage A verdict:** PASS-WITH-NOTES
 - **Stage B verdict:** PASS-WITH-NOTES
 - **End-state:** ✅ CLEAN (defects found were fully fixed this session)
-- **Current state:** the section "Rounds 2 to 4 of the B23 review" at the end. The text in between has the verdicts and line numbers of 2026-06-16.
+- **Current state:** the section "Rounds 2 to 5 of the B23 review" at the end. The text in between has the verdicts and line numbers of 2026-06-16.
 
 ## Stage A — Description
 
@@ -83,6 +83,7 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the 
 | Exons that repeat or overlap, whole transcript identifiers | F152, F153, F156 (WP30) | 460 irregular annotations, 1 779 983 values, 0 differences |
 | cDNA of the fusion transcript (`FusionCdna`), which AGFusion writes for every pair of isoforms | F174 (WP33) | AGFusion 1.5.0: 186 426 pairs of isoforms, 165 645 of them with both breakpoints inside the transcripts, all equal but for the junction base below |
 | `ResolveFusionTranscripts` and `GetRetainedProteinDomains` for the events and rows of `RunArriba`; 0-based or 1-based stated for every position | F186–F189 (WP35) | Whole runs of Arriba: sites and senses in 1 370 lines, isoforms in 1 217 and domains in 809 without a difference; AGFusion 1.5.0 on the same lines: 3 617 cDNAs equal but for the junction base below |
+| Translation up to the last base of the 3' isoform; an `IndexedFasta` as reference (unknown contig, contig that ends within the first codon) | F195, F196 (WP37) | Compiled Arriba with the corrected driver: site, frame and peptide of 190 492 isoform pairs with transcribed 3' bases and the reported isoforms, frames and domains of 39 000 events are equal; before, 10 225 pairs and 109 events differed. Whole runs of Arriba, 32 615 lines: 0 of the 221 comparable peptides differ (18 before) |
 
 - Documented deviations (`Fusion_Breakpoint_Analysis.md` 5.3): AGFusion cuts the last residue of a protein without stop codon (F21) and drops the base at the junction when it is the outer base of a segment, in the CDS (F64) and in the cDNA (F174); where filters discarded split reads, `ResolveFusionTranscripts` differs from the output file, which `GetArribaOutputRows` gives (F128).
 - Without a reference sequence the frame comes from the annotation alone and differed from Arriba in 237 of 12 297 pairs of EML4–ALK.

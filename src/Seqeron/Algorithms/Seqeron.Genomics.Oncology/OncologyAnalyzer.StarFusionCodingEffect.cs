@@ -95,7 +95,7 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     /// <param name="call">A call of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.</param>
     /// <param name="annotation">Gene models.</param>
-    /// <param name="referenceSequence">Returns the forward-strand bases of (contig, start, end), 1-based and inclusive, or <see langword="null"/> for an unknown contig; the contig is written as in the annotation.</param>
+    /// <param name="referenceSequence">Returns the forward-strand bases of (contig, start, end), 1-based and inclusive, or <see langword="null"/> (or a <see cref="KeyNotFoundException"/>) for an unknown contig; the contig is written as in the annotation.</param>
     /// <param name="options">Options; <see langword="null"/> = defaults.</param>
     /// <returns>The effects, in-frame ones first, then by length of the translation. Empty when a gene or a breakpoint is not known, or no breakpoint lies in a coding segment.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="annotation"/> or <paramref name="referenceSequence"/> is null.</exception>

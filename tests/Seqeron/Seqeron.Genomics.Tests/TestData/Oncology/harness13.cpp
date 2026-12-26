@@ -82,6 +82,8 @@ int main(int argc, char** argv) {
 			if (empty3) for (int x = 0; x < 12; x++) { int q = p3 + (d3 ? -x : x); if (q >= 0 && q < (int) assembly.at(g3->contig).size()) r3.push_back(q); }
 			sort(r3.begin(), r3.end());
 			seq += mid; pos.resize(seq.size(), -1); append(seq, pos, r3, !d3, assembly.at(g3->contig));
+			// fill_gaps_in_fusion_transcript_sequence marks the end of the isoform; without the mark get_fusion_peptide_sequence does not translate the last base
+			if (t3 != NULL && pos.back() == (strand3 == FORWARD ? t3->last_exon->end : t3->first_exon->start)) { seq += "$"; pos.push_back(-1); }
 			string pep = get_fusion_peptide_sequence(seq, pos, g5, g3, t5, t3, strand3, ei, assembly);
 			if (pep.find('|') == string::npos && pep != ".") { junctionless++; return {pep, "."}; }   // is_in_frame would index past the end (npos): undefined
 			return {pep, is_in_frame(pep)};

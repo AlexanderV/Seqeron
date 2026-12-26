@@ -202,8 +202,8 @@
 1. **ASSUMPTION: Objective = squared Euclidean (Frobenius).** SigProfiler uses a Poisson/KL objective for the
    final extraction, but Lee & Seung give BOTH the Frobenius and KL multiplicative updates with proven monotone
    non-increase (Theorems 1 & 2). This implementation uses the **Frobenius** objective (Theorem 1) — a faithful,
-   citable NMF with the clean monotone-non-increase property used for verification. The KL/Poisson variant is
-   documented as a not-implemented refinement. Both are nonnegative factorisations of the same V ≈ WH model; the
+   citable NMF with the clean monotone-non-increase property used for verification. The KL/Poisson variant was
+   documented as a not-implemented refinement on that date; it is implemented since (`NmfObjective.KullbackLeibler`) and is the default of `SelectRank`. Both are nonnegative factorisations of the same V ≈ WH model; the
    choice invents no constant.
 2. **ASSUMPTION: Deterministic seeded initialisation.** Lee & Seung do not prescribe an initialisation;
    nonnegative random initialisation is standard. A fixed RNG seed is used so results are reproducible (mirrors

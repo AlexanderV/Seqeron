@@ -180,6 +180,7 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the 
 | Tables, annotations and coding effects of STAR-Fusion | F146–F151 (WP29) | 2 000 annotation cases, 3 differ (one gene identifier on `chr9` and `9`); 13 107 best and 25 171 single coding effects, 0 differences |
 | Repeated and overlapping exons, option `-G`, domain file; `ArribaScripts`; fusions by cell | F152–F158 (WP30) | 460 irregular annotations with 1 779 983 values and 300 cases of each script, 0 differences |
 | Second use of the alignments of a reader is refused; checked limits of the virus table; abridged table by cell; columns of the Pfam table as Perl counts them | F173, F175, F177, F178 (WP33) | 16 stored cases of `starF_partition_final_by_sc.pl` followed by `column_exclusions.pl` and 10 lines read by `parse_pfam`, 0 differences; the other two are contract |
+| Reference sequence from an `IndexedFasta` (unknown contig: `KeyNotFoundException`) in `PredictStarFusionCandidates` and `PredictStarFusionCodingEffects` | F195 (WP37) | Contract: the documented `ArgumentException`; the callback's own exception reached the caller before |
 
 - Not covered: the aligners (STAR, BLAST) with `run_arriba_on_prealigned_bam.sh`, `draw_fusions.R`, FusionInspector, and the figures; BAM and CRAM files are not read. All comparisons but EML4–ALK use generated input, no sequencing data of a tumour.
 - Documented deviations: `Fusion_Gene_Detection.md` 5.4 (rows 1 to 23) and 5.5.

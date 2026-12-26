@@ -503,9 +503,11 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Arriba <c>filter_marginal_read_through</c>: a read-through fusion (<see cref="FusionBreakpointGeometry.IsReadThrough"/>)
-    /// is discarded when both breakpoints lie within the outer 1 % margins of their genes (position &gt; 1 - 0.01 along the
-    /// donor and the acceptor) and the supporting reads make up less than 7 % of the coverage
-    /// (<c>supporting_reads &lt; 0.07 * max(coverage1, coverage2)</c>). Fusions with both breakpoints intergenic are never filtered.
+    /// is discarded when its breakpoint lies within the outer 1 % of a gene (more than 0.99 of the way along the donor to its end, or
+    /// along the acceptor to its start) and the supporting reads make up less than 7 % of the coverage
+    /// (<c>supporting_reads &lt; 0.07 * max(coverage1, coverage2)</c>). As in the original only one breakpoint is looked at: the first that fits
+    /// in the order donor (gene 1, then gene 2), acceptor (gene 1, then gene 2); the other one counts as marginal wherever it lies.
+    /// Fusions with both breakpoints intergenic are never filtered.
     /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_marginal_read_through.cpp
     /// </summary>
     public static bool IsMarginalReadThrough(FusionBreakpointGeometry g, int supportingReads)

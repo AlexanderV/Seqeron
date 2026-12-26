@@ -305,6 +305,8 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
     {
         var unknown = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((c, _, _) => c == "chr1" ? "ACGT" : null)));
         Assert.That(unknown!.Message, Does.Contain("chr2"));
+        var unknownInIndex = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((c, _, _) => c == "chr1" ? "ACGT" : throw new KeyNotFoundException())));
+        Assert.That(unknownInIndex!.Message, Is.EqualTo(unknown.Message), "IndexedFasta.Fetch");
         var tooLong = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((_, _, _) => new string('A', 18))));
         Assert.That(tooLong!.Message, Does.Contain("18 bases for chr1:186-202"));
     }

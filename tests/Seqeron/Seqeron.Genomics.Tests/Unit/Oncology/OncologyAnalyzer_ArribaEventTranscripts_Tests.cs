@@ -93,7 +93,8 @@ public class OncologyAnalyzer_ArribaEventTranscripts_Tests
     }
 
     /// <summary>
-    /// <c>reading_frame</c> and <c>peptide_sequence</c>. The original translates what the reads show; the resolution translates the isoforms with the bases of the reference. So the frames can differ only where a read differs from the reference, and the
+    /// <c>reading_frame</c> and <c>peptide_sequence</c>. The original translates what the reads show; the resolution translates the isoforms with the bases of the reference. So the frames can differ where a read differs from the reference (the 13 lines here), and, in none of these lines,
+    /// where the reads do not reach a stop codon of the isoform or have other exons (Fusion_Breakpoint_Analysis.md). The
     /// peptides are equal when the reads show nothing else and Arriba fills the gaps between them (<c>-I</c>).
     /// </summary>
     [Test]

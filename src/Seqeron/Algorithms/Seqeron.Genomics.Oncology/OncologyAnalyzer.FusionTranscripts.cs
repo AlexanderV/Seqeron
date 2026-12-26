@@ -255,8 +255,9 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Options of <see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene, FusionGenomicBreakpoint, FusionGene, FusionGenomicBreakpoint, FusionTranscriptOptions)"/>.</summary>
     /// <param name="ReferenceSequence">
-    /// Returns the forward-strand reference bases of <c>(chromosome, start, end)</c> (1-based, inclusive), or <see langword="null"/> when
-    /// the contig is unknown. The chromosome is passed as written in the gene annotation. Without it neither the fusion peptide nor the
+    /// Returns the forward-strand reference bases of <c>(chromosome, start, end)</c> (1-based, inclusive). For an unknown contig it returns <see langword="null"/>
+    /// or throws <see cref="KeyNotFoundException"/>, so an indexed FASTA file is given as <c>(contig, start, end) =&gt; fasta.Fetch(contig, start, end)</c>
+    /// (<see cref="IndexedFasta.Fetch(string, long, long, bool)"/>). The chromosome is passed as written in the gene annotation. Without it neither the fusion peptide nor the
     /// CDS strings can be derived and the frame is called from the annotation alone.
     /// </param>
     /// <param name="TranscribedSegments5Prime">
@@ -583,7 +584,7 @@ public static partial class OncologyAnalyzer
     /// <param name="records">Annotation records in file order.</param>
     /// <param name="cdsIncludesStopCodon">Whether CDS records include the stop codon; <see langword="null"/> = GFF3 yes, GTF no.</param>
     /// <param name="referenceSequence">
-    /// Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases or null for an unknown contig.
+    /// Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases, or for an unknown contig null or a <see cref="KeyNotFoundException"/>, like <c>FusionTranscriptOptions.ReferenceSequence</c>.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="records"/> is null.</exception>
     /// <exception cref="ArgumentException">The reference callback returns a sequence of the wrong length.</exception>
@@ -597,7 +598,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="records">Annotation records in file order.</param>
     /// <param name="cdsIncludesStopCodon">Whether CDS records include the stop codon; <see langword="null"/> = GFF3 yes, GTF no.</param>
-    /// <param name="referenceSequence">Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases or null for an unknown contig.</param>
+    /// <param name="referenceSequence">Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases, or for an unknown contig null or a <see cref="KeyNotFoundException"/>.</param>
     /// <param name="names">The names of features and attributes.</param>
     /// <exception cref="ArgumentNullException"><paramref name="records"/> or <paramref name="names"/> is null.</exception>
     /// <exception cref="ArgumentException">A list of <paramref name="names"/> is empty or has an empty name, or the reference callback returns a sequence of the wrong length.</exception>
@@ -1482,6 +1483,22 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// The bases that a reference callback of the caller returns; <see langword="null"/> for an unknown contig, also when the callback throws <see cref="KeyNotFoundException"/>,
+    /// as <see cref="IndexedFasta.Fetch(string, long, long, bool)"/> and the indexer of a dictionary do.
+    /// </summary>
+    private static string? FetchReferenceBases(Func<string, long, long, string?> reference, string contig, long start, long end)
+    {
+        try
+        {
+            return reference(contig, start, end);
+        }
+        catch (KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Reads genome intervals given in sense coordinates (negated positions on the reverse strand) in the direction of transcription;
     /// <see langword="null"/> when the reference does not know the contig.
     /// </summary>
@@ -1493,7 +1510,7 @@ public static partial class OncologyAnalyzer
         foreach ((long senseStart, long senseEnd) in senseIntervals)
         {
             (long start, long end) = forward ? (senseStart, senseEnd) : (-senseEnd, -senseStart);
-            string? bases = reference(chromosome, start, end);
+            string? bases = FetchReferenceBases(reference, chromosome, start, end);
             if (bases is null)
             {
                 return null;
@@ -1772,7 +1789,7 @@ public static partial class OncologyAnalyzer
                     return null;
                 }
 
-                startsWithAtg = Read([(CodingStart, CodingStart + CodonLength - 1)])?.Sequence == "ATG";
+                startsWithAtg = StartsWithAtg();
                 protein = TranslateArribaReference(coding);
 
                 if (_stop.Length == CodonLength && Read(_stop.Select(p => (p, p))) is { } stop
@@ -1790,6 +1807,12 @@ public static partial class OncologyAnalyzer
 
             (string Sequence, long[] Positions)? Read(IEnumerable<(long Start, long End)> intervals) =>
                 ReadTranscribedBases(reference, chromosome, Transcript.OnForwardStrand, intervals);
+
+            // Three bases of the genome also where the first coding exon is shorter; the contig can end before (substr then gives fewer bases on the forward strand and ends the original on the reverse strand).
+            bool StartsWithAtg() =>
+                Transcript.OnForwardStrand ? IsCodon(CodingStart, "ATG") : -CodingStart >= CodonLength && IsCodon(-CodingStart - CodonLength + 1, "CAT");
+
+            bool IsCodon(long start, string codon) => string.Equals(FetchReferenceBases(reference, chromosome, start, start + CodonLength - 1), codon, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -1816,8 +1839,10 @@ public static partial class OncologyAnalyzer
         int start3 = bases5.Sequence.Length + junction.Length;
         IReadOnlyDictionary<long, char> protein3 = side3 is { HasUsableStartCodon: true, HasTranscribedCodingBase: true } ? side3.ReferenceProtein : new Dictionary<long, char>();
 
-        // The 5' part starts at the first base of the isoform, so translation starts at the first coding base.
-        return TranslateArribaTranscript(sequence, Array.FindIndex(bases5.Positions, p => p >= side5.CodingStart), bases5.Sequence.Length - 1, start3, sequence.Length - 1,
+        // The 5' part starts at the first base of the isoform, so translation starts at the first coding base. A 3' isoform is complete up to its last base, and fill_gaps_in_fusion_transcript_sequence puts the mark $ behind it;
+        // reads without an isoform end with their last base, which is not translated then.
+        int end3 = side3 is null ? sequence.Length - 1 : sequence.Length;
+        return TranslateArribaTranscript(sequence, Array.FindIndex(bases5.Positions, p => p >= side5.CodingStart), bases5.Sequence.Length - 1, start3, end3,
             i => i < start3 ? side5.ReferenceProtein.GetValueOrDefault(bases5.Positions[i]) : protein3.GetValueOrDefault(bases3.Positions[i - start3]));
     }
 
@@ -1830,7 +1855,7 @@ public static partial class OncologyAnalyzer
     /// <param name="start">Index of the first coding base.</param>
     /// <param name="end5">Index of the last character of the 5' part.</param>
     /// <param name="start3">Index of the first character of the 3' part: <paramref name="end5"/> + 2 without non-template bases.</param>
-    /// <param name="end3">Index of the last character of the 3' part; as in Arriba this one is not translated (<c>position &lt; transcription_3_end</c>).</param>
+    /// <param name="end3">Index of the last character, which is not translated (<c>position &lt; transcription_3_end</c>). In Arriba it is the mark <c>$</c> where the 3' part reaches the end of its isoform, otherwise a base or a bracket.</param>
     /// <param name="wildType">The residue of the wild-type protein whose codon ends at an index of the 5' or 3' part; <c>'\0'</c>: none.</param>
     private static string TranslateArribaTranscript(string sequence, int start, int end5, int start3, int end3, Func<int, char> wildType)
     {

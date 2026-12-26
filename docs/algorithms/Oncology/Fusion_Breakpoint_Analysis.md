@@ -100,7 +100,7 @@ The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePri
 |------|------|---------|-------------|
 | records | IEnumerable\<GffParser.GffRecord\> | required | GTF or GFF3 records (`exon`, `CDS`, `start_codon`, `stop_codon`, GFF3 parents) |
 | cdsIncludesStopCodon | bool? | null | null = GFF3 yes, GTF no |
-| referenceSequence | Func\<contig, start, end, bases\> | null | Checks the first and last codon of GFF3 isoforms that have no codon records |
+| referenceSequence | Func\<contig, start, end, bases\> | null | Checks the first and last codon of GFF3 isoforms that have no codon records. 1-based and inclusive; null or a `KeyNotFoundException` for an unknown contig, e.g. `(contig, start, end) => fasta.Fetch(contig, start, end)` with an `IndexedFasta`. The same for `FusionTranscriptOptions.ReferenceSequence` |
 
 `ResolveFusionTranscripts`: annotation, the two genes (`FusionGeneAnnotation.FindGene`), the two `FusionGenomicBreakpoint` (contig, 1-based position of the last retained base, Arriba direction) and `FusionTranscriptOptions` (reference sequence callback, transcribed segments per partner, non-template bases). An overload takes a `FusionTranscribedStrand` after each breakpoint; without it the strands follow from the breakpoint directions. For the results of `RunArriba` there are overloads that take the event or the row and the run, and for the calls of the STAR-Fusion path one that takes the call and the annotation (3.4, 3.5). `LoadProteinDomains`: GFF3 lines or records with the attributes `Name`, `gene_id`, `gene_name`.
 
@@ -154,7 +154,18 @@ What an event cannot give:
 | No split reads: the breakpoints are the ends of the nearest mates | as usual | given for these positions (as AGFusion does with the table of Arriba) | isoforms | `NotPredicted`, `IsJunctionExact` = `false`. Arriba prints `.` too; with `-I` it takes the ends of the exons for the junction (`GetArribaOutputRows` does so) |
 | No reads that are not duplicates, or reads that fit no isoform of the 5' gene | as usual | given | `null` | `NotPredicted` |
 
-The frame and the peptide belong to the whole isoforms with the bases of the reference. `ArribaOutputRow.ReadingFrame` and `PeptideSequence` are read from the bases that the reads cover, with the variants of the sample. In 1 217 lines of whole runs of Arriba the two name different frames in 13, all of them with reads that differ from the reference; in 31 more Arriba gives none (start codon not covered, or no sequence of the contig), and in 13 only Arriba gives one (`-I` without split reads, or the wrong 5' gene of a read-through event).
+The frame and the peptide belong to the whole isoforms with the bases of the reference. `ArribaOutputRow.ReadingFrame` and `PeptideSequence` are read from the bases that the reads cover, with the variants of the sample. In 1 217 lines of whole runs of Arriba the two name different frames in 13, all of them with reads that differ from the reference. In 31 more Arriba gives none (start codon not covered, or no sequence of the contig), and in 13 only Arriba gives one (`-I` without split reads, or the wrong 5' gene of a read-through event).
+
+A larger comparison (728 other cases, 32 615 lines) has 14 lines with different frames although the reads show the bases of the reference, and 11 lines with a junction where only Arriba gives a frame:
+
+| Lines | Cause |
+|-------|-------|
+| 9 | The reads do not reach a stop codon that the isoform has before the junction: `out-of-frame` or `in-frame` in Arriba, `stop-codon` here |
+| 4 | The reads follow another structure than the isoform: a splice it does not have, or bases behind the end of an exon |
+| 1 | `-I`, and the filled gap has bases `N`: `get_fusion_peptide_sequence` skips them (it knows `?`, not `N`), so their number shifts the frame of Arriba. Here an `N` counts as a base |
+| 11 | The 3' isoform ends 1 to 3 bases behind the junction and the reads go on: no residue of the 3' part here, `NotPredicted` |
+
+`GetArribaOutputRows` works on the reads as Arriba does.
 
 `GetRetainedProteinDomains` throws an `ArgumentException` when the domains were loaded for other gene models than those of the event, because the genes are compared by reference. Load them with `ArribaRun.GeneModels` or with the annotation that was given to `RunArriba`.
 
@@ -352,6 +363,6 @@ The junctions E2, E6, E13, E18 and E20 to ALK exon 20 are in-frame, E14, E15 and
 ## Review 2026-12 (B23 WP13)
 - A1-14: isoform resolution from `GffParser` records (`BuildFusionGeneAnnotation`, `ResolveFusionTranscripts`); executed Arriba v2.5.1 and AGFusion 1.5.0 as oracles.
 - A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` (WP25: also with the transcribed strand, F100); executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.
-- WP33 (A4-14): `FusionCdna` and its parts (F174); equal to the cDNA of AGFusion for 186 426 isoform pairs, 3 240 of them stored, except for the junction base (5.3).
+- WP33 (A4-14): `FusionCdna` and its parts (F174); equal to the cDNA of AGFusion for 186 426 isoform pairs, 3 246 of them stored, except for the junction base (5.3).
 - WP36: `ResolveFusionTranscripts` for a call of the STAR-Fusion path (3.5). F190: an annotated stop codon of which a part is missing counted for the position in the CDS, but not for the CDS itself, and a breakpoint behind it raised an `ArgumentOutOfRangeException`. pyensembl 2.47.0 has no coding sequence for such a transcript (`Expected 3 positions for stop_codon`, executed), so it now has no `Protein`; frame and peptide by the rules of Arriba are unaffected. F192: `BuildFusionGeneAnnotation` kept every base of a `stop_codon` record, so that a wrong end in the file could take gigabytes of memory; a record of more than three bases is no codon and no longer counts.
 - WP26: `ResolveFusionTranscripts` with the transcribed strands (F128) and `ThreePrimeTranscript` (F129); executed Arriba v2.5.1 as oracle.

@@ -477,11 +477,20 @@ public static partial class OncologyAnalyzer
     /// <param name="signatures">The signatures in the order of the result of <see cref="SelectRank"/>; at most 702.</param>
     /// <returns>The named signatures.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="signatures"/> is null.</exception>
-    /// <exception cref="ArgumentException">More than 702 signatures.</exception>
+    /// <exception cref="ArgumentException">A signature is null, or there are more than 702.</exception>
     public static IReadOnlyList<NamedSignature> NameDeNovoSignatures(IReadOnlyList<IReadOnlyList<double>> signatures)
     {
         ArgumentNullException.ThrowIfNull(signatures);
+        RequireSignatures(signatures);
         return NameDeNovoSignatures(signatures, DeNovoPrefix(signatures.Count > 0 ? signatures[0].Count : Sbs96ChannelCount));
+    }
+
+    private static void RequireSignatures(IReadOnlyList<IReadOnlyList<double>> signatures)
+    {
+        if (signatures.Any(signature => signature is null))
+        {
+            throw new ArgumentException("A signature is null.", nameof(signatures));
+        }
     }
 
     /// <summary><c>mutation_type</c> of SigProfilerExtractor for a matrix with this number of channels.</summary>
@@ -502,11 +511,12 @@ public static partial class OncologyAnalyzer
     /// <param name="prefix">The mutation context, e.g. <c>SBS96</c>.</param>
     /// <returns>The named signatures.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentException">More than 702 signatures.</exception>
+    /// <exception cref="ArgumentException">A signature is null, or there are more than 702.</exception>
     public static IReadOnlyList<NamedSignature> NameDeNovoSignatures(IReadOnlyList<IReadOnlyList<double>> signatures, string prefix)
     {
         ArgumentNullException.ThrowIfNull(signatures);
         ArgumentNullException.ThrowIfNull(prefix);
+        RequireSignatures(signatures);
         const int Letters = 26;
         if (signatures.Count > Letters * (Letters + 1))
         {

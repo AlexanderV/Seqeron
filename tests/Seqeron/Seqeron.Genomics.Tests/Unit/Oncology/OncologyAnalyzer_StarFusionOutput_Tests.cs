@@ -455,6 +455,7 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, null!, Bases));
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, null!));
         Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (c, a, b) => c == "chr1" ? Bases(c, a, b) : null))!.Message, Does.Contain("chr2"));
+        Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (c, a, b) => c == "chr1" ? Bases(c, a, b) : throw new KeyNotFoundException()))!.Message, Does.Contain("chr2"), "IndexedFasta.Fetch");
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (_, _, _) => "ACGT"));
         Assert.That(OncologyAnalyzer.PredictStarFusionCodingEffects(call with { Candidate = null }, CodingGenes, Bases)[0], Is.EqualTo(InFrame), "without a candidate the symbols of the call count");
     }

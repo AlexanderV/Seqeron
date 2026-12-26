@@ -879,9 +879,11 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Default relative-improvement convergence tolerance for the NMF objective: iteration stops when the
-    /// per-iteration decrease of the Frobenius residual ‖V − WH‖²_F, relative to the previous value, drops below
-    /// this threshold. Source: Lee &amp; Seung (2001), Theorem 1 — the objective is monotonically non-increasing,
-    /// so a small relative-change stop is a valid convergence test. Value = 1e-10.
+    /// per-iteration decrease of the selected objective (<see cref="NmfObjective"/>: the Frobenius residual ‖V − WH‖²_F or
+    /// the Kullback-Leibler divergence D(V‖WH)), relative to the previous value, drops below
+    /// this threshold. Source: Lee &amp; Seung (2001), Theorems 1 and 2 — both objectives are monotonically non-increasing,
+    /// so a small relative-change stop is a valid convergence test. Value = 1e-10. Often the limit
+    /// <see cref="DefaultNmfMaxIterations"/> is reached first; <see cref="SignatureExtractionResult.Iterations"/> equals it then.
     /// </summary>
     public const double DefaultNmfTolerance = 1e-10;
 
@@ -916,12 +918,13 @@ public static partial class OncologyAnalyzer
     /// Non-negative; absorbs the per-signature scale removed by L1-normalising <paramref name="Signatures"/>.
     /// </param>
     /// <param name="FinalResidual">
-    /// The final Frobenius reconstruction residual ‖V − W·H‖²_F (squared) after the last iteration.
+    /// The value of the selected objective after the last iteration: the Frobenius reconstruction residual ‖V − W·H‖²_F (squared), or
+    /// the divergence D(V‖W·H) with <see cref="NmfObjective.KullbackLeibler"/>.
     /// </param>
-    /// <param name="Iterations">The number of multiplicative-update iterations actually performed.</param>
+    /// <param name="Iterations">The number of multiplicative-update iterations actually performed. The limit of iterations: the tolerance was not reached.</param>
     /// <param name="ObjectiveHistory">
-    /// The Frobenius residual ‖V − W·H‖²_F recorded after each iteration (length = <see cref="Iterations"/>),
-    /// which is monotonically non-increasing (Lee &amp; Seung 2001, Theorem 1).
+    /// The value of the selected objective (see <paramref name="FinalResidual"/>) recorded after each iteration (length = <see cref="Iterations"/>),
+    /// which is monotonically non-increasing (Lee &amp; Seung 2001, Theorems 1 and 2).
     /// </param>
     public readonly record struct SignatureExtractionResult(
         IReadOnlyList<IReadOnlyList<double>> Signatures,
