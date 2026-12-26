@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_preqc",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaPreqc",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaPreqc.cs#L38",
+  "description": "sga preqc of SGA 0.10.15: the JSON report on a read set (QualityScores, GenomeSize, BranchClassification, SimulateAssembly, GCDistribution, FragmentSize, KmerDistribution, FirstErrorPosition, ErrorsPerBase, UnipathLength, PCRDuplicates), with the program's unseeded rand() sampling, equal to its standard output. Pairs are adjacent reads. It draws millions of samples: expect seconds to minutes. diploidReferenceMode reports only the branch classification of a reference sequence set; simple only the quality scores.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads in file order (A, C, G, T; any sequence with simple); pairs adjacent.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "qualities": {
+        "description": "Phred+33 qualities, one string per read (omit for FASTA: empty quality arrays).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "simple": {
+        "description": "--simple (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "diploidReferenceMode": {
+        "description": "--diploid-reference-mode (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "forceEm": {
+        "description": "--force-EM (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "maxContigLength": {
+        "description": "--max-contig-length (default 50000).",
+        "type": "integer",
+        "default": 50000
+      },
+      "reference": {
+        "description": "--reference: sequences for the reference GC proportions.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "json": {
+        "type": "string",
+        "description": "The JSON report."
+      }
+    }
+  }
+}

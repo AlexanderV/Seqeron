@@ -95,6 +95,29 @@ public class MetagenomicsAnalyzer_RgiBwtBwa_Tests
         });
     }
 
+    // bwa 0.7.17-r1188 "bwa mem -M" on a read against (ATT)62: the chains of the repeat share reference positions, and the
+    // suboptimal score (XS) depends on which of them mem_chain's B-tree (kbtree.h) hands to a new seed.
+    [Test]
+    public void BwaMapReadsToSam_TandemRepeatReference_GivesTheSuboptimalScoreOfBwa()
+    {
+        const string read =
+            "TACNCTTACTNTAATTAGTGTTATTATTATGGTTANTATTATTATNATAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATANTAATAATAATAA" +
+            "TAATAATAATANTAATAATAATNATAATAATAATAATAATAATAATAANAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATNATAATAATAATAATA" +
+            "ATAATAATAAT";
+        string reference = string.Concat(Enumerable.Repeat("ATT", 62));
+
+        var record = MetagenomicsAnalyzer.BwaMapReadsToSam([("ref", reference)], [new MetagenomicsAnalyzer.KmaRead(read)])
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].Split('\t');
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(record[1], Is.EqualTo("16"));
+            Assert.That(record[3], Is.EqualTo("1"));
+            Assert.That(record[5], Is.EqualTo("185M46S"));
+            Assert.That(record[13..], Is.EqualTo(new[] { "AS:i:175", "XS:i:55" }));
+        });
+    }
+
     [Test]
     public void BwaMapReadsToSam_WrongInput_Throws()
     {

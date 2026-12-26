@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_fm_merge",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaFmMerge",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaRmdupMerge.cs#L144",
+  "description": "sga fm-merge of SGA 0.10.15: reads joined by a single irreducible exact overlap in the direction of the join are merged into longer sequences, found with the FM-index and simplified in a small string graph; the output (merged-0, merged-1, ...) equals the program's .merged.fa. As the program states, run sga_filter_reads before it and sga_rmdup after it; a contained read stops the search (error).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads in file order (A, C, G, T).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minOverlap": {
+        "description": "-m: minimum overlap (default 45).",
+        "type": "integer",
+        "default": 45
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Merged sequences."
+      },
+      "fasta": {
+        "type": "string",
+        "description": "The FASTA file the program writes."
+      },
+      "readCount": {
+        "type": "integer",
+        "description": "Reads processed."
+      }
+    }
+  }
+}

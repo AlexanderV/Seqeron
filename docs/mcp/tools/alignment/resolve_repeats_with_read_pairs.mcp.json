@@ -211,6 +211,11 @@
         "type": "boolean",
         "description": "velveth -create_binary (needs readFiles): the result also carries the binary CnyUnifiedSeq file (base64, time stamp 0) and its .names text that velveth writes instead of Sequences (N is stored as A). Default false.",
         "default": false
+      },
+      "velvetCleanup": {
+        "description": "velvetg -clean / -very_clean (needs exportFiles): \"none\" (default), \"clean\" (LastGraph is not returned, as velvetg removes Roadmaps and LastGraph) or \"veryClean\" (also no Graph2; Sequences, Graph2 and Graph are removed). Contigs and stats.txt do not change.",
+        "type": "string",
+        "default": "none"
       }
     },
     "required": [

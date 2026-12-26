@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_scaffold",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaScaffold",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold.cs#L172",
+  "description": "sga scaffold of SGA 0.10.15: builds the scaffold graph from paired-end / mate-pair distance estimates (ABySS DistanceEst .de text, e.g. from abyss_distance_est or sga-bam2de), removes repeats by the A-statistic file of sga-astat, polymorphic contigs, inconsistent links and cycles, and writes the .scaf text (first contig, then id,distance,sd,direction,orientation,type links), equal to the program's including line order and strand. minCopyNumber defaults to the 0.3 of the code (the help text says 0.5). With strict or maxSvSize, when several graph walks qualify the program's choice depends on heap addresses; here the walks are taken in creation order.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "description": "Contig sequences.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "contigIds": {
+        "description": "Contig ids, as named in the estimate files.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "pairedEndEstimates": {
+        "description": "Texts of the --pe distance estimate files.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "matePairEstimates": {
+        "description": "Texts of the --mate-pair distance estimate files.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "aStatistic": {
+        "description": "Text of the -a A-statistic file (6 tab-separated columns).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "minContigLength": {
+        "description": "-m minimum contig length (default 0).",
+        "type": "integer",
+        "default": 0
+      },
+      "uniqueAStatistic": {
+        "description": "-u A-statistic above which a contig is unique (default 20).",
+        "type": "number",
+        "default": 20
+      },
+      "minCopyNumber": {
+        "description": "-c minimum estimated copy number (default 0.3).",
+        "type": "number",
+        "default": 0.3
+      },
+      "maxSvSize": {
+        "description": "-s collapse structural variation smaller than this (default 0 = off).",
+        "type": "integer",
+        "default": 0
+      },
+      "removeConflicting": {
+        "description": "--remove-conflicting (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "strict": {
+        "description": "--strict (default false).",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "contigs",
+      "contigIds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffolds": {
+        "type": "string",
+        "description": "The .scaf text."
+      },
+      "scaffoldCount": {
+        "type": "integer",
+        "description": "Scaffolds written."
+      },
+      "contigCount": {
+        "type": "integer",
+        "description": "Contigs in the scaffolds."
+      },
+      "singletonCount": {
+        "type": "integer",
+        "description": "One-contig scaffolds."
+      },
+      "cycleContigs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Contigs cut by the strict cycle check."
+      }
+    }
+  }
+}

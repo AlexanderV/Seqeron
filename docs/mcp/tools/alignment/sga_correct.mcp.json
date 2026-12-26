@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_correct",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaCorrect",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaCorrect.cs#L105",
+  "description": "sga correct of SGA 0.10.15 on the FM-index of the read set. algorithm kmer (default): a base covered by no k-mer seen often enough (-x, one more below Phred 20; no quality = Phred 15) is changed when exactly one other base gives a k-mer seen at least countOffset times more, up to kmerRounds rounds; a read that stays unsolid is returned unchanged. overlap: the consensus of the reads that share a k-mer with the read and overlap it (minOverlap, errorRate), after dropping reads of the other allele of conflicted columns (conflictCutoff). hybrid: kmer, then overlap for the reads that failed. output (FASTA, or FASTQ with qualities), discardOutput (with discard) and metrics are the program's files byte for byte. learn (--learn) chooses -x from 10000 random reads; the program seeds it with the time, here learnSeed fixes it. Reads are A/C/G/T only.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads in file order (A, C, G, T).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "readIds": {
+        "description": "Read ids (default r0, r1, ...).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "qualities": {
+        "description": "Phred+33 qualities, one string per read (omit for FASTA).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "algorithm": {
+        "description": "-a: kmer (default), hybrid or overlap.",
+        "type": "string",
+        "default": "kmer"
+      },
+      "kmerLength": {
+        "description": "-k k-mer length (default 31).",
+        "type": "integer",
+        "default": 31
+      },
+      "kmerThreshold": {
+        "description": "-x k-mer support threshold (default 3).",
+        "type": "integer",
+        "default": 3
+      },
+      "kmerRounds": {
+        "description": "-i k-mer correction rounds (default 10).",
+        "type": "integer",
+        "default": 10
+      },
+      "countOffset": {
+        "description": "-O count offset (default 1).",
+        "type": "integer",
+        "default": 1
+      },
+      "discard": {
+        "description": "--discard: reads failing QC go to discardOutput instead of output (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "errorRate": {
+        "description": "-e overlap error rate (default 0.04).",
+        "type": "number",
+        "default": 0.04
+      },
+      "minOverlap": {
+        "description": "-m minimum overlap of the overlap corrector (default 45).",
+        "type": "integer",
+        "default": 45
+      },
+      "minCountMaxBase": {
+        "description": "-M minimum count of the most frequent base (default 4).",
+        "type": "integer",
+        "default": 4
+      },
+      "baseThreshold": {
+        "description": "-X only bases seen fewer times than this are changed (default 2).",
+        "type": "integer",
+        "default": 2
+      },
+      "conflictCutoff": {
+        "description": "-c conflict cutoff (default 5).",
+        "type": "integer",
+        "default": 5
+      },
+      "overlapRounds": {
+        "description": "-r rounds of the overlap corrector (default 1).",
+        "type": "integer",
+        "default": 1
+      },
+      "learn": {
+        "description": "--learn: learn the k-mer threshold (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "learnSeed": {
+        "description": "srand seed for learn (0 = current time, as the program).",
+        "type": "integer",
+        "default": 0
+      },
+      "metrics": {
+        "description": "--metrics: also return the metrics text (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "indexReads": {
+        "description": "Reads to build the index from when they differ from the corrected reads (-p).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "readIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read ids."
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read sequences."
+      },
+      "kmerPassed": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        },
+        "description": "Read passed the k-mer check."
+      },
+      "overlapPassed": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        },
+        "description": "Read passed the overlap check."
+      },
+      "kmerPassedCount": {
+        "type": "integer",
+        "description": "Reads passing the k-mer check."
+      },
+      "overlapPassedCount": {
+        "type": "integer",
+        "description": "Reads passing the overlap check."
+      },
+      "failedCount": {
+        "type": "integer",
+        "description": "Reads failing both checks."
+      },
+      "kmerThreshold": {
+        "type": "integer",
+        "description": "The -x used (learned with learn)."
+      },
+      "output": {
+        "type": "string",
+        "description": "The corrected-reads file."
+      },
+      "discardOutput": {
+        "type": "string",
+        "description": "The discard file (empty without discard)."
+      },
+      "metrics": {
+        "type": "string",
+        "description": "The metrics file, or null."
+      }
+    }
+  }
+}

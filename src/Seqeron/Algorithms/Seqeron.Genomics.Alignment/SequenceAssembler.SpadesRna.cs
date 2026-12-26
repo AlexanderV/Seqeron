@@ -279,6 +279,7 @@ public static partial class SequenceAssembler
         /// </summary>
         public void SplitStrandSpecificEdges(IEnumerable<string> reads)
         {
+            ClearIdState();                                       // SSEdgeSplit stage
             var bins = new Dictionary<int, long[]>();
             var firstBin = new Dictionary<int, int>();
             foreach (int e in EdgeIds)
@@ -319,6 +320,7 @@ public static partial class SequenceAssembler
                 if (pos != 0) breaks.Add((e, pos));
             }
 
+            DetachEdgeIndex();        // SSEdgeSplit detaches and clears the index before it splits
             foreach (var (e, pos) in breaks) SplitEdge(e, pos);
         }
 
