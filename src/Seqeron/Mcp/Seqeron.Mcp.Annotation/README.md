@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **195 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **200 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (195)
+## Tools (200)
 
 | Tool | Description |
 |------|-------------|
@@ -35,6 +35,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
+| `bismark_bedgraph` | Bismark bismark2bedGraph: methylation-extractor context files to bedGraph and coverage (cutoff, --CX, the script's chromosome order). |
+| `bismark_cytosine_report` | Bismark coverage2cytosine: genome-wide cytosine report with --CX, --zero_based, --ff, --nome-seq, --gc, --merge_CpG / --discordance, --drach and the context summary. |
 | `call_variants_in_peaks` | MACS3 callvar (--fermi auto|on|off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
 | `can_pair` | Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble). |
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
@@ -54,6 +56,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `cpat_train` | Train a CPAT model (Wang et al. 2013) from supplied sequences: hexamer tables (make_hexamer_tab text), logistic coefficients (R glm binomial IRLS), TG-ROC cutoff, deviance, sensitivity / specificity. |
 | `cpg_observed_expected` | Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG. |
 | `create_mirna` | Build a MiRna record (T→U normalized) with seed metadata. |
+| `deduplicate_bisulfite_alignments` | Bismark deduplicate_bismark: remove duplicate single- or paired-end bisulfite alignments (strand + start / end key, optional --barcode). |
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
 | `detect_differential_splicing` | Select splicing events whose PSI differs between two conditions by at least the delta-PSI threshold (no significance test). |
 | `detect_isoform_switching` | Detect genes whose isoform usage fractions shift between two conditions (one isoform rises, another falls). |
@@ -63,6 +66,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `epigenetic_age` | Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn). |
 | `fickett_scan` | Sliding-window Fickett (1982) TESTCODE with coding calls, as EMBOSS tcode. |
 | `fickett_score` | Fickett (1982) TESTCODE coding statistic of a whole DNA sequence (published or CPAT table set). |
+| `filter_non_converted_reads` | Bismark filter_non_conversion: flag incompletely converted reads from XM:Z strings (threshold, --consecutive, --percentage_cutoff). |
 | `filter_svs` | Filter structural variants by quality, supporting-read count, and length bounds. |
 | `find_acceptor_branch_point` | Find the best branch point (human yUnAy, Gao et al. 2008; 18-40 nt window) upstream of a given acceptor AG, with the polypyrimidine-tract pyrimidine fraction. |
 | `find_acceptor_sites` | Find 3' (acceptor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score3; optional U12 acceptors (UUCCUUAAC branch site). |
