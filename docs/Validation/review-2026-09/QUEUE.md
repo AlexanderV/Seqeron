@@ -594,3 +594,5 @@ sentence, B05 D3 rationale.
 - 12-03 B10-B13 window (owner, until 09:00 Kyiv): all four paused; B12 woken once by the orchestrator to close WP-D (pushed 07:37); State (2026-12-03) added.
 
 - 2026-12-25 request B15 -> B11 (R2-A13 D5): `VariantAnnotator.Conservation.cs:549 ForwardBackward` duplicates the scaled forward-backward that B15 now keeps as one kernel (`EpigeneticsAnalyzer.ScaledForwardBackward`, B15.md F100); lift to `Infrastructure` additively if B11 resumes.
+
+**2026-12-26, B15 licence request:** the limma/R/qvalue-derived members of `StatisticsHelper.MultipleTesting.cs` were rewritten (B15.md "Post-completion changes"); `Pi0.cs` and git history remain for the owner.
