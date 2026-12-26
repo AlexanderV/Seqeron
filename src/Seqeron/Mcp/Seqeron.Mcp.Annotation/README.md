@@ -90,7 +90,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_skipped_exon_events` | Compute Percent Spliced In (PSI) of skipped-exon events from read counts, optionally length-normalized (rMATS). |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
 | `find_snps_direct` | Detect SNPs by direct positional comparison without alignment. |
-| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method). |
+| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method; consensus assembly with reference sequences). |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |
 | `find_targetscan_site_groups` | Port of targetscan_70.pl: finds 8mer / 7mer-m8 / 7mer-A1 / 6mer seed-match sites of a miRNA family in every species of a multi-species 3'UTR alignment (alignedUtrs: species identifier → aligned UTR with '-' gaps; lower-case letters flag ORF overlap; the first 14 nt of each UTR are masked as TargetScan does) and groups sites that |
 | `find_three_prime_compensatory_sites` | Find 3'-compensatory miRNA target sites (Friedman et al. 2009 Table 1): a 7mer/8mer with exactly one G:U wobble or mismatch opposite miRNA nt 2-7 and 3'-pairing score >= 6.0 / 7.0; optional conservation filter (branch length >= minBranchLength, default 1.0 = Friedman's tree, other trees differ in scale) from alignedUtrs + newick / targetScanBin. |
