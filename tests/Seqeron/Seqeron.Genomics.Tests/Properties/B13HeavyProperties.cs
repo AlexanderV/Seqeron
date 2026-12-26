@@ -186,6 +186,40 @@ public class B13HeavyProperties
         return false;
     }
 
+    // ── FindThreePrimeCompensatorySites (Friedman 2009) ─────────────────────────────────────
+    [Test]
+    public void FindThreePrimeCompensatorySites_EverySite_HasExactlyOneSeedImperfection_AndShapeOf7merOr8mer()
+    {
+        var r = new Random(6104);
+        int seen = 0;
+        for (int k = 0; k < 200; k++)
+        {
+            string mirna = B13HeavyData.Rna(r, 22, 24);
+            // plant: complement of nt 1..22 with one random substitution at nt 2..7
+            char[] t = new string(B13HeavyData.Complement(mirna[..22]).Reverse().ToArray()).ToCharArray();
+            if (k % 2 == 0) { int nt = r.Next(2, 8); t[22 - nt] = "ACGU"[r.Next(4)]; }
+            string mrna = B13HeavyData.Rna(r, 0, 25) + new string(t) + B13HeavyData.Rna(r, 0, 25);
+            foreach (var s in FindThreePrimeCompensatorySites(mrna, CreateMiRna("m", mirna)))
+            {
+                seen++;
+                Assert.That(s.Type, Is.EqualTo(TargetSiteType.ThreePrimeCompensatory));
+                Assert.That(s.End - s.Start + 1 is 7 or 8);
+                // index opposite miRNA nt 1: End when the site includes the A1, else End + 1 (7mer-m8)
+                bool ok = false;
+                foreach (int n1 in new[] { s.End, s.End + 1 })
+                {
+                    if (n1 == s.End && mrna[n1] != 'A') continue;
+                    int imperfect = 0;
+                    for (int nt = 2; nt <= 7; nt++)
+                        if (!B13HeavyData.WatsonCrick(mirna[nt - 1], mrna[n1 - (nt - 1)])) imperfect++;
+                    ok |= imperfect == 1;
+                }
+                Assert.That(ok, $"{mirna} / {mrna} @ {s.Start}-{s.End}");
+            }
+        }
+        Assert.That(seen, Is.GreaterThan(10), "planted compensatory sites are found");
+    }
+
     // ── TargetScan 7 conservation ──────────────────────────────────────────────────────────
     [Test, CancelAfter(120_000)]
     public void BranchLengthScore_NonNegative_MonotoneInSpecies_UnknownSpeciesIgnored()

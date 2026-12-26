@@ -608,4 +608,101 @@ public class MetagenomicsAnalyzer_TaxonomicProfile_Tests
     }
 
     #endregion
+
+    #region A1-13 / A1-14: all seven ranks, homonyms keyed by lineage and taxon id
+
+    // Two genera named Bacillus: the bacterium (NCBI 1386) and the stick insect (NCBI 55087). Lineage rows and
+    // per-taxid clade counts are the KrakenTools make_kreport.py / kreport2mpa.py semantics
+    // (tools/review/oracles/B17/profile_oracle.py).
+    private static TaxonomyTree HomonymTree() => new(new[]
+    {
+        new TaxonNode(1, "root", "no rank", 1),
+        new TaxonNode(2, "Bacteria", "superkingdom", 1),
+        new TaxonNode(1239, "Bacillota", "phylum", 2),
+        new TaxonNode(91061, "Bacilli", "class", 1239),
+        new TaxonNode(1385, "Bacillales", "order", 91061),
+        new TaxonNode(186817, "Bacillaceae", "family", 1385),
+        new TaxonNode(1386, "Bacillus", "genus", 186817),
+        new TaxonNode(1423, "Bacillus subtilis", "species", 1386),
+        new TaxonNode(2759, "Eukaryota", "superkingdom", 1),
+        new TaxonNode(33208, "Metazoa", "kingdom", 2759),
+        new TaxonNode(6656, "Arthropoda", "phylum", 33208),
+        new TaxonNode(50557, "Insecta", "class", 6656),
+        new TaxonNode(7022, "Phasmatodea", "order", 50557),
+        new TaxonNode(55086, "Bacillidae", "family", 7022),
+        new TaxonNode(55087, "Bacillus", "genus", 55086),
+        new TaxonNode(55088, "Bacillus rossius", "species", 55087),
+    });
+
+    private static List<MetagenomicsAnalyzer.TaxonomicClassification> HomonymReads(TaxonomyTree tree)
+    {
+        var database = new Dictionary<string, int> { ["AAAC"] = 1423, ["AAAG"] = 1386, ["AACA"] = 55088 };
+        return MetagenomicsAnalyzer.ClassifyReads(
+            new[] { ("r1", "AAAC"), ("r2", "AAAC"), ("r3", "AAAG"), ("r4", "AACA") }, database, tree, 4).ToList();
+    }
+
+    [Test]
+    public void GenerateTaxonomicProfile_ClassOrderFamily_AreProfiled()
+    {
+        var profile = MetagenomicsAnalyzer.GenerateTaxonomicProfile(HomonymReads(HomonymTree()));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.ClassAbundance, Is.EquivalentTo(new Dictionary<string, double> { ["Bacilli"] = 0.75, ["Insecta"] = 0.25 }));
+            Assert.That(profile.OrderAbundance, Is.EquivalentTo(new Dictionary<string, double> { ["Bacillales"] = 0.75, ["Phasmatodea"] = 0.25 }));
+            Assert.That(profile.FamilyAbundance, Is.EquivalentTo(new Dictionary<string, double> { ["Bacillaceae"] = 0.75, ["Bacillidae"] = 0.25 }));
+            Assert.That(profile.GenusAbundance["Bacillus"], Is.EqualTo(1.0), "name-keyed map sums homonyms");
+        });
+    }
+
+    [Test]
+    public void GenerateTaxonomicProfile_SameRankHomonyms_StaySeparateClades()
+    {
+        var tree = HomonymTree();
+        var reads = HomonymReads(tree);
+
+        var byLineage = MetagenomicsAnalyzer.GenerateTaxonomicProfile(reads).Clades.Where(c => c.Rank == "genus").ToList();
+        var byId = MetagenomicsAnalyzer.GenerateTaxonomicProfile(reads, tree).Clades;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byLineage.Select(c => (c.Lineage, c.TaxonId, c.ReadCount, c.Abundance)), Is.EqualTo(new[]
+            {
+                ("k__Bacteria|p__Bacillota|c__Bacilli|o__Bacillales|f__Bacillaceae|g__Bacillus", (int?)null, 3, 0.75),
+                ("k__Eukaryota|p__Arthropoda|c__Insecta|o__Phasmatodea|f__Bacillidae|g__Bacillus", (int?)null, 1, 0.25),
+            }));
+            Assert.That(byId.Where(c => c.Rank == "genus").Select(c => (c.TaxonId, c.ReadCount)),
+                Is.EqualTo(new[] { ((int?)1386, 3), ((int?)55087, 1) }));
+            Assert.That(byId.Where(c => c.Rank == "kingdom").Select(c => (c.TaxonId, c.Name)),
+                Is.EqualTo(new[] { ((int?)2, "Bacteria"), ((int?)2759, "Eukaryota") }), "D-level outranks kingdom");
+            Assert.That(byId.Where(c => c.Rank == "species").Select(c => (c.TaxonId, c.ReadCount)),
+                Is.EqualTo(new[] { ((int?)1423, 2), ((int?)55088, 1) }));
+        });
+    }
+
+    [Test]
+    public void GenerateTaxonomicProfile_SpeciesDiversity_CountsHomonymousSpeciesSeparately()
+    {
+        var reads = new[]
+        {
+            CreateClassification("r1", "Bacteria", "P1", "G", "G s"),
+            CreateClassification("r2", "Eukaryota", "P2", "G", "G s"),
+        };
+
+        var profile = MetagenomicsAnalyzer.GenerateTaxonomicProfile(reads);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.SpeciesAbundance["G s"], Is.EqualTo(1.0));
+            Assert.That(profile.ShannonDiversity, Is.EqualTo(Math.Log(2)).Within(1e-15));
+            Assert.That(profile.SimpsonDiversity, Is.EqualTo(0.5).Within(1e-15));
+        });
+    }
+
+    [Test]
+    public void GenerateTaxonomicProfile_TaxonMissingFromTaxonomy_Throws() =>
+        Assert.Throws<KeyNotFoundException>(() => MetagenomicsAnalyzer.GenerateTaxonomicProfile(
+            new[] { CreateClassification("r", "Bacteria") }, HomonymTree()));
+
+    #endregion
 }

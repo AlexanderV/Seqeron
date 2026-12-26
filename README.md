@@ -14,7 +14,7 @@ Prefer code? The same algorithms are a normal C# API. Prefer your own agent? The
 [![Status](https://img.shields.io/badge/status-beta-f5a623)](#project-status--validation)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-22k%2B%20green-3fb950)](#build--test)
-[![MCP](https://img.shields.io/badge/MCP-1040%20tools-6f42c1)](#3-mcp-integration)
+[![MCP](https://img.shields.io/badge/MCP-1073%20tools-6f42c1)](#3-mcp-integration)
 
 > 🧪 **Beta — research-grade software, not for clinical or diagnostic use.**
 > Seqeron is feature-complete with a stabilizing public API on the road to 1.0, and every algorithm
@@ -54,7 +54,7 @@ calculator or drowning in schemas.
 
 | What you gain | Why it matters |
 |---|---|
-| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **1040 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
+| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **1073 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
 | ⚙️ **Executable answers, not plausible prose** | The LLM orchestrates; Seqeron computes. Alignments, variants, trees, structures, scores, and primer properties come from tested code — never model arithmetic. |
 | 🧭 **One question, an end-to-end workflow** | Move from parsing and QC through alignment, assembly, annotation, RNA, oncology, or assay design. More than 250 algorithms share models and conventions instead of behaving like unrelated utilities. |
 | 🔁 **Conversation today, production code tomorrow** | Skills, MCP tools, and C# reach the same implementations. Explore interactively, then embed the pipeline without rewriting the biology. |
@@ -101,7 +101,7 @@ flanking sequence on either side. The second record is an **in-silico isolate de
 single **Ser450Leu** (`TCG`→`TTG`) substitution, which WHO classifies as **"1) Associated with
 resistance"** — its highest-confidence mutation category — and which is the most frequently observed
 resistance-associated `rpoB` variant in the
-[WHO 2023 catalogue, 2nd ed.](https://www.who.int/publications/i/item/9789240082410) dataset (in the
+[WHO 2023 catalogue, 2nd ed.](https://www.who.int/publications/i/item/9790240082410) dataset (in the
 older *E. coli* numbering, the well-known **Ser531Leu**). The changed base is at **0-based offset 301**
 (1-based position 302), leaving 301 bp upstream and 451 bp downstream — ample real genomic context on
 both sides for primer design, with no synthetic padding.
@@ -207,7 +207,7 @@ biological tasks — not just single tool calls. The [Agent Skills](https://docs
 live under [`.claude/skills/`](.claude/skills) (Claude Code) with a byte-identical mirror under
 [`.github/skills/`](.github/skills) (Copilot / VS Code).
 
-**Why a skill layer at all?** With **1040 tools**, an LLM drowns if you attach every schema. The
+**Why a skill layer at all?** With **1073 tools**, an LLM drowns if you attach every schema. The
 skills keep tool descriptions **out of the model's context** and instead teach it to **discover** the
 right tool, **orchestrate** a correct multi-step pipeline, and stay **scientifically honest** (compute
 with tools — never guess; respect each algorithm's validated envelope; carry provenance). Every recipe
@@ -217,7 +217,7 @@ don't need MCP at all; the algorithms are identical either way.
 **The 21 skills:**
 
 - **Cross-cutting** — `seqeron-setup` (one-command install for a fresh clone) · `seqeron-discovery`
-  (find the right tool among 1040 without loading schemas) · `bio-rigor` (tool-only computation,
+  (find the right tool among 1073 without loading schemas) · `bio-rigor` (tool-only computation,
   provenance, envelope STOP rules) · `seqeron-dev` (the C# API path: namespaces, `LimitationPolicy`,
   `TryCreate`) · `seqeron-python-client` (wrap any tool in a small Python script).
 - **Domains** — `bio-qc` · `bio-alignment` · `bio-assembly` · `bio-annotation` · `bio-moldesign` ·
@@ -780,6 +780,14 @@ full test suite runs on every push/PR, so run `dotnet build` and `dotnet test` b
 **MIT for the main assemblies** — see [LICENSE](LICENSE). That covers every project under `src/` and `tests/` that is not listed below,
 including the ports of permissive programs (MAFFT, MUSCLE, SPOA, minimap2 / ksw2, Mash, parasail, Biopython behaviour, ...). Their
 copyright notices and licence texts are retained in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Exception: the Turner 1999 parameter file `rna_turner1999.par` of the [ViennaRNA Package](https://www.tbi.univie.ac.at/RNA/)
+(Ivo Hofacker and co-authors, University of Vienna), bundled unchanged in `Seqeron.Genomics.Analysis`, is **not** MIT: it
+stays under the [ViennaRNA licence](src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/COPYING)
+(no redistribution for a fee beyond media costs, credit to the authors, contact them for commercial products). Citation and
+details: [NOTICE](src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md). Other bundled third-party
+data: [docs/THIRD_PARTY_DATA.md](docs/THIRD_PARTY_DATA.md).
+| `idba_contig_graph_reachability.py <idba-src-dir>` | ASSEMBLY-DBG-001 (R6-WP2, F692) | which `ContigGraph` methods `idba_ud` reaches (transitive closure over the text of `contig_graph.cpp`) and whether each is ported: 20 reachable, 0 unported |
 
 **Separate assemblies under their own licences.** Code that was derived from the source of GPL / LGPL programs lives in assemblies of its
 own, named by their subject, each with its own `LICENSE` file, an SPDX header in every source file, its own test project and (for the MCP

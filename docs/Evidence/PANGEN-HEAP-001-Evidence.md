@@ -106,7 +106,7 @@ Best fit `K·x^(−alpha) ≡ 1` → **alpha = 0**, **K = 1**, J = 0. alpha < 1 
 
 ## Assumptions
 
-1. **ASSUMPTION: Bounded coordinate-descent optimizer vs. L-BFGS-B.** micropan calls R's `optim(method="L-BFGS-B")`. This implementation minimizes the identical objective `J = sqrt(Σ(y−K·x^(−alpha))²)/|x|` over the identical box constraints (K ∈ [0,10000], alpha ∈ [0,2]) from the identical start point, using deterministic coordinate descent with geometric step refinement. For data on an exact power curve within the bounds the global minimum is unique and both optimizers reach it; the recovered (K, alpha) is verified to match the analytic solution to < 1e-9 (see derived datasets). The optimization *method* is non-correctness-affecting (the objective, bounds, and start point — which determine the result — are copied verbatim from the source).
+1. **Optimizer (resolved 2026-12-25).** micropan calls R's `optim(method="L-BFGS-B")` with default control. The former coordinate descent reached the exact minimum and therefore differed from micropan's output; the call is now ported (`StatisticsHelper.MinimizeLbfgsb`, finite-difference gradient, `ndeps` 1e-3). Reference run (R 4.3.3, micropan 2.1 `R/powerlaw.R`): y = [8, 4] gives K = 26.1629625854, alpha = 1.70946378524 (exact curve 26.1640014, 1.7095113). 1,745 curves from random pan-matrices: 1,704 agree within 1e-8, the rest only where R's own result moves as much under 1-ulp changes of the objective.
 2. **ASSUMPTION: Permutation RNG.** micropan uses R's `sample()`; the per-genome ordering is random, so the pooled curve (and thus the fit) is permutation-dependent except for permutation-invariant matrices. This implementation uses a fixed seed and uses the natural input order for the first permutation, so single-permutation fixed-order fits are exactly reproducible. The averaging principle (pool over many orderings) matches the source; the specific RNG stream does not affect correctness for the deterministic test matrices used.
 
 ---
@@ -114,7 +114,7 @@ Best fit `K·x^(−alpha) ≡ 1` → **alpha = 0**, **K = 1**, J = 0. alpha < 1 
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** new-gene-count curve extraction equals the micropan `(cm==1 & prev cm==0)` first-appearance rule on a fixed-order presence/absence matrix — Evidence: micropan powerlaw.R points 2–4.
-2. **MUST Test:** exact (K, alpha) recovery for the closed-form power curve x=[2,3], y=[8,4] → alpha = ln2/ln(3/2) ≈ 1.7095, K ≈ 26.1640, IsOpen = false — Evidence: micropan model + derived dataset.
+2. **MUST Test:** (K, alpha) of micropan's search for x=[2,3], y=[8,4] → alpha ≈ 1.70946, K ≈ 26.1630, IsOpen = false — Evidence: R `optim` reference run.
 3. **MUST Test:** constant new-gene curve → alpha = 0, K = 1, IsOpen = true (open) — Evidence: derived dataset + open/closed rule.
 4. **MUST Test:** open/closed classification follows alpha < 1 / alpha > 1 strictly — Evidence: micropan rule (point 9).
 5. **MUST Test:** fewer than 2 genomes (and empty/null input) → degenerate fit (Intercept = 0, predictor → 0), not an exception — Evidence: corner case 1.
@@ -131,6 +131,17 @@ Best fit `K·x^(−alpha) ≡ 1` → **alpha = 0**, **K = 1**, J = 0. alpha < 1 
 3. Snipen L, Liland KH. micropan: Microbial Pan-Genome Analysis — `heaps()` (R/powerlaw.R). https://raw.githubusercontent.com/larssnip/micropan/master/R/powerlaw.R ; docs https://search.r-project.org/CRAN/refmans/micropan/html/heaps.html (accessed 2026-06-13).
 
 ---
+
+## Size estimators (2026-12-25, review B18 WP4)
+
+Sources opened: Tettelin 2005 main text and Figs. 2-3 (https://pmc.ncbi.nlm.nih.gov/articles/PMC1216834/;
+Supporting Text with Eqs. 1-2 not obtainable: browser check on the PMC supplement, PNAS 403, Europe
+PMC "not open access"); micropan 2.1 (CRAN tarball) `R/powerlaw.R` `chao()`, `R/binomix.R`; R 4.3.3
+`constrOptim`. References run: scipy `curve_fit`, micropan in R. Results: see
+[Pan_Genome_Growth_Model.md §9](../algorithms/PanGenome/Pan_Genome_Growth_Model.md).
+
+Per-n averages read from the figures (pixel positions, about ±5 genes): core n=1..8 = 2198, 2025,
+1956, 1913, 1880, 1851, 1826, 1815; new n=2..8 = 162, 93, 69, 54, 45, 37, 31.
 
 ## Change History
 

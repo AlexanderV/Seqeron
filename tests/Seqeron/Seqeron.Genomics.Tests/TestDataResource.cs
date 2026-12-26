@@ -21,18 +21,17 @@ internal static class TestDataResource
 
     /// <summary>
     /// The stream of the single embedded resource whose name ends with <paramref name="suffix"/> (a plain file name such as
-    /// <c>rockband_oracle.jsonl</c>); when only the <c>.gz</c> form is embedded (a text oracle above 1 MiB, see
-    /// <c>scripts/alignment/compress_test_data.py</c>) the stream is decompressed.
+    /// <c>rockband_oracle.jsonl</c>, or the stored <c>*.gz</c> name). A gzip resource (a text oracle above 1 MiB, see
+    /// <c>scripts/alignment/compress_test_data.py</c>) is decompressed whichever of the two names the caller gives.
     /// </summary>
     /// <exception cref="InvalidOperationException">No or more than one resource matches.</exception>
     public static Stream OpenEndingWith(string suffix)
     {
         var assembly = typeof(TestDataResource).Assembly;
         var names = assembly.GetManifestResourceNames();
-        string? plain = names.SingleOrDefault(n => n.EndsWith(suffix, StringComparison.Ordinal));
-        if (plain is not null)
-            return assembly.GetManifestResourceStream(plain)!;
-        string compressed = names.Single(n => n.EndsWith(suffix + ".gz", StringComparison.Ordinal));
-        return new GZipStream(assembly.GetManifestResourceStream(compressed)!, CompressionMode.Decompress);
+        string name = names.SingleOrDefault(n => n.EndsWith(suffix, StringComparison.Ordinal))
+            ?? names.Single(n => n.EndsWith(suffix + ".gz", StringComparison.Ordinal));
+        var stream = assembly.GetManifestResourceStream(name)!;
+        return name.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(stream, CompressionMode.Decompress) : stream;
     }
 }

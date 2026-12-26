@@ -20,7 +20,7 @@ Verification against apt abyss 2.3.7: 181 generated runs equal in all six format
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L25](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L25)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.16)
 
 ## Input Schema

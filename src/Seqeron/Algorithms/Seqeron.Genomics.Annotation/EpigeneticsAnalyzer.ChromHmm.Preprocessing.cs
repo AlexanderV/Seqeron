@@ -710,6 +710,15 @@ public static partial class EpigeneticsAnalyzer
             return parts.ToArray();
         }
 
+        /// <summary>Reference length of a CIGAR (<see cref="Cigar.ReferenceLength"/>); "*" is 0.</summary>
+        private static int CigarReferenceLength(string cigar) =>
+            Cigar.TryParse(cigar, out var operations, out _)
+                ? checked((int)Cigar.ReferenceLength(operations))
+                : throw new FormatException($"A SAM record has an invalid CIGAR '{cigar}'.");
+
+        // Fields are read with a plain TAB split rather than SequenceIO.ParseSam: ChromHMM's SAM reader (Java) takes the 11 mandatory fields and
+        // uses FLAG, POS, RNAME, CIGAR and TLEN only, so records whose SEQ/QUAL the strict SAMv1 reader refuses (e.g. a 1-base SEQ under a 36M
+        // CIGAR, as in the jar test fixtures) must still be binarized; the CIGAR itself goes through Core.Cigar.
         private void LoadSam(int[][][] grid, bool[] present, int mark, string file)
         {
             foreach (string line in Lines(files, file))
@@ -721,7 +730,7 @@ public static partial class EpigeneticsAnalyzer
                 bool paired = (flag & 0x1) != 0, proper = (flag & 0x2) != 0, unmapped = (flag & 0x4) != 0;
                 bool reverse = (flag & 0x10) != 0, first = (flag & 0x40) != 0;
                 int start = ParseJavaInt(f[3]) - 1;
-                int end = unmapped ? 0 : ParseJavaInt(f[3]) + ReferenceLength(f[5]) - 1;
+                int end = unmapped ? 0 : ParseJavaInt(f[3]) + CigarReferenceLength(f[5]) - 1;
                 string name = f[2];
                 if (o.Paired && !paired)
                     throw new ArgumentException($"-paired was specified, but a read that is not paired was found in {file}.");
@@ -745,21 +754,6 @@ public static partial class EpigeneticsAnalyzer
                     : ShiftedBin(reverse, start, end);
                 Count(grid, present, chrom, mark, single);
             }
-        }
-
-        /// <summary>Reference length of a CIGAR (M, D, N, =, X); "*" is 0.</summary>
-        private static int ReferenceLength(string cigar)
-        {
-            if (cigar == "*") return 0;
-            int length = 0, number = 0;
-            foreach (char ch in cigar)
-            {
-                if (char.IsAsciiDigit(ch)) { number = number * 10 + (ch - '0'); continue; }
-                if (ch is 'M' or 'D' or 'N' or '=' or 'X') length += number;
-                number = 0;
-            }
-
-            return length;
         }
     }
 

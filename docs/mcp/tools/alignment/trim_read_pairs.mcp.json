@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.RunCutadaptPipeline",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L170",
-  "description": "The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Also as cutadapt 5.2: --revcomp (single-end: the reverse complement; paired: the swapped pair), --poly-a (after adapter removal; paired: poly-A tails of read 1, poly-T heads of read 2), -x/-y read name prefix/suffix, --rename templates, the check that the read names of a pair match, and the statistics report (report = full | minimal | json, returned as reportText). The adapter index for anchored adapters is on by default (--no-index: adapterIndex = false). Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs, 330 demultiplexing / side-output runs and 600 report / rename / poly-a runs, 0 differences.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L200",
+  "description": "The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l/-L, --trim-n, --length-tag, --strip-suffix, -x/-y, --zero-cap, --rename, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --max-aer, --discard-casava, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Also as cutadapt 5.2: --revcomp (single-end: the reverse complement; paired: the swapped pair), --poly-a (after adapter removal; paired: poly-A tails of read 1, poly-T heads of read 2), -x/-y read name prefix/suffix, --rename templates, the check that the read names of a pair match, and the statistics report (report = full | minimal | json, returned as reportText). The adapter index for anchored adapters is on by default (--no-index: adapterIndex = false). Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs, 330 demultiplexing / side-output runs and 600 report / rename / poly-a runs, 0 differences. -L, --length-tag, --strip-suffix, --zero-cap, --discard-casava, --max-aer and infoFilePaired follow cutadapt 5.2 (checked against cutadapt 4.4 runs, which lacks --max-aer and --info-file-paired: those against equivalent 4.4 runs). Not options here because they do not change the records: -j (threads), --compression-level, --fasta, --quiet.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -82,7 +82,7 @@
       },
       "action": {
         "type": "string",
-        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'."
+        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase', 'crop' (not with pairAdapters) or 'none'."
       },
       "kmerHeuristic": {
         "type": "boolean",
@@ -217,7 +217,7 @@
       },
       "cutadapt44Scoring": {
         "type": "boolean",
-        "description": "Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.",
+        "description": "Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.",
         "default": false
       },
       "cutadapt44Index": {
@@ -260,6 +260,37 @@
         "type": "number",
         "description": "cutadapt --gc-content in percent, for the expected counts of the report (default 50).",
         "default": 50
+      },
+      "length2": {
+        "type": "integer",
+        "description": "cutadapt -L: like length, for read 2 only (paired input). Default: the same as length."
+      },
+      "lengthTag": {
+        "type": "string",
+        "description": "cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b."
+      },
+      "stripSuffix": {
+        "type": "array",
+        "description": "cutadapt --strip-suffix values, removed in order from the end of read names that end with them (an empty value empties the name, as cutadapt)."
+      },
+      "zeroCap": {
+        "type": "boolean",
+        "description": "cutadapt -z/--zero-cap: quality characters below qualityBase become quality 0 (needs qualities).",
+        "default": false
+      },
+      "maxAverageErrorRate": {
+        "type": "number",
+        "description": "cutadapt --max-average-error-rate / --max-aer, between 0 and 1: discard reads whose expected errors divided by length exceed it (ignored without qualities)."
+      },
+      "discardCasava": {
+        "type": "boolean",
+        "description": "cutadapt --discard-casava: discard reads whose header has ':Y:' after the first space (failed CASAVA filtering).",
+        "default": false
+      },
+      "infoFilePaired": {
+        "type": "boolean",
+        "description": "cutadapt --info-file-paired: with infoFile, also return the info file of read 2 (pairedInfoText); paired input only.",
+        "default": false
       }
     },
     "required": [
@@ -282,7 +313,7 @@
       },
       "counts": {
         "type": "object",
-        "description": "input, output, withAdapter1, withAdapter2, tooShort, tooLong, tooManyN, tooManyExpectedErrors, discardedTrimmed, discardedUntrimmed (pairs for paired input)."
+        "description": "input, output, withAdapter1, withAdapter2, tooShort, tooLong, tooManyN, tooManyExpectedErrors, discardedTrimmed, discardedUntrimmed, tooHighAverageErrorRate, casavaFiltered (pairs for paired input)."
       },
       "files": {
         "type": "array",
@@ -303,6 +334,10 @@
       "reportText": {
         "type": "string",
         "description": "With report: cutadapt's statistics report."
+      },
+      "pairedInfoText": {
+        "type": "string",
+        "description": "`--info-file-paired` text of read 2 (with infoFile and infoFilePaired)."
       }
     }
   }

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "velveth_no_hash",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "VelvetReadFiles.Read",
+  "docRef": "Seqeron.Genomics.Alignment/VelvetReadFiles.cs#L95",
+  "description": "velveth -noHash (Velvet 1.2.10): reads the read files and writes the Sequences file (or, with createBinary, CnyUnifiedSeq and CnyUnifiedSeq.names) without hashing the reads, so no Roadmaps file and no k is involved.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "readFiles": {
+        "type": "array",
+        "description": "Read files in command-line order: {contentBase64, format (fasta | fastq | raw | raw.gz | auto), category (0 -short, 1 -shortPaired, 2 -short2, 3 -shortPaired2, 4 -long, 5 -longPaired, 6 -reference), mateBase64 (right file of -separate)}."
+      },
+      "createBinary": {
+        "type": "boolean",
+        "description": "velveth -create_binary (default false).",
+        "default": false
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "velveth -strand_specific (stored in the CnyUnifiedSeq header; default false).",
+        "default": false
+      }
+    },
+    "required": [
+      "readFiles"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "readCount": {
+        "type": "integer",
+        "description": "reads collected"
+      },
+      "sequences": {
+        "type": "string",
+        "description": "the `Sequences` file (null with createBinary)"
+      },
+      "binary": {
+        "type": "object",
+        "description": "`CnyUnifiedSeq` (base64) and `.names` (null without createBinary)"
+      }
+    }
+  }
+}

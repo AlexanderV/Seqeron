@@ -96,6 +96,13 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     public sealed record DmrOptions
     {
+        /// <summary>
+        /// Cytosine context to analyse (methylKit <c>methRead(context = "CpG"/"CHG"/"CHH")</c>): only sites whose
+        /// <see cref="MethylationSite.Type"/> equals it enter the pipeline, the others are dropped before de-duplication,
+        /// strand pooling and tiling. <c>null</c> (default) = every site (<c>context = "none"</c>).
+        /// </summary>
+        public MethylationType? Context { get; init; }
+
         /// <summary>Tiling window width in bp (<c>win.size</c>).</summary>
         public int WindowSize { get; init; } = DefaultWindowSize;
 
@@ -306,6 +313,7 @@ public static partial class EpigeneticsAnalyzer
         Require(options.MinCpGCount >= 1, "Minimum CpG count must be positive.");
         Require(options.MinDifference >= 0.0 && options.MinDifference <= 1.0, "Minimum difference must be in [0, 1].");
         Require(options.MaxQValue > 0.0 && options.MaxQValue <= 1.0, "q-value cutoff must be in (0, 1].");
+        Require(options.Context is not { } context || Enum.IsDefined(context), "Unknown context.");
         Require(Enum.IsDefined(options.QValueMethod) && Enum.IsDefined(options.Direction) && Enum.IsDefined(options.PairTest)
             && Enum.IsDefined(options.Overdispersion) && Enum.IsDefined(options.DispersionTest) && Enum.IsDefined(options.Effect),
             "Unknown option value.");
@@ -364,15 +372,15 @@ public static partial class EpigeneticsAnalyzer
 
         // tileMethylCounts: numTiles = floor((max.length − (win.size − step.size))/step.size) + 1 (at least 1), per sample.
         long maxLength = covered.Max(s => (long)s.Position) + 1;
-        long lastTile = Math.Max(1, FloorDiv(maxLength - ((long)windowSize - step), step) + 1) - 1;
+        long lastTile = Math.Max(1, IntegerMath.FloorDivide(maxLength - ((long)windowSize - step), step) + 1) - 1;
 
         foreach (var site in covered)
         {
             long position = site.Position;
-            long first = -FloorDiv((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
+            long first = -IntegerMath.FloorDivide((long)windowSize - 1 - position, step); // ceil((p − win + 1)/step)
             if (position >= 0)
                 first = Math.Max(0, first);
-            long last = Math.Min(FloorDiv(position, step), lastTile);
+            long last = Math.Min(IntegerMath.FloorDivide(position, step), lastTile);
             long methylated = MethylatedReads(site);
             for (long tile = first; tile <= last; tile++)
             {
@@ -390,12 +398,6 @@ public static partial class EpigeneticsAnalyzer
         return tiles;
     }
 
-    private static long FloorDiv(long value, long divisor)
-    {
-        long q = value / divisor;
-        return value % divisor < 0 ? q - 1 : q;
-    }
-
     // One united window: the counts of the samples that cover it (control samples first).
     private sealed record TestedWindow(TileCounts[] Counts, int[] Samples);
 
@@ -411,7 +413,8 @@ public static partial class EpigeneticsAnalyzer
             // One record per position, the last wins.
             var byPosition = new Dictionary<int, MethylationSite>();
             foreach (var s in sample)
-                byPosition[s.Position] = s;
+                if (options.Context is not { } context || s.Type == context)
+                    byPosition[s.Position] = s;
             IReadOnlyCollection<MethylationSite> sites = byPosition.Values;
             if (options.Destrand)
                 sites = MergeStrands(sites);

@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the AMRFinderPlus fixture of the library tests -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\AmrFinder\*" LogicalName="AmrFinder.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Metagenomics\Seqeron.Mcp.Metagenomics.csproj" />
     <ProjectReference Include="..\Seqeron.Mcp.Tests.Contracts\Seqeron.Mcp.Tests.Contracts.csproj" />
   </ItemGroup>

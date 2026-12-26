@@ -20,7 +20,7 @@ Verified against apt abyss 2.3.7 on 1000 generated LEN / PATH sets (genome walks
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L36](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L36)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L40](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L40)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.15)
 
 ## Input Schema

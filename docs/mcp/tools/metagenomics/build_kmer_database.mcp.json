@@ -36,7 +36,10 @@
           "required": ["id", "name", "rank", "parentId"]
         }
       },
-      "k": { "type": "integer", "description": "k-mer length (default 31).", "default": 31, "minimum": 1 }
+      "minimizerLength": {"type": "integer", "description": "Kraken 2 minimizer mode: minimizer length l (kraken2 default 31). Omit for exact canonical k-mers."},
+      "minimizerSpaces": {"type": "integer", "description": "Minimizer mode: masked spaced-seed positions (default 7, at most minimizerLength/4).", "default": 7},
+      "spacedSeedTemplate": {"type": "string", "description": "Minimizer mode: seed template of minimizerLength 1/0 characters; overrides minimizerSpaces."},
+      "k": {"type": "integer", "description": "k-mer length (default 31; 35 in minimizer mode).", "minimum": 1}
     },
     "required": ["referenceGenomes", "taxonomy"]
   },

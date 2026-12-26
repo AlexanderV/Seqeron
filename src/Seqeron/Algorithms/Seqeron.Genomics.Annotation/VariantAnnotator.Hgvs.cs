@@ -206,7 +206,6 @@ public static partial class VariantAnnotator
         string altProtein = ProteinUpToStop(readThrough, code, firstCodon);
         if (refProtein.Length == 0 || offset / 3 >= refProtein.Length)
             return null;
-
         // Translation initiation affected (also when the 3'-shifted change, unlike the given one, hits the start codon).
         bool startChanged = offset < 3 && refProtein[0] == 'M' && mutated.Length >= 3 &&
                             !mutated.AsSpan(0, 3).SequenceEqual(cds.AsSpan(0, 3)) &&

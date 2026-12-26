@@ -18,7 +18,7 @@ ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixma
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

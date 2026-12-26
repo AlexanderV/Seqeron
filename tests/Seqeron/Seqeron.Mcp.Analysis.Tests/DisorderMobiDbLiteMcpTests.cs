@@ -16,7 +16,6 @@ namespace Seqeron.Mcp.Analysis.Tests;
 [TestFixture]
 public class DisorderMobiDbLiteMcpTests
 {
-    private const string AA = "ACDEFGHIKLMNPQRSTVWY";
     private const string AlphaSynuclein =
         "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA";
     private const string RedoxSeq =
@@ -26,62 +25,19 @@ public class DisorderMobiDbLiteMcpTests
     private string _mc2 = string.Empty;
     private string _iupred1 = string.Empty;
 
-    private static string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);
-
-    private static string Matrix(Func<int, int, double> f)
-    {
-        var sb = new StringBuilder();
-        for (int i = 0; i < AA.Length; i++)
-            for (int j = 0; j < AA.Length; j++)
-                sb.Append(AA[i]).Append(' ').Append(AA[j]).Append(' ').Append(R(f(i, j))).Append('\n');
-        return sb.ToString();
-    }
-
-    private static string Histogram(int bins, double origin, double step) =>
-        "#  synthetic\n" + string.Concat(Enumerable.Range(0, bins).Select(r => $"{r} {R(origin + r * step)} 0.0 0.0 {R((bins - 1 - r) / (double)(bins - 1))}\n"));
+    private SyntheticDisorderTables? _tables;
 
     [OneTimeSetUp]
     public void WriteTables()
     {
-        string root = Path.Combine(Path.GetTempPath(), "seqeron-mcp-mdb-" + Guid.NewGuid().ToString("N"));
-        _iupred2 = Path.Combine(root, "iupred2a");
-        _mc2 = Path.Combine(root, "mc2");
-        _iupred1 = Path.Combine(root, "iupred1");
-        Directory.CreateDirectory(_iupred2);
-        Directory.CreateDirectory(_iupred1);
-
-        // IUPred2A tables: identical to DisorderPredictor_Iupred_Tests (matrix A, short matrix, histograms)
-        var composition = string.Concat(Enumerable.Range(0, AA.Length).Select(k => $"{k + 1}\t{AA[k]}\t{R((k + 3) / 250.0)}\n"));
-        File.WriteAllText(Path.Combine(_iupred2, "iupred2_long_energy_matrix"), Matrix((i, j) => ((i * 7 + j * 13) % 41 - 20) / 9.0));
-        File.WriteAllText(Path.Combine(_iupred2, "iupred2_short_energy_matrix"), Matrix((i, j) => ((i * 5 + j * 3) % 43 - 21) / 7.0));
-        File.WriteAllText(Path.Combine(_iupred2, "anchor2_energy_matrix"), Matrix((i, j) => ((i * 11 + j * 5) % 37 - 18) / 1.0));
-        File.WriteAllText(Path.Combine(_iupred2, "anchor2_interface_comp"), composition);
-        File.WriteAllText(Path.Combine(_iupred2, "long_histogram"), Histogram(120, -0.6, 0.01));
-        File.WriteAllText(Path.Combine(_iupred2, "short_histogram"), Histogram(108, -0.95, 0.05));
-
-        Mc2SyntheticFiles.WriteDirectory(_mc2);
-
-        // IUPred 1.0 files (any consistent synthetic set: the tool is checked against the library on the same files)
-        const string order = "GAVLIFPSTCMWYNQDEKRH";
-        foreach (var (name, mul) in new[] { ("ss", 7), ("ss_casp", 5) })
-        {
-            var sb = new StringBuilder();
-            for (int i = 0; i < 20; i++)
-                for (int j = 0; j < 20; j++)
-                    sb.Append($"{i,5} {order[i]} {j,5} {order[j]}    ").Append(((i * mul + j * 11) % 29 - 14) / 6.0 > 0 ? " " : "").Append((((i * mul + j * 11) % 29 - 14) / 6.0).ToString("F8", CultureInfo.InvariantCulture)).Append(" \n");
-            File.WriteAllText(Path.Combine(_iupred1, name), sb.ToString());
-        }
-        foreach (var name in new[] { "histo", "histo_casp" })
-        {
-            var sb = new StringBuilder("#  -0.8000    0.8000   160\n");
-            for (int r = 0; r < 160; r++)
-                sb.Append($"{r,5} {-0.8 + r * 0.01,9:F4} {0.0179,10:F4} {0.0,10:F4} {1 - r / 159.0,10:F4} \n");
-            File.WriteAllText(Path.Combine(_iupred1, name), sb.ToString());
-        }
+        _tables = new SyntheticDisorderTables();
+        _iupred2 = _tables.Iupred2a;
+        _mc2 = _tables.Mc2;
+        _iupred1 = _tables.Iupred1;
     }
 
     [OneTimeTearDown]
-    public void DeleteTables() => Directory.Delete(Path.GetDirectoryName(_iupred2)!, recursive: true);
+    public void DeleteTables() => _tables?.Dispose();
 
     [Test]
     public void PredictIupred2Short_MatchesReference()

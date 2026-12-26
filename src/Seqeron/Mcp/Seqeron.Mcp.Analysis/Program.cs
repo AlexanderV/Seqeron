@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Seqeron.Mcp.Analysis.Tools;
+using Seqeron.Mcp.Population;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -18,6 +19,7 @@ builder.Services
         };
     })
     .WithStdioServerTransport()
+    .WithRequestFilters(filters => filters.AddCallToolFilter(ToolErrorMessages.Filter))
     .WithTools<AnalysisTools>();
 
 await builder.Build().RunAsync();

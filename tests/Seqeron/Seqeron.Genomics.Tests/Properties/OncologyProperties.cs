@@ -5420,7 +5420,7 @@ public class OncologyProperties
         var sigs = new IReadOnlyList<double>[] { new double[] { 1, 0 }, new double[] { 0, 1 } };
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.BootstrapExposures(null!, sigs));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.BootstrapExposures((IReadOnlyList<int>)null!, sigs));
             Assert.Throws<ArgumentException>(() => OncologyAnalyzer.BootstrapExposures(new[] { -1, 2 }, sigs));
             Assert.Throws<ArgumentException>(() => OncologyAnalyzer.BootstrapExposures(new[] { 1, 2, 3 }, sigs));
         });

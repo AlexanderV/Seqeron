@@ -248,18 +248,28 @@ public sealed partial class BwaMemIndex
         if (_lPac > (int.MaxValue - 2) / 2) throw new ArgumentException("The reference is too long to index in memory; build it with 'bwa index' and use Load.", nameof(sequences));
         _pac = new byte[(_lPac + 3) / 4];
         var rng = new BwaLrand48(11);
+        var holes = new List<(long Offset, int Length)>();
         long p = 0;
         foreach (string s in sequences)
         {
+            char last = '\0';                        // bns_fasta2bntseq: one hole per run of one ambiguous letter
             foreach (char ch in s)
             {
                 int c = Nt4(ch);
+                if (c >= 4)
+                {
+                    if (last == ch) holes[^1] = (holes[^1].Offset, holes[^1].Length + 1);
+                    else holes.Add((p, 1));
+                }
+
+                last = ch;
                 if (c >= 4) c = (int)(rng.Next() & 3);
                 _pac[p >> 2] |= (byte)(c << (int)((~p & 3) << 1));
                 ++p;
             }
         }
 
+        _holes = holes.ToArray();
         long n = 2 * _lPac;
         var text = new byte[n];
         for (long i = 0; i < _lPac; i++) { text[i] = PacBase(i); text[n - 1 - i] = (byte)(3 - text[i]); }
@@ -1489,6 +1499,13 @@ internal sealed class BwaLrand48
 
     /// <summary><c>srand48(seed)</c>.</summary>
     public BwaLrand48(uint seed) { _x = ((ulong)seed << 16) | 0x330EUL; }
+
+    /// <summary><c>drand48()</c>: the same sequence as <see cref="Next"/>, all 48 bits as a fraction of 1.</summary>
+    public double NextDouble()
+    {
+        Next();
+        return _x * (1.0 / (1UL << 48));
+    }
 
     /// <summary><c>lrand48()</c>.</summary>
     public long Next()

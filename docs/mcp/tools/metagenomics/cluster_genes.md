@@ -18,13 +18,16 @@ Groups genes into ortholog clusters with the CD-HIT greedy incremental algorithm
 (Li & Godzik 2006): sequences are processed longest → shortest, the longest becomes the
 representative of the first cluster, and each remaining gene joins the first existing
 representative whose global sequence identity meets `identityThreshold`, otherwise it starts a
-new cluster. Global identity = identical residues in the ungapped alignment divided by the
-length of the shorter sequence (CD-HIT `-G 1`). Each cluster reports its member gene/genome
-ids, mean pairwise identity, and the representative (longest) member as consensus.
+new cluster. Global identity = identical residues in CD-HIT's gapped band alignment divided by the
+length of the shorter sequence (CD-HIT `-G 1`, single precision). Nucleotide genes are compared on
+both strands, as by cd-hit-est's default `-r 1`: a reverse-complement match to an earlier cluster
+than the plus-strand match wins, the plus strand is kept at the same cluster. Each cluster reports
+its member gene/genome ids, matched strand per gene, mean pairwise identity (in the matched
+orientation), and the representative (longest) member as consensus.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L210](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L210)
+- Source: [PanGenomeAnalyzer.cs#L249](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L249)
 
 ## Input Schema
 
@@ -32,6 +35,9 @@ ids, mean pairwise identity, and the representative (longest) member as consensu
 |-----------|------|----------|-------------|
 | `genomes` | GenomeInput[] | Yes | Genomes with ordered gene lists. |
 | `identityThreshold` | number | No | Global identity cutoff in [0,1] (CD-HIT -c, default 0.9). |
+| `sequenceType` | string | No | `auto` (default; nucleotide when every letter is A/C/G/T/U/N), `nucleotide` (cd-hit-est scoring) or `protein` (cd-hit scoring). |
+| `emulateCdHitWordFilter` | boolean | No | Reproduce CD-HIT's short-word filter and candidate order (default false: every representative is aligned). |
+| `compareBothStrands` | boolean | No | Nucleotide genes: also compare the reverse complement (default true, cd-hit-est `-r 1`); false = `-r 0`. |
 
 ## Output Schema
 
@@ -43,10 +49,11 @@ ids, mean pairwise identity, and the representative (longest) member as consensu
 | `items[].genomeCount` | integer | Number of distinct genomes. |
 | `items[].averageIdentity` | number | Mean pairwise global identity. |
 | `items[].consensusSequence` | string | Representative (longest) member sequence. |
+| `items[].geneStrands` | string[] | Per gene: `+` or `-` strand matched to the representative. |
 
 ## Errors
 
-None. Empty input returns an empty list.
+Unknown `sequenceType` is rejected. Empty input returns an empty list.
 
 ## Example
 

@@ -68,12 +68,12 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
         var o = text.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).ToDictionary(x => x[0], x => x[1]);
         double? D(string k) => o.TryGetValue(k, out var v) ? double.Parse(v, CultureInfo.InvariantCulture) : null;
         int? I(string k) => o.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : null;
-        BlastProteinSearch.SegOptions? seg = null;
+        SegOptions? seg = null;
         if (o.TryGetValue("seg", out var sg) && sg != "no")
         {
             var f = sg.Split(' ');
-            seg = sg == "yes" ? new BlastProteinSearch.SegOptions()
-                : new BlastProteinSearch.SegOptions(int.Parse(f[0], CultureInfo.InvariantCulture), double.Parse(f[1], CultureInfo.InvariantCulture), double.Parse(f[2], CultureInfo.InvariantCulture));
+            seg = sg == "yes" ? new SegOptions()
+                : new SegOptions { Window = int.Parse(f[0], CultureInfo.InvariantCulture), Locut = double.Parse(f[1], CultureInfo.InvariantCulture), Hicut = double.Parse(f[2], CultureInfo.InvariantCulture) };
         }
 
         return new BlastpArguments
@@ -153,7 +153,7 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
             foreach (var row in result[q].Rows)
             {
                 var h = row.Hsp;
-                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns));
+                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart + 1, h.QueryEnd + 1, h.SubjectStart + 1, h.SubjectEnd + 1, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns));
             }
         }
 
@@ -257,9 +257,9 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
         var shortTask = new BlastpArguments { Task = "blastp-short" }.ToOptions();
         Assert.That((shortTask.Matrix, shortTask.GapOpen, shortTask.GapExtend, shortTask.WordSize), Is.EqualTo(("PAM30", 9, 1, 2)));
         var fast = new BlastpArguments { Task = "blastp-fast" }.ToOptions();
-        Assert.That((fast.Matrix, fast.WordSize, fast.Threshold), Is.EqualTo(("BLOSUM62", 6, 21)));
+        Assert.That((fast.Matrix, fast.WordSize, fast.NeighborhoodThreshold), Is.EqualTo(("BLOSUM62", 6, (double?)21)));
         var plain = new BlastpArguments().ToOptions();
-        Assert.That((plain.Matrix, plain.GapOpen, plain.GapExtend, plain.WordSize, plain.MaxTargetSeqs), Is.EqualTo(("BLOSUM62", 11, 1, 3, 500)));
+        Assert.That((plain.Matrix, plain.GapOpen, plain.GapExtend, plain.WordSize, plain.MaxTargetSequences), Is.EqualTo(("BLOSUM62", 11, 1, 3, 500)));
         var pam = new BlastpArguments { Matrix = "BLOSUM45" }.ToOptions();
         Assert.That((pam.GapOpen, pam.GapExtend), Is.EqualTo((14, 2)), "a matrix without gap costs on the command line takes its own default costs");
         var best = new BlastpArguments { BestHitOverhang = 0.2 }.ToOptions();
@@ -333,7 +333,7 @@ public class AlignmentSignificance_BlastpMoreOptions_Tests
         var all = BlastpRun.Run(queries, subjects, false, new BlastpArguments { CompBasedStats = 0 })[0];
         var part = BlastpRun.Run(queries, subjects, false, new BlastpArguments { CompBasedStats = 0, QueryLoc = "51-100" })[0];
         Assert.That(part.QueryLength, Is.EqualTo(50));
-        Assert.That(part.Rows.All(r => r.Hsp.QueryStart >= 51 && r.Hsp.QueryEnd <= 100), Is.True);
+        Assert.That(part.Rows.All(r => r.Hsp.QueryStart + 1 >= 51 && r.Hsp.QueryEnd + 1 <= 100), Is.True);
         Assert.That(all.Rows, Is.Not.Empty);
     }
 

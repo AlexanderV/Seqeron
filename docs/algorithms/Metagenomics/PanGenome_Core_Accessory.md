@@ -34,6 +34,16 @@ Let there be `N` genomes and a set of gene-family clusters, each cluster having 
 
 where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and only in genome `l`, and `M_k`, `M_l` are the total numbers of gene families in `k` and `l` [3]. The per-pair term `(U_k+U_l)/(M_k+M_l)` is the symmetric difference over the union (by size) of the two genomes' family sets.
 
+**Fluidity variance** [3] (`EstimateGenomeFluidity`, MCP `genome_fluidity`): the jackknife estimate
+
+```
+σ² = ((N−1)/N) · Σ_i (φ⁽ⁱ⁾ − φ)²,   φ⁽ⁱ⁾ = ( 2 / ((N−1)(N−2)) ) · Σ_{k<l; k,l≠i} (U_k + U_l) / (M_k + M_l)
+```
+
+(Eqs. 2-3; the printed Eq. 2 sets the exponent outside the sum, which would make σ² identically zero because the deviations of a leave-one-out U-statistic sum to zero; it is the sum of squares of the Efron–Stein jackknife). Undefined (NaN) for N < 3.
+
+**Pan-genome size power law** [2][7] (`FitPanGenomePowerLaw`, MCP `fit_pan_genome_power_law`): the number of gene families in N genomes follows `P(N) = κ · N^γ`. For every N = 1..G the pan-genome size is taken over the genome combinations and the law is fitted by (unweighted, linear-scale) least squares to the **medians** of these distributions ([7] Fig. 3b: "a least-squares fit of the power-law pangenome function to medians. The exponent γ > 0 indicates an open pangenome species"). All C(G,N) combinations are used up to `maxCombinations` (default 1000, a choice of this library), otherwise that many random ones (fixed seed). Median sizes never decrease with N, so γ > 0 whenever they grow at all, also for curves that level off; the new-gene exponent α below is the sharper criterion.
+
 **Open vs closed (Heaps' law)** [2][5][6]: the number of *new* gene clusters contributed by the `k`-th genome, observed over **random genome orderings**, follows `n_new(k) = K · k^(−α)`; micropan `heaps()` samples the new-cluster counts over `n.perm` random orderings at `k = 2..N` (Seqeron averages over all orderings in closed form, the n.perm → ∞ limit) and minimises `J = sqrt(Σ(y − K·x^(−α))²)/|x|` over `K ∈ [0,10000]`, `α ∈ [0,2]`. The pan-genome is **open** when `α < 1` and **closed** when `α > 1` [2][5]. Because the fit averages over orderings, the call is independent of the order in which genomes are supplied; clusters seen in a single genome contribute a flat expected curve (each appears first at any position with probability 1/N).
 
 ### 2.3 Modeling Assumptions
@@ -83,7 +93,7 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 
 ### 3.3 Preconditions and Validation
 
-`null` or empty `genomes` returns an all-empty `PanGenomeResult` (no exception). Sequences are clustered by the CD-HIT greedy model in `ClusterGenes` (PANGEN-CLUSTER-001); case and alphabet are taken as-is. With `N < 3` the open/closed exponent is not estimable and the result is `Closed`. With `N < 2` there are no genome pairs and fluidity is 0.
+`null` or empty `genomes` returns an all-empty `PanGenomeResult` (no exception). Sequences are clustered by the CD-HIT greedy model in `ClusterGenes` (PANGEN-CLUSTER-001); case is ignored, the alphabet is detected and nucleotide genes are compared on both strands (cd-hit-est `-r 1`). With `N < 3` the open/closed exponent is not estimable and the result is `Closed`. With `N < 2` there are no genome pairs and fluidity is 0.
 
 ## 4. Algorithm
 
@@ -115,7 +125,8 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 
 - `PanGenomeAnalyzer.ConstructPanGenome(genomes, identityThreshold, coreFraction)`: clusters genes, partitions into core/accessory/unique, computes fluidity and open/closed type.
 - `PanGenomeAnalyzer.GetCoreGeneClusters(clusters, totalGenomes, threshold)`: core-gene identification (the Registry `IdentifyCoreGenes` referent) — filters clusters with occupancy / totalGenomes ≥ threshold (fractional, Roary).
-- `PanGenomeAnalyzer.CalculateGenomeFluidity` (private): Kislyuk φ.
+- `PanGenomeAnalyzer.EstimateGenomeFluidity(matrix | genomes)`: Kislyuk φ and its jackknife variance.
+- `PanGenomeAnalyzer.FitPanGenomePowerLaw(matrix | genomes, …, maxCombinations)`: κ·N^γ fit to the median pan-genome sizes (`PanGenomeAnalyzer.SizeEstimators.cs`).
 - `PanGenomeAnalyzer.DeterminePanGenomeType` (private): delegates to `FitHeapsLaw(CreatePresenceAbsenceMatrix(...))` (PANGEN-HEAP-001).
 - `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix`, `AnalyzeAccessoryGenes` (strict 1 < occupancy < N), `FindGenomeSpecificGenes` (occupancy = 1).
 
@@ -135,10 +146,9 @@ Clustering uses the in-repo CD-HIT greedy clusterer (PANGEN-CLUSTER-001), not BL
 
 - Gene clustering: CD-HIT global identity (port of its band alignment) instead of BLAST all-vs-all (see PANGEN-CLUSTER-001); **consequence:** cluster boundaries (and thus occupancy) may differ from a BLAST-based pipeline for divergent homologs.
 
-**Not implemented:**
+**Companion estimators:**
 
-- Fluidity jackknife variance σ² [3]; **users should rely on:** no current alternative in-repo (variance is not returned).
-- Heaps κ/γ size-curve fitting for size extrapolation; **users should rely on:** `PanGenomeAnalyzer.FitHeapsLaw` (separate method, separate unit).
+- The jackknife variance [3] is `EstimateGenomeFluidity`, the size power law κ·N^γ [2][7] is `FitPanGenomePowerLaw`. The two-sample z-test of [3] is not part of this unit (compare `Fluidity` and `Variance` of two sets).
 
 ### 5.4 Deviations and Assumptions
 
@@ -163,7 +173,7 @@ Clustering uses the in-repo CD-HIT greedy clusterer (PANGEN-CLUSTER-001), not BL
 
 ### 6.2 Limitations
 
-Cluster quality is bounded by the CD-HIT-style clusterer (no protein-level homology). The open/closed call is a Heaps' law fit over 100 seeded permutations (deterministic); like micropan it assumes independent sampling of genomes. Fluidity variance is not reported.
+Cluster quality is bounded by the CD-HIT-style clusterer (no protein-level homology). The open/closed call is a Heaps' law fit to the mean new-gene curve over all genome orderings; like micropan it assumes independent sampling of genomes.
 
 ## 7. Examples and Related Material
 
@@ -192,3 +202,6 @@ var result = PanGenomeAnalyzer.ConstructPanGenome(genomes, coreFraction: 0.99);
 4. Page AJ, et al. 2015. Roary: rapid large-scale prokaryote pan genome analysis. *Bioinformatics* 31(22):3691–3693. https://doi.org/10.1093/bioinformatics/btv421
 5. Lagesen K, et al. micropan: Microbial Pan-Genome Analysis — `heaps()` / `fluidity()`. CRAN. https://rdrr.io/cran/micropan/man/heaps.html (source opened 2026-09-28: https://raw.githubusercontent.com/larssnip/micropan/master/R/powerlaw.R `heaps()`, `R/panmat.R` `panMatrix()`, `R/genomedistances.R` `fluidity()`)
 6. Wikipedia contributors. Pan-genome. https://en.wikipedia.org/wiki/Pan-genome (accessed 2026-06-13)
+7. Medini D, Donati C, Rappuoli R, Tettelin H. 2020. The pangenome: a data-driven discovery in biology. In: Tettelin H, Medini D (eds) *The Pangenome*, Springer, pp. 3–20. https://doi.org/10.1007/978-3-030-38281-0_1 (open access; source opened 2026-12-25: https://library.oapen.org/bitstream/handle/20.500.12657/37707/2020_Book_ThePangenome.pdf)
+
+Reference checks (2026-12-25): [3] opened as Europe PMC full text PMC3030549; fluidity and jackknife variance on random matrices equal brute force and `astropy.stats.jackknife_stats`; medians, κ, γ and standard errors equal brute-force enumeration with `scipy.optimize.curve_fit` (397 matrices). [2] itself is not open access; its fit is taken from [7] (same authors) and the least-squares wording of EDGAR 2.0 (Blom et al. 2016, PMC4987874).

@@ -63,8 +63,16 @@ public static partial class SequenceAssembler
         string reference, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy? policy = null,
         string name1 = "", string name2 = "", string? quality1 = null, string? quality2 = null)
     {
+        ArgumentNullException.ThrowIfNull(reference);
+        return AlignReadPairMultiOn(new PlacementContext(reference, useSeedIndex: false), read1, read2, options, policy, name1, name2, quality1, quality2);
+    }
+
+    private static IReadOnlyList<PairReportedAlignment> AlignReadPairMultiOn(
+        PlacementContext ctx, string read1, string read2, ReadPlacementOptions options, Bowtie2PairedEndPolicy? policy,
+        string name1, string name2, string? quality1, string? quality2)
+    {
         var pe = policy ?? new Bowtie2PairedEndPolicy();
-        if (SearchPair(reference, read1, read2, options, pe, name1, name2, quality1, quality2) is not { } r) return [];
+        if (SearchPair(ctx, read1, read2, options, pe, name1, name2, quality1, quality2) is not { } r) return [];
         return FinishPairMulti(r.Pair, r.Rnd, options, pe, r.Upper);
     }
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L258",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L263",
   "description": "By default the result is SPAdes contigs.fasta (spades.py): the simplified graph followed by repeat resolution (PathExtend) - of the paired libraries, and for reads of no library the single-read extension of spades.py -s; disableRepeatResolution = true returns before_rr.fasta. SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after the last k iteration (driverIterationSettings, the default, follows spades.py: correct_mismatches is turned off for every non-final k and gap_closer_enable is true only for the last k and for k >= 55; false applies both at every k). Several paired-end libraries (pairedInsertSize + additionalLibraries) run the gap closer once per library in order; BayesHammer (k = 21) is the first stage of spades.py: it runs by default when qualities (FASTQ) are given (bayesHammer = false = --only-assembler); it corrects all libraries jointly (one global k-mer index over every pairedInsertSize / additionalLibraries mate set and the unpaired reads) and forwards the surviving pairs of every library to the assembly. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder), complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover), relativeCoverageComponentRemover (rcc: RelativeCoverageComponentRemover over the flanking coverage, after rcec and before red), complexBulgeRemover (cbr: LocalizedComponentFinder + ComponentColoring + SkeletonTreeFinder + ComponentProjector, after the complex tip clipper) and maxFlowEcRemover (mfec: MaxFlowECRemover, the last member of the topology block, needs topologySimplification). With a paired-end library (pairedInsertSize; reads are consecutive mates or pairedReadIndices) the GapClosing stage runs before the initial cleaning and after the simplification of every k (gap_closer block: tip map of the dead-end tips, mates mapped by the BasicSequenceMapper over the tip-area index, pair weights, CloseShortGaps); the early tip clipper stays off while the gap closer is enabled. Not modelled: paired-end pair info / distance estimation / repeat resolution.",
   "inputSchema": {
     "type": "object",
@@ -16,6 +16,9 @@
       },
       "kSizes": {
         "type": "array",
+        "items": {
+          "type": "integer"
+        },
         "description": "Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k). Omitted or null = -k auto, the default of spades.py: [21, 33, 55], [21, 33, 55, 77] for reads of at least 150 bases and [21, 33, 55, 77, 99, 127] for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; mode sc keeps [21, 33, 55]), without the k that are not smaller than the read length."
       },
       "coverageBound": {
@@ -28,7 +31,7 @@
       },
       "careful": {
         "type": "boolean",
-        "description": "SPAdes --careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration); default false.",
+        "description": "spades.py --careful; default false: the careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration) and then the mismatch corrector of spades.py (spades-corrector-core on a bwa mem alignment of all reads to the contigs: substitutions, insertions and deletions are repaired by majority and read-linked votes). After BayesHammer the corrector aligns the input reads, not the corrected ones, as spades.py does.",
         "default": false
       },
       "minContigLength": {
@@ -270,6 +273,11 @@
         "description": "mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k.",
         "default": false
       },
+      "systemNloptStopRule": {
+        "type": "boolean",
+        "description": "Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.",
+        "default": false
+      },
       "mfecMaxEcLengthCoefficient": {
         "type": "integer",
         "description": "mfec.max_ec_length_coefficient (default 30; max EC length = k + value).",
@@ -354,7 +362,7 @@
       "pairedInsertSizeDeviation": {
         "type": "number",
         "description": "Library insert size deviation (>= 0, default 0); not used by the gap closer.",
-        "default": 0
+        "default": 0.0
       },
       "pairedOrientation": {
         "type": "string",
@@ -363,9 +371,6 @@
       },
       "pairedReadIndices": {
         "type": "array",
-        "items": {
-          "type": "integer"
-        },
         "description": "Explicit mate indices into reads, flat [mate1, mate2, mate1, mate2, ...] (even length); omitted = consecutive mates."
       },
       "gapCloserEnabled": {
@@ -381,7 +386,7 @@
       "gapCloserWeightThreshold": {
         "type": "number",
         "description": "gap_closer.weight_threshold (default 2.0): minimal number of read pairs between two tips.",
-        "default": 2
+        "default": 2.0
       },
       "gapCloserMaxDistToTip": {
         "type": "integer",
@@ -411,9 +416,34 @@
       "additionalLibraries": {
         "type": "array",
         "items": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or single (--s1, --s2, ...: readIndices are the reads of this library of its own; insertSize is ignored; paired libraries then need readIndices)"
+            },
+            "separateSingleReads": {
+              "type": "boolean",
+              "description": "The reads of no library are a single-read library of their own (spades.py --s1 next to this paired library) instead of its single reads (-s)."
+            }
+          }
         },
-        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices)."
+        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...; type hq-mate-pairs, mate-pairs, or single for --s1, --s2, ... with readIndices = the reads of that library; a dataset of single libraries only needs no pairedInsertSize): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices)."
       },
       "driverIterationSettings": {
         "type": "boolean",
@@ -432,6 +462,12 @@
       },
       "mode": {
         "type": "string",
+        "enum": [
+          "default",
+          "sc",
+          "isolate",
+          null
+        ],
         "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value)."
       },
       "coverageCutoff": {
@@ -442,6 +478,11 @@
         "type": "boolean",
         "default": false,
         "description": "spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta."
+      },
+      "pairedSeparateSingleReads": {
+        "type": "boolean",
+        "description": "The reads of no library are a single-read library of their own (spades.py --s1 next to --pe1) instead of the single reads of the first paired-end library (-s, the default).",
+        "default": false
       }
     },
     "required": [

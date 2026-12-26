@@ -3489,6 +3489,30 @@ namespace Seqeron.Genomics.Infrastructure
             double e = Math.Exp(-zz * zz - 0.5625) * Math.Exp((zz - x) * (zz + x) + rr / ss);
             return sign ? e / x - 1 : 1 - e / x;
         }
+
+        #region Welch limit
+
+        /// <summary>
+        /// <see cref="WelchTTestPValue"/> with a p-value in [0, 1] for every input: 1 when either sample has fewer
+        /// than two values (untestable); where the data are essentially constant (R stops), the limit of t: 1 for
+        /// equal means and 0 for different means (the latter is <c>scipy.stats.ttest_ind(equal_var=False)</c>).
+        /// </summary>
+        /// <exception cref="ArgumentNullException">A sample is null.</exception>
+        /// <exception cref="ArgumentException">A value is not finite.</exception>
+        public static double WelchTTestPValueOrLimit(IReadOnlyList<double> x, IReadOnlyList<double> y)
+        {
+            double p = WelchTTestPValue(x, y);
+            if (!double.IsNaN(p))
+                return p;
+            if (x.Count < 2 || y.Count < 2)
+                return 1.0;
+
+            double meanX = RMean(x), meanY = RMean(y);
+            const double relativeRounding = 1e-14;
+            return Math.Abs(meanX - meanY) <= relativeRounding * Math.Max(Math.Abs(meanX), Math.Abs(meanY)) ? 1.0 : 0.0;
+        }
+
+        #endregion
     }
 
     /// <summary>

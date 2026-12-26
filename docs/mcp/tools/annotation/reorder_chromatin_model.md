@@ -18,7 +18,7 @@ Permutes states by an explicit order or by ChromHMM's greedy emission-correlatio
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918)
+- Source: [EpigeneticsAnalyzer.ChromHmm.Learn.cs#L943](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L943)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

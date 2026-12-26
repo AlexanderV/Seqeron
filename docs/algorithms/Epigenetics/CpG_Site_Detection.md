@@ -89,6 +89,8 @@ Criteria are inclusive (Takai & Jones: "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6
 | `FindCpGSites` | `O(n)` | `O(1)` plus yielded output | Single pass over adjacent dinucleotides. |
 | `CalculateCpGObservedExpected` | `O(n)` | `O(1)` | Counts `C`, `G`, and `CG` across the sequence. |
 | `FindCpGIslands` | `O(n + trimming)` | `O(n)` | Prefix sums give O(1) window evaluation; trimming costs O(island length) per step. |
+| `FindCpGIslandsEmboss` | `O(n·avwindow)` | `O(n)` | Prefix sums for the window counts; 11-value average per position. |
+| `FindCpGIslandsUcsc` | `O(n)` plus recursion | `O(n)` | One running-score pass per span; recursion depth bounded by span nesting. |
 
 ## 5. Implementation Notes
 
@@ -98,7 +100,10 @@ Criteria are inclusive (Takai & Jones: "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6
 
 - `EpigeneticsAnalyzer.FindCpGSites(string)`: Scans the normalized sequence and yields 0-based CpG positions.
 - `EpigeneticsAnalyzer.CalculateCpGObservedExpected(string)`: Counts `C`, `G`, and `CG` and returns the CpG O/E ratio.
-- `EpigeneticsAnalyzer.FindCpGIslands(string, int, double, double, int, int?, int)`: Takai & Jones island search; returns island tuples.
+- `EpigeneticsAnalyzer.CalculateCpGObservedExpected(string, CpGExpectedModel)`: O/E with the Gardiner-Garden & Frommer or the Saxonov expected value.
+- `EpigeneticsAnalyzer.FindCpGIslands(string, int, double, double, int, int?, int, CpGExpectedModel)` / `FindCpGIslands(string, CpGIslandCriteria)`: Takai & Jones island search; returns island tuples. `CpGIslandCriteria.GardinerGardenFrommer1987`, `.TakaiJones2002`, `.TakaiJones2002Saxonov` are the named presets.
+- `EpigeneticsAnalyzer.FindCpGIslandsEmboss(...)` ([EpigeneticsAnalyzer.CpGIslandVariants.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CpGIslandVariants.cs)): EMBOSS 6.6.0 `newcpgreport`.
+- `EpigeneticsAnalyzer.FindCpGIslandsUcsc(...)`: UCSC `cpgIslandExt` (`cpg_lh`).
 
 ### 5.2 Current Behavior
 
@@ -118,8 +123,45 @@ Criteria are inclusive (Takai & Jones: "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6
 
 **Not implemented:**
 
-- Named presets for the stricter criteria: use `FindCpGIslands(seq, 500, 0.55, 0.65)` (thresholds applied at every step, length filter last — the TaJoCGI convention; the paper itself re-filters the Gardiner-Garden & Frommer islands with the stricter values). The Saxonov et al. alternative expected value is not offered.
-- EMBOSS `cpgplot`/`newcpgreport` (100-bp window, 10-window averaging) and UCSC `cpgIslandExt` (running score) are different published algorithms and are not emulated.
+- (none — the Saxonov expected value, named presets, EMBOSS `newcpgreport`/`cpgplot` and UCSC `cpgIslandExt` are provided, see §5.4)
+
+### 5.4 Published variants (audit R2-A8)
+
+**Saxonov expected value.** Saxonov, Berg & Brutlag (2006, PNAS 103:1412, Methods): "Normalized CpG fraction was
+computed as (observed CpG)/(expected CpG), where expected CpG was calculated as (GC content/2)²." With observed CpG
+fraction = CpG/N and GC content = (C+G)/N this is `O/E = 4·CpG·N/(C+G)²` (N = full length; the paper does not state
+N vs N−1, N is used as in the Gardiner-Garden & Frommer formula and the TaJoCGI implementation of the same formula).
+It is ≤ the G-G&F value (AM-GM) and equal when C = G. Check against the paper's Table 1 (GC 0.38 / observed 0.009 →
+0.25; 0.53/0.042 → 0.60; 0.45/0.013 → 0.26; 0.50/0.028 → 0.45; 0.41/0.010 → 0.24). Selectable through `CpGExpectedModel`
+in `CalculateCpGObservedExpected` and in the island search (all thresholds, window tests, trimming and the reported
+ratio then use that model).
+
+**Presets.** `CpGIslandCriteria`: `GardinerGardenFrommer1987` (200 bp / 50 % / 0.6, the defaults), `TakaiJones2002`
+(500 bp / 55 % / 0.65, applied at every step with the length filter last — the TaJoCGI convention; add
+`with { MinWindowCpGCount = 7 }` for the paper's per-window condition) and `TakaiJones2002Saxonov` (the same thresholds
+with the Saxonov expected value, as TaJoCGI computes it).
+
+**EMBOSS `newcpgreport` / `cpgplot`** (`FindCpGIslandsEmboss`; EMBOSS 6.6.0 `newcpgreport.c`): per window of 100 bases
+(step `shift`) C, G and "C followed by G" counts (the G may be the first base after the window), `obsexp = CpG / (C·G /
+window)` and `pc = 100·C/window + 100·G/window` stored at the window centre `i + window/2`; position `pos` is a hit when
+the sum of the 11 values `pos … pos + 10·shift` divided by 10 (EMBOSS quirk) exceeds `minoe` (0.6) and `minpc` (50)
+strictly; runs of hits ≥ `minlen` (200) are islands. Single-precision arithmetic as in the C source. The report prints
+a trailing island one base short (`end = len − 1`), reproduced; EMBOSS' printed `/Percent CG` and `/ObsExp` are
+computed on a region shifted by one base and are not reproduced (the statistics returned are the library formulas of
+the reported region). `cpgplot` uses the same core with `shift = 1`.
+
+**UCSC `cpgIslandExt`** (`FindCpGIslandsUcsc`; kent `src/utils/cpgIslandExt/cpg_lh.c`, Larsen et al. 1992 running
+score as modified by Hillier and Hinrichs): `score += 17` at a `CG` start, `−1` elsewhere, floored at 0; when the
+score returns to 0 (and at the end of a span) the stretch `[imn+1, imx+2)` — from the last zero-score position to the
+position of the maximum score plus the CG pair — is accepted when its length is > 200, GC > 50 % and G-G&F O/E (single
+precision) > 0.6; the search recurses on the remainder of the span. Output sorted by start (BED coordinates of the
+program's own awk pipeline).
+
+**Validation.** EMBOSS: the apt package `emboss 6.6.0` executed on 200 random island-bearing sequences and 183
+truncated/lower-case variants with 6 parameter sets (window 100/60/200, shift 1/3/5, minlen 150–300, minoe 0.5–0.6,
+minpc 45–50) and two window-10/20 tail cases: 1 774 islands, 0 mismatches. UCSC: statement-by-statement
+transcription of `cpg_lh.c` (Python, single-precision O/E) on the same 200 sequences: 182 islands, 0 mismatches
+(the original program was not compiled — building downloaded source was refused by the environment; see B15 R2-A8).
 
 ## 6. Edge Cases and Limitations
 
@@ -136,7 +178,7 @@ Criteria are inclusive (Takai & Jones: "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6
 
 ### 6.2 Limitations
 
-The island detector is a sequence-only classifier: it does not infer methylation state, chromatin context, or promoter status. Boundaries depend on the stepwise search (order-dependent by design), so they can differ from other published tools (EMBOSS, UCSC, TaJoCGI resumes after the trimmed end).
+The island detector is a sequence-only classifier: it does not infer methylation state, chromatin context, or promoter status. Boundaries depend on the stepwise search (order-dependent by design), so they differ by design from the other published tools (EMBOSS, UCSC, TaJoCGI resumes after the trimmed end); those are provided as separate methods (§5.4).
 
 ## 7. Examples and Related Material
 

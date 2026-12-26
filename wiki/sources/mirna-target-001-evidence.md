@@ -5,7 +5,7 @@ tags: [validation, mirna]
 doc_path: docs/Evidence/MIRNA-TARGET-001-Evidence.md
 sources:
   - docs/Evidence/MIRNA-TARGET-001-Evidence.md
-source_commit: b7c9921fdac9c53de64e0abd0521d930addf9995
+source_commit: 8971c35adeee762d5332f684245cffa70fcbc147
 ingested: 2026-07-09
 created: 2026-07-09
 updated: 2026-12-22
@@ -75,7 +75,7 @@ regression scorer.
   the full NNDB Turner 2004 duplex energy of the fixed-register duplex (F11); the duplex window lies upstream of the
   seed match (F5). 6mer / offset-6mer / `too_close` sites have no TS5 coefficients (Score 0, `ContextScore` null).
 - `TargetSiteType.Supplementary` was removed (3' pairing is a context term of a seed site, F45); `Centered` sites come only from
-  the opt-in `FindCenteredSites` (Shin 2010, F38).
+  the opt-in `FindCenteredSites` (Shin 2010, F38; excludes 3'-compensatory candidates by default, F61); 3'-compensatory sites come from the opt-in `FindThreePrimeCompensatorySites` (Friedman 2009 Fig. 3/4 + Table 1 numbers, F61).
 - The opt-in **context++** score bundles the TargetScan 7.0 tables (PCT `b0..b3`, TA/SPS, bin trees; F32-F36), derives `Len_ORF`/`ORF8m`
   from an ORF sequence (F34) and computes SA by the windowed RNAplfold (F50). The only inputs the library cannot derive are the
   transcript ORF and the multi-species alignment; whatever is missing is listed in `OmittedFeatures`.

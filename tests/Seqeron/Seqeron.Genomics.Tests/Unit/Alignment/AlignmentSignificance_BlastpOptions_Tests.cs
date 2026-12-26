@@ -65,18 +65,36 @@ public class AlignmentSignificance_BlastpOptions_Tests
         string Get(string k, string d) => o.TryGetValue(k, out var v) ? v : d;
         double D(string k, double d) => o.TryGetValue(k, out var v) ? double.Parse(v, CultureInfo.InvariantCulture) : d;
         int I(string k, int d) => o.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : d;
-        BlastProteinSearch.SegOptions? seg = null;
+        SegOptions? seg = null;
         if (o.TryGetValue("seg", out var sg) && sg != "no")
         {
             var f = sg.Split(' ');
-            seg = sg == "yes" ? new BlastProteinSearch.SegOptions()
-                : new BlastProteinSearch.SegOptions(int.Parse(f[0], CultureInfo.InvariantCulture), double.Parse(f[1], CultureInfo.InvariantCulture), double.Parse(f[2], CultureInfo.InvariantCulture));
+            seg = sg == "yes" ? new SegOptions()
+                : new SegOptions { Window = int.Parse(f[0], CultureInfo.InvariantCulture), Locut = double.Parse(f[1], CultureInfo.InvariantCulture), Hicut = double.Parse(f[2], CultureInfo.InvariantCulture) };
         }
 
-        return new BlastProteinSearch.Options((BlastCompositionAdjustment.Mode)I("comp_based_stats", 2), D("evalue", 10), I("gapopen", 11), I("gapextend", 1),
-            o.ContainsKey("threshold") ? I("threshold", 11) : null, o.ContainsKey("window_size") ? I("window_size", 40) : null, I("word_size", 3), Get("matrix", "BLOSUM62"),
-            D("xdrop_ungap", 7), D("xdrop_gap", 15), D("xdrop_gap_final", 25), o.ContainsKey("ungapped"), (long)D("dbsize", 0), (long)D("searchsp", 0), seg,
-            Get("soft_masking", "false") == "true", o.ContainsKey("lcase_masking"), I("max_target_seqs", 500), I("max_hsps", 0));
+        return new BlastProteinSearch.Options
+        {
+            CompositionBasedStatistics = (BlastCompositionAdjustment.Mode)I("comp_based_stats", 2),
+            MaxEValue = D("evalue", 10),
+            GapOpen = I("gapopen", 11),
+            GapExtend = I("gapextend", 1),
+            NeighborhoodThreshold = o.ContainsKey("threshold") ? I("threshold", 11) : null,
+            TwoHitWindow = o.ContainsKey("window_size") ? I("window_size", 40) : null,
+            WordSize = I("word_size", 3),
+            Matrix = Get("matrix", "BLOSUM62"),
+            XDropUngap = D("xdrop_ungap", 7),
+            XDropGap = D("xdrop_gap", 15),
+            XDropGapFinal = D("xdrop_gap_final", 25),
+            Ungapped = o.ContainsKey("ungapped"),
+            EffectiveDatabaseLength = (long)D("dbsize", 0) is var dbSize && dbSize != 0 ? dbSize : null,
+            SearchSpace = (long)D("searchsp", 0),
+            Seg = seg,
+            SoftMasking = Get("soft_masking", "false") == "true",
+            LowercaseMasking = o.ContainsKey("lcase_masking"),
+            MaxTargetSequences = I("max_target_seqs", 500),
+            MaxHsps = I("max_hsps", 0),
+        };
     }
 
     /// <summary>Compares one case; returns null when equal, else a description.</summary>
@@ -210,7 +228,7 @@ public class AlignmentSignificance_BlastpOptions_Tests
         // 1 200 identical-pair measurements of the program: E 1.28e-180 is printed, 7.15e-181 is printed as 0 (the XML formatter's floor equals the epsilon of s_EvalueComp)
         Assert.That(BlastProteinSearch.ReportedEValueFloor, Is.EqualTo(1.0e-180));
         string q = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVAGLL";
-        var h = AlignmentSignificance.BlastpSignificance(q, [("s1", q)], new BlastProteinSearch.Options(BlastCompositionAdjustment.Mode.None, 10, 11, 2, Matrix: "PAM70"));
+        var h = AlignmentSignificance.BlastpSignificance(q, [("s1", q)], new BlastProteinSearch.Options { CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None, MaxEValue = 10, GapOpen = 11, GapExtend = 2, Matrix = "PAM70" });
         Assert.That(h[0].EValue, Is.EqualTo(0.0), "a full-length identical hit has E far below 1e-180");
     }
 }

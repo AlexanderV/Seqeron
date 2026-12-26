@@ -15,26 +15,29 @@ Aggregate per-read classifications into a sample-level taxonomic profile.
 ## Description
 
 Aggregates the per-read classifications from [classify_reads](classify_reads.md) into relative
-abundances at kingdom, phylum, genus, and species level, plus **Shannon** and **Simpson**
+abundances at kingdom, phylum, class, order, family, genus, and species level, per-taxon clade counts
+(`clades`, keyed by full lineage so same-rank homonyms stay apart, and by taxon id when `taxonomy` is given), plus **Shannon** and **Simpson**
 diversity computed on the species-level abundances. Reads whose kingdom is empty or
 `"Unclassified"` are excluded from `classifiedReads` and from the abundance denominator, while
 `totalReads` counts every input read.
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L420](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L420)
+- Source: [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L420)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `classifications` | TaxonomicClassification[] | Yes | Per-read classifications (e.g. from `classify_reads`). |
+| `taxonomy` | TaxonNodeInput[] | No | `{ id, name, rank, parentId }` nodes the reads were classified against; gives each clade its taxon id. |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `kingdomAbundance` / `phylumAbundance` / `genusAbundance` / `speciesAbundance` | array | `{ name, fraction }` per rank. |
+| `kingdomAbundance` / `phylumAbundance` / `classAbundance` / `orderAbundance` / `familyAbundance` / `genusAbundance` / `speciesAbundance` | array | `{ name, fraction }` per rank (homonyms summed). |
+| `clades` | array | `{ rank, name, lineage, taxonId, readCount, abundance }` per distinct taxon (`taxonId` null without `taxonomy`). |
 | `shannonDiversity` | number | Shannon index at species level. |
 | `simpsonDiversity` | number | Simpson index at species level. |
 | `totalReads` | integer | All input reads. |
@@ -42,7 +45,7 @@ diversity computed on the species-level abundances. Reads whose kingdom is empty
 
 ## Errors
 
-None. Empty input yields an empty profile.
+Empty input yields an empty profile. With `taxonomy`, a classified read whose taxon id is not in it raises `KeyNotFoundException`; an invalid tree raises `ArgumentException`.
 
 ## Example
 

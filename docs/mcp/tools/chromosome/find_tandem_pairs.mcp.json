@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindTandemPairs",
   "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.MultipleCollinearity.cs#L73",
-  "description": "Tandem duplicates: the homologous gene pairs that are direct neighbours on their chromosome (MCScanX .tandem file).",
+  "description": "Tandem duplicates: the homologous gene pairs that are direct neighbours on their chromosome, each pair once (MCScanX .tandem file).",
   "inputSchema": {
     "type": "object",
     "properties": {

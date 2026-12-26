@@ -1,0 +1,4 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+W20	the MEM minimum length of 0 is accepted	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	77
+W21	the MUM minimum length of 0 is accepted	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	79
+W22	the order of the MEMs is not validated	CollectionIndex.Walks.cs	killed	1	yes	AnArgumentError_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk	77

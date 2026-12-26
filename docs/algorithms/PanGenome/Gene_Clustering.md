@@ -5,8 +5,8 @@
 | Algorithm Group | PanGenome |
 | Test Unit ID | PANGEN-CLUSTER-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
-| Implementation Status | Complete (CD-HIT port; optional CD-HIT word-filter emulation) |
-| Last Reviewed | 2026-12-22 (B18 review, F3–F5) |
+| Implementation Status | Complete (CD-HIT port, both strands for nucleotides; optional CD-HIT word-filter emulation) |
+| Last Reviewed | 2026-12-25 (B18 review, F3–F5, WP3 both strands) |
 
 ## 1. Overview
 
@@ -37,6 +37,13 @@ identity(q, r) = k / |q|            (1.0 if both empty; 0.0 if exactly one empty
 - Banded DP (`local_band_align`): scores ×655360; nucleotide `BLOSUM62_na` (match 2, mismatch −2; N reads the U row) with gap −6/−1; protein BLOSUM62 (the canonical `ProteinAligner.Score` table) with gap −11/−1; leading end gaps cost an extension per residue, a gap touching the last row/column opens at the extension cost, a positive match gains 4/3/2/1 by distance to the best diagonal; identities (`count3`) are counted on the traceback. A band that cannot be placed (`band_right ≥ |r|`, `band_left ≤ −|q|`) fails ⇒ not similar.
 - Decision (`CheckOne`/`CheckOneEST`): aligned, `iden_no ≥ required_aa1` (`ComputeRequiredBases`; ≥1 for nucleotides), and `(float)iden_no/|q| ≥ c` — **single precision**, so 9/10 does not reach `c = 0.9`.
 
+**Both strands (cd-hit-est `-r`, default 1)** [2][6] (`CheckOneEST`), nucleotide genes only:
+
+1. The gene is compared as given (`comp = 0`).
+2. Its reverse complement (`make_comp_iseq`: A↔T, C↔G, U read as T, every other letter N) is then compared (`comp = 1`), with the same required counts. A passing representative is taken only when no plus-strand match exists or it belongs to an **earlier** cluster than the plus-strand match (`rep->cluster_id >= seq->cluster_id` ⇒ skipped); again the first passing candidate in candidate order wins. At the same cluster the plus strand is kept.
+3. The member is reported with the matched strand (`+/` or `-/` in `.clstr`; `GeneCluster.GeneStrands`), and its identity is that of the matched orientation.
+4. With the word filter, the reverse-strand candidates come from the complemented words of the sorted forward list, not re-sorted (`aan_list_comp[j] = Comp_AAN_idx[word_encodes[j]]`), which fixes the `CountWords` order. Representatives are indexed by their forward words only.
+
 **Greedy incremental clustering** [1]:
 
 > "CD-HIT ... sorts the input sequences from long to short ... The first sequence is automatically classified as the first cluster representative sequence. Then each query sequence ... is compared to the representative sequences found before it, and is classified as redundant or representative based on whether it is similar to one of the existing representative sequences."
@@ -49,7 +56,6 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Genes are given in coding orientation (cd-hit-est `-r 0`) | A reverse-complemented copy is not matched (cd-hit-est's default `-r 1` also tries the minus strand) |
 | ASM-02 | Homolog grouping is sufficient (no paralog separation) | Paralogous copies may share a cluster; Roary's gene-neighbourhood ortholog split [3] is not performed |
 
 ### 2.4 Properties and Invariants
@@ -62,6 +68,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 | INV-04 | Members of a cluster have identity ≥ threshold to its representative | Greedy join condition [1] |
 | INV-05 | The cluster representative is the longest member | Long→short processing order [1] |
 | INV-06 | A singleton cluster has AverageIdentity = 1.0 | A sequence is 100% identical to itself |
+| INV-07 | The representative and every protein gene are on strand `+` | A representative is not compared; proteins have one strand [6] |
 
 ### 2.5 Comparison with Related Methods
 
@@ -81,7 +88,8 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 | `genomes` | `IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>>` | required | Genome id → genes | null → empty result; null inner lists skipped |
 | `identityThreshold` | `double` | `0.9` (CD-HIT `-c` default [2]) | Global-identity cutoff for joining a cluster | typically in [0,1]; inclusive (`>=`, single precision as CD-HIT); CD-HIT itself accepts 0.8–1 (cd-hit-est) / 0.4–1 (cd-hit) |
 | `sequenceType` (overload) | `GeneSequenceType` | `Auto` | `Nucleotide` (cd-hit-est scoring), `Protein` (cd-hit scoring), `Auto` = nucleotide iff every letter is A/C/G/T/U/N | — |
-| `emulateCdHitWordFilter` (overload) | `bool` | `false` | `true`: CD-HIT's word index, short-word filter (`required_aan`, `required_aas`) and word-hit candidate order (`WordTable::CountWords`), reproducing the `cd-hit` / `cd-hit-est -r 0` program output | word length 10 (nt); 5, or the longest of 4..2 accepted by `Options::Validate` (protein) |
+| `emulateCdHitWordFilter` (overload) | `bool` | `false` | `true`: CD-HIT's word index, short-word filter (`required_aan`, `required_aas`) and word-hit candidate order (`WordTable::CountWords`), reproducing the `cd-hit` / `cd-hit-est` program output | word length 10 (nt); 5, or the longest of 4..2 accepted by `Options::Validate` (protein) |
+| `compareBothStrands` (overload) | `bool` | `true` (cd-hit-est `-r 1`) | Also compare the reverse complement of each nucleotide gene; `false` = `-r 0` | ignored for proteins |
 
 ### 3.2 Output / Return Value
 
@@ -93,6 +101,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 | `GenomeCount` | `int` | Number of distinct genomes (cluster occupancy) |
 | `AverageIdentity` | `double` | Mean pairwise global identity within the cluster (1.0 for singletons) |
 | `ConsensusSequence` | `string` | The representative (longest) member sequence |
+| `GeneStrands` | `IReadOnlyList<char>?` | Per member (order of `GeneIds`), `+` or `-`: the strand that matched the representative; null for caller-built clusters. `CreateCoreGenomeAlignments` / `SelectPhylogeneticMarkers` reverse-complement `-` members before aligning |
 
 ### 3.3 Preconditions and Validation
 
@@ -104,7 +113,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 
 1. Flatten all genomes into `(genomeId, geneId, sequence)` records (skip null lists).
 2. Order record indices by **decreasing sequence length** (stable; ties keep input order) [1].
-3. For each record in that order: compare to existing representatives (creation order; with `emulateCdHitWordFilter`, only those passing CD-HIT's word filter, in its word-hit order); join the first that CD-HIT's decision accepts; otherwise create a new cluster with this record as representative [1][6].
+3. For each record in that order: compare to existing representatives (creation order; with `emulateCdHitWordFilter`, only those passing CD-HIT's word filter, in its word-hit order); join the first that CD-HIT's decision accepts; for nucleotides then try the reverse complement against earlier clusters (§2.2); without a match create a new cluster with this record as representative [1][6].
 4. For each cluster, compute distinct genome ids, mean pairwise identity (1.0 for singletons), and set the representative (longest member) as the consensus.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -127,13 +136,15 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 **Implementation location:** [PanGenomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs)
 
 - `PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold)`: greedy CD-HIT clustering into `GeneCluster` records.
-- `PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold, sequenceType[, emulateCdHitWordFilter])`: alphabet / CD-HIT program emulation overloads.
+- `PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold, sequenceType[, emulateCdHitWordFilter[, compareBothStrands]])`: alphabet / CD-HIT program emulation / strand overloads.
+- MCP `cluster_genes` (parameters `sequenceType`, `emulateCdHitWordFilter`, `compareBothStrands`).
 - Private CD-HIT port: `CreateCdHitContext`, `CdHitRequiredBases` (`ComputeRequiredBases`), `CdHitDiagonalBand` (`diag_test_aapn(_est)`), `CdHitLocalBandAlign` (`local_band_align`), `IsCdHitRedundant` (`CheckOne(EST)` decision), `CdHitEncodeWords` / `CdHitCandidates` / `CdHitAddWordCounts` (`EncodeWords`, `WordTable::CountWords`, `AddWordCounts`).
 - `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(genomes, clusters)`: gene presence/absence rows derived from clusters (delegate).
+- `PanGenomeAnalyzer.ClusterPresenceAbsence(genomes, ...)`: clustering plus that matrix without the average identities (no all-pairs alignment); used by the Heaps, decay and mixture overloads that take genomes and by the Metagenomics MCP estimators.
 
 ### 5.2 Current Behavior
 
-Each query is compared against cluster **representatives** (the first/longest member), not against all members, matching CD-HIT fast mode [1] and bounding cost below the naive all-pairs O(g²). Clustering is deterministic: the long→short ordering is a stable sort (CD-HIT's counting sort is stable too), so equal-length genes retain input order. AverageIdentity is the mean over all member pairs of the CD-HIT identity of the later (shorter) member to the earlier one; a pair whose band cannot be placed contributes 0. The **suffix tree was not used**: the operation is identity-scored similarity over whole gene sequences (an O(s) positional comparison per pair), not exact-substring occurrence search, so the repository suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
+Each query is compared against cluster **representatives** (the first/longest member), not against all members, matching CD-HIT fast mode [1] and bounding cost below the naive all-pairs O(g²). Clustering is deterministic: the long→short ordering is a stable sort (CD-HIT's counting sort is stable too), so equal-length genes retain input order. AverageIdentity is the mean over all member pairs of the CD-HIT identity of the later (shorter) member to the earlier one; a pair whose band cannot be placed contributes 0. Each ordered pair of distinct sequences is aligned once. With the word filter, a pair with fewer than `required_aas` band k-mer hits is rejected before the alignment (`CheckOne`). The **suffix tree was not used**: the operation is identity-scored similarity over whole gene sequences (an O(s) positional comparison per pair), not exact-substring occurrence search, so the repository suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -142,7 +153,8 @@ Each query is compared against cluster **representatives** (the first/longest me
 - Global sequence identity = identical residues in CD-HIT's band alignment / query length (CD-HIT `-G 1` default) [2][6], ported from `cdhit-common.c++`.
 - Greedy incremental clustering: long→short order, longest-as-representative, first-match join, new-representative fallback [1].
 - Cutoff default 0.9, compared in single precision [2][6].
-- Optional (`emulateCdHitWordFilter`): CD-HIT's word table, short-word filter and candidate order; output identical to `cd-hit-est -r 0` (35 datasets, c 0.8–1.0) and `cd-hit` (45 datasets, c 0.4–1.0) in the B18 cross-check.
+- Nucleotide genes are compared on both strands by default, as cd-hit-est `-r 1` [2][6].
+- Optional (`emulateCdHitWordFilter`): CD-HIT's word table, short-word filter and candidate order; output identical to `cd-hit` (45 datasets, c 0.4–1.0), and to `cd-hit-est` 4.8.1 with `-r 1` and `-r 0` (1,500 random nucleotide datasets, c 0.8–1.0, 78,427 sequences: members, representatives, matched strands and identities equal; 14,890 minus-strand members) in the B18 cross-checks.
 
 **Default differs from the CD-HIT program (documented choice):**
 
@@ -157,7 +169,7 @@ Each query is compared against cluster **representatives** (the first/longest me
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Forward strand only (`-r 0`) | Assumption | Reverse-complemented genes not matched | accepted | ASM-01; genes are in coding orientation |
+| 1 | Forward strand only (`-r 0`) replaced by cd-hit-est's default `-r 1` (WP3) | Deviation (fix) | A gene stored on the other strand joins its family | fixed | `compareBothStrands: false` = `-r 0` |
 | 2 | Homolog (not ortholog) clustering | Assumption | Paralogs may share a cluster | accepted | ASM-02 |
 | 3 | API name `CreatePresenceAbsenceMatrix` vs checklist `GeneratePresenceAbsenceMatrix` | Deviation | Naming only | accepted | non-correctness-affecting; sibling-consistent name kept |
 | 4 | Prior k-mer Jaccard "identity" replaced by CD-HIT global identity | Deviation (fix) | Corrected misclassification of near-identical genes | fixed | conformance to [2] |
@@ -176,14 +188,17 @@ Each query is compared against cluster **representatives** (the first/longest me
 | both sequences empty | identity 1.0 | 0 differences over 0 positions |
 | one sequence empty | identity 0.0 | no shared residues |
 | `idThreshold = 1.0` | only sequences whose every residue aligns identically cluster | inclusive cutoff [2] |
-| `idThreshold = 0.0` | genes with no identical aligned residue still separate | `iden_no ≥ required_aa1 ≥ 1` (nucleotide) [6] |
+| `idThreshold = 0.0` | genes with no identical aligned residue on either strand still separate | `iden_no ≥ required_aa1 ≥ 1` (nucleotide) [6] |
+| reverse-complemented copy | same cluster, strand `-` | cd-hit-est `-r 1` |
+| both strands match the same cluster (palindrome) | strand `+` | `CheckOneEST` tie rule [6] |
+| minus-strand match to an earlier cluster than the plus match | earlier cluster, strand `-` | `CheckOneEST` [6] |
 | identity exactly 9/10 at 0.9 | not clustered | single-precision `tiden_pc` [6] |
 | lower case, spaces, digits | ignored / upper-cased | CD-HIT reads letters only [6] |
 | singleton cluster | AverageIdentity 1.0 | self-identity (INV-06) |
 
 ### 6.2 Limitations
 
-Heuristic (greedy, order-dependent on length) — not an optimal clustering. No paralog separation, no BLASTP/MCL refinement, forward strand only. One alphabet per call (all nucleotide or all protein).
+Heuristic (greedy, order-dependent on length) — not an optimal clustering. No paralog separation, no BLASTP/MCL refinement. One alphabet per call (all nucleotide or all protein).
 
 ## 7. Examples and Related Material
 
@@ -205,6 +220,8 @@ foreach (var cluster in PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshol
 ```
 
 **Numerical walk-through:** sequences `AAAAAAAAAA` (R), `AAAAAAAAAT` (Q1, 9/10=0.9), `CCCCCCCCCC` (Q3, 0/10=0.0). At threshold 0.8: R seeds cluster 1; Q1 joins (0.9 ≥ 0.8); Q3 starts cluster 2. Two clusters. At 0.9 Q1 would not join: CD-HIT compares the single-precision 0.9f = 0.89999998 with the cutoff.
+
+**Strand example (cd-hit-est -c 0.9):** gene q matches the second cluster at 93 % as given and the first at 96 % reverse-complemented: with `-r 1` it is in cluster 1 “at -/96.00%”, with `-r 0` in cluster 2 “at +/93.00%”.
 
 **Indel example (cd-hit-est -c 0.9 -r 0):** a 60-nt gene and its copy with one internal deletion: CD-HIT aligns all 59 residues (“+/100.00%”) and clusters them; the former ungapped comparison gave 38/59 = 0.644.
 

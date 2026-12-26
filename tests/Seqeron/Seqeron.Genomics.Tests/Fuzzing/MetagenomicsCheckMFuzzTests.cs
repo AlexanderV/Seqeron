@@ -302,15 +302,17 @@ public class MetagenomicsCheckMFuzzTests
             foreach (var set in sets)
             {
                 if (set.MarkerIds.Count == 0) continue;
+                // CheckM markerSets.py: a marker set is a Python set, so a repeated id counts once.
+                var members = set.MarkerIds.Distinct(StringComparer.Ordinal).ToList();
                 int present = 0, multi = 0;
-                foreach (var id in set.MarkerIds)
+                foreach (var id in members)
                 {
                     int c = counts.TryGetValue(id, out var v) && v > 0 ? v : 0;
                     if (c >= 1) { present++; distinctPresent.Add(id); }
                     if (c > 1) multi += c - 1;
                 }
-                comp += (double)present / set.MarkerIds.Count;
-                cont += (double)multi / set.MarkerIds.Count;
+                comp += (double)present / members.Count;
+                cont += (double)multi / members.Count;
                 used++;
             }
             double expComp = used > 0 ? 100.0 * comp / used : 0.0;

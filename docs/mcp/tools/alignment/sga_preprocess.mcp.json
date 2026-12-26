@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_preprocess",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaPreprocess",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L76",
+  "description": "sga preprocess -p 0 (SGA 0.10.15): upper-cases reads, drops reads with an ambiguous base, then optionally hard clips, quality trims (-q, needs qualities), quality filters and dust filters them, runs the primer check (on by default) and drops reads shorter than minLength. Returns the surviving reads with their identifiers, in input order.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input sequence reads."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Phred+33 quality strings, one per read (needed by qualityTrim / qualityFilter); default none."
+      },
+      "readIds": {
+        "type": "array",
+        "description": "Read identifiers, one per read; default r0, r1, ..."
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "-m/--min-length (default 40).",
+        "default": 40
+      },
+      "primerCheck": {
+        "type": "boolean",
+        "description": "Primer check (default true); false = --no-primer-check.",
+        "default": true
+      },
+      "dustFilter": {
+        "type": "boolean",
+        "description": "--dust (default off).",
+        "default": false
+      },
+      "dustThreshold": {
+        "type": "number",
+        "description": "--dust-threshold (default 4.0): a dust score at or above it drops the read.",
+        "default": 4
+      },
+      "qualityTrim": {
+        "type": "integer",
+        "description": "-q/--quality-trim (default 0 = off).",
+        "default": 0
+      },
+      "qualityFilter": {
+        "type": "integer",
+        "description": "-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off).",
+        "default": -1
+      },
+      "hardClip": {
+        "type": "integer",
+        "description": "-h/--hard-clip (default 0 = off).",
+        "default": 0
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "readIds": {
+        "type": "array",
+        "description": "identifiers of the surviving reads, input order"
+      },
+      "reads": {
+        "type": "array",
+        "description": "their sequences (upper case, clipped / trimmed)"
+      },
+      "qualities": {
+        "type": "array",
+        "description": "their quality strings (null without qualities)"
+      },
+      "discarded": {
+        "type": "integer",
+        "description": "number of discarded reads"
+      }
+    }
+  }
+}

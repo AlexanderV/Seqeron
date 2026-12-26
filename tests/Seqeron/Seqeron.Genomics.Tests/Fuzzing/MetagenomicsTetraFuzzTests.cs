@@ -33,9 +33,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation(string, string) —
 ///     Pearson r ∈ [−1, 1] of two signatures.
 ///   — src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs
-///     (CalculateTetranucleotideZScores ~675, TetranucleotideZScore ~725,
-///      ExtendWithReverseComplement ~759, CountOligonucleotides ~792,
-///      TetranucleotideZScoreCorrelation ~707, PearsonCorrelation ~826);
+///     (CalculateTetranucleotideZScores, TetranucleotideZScore, ExtendWithReverseComplement,
+///      TetranucleotideZScoreCorrelation);
 ///     docs/algorithms/Metagenomics/Genome_Binning.md.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -54,18 +53,15 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// path to a 0/0 or x/0 NaN/Inf. That finiteness is the HEADLINE invariant here.
 ///
 /// Boundary / malformed handling fixed by the doc + source, pinned below:
-///   • null / empty / single base / &lt; the bases needed for a 4-window →
-///     ExtendWithReverseComplement returns "" (null/empty) or a too-short string,
-///     so no tetranucleotide is ever counted ⇒ an all-zero 256-entry map. NOT a
-///     crash, NOT an empty/partial map. (XML <returns>: "null, empty, or
-///     single-base input produces an all-zero 256-entry map".)
-///   • ALL-SAME-base sequence (e.g. "AAAA…") → extended strand is a run of A then
+///   • null / empty / no run of 4 ACGT bases → no tetranucleotide is counted or
+///     predicted on either strand ⇒ an all-zero 256-entry map. NOT a crash, NOT
+///     an empty/partial map.
+///   • ALL-SAME-base sequence (e.g. "AAAA…") → the two strands are a run of A and
 ///     a run of T; only AAAA (and TTTT) ever occur, and for them prefix3 ==
 ///     middle2 so [N(n2n3)−N(n1n2n3)] = 0 ⇒ var = 0 ⇒ z = 0. So an all-same-base
 ///     input yields an ALL-ZERO signature with NO NaN — the canonical z=0 case.
-///   • non-ACGT characters → ExtendWithReverseComplement drops them before
-///     extension and CountOligonucleotides skips any window containing one
-///     (Increment's IsAcgtOnly guard, line 808). A sequence made ENTIRELY of
+///   • non-ACGT characters → become N, and words containing N are not counted
+///     (KmerCountingOptions.AcgtOnly). A sequence made ENTIRELY of
 ///     non-ACGT symbols therefore behaves exactly like the empty case ⇒ all-zero.
 ///     Handled, never rejected, never crashed.
 ///   • very long sequence → the 256 int bins cannot overflow at realistic sizes
@@ -122,18 +118,14 @@ public class MetagenomicsTetraFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: NULL / EMPTY / SINGLE USABLE BASE (BE).
-    // ExtendWithReverseComplement yields "" (null/empty) or a length-2 strand
-    // (one usable base + its complement), so NO 4-window is ever counted ⇒ an
-    // all-zero 256-entry map. KEY: a full, finite, all-zero map — never a crash,
-    // never a partial map. NB: per the XML, only a SINGLE usable base is all-zero;
-    // ≥2 usable ACGT bases already give a ≥4-nt extended strand (see next test).
-    // — XML <returns>; ExtendWithReverseComplement / CountOligonucleotides.
+    // Neither strand holds a word of 2+ usable bases, so nothing is counted ⇒ an
+    // all-zero 256-entry map: full and finite — never a crash or a partial map.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void TetraZScores_NullEmptyOrSingleUsableBase_FullAllZeroSignature()
     {
         // null/empty → "" ; single usable ACGT base (incl. lowercase or junk-padded
-        // to a single base) → length-2 extended strand → no tetranucleotide window.
+        // to a single base) → no tetranucleotide window.
         foreach (string? seq in new[] { null, "", "A", "C", "G", "T", "a", "N-A-N", "9G9" })
         {
             IReadOnlyDictionary<string, double> z = default!;
@@ -145,16 +137,14 @@ public class MetagenomicsTetraFuzzTests
 
             AssertFullFiniteSignature(z);
             z.Values.Should().OnlyContain(v => v == 0.0,
-                "≤1 usable base ⇒ extended strand < 4 nt ⇒ no window counted ⇒ every z = 0");
+                "≤1 usable base ⇒ no window counted ⇒ every z = 0");
         }
     }
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: SHORTER-THAN-4 but ≥2 usable bases (BE) — finiteness boundary.
-    // Per the XML, ≥2 usable ACGT bases already yield a ≥4-nt reverse-complement-
-    // extended strand on which tetranucleotides CAN be counted. So these do NOT
-    // give an all-zero map; the contract that must hold is the HEADLINE one: a
-    // full 256-key map of FINITE z-scores (no NaN/Inf), with no crash.
+    // No tetranucleotide fits on a strand this short; the contract is the HEADLINE
+    // one: a full 256-key map of FINITE z-scores (no NaN/Inf), with no crash.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void TetraZScores_TwoOrThreeUsableBases_FullFiniteSignature()
@@ -171,9 +161,8 @@ public class MetagenomicsTetraFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: ALL-SAME-BASE sequence (BE) — the zero-denominator NaN trap.
-    // "AAAA…" extends with its reverse complement to a run of A then a run of T
-    // ("AAAA…TTTT…"). Only a handful of tetranucleotides ever occur (AAAA, the A→T
-    // junction words, TTTT); the OTHER ~250 never occur, so their N(n2n3) middle-
+    // "AAAA…" and its reverse complement "TTTT…" are counted as two strands. Only
+    // AAAA and TTTT ever occur; the OTHER 254 never occur, so their N(n2n3) middle-
     // dimer count is 0 ⇒ the zero-denominator guard forces z = 0 (NO x/0 Inf, NO
     // 0/0 NaN — the HEADLINE invariant). The few that occur get a FINITE z. So the
     // contract: a full 256-key map of FINITE z-scores, and a tetranucleotide that
@@ -206,7 +195,7 @@ public class MetagenomicsTetraFuzzTests
     // Fuzz target: NON-ACGT-ONLY content (MC).
     // Every character is dropped (extension) / every window skipped (counting) ⇒
     // identical to the empty case: a full, finite, all-zero signature. Handled,
-    // not rejected. — ExtendWithReverseComplement filter; Increment IsAcgtOnly.
+    // not rejected.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void TetraZScores_NonAcgtOnly_HandledAsAllZero()
@@ -234,34 +223,38 @@ public class MetagenomicsTetraFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: case-insensitivity + interleaved junk (MC).
-    // Lowercase ACGT must be upper-cased and counted; interleaved non-ACGT must be
-    // dropped without breaking the window for the valid bases around it. The
-    // signature must equal the one for the same sequence with the junk removed.
-    // — XML: "case-insensitive; non-ACGT characters are skipped".
+    // Lowercase ACGT must be upper-cased and counted; a word holding a non-ACGT symbol is
+    // not a word (pyani tetra.py and MetaBAT skip such windows), so words never bridge a
+    // gap: every junk symbol acts as N, whatever it is.
+    // — XML: "a word containing any non-ACGT symbol is not counted".
     // ───────────────────────────────────────────────────────────────────────
     [Test]
-    public void TetraZScores_LowercaseAndInterleavedJunk_MatchCleanedSequence()
+    public void TetraZScores_LowercaseAndInterleavedJunk_ActAsUppercaseAndN()
     {
-        // Note: non-ACGT is DROPPED (not a gap), so the cleaned sequence is the
-        // ACGT subsequence in order. Build a clean sequence and a polluted copy.
         const string clean = "ACGTTGCAACGTTGCAACGTACGTGGCCAATTACGT";
         var polluted = new StringBuilder();
+        var normalised = new StringBuilder();
         var rng = new Random(20260626);
         foreach (char c in clean)
         {
             polluted.Append(char.ToLowerInvariant(c)); // lowercase the real base
-            if (rng.Next(3) == 0) polluted.Append("NRY-9 ★"[rng.Next(7)]); // junk
+            normalised.Append(c);
+            if (rng.Next(3) == 0)
+            {
+                polluted.Append("NRY-9 ★"[rng.Next(7)]); // junk
+                normalised.Append('N');
+            }
         }
 
-        var zClean = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(clean);
+        var zNormalised = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(normalised.ToString());
         var zPolluted = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(polluted.ToString());
 
-        AssertFullFiniteSignature(zClean);
+        AssertFullFiniteSignature(zNormalised);
         AssertFullFiniteSignature(zPolluted);
 
         foreach (string tetra in AllTetranucleotides)
-            zPolluted[tetra].Should().BeApproximately(zClean[tetra], 1e-12,
-                "lowercasing + dropped junk must reproduce the cleaned-sequence signature");
+            zPolluted[tetra].Should().BeApproximately(zNormalised[tetra], 1e-12,
+                "case is folded and every non-ACGT symbol breaks words exactly as N does");
     }
 
     // ───────────────────────────────────────────────────────────────────────

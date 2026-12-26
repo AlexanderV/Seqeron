@@ -4,8 +4,8 @@ These nine files are HMMER3/f ASCII profile-HMM files for **universal bacterial 
 ribosomal protein** families. They constitute the small, redistributable default marker set used
 by `MetagenomicsAnalyzer.EstimateBinQualityFromMarkers` to compute CheckM-style genome
 completeness and contamination (Parks et al. 2015). Each profile is scored against a bin's
-predicted proteins with the `Plan7ProfileHmm` engine (Viterbi log-odds vs the Pfam gathering
-threshold GA1).
+predicted proteins with `Plan7ProfileHmm.HmmSearch` (`hmmsearch` parity) and CheckM's hit test (Pfam GA
+sequence and domain cutoffs, at least 30 % of the model aligned).
 
 Ribosomal proteins are the canonical core of universal single-copy gene (USCG) sets: "the vast
 majority of USCGs in every set are annotated with the functional category J (Translation,

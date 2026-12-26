@@ -649,7 +649,46 @@ public static partial class EpigeneticsAnalyzer
             for (int s = 0; s < states; s++) combinationGamma[c, s] = 0;
         }
 
+        Array.Clear(stats.Transition);
+        var gamma0 = new double[states];
+        double logLikelihood = ScaledForwardBackward(
+            p.Initial, p.Transition, seq, emit, emitLog, alpha, scale, scaleBeta, scaleEmissions,
+            (t, g) =>
+            {
+                for (int s = 0; s < states; s++) combinationGamma[seq[t], s] += g[s];
+                if (t == 0) g.CopyTo(gamma0, 0);
+            },
+            stats.Transition);
+
+        gamma0.CopyTo(stats.Initial, 0);
+        Array.Clear(stats.Emission);
+        foreach (int c in combinations)
+        {
+            int[] obs = data.Combinations[c];
+            for (int s = 0; s < states; s++)
+                for (int m = 0; m < marks; m++)
+                    if (obs[m] != ChromHmmModel.MissingObservation)
+                        stats.Emission[s, m, obs[m]] += combinationGamma[c, s];
+        }
+
+        return logLikelihood;
+    }
+
+    /// <summary>
+    /// The scaled forward-backward recursion shared by <see cref="ExpectationStep"/> (ChromHMM <c>LearnModel</c>, with the jar's
+    /// <c>-scalebeta</c> clamps) and <see cref="ChromHmmModel.Posterior"/> (<c>MakeSegmentation -printposterior</c>, both options
+    /// off): per-position forward scaling, backward pass, and the posterior state probabilities γ_t(s) = α_t(s) β_t(s) / Σ
+    /// handed to <paramref name="onGamma"/> for t = L−1 … 0. Returns the sequence log-likelihood. When
+    /// <paramref name="xiSum"/> is given the normalised pair posteriors ξ_t(i, j) are added to it.
+    /// </summary>
+    /// <param name="emit">Emission row of every observation id; <c>seq[t]</c> selects the row of position t.</param>
+    private static double ScaledForwardBackward(
+        double[] initial, double[,] transition, int[] seq, double[][] emit, double[] emitLog,
+        double[,] alpha, double[] scale, bool scaleBeta, bool scaleEmissions,
+        Action<int, double[]> onGamma, double[,]? xiSum)
+    {
         // Forward.
+        int states = initial.Length;
         int length = seq.Length;
         double logLikelihood = 0;
         for (int t = 0; t < length; t++)
@@ -661,12 +700,12 @@ public static partial class EpigeneticsAnalyzer
                 double a;
                 if (t == 0)
                 {
-                    a = p.Initial[s];
+                    a = initial[s];
                 }
                 else
                 {
                     a = 0;
-                    for (int i = 0; i < states; i++) a += p.Transition[i, s] * alpha[t - 1, i];
+                    for (int i = 0; i < states; i++) a += transition[i, s] * alpha[t - 1, i];
                 }
 
                 alpha[t, s] = a * e[s];
@@ -695,7 +734,6 @@ public static partial class EpigeneticsAnalyzer
         }
 
         // Backward, accumulating gamma per mark combination and xi per state pair.
-        Array.Clear(stats.Transition);
         var beta = new double[states];
         var next = new double[states];
         var term = new double[states];
@@ -721,7 +759,7 @@ public static partial class EpigeneticsAnalyzer
             for (int i = 0; i < states; i++)
             {
                 double b = 0;
-                for (int j = 0; j < states; j++) b += p.Transition[i, j] * term[j];
+                for (int j = 0; j < states; j++) b += transition[i, j] * term[j];
                 if (!scaleBeta)
                 {
                     b /= scale[t];
@@ -743,25 +781,14 @@ public static partial class EpigeneticsAnalyzer
             for (int i = 0; i < states; i++)
                 for (int j = 0; j < states; j++)
                 {
-                    xi[i, j] = p.Transition[i, j] * alpha[t, i] * term[j];
+                    xi[i, j] = transition[i, j] * alpha[t, i] * term[j];
                     sum += xi[i, j];
                 }
 
-            if (sum > 0)
+            if (xiSum != null && sum > 0)
                 for (int i = 0; i < states; i++)
                     for (int j = 0; j < states; j++)
-                        stats.Transition[i, j] += xi[i, j] / sum;
-        }
-
-        gamma.CopyTo(stats.Initial, 0);
-        Array.Clear(stats.Emission);
-        foreach (int c in combinations)
-        {
-            int[] obs = data.Combinations[c];
-            for (int s = 0; s < states; s++)
-                for (int m = 0; m < marks; m++)
-                    if (obs[m] != ChromHmmModel.MissingObservation)
-                        stats.Emission[s, m, obs[m]] += combinationGamma[c, s];
+                        xiSum[i, j] += xi[i, j] / sum;
         }
 
         return logLikelihood;
@@ -775,11 +802,9 @@ public static partial class EpigeneticsAnalyzer
                 denominator += gamma[s];
             }
 
-            for (int s = 0; s < states; s++)
-            {
-                if (denominator > 0) gamma[s] /= denominator;
-                combinationGamma[seq[t], s] += gamma[s];
-            }
+            if (denominator > 0)
+                for (int s = 0; s < states; s++) gamma[s] /= denominator;
+            onGamma(t, gamma);
         }
     }
 

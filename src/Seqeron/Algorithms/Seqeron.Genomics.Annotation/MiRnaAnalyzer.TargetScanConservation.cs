@@ -636,4 +636,88 @@ public static partial class MiRnaAnalyzer
         }
         return new TargetScanConservationResult(bin, groups, sites);
     }
+
+    // ── Per-site branch length of an arbitrary site (3'-compensatory filter) ─────────────
+
+    /// <summary>
+    /// Builds the per-site branch-length score source for the conservation filter of
+    /// <see cref="FindThreePrimeCompensatorySites"/> (Friedman et al. 2009: "summing the total branch length in the
+    /// phylogenetic tree connecting the subset of species having the sequence perfectly aligned").
+    /// </summary>
+    /// <remarks>
+    /// The site is the nucleotide string <c>mrna[Start..End]</c> of the reference species. A species "has the site" when
+    /// its non-gap letters inside the alignment columns spanned by the reference site spell exactly that string
+    /// (case-insensitive, T = U; gaps between its letters are tolerated, as in <see cref="FindTargetScanSiteGroups"/>;
+    /// a letter in a column where the reference has a gap, a missing letter or a different letter means no site). The
+    /// score is <see cref="ComputeBranchLengthScore"/> of the species with the site (the reference included); species
+    /// that are not leaves of <paramref name="tree"/> are ignored, one species gives 0. The reference row must equal
+    /// <paramref name="mRnaSequence"/> after removing gaps (case-insensitive, T = U), so that site coordinates agree.
+    /// Unlike <see cref="ScoreTargetScanConservation"/> no TargetScan 14-nt masking is applied and sites need not be
+    /// canonical seed matches. The threshold of Friedman's Table 1 (1.0) belongs to their own tree, see
+    /// <see cref="FindThreePrimeCompensatorySites"/>.
+    /// </remarks>
+    /// <param name="mRnaSequence">The reference species' UTR as passed to <see cref="FindThreePrimeCompensatorySites"/>.</param>
+    /// <param name="alignedUtrs">Species identifier → aligned 3'UTR ('-' gaps; rows may differ in length).</param>
+    /// <param name="referenceSpecies">The species whose row is <paramref name="mRnaSequence"/>.</param>
+    /// <param name="tree">The tree (leaf names = species identifiers).</param>
+    /// <exception cref="ArgumentNullException">An argument or an aligned UTR is null.</exception>
+    /// <exception cref="ArgumentException">The reference species is missing, not a leaf of the tree, or its row differs from <paramref name="mRnaSequence"/>.</exception>
+    public static Func<TargetSite, double> CreateAlignedSiteBranchLengthScorer(
+        string mRnaSequence,
+        IReadOnlyDictionary<string, string> alignedUtrs,
+        string referenceSpecies,
+        PhylogeneticAnalyzer.PhyloNode tree)
+    {
+        ArgumentNullException.ThrowIfNull(mRnaSequence);
+        ArgumentNullException.ThrowIfNull(alignedUtrs);
+        ArgumentNullException.ThrowIfNull(referenceSpecies);
+        ArgumentNullException.ThrowIfNull(tree);
+        if (!alignedUtrs.TryGetValue(referenceSpecies, out string? reference))
+            throw new ArgumentException($"The alignment has no row for the reference species '{referenceSpecies}'.", nameof(referenceSpecies));
+        if (!PhylogeneticAnalyzer.GetLeaves(tree).Any(leaf => leaf.Name == referenceSpecies))
+            throw new ArgumentException($"The reference species '{referenceSpecies}' is not a leaf of the tree.", nameof(referenceSpecies));
+
+        var rows = new List<(string Species, string Seq)>(alignedUtrs.Count);
+        foreach (var kv in alignedUtrs)
+            rows.Add((kv.Key, NormalisedAlignmentRow(kv.Value, kv.Key)));
+        string refRow = NormalisedAlignmentRow(reference, referenceSpecies);
+        string utr = NormalizeSeed(mRnaSequence);
+        var columnOf = new List<int>(utr.Length);   // reference UTR index → alignment column
+        for (int c = 0; c < refRow.Length; c++)
+            if (refRow[c] != '-')
+                columnOf.Add(c);
+        bool same = columnOf.Count == utr.Length;
+        for (int i = 0; same && i < utr.Length; i++)
+            same = refRow[columnOf[i]] == utr[i];
+        if (!same)
+            throw new ArgumentException("The reference species' aligned UTR (gaps removed) differs from mRnaSequence.", nameof(mRnaSequence));
+
+        var cache = new Dictionary<string, double>(StringComparer.Ordinal);
+        return site =>
+        {
+            if (site.Start < 0 || site.End < site.Start || site.End >= utr.Length)
+                throw new ArgumentOutOfRangeException(nameof(site), "The site lies outside mRnaSequence.");
+            string motif = utr.Substring(site.Start, site.End - site.Start + 1);
+            int from = columnOf[site.Start], to = columnOf[site.End];
+            var with = new List<string>();
+            foreach (var (species, seq) in rows)
+            {
+                var sb = new System.Text.StringBuilder(motif.Length);
+                for (int c = from; c <= to && c < seq.Length; c++)
+                    if (seq[c] != '-')
+                        sb.Append(seq[c]);
+                if (sb.ToString() == motif)
+                    with.Add(species);
+            }
+            with.Sort(StringComparer.Ordinal);
+            string key = string.Join(" ", with);
+            if (!cache.TryGetValue(key, out double bl))
+                cache[key] = bl = with.Count < 2 ? 0.0 : ComputeBranchLengthScore(tree, with);
+            return bl;
+        };
+    }
+
+    // Upper-case RNA form of an alignment row ('-' kept).
+    private static string NormalisedAlignmentRow(string? row, string species) =>
+        SequenceCase.ToUpperRna(row ?? throw new ArgumentNullException(nameof(row), $"The aligned UTR of species '{species}' is null."));
 }

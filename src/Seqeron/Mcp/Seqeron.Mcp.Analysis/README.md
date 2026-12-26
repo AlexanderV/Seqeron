@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **191 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **197 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (191)
+## Tools (197)
 
 | Tool | Description |
 |------|-------------|
@@ -39,8 +39,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `create_pwm` | Build a log-odds Position Weight Matrix (4×L; rows A,C,G,T) from aligned, equal-length DNA sequences (Biopython counts.normalize(pseudocounts).log_odds(background)): scalar pseudocount, per-base pseudocounts, or JASPAR pseudocounts… |
 | `cumulative_gc_skew` | Cumulative GC skew along the sequence — minimum approximates origin and maximum approximates terminus of replication. |
 | `dangling_end_energy` | 5' or 3' dangling-end stacking energy for an RNA helix end. |
+| `dcj_distance` | Double-cut-and-join distance between two signed multichromosomal (linear / circular) genomes, optionally with an optimal sorting scenario; genes without an ortholog are removed, or with `countIndels` counted as segment insertions / deletions (DCJ-indel distance). |
 | `detect_pseudoknots` | Identifies pseudoknots as crossing base pairs: i < i' < j < j' for pairs (i,j) and (i',j'). |
-| `detect_rearrangements` | Rearrangement breakpoints between two gene orders (inversion / transposition / translocation boundaries) and the breakpoint distance. |
+| `detect_rearrangements` | Rearrangement breakpoints between two gene orders (inversion / transposition / translocation / fusion / fission), the breakpoint distance and optionally deleted / inserted gene segments. |
 | `dinucleotide_frequencies` | Frequency of each adjacent dinucleotide over the alphabet A/T/G/C/U. |
 | `dinucleotide_ratios` | Karlin dinucleotide odds ratio ρ (single strand) or strand-symmetrized ρ* (`strandSymmetric=true`), optional Karlin over/under-representation classes (`includeRepresentation`). Not the CpG-island O/E. |
 | `discover_motifs` | Overrepresented k-mers (de novo motif discovery) in a DNA sequence. |
@@ -56,6 +57,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_clumps` | Finds k-mers that occur at least minOccurrences times within any sliding window of size windowSize. |
 | `find_common_regions` | Right-maximal common regions of two DNA sequences: for each start in sequence2 the single longest substring (length >= minLength) that also occurs in sequence1, distinct strings once, with the first occurrence in sequence1. Not every common substring. `mode` (RightMaximal / MaximalExactMatches / MaximalUniqueReference / MaximalUnique = mummer -maxmatch / -mumreference / -mum) and `strands` (mummer -r / -b) (B09 A2-30); IUPAC input accepted. |
 | `find_conserved_clusters` | Gene clusters conserved in all genomes: common intervals, or gene teams when maxGap > 0. |
+| `find_conserved_genes` | Tettelin et al. (2005) gene conservation of one strain in another from ssearch / fasta / tfasty `-m 8` results (>= 50% identity over >= 50% of the gene); ssearch can also be run natively. |
 | `find_degenerate_motif` | Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V). |
 | `find_degenerate_repeats` | Finds **all maximal degenerate repeats** with at most maxDifferences differences (Kurtz et al. 2000 REPuter; Vmatch -e k / -h k, -p, -allma… |
 | `find_direct_repeats` | Identical sequences appearing twice with a spacer between them. |
@@ -102,13 +104,16 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_motif_by_prosite` | Convert a PROSITE pattern to regex internally, then scan a protein sequence. |
 | `find_open_reading_frames` | ORFs in all 6 frames (3 forward + 3 reverse-complement) from a start codon (default ATG) to the first in-frame stop of the chosen genetic code (default Standard TAA/TAG/TGA); nested ORFs, optional alternative starts / partial ORFs / NCBI ORFfinder 0.4.3 options measured on the binary (`ignoreNested` -n, `regionStart/End` -b/-e, `strand`, `orfFinderMinLength` -ml, tables 27/28/31) and length convention; coordinates in the scanned strand and on the input; IUPAC input (N runs) accepted — an ambiguous codon is a stop only when every concrete codon is, never a start. |
 | `find_orthologs` | Reciprocal-best-hit ortholog pairs between two genomes by k-mer similarity. |
+| `find_paralogs` | Within-genome paralog pairs (mutual best 5-mer hits). |
+| `search_homology_hits` | All-hit protein (BLASTP-like) or nucleotide (BLASTN-like) search of genes against genes. |
+| `find_inparanoid_groups` | InParanoid ortholog groups with in-paralogs and confidence values (built-in search or precomputed hits). |
 | `find_palindromes` | Sequences identical to their reverse complement (restriction-site candidates); only A/C/G/T pair, windows with N / IUPAC codes are never reported. |
-| `find_promoter_elements_by_matrix` | Scan a DNA sequence with the Bucher (1990) promoter weight matrices from JASPAR POLII (TATA box POL012.1, cap/Inr POL002.1, CCAAT box POL00… |
+| `find_promoter_elements_by_matrix` | Scan a DNA sequence with the four Bucher (1990) promoter weight matrices (TATA box, cap/Inr, CCAAT box, GC box). cutoff "fpr" (default): JAS… |
 | `find_protein_domains` | Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-bindin… |
 | `find_protein_domains_hmm` | SH3, PDZ and WD40 domains by the bundled Pfam profile HMMs (hmmsearch --cut_ga), with E-values. |
 | `find_protein_low_complexity_regions` | Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-… |
 | `find_protein_motifs` | Scan a protein sequence against the built-in PROSITE-style motif catalog (N-glycosylation, kinase phosphorylation sites, ATP/GTP P-loop,… |
-| `find_reciprocal_best_hits` | Reciprocal best hits (RBH) for stricter ortholog identification. |
+| `find_reciprocal_best_hits` | Reciprocal best hits (RBH) by 5-mer similarity, or by protein or nucleotide (BLASTN) alignment bit score. |
 | `find_regulatory_elements` | Scan for built-in regulatory motifs (TATA, CAAT, GC-box, Kozak, Shine-Dalgarno, poly(A), E-box, AP-1, NF-κB, CREB). |
 | `find_regulatory_elements_both_strands` | Strand-annotated scan of the built-in regulatory library: every element on the given strand, plus the orientation-independent elements (CAA… |
 | `find_repeats` | Repeated substrings of a DNA sequence with all 0-based positions (overlaps counted): every distinct substring of length >= minLength occurring at least twice (default), or only Gusfield maximal repeats (`maximalOnly`). `bothStrands` reports repeat classes over both strands (B09 A2-33); IUPAC input accepted (B09 A2-35). |
@@ -127,9 +132,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `generate_all_kmers` | Enumerate the entire k-mer space for an alphabet (default "ACGT"); result size alphabet.Length^k, at most 1,048,576 (4^10) k-mers per call. |
 | `generate_cavener_consensus` | Degenerate IUPAC consensus of aligned equal-length DNA sequences by the Cavener (1987) rules (TRANSFAC / Biopython degenerate_consensus): s… |
 | `generate_consensus` | IUPAC consensus sequence from aligned equal-length DNA sequences: bases above the per-position inclusion threshold (default >25%) form the NC-IUB symbol; if none passes, the tied most frequent bases. |
-| `generate_dot_plot` | Coordinates of matching k-mers between two sequences for dot-plot visualization. |
+| `generate_dot_plot` | Dot plot of two sequences: matching words (dottup) or windowed substitution scores (dotmatcher). |
 | `generate_dumb_consensus` | Majority-threshold consensus with Biopython SummaryInfo.dumb_consensus semantics: per column the most frequent non-gap residue is emitted i… |
 | `hairpin_loop_energy` | Free energy of an RNA hairpin loop (Turner 2004 with special tri/tetra/hexaloops, terminal mismatch, all-C and special-GU adjustments). |
+| `hmmalign` | Align protein sequences to one HMMER3 profile HMM (hmmalign 3.4). |
 | `hmmsearch` | Search protein sequences with one or more HMMER3 profile HMMs (hmmsearch 3.4 options and defaults). |
 | `hydrophobicity_profile` | Sliding-window Kyte-Doolittle hydropathy (ProtScale / Biopython protein_scale): optional `edgeWeight`, `convention` (Standard\|Biopython), `strict`, `normalizeScale`, `scale`, `weightModel` (Linear\|Exponential). |
 | `internal_loop_energy` | Free energy of a generic RNA internal loop (Turner 2004; |
@@ -155,7 +161,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_chou_fasman` | Propensity profile: per-window mean Chou-Fasman helix/sheet/turn parameters (window 1 = per residue); not an assignment (see `chou_fasman_assign`). |
 | `predict_coiled_coils` | Coiled-coil regions by the COILS method (probability per region). |
 | `predict_disorder` | TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with subtype classification; uncalibrated confidence only with `includeConfidence=true` (Permissive mode). |
-| `predict_low_complexity_seg` | SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2. |
+| `predict_low_complexity_seg` | SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2, probability-minimising trim; `seg` options `-t` (maxTrim), `-o` (mergeOverlaps), `-m` (minHighComplexityLength). |
 | `predict_morfs` | Predicts Molecular Recognition Features as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic, not a trained predictor). |
 | `predict_replication_origin` | Predicts replication origin and terminus from cumulative GC skew extrema (optional `circular`; `windowSize` = Grigoriev windowed diagram; `skewIndexWindow` adds the SkewIT Skew Index). |
 | `predict_rna_structure` | Greedy non-overlapping stem-loop selection — produces dot-bracket notation, base pairs, stems, pseudoknots, and total MFE. |
@@ -166,7 +172,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `prosite_to_regex` | Translate a PROSITE pattern string to a .NET regex string. |
 | `pwm_score_pvalue` | Exact p-value of a PWM score, P(S >= score) for a random background word (i.i.d. or order-m Markov table; TFM-Pvalue search options, exhaustive mode), or the exact score threshold of a p-value (smallest word score t with P(S >= t) <= pValue) — Touzet & Varré 2007 TFM-Pvalue… |
 | `pwm_score_thresholds` | Score thresholds of a PWM from its discretised score distribution (Biopython Bio.motifs.thresholds.ScoreDistribution): background false-pos… |
-| `reversal_distance` | Exact reversal distance between two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli-Pevzner. |
+| `reversal_distance` | Exact reversal distance between two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli-Pevzner; linear or circular; optional sorting scenario. |
 | `rna_complement_base` | Returns the RNA complement of a single base (Biopython `complement_rna`): A↔U, G↔C, T→A, IUPAC ambiguity codes complemented. |
 | `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |

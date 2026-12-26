@@ -48,6 +48,8 @@ def regions(argv):
         piece = sequence[a:b + 1]
         limit = 72.5 if kind == "HumanSatellite1A" else 65
         if piece.count("N") <= (1 - limit / 100) * len(piece) and aai(rc(piece) if name.endswith("'") else piece, reference) >= limit:
+            # undetermined bases at the ends of a copy (next to a gap) are not part of it
+            a, b = a + len(piece) - len(piece.lstrip("N")), b - len(piece) + len(piece.rstrip("N"))
             copies.setdefault(kind, []).append((a, b + 1))
     out = []
     for kind, blocks in copies.items():

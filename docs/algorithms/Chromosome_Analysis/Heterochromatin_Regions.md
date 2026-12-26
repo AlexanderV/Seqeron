@@ -38,7 +38,7 @@ The human families are those of the T2T-CHM13 annotation:[2]
 
 1. Decompose the sequence into copies of all references on both strands (`MonomerDecomposer`, the string decomposition behind
    `DecomposeAlphaSatellite`;[4] a consensus longer than 200 bp is cut into pieces). Sequences are processed in parallel pieces of 500 kb.
-2. Keep copies with at least 65 % identity, the limit calibrated for `DecomposeAlphaSatellite`; 72.5 % for satellite 1A.
+2. Keep copies with at least 65 % identity, the limit calibrated for `DecomposeAlphaSatellite`; 72.5 % for satellite 1A. Undetermined bases at the ends of a copy, next to an assembly gap, are cut off.
    Undetermined bases match nothing.
 3. Join copies of one class at most `maxGap` apart. Keep regions with at least `minRepeatLength` bases in copies and 30 % coverage.
 4. Add the telomeres found by `AnalyzeTelomeres` at the sequence ends.

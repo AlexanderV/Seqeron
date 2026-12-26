@@ -42,13 +42,19 @@ public static partial class AlignmentSignificance
             throw new ArgumentOutOfRangeException(nameof(compositionBasedStatistics), "comp_based_stats is 0, 1, 2 or 3.");
         if (!TryGappedProtein("BLOSUM62", gapExistence, gapExtension, out _))
             throw new ArgumentException($"No BLOSUM62 gapped statistics for gap costs {gapExistence}/{gapExtension}.", nameof(gapExistence));
-        return BlastpSignificance(query, database, new BlastProteinSearch.Options((BlastCompositionAdjustment.Mode)compositionBasedStatistics, eValue, gapExistence, gapExtension));
+        return BlastpSignificance(query, database, new BlastProteinSearch.Options
+        {
+            CompositionBasedStatistics = (BlastCompositionAdjustment.Mode)compositionBasedStatistics,
+            MaxEValue = eValue,
+            GapOpen = gapExistence,
+            GapExtend = gapExtension,
+        });
     }
 
     /// <summary>
     /// <see cref="BlastpSignificance(string, IReadOnlyList{ValueTuple{string, string}}, int, double, int, int)"/> with every option of <c>blastp</c> that the engine models
     /// (<see cref="BlastProteinSearch.Options"/>): <c>-matrix</c> (BLOSUM45 / 50 / 62 / 80 / 90, PAM30 / 70 / 250), <c>-word_size</c>, <c>-threshold</c>, <c>-window_size</c>, <c>-xdrop_*</c>,
-    /// <c>-ungapped</c>, <c>-dbsize</c>, <c>-searchsp</c>, <c>-seg</c>, <c>-soft_masking</c>, <c>-lcase_masking</c>, <c>-max_target_seqs</c>, <c>-max_hsps</c>. The query may carry lowercase letters
+    /// <c>-ungapped</c>, <c>-dbsize</c>, <c>-searchsp</c>, <c>-seg</c>, <c>-soft_masking</c>, <c>-lcase_masking</c>, <c>-max_target_seqs</c>, <c>-max_hsps</c>. The coordinates of the result are 1-based, as <c>blastp</c> prints them. The query may carry lowercase letters
     /// (masked by <c>-lcase_masking</c>, otherwise read as upper case); X and the other ambiguity letters are scored by the matrix as BLAST+ does.
     /// </summary>
     public static IReadOnlyList<BlastpHsp> BlastpSignificance(string query, IReadOnlyList<(string Id, string Sequence)> database, BlastProteinSearch.Options options)
@@ -57,8 +63,9 @@ public static partial class AlignmentSignificance
         ArgumentNullException.ThrowIfNull(database);
         if ((int)options.CompositionBasedStatistics is < 0 or > 3)
             throw new ArgumentOutOfRangeException(nameof(options), "comp_based_stats is 0, 1, 2 or 3.");
-        return [.. BlastProteinSearch.Search(query, database, options).Select(h =>
-            new BlastpHsp(h.SubjectId, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, h.BitScore, h.EValue, h.Identities, h.Positives, h.Columns))];
+        return [.. BlastProteinSearch.Search(query, [.. database.Select(d => d.Sequence)], options).Select(h =>
+            new BlastpHsp(database[h.SubjectIndex].Id, h.QueryStart + 1, h.QueryEnd + 1, h.SubjectStart + 1, h.SubjectEnd + 1, h.Score, h.BitScore, h.EValue,
+                h.Identities, h.Positives, h.Columns))];
     }
 
     /// <summary>One HSP of a translated search (tblastn / blastx) offered to <see cref="SumStatistics"/>.</summary>

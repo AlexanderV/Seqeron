@@ -104,12 +104,12 @@ internal sealed class BlastpOracleHarness
         var o = text.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).ToDictionary(x => x[0], x => x[1]);
         double? D(string k) => o.TryGetValue(k, out var v) ? double.Parse(v, CultureInfo.InvariantCulture) : null;
         int? I(string k) => o.TryGetValue(k, out var v) ? int.Parse(v, CultureInfo.InvariantCulture) : null;
-        BlastProteinSearch.SegOptions? seg = null;
+        SegOptions? seg = null;
         if (o.TryGetValue("seg", out var sg) && sg != "no")
         {
             var f = sg.Split(' ');
-            seg = sg == "yes" ? new BlastProteinSearch.SegOptions()
-                : new BlastProteinSearch.SegOptions(int.Parse(f[0], CultureInfo.InvariantCulture), double.Parse(f[1], CultureInfo.InvariantCulture), double.Parse(f[2], CultureInfo.InvariantCulture));
+            seg = sg == "yes" ? new SegOptions()
+                : new SegOptions { Window = int.Parse(f[0], CultureInfo.InvariantCulture), Locut = double.Parse(f[1], CultureInfo.InvariantCulture), Hicut = double.Parse(f[2], CultureInfo.InvariantCulture) };
         }
 
         return new BlastpArguments
@@ -202,7 +202,7 @@ internal sealed class BlastpOracleHarness
             foreach (var row in result[q].Rows)
             {
                 var h = row.Hsp;
-                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns) + (_extended ? "\t" + row.HitLength : string.Empty));
+                actual.Add(string.Join("\t", q, row.HitId, row.HitDef, row.HitAccession, h.QueryStart + 1, h.QueryEnd + 1, h.SubjectStart + 1, h.SubjectEnd + 1, h.Score, G6(h.BitScore), G6(h.EValue), h.Identities, h.Positives, h.Columns) + (_extended ? "\t" + row.HitLength : string.Empty));
             }
         }
 

@@ -67,4 +67,24 @@ public class BuildKmerDatabaseTests
                 "E.fergusonii-only k-mer (canonical of GCTC) stays at species 101.");
         });
     }
+
+    // kraken2 2.1.3 minimizer mode: "AAAACAA" at k=6, l=4, no spaces has windows of three 4-mers; the toggled
+    // minimum picks the stored minimizers, and classify_reads finds them again.
+    [Test]
+    public void BuildKmerDatabase_MinimizerMode_RoundTripsThroughClassifyReads()
+    {
+        var reference = new ReferenceGenomeInput(100, "AAAACAAGGTCTAGC");
+        var database = MetagenomicsTools.BuildKmerDatabase(
+            new[] { reference }, Taxonomy(), k: 6, minimizerLength: 4, minimizerSpaces: 0);
+
+        var call = MetagenomicsTools.ClassifyReads(
+            new[] { new ReadInput("r", reference.Sequence) }, database.Entries, Taxonomy(), k: 6,
+            minimizerLength: 4, minimizerSpaces: 0).Items.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(database.Entries.All(e => e.Kmer.Length == 4 && e.TaxonId == 100), Is.True);
+            Assert.That((call.TaxonId, call.MatchedKmers, call.TotalKmers), Is.EqualTo((100, 10, 10)));
+        });
+    }
 }

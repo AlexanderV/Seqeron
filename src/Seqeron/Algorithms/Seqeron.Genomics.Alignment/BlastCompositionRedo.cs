@@ -207,7 +207,9 @@ public static class BlastCompositionRedo
     /// <param name="SearchSpace">The effective search space of the query context (<c>eff_search_space</c>).</param>
     /// <param name="CutoffEValue"><c>params-&gt;cutoff_e</c>: the E-value cut-off (<c>-evalue</c>).</param>
     /// <param name="WouldInsert"><c>BlastCompo_HeapWouldInsert</c> of the hits kept so far, called with the E-value and the (scaled) score of the first alignment.</param>
-    public sealed record SmithWatermanSettings(double K, double SearchSpace, double CutoffEValue, Func<double, int, bool>? WouldInsert = null);
+    /// <param name="AllAlignments">Report every significant non-overlapping alignment also when the window holds one preliminary HSP (the exhaustive search of
+    /// <see cref="BlastProteinSearch.Options.Exhaustive"/>; blastp does it only for two or more).</param>
+    public sealed record SmithWatermanSettings(double K, double SearchSpace, double CutoffEValue, Func<double, int, bool>? WouldInsert = null, bool AllAlignments = false);
 
     /// <summary>
     /// <c>Blast_RedoOneMatchSmithWaterman</c> for the preliminary HSPs of one protein subject (<c>-use_sw_tback</c>): one window over the whole subject
@@ -271,7 +273,7 @@ public static class BlastCompositionRedo
         }
 
         var forbidden = new BlastSmithWaterman.ForbiddenRanges(qLen);
-        bool significant;
+        bool significant, several = significance.AllAlignments || prelim.Count > 1;
         do
         {
             var (swScore, matchEnd, queryEnd) = BlastSmithWaterman.ScoreOnly(subject, queryData, matrix, open, ext, forbidden);
@@ -302,10 +304,10 @@ public static class BlastCompositionRedo
                 Score = score, QStart = queryStart, QEnd = qStop, SStart = matchStart, SEnd = sStop, Frame = best.Frame, Subject = prelim[0].Subject, Script = script,
             };
             results.Add(new Aligned { Hsp = h, Frame = best.Frame, ScaledScore = score, Rule = rule });
-            if (prelim.Count > 1)
+            if (several)
                 forbidden.Push(queryStart, qStop, matchStart, sStop);
         }
-        while (significant && prelim.Count > 1);
+        while (significant && several);
         return results;
     }
 

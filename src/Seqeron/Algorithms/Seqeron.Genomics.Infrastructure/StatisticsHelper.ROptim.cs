@@ -174,6 +174,91 @@ public static partial class StatisticsHelper
     }
 
     /// <summary>
+    /// R <c>constrOptim(theta, f, grad = NULL, ui, ci)</c>: minimisation under the linear inequality constraints
+    /// <c>ui·θ − ci ≥ 0</c> by the adaptive logarithmic-barrier method (Lange, <i>Numerical Analysis for
+    /// Statisticians</i>), each outer iteration being an <see cref="MinimizeNelderMeadR"/> run on
+    /// <c>f(θ) − μ·Σ(g_old·log g − ui·θ)</c>, g = ui·θ − ci. Constants and stopping rules are R's
+    /// (<c>mu = 1e-4</c>, <c>outer.iterations = 100</c>, <c>outer.eps = 1e-5</c>).
+    /// </summary>
+    /// <param name="objective">Function to minimise.</param>
+    /// <param name="start">Initial parameters, strictly inside the feasible region (not modified).</param>
+    /// <param name="ui">Constraint matrix (one row per constraint).</param>
+    /// <param name="ci">Constraint vector.</param>
+    /// <param name="maxEvaluations">R <c>control$maxit</c> of the inner Nelder-Mead run.</param>
+    /// <param name="relativeTolerance">R <c>control$reltol</c> of the inner Nelder-Mead run.</param>
+    /// <returns>The last inner point, the objective (without barrier) there, and the total evaluation count.</returns>
+    /// <exception cref="ArgumentException">Dimensions differ, or the start is not strictly feasible.</exception>
+    public static OptimResult MinimizeConstrainedNelderMeadR(
+        Func<double[], double> objective,
+        IReadOnlyList<double> start,
+        double[,] ui,
+        IReadOnlyList<double> ci,
+        int maxEvaluations = 500,
+        double relativeTolerance = 1.4901161193847656e-8)
+    {
+        const double Mu = 1e-4, OuterEpsilon = 1e-5;
+        const int OuterIterations = 100;
+        ArgumentNullException.ThrowIfNull(objective);
+        ArgumentNullException.ThrowIfNull(ui);
+        ArgumentNullException.ThrowIfNull(ci);
+        var theta = CopyFiniteStart(start);
+        int rows = ui.GetLength(0), n = theta.Length;
+        if (ui.GetLength(1) != n || ci.Count != rows)
+            throw new ArgumentException("ui must be (constraints × parameters) and ci one value per constraint.", nameof(ui));
+        if (Product(theta).Select((v, i) => v - ci[i]).Any(g => !(g > 0)))
+            throw new ArgumentException("The initial value is not in the interior of the feasible region.", nameof(start));
+
+        double value = objective((double[])theta.Clone());
+        double barrierValue = Barrier(theta, theta);
+        double[] best = theta;
+        int evaluations = 0;
+        for (int iteration = 0; iteration < OuterIterations; iteration++)
+        {
+            double previousValue = value, previousBarrier = barrierValue;
+            var previous = theta;
+            var inner = MinimizeNelderMeadR(t => Barrier(t, previous), previous, maxEvaluations, relativeTolerance);
+            best = inner.Parameters;
+            evaluations += inner.FunctionEvaluations;
+            barrierValue = inner.Value;
+            if (double.IsFinite(barrierValue) && double.IsFinite(previousBarrier)
+                && Math.Abs(barrierValue - previousBarrier) < (0.001 + Math.Abs(barrierValue)) * OuterEpsilon)
+                break;
+            theta = inner.Parameters;
+            value = objective((double[])theta.Clone());
+            if (value > previousValue)
+                break;
+        }
+
+        return new OptimResult(best, objective((double[])best.Clone()), evaluations);
+
+        double[] Product(double[] t)
+        {
+            var product = new double[rows];
+            for (int i = 0; i < rows; i++)
+                for (int j = 0; j < n; j++)
+                    product[i] += ui[i, j] * t[j];
+            return product;
+        }
+
+        double Barrier(double[] t, double[] old)
+        {
+            var current = Product(t);
+            var reference = Product(old);
+            var terms = new double[rows];
+            for (int i = 0; i < rows; i++)
+            {
+                double g = current[i] - ci[i];
+                if (g < 0) return double.NaN;
+                terms[i] = ((reference[i] - ci[i]) * Math.Log(g)) - current[i];
+            }
+
+            double barrier = ExtendedPrecisionSum(terms);
+            if (!double.IsFinite(barrier)) barrier = double.NegativeInfinity;
+            return objective((double[])t.Clone()) - (Mu * barrier);
+        }
+    }
+
+    /// <summary>
     /// R <c>optim(par, fn, method = "BFGS")</c> without a gradient function: the variable-metric routine <c>vmmin</c>
     /// (R src/appl/optim.c; Nash 1990, Algorithm 21) with the central-difference gradient of <c>optim</c>
     /// (<c>ndeps = 1e−3</c>), at most <paramref name="maxIterations"/> gradient steps.

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssAdjList",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L25",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29",
   "description": "ABySS 2.3.7 AdjList: the contig overlap graph of a contig FASTA (overlaps of k-1 bases; with minOverlap < k-1 also shorter ones between blunt ends), written as adj, dot, gfa1, gfa2, asqg or sam. Equal to the real binary on 181 generated runs; inputs the binary aborts on fail.",
   "inputSchema": {
     "type": "object",

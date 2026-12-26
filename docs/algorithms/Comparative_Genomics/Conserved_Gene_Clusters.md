@@ -6,11 +6,11 @@
 | Test Unit ID | COMPGEN-CLUSTER-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-25 |
 
 ## 1. Overview
 
-Conserved gene clusters are groups of genes that occur together (as a contiguous block) in several genomes, a strong signal of shared regulation or functional association. This algorithm formalises a cluster as a **common interval** of the genomes' ortholog-group orderings: a set of ortholog-group labels that forms a contiguous window in *every* genome [1][2]. The result is exact (not heuristic): a set is reported iff it is an interval of all input genomes. With `maxGap > 0` the gap-tolerant model, **gene teams** [5][6], is used instead. `Gene.GenomeId` names the chromosome; no cluster occurrence spans two chromosomes.
+Conserved gene clusters are groups of genes that occur together (as a contiguous block) in several genomes, a strong signal of shared regulation or functional association. This algorithm formalises a cluster as a **common interval** of the genomes' ortholog-group orderings: a set of ortholog-group labels that forms a contiguous window in *every* genome [1][2]. The result is exact (not heuristic): a set is reported iff it is an interval of all input genomes. With `maxGap > 0` the gap-tolerant model, **gene teams** [5][6], is used instead. `Gene.GenomeId` names the chromosome; no cluster occurrence spans two chromosomes. Chromosomes listed in `circularChromosomes` are circular.
 
 ## 2. Scientific / Formal Basis
 
@@ -30,7 +30,11 @@ Worked Example 1 [1]: for `P1 = Id7 = (1 2 3 4 5 6 7)` and `P2 = (7 2 1 3 6 4 5)
 
 Definitions of He & Goldwasser [6], which reduce to those of Béal et al. [5] when every family occurs once per chromosome. With δ > 0 and ∆ the position difference: a δ-subsequence has adjacent members at most δ apart; a set of families Σ' is a **δ-set** if each genome has a δ-subsequence whose families are exactly Σ'; a δ-set is a **δ-team** if it has a witness that no larger δ-set's witness contains. Here positions are gene ranks within a chromosome and δ = `maxGap` + 1. Example 12 of [6]: `C = <c**eda*b*ed>`, `D = <ab*ba**c*dee*a>`, δ = 2 (`maxGap` = 1) has non-trivial teams {a,b}, {d,e}, {a,d,e}; {a,d} is not even a δ-set.
 
-### 2.4 Properties and Invariants
+### 2.4 Circular chromosomes
+
+On a circular chromosome the genes are arranged on a circle, so a window may continue from the last gene to the first. **Common intervals** [8, §5–6]: a set is a common interval of circular, multichromosomal or mixed genomes if every genome has one chromosome on which it occurs uninterruptedly. For single circular permutations the complement of a common interval is one too [8, Lemma 3]; with several chromosomes this no longer holds [8, Example 5]. **Gene teams** [5, §5.2]: the distance is also measured across the end of the chromosome, a δ-chain is a δ-chain of some rotation, and a chain may go all around the circle (circular δ-chain). Example 4 of [8]: (123456), (245613), (641325) have, besides N and N minus one element, the common intervals {123}, {1234}, {1456}, {23}, {456}, {56}.
+
+### 2.5 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
@@ -40,7 +44,7 @@ Definitions of He & Goldwasser [6], which reduce to those of Béal et al. [5] wh
 | INV-04 | Fewer than 2 genomes ⇒ empty result | Common interval is a family (K ≥ 2) notion [1, §2] |
 | INV-05 | Output is deterministic and order-independent | Enumeration over well-defined sets [3] |
 
-### 2.5 Comparison with Related Methods
+### 2.6 Comparison with Related Methods
 
 | Aspect | Common intervals (this) | Gene teams [Bergeron et al. 2002] |
 |--------|-------------------------|-----------------------------------|
@@ -57,6 +61,7 @@ Definitions of He & Goldwasser [6], which reduce to those of Béal et al. [5] wh
 | `orthologGroups` | `IReadOnlyDictionary<string,string>` | required | gene id → ortholog-group id | non-null |
 | `minClusterSize` | `int` | 3 | Min distinct groups per cluster | raised to ≥ 2 internally |
 | `maxGap` | `int` | 0 | Other genes allowed between neighbouring members; 0: common intervals, > 0: gene teams | ≥ 0 |
+| `circularChromosomes` | `IReadOnlyCollection<string>?` | null | `Gene.GenomeId` values that are circular, in any genome | null or empty: all linear |
 
 ### 3.2 Output / Return Value
 
@@ -74,12 +79,12 @@ Definitions of He & Goldwasser [6], which reduce to those of Béal et al. [5] wh
 
 Common intervals (`maxGap` = 0):
 
-1. Encode each genome as group numbers, chromosome by chromosome (missing genes and chromosome ends → non-members).
+1. Encode each genome as group numbers, chromosome by chromosome (missing genes and chromosome ends → non-members). A circular chromosome of n genes is followed by its first n − 1 genes, so every cyclic window is a linear one (at most twice the length).
 2. For every other genome tabulate the number of distinct groups in each window (table of Algorithm CI [7]).
 3. From each start in genome 0, grow the window to the right. For each newly seen group, mark its positions in every other genome and merge marked runs; the set of c groups is an interval of a genome iff one of its runs holds c distinct groups.
 4. Report the distinct sets found in all genomes, sorted deterministically.
 
-Gene teams (`maxGap` > 0, `FindGeneTeams`) [5][6]: restrict every genome to the groups common to all current parts and cut a genome at gaps larger than δ, recursing on each piece, until nothing changes; each fixed point is a team.
+Gene teams (`maxGap` > 0, `FindGeneTeams`) [5][6]: restrict every genome to the groups common to all current parts and cut a genome at gaps larger than δ, recursing on each piece, until nothing changes; each fixed point is a team. On a circular chromosome the last and first piece are one when the distance across the end is at most δ.
 
 ### 4.2 Decision Rules
 
@@ -98,20 +103,20 @@ A window may not contain a foreign group: an interval is the set of *all* elemen
 
 **Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
-- `ComparativeGenomics.FindConservedClusters(genomes, orthologGroups, minClusterSize, maxGap)`: common intervals, or gene teams when `maxGap > 0`.
-- `ComparativeGenomics.FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize)`: gene teams (`maxGap` = 0 gives the maximal contiguous teams).
+- `ComparativeGenomics.FindConservedClusters(genomes, orthologGroups, minClusterSize, maxGap, circularChromosomes)`: common intervals, or gene teams when `maxGap > 0`.
+- `ComparativeGenomics.FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize, circularChromosomes)`: gene teams (`maxGap` = 0 gives the maximal contiguous teams).
 
 ### 5.2 Current Behavior
 
 Cluster identity is the *set* of labels (deduplicated, ordinal-sorted). Output is sorted by size then joined-label order. Within a chromosome the list order of the genes is used. The repository suffix tree is not used: the operation is set membership over windows, not substring search.
 
-Verification: 12,000 random inputs (2–4 genomes, paralogs, ungrouped genes, several chromosomes, `maxGap` 0–3) agree with a Python brute force written from the definitions (all windows; δ-sets and witness maximality of [6]), 4,249 common intervals and 4,438 teams, no mismatch; the brute force reproduces Example 12 of [6].
+Verification: 12,000 random inputs (2–4 genomes, paralogs, ungrouped genes, several chromosomes, `maxGap` 0–3) agree with a Python brute force written from the definitions (all windows; δ-sets and witness maximality of [6]), 4,249 common intervals and 4,438 teams, no mismatch; the brute force reproduces Example 12 of [6]. Circular chromosomes: 25,000 further random inputs (2–4 genomes, 1–3 chromosomes, about two thirds circular, paralogs, ungrouped genes, plain permutations, `maxGap` 0–3; cyclic windows and cyclic δ-runs enumerated directly) agree, 4,964 common intervals and 10,799 teams.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented:** common interval [1, Def. 1; 3]; sequences with duplicates [2]; δ-teams with homology families [6, Def. 7–11], generalised to K genomes and several linear chromosomes as noted in [5].
 
-**Not implemented:** circular chromosomes (the wrap-around window or chain is not considered).
+Circular chromosomes: common intervals [8, §5–6] and gene teams [5, §5.2]. The results are those of the published definitions; the algorithms are not the published ones for circles (the doubled sequence replaces the complement construction of [8], same O(n²) bound as the linear case here).
 
 ### 5.4 Deviations and Assumptions
 
@@ -134,7 +139,7 @@ Verification: 12,000 random inputs (2–4 genomes, paralogs, ungrouped genes, se
 
 ### 6.2 Limitations
 
-Linear chromosomes only. Ortholog grouping quality is the user's responsibility. With `maxGap` > 0 only maximal teams are reported.
+Ortholog grouping quality is the user's responsibility. With `maxGap` > 0 only maximal teams are reported.
 
 ## 7. Examples and Related Material
 
@@ -166,6 +171,7 @@ The algorithm is O(K·n²) plus output size. Release build, two unrelated 4,000-
 2. Didier G, Schmidt T, Stoye J, Tsur D. 2013. Extending Common Intervals Searching from Permutations to Sequences. arXiv:1310.4290. https://arxiv.org/abs/1310.4290
 3. Uno T, Yagiura M. 2000. Fast Algorithms to Enumerate All Common Intervals of Two Permutations. Algorithmica 26(2):290–309. https://doi.org/10.1007/s004539910014
 4. Heber S, Stoye J. 2001. Finding All Common Intervals of k Permutations. CPM 2001, LNCS 2089:207–218. https://doi.org/10.1007/3-540-48194-X_19
-5. Béal M-P, Bergeron A, Corteel S, Raffinot M. 2004. An algorithmic view of gene teams. Theor Comput Sci 320:395–418 (cited through [6]).
+5. Béal M-P, Bergeron A, Corteel S, Raffinot M. 2004. An algorithmic view of gene teams. Theor Comput Sci 320:395–418 https://hal.science/hal-00619206
 6. He X, Goldwasser MH. 2005. Identifying conserved gene clusters in the presence of homology families. J Comput Biol 12:638–656. https://cs.slu.edu/~goldwasser/publications/JCB2005.pdf
 7. Schmidt T, Stoye J. 2004. Quadratic time algorithms for finding common intervals in two and more sequences. CPM 2004, LNCS 3109:347–358 (cited through [2] and [6]).
+8. Heber S, Stoye J. 2001. Algorithms for Finding Gene Clusters. WABI 2001, LNCS 2149:252–263. https://www.techfak.uni-bielefeld.de/~stoye/files/wabi2001final.pdf

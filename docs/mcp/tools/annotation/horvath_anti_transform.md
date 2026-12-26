@@ -18,7 +18,7 @@ Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's lin
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1717](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1717)
+- Source: [EpigeneticsAnalyzer.cs#L1694](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1694)
 - Algorithm: [Epigenetic_Age_Estimation.md](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md)
 
 ## Input Schema

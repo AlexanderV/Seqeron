@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L934",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L928",
   "description": "ChromHMM ConvertGeneTable (v1.28): converts a UCSC RefSeq-style gene table (or bigGenePred) to TSS, TES, Gene, Exon and promoter-window BED files and TSS/TES anchor files, under the names ChromHMM uses (prefix + TSS/TES/Gene/Exon/TSS<w>kb + . + assembly).",
   "inputSchema": {
     "type": "object",

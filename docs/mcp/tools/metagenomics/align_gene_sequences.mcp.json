@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_gene_sequences",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PanGenomeAnalyzer.AlignGeneSequences / CountParsimonyInformativeSites",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs",
+  "description": "Centre-star multiple alignment of the members of a gene cluster (the aligner of core_genome_alignment and select_phylogenetic_markers): centre = longest sequence, pairwise global alignment with affine gaps and BLASTN scores (proteins are scored by identity, not BLOSUM). Returns equal-length rows in input order and the number of parsimony-informative columns. With alignedInput=true the sequences are already aligned and only the columns are counted.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "description": "Sequences (gaps '-' and '.' are removed before aligning).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sequenceType": {
+        "description": "Alphabet of the informative-site count: 'auto' (default; IQ-TREE's detection), 'nucleotide' or 'protein'.",
+        "type": "string",
+        "default": "auto"
+      },
+      "alignedInput": {
+        "description": "Sequences are already aligned (equal length): do not realign (default false).",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "aligned": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "parsimonyInformativeSites": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "aligned",
+      "parsimonyInformativeSites"
+    ]
+  },
+  "errors": [
+    "At least one sequence is required.",
+    "Aligned sequences must have equal length.",
+    "Unknown sequenceType."
+  ],
+  "examples": [
+    {
+      "name": "One internal gap run",
+      "input": {
+        "sequences": [
+          "AAAACCCCGGGG",
+          "AAAAGGGG"
+        ]
+      },
+      "output": {
+        "aligned": [
+          "AAAACCCCGGGG",
+          "AAAA----GGGG"
+        ],
+        "parsimonyInformativeSites": 0
+      }
+    }
+  ]
+}

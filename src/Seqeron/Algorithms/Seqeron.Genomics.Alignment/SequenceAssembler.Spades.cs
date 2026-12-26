@@ -56,6 +56,9 @@ public sealed record SpadesSimplificationOptions
     /// <summary><c>kmer_coverage_model.coverage_threshold</c> (10.0; 0 = the model's low threshold when it converged).</summary>
     public double CoverageThreshold { get; init; } = 10.0;
 
+    /// <summary>The x-tolerance test of the NLopt Nelder-Mead that fits the k-mer coverage model; see <see cref="SpadesNloptStopRule"/>.</summary>
+    public SpadesNloptStopRule CoverageModelStopRule { get; init; }
+
     /// <summary><c>simp.br.min_identity</c> (0 = off): a bulge is glued only when <c>max(0, 1 − editDistance(bulge, path) / min(length))</c> ≥ this
     /// (<c>AlternativesAnalyzer::IdentityCondition</c>, <c>bulge_utils.hpp</c>; the <c>sequence/levenshtein.hpp</c> distance with its transposition step).</summary>
     public double BulgeMinIdentity { get; init; }
@@ -237,13 +240,13 @@ public static partial class SequenceAssembler
     /// <c>RepeatResolution</c>/<c>PathExtend</c> run for the paired libraries and, for unpaired reads without a paired-end library, the single-read extender of <c>spades.py -s</c>; <paramref name="disableRepeatResolution"/> returns the
     /// simplified graph's edges (<c>before_rr.fasta</c>). <b>Not modelled</b> (exact reference pieces): the <c>prelim_gapcloser</c> of <c>two_step_rr</c> (metaSPAdes only),
     /// read filtering; <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
-    /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
+    /// Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), and ties the reference resolves by id follow them.</para>
     /// </summary>
     /// <param name="reads">Reads. Like SPAdes, each read is cut to its longest stretch of A/C/G/T (the first of equal length; any other symbol, e.g. N, ends a stretch).</param>
     /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; an explicit list is used as given, <see cref="SpadesDriverKSizes"/> applies the <c>k &lt; read length</c> rule of the driver).</param>
     /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
     /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
-    /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; <c>correct_mismatches</c> is the separate <c>MismatchCorrection</c> stage).</param>
+    /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; <c>correct_mismatches</c> is the separate <c>MismatchCorrection</c> stage). As <c>spades.py --careful</c> it also runs the mismatch corrector (<paramref name="mismatchCorrection"/>).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all contigs).</param>
     /// <param name="options">Further <c>simplification.info</c> options (parallel bulge remover, self-conjugate disruptor, coverage threshold); <c>null</c> = SPAdes defaults.</param>
     /// <param name="additionalPairedLibraries">Further paired-end libraries (<c>--pe2</c>, <c>--pe3</c>, ...), processed after <paramref name="pairedLibrary"/> in order: <c>GapClosing::run</c> loops over the libraries, clearing the tip paired index per library.</param>
@@ -253,16 +256,40 @@ public static partial class SequenceAssembler
     /// (<see cref="SpadesSimplificationOptions.GapCloser"/>: <c>early_gapcloser</c> before the initial cleaning and <c>late_gapcloser</c> after the simplification of every k); <c>null</c> = no
     /// paired library, the stage skips itself ("No paired-end libraries exist, skipping gap closer"). With a paired library and an enabled gap closer the early tip clipper stays off (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</param>
     /// <param name="disableRepeatResolution"><c>--disable-rr</c>: no pair info, distance estimation or path extension; the result is <c>before_rr.fasta</c>.</param>
+    /// <param name="mismatchCorrection"><c>--mismatch-correction</c>: run the BWA-based corrector of <see cref="CorrectSpadesContigMismatches"/> on the contigs; <c>null</c> = as <paramref name="careful"/>
+    /// (<c>spades.py --careful</c> runs it); <c>false</c> = the output of <c>spades-core</c> alone.</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false)
+        bool disableRepeatResolution = false, bool? mismatchCorrection = null)
+        => AssembleSpadesPipeline(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff,
+            disableRepeatResolution, mismatchCorrection, null);
+
+    /// <summary>The dataset of the mismatch corrector when it is not the dataset of the assembly: <c>spades.py</c> gives <c>spades-corrector-core</c> the input dataset (<c>input_dataset.yaml</c>),
+    /// also after BayesHammer (<c>correction_stage.py</c>: <c>cfg["dataset"].yaml_filename</c>), so the raw reads and every raw pair (F2703).</summary>
+    private sealed record SpadesCorrectorDataset(IReadOnlyList<string> Reads, IReadOnlyList<SpadesPairedLibrary> Libraries);
+
+    private static AssemblyResult AssembleSpadesPipeline(
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage, bool careful, int minContigLength, SpadesSimplificationOptions? options,
+        SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
+        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset)
     {
+        // spades.py: --careful switches the mismatch corrector on (options_parser.py: args.mismatch_corrector = args.careful); it rejects --mismatch-correction in isolate mode
+        bool correct = mismatchCorrection ?? careful;
+        if (correct && mode == SpadesAssemblyMode.Isolate)
+            throw new ArgumentException("spades.py: you cannot specify --mismatch-correction or --careful in isolate mode (isolate_mode.info already is careful_mode.info).", nameof(mismatchCorrection));
+
         if (disableRepeatResolution)
-            return AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
+        {
+            var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff);
+            if (!correct || core.Run == null) return core.Result;
+            var corrected = CorrectSpadesContigMismatches(core.Run.Contigs, correctorDataset?.Reads ?? reads,
+                correctorDataset?.Libraries ?? CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads.Count));
+            return SpadesContigStats(corrected, reads, minContigLength, core.Run.LastK);
+        }
 
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         var libraries = CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0);
@@ -271,12 +298,20 @@ public static partial class SequenceAssembler
 
         var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff);
         var kSizesUsed = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode);
-        var kept = extended.Contigs.Select(c => c.Sequence).Where(c => c.Length >= minContigLength)
+        IReadOnlyList<string> sequences = extended.Contigs.Select(c => c.Sequence).ToList();
+        if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
+        return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]);
+    }
+
+    /// <summary>The <see cref="AssemblyResult"/> of SPAdes contigs: canonical strand, ordinal order, at least <paramref name="minContigLength"/> bases.</summary>
+    private static AssemblyResult SpadesContigStats(IReadOnlyList<string> contigs, IReadOnlyList<string> reads, int minContigLength, int lastK)
+    {
+        var kept = contigs.Where(c => c.Length >= minContigLength)
             .Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
             .OrderBy(c => c, StringComparer.Ordinal).ToList();
         var folded = reads.Select(r => SpadesLongestValidRead(r)).ToList();
         // ReadsInContigs is a statistic of this library (not of SPAdes)
-        return CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizesUsed[^1], true));
+        return CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, lastK, true));
     }
 
     /// <summary>
@@ -443,8 +478,8 @@ public static partial class SequenceAssembler
     /// <summary>The final graph of a SPAdes k iteration run (the graph after <c>MismatchCorrection</c> of the last k) with the contigs of the last iteration and the read data the paired stages need.</summary>
     private sealed record SpadesRun(IReadOnlyList<string> Contigs, SpadesGraph? Graph, IReadOnlyList<SpadesReadPairs>? ReadPairs, int ReadLength, int LastK)
     {
-        /// <summary>The reads of the single-read library (in no pair and no library's single file), folded like the graph input.</summary>
-        public IReadOnlyList<string> SingleReads { get; init; } = Array.Empty<string>();
+        /// <summary>The reads of every single-read library (<c>-s</c> without a paired library, <c>--s&lt;i&gt;</c>), folded like the graph input.</summary>
+        public IReadOnlyList<IReadOnlyList<string>> SingleLibraries { get; init; } = Array.Empty<IReadOnlyList<string>>();
     }
 
     /// <summary>
@@ -458,10 +493,27 @@ public static partial class SequenceAssembler
         IReadOnlyList<string>? trustedContigs = null, IReadOnlyList<(int Left, int Right)>? trims = null)
     {
         var cfg = SpadesConfig.Create(careful, options, mode);
-        var readPairs = BuildSpadesReadPairs(folded, libraries, trims);
-        var (librarySingles, singleReads) = SpadesUnpairedReads(folded, libraries);
+        var (librarySingles, rest) = SpadesUnpairedReads(folded, libraries);
+        // the single-read libraries: the unlisted reads of a dataset without them in a paired library (-s), then every --s<i>
+        var singleLibraries = new List<IReadOnlyList<string>>();
+        if (rest.Count > 0) singleLibraries.Add(rest);
+        var paired = new List<SpadesPairedLibrary>();
+        var pairedSingles = new List<List<string>>();
+        for (int i = 0; i < libraries.Count; i++)
+        {
+            if (libraries[i].Type == SpadesLibraryType.SingleReads)
+            {
+                if (librarySingles[i].Count > 0) singleLibraries.Add(librarySingles[i]);
+                continue;
+            }
+
+            paired.Add(libraries[i]);
+            pairedSingles.Add(librarySingles[i]);
+        }
+
+        var readPairs = BuildSpadesReadPairs(folded, paired, trims);
         if (readPairs != null)
-            readPairs = readPairs.Select((p, i) => p with { SingleNucleotides = librarySingles[i].Sum(r => (long)r.Length), SingleMaxLength = librarySingles[i].Count == 0 ? 0 : librarySingles[i].Max(r => r.Length) }).ToList();
+            readPairs = readPairs.Select((p, i) => p with { SingleNucleotides = pairedSingles[i].Sum(r => (long)r.Length), SingleMaxLength = pairedSingles[i].Count == 0 ? 0 : pairedSingles[i].Max(r => r.Length), Singles = pairedSingles[i] }).ToList();
         folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);
@@ -478,7 +530,7 @@ public static partial class SequenceAssembler
             if (mode != SpadesAssemblyMode.SingleCell && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
             {
                 var fit = FitSpadesKmerCoverageModel(BuildSpadesHistogram(counts), 0.05, 0.999, options.UseCoverageThreshold,
-                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i]);
+                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule);
                 if (!coverageBound.HasValue) ecBound = fit.EcBound;
                 if (!meanCoverage.HasValue) mean = fit.EstimatedMean;
                 trusted = fit.TrustedBound;
@@ -499,7 +551,7 @@ public static partial class SequenceAssembler
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleReads = singleReads };
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries };
     }
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>
@@ -513,6 +565,13 @@ public static partial class SequenceAssembler
     internal static IReadOnlyList<int> SpadesEarlyTipClipperKs(IReadOnlyList<int> kSizes, SpadesSimplificationOptions options)
         => options.EarlyTipClipper ? kSizes.Where((_, i) => !SpadesGapCloserEnabledAt(options, i, kSizes)).ToList() : Array.Empty<int>();
 
+    private static bool IsRevCompPalindrome(string s)
+    {
+        for (int i = 0, j = s.Length - 1; i <= j; i++, j--)
+            if (s[i] != SequenceExtensions.ComplementAcgt(s[j], 'A')) return false;
+        return true;
+    }
+
     private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -524,6 +583,11 @@ public static partial class SequenceAssembler
                 counts[key] = counts.GetValueOrDefault(key) + 1;
             }
         }
+
+        // PHMCoverageFiller reads every read and its reverse complement and counts the canonical (minimal) form, so each occurrence of a
+        // reverse-complement palindrome counts twice (coverage of self-conjugate edges and the coverage histogram, F2700)
+        foreach (string palindrome in counts.Keys.Where(IsRevCompPalindrome).ToList())
+            counts[palindrome] *= 2;
 
         return counts;
     }
@@ -1062,7 +1126,7 @@ public static partial class SequenceAssembler
 
                 g._nextId = 2 * list.Count;
                 g.InitIdReclaiming(list.Count);
-                g._constructionVertices = g._out.Keys.Concat(g._in.Keys).Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).Distinct(StringComparer.Ordinal).ToList();
+                g.InitVertexIds();
                 return g;
             }
 
@@ -1082,59 +1146,130 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ graph edits (ObservableGraph event order)
-        // ReclaimingIdDistributor (id_distributor.cpp) of the edge storage: allocate() = first free slot at or after the last allocated one, else the first free slot, else the map is doubled;
-        // deleted edges release their slot. Only with SpadesEdgeIdOrder.KmerIndex (null = ids count up).
-        private List<bool>? _freeMap;
-        private int _lastAllocated;
+        // The edge and vertex storages of the reference have a ReclaimingIdDistributor each. Only with SpadesEdgeIdOrder.KmerIndex (null = edge ids count up, vertices have no ids).
+        private ReclaimingIds? _edgeIds;
+        private ReclaimingIds? _vertexSlots;
+        private readonly Dictionary<string, int> _vertexIds = new(StringComparer.Ordinal);       // vertex k-mer (each strand is a vertex of its own) -> id
+
+        /// <summary><c>omnigraph::ReclaimingIdDistributor</c> (<c>id_distributor.cpp</c>): <c>allocate()</c> = the first free slot at or after the last allocated one, else the first free slot,
+        /// else the map is doubled; deleted elements release their slot.</summary>
+        private sealed class ReclaimingIds
+        {
+            private readonly List<bool> _free;
+            private int _last;
+
+            public ReclaimingIds(int size) => _free = new List<bool>(Enumerable.Repeat(true, Math.Max(1, size)));
+
+            public void Acquire(int id)
+            {
+                while (id >= _free.Count) _free.Add(true);
+                _free[id] = false;
+            }
+
+            public void Release(int id) => _free[id] = true;
+
+            /// <summary><c>clear_state()</c>: <c>last_allocated_ = 0</c>.</summary>
+            public void ClearState() => _last = 0;
+
+            public int Allocate()
+            {
+                int n = _free.IndexOf(true, Math.Min(_last, _free.Count));
+                if (n < 0) n = _free.IndexOf(true);
+                if (n < 0)
+                {
+                    n = _free.Count;
+                    _free.AddRange(Enumerable.Repeat(true, n));
+                }
+
+                _last = n;
+                _free[n] = false;
+                return n;
+            }
+        }
 
         private void InitIdReclaiming(int pairs)
         {
-            int size = Math.Max(1, (int)(2.01 * pairs));
-            _freeMap = new List<bool>(Enumerable.Repeat(true, size));
-            foreach (int id in _edges.Keys)
-            {
-                while (id >= _freeMap.Count) _freeMap.Add(true);
-                _freeMap[id] = false;
-            }
-
-            _lastAllocated = 0;
+            _edgeIds = new ReclaimingIds((int)(2.01 * pairs));
+            foreach (int id in _edges.Keys) _edgeIds.Acquire(id);
         }
 
-        /// <summary><c>Graph::clear_state()</c> = <c>ReclaimingIdDistributor::clear_state()</c> (<c>last_allocated_ = 0</c>), called by <c>GraphPack::PrepareForStage</c> at the start of every pipeline stage
-        /// (<c>AssemblyStage::prepare</c>): the first allocation of a stage takes the lowest free id (F1403).</summary>
-        private void ClearIdState() => _lastAllocated = 0;
-
-        private int AllocateId()
+        /// <summary><c>FastGraphFromSequencesConstructor</c>: <c>vreserve(2.01·pairs)</c>, the i-th vertex pair in the order of the k-mer index gets the ids <c>2i</c> (canonical k-mer) and <c>2i + 1</c>.</summary>
+        private void InitVertexIds()
         {
-            var map = _freeMap!;
-            int n = map.IndexOf(true, Math.Min(_lastAllocated, map.Count));
-            if (n < 0) n = map.IndexOf(true);
-            if (n < 0)
+            var numbered = KmerIndexSorted(VertexStrings().Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).ToList());
+            _vertexSlots = new ReclaimingIds((int)(2.01 * numbered.Count));
+            for (int i = 0; i < numbered.Count; i++)
             {
-                n = map.Count;
-                int old = map.Count;
-                for (int i = 0; i < old; i++) map.Add(true);
+                SetVertexId(numbered[i], 2 * i);
+                SetVertexId(ReverseComplement(numbered[i]), 2 * i + 1);
             }
+        }
 
-            _lastAllocated = n;
-            map[n] = false;
-            return n;
+        private void SetVertexId(string v, int id)
+        {
+            _vertexSlots!.Acquire(id);
+            _vertexIds[v] = id;
+        }
+
+        /// <summary><c>HiddenAddVertex</c> of a vertex that gets its first edge: an id for it, then one for its conjugate (<c>CreateVertex</c>).</summary>
+        private void AddVertexIds(string v)
+        {
+            if (_vertexSlots == null || _vertexIds.ContainsKey(v)) return;
+            _vertexIds[v] = _vertexSlots.Allocate();
+            _vertexIds[ReverseComplement(v)] = _vertexSlots.Allocate();
+        }
+
+        /// <summary><c>DeleteVertex</c> of a vertex (pair) without edges: both ids are released.</summary>
+        private void ReleaseVertexIds(string v)
+        {
+            string rv = ReverseComplement(v);
+            if (_vertexSlots == null || OutCount(v) + InCount(v) + OutCount(rv) + InCount(rv) > 0) return;
+            if (_vertexIds.Remove(v, out int id)) _vertexSlots.Release(id);
+            if (_vertexIds.Remove(rv, out int conjugate)) _vertexSlots.Release(conjugate);
+        }
+
+        /// <summary>The id of a vertex, or <c>null</c> (no reference ids, or the vertex is not in the graph).</summary>
+        private int? VertexId(string v) => _vertexIds.TryGetValue(v, out int id) ? id : null;
+
+        /// <summary>The order of the reference's vertex iteration: ascending vertex id; without reference ids, ordinal.</summary>
+        private int CompareVertices(string a, string b)
+        {
+            int result = (VertexId(a) ?? int.MaxValue).CompareTo(VertexId(b) ?? int.MaxValue);
+            return result != 0 ? result : string.CompareOrdinal(a, b);
+        }
+
+        private List<string> InIdOrder(IEnumerable<string> vertices)
+        {
+            var list = vertices.ToList();
+            list.Sort(CompareVertices);
+            return list;
+        }
+
+        /// <summary>The first vertex of its conjugate pair in that order (<c>canonical_only</c>: <c>v &lt;= conjugate(v)</c>).</summary>
+        private bool IsCanonicalVertex(string v) => CompareVertices(v, ReverseComplement(v)) <= 0;
+
+        /// <summary><c>Graph::clear_state()</c> = <c>ReclaimingIdDistributor::clear_state()</c> of both storages, called by <c>GraphPack::PrepareForStage</c> at the start of every pipeline stage
+        /// (<c>AssemblyStage::prepare</c>): the first allocation of a stage takes the lowest free id (F1403).</summary>
+        private void ClearIdState()
+        {
+            _edgeIds?.ClearState();
+            _vertexSlots?.ClearState();
         }
 
         private int AddPair(string vs, string ve, string seq, long raw, long flank = 0, long conjFlank = 0)
         {
-            int a = _freeMap == null ? _nextId : AllocateId();
+            int a = _edgeIds?.Allocate() ?? _nextId;
             string rcSeq = ReverseComplement(seq);
             if (seq == rcSeq)
             {
-                if (_freeMap == null) _nextId++;
+                if (_edgeIds == null) _nextId++;
                 _edges[a] = new SpadesEdge { Id = a, Conj = a, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
                 Link(a);
             }
             else
             {
-                int b = _freeMap == null ? a + 1 : AllocateId();
-                if (_freeMap == null) _nextId += 2;
+                int b = _edgeIds?.Allocate() ?? a + 1;
+                if (_edgeIds == null) _nextId += 2;
                 _edges[a] = new SpadesEdge { Id = a, Conj = b, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
                 _edges[b] = new SpadesEdge { Id = b, Conj = a, Start = ReverseComplement(ve), End = ReverseComplement(vs), Seq = rcSeq, Raw = raw, Flank = conjFlank };
                 Link(a);
@@ -1147,6 +1282,8 @@ public static partial class SequenceAssembler
         private void Link(int e)
         {
             var d = _edges[e];
+            AddVertexIds(d.Start);
+            AddVertexIds(d.End);
             if (!_out.TryGetValue(d.Start, out var o)) _out[d.Start] = o = new SortedSet<int>();
             o.Add(e);
             if (!_in.TryGetValue(d.End, out var i)) _in[d.End] = i = new SortedSet<int>();
@@ -1157,9 +1294,11 @@ public static partial class SequenceAssembler
         {
             var d = _edges[e];
             _edges.Remove(e);
-            if (_freeMap != null) _freeMap[e] = true;
+            _edgeIds?.Release(e);
             _out[d.Start].Remove(e);
             _in[d.End].Remove(e);
+            ReleaseVertexIds(d.Start);
+            ReleaseVertexIds(d.End);
         }
 
         /// <summary><c>FireDeleteEdge</c> (paired applier: the edge and its conjugate).</summary>
@@ -1291,16 +1430,13 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>
-        /// <c>omnigraph::CompressAllVertices</c> (<c>compressor.hpp</c>: <c>CompressingProcessor</c> over the canonical vertices that satisfy <c>CompressCondition</c>): the vertex is compressed as part of the <b>longest</b> path of
-        /// unique-way vertices that contains it (<c>Compressor::CompressWithoutChecks</c>: walk backwards, then collect forwards, one <c>MergePath</c>), not edge pair by edge pair. The reference visits the vertices
-        /// in the order of its vertex ids; the port visits the ordinal vertex strings (a declared deviation that only changes the order of independent merges).
+        /// <c>omnigraph::CompressAllVertices</c> (<c>compressor.hpp</c>: <c>CompressingProcessor</c>, canonical vertices only, in vertex id order): a vertex that satisfies <c>CompressCondition</c> is compressed as part
+        /// of the <b>longest</b> path of unique-way vertices that contains it (<c>Compressor::CompressWithoutChecks</c>: walk backwards, then collect forwards, one <c>MergePath</c>), not edge pair by edge pair.
         /// </summary>
-        public void CompressAllVertices() => CompressVertices(_out.Keys.Concat(_in.Keys).Distinct()
-            .Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).OrderBy(x => x, StringComparer.Ordinal).ToList());
+        public void CompressAllVertices() => CompressVertices(InIdOrder(VertexStrings().Where(IsCanonicalVertex)));
 
-        private int _kmerIndexSegments;      // 0: edge ids are not the reference ids
+        private int _kmerIndexSegments;      // 0: edge and vertex ids are not the reference ids
         private IReadOnlyList<string> _indexedKPlusOneMers = Array.Empty<string>();
-        private IReadOnlyList<string> _constructionVertices = Array.Empty<string>();      // canonical vertex k-mers of the constructed graph
 
         private void CompressVertices(IReadOnlyList<string> order)
         {
@@ -1542,8 +1678,7 @@ public static partial class SequenceAssembler
             bool changed = true;
             while (changed)
             {
-                var candidates = _out.Keys.Concat(_in.Keys).Distinct().Where(v => HiddenEcSuspicious(v, o.HiddenEcUniquenessLength))
-                    .OrderBy(v => v, StringComparer.Ordinal).ToList();
+                var candidates = InIdOrder(VertexStrings().Where(v => HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)));
                 int triggered = 0;
                 foreach (string v in candidates)
                 {

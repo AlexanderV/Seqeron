@@ -18,7 +18,7 @@ Evaluates the bundled in-repo ridge-logistic pre-miRNA model (the model behind [
 
 ## Core Documentation Reference
 
-- Source: [MiRnaAnalyzer.cs#L3557](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3557)
+- Source: [MiRnaAnalyzer.cs#L3566](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3566)
 
 ## Input Schema
 

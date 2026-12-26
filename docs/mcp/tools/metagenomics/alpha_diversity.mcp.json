@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.CalculateAlphaDiversity",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L480",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
   "description": "Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector.",
   "inputSchema": {
     "type": "object",
@@ -21,7 +21,8 @@
           },
           "required": ["name", "fraction"]
         }
-      }
+      },
+      "biasCorrectedChao1": {"type": "boolean", "description": "Bias-corrected Chao1 (scikit-bio default) instead of the classic estimator; default false."}
     },
     "required": ["abundances"]
   },

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_idba_insert_distance",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.EstimateIdbaInsertDistance",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.IdbaLocal.cs#L25",
+  "description": "idba_ud EstimateDistance: aligns mate pairs (read 2i, read 2i + 1) to the contigs with IDBA's HashAligner and reports the mean and standard deviation of the pair distance histogram after the 1 % trim, the number of pairs used and whether idba_ud would accept the library. mean / stdDev are null without a usable pair.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pairedReads": {
+        "type": "array",
+        "description": "Paired reads, mates adjacent; an odd last read is ignored."
+      },
+      "contigs": {
+        "type": "array",
+        "description": "Contigs the library is aligned to."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "IDBA --min_contig: shorter contigs are not indexed (default 200).",
+        "default": 200
+      }
+    },
+    "required": [
+      "pairedReads",
+      "contigs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mean": {
+        "type": "number",
+        "description": "trimmed histogram mean (null without a usable pair)"
+      },
+      "stdDev": {
+        "type": "number",
+        "description": "standard deviation (null without a usable pair)"
+      },
+      "pairs": {
+        "type": "integer",
+        "description": "pairs entered into the histogram"
+      },
+      "isValid": {
+        "type": "boolean",
+        "description": "idba_ud accepts the library"
+      }
+    }
+  }
+}

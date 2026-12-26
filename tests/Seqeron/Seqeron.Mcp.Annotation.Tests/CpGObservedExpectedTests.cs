@@ -31,4 +31,15 @@ public class CpGObservedExpectedTests
         // C and G present but no CG dinucleotide (GC only) -> observed=0 -> ratio 0.
         Assert.That(AnnotationTools.CpGObservedExpected("ATGCATGC").Ratio, Is.EqualTo(0).Within(1e-9));
     }
+
+    [Test]
+    public void CpGObservedExpected_SaxonovModel_UsesGcContentSquared()
+    {
+        // 100 x CCCG: C=300, G=100, CpG=100, N=400. G-G&F = 100*400/(300*100) = 4/3; Saxonov = 4*100*400/400^2 = 1.0.
+        var seq = string.Concat(Enumerable.Repeat("CCCG", 100));
+        Assert.That(AnnotationTools.CpGObservedExpected(seq).Ratio, Is.EqualTo(4.0 / 3.0).Within(1e-12));
+        Assert.That(AnnotationTools.CpGObservedExpected(seq, "gardiner_garden_frommer").Ratio, Is.EqualTo(4.0 / 3.0).Within(1e-12));
+        Assert.That(AnnotationTools.CpGObservedExpected(seq, "saxonov").Ratio, Is.EqualTo(1.0).Within(1e-12));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CpGObservedExpected(seq, "nope"));
+    }
 }

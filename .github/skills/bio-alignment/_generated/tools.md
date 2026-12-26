@@ -18,7 +18,7 @@
 | `abyss_overlap` | Alignment | `SequenceAssembler.AbyssOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_overlap.md) |
 | `abyss_path_consensus` | Alignment | `SequenceAssembler.AbyssPathConsensus` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_consensus.md) |
 | `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
-| `abyss_pe` | Alignment | `SequenceAssembler.AbyssPe` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
+| `abyss_pe` | Alignment | `SequenceAssembler.AbyssPeWithLibraries` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
 | `abyss_simple_graph` | Alignment | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_simple_graph.md) |
@@ -26,6 +26,7 @@
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |
+| `align_reads` | Alignment | `SequenceAssembler.Bowtie2ReferenceIndex.AlignReads` | [doc](../../../../docs/mcp/tools/alignment/align_reads.md) |
 | `alignment_counts` | Alignment | `AlignmentOperations.Counts` | [doc](../../../../docs/mcp/tools/alignment/alignment_counts.md) |
 | `alignment_operation` | Alignment | `AlignmentOperations` | [doc](../../../../docs/mcp/tools/alignment/alignment_operation.md) |
 | `alignment_statistics` | Alignment | `SequenceAligner.CalculateStatistics` | [doc](../../../../docs/mcp/tools/alignment/alignment_statistics.md) |
@@ -47,6 +48,7 @@
 | `build_scaffold_links` | Alignment | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | Alignment | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | Alignment | `SequenceAssembler.BundleMateEdges` | [doc](../../../../docs/mcp/tools/alignment/bundle_mate_edges.md) |
+| `bwa_bwasw` | Alignment | `BwaMemIndex.AlignBwaSw` | [doc](../../../../docs/mcp/tools/alignment/bwa_bwasw.md) |
 | `bwa_mem` | Alignment | `BwaMemIndex.AlignSingleEnd` | [doc](../../../../docs/mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | Alignment | `SequenceAssembler.CalculateCoverage` | [doc](../../../../docs/mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | Alignment | `SequenceAssembler.CleanStringGraph` | [doc](../../../../docs/mcp/tools/alignment/clean_string_graph.md) |
@@ -62,6 +64,7 @@
 | `error_correct_reads` | Alignment | `SequenceAssembler.ErrorCorrectReads` | [doc](../../../../docs/mcp/tools/alignment/error_correct_reads.md) |
 | `error_correct_reads_quake` | Alignment | `SequenceAssembler.ErrorCorrectReadsQuake` | [doc](../../../../docs/mcp/tools/alignment/error_correct_reads_quake.md) |
 | `estimate_gap_size` | Alignment | `SequenceAssembler.EstimateGapSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_gap_size.md) |
+| `estimate_idba_insert_distance` | Alignment | `SequenceAssembler.EstimateIdbaInsertDistance` | [doc](../../../../docs/mcp/tools/alignment/estimate_idba_insert_distance.md) |
 | `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
@@ -133,6 +136,7 @@
 | `semi_global_align_affine` | Alignment | `SequenceAligner.SemiGlobalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align_affine.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
+| `sga_preprocess` | Alignment | `SequenceAssembler.SgaPreprocess` | [doc](../../../../docs/mcp/tools/alignment/sga_preprocess.md) |
 | `spoa_command` | Alignment | `SpoaProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/spoa_command.md) |
 | `sspace_scaffold` | Alignment | `SequenceAssembler.RunSspace` | [doc](../../../../docs/mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
@@ -142,6 +146,7 @@
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | Alignment | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../../../docs/mcp/tools/alignment/trim_read_pairs.md) |
+| `velveth_no_hash` | Alignment | `VelvetReadFiles.Read` | [doc](../../../../docs/mcp/tools/alignment/velveth_no_hash.md) |
 | `write_big_alignment` | Alignment | `AlignmentCoordinateFormats.WriteBigBed / WriteBigMaf / WriteBigPsl` | [doc](../../../../docs/mcp/tools/alignment/write_big_alignment.md) |
 | `write_coordinate_alignment` | Alignment | `AlignmentCoordinateFormats.Write` | [doc](../../../../docs/mcp/tools/alignment/write_coordinate_alignment.md) |
 | `generate_decipher_consensus` | AlignmentConsensus | `Seqeron.Genomics.AlignmentConsensus.DecipherConsensus.GenerateDecipherConsensus` | [doc](../../../../docs/mcp/tools/alignmentconsensus/generate_decipher_consensus.md) |

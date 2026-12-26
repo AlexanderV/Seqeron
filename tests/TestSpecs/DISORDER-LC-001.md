@@ -44,6 +44,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `PredictLowComplexityRegions(string, int, double, double, int)` | DisorderPredictor | **Canonical** | SEG trigger+extension; deep evidence-based testing |
+| `PredictLowComplexityRegions(string, SegOptions, int)` | DisorderPredictor | **Canonical** | Same core with every `seg` setting (`-t`, `-m`, `-o`, compatibility); `SegOptions.NcbiSeg` = the overload above |
 | `CalculateShannonEntropy` (private) | DisorderPredictor | **Internal** | Tested indirectly via segment boundaries |
 | `ClassifyLowComplexityType` (private) | DisorderPredictor | **Internal** | Convenience label; tested via region `Type` |
 
@@ -82,6 +83,9 @@
 | M13 | Non-standard residues / gap | X runs, `-` | per `seg -l` | Source 5 |
 | M14 | Invalid window | W ≤ 0, maxTrim < 0 | ArgumentOutOfRangeException | contract |
 | M15 | Differential corpus | 300 seeded cases, varied W/K1/K2/maxTrim | equal to `ncbi-seg` | Source 5 |
+| M16 | Options corpus (R2-A14) | the 300 sequences with `seg -o` (100 runs) and `-m 1/5/20/50` (merge runs), `SegOptions` overload | equal to `ncbi-seg`; corpus has `-o` runs with overlapping segments | Source 5 |
+| M17 | Entry points agree (R2-A14) | `SegOptions.NcbiSeg` vs window overload; vs `ProteinMotifFinder.FindLowComplexityRegions` for each `SegCompatibility` | identical spans | one algorithm, two entry points |
+| M18 | Options validated on call (R2-A14) | null sequence/options, Window 0, MaxTrim -1, MinHighComplexityLength -1 | `ArgumentNullException` / `ArgumentOutOfRangeException` | eager |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 

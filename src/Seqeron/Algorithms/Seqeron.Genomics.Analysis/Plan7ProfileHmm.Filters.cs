@@ -54,8 +54,8 @@ public sealed partial class Plan7ProfileHmm
         double tbmk = Math.Log(2.0 / ((double)m * (m + 1)));
         double tej = Math.Log((nu - 1.0) / nu), tec = Math.Log(1.0 / nu);
         double xN = 0.0, xB = tmove, xJ = double.NegativeInfinity, xC = double.NegativeInfinity;
-        var prev = NegRow(m);
-        var cur = NegRow(m);
+        var prev = NewRow(m);
+        var cur = NewRow(m);
         for (int i = 1; i <= n; i++)
         {
             int x = ResidueOf(sequence[i - 1]);
@@ -277,11 +277,10 @@ public sealed partial class Plan7ProfileHmm
         int n = sequence.Length, m = Length;
         if (n == 0) return double.NegativeInfinity;
         double[] bm = LocalEntryLn();
-        double pmove = (2.0 + MultihitNj) / (n + 2.0 + MultihitNj);
-        double xLoop = Math.Log(1.0 - pmove), xMove = Math.Log(pmove), eMove = -Ln2, eLoop = -Ln2;
+        var (xLoop, xMove, eMove, eLoop) = LocalLengthModel.For(n, multihit: true);
         double xN = 0.0, xB = xMove, xJ = double.NegativeInfinity, xC = double.NegativeInfinity;
-        double[] pM = NegRow(m), pI = NegRow(m), pD = NegRow(m);
-        double[] cM = NegRow(m), cI = NegRow(m), cD = NegRow(m);
+        double[] pM = NewRow(m), pI = NewRow(m), pD = NewRow(m);
+        double[] cM = NewRow(m), cI = NewRow(m), cD = NewRow(m);
         for (int i = 1; i <= n; i++)
         {
             int x = ResidueOf(sequence[i - 1]);

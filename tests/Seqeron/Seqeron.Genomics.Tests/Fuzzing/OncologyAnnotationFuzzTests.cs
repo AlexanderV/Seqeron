@@ -28,7 +28,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// NullReference on an unknown contig. Every input must resolve to EITHER a
 /// well-defined, theory-correct consequence OR a *documented, intentional*
 /// validation outcome (an <see cref="ArgumentException"/> for an empty reference
-/// window or a REF that does not match it; an <see cref="ArgumentNullException"/> for null variant/transcript
+/// window; an <see cref="ArgumentNullException"/> for null variant/transcript
 /// enumerables). A silently-wrong consequence on garbage input is just as much a
 /// bug as a crash. — docs/ADVANCED_TESTING_CHECKLIST.md §8 "Fuzzing".
 ///
@@ -56,8 +56,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///                                                              (§2.2, §4.1, INV-02)
 ///   • The consequence of a coding substitution is driven by the codon read from
 ///     the supplied forward-strand REFERENCE WINDOW (referenceSequence /
-///     sequenceStart); a *stated* REF that disagrees with the window is refused.
-///     REF/ALT are forward-strand, position 1-based (§3.1, §5.2, ASM-02). Codon extraction is
+///     sequenceStart), NOT by the variant's *stated* REF allele — REF/ALT are
+///     forward-strand, position 1-based (§3.1, §5.2, ASM-02). Codon extraction is
 ///     a guarded Substring that returns null (refinement skipped, coarse coding
 ///     term retained) when the codon falls outside the window. (VariantAnnotator
 ///     ExtractCodon; §5.2)
@@ -223,49 +223,82 @@ public class OncologyAnnotationFuzzTests
     }
 
     // ─────────────────────────── MC: ref ≠ genome ───────────────────────────
-    // A stated REF that differs from the supplied reference window is refused
-    // (VEP --check_ref, bcftools norm -c e; B21 F62): the variant describes another
-    // genome, so no consequence is derived from it. A REF that matches the window,
-    // in either case, gets the consequence of the codon read from the window.
+    // The consequence of a coding substitution is driven by the codon READ FROM
+    // THE REFERENCE WINDOW, not by the variant's stated REF allele (§3.1, §5.2,
+    // ASM-02). So a variant that LIES about its REF base must STILL be classified
+    // correctly relative to the genome — never crash, never a different consequence
+    // than the genome-correct one. We pin this by annotating the SAME genomic
+    // substitution with a deliberately wrong stated REF and asserting the
+    // consequence is identical to the genome-correct call.
 
     [Test]
-    public void Mc_StatedRefDisagreesWithGenome_IsRefused()
+    public void Mc_StatedRefDisagreesWithGenome_ConsequenceIsGenomeDriven_NotCrash()
     {
         // Genome at 107 (codon3 GAA base2) is 'A'. A>T is the genome-correct missense.
         var genomeCorrect = PredictFunctionalImpact(Snv("chr1", 107, "A", "T"), CodingTranscript(), RefWindow, RefStart);
 
-        AssertWellFormed(genomeCorrect);
-        genomeCorrect.Consequence.Should().Be(ConsequenceType.MissenseVariant);
-        genomeCorrect.AminoAcidChange.Should().Be("p.E3V");
-
         // Now LIE: claim REF is 'G' (it is genomically 'A') at the same site, same ALT.
-        var act = () => PredictFunctionalImpact(Snv("chr1", 107, "G", "T"), CodingTranscript(), RefWindow, RefStart);
+        // checkReference: false = VEP without --check_ref. The default rejects the mismatch (test below).
+        var lyingRef = PredictFunctionalImpact(Snv("chr1", 107, "G", "T"), CodingTranscript(), RefWindow, RefStart,
+            checkReference: false);
 
-        act.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+        AssertWellFormed(lyingRef);
+        lyingRef.Consequence.Should().Be(genomeCorrect.Consequence,
+            "consequence is computed from the genome codon, so a wrong stated REF cannot change it");
+        lyingRef.Consequence.Should().Be(ConsequenceType.MissenseVariant);
+        lyingRef.AminoAcidChange.Should().Be("p.E3V",
+            "the peptide change is read from the genome (Glu->Val), independent of the false REF");
     }
 
     [Test]
-    public void Mc_RandomStatedRefBases_AreAcceptedOnlyWhenTheyMatchTheGenome()
+    public void Mc_RandomStatedRefBases_NeverChangeGenomeDrivenConsequence()
     {
         var rng = new Random(91_0001);
         var genomeCorrect = PredictFunctionalImpact(Snv("chr1", 107, "A", "T"), CodingTranscript(), RefWindow, RefStart);
-        const string bases = "ACGTNacgtn";
+        const string bases = "ACGTacgt";
 
         for (int i = 0; i < 200; i++)
         {
-            char statedRef = bases[rng.Next(bases.Length)];
-            var act = () => PredictFunctionalImpact(Snv("chr1", 107, statedRef.ToString(), "T"), CodingTranscript(), RefWindow, RefStart);
+            char fakeRef = bases[rng.Next(bases.Length)];
+            var fi = PredictFunctionalImpact(Snv("chr1", 107, fakeRef.ToString(), "T"), CodingTranscript(), RefWindow,
+                RefStart, checkReference: false);
 
-            if (char.ToUpperInvariant(statedRef) == 'A')
-                act().Consequence.Should().Be(genomeCorrect.Consequence, $"REF '{statedRef}' matches the genome");
-            else
-                act.Should().Throw<ArgumentException>($"REF '{statedRef}' does not match the genome");
+            AssertWellFormed(fi);
+            fi.Consequence.Should().Be(genomeCorrect.Consequence,
+                $"fake REF '{fakeRef}' must not perturb the genome-driven consequence");
         }
 
-        // VEP release/115: a REF that is not A/C/G/T has no reference codon -> coding_sequence_variant
-        // (position 115 is the 'N' of the genome, so the stated REF matches it).
+        // VEP release/115: a REF that is not A/C/G/T has no reference codon -> coding_sequence_variant.
+        PredictFunctionalImpact(Snv("chr1", 107, "N", "T"), CodingTranscript(), RefWindow, RefStart,
+                checkReference: false)
+            .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
+        // The same with a REF the default mode accepts: position 115 is the 'N' of the genome.
         PredictFunctionalImpact(Snv("chr1", 115, "N", "T"), CodingTranscript(), RefWindow, RefStart)
             .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
+    }
+
+    // Default mode (VEP --check_ref, bcftools norm -c e): a REF that is not the genome's is rejected with the
+    // documented ArgumentException; a REF that agrees, in either case, is annotated.
+    [Test]
+    public void Mc_StatedRefDisagreesWithGenome_DefaultMode_ThrowsDocumentedArgumentException()
+    {
+        foreach (char fakeRef in "ACGTNacgtn")
+        {
+            var variant = Snv("chr1", 107, fakeRef.ToString(), "T");
+            var act = () => PredictFunctionalImpact(variant, CodingTranscript(), RefWindow, RefStart);
+            var annotate = () => Annotate(new[] { variant }, new[] { CodingTranscript() }, RefWindow, RefStart).ToList();
+
+            if (char.ToUpperInvariant(fakeRef) == 'A')
+            {
+                act().Consequence.Should().Be(ConsequenceType.MissenseVariant);
+                annotate().Should().ContainSingle();
+            }
+            else
+            {
+                act.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+                annotate.Should().Throw<ArgumentException>().WithMessage("*does not match the reference sequence*");
+            }
+        }
     }
 
     // ────────────────────────────── MC: empty alt ───────────────────────────

@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_point_mutations",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindPointMutations",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.PointFinder.cs",
+  "description": "Chromosomal point mutations conferring antibiotic resistance, as PointFinder in ResFinder 4.7.3: each gene of one caller-supplied species database is searched with blastn (both strands), partial hits are joined, and the hit is compared with the reference codon by codon (substitutions, in-frame insertions and deletions, frameshifts, premature stop codons) or nucleotide by nucleotide (RNA genes, promoter regions). Returns the genes found, the listed variations (all with includeUnknownMutations), the resistance predicted per antibiotic and ResFinder's PointFinder_results.txt and PointFinder_table.txt (the latter holds the unknown-mutation report).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "description": "Assembled contigs (id + nucleotide sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "database": {
+        "description": "One species directory of a PointFinder database, as file contents.",
+        "type": "object",
+        "properties": {
+          "genesTxt": {
+            "description": "Content of genes.txt: one gene per line (promoter genes are named x-promoter-size-Nbp).",
+            "type": "string"
+          },
+          "mutationTable": {
+            "description": "Content of phenotypes.txt (or the legacy resistens-overview.txt, see tableFormat).",
+            "type": "string"
+          },
+          "geneFasta": {
+            "description": "Content of the reference file <gene>.fsa for every gene of genes.txt.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gene": {
+                  "type": "string"
+                },
+                "fasta": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rnaGenesTxt": {
+            "description": "Content of RNA_genes.txt (genes compared nucleotide by nucleotide); omit when the species has none.",
+            "type": "string"
+          },
+          "antibioticClassesTxt": {
+            "description": "Content of ResFinder's antibiotic_classes.txt (class, then its antibiotics, tab separated); phenotypes are predicted for the antibiotics listed. Omitted: every antibiotic of the table.",
+            "type": "string"
+          },
+          "tableFormat": {
+            "description": "\"phenotypes\" (default) or \"resistens-overview\".",
+            "type": "string",
+            "default": "phenotypes"
+          }
+        },
+        "required": [
+          "genesTxt",
+          "mutationTable",
+          "geneFasta"
+        ]
+      },
+      "identityThreshold": {
+        "description": "Minimum identity 0-1 of a hit (ResFinder -t_p).",
+        "type": "number",
+        "default": 0.8
+      },
+      "coverageThreshold": {
+        "description": "Minimum coverage 0-1 of a gene by its joined hits (ResFinder -l_p).",
+        "type": "number",
+        "default": 0.6
+      },
+      "includeUnknownMutations": {
+        "description": "Also report the mutations the database does not list (ResFinder -u).",
+        "type": "boolean",
+        "default": false
+      },
+      "ignoreIndels": {
+        "description": "Ignore indels (ResFinder --ignore_indels).",
+        "type": "boolean",
+        "default": false
+      },
+      "ignoreStopCodons": {
+        "description": "Keep comparing after a premature stop codon (ResFinder --ignore_stop_codons).",
+        "type": "boolean",
+        "default": false
+      },
+      "genes": {
+        "description": "Search only these genes of genes.txt (default all).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "species": {
+        "description": "Species name printed in the text report.",
+        "type": "string",
+        "default": ""
+      },
+      "correctReferenceDefects": {
+        "description": "Correct three ResFinder 4.7.3 defects (stop-codon and legacy drug strings joined character by character; required mutations seen only in report order; -g dropping the excluded section). Default false = identical to ResFinder.",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "contigs",
+      "database"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string"
+            },
+            "referenceId": {
+              "type": "string"
+            },
+            "contigId": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "number"
+            },
+            "alignmentLength": {
+              "type": "integer"
+            },
+            "referenceLength": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "contigStart": {
+              "type": "integer"
+            },
+            "contigEnd": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string"
+            },
+            "referenceId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "endPosition": {
+              "type": "integer"
+            },
+            "referenceCodon": {
+              "type": "string"
+            },
+            "variantCodon": {
+              "type": "string"
+            },
+            "change": {
+              "type": "string"
+            },
+            "referenceAa": {
+              "type": "string"
+            },
+            "variantAa": {
+              "type": "string"
+            },
+            "known": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "phenotypes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "antibiotic": {
+              "type": "string"
+            },
+            "classes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "resistant": {
+              "type": "boolean"
+            },
+            "variants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pmids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "results": {
+        "type": "string"
+      },
+      "table": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "A missing contig or database, an unknown tableFormat, a repeated or missing reference file, an unreadable table row, a threshold outside 0-1 or a gene that genes.txt lacks is rejected."
+  ],
+  "examples": [
+    {
+      "input": {
+        "contigs": [
+          {
+            "geneId": "c1",
+            "sequence": "TCGATCTCAGTATAGTAGCCATGATTGGATCTAACTCTGCAAGTGACACGTGGCAAATATATGAAAACCGTGCTGCAGGCGATCCGTAACATGCTGGACAAAACCCTGTGGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAAATGCGTCTGGCGCAGATCACCTACCACTGGTGCCCGTTCTCGGTGAACGACGGTAAACGTGAACTGCAGACCATCTACGCGCACATGAAATGGACTCCTGCACCTCCTATCGTCATAGCAGCGACAGCGTATAGAATGTGTGGCGGTTGACTG"
+          }
+        ],
+        "database": {
+          "genesTxt": "geneA\n",
+          "mutationTable": "#Gene_accession\tTypeGene\tMutation ID\tCodon_pos\tRef_nuc\tRef_codon\tRes_codon\tClass\tPhenotype\tPMID\tMechanism of resistance\tNotes\tRequired mutation\t% abundance mutation required\ngeneA_1_FIX001.1\tAA\tSER-12\t12\tTCG\tS\tL,W\tQuinolone\tNalidixic acid,Ciprofloxacin\t111,222\tTarget modification\t\t\t\n",
+          "geneFasta": [
+            {
+              "gene": "geneA",
+              "fasta": ">geneA_1_FIX001.1\nATGAAAACCGTGCTGCAGGCGATCCGTAACATGTCGGACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAAATGCGTCTGGCGCAGATCACCTACCACTGGTGCCCGTTCTCGGTGAACGACGGTAAACGTGAACTGCAGACCATCTACGCGCACATGAAATGG\n"
+            }
+          ],
+          "antibioticClassesTxt": "Quinolone\tUnknown Quinolone\tCiprofloxacin\tNalidixic acid\n"
+        },
+        "includeUnknownMutations": true,
+        "species": "fixture"
+      },
+      "output": {
+        "regions": [
+          {
+            "gene": "geneA",
+            "referenceId": "geneA_1_FIX001.1",
+            "contigId": "c1",
+            "identity": 98.0952380952381,
+            "coverage": 100,
+            "alignmentLength": 210,
+            "referenceLength": 210,
+            "referenceStart": 1,
+            "referenceEnd": 210,
+            "contigStart": 61,
+            "contigEnd": 270
+          }
+        ],
+        "variants": [
+          {
+            "gene": "geneA",
+            "referenceId": "geneA;;1;;FIX001.1_12_l",
+            "name": "p.S12L",
+            "type": "sub",
+            "position": 12,
+            "endPosition": 12,
+            "referenceCodon": "tcg",
+            "variantCodon": "ctg",
+            "change": "l",
+            "referenceAa": "s",
+            "variantAa": "l",
+            "known": true
+          },
+          {
+            "gene": "geneA",
+            "referenceId": "geneA;;1;;FIX001.1_17_w",
+            "name": "p.V17W",
+            "type": "sub",
+            "position": 17,
+            "endPosition": 17,
+            "referenceCodon": "gtg",
+            "variantCodon": "tgg",
+            "change": "w",
+            "referenceAa": "v",
+            "variantAa": "w",
+            "known": false
+          }
+        ],
+        "phenotypes": [
+          {
+            "antibiotic": "nalidixic acid",
+            "classes": [
+              "quinolone"
+            ],
+            "resistant": true,
+            "variants": [
+              "geneA;;1;;FIX001.1_12_l"
+            ],
+            "pmids": [
+              "111",
+              "222"
+            ]
+          },
+          {
+            "antibiotic": "ciprofloxacin",
+            "classes": [
+              "quinolone"
+            ],
+            "resistant": true,
+            "variants": [
+              "geneA;;1;;FIX001.1_12_l"
+            ],
+            "pmids": [
+              "111",
+              "222"
+            ]
+          }
+        ],
+        "results": "Mutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tNalidixic Acid, Ciprofloxacin\t111\ngeneA p.V17W\tGTG -> TGG\tV -> W\tUnknown\t-",
+        "table": "Chromosomal point mutations - Results\nSpecies: fixture\nGenes: geneA\nMapping methode: blast\n\n\nKnown Mutations\n\nexcluded\n\ngeneA\nMutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tNalidixic Acid, Ciprofloxacin\t111\n\n\nUnknown Mutations \n\ngeneA\nMutation\tNucleotide change\tAmino acid change\ngeneA p.V17W\tGTG -> TGG\tV -> W\n"
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Alignment;
 namespace Seqeron.Genomics.Chromosome;
 
 // Translated protein marker search (tblastn-style; A11-2 of the B10 audit): protein markers against the six-frame
@@ -74,6 +75,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     /// <param name="compositionBasedStatistics">tblastn <c>-comp_based_stats</c>; null (default) = the tblastn default <see cref="CompositionBasedStatistics.Mode2"/> with the
     /// BLAST X-drop extension and the plain matrix with the exhaustive engine; an explicit mode other than None needs the BLAST X-drop extension.</param>
+    /// <param name="segCompatibility">SEG filter of composition-based statistics, see <see cref="FindProteinMarkerHits"/> (default <see cref="SegCompatibility.BlastPlus"/>).</param>
     public static CompletenessResult AssessProteinCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string GeneId, string Sequence)> proteinMarkers,
@@ -86,7 +88,8 @@ public static partial class GenomeAssemblyAnalyzer
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
         ProteinExtension extension = ProteinExtension.BlastXDrop,
-        CompositionBasedStatistics? compositionBasedStatistics = null)
+        CompositionBasedStatistics? compositionBasedStatistics = null,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -106,7 +109,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (string marker in markers)
         {
             var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension,
-                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow));
+                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow), segCompatibility);
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: single++; break;
@@ -144,6 +147,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     /// <param name="compositionBasedStatistics">tblastn <c>-comp_based_stats</c>; null (default) = <see cref="CompositionBasedStatistics.Mode2"/> with the BLAST X-drop
     /// extension, the plain matrix with the exhaustive engine; an explicit mode other than None needs the BLAST X-drop extension.</param>
+    /// <param name="segCompatibility">SEG filter of the subject window used by composition-based statistics: <see cref="SegCompatibility.BlastPlus"/> (default, what
+    /// <c>tblastn</c> masks) or <see cref="SegCompatibility.None"/> (every segment of a left trim kept, the earlier behaviour).</param>
     /// <returns>Hits ordered by strand ('+' first), sequence order, then start.</returns>
     public static IReadOnlyList<MarkerHit> FindProteinMarkerHits(
         string proteinMarker,
@@ -154,7 +159,8 @@ public static partial class GenomeAssemblyAnalyzer
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
         ProteinExtension extension = ProteinExtension.BlastXDrop,
-        CompositionBasedStatistics? compositionBasedStatistics = null)
+        CompositionBasedStatistics? compositionBasedStatistics = null,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -163,7 +169,7 @@ public static partial class GenomeAssemblyAnalyzer
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
         return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs, geneticCode), seqs.Sum(s => (long)s.Sequence.Length),
             neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension,
-                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow));
+                ResolveCompositionBasedStatistics(compositionBasedStatistics, extension, twoHitWindow), segCompatibility);
     }
 
     // tblastn runs -comp_based_stats 2 unless told otherwise; the exhaustive engine (and one-hit seeding, which has no tblastn counterpart) keeps the plain matrix
@@ -206,20 +212,12 @@ public static partial class GenomeAssemblyAnalyzer
         return result;
     }
 
-    // BLAST+ neighbouring words (blast_aalookup.c s_AddWordHitsCore) run over the whole subject alphabet, so a translated word
-    // with a stop ('*') or an ambiguous residue (X from an N codon) is a hit when its matrix score reaches T
-    // (e.g. query WWW against W-W-'*': 11 + 11 - 4 = 18 >= 13). Subject letters: ARNDCQEGHILKMFPSTWYVBZX*.
-    private const int SubjectAlphabet = 24;
-
-    private static int SubjectCode(char c)
-    {
-        int i = ProteinAligner.Labels.IndexOf(c);
-        return i is >= 0 and < SubjectAlphabet ? i : -1;
-    }
-
-    // The neighbourhood index (blast_aalookup.c s_AddWordHitsCore over the whole subject alphabet) is shared with the blastp search of
-    // Seqeron.Genomics.Alignment (BlastProteinSearch, B09 WP114): one implementation for tblastn and blastp.
-    private static List<int>?[] BuildNeighborhoodIndex(string marker, int threshold) => BlastProteinSearch.BuildNeighborhoodIndex(marker, threshold);
+    // The word lookup and the scan of a translated frame are those of the protein search engine (BlastProteinSearch.BuildWordIndex /
+    // WordHits, blast_aalookup.c): one implementation for tblastn and blastp. Query words with B / Z / X are seeded, as tblastn does; a
+    // translated word with a stop ('*') or an ambiguous residue (X from an N codon) is a hit when its matrix score reaches T
+    // (e.g. query WWW against W-W-'*': 11 + 11 - 4 = 18 >= 13).
+    private static Dictionary<int, List<int>> BuildNeighborhoodIndex(string marker, int threshold) =>
+        BlastProteinSearch.BuildWordIndex(marker, threshold, ProteinSeedWordSize, matrix: null, masked: null);
 
     private static List<MarkerHit> FindProteinHitsCore(
         string marker,
@@ -231,7 +229,8 @@ public static partial class GenomeAssemblyAnalyzer
         double? maxEValue,
         bool sumStatistics,
         ProteinExtension extension = ProteinExtension.Exhaustive,
-        CompositionBasedStatistics cbs = CompositionBasedStatistics.None)
+        CompositionBasedStatistics cbs = CompositionBasedStatistics.None,
+        SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
         int m = marker.Length;
         bool blast = extension == ProteinExtension.BlastXDrop && window > 0;
@@ -284,7 +283,7 @@ public static partial class GenomeAssemblyAnalyzer
                 if (cbs != CompositionBasedStatistics.None)
                 {
                     foreach (var r in RedoUnderCompositionStatistics(marker, prelim, translated[s], nucLength, stats, spouge, dbLength, sumStatistics,
-                                 lengthAdjustment, searchSpaceEff, candidateCutoff, blastParams, cbs))
+                                 lengthAdjustment, searchSpaceEff, candidateCutoff, blastParams, cbs, segCompatibility))
                     {
                         candidates.Add((r.Hsp.Frame, r.Hsp.Subject.Length, r.Hsp.SStart, r.Hsp.SEnd - 1,
                             new ProteinAlignment(r.Hsp.Score, r.Hsp.QStart, r.Hsp.QEnd - 1, r.Hsp.SStart, r.Hsp.SEnd - 1, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)));
@@ -437,7 +436,7 @@ public static partial class GenomeAssemblyAnalyzer
     private static List<CbsHit> RedoUnderCompositionStatistics(string marker, List<BlastProteinExtension.Hsp> prelim,
         (int Frame, string Protein)[] frames, int nucLength, BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge,
         long dbLength, bool sumStatistics, int lengthAdjustment, long searchSpaceEff, double expect,
-        BlastProteinExtension.Parameters blastParams, CompositionBasedStatistics cbs)
+        BlastProteinExtension.Parameters blastParams, CompositionBasedStatistics cbs, SegCompatibility segCompatibility)
     {
         var result = new List<CbsHit>();
         if (prelim.Count == 0)
@@ -447,7 +446,7 @@ public static partial class GenomeAssemblyAnalyzer
         var proteins = new Dictionary<int, string>();
         foreach (var (frame, protein) in frames)
             proteins[frame] = protein;
-        var settings = new BlastCompositionRedo.Settings((BlastCompositionAdjustment.Mode)(int)cbs, stats.Lambda, blastParams.GappedCutoff, sumStatistics);
+        var settings = new BlastCompositionRedo.Settings((BlastCompositionAdjustment.Mode)(int)cbs, stats.Lambda, blastParams.GappedCutoff, sumStatistics) { SegCompatibility = segCompatibility };
         var aligned = BlastCompositionRedo.RedoOneMatch(marker, prelim, proteins, settings);
         if (aligned.Count == 0)
             return result;
@@ -547,39 +546,31 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     // Word hits of one translated frame in subject-scan order (subject offset ascending, then query offset ascending).
-    private static IEnumerable<(int S, int Q)> ProteinWordHits(string protein, List<int>?[] index) => BlastProteinSearch.WordHits(protein, index);
+    private static IEnumerable<(int S, int Q)> ProteinWordHits(string protein, Dictionary<int, List<int>> index) =>
+        BlastProteinSearch.WordHits(protein, index, ProteinSeedWordSize);
 
     // BLAST two-hit seeding: word hits (neighbourhood words) per diagonal; a hit that does not overlap the previous hit of
     // its diagonal and lies within `window` of it triggers the diagonal (window 0 = every word hit triggers).
-    private static List<int> CollectProteinTriggers(string protein, List<int>?[] index, int m, int window)
+    private static List<int> CollectProteinTriggers(string protein, Dictionary<int, List<int>> index, int m, int window)
     {
         var triggers = new List<int>();
         var last = new int[protein.Length + m];
         Array.Fill(last, int.MinValue);
-        for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
+        foreach (var (j, i) in ProteinWordHits(protein, index))
         {
-            int a = SubjectCode(protein[j]), b = SubjectCode(protein[j + 1]), c = SubjectCode(protein[j + 2]);
-            if (a < 0 || b < 0 || c < 0)
-                continue;
-            var positions = index[(a * SubjectAlphabet + b) * SubjectAlphabet + c];
-            if (positions is null)
-                continue;
-            foreach (int i in positions)
+            int diagonal = j - i; // subject position of marker residue 0
+            int slot = diagonal + m;
+            int previous = last[slot];
+            if (window == 0)
             {
-                int diagonal = j - i; // subject position of marker residue 0
-                int slot = diagonal + m;
-                int previous = last[slot];
-                if (window == 0)
-                {
-                    triggers.Add(diagonal);
-                    continue;
-                }
-                if (previous != int.MinValue && j - previous < ProteinSeedWordSize)
-                    continue; // overlapping hit: keep the earlier one
-                if (previous != int.MinValue && j - previous <= window)
-                    triggers.Add(diagonal);
-                last[slot] = j;
+                triggers.Add(diagonal);
+                continue;
             }
+            if (previous != int.MinValue && j - previous < ProteinSeedWordSize)
+                continue; // overlapping hit: keep the earlier one
+            if (previous != int.MinValue && j - previous <= window)
+                triggers.Add(diagonal);
+            last[slot] = j;
         }
         return triggers;
     }

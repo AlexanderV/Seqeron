@@ -39,6 +39,9 @@ public sealed record AbyssDistanceOptions
     public bool? ReverseForward { get; init; }
     /// <summary>Estimator (default maximum likelihood).</summary>
     public AbyssDistanceMethod Method { get; init; } = AbyssDistanceMethod.MaximumLikelihood;
+
+    /// <summary>Receives the <c>--db</c> counters.</summary>
+    internal SequenceAssembler.AbyssDbCounters? Db { get; init; }
 }
 
 /// <summary>One SAM alignment as read by <c>DistanceEst</c> (the output of <c>abyss-fixmate</c>, sorted by target).</summary>
@@ -132,6 +135,26 @@ public static partial class SequenceAssembler
         int maxDist = options.MaxDistance ?? (degenerate ? 0 : pmf!.MaxValue);
         if (minDist >= maxDist) throw new ArgumentException("The minimum distance must be below the maximum distance.", nameof(options));
         if (contigLengths.Count == 1) return Array.Empty<AbyssDistanceRecord>();
+        var db = options.Db;
+        if (db != null)
+        {
+            db.Add("K", options.Kmer);
+            db.Add("SeedLen", options.SeedLength);
+            db.Add("NumPairs", options.MinPairs);
+            db.Add("FR_orientation", numFr);
+            db.Add("RF_orientation", numRf);
+            db.Add("minDist", minDist);
+            db.Add("maxDist", maxDist);
+            db.Add("mean", AbyssRoundToInt(hist.Mean));
+            db.Add("median", hist.Median);
+            db.Add("sd", AbyssRoundToInt(Math.Sqrt(hist.Variance)));
+            db.Add("n", hist.Size);
+            db.Add("min", hist.Minimum);
+            db.Add("max", hist.Maximum);
+            db.Add("CntgCounted", contigLengths.Count);
+        }
+
+        long totalFragments = 0, duplicateFragments = 0;
 
         var result = new List<AbyssDistanceRecord>();
         var byContig = new SortedDictionary<int, List<AbyssAlignedRead>>();
@@ -175,13 +198,18 @@ public static partial class SequenceAssembler
                 {
                     if (list.Count < options.MinPairs || degenerate) continue;
                     int id1 = node1 / 2;
-                    var est = EstimateAbyssDistance(len0, contigLengths[id1], list, pmf!, options, rf, minDist, maxDist, out int numPairs);
+                    var est = EstimateAbyssDistance(len0, contigLengths[id1], list, pmf!, options, rf, minDist, maxDist, out int numPairs, out int distinct);
+                    totalFragments += list.Count;
+                    duplicateFragments += list.Count - distinct;
                     if (numPairs >= options.MinPairs)
                         strands[sense0].Add(new AbyssDistanceEdge(id1, (node1 & 1) != 0, est, numPairs, pmf!.SampleStdDev(numPairs)));
                 }
             }
             result.Add(new AbyssDistanceRecord(id0, strands[0], strands[1]));
         }
+
+        db?.Add("total_frags", totalFragments);
+        db?.Add("dupl_frags", duplicateFragments);
         return result;
     }
 
@@ -266,7 +294,7 @@ public static partial class SequenceAssembler
     }
 
     private static int EstimateAbyssDistance(int len0, int len1, List<AbyssAlignedRead> pairs, AbyssPmf pmf,
-        AbyssDistanceOptions options, bool rf, int minDist, int maxDist, out int numPairs)
+        AbyssDistanceOptions options, bool rf, int minDist, int maxDist, out int numPairs, out int distinct)
     {
         var fragments = new List<(int, int)>(pairs.Count);
         foreach (var p in pairs)
@@ -281,7 +309,7 @@ public static partial class SequenceAssembler
         var unique = new List<(int, int)>(fragments.Count);
         foreach (var f in fragments)
             if (unique.Count == 0 || unique[^1] != f) unique.Add(f);
-        numPairs = unique.Count;
+        numPairs = distinct = unique.Count;
         if (numPairs < options.MinPairs) return int.MinValue;
 
         var sizes = new List<int>(unique.Count);

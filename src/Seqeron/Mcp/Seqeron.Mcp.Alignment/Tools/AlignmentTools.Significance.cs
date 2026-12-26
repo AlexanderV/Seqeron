@@ -177,7 +177,7 @@ public partial class AlignmentTools
         var subjectList = fastaDb ?? db.Select(x => (x.Id, x.Sequence)).ToList();
         var iterations = BlastpRun.RunDefined(queries, subjectList, subjectMode, arguments);
         var iterationDtos = iterations.Select(it => new BlastpIterationDto(it.QueryId, it.QueryDef, it.QueryLength,
-            [.. it.Rows.Select(r => new BlastpHitDto(r.HitId, r.HitDef, r.HitAccession, new BlastpHspDto(r.HitId, r.Hsp.QueryStart, r.Hsp.QueryEnd, r.Hsp.SubjectStart, r.Hsp.SubjectEnd, r.Hsp.Score, r.Hsp.BitScore, r.Hsp.EValue, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)))], it.Undefined)).ToArray();
+            [.. it.Rows.Select(r => new BlastpHitDto(r.HitId, r.HitDef, r.HitAccession, new BlastpHspDto(r.HitId, r.Hsp.QueryStart + 1, r.Hsp.QueryEnd + 1, r.Hsp.SubjectStart + 1, r.Hsp.SubjectEnd + 1, r.Hsp.Score, r.Hsp.BitScore, r.Hsp.EValue, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)))], it.Undefined)).ToArray();
         var all = iterationDtos.SelectMany(x => x.Hits).Select(h => h.Hsp).ToArray();
         return new BlastpSignificanceResult(all, all.Length, reportedMode, eValue, options.GapOpen, options.GapExtend, databaseLength, options.Matrix, ungapped, iterationDtos, options.UnifiedPValues);
     }
@@ -219,19 +219,19 @@ public partial class AlignmentTools
         return result;
     }
 
-    private static BlastProteinSearch.SegOptions? ParseSeg(string? seg)
+    private static SegOptions? ParseSeg(string? seg)
     {
         if (string.IsNullOrWhiteSpace(seg) || seg.Trim().Equals("no", StringComparison.OrdinalIgnoreCase))
             return null;
         if (seg.Trim().Equals("yes", StringComparison.OrdinalIgnoreCase))
-            return new BlastProteinSearch.SegOptions();
+            return new SegOptions();
         var f = seg.Split([' ', ',', '\t'], StringSplitOptions.RemoveEmptyEntries);
         var ci = System.Globalization.CultureInfo.InvariantCulture;
         if (f.Length != 3 || !int.TryParse(f[0], System.Globalization.NumberStyles.Integer, ci, out int window)
             || !double.TryParse(f[1], System.Globalization.NumberStyles.Float, ci, out double locut)
             || !double.TryParse(f[2], System.Globalization.NumberStyles.Float, ci, out double hicut))
             throw new ArgumentException($"seg '{seg}' is not `no`, `yes` or `window locut hicut`.", nameof(seg));
-        return new BlastProteinSearch.SegOptions(window, locut, hicut);
+        return new SegOptions { Window = window, Locut = locut, Hicut = hicut };
     }
 
     [McpServerTool(Name = "tblastn_sum_statistics", Title = "BLAST+ tblastn — Sum Statistics of Several HSPs of One Subject", ReadOnly = true)]

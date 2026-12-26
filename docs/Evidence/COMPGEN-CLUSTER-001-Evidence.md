@@ -109,6 +109,12 @@
 
 **Reference cross-check:** Python brute force written from the definitions vs. the C# on 12,000 random inputs (2–4 genomes, paralogs, several chromosomes, gap 0–3): 4,249 common intervals and 4,438 teams, 0 mismatches.
 
+## Circular chromosomes (added 2026-12-25, B18 A20)
+
+- Heber S, Stoye J. "Algorithms for Finding Gene Clusters", WABI 2001 (author PDF, techfak.uni-bielefeld.de/~stoye/files/wabi2001final.pdf; opened). §5: a set is a common interval of circular permutations if its elements occur uninterruptedly in each; Lemma 3 (complement); Example 4: (1..6), (245613), (641325) give {123}, {1234}, {1456}, {23}, {456}, {56} besides N and N minus one element. §6: mixed circular/linear multichromosomal genomes; Example 5: {(1234),(5678)} and {(13567),(248)}, all circular: {56} is common, its complement is not.
+- Béal, Bergeron, Corteel, Raffinot. "An algorithmic view of gene teams", TCS 320:395 (HAL hal-00619206; opened). §5.2: distance on a circle measured also across position L = 0; δ-chain = δ-chain of some rotation; circular δ-chain goes all around.
+- Cross-check: Python brute force from these definitions vs C#, 25,000 random inputs, 4,964 common intervals and 10,799 teams, 0 mismatches.
+
 ## Assumptions
 
 1. **`maxGap`** — number of other genes allowed between neighbouring members, δ = `maxGap` + 1 in gene ranks ([He & Goldwasser] allows any position unit). `maxGap` = 0 (default) reports all common intervals; `maxGap` > 0 reports δ-teams. (Until 2026-12-23 the parameter was accepted and ignored.)

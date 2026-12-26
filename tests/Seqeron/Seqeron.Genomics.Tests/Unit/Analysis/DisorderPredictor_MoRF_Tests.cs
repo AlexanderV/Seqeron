@@ -54,9 +54,8 @@ public class DisorderPredictor_MoRF_Tests
 
     /// <summary>
     /// PredictMoRFs uses only per-residue TOP-IDP scores, so it must not be blocked by the
-    /// DISORDER-REGION-001 guard on the uncalibrated per-region Confidence (previously it called
-    /// PredictDisorder and threw SeqeronLimitationException under the library default Moderate
-    /// and under Strict). Same coordinates/score as M1.
+    /// limitation guard (the per-region Confidence and its guard were deleted, R3-A8.2; it once
+    /// threw SeqeronLimitationException under Moderate and Strict). Same coordinates/score as M1.
     /// </summary>
     [TestCase(Seqeron.Genomics.Core.LimitationMode.Moderate)]
     [TestCase(Seqeron.Genomics.Core.LimitationMode.Strict)]

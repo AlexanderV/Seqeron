@@ -123,6 +123,7 @@ Evidence = the batch report / Evidence document of the unit (`docs/Evidence/<UNI
 | BBMap / BBDuk | BBTools licence (custom) | `Analysis/SequenceComplexity.cs`: entropy masking port | custom | NEEDS OWNER DECISION (section 5) |
 | Pfam, ABIS-Seq, REBASE (via Biopython), Cosmic / ClinVar-style lookup tables | CC0, CC BY 4.0, Biopython licence (REBASE allenz columns: Copyright Richard J. Roberts - redistribution question, see B08 report) | embedded data resources | data | NOTICE; REBASE allenz columns: NEEDS OWNER DECISION |
 | scipy, numpy, R (stats), Jellyfish, CD-HIT, bwa, seqtk, sdust, GATK, Ensembl VEP, maftools, sigminer, deconstructSigs, CheckM, QUAST, InterProScan, ViennaRNA, pknotsRG, ChouFasman, seqinr, ape, micropan (rest), epigeneticclock, methylKit, INVAR, facets, msisensor, LOHHLA, oncokb, STAR-Fusion, arriba, breakdancer, cBioPortal | various | cited as oracles or as the published source of a formula; the batch reports record no ported code | consulted / oracle | none |
+| ViennaRNA 2.x parameter file `rna_turner1999.par` (data only, no ViennaRNA code) | ViennaRNA licence (custom: no redistribution for a fee beyond media costs, credit, contact for commercial products) | `Analysis/Resources/ViennaRNA/rna_turner1999.par`, bundled unchanged in the MIT `Seqeron.Genomics.Analysis` (B12, from `master`); `COPYING` + `NOTICE.md` next to it, `docs/THIRD_PARTY_DATA.md`, README "License" | custom, not MIT | owner decision taken 2026-12-25 (QUEUE.md: bundle with authors and licence) |
 
 
 

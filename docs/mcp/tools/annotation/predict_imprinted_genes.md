@@ -25,7 +25,7 @@ Flags candidate imprinted genes from allele-specific methylation (maternal- and 
   (normal-tissue β between the two parental values and within 0.25–0.75). Its Limma P < 0.05 leg needs per-probe data and is not
   evaluated.
 
-The former `Legacy` criterion (|Δ| >= `minDifference` 0.4, relative score, `hasDMR = |Δ| > 0.5`; all library policy, unsourced) was **retired** from the tool (R2-A7.2); the C# `EpigeneticsAnalyzer.PredictImprintedGenes` now is the Akbari 2022 call and the old formulas survive only as the `[Obsolete]` `PredictImprintedGenesLegacy`.
+The former `Legacy` criterion (|Δ| >= `minDifference` 0.4, relative score, `hasDMR = |Δ| > 0.5`; all library policy, unsourced) was **retired** from the tool (R2-A7.2); the C# `EpigeneticsAnalyzer.PredictImprintedGenes` now is the Akbari 2022 call and the old formulas and `PredictImprintedGenesLegacy` were deleted (R3-A8.1).
 
 For the published criteria `imprintingScore` is |Δ| and `hasDMR` is `true` (the gene passed the criterion);
 `parentalOrigin` is **Maternal** when the maternal allele is the more methylated one, otherwise **Paternal** (the methylated
@@ -34,7 +34,7 @@ models whose parameters are not published and are not implemented.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1277)
+- Source: [EpigeneticsAnalyzer.cs#L1307](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1307)
 
 ## Input Schema
 

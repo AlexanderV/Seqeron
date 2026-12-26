@@ -3,8 +3,8 @@
 **Test Unit ID:** META-TETRA-001
 **Area:** Metagenomics
 **Algorithm:** TETRA Tetranucleotide Z-score Signature
-**Status:** ☑ Validated — independent Stage A/B re-validation complete (2026-06-25), State CLEAN
-**Last Updated:** 2026-06-25
+**Status:** ☑ Validated — review B17 (2026-12-23), State FIXED (strand-junction words)
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -21,48 +21,52 @@
 
 `CalculateTetranucleotideZScores(string)`, `TetranucleotideZScoreCorrelation(string, string)`
 
-- **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs` (:674, :706; helpers :724/:758/:791/:815/:825)
-- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs`
+- **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs`
+- **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs`
+- **Canonical building blocks:** `KmerAnalyzer.CountKmers` (ACGT only), `KmerAnalyzer.GenerateAllKmers(4)`,
+  `DnaSequence.GetReverseComplementString`, `StatisticsHelper.PearsonCorrelation`.
+- **MCP:** `tetranucleotide_zscores` / `tetranucleotide_correlation`.
 
-## 3. Formulas (validated against sources)
+## 3. Formulas
+
+N(·) = overlapping occurrences on the sequence plus those on its reverse complement, each strand counted
+separately (pyani `tetra.py`); words with a non-ACGT symbol are not counted.
 
 - Expected count: **E(n1n2n3n4) = N(n1n2n3)·N(n2n3n4) / N(n2n3)**
 - Variance (Schbath): **var = E · [N(n2n3) − N(n1n2n3)]·[N(n2n3) − N(n2n3n4)] / N(n2n3)²**
-- Z-score: **Z = (N(n1n2n3n4) − E) / √var**
-- Sequence extended by its reverse complement before counting (strand-symmetry).
+- Z-score: **Z = (N(n1n2n3n4) − E) / √var**, for all 256 words
 - Comparison: **Pearson r** of the two aligned 256-component z-vectors.
 
 ## 4. Contract / Invariants
 
-- R: correlation ∈ [−1, 1]; identical signatures → r = 1; zero-variance vector → r = 0 (not NaN).
-- INV (z(ACGT)=√5): for `ACGTACGTGGCC`, z(ACGT) = √5 = 2.2360679775 — derived from E=3.2, var=0.128.
-- INV (strand symmetry): z(w) = z(reverse-complement(w)) for all 256 words.
-- Degenerate: N(n2n3)=0 or var≤0 → z=0. Null/empty/single-base → all-zero 256-map.
-- D: deterministic.
+- Correlation ∈ [−1, 1]; identical non-constant signatures → 1; constant signature → 0 (not NaN).
+- z(ACGT) = √6 for `ACGTACGTTCGA` (E = 8/3, var = 8/27).
+- z(w) = z(reverse-complement(w)) for all 256 words.
+- N(n2n3)=0 or var≤0 → z=0. Null/empty/no run of 4 ACGT bases → all-zero 256-map.
+- Contigs joined with `N` pool their counts; contig orientation does not matter.
 
-## 5. Cross-check / Differential Oracle
+## 5. Reference oracle (`tools/review/oracles/B17/tetra_oracle.py`, 300 random pairs with N/IUPAC/lowercase)
 
-- **Reference:** independent Python reimplementation of the Teeling/Schbath equations (this session).
-- **Numbers:** z(ACGT)=√5; Pearson ±1 on linear vectors; r_similar 0.6365 > r_dissimilar ≈0; strand-symmetry max diff 0.0. Comparison tolerance z-vector ±1e-10.
+- Library vs the formula (per-strand counting): max |Δz| = 0, max |Δr| = 7e-16.
+- A parametrised port equals pyani 0.2.12 and master exactly (max |Δz| = 0).
+- pyani deviates from the formula: only observed words are scored; zero variance gives 1/N(n2n3)²; the last
+  tetranucleotide window of each strand is not counted. Library vs pyani as is: max |Δr| = 0.42 (short
+  inputs), 0.004 for inputs of at least 5 kb. These are not reproduced.
 
 ## 6. Test Map (fixture → spec)
 
 | Test | Asserts |
 |------|---------|
-| M-Z1 | z(ACGT)=√5 (hand-derived formula) |
+| M-Z1 | z(ACGT)=√6 (hand-derived) |
 | M-Z2 | 256-component signature, keyed by 4-mers |
-| M-Z3 | absent middle dinucleotide / all-same base → z=0 |
+| M-Z3 | absent middle dinucleotide → z=0 |
 | M-Z4 | null/empty/single-base → all-zero |
-| M-Z5 | non-ACGT + case ignored |
+| M-Z5 | case ignored |
 | M-Z6 | self-correlation = 1.0 |
-| M-Z7 | similar > dissimilar (discriminative) |
+| M-Z7 | similar > dissimilar |
 | M-Z8 | correlation symmetric |
-| M-Z9 | strand symmetry z(w)=z(rc(w)) ∀w |
-| S-Z1 | correlation vs empty = 0 (not NaN) |
-
-## 7. Validation Checklist (restored ☑)
-
-- [x] Stage A: every source retrieved this session; formulas confirmed against publications + corroborating literature.
-- [x] Stage B: implementation reviewed line-by-line against the formulas; cross-checked vs independent oracle.
-- [x] Full unfiltered `dotnet test Seqeron.sln -c Debug` — Failed: 0 (Genomics 18761 passed).
-- [x] Flip `☐ → ☑` in `ALGORITHMS_CHECKLIST_V2.md` and the 10 `docs/checklists/*.md`.
+| M-Z9 | strand symmetry z(w)=z(rc(w)) |
+| M-Z10 | no word across the strand junction |
+| M-Z11 | oracle z-scores and correlation |
+| M-Z12 | N-joined contigs independent of contig orientation |
+| S-Z1 | correlation vs empty = 0 |

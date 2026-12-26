@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L774",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L804",
   "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012).",
   "inputSchema": {
     "type": "object",

@@ -1,0 +1,12 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+C07	the refusal of a tree without a record table names the wrong parameter	CollectionIndex.cs	killed	1	no	ATreeWithoutARecordTable_IsRefusedByName_WithTheWayOut;TheMessagesOfTheRefusals_NameTheirParts	96
+C17	Locate with no room for a hit goes through the whole search	CollectionIndex.cs	killed	1	no	Locate_WithNoRoomForAHit_WritesNothing_AndRefusesNothingElse_InASeparatedAndInALegacyCollection	98
+C21	the reverse strand is not skipped by what the forward strand has	CollectionIndex.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;Forward_Reverse_AndBoth_AreTheStrandsOfTheOracle_OnAHandMadeCollection;Skip_AcrossTheTwoStrands_PagesEveryHitOnce_AndEmptySpansWriteNothing (+3)	86
+C29	the refusal names the last separator, not the first	CollectionIndex.cs	killed	1	yes	PatternThatHoldsTheSeparator_IsRefusedByName_WithTheLetterAndItsIndex_InASeparatedContainer_NotInALegacyOne	88
+C38	the reverse of the pattern is not the reverse complement	CollectionIndex.cs	killed	1	yes	APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;ConcurrentReaders_FourThreads_OverOneCollectionIndex_GiveEqualAnswers_AndThePassIsBuiltOnce;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument (+12)	85
+C41	a position that is a separator is accepted by the map lookup	CollectionIndex.cs	SURVIVED	1	-		92
+C43	the offset on the reverse strand is the forward offset	CollectionIndex.cs	BUILD-FAIL	-	-	S1481	40
+C48	a pattern that is not found is located as the rank 0	CollectionIndex.cs	killed	1	yes	ASuffixArrayEntryThatIsASeparator_IsRefusedByName_WhenAHitIsMappedToItsDocument_AndNotWhenOnlyTheSliceIsCounted;APalindrome_IsCountedTwice_OnceOnEachStrand_AtTheSameInterval;EmptyDocuments_AtTheStart_InTheMiddle_AndAtTheEnd_OwnNoHit_AndNoDocument (+7)	82
+C54	a full page of a legacy collection does not report what it has seen	CollectionIndex.cs	SURVIVED	1	-		92
+C60	the crossing occurrences are not removed when the slice is larger than the zones	CollectionIndex.cs	killed	1	yes	APatternLongerThanTheLastDocument_IsCountedInALegacyCollection_WhereTheSliceIsLargerThanTheBorderZones;LegacyContainer_CountLocate_EqualTheBorderFilterOracle;S36Containers_AreReadByTheCollectionIndex_SeparatedAndLegacy (+1)	87
+C67	the text end is not checked in the read of the zone	CollectionIndex.cs	SURVIVED	1	-		89

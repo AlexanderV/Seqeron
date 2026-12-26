@@ -2,27 +2,12 @@ namespace Seqeron.Genomics.Tests.Mutation;
 
 /// <summary>
 /// Targeted mutation-killing tests for MetagenomicsAnalyzer.cs (checklist 04 rows 53-57,
-/// 194-197). The differential-abundance / Welch t-test path (DifferentialAbundance +
-/// CalculateTTestPValue) was entirely untested, leaving a large block of Stryker survivors.
-/// These pin the published Welch two-sample t-test (normal-approximation p-value) and the
-/// log2 fold-change / significance rule against independent ground truth.
+/// 194-197). They pin DifferentialAbundance (Welch two-sample t-test, p-value of R t.test / scipy
+/// ttest_ind(equal_var=False), and the log2 fold-change / significance rule) to sourced values.
 /// </summary>
 [TestFixture]
 public class MetagenomicsAnalyzerMutationTests
 {
-    // Independent Welch two-sample t-test with normal-approximation p-value (the theory):
-    //   var_i = Σ(x−mean)²/(n−1);  se = √(var1/n1 + var2/n2);  t = |m1−m2|/se;
-    //   p = 2·(1 − Φ(t)).  Φ = StatisticsHelper.NormalCDF (Infrastructure, not mutated).
-    private static double ExpectedWelchP(double[] g1, double[] g2)
-    {
-        double m1 = g1.Average(), m2 = g2.Average();
-        double v1 = g1.Sum(x => (x - m1) * (x - m1)) / (g1.Length - 1);
-        double v2 = g2.Sum(x => (x - m2) * (x - m2)) / (g2.Length - 1);
-        double se = Math.Sqrt(v1 / g1.Length + v2 / g2.Length);
-        double t = Math.Abs(m1 - m2) / se;
-        return 2 * (1 - StatisticsHelper.NormalCDF(t));
-    }
-
     private static IReadOnlyDictionary<string, double>[] Samples(string taxon, params double[] values) =>
         values.Select(v => (IReadOnlyDictionary<string, double>)
             new Dictionary<string, double> { [taxon] = v }).ToArray();
@@ -38,19 +23,20 @@ public class MetagenomicsAnalyzerMutationTests
 
         result.Taxon.Should().Be("T");
         result.FoldChange.Should().BeApproximately(Math.Log2(5.0 / 2.0), 1e-9, "log2(mean2/mean1)");
-        result.PValue.Should().BeApproximately(ExpectedWelchP(new[] { 1.0, 2, 3 }, new[] { 4.0, 5, 6 }), 1e-9);
+        result.PValue.Should().BeApproximately(0.021311641128756713, 1e-12,
+            "scipy ttest_ind([1,2,3],[4,5,6], equal_var=False) = R t.test");
         result.Significant.Should().BeTrue("p < 0.05 and |log2FC| > 1");
     }
 
     [Test]
     public void DifferentialAbundance_EqualMeans_NotSignificant_PValueOne()
     {
-        // Equal means → t = 0 → p = 2·(1 − Φ(0)) = 1.0; fold change 1 → log2FC 0 → not significant.
+        // Equal means → t = 0 → p = 1.0; fold change 1 → log2FC 0 → not significant.
         var c1 = Samples("T", 2, 4, 6); // mean 4
         var c2 = Samples("T", 3, 4, 5); // mean 4
         var result = MetagenomicsAnalyzer.DifferentialAbundance(c1, c2).Single();
 
-        result.PValue.Should().BeApproximately(1.0, 1e-6); // t=0 ⇒ 2·(1−Φ(0)); Φ via Erf approx
+        result.PValue.Should().BeApproximately(1.0, 1e-12);
         result.FoldChange.Should().BeApproximately(0.0, 1e-9);
         result.Significant.Should().BeFalse();
     }
@@ -85,7 +71,7 @@ public class MetagenomicsAnalyzerMutationTests
     [Test]
     public void DifferentialAbundance_ZeroBaselineMean_FoldChangeIsPositiveInfinityDirection()
     {
-        // mean1 == 0, mean2 > 0 → fold change +∞ → log2 of (clamped) large value is positive/large.
+        // mean1 == 0, mean2 > 0 → log2(mean2/mean1) = +∞.
         var c1 = Samples("T", 0, 0, 0);
         var c2 = Samples("T", 4, 5, 6);
         var result = MetagenomicsAnalyzer.DifferentialAbundance(c1, c2).Single();

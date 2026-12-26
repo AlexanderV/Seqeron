@@ -142,7 +142,7 @@ public sealed partial class Plan7ProfileHmm
     }
 
     /// <summary>The Forward/Backward part of a P7_OPROFILE and the routines that run on it.</summary>
-    private sealed class SseProfile
+    private sealed partial class SseProfile
     {
         // offsets inside a node block of tfv: p7O_BM, MM, IM, DM, MD, MI, II; the DD vectors follow at 7Q
         private const int OBM = 0, OMM = 1, OIM = 2, ODM = 3, OMD = 4, OMI = 5, OII = 6;
@@ -627,6 +627,9 @@ public sealed partial class Plan7ProfileHmm
         }
 
         private static float Cell(SseMatrix ox, int i, int k, int state, int nq) => k < 1 ? 0f : ox.Row(i)[3 * ((k - 1) % nq) + state].GetElement((k - 1) / nq);
+
+        /// <summary>Posterior probability of an M or I trace step in the <see cref="Decoding"/> matrix (<c>get_postprob</c>, optacc.c).</summary>
+        public float Posterior(SseMatrix pp, TraceStep s) => Cell(pp, s.I, s.K, s.St == StM ? XM : XI, _q);
 
         // transition probability into node k (OBM..ODM) or out of it (OMD..OII); T->D uses OutDd
         private float Tf(int k, int t) => _tfv[7 * ((k - 1) % _q) + t].GetElement((k - 1) / _q);

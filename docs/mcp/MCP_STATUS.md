@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 1040 MCP tools across 23 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 1073 MCP tools across 23 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 1040 | 1040 |
-| Schema+Binding tests | 1040 | 1040 |
-| Docs (.md + .mcp.json) | 1040 | 1040 |
+| Gold-standard binding | 1073 | 1073 |
+| Schema+Binding tests | 1073 | 1073 |
+| Docs (.md + .mcp.json) | 1073 | 1073 |
 
 ## Per-server summary
 
@@ -20,11 +20,11 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 138 | 138/138 | 138/138 | 138/138 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 191 | 191/191 | 191/191 | 191/191 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 143 | 143/143 | 143/143 | 143/143 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 197 | 197/197 | 197/197 | 197/197 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 185 | 185/185 | 185/185 | 185/185 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 83 | 83/83 | 83/83 | 83/83 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -173,7 +173,7 @@
 | 61 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 62 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 138 tools
+### Alignment (Seqeron.Mcp.Alignment) — 143 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -315,6 +315,11 @@
 | 136 | `trim_read_pairs` | ☑ | ☑ | ☑ |
 | 137 | `write_big_alignment` | ☑ | ☑ | ☑ |
 | 138 | `write_coordinate_alignment` | ☑ | ☑ | ☑ |
+| 139 | `bwa_bwasw` | ☑ | ☑ | ☑ |
+| 140 | `velveth_no_hash` | ☑ | ☑ | ☑ |
+| 141 | `align_reads` | ☑ | ☑ | ☑ |
+| 142 | `sga_preprocess` | ☑ | ☑ | ☑ |
+| 143 | `estimate_idba_insert_distance` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 
@@ -532,7 +537,7 @@
 | 25 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
 | 26 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 191 tools
+### Analysis (Seqeron.Mcp.Analysis) — 197 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -727,8 +732,14 @@
 | 189 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 190 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 191 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
+| 192 | `dcj_distance` | ☑ | ☑ | ☑ |
+| 193 | `find_conserved_genes` | ☑ | ☑ | ☑ |
+| 194 | `find_paralogs` | ☑ | ☑ | ☑ |
+| 195 | `search_homology_hits` | ☑ | ☑ | ☑ |
+| 196 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
+| 197 | `hmmalign` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 181 tools
+### Annotation (Seqeron.Mcp.Annotation) — 185 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -913,6 +924,10 @@
 | 179 | `triplet_svm_decision_value` | ☑ | ☑ | ☑ |
 | 180 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 181 | `variants_to_vcf` | ☑ | ☑ | ☑ |
+| 182 | `analyze_hairpindex` | ☑ | ☑ | ☑ |
+| 183 | `find_three_prime_compensatory_sites` | ☑ | ☑ | ☑ |
+| 184 | `impute_knn` | ☑ | ☑ | ☑ |
+| 185 | `epigenetic_age_cohort` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 
@@ -1006,7 +1021,7 @@
 | 86 | `window_masker_thresholds` | ☑ | ☑ | ☑ |
 | 87 | `windowmasker_counts` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -1029,6 +1044,24 @@
 | 17 | `predict_functions` | ☑ | ☑ | ☑ |
 | 18 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
 | 19 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 20 | `binomial_mixture_estimate` | ☑ | ☑ | ☑ |
+| 21 | `build_bracken_distribution` | ☑ | ☑ | ☑ |
+| 22 | `chao_pan_genome_size` | ☑ | ☑ | ☑ |
+| 23 | `differential_abundance_aldex2` | ☑ | ☑ | ☑ |
+| 24 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
+| 25 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
+| 26 | `find_amr_elements` | ☑ | ☑ | ☑ |
+| 27 | `find_length_biased_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 28 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 29 | `find_point_mutations` | ☑ | ☑ | ☑ |
+| 30 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 31 | `fit_core_new_gene_decay` | ☑ | ☑ | ☑ |
+| 32 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 33 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 34 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
+| 35 | `align_gene_sequences` | ☑ | ☑ | ☑ |
+| 36 | `genome_fluidity` | ☑ | ☑ | ☑ |
+| 37 | `fit_pan_genome_power_law` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 83 tools
 

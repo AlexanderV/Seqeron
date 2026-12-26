@@ -1,7 +1,7 @@
 # Provenance and licence - `CollinearityChainer.cs`
 
 **Used by:** `ChromosomeAnalyzer.FindSyntenyBlocks`, `FindCollinearBlocks`, `FindCollinearBlocksWithinGenome`, `AlignCollinearBlocks`,
-`FindTandemPairs` (CHROM-SYNT-001).
+`FindTandemPairs` (CHROM-SYNT-001); `ComparativeGenomics.FindSyntenicBlocks*` and `CompareGenomes` (COMPGEN-SYNTENY-001).
 
 ## Source
 

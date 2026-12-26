@@ -81,7 +81,7 @@ public sealed record BlastpArguments
     public long SearchSpace { get; init; }
 
     /// <summary><c>-seg</c> (null = no).</summary>
-    public BlastProteinSearch.SegOptions? Seg { get; init; }
+    public SegOptions? Seg { get; init; }
 
     /// <summary><c>-soft_masking</c>.</summary>
     public bool SoftMasking { get; init; }
@@ -194,10 +194,35 @@ public sealed record BlastpArguments
             edge ??= BlastHspFilters.BestHitScoreEdgeDefault;
         }
 
-        return new BlastProteinSearch.Options((BlastCompositionAdjustment.Mode)comp, EValue ?? 10.0, GapOpen ?? open, GapExtend ?? extend, threshold, WindowSize, wordSize, matrix.Name,
-            XDropUngap ?? BlastProteinExtension.UngappedXDropBits, XDropGap ?? BlastProteinExtension.GappedXDropBits, XDropGapFinal ?? BlastProteinExtension.FinalXDropBits,
-            Ungapped, DbSize, SearchSpace, Seg, SoftMasking, LowercaseMasking, MaxTargetSeqs ?? 500, MaxHsps ?? 0, qcov, CullingLimit ?? 0, overhang, edge, SubjectBestHit, UseSwTback, UnifiedPValues: unified);
-
+        return new BlastProteinSearch.Options
+        {
+            CompositionBasedStatistics = (BlastCompositionAdjustment.Mode)comp,
+            MaxEValue = EValue ?? 10.0,
+            GapOpen = GapOpen ?? open,
+            GapExtend = GapExtend ?? extend,
+            NeighborhoodThreshold = threshold,
+            TwoHitWindow = WindowSize,
+            WordSize = wordSize,
+            Matrix = matrix.Name,
+            XDropUngap = XDropUngap ?? BlastProteinExtension.UngappedXDropBits,
+            XDropGap = XDropGap ?? BlastProteinExtension.GappedXDropBits,
+            XDropGapFinal = XDropGapFinal ?? BlastProteinExtension.FinalXDropBits,
+            Ungapped = Ungapped,
+            EffectiveDatabaseLength = DbSize == 0 ? null : DbSize, // -dbsize 0 is the real length
+            SearchSpace = SearchSpace,
+            Seg = Seg,
+            SoftMasking = SoftMasking,
+            LowercaseMasking = LowercaseMasking,
+            MaxTargetSequences = MaxTargetSeqs ?? 500,
+            MaxHsps = MaxHsps ?? 0,
+            QueryCoverageHspPercent = qcov,
+            CullingLimit = CullingLimit ?? 0,
+            BestHitOverhang = overhang,
+            BestHitScoreEdge = edge,
+            SubjectBestHit = SubjectBestHit,
+            SmithWatermanTraceback = UseSwTback,
+            UnifiedPValues = unified,
+        };
     }
 
     /// <summary>
@@ -226,7 +251,7 @@ public sealed record BlastpArguments
 /// <param name="HitId"><c>Hit_id</c>.</param>
 /// <param name="HitDef"><c>Hit_def</c>.</param>
 /// <param name="HitAccession"><c>Hit_accession</c>.</param>
-/// <param name="Hsp">The HSP (query coordinates relative to the whole query, also under <c>-query_loc</c>).</param>
+/// <param name="Hsp">The HSP (0-based inclusive coordinates; the query ones relative to the whole query, also under <c>-query_loc</c>).</param>
 /// <param name="HitLength"><c>Hit_len</c>: the length of the sequence the report shows for the subject.</param>
 public sealed record BlastpRow(string HitId, string HitDef, string HitAccession, BlastProteinSearch.Hit Hsp, int HitLength = 0);
 
@@ -419,7 +444,7 @@ public static class BlastpRun
             subjectSearch[j] = first[..own[nq + j].Length];
         }
 
-        var database = subjectSearch.Select((s, k) => (k.ToString(CultureInfo.InvariantCulture), s)).ToList();
+        var database = new BlastProteinSearch.Database(subjectSearch);
         var errors = new string?[nq];
         var queryList = new List<string>();
         for (int k = 0; k < nq; k++)
@@ -528,10 +553,10 @@ public static class BlastpRun
             // blastp 2.12.0 with unified p-values reads the context of the next query of the run (none behind the last)
             var searchOptions = options with { NextQueryLength = r + 1 < ranges.Count ? ranges[r + 1].Query.Length : null };
             var rows = new List<BlastpRow>();
-            List<BlastProteinSearch.Hit> hits;
+            IReadOnlyList<BlastProteinSearch.Hit> hits;
             try
             {
-                hits = BlastProteinSearch.Search(query, database, searchOptions);
+                hits = database.Search(query, searchOptions);
             }
             catch (NotSupportedException e) when (options.UnifiedPValues && r + 1 == ranges.Count && e.Message.StartsWith("undefined behaviour", StringComparison.Ordinal))
             {
@@ -543,7 +568,7 @@ public static class BlastpRun
             int hitSubject = -1;
             foreach (var h in hits)
             {
-                int j = int.Parse(h.SubjectId, CultureInfo.InvariantCulture);
+                int j = h.SubjectIndex;
                 if (!(subjectMode && hitSubject >= 0 && all[nq + hitSubject].Asked is { } first && all[nq + j].Asked is { } next && BlastDefline.SameIteration(first, next)))
                     hitSubject = j;
                 Name(nq + j);
@@ -560,10 +585,17 @@ public static class BlastpRun
                     var queryCodes = BlastProteinExtension.Codes(queryList[k]);
 
                     var subjectCodes = BlastProteinExtension.Codes(countedSubject);
-                    var (identities, positives, columns) = h.SubjectEnd > countedSubject.Length
-                        ? BlastProteinExtension.CountContiguous(h.Script!, h.QueryStart - 1 + offset, h.SubjectStart - 1, queryCodes, subjectCodes, matrixScores)
-                        : BlastProteinExtension.Count(h.Script!, h.QueryStart - 1 + offset, h.SubjectStart - 1, queryCodes, subjectCodes, matrixScores);
-                    hsp = hsp with { Identities = identities, Positives = positives, Columns = columns };
+                    bool pastEnd = h.SubjectEnd + 1 > countedSubject.Length;
+                    var (identities, positives, columns) = pastEnd
+                        ? BlastProteinExtension.CountContiguous(h.Script!, h.QueryStart + offset, h.SubjectStart, queryCodes, subjectCodes, matrixScores)
+                        : BlastProteinExtension.Count(h.Script!, h.QueryStart + offset, h.SubjectStart, queryCodes, subjectCodes, matrixScores);
+                    string subjectRow = pastEnd
+                        ? countedSubject.Substring(Math.Min(h.SubjectStart, countedSubject.Length), Math.Clamp(countedSubject.Length - h.SubjectStart, 0, columns))
+                        : BlastProteinSearch.AlignedRows(query, countedSubject, new BlastProteinExtension.Hsp
+                        {
+                            QStart = h.QueryStart, SStart = h.SubjectStart, Columns = h.Columns, Script = [.. h.Script!],
+                        }).Subject;
+                    hsp = hsp with { Identities = identities, Positives = positives, Columns = columns, AlignedSubject = subjectRow.ToUpperInvariant() };
                 }
 
                 // a sequence of the run that is named like a database sequence (gnl|BL_ORD_ID|k) has no identifier of its own: the report gives it the first word of its title

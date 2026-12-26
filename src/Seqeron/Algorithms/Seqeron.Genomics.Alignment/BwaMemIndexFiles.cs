@@ -12,9 +12,11 @@ public sealed partial class BwaMemIndex
 
     private readonly string[] _annotations;     // bntann1_t::anno, "" when there is none
     private readonly bool[] _isAlt;             // bntann1_t::is_alt
+    private readonly (long Offset, int Length)[] _holes;   // bntamb1_t (.amb): the runs of ambiguous bases
 
-    private BwaMemIndex(string[] names, int[] lengths, string[] annotations, bool[] isAlt, byte[] pac, long lPac, uint[] bwtData, long[] sa, long saInterval, long primary, long[] l2)
+    private BwaMemIndex(string[] names, int[] lengths, string[] annotations, bool[] isAlt, byte[] pac, long lPac, uint[] bwtData, long[] sa, long saInterval, long primary, long[] l2, (long Offset, int Length)[] holes)
     {
+        _holes = holes;
         _names = names;
         _lengths = lengths;
         _offsets = Offsets(lengths);
@@ -115,10 +117,15 @@ public sealed partial class BwaMemIndex
 
         if (total != lPac) throw new InvalidDataException($"{prefix}.ann: the sequence lengths do not add up.");
 
-        // .amb: "l_pac n_seqs n_holes", then the runs of ambiguous bases (not used by bwa mem, only checked)
+        // .amb: "l_pac n_seqs n_holes", then the runs of ambiguous bases (XN of bwa bwasw)
         var amb = new FieldReader(Encoding.UTF8.GetString(File.ReadAllBytes(prefix + ".amb")), prefix + ".amb");
         if (amb.Number() != lPac || amb.Number() != count) throw new InvalidDataException($"{prefix}: inconsistent .ann and .amb files.");
-        for (long holes = amb.Number(); holes > 0; holes--) { amb.Number(); amb.Number(); amb.Word(); }
+        var holes = new (long Offset, int Length)[checked((int)amb.Number())];
+        for (int i = 0; i < holes.Length; i++)
+        {
+            holes[i] = (amb.Number(), checked((int)amb.Number()));
+            amb.Word();
+        }
 
         // .pac: the forward sequence, 4 bases per byte
         var pac = new byte[(lPac + 3) / 4];
@@ -163,7 +170,7 @@ public sealed partial class BwaMemIndex
         }
 
         IReadOnlyList<string>? alt = !ignoreAlt && File.Exists(prefix + ".alt") ? ParseAltFile(Encoding.UTF8.GetString(File.ReadAllBytes(prefix + ".alt"))) : null;
-        return new BwaMemIndex(names, lengths, annotations, AltFlags(names, alt), pac, lPac, bwtData, sa, interval, primary, l2);
+        return new BwaMemIndex(names, lengths, annotations, AltFlags(names, alt), pac, lPac, bwtData, sa, interval, primary, l2, holes);
     }
 
     /// <summary>Reads <paramref name="count"/> little-endian values (in pieces: a <c>.bwt</c> can exceed 2 GB).</summary>

@@ -114,7 +114,7 @@ rMATS uses the same flanking-exon conditions for its five classes [4]. An event 
 2. **Detection:** group isoforms by gene, sequence and strand; index their exons, introns, middle exons and terminal exons.
 3. For every exon and intron, look up the partners of the definitions in §2.2 and collect the transcripts per event.
 4. **Differential test:** collect the replicate differences of all testable events, sort them by expression, compare each event with its window.
-5. **Likelihood-ratio test:** integrate the replicate values out by the trapezoidal rule around the peak (step below its width, terms down to e⁻³²), maximize by BFGS with exact gradients from several starting points, once freely and once on the boundary |ψ₁ − ψ₂| = c.
+5. **Likelihood-ratio test:** integrate the replicate values out by the trapezoidal rule around the peak (step below its width, shorter where the binomial likelihood of a replicate changes, terms down to e⁻³²), maximize by BFGS with exact gradients from several starting points, once freely and once on the boundary |ψ₁ − ψ₂| = c.
 
 ### 4.2 Decision Rules
 

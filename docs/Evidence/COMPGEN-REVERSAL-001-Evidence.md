@@ -127,3 +127,39 @@ GRIMM 2.01: unsigned 900 orders (n = 11–20) no difference; signed differences 
 
 - **2026-06-14**: Initial documentation.
 - **2026-12-23**: Exact signed and unsigned distance (review B18, F31).
+
+---
+
+## Revision 2026-12-25: circular genomes and signed sorting scenarios
+
+**Sources opened:** Bergeron, Mixtacki & Stoye, "The inversion distance problem" (URL above, full text): Theorem
+10.21 (an oriented elementary inversion of maximal score creates no unoriented component), Propositions 10.17–10.19
+(cutting and merging components), Definition 10.23 and Theorems 10.24–10.25 with their constructive proofs (optimal
+cover). GRIMM 2.01 `-C` (black box). Meidanis, Walter & Dias 2000 (circular = linear after fixing a gene) was not
+opened; the reduction was confirmed numerically.
+
+**Reference comparisons:** breadth-first search over all reversals on circles modulo rotation and reflection
+(signed n ≤ 8: 10,321,920 orders at n = 8; unsigned n ≤ 9): 0 differences. Breadth-first search on linear signed
+orders n ≤ 8: 0 differences, with every scenario replayed (length = distance, each step lowers it by one). GRIMM
+2.01 `-C`: 3,000 signed (n = 8–80) and 900 unsigned (n = 11–18) orders, 0 differences.
+
+---
+
+## Revision 2026-12-25: cycle bound and unsigned sorting scenarios
+
+**Source opened:** Caprara, Lancia & Ng, "Sorting permutations by reversals through branch-and-price", INFORMS J.
+Comput. 13(3), 2001, https://users.dimi.uniud.it/~giuseppe.lancia/drawings/IJOC_bpsbr_copia.pdf (full text read
+with `pdftotext`): breakpoint graph and `d ≥ b − c` (Theorem 1), LP (1)–(4) over alternating cycles, B&P over the
+signs of the singletons (Figure 3), surrogate-cycle LP (5)–(7) / (9) with the same value (Theorems 3, 4), pricing
+as a lightest directed cycle (Theorem 5), worst case against the LP over true cycles 3/4 with the family
+π = (3m 3m−3 … 3 1 2 4 5 … 3m−2 3m−1), value m/2 (Theorem 7). The DIMACS 1999 paper was not opened.
+
+**Implemented:** LP (5)–(7) (the published bound of the 2001 paper), pricing by shortest paths (the duals of the
+inequality form are non-negative). Not implemented: the diving and greedy heuristics (they only find upper bounds).
+The unsigned scenario sorts the optimal signing with the signed method.
+
+**Reference comparisons:** scipy `linprog` over all surrogate cycles (3,922 random orders, n = 3–14): equal
+values; brute-force maximum cycle number (2,980 orders, n ≤ 11): floor of the value equal. Breadth-first search
+(unsigned, linear and circular, all orders n ≤ 9): distances equal, scenarios of exactly that length replayed to
+the target, root bound never above the distance. Previous solver (no cycle bound) on 6,000 orders with n = 10–40:
+identical distances. GRIMM was not used for this revision.

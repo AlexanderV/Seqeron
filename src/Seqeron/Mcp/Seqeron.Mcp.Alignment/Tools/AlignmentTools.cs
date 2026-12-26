@@ -1098,8 +1098,91 @@ public partial class AlignmentTools
         return ToAssemblyDto(r);
     }
 
+    [McpServerTool(Name = "estimate_idba_insert_distance", Title = "Assembly — IDBA-UD insert-size estimate", ReadOnly = true)]
+    [Description("idba_ud EstimateDistance: aligns mate pairs (read 2i, read 2i + 1) to the contigs with IDBA's HashAligner and reports the mean and standard deviation of the pair distance histogram after the 1 % trim, the number of pairs used and whether idba_ud would accept the library. mean / stdDev are null without a usable pair.")]
+    public static IdbaInsertDistanceDto EstimateIdbaInsertDistance(
+        [Description("Paired reads, mates adjacent; an odd last read is ignored.")] string[] pairedReads,
+        [Description("Contigs the library is aligned to.")] string[] contigs,
+        [Description("IDBA --min_contig: shorter contigs are not indexed (default 200).")] int minContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.IdbaDefaultMinContigLength)
+    {
+        ArgumentNullException.ThrowIfNull(pairedReads);
+        ArgumentNullException.ThrowIfNull(contigs);
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateIdbaInsertDistance(pairedReads, contigs, minContigLength);
+        return new IdbaInsertDistanceDto(double.IsNaN(e.Mean) ? null : e.Mean, double.IsNaN(e.StdDev) ? null : e.StdDev, e.Pairs, e.IsValid);
+    }
+
+    public sealed record IdbaInsertDistanceDto(double? Mean, double? StdDev, int Pairs, bool IsValid);
+
+    [McpServerTool(Name = "velveth_no_hash", Title = "Assembly — velveth -noHash (prepare Sequences)", ReadOnly = true)]
+    [Description("velveth -noHash (Velvet 1.2.10): reads the read files and writes the Sequences file (or, with createBinary, CnyUnifiedSeq and CnyUnifiedSeq.names) without hashing the reads, so no Roadmaps file and no k is involved.")]
+    public static VelvethNoHashResultDto VelvethNoHash(
+        [Description("Read files in command-line order: {contentBase64, format (fasta | fastq | raw | raw.gz | auto), category (0 -short, 1 -shortPaired, 2 -short2, 3 -shortPaired2, 4 -long, 5 -longPaired, 6 -reference), mateBase64 (right file of -separate)}.")] VelvetReadFileDto[] readFiles,
+        [Description("velveth -create_binary (default false).")] bool createBinary = false,
+        [Description("velveth -strand_specific (stored in the CnyUnifiedSeq header; default false).")] bool strandSpecific = false)
+    {
+        var files = (readFiles ?? []).Select(ToVelvetReadFile).ToList();
+        var set = global::Seqeron.Genomics.Alignment.VelvetReadFiles.Read(files);
+        if (!createBinary)
+            return new VelvethNoHashResultDto(set.Sequences.Count, set.SequencesFileText(), null);
+        var written = global::Seqeron.Genomics.Alignment.VelvetBinarySequences.Write(set, strandSpecific: strandSpecific);
+        return new VelvethNoHashResultDto(set.Sequences.Count, null, new VelvetBinaryFilesDto(Convert.ToBase64String(written.Data), written.Names));
+    }
+
+    public sealed record VelvethNoHashResultDto(int ReadCount, string? Sequences, VelvetBinaryFilesDto? Binary);
+
+    private static global::Seqeron.Genomics.Alignment.VelvetReadFile ToVelvetReadFile(VelvetReadFileDto f)
+    {
+        var format = (f.Format ?? "fasta").ToLowerInvariant() switch
+        {
+            "fasta" or "fasta.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Fasta,
+            "fastq" or "fastq.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Fastq,
+            "raw" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Raw,
+            "raw.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.RawGz,
+            "auto" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Auto,
+            _ => throw new ArgumentException($"Unknown read file format '{f.Format}' (fasta, fastq, raw, raw.gz, auto)", nameof(f)),
+        };
+        if (f.Category is < 0 or > 6)
+            throw new ArgumentException("Read file category must be 0 (-short), 1 (-shortPaired), 2, 3 (-short2, -shortPaired2), 4 (-long), 5 (-longPaired) or 6 (-reference)", nameof(f));
+        return new(Convert.FromBase64String(f.ContentBase64), format, f.Category, f.MateBase64 is null ? null : Convert.FromBase64String(f.MateBase64));
+    }
+
+    [McpServerTool(Name = "sga_preprocess", Title = "Assembly — SGA read preprocessing", ReadOnly = true)]
+    [Description("sga preprocess -p 0 (SGA 0.10.15): upper-cases reads, drops reads with an ambiguous base, then optionally hard clips, quality trims (-q, needs qualities), quality filters and dust filters them, runs the primer check (on by default) and drops reads shorter than minLength. Returns the surviving reads with their identifiers, in input order.")]
+    public static SgaPreprocessResultDto SgaPreprocess(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("Phred+33 quality strings, one per read (needed by qualityTrim / qualityFilter); default none.")] string[]? qualities = null,
+        [Description("Read identifiers, one per read; default r0, r1, ...")] string[]? readIds = null,
+        [Description("-m/--min-length (default 40).")] int minLength = 40,
+        [Description("Primer check (default true); false = --no-primer-check.")] bool primerCheck = true,
+        [Description("--dust (default off).")] bool dustFilter = false,
+        [Description("--dust-threshold (default 4.0): a dust score at or above it drops the read.")] double dustThreshold = 4.0,
+        [Description("-q/--quality-trim (default 0 = off).")] int qualityTrim = 0,
+        [Description("-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off).")] int qualityFilter = -1,
+        [Description("-h/--hard-clip (default 0 = off).")] int hardClip = 0)
+    {
+        reads ??= Array.Empty<string>();
+        if (qualities is not null && qualities.Length != reads.Length)
+            throw new ArgumentException("qualities needs one string per read.", nameof(qualities));
+        if (readIds is not null && readIds.Length != reads.Length)
+            throw new ArgumentException("readIds needs one id per read.", nameof(readIds));
+        var input = reads.Select((r, i) => new global::Seqeron.Genomics.Alignment.SgaRead(readIds?[i] ?? "r" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), r)
+        {
+            Quality = qualities?[i],
+        }).ToList();
+        var kept = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaPreprocess(input, new global::Seqeron.Genomics.Alignment.SgaPreprocessOptions
+        {
+            MinLength = minLength, PrimerCheck = primerCheck, DustFilter = dustFilter, DustThreshold = dustThreshold,
+            QualityTrim = qualityTrim, QualityFilter = qualityFilter, HardClip = hardClip,
+        });
+        return new SgaPreprocessResultDto(
+            kept.Select(r => r.Id).ToArray(), kept.Select(r => r.Sequence).ToArray(),
+            qualities is null ? null : kept.Select(r => r.Quality ?? string.Empty).ToArray(), reads.Length - kept.Count);
+    }
+
+    public sealed record SgaPreprocessResultDto(string[] ReadIds, string[] Reads, string[]? Qualities, int Discarded);
+
     [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
-    [Description("Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from reads to contigs, byte for byte the output of sga preprocess -p 0, sga index, sga overlap -m (minOverlap) -e (1 - minIdentity) and sga assemble 0.10.15 (-x tipRounds, -l minTipLength, -b bubbleRounds, -d/-g/--max-indel, -r, --max-edges; reads shorter than 40 bases or with an ambiguous base are dropped as sga preprocess does): contigs in -contigs.fa order on the SGA strand with contig-N ids and the -variants.fa text; where the real sga overlap exits on a substring read (\"run sga rmdup\") the duplicate / substring reads are removed first (sga filter duplicate check) and the overlap step runs again; a bubble whose branches tie in coverage (or with three or more branches) depends on heap-address order in the real program (std::set of search-node pointers) and follows the creation order here. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request) is the earlier route: Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
+    [Description("Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from reads to contigs, byte for byte the output of sga preprocess -p 0, sga index, sga overlap -m (minOverlap) -e (1 - minIdentity) and sga assemble 0.10.15 (-x tipRounds, -l minTipLength, -b bubbleRounds, -d/-g/--max-indel, -r, --max-edges; reads shorter than 40 bases, with an ambiguous base or starting like a Sanger PCR-free primer (primerCheck) are dropped as sga preprocess does; dustFilter = --dust): contigs in -contigs.fa order on the SGA strand with contig-N ids and the -variants.fa text; where the real sga overlap exits on a substring read (\"run sga rmdup\") the duplicate / substring reads are removed first (sga filter duplicate check) and the overlap step runs again; a bubble whose branches tie in coverage (or with three or more branches) depends on heap-address order in the real program (std::set of search-node pointers) and follows the creation order here. Layout 'compact-unitig' (single-strand graphs, allowIndels, or on request) is the earlier route: Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
     public static StringGraphResultDto AssembleStringGraph(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP).")] int? minOverlap = null,
@@ -1130,7 +1213,10 @@ public partial class AlignmentTools
         [Description("overlapMethod = fm-index and minIdentity < 1: abort the search of a read with more live seeds than this (-1 = never).")] int fmMaxSeeds = -1,
         [Description("SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins. compact-unitig layout only.")] bool removeDuplicateEdges = true,
         [Description("Contig layout: 'sga' (the real program: sga preprocess -p 0, sga overlap, sga assemble with its vertex hash order, step order, contig-N naming and strand; double-stranded and ungapped only) or 'compact-unitig' (the earlier compact-graph unitig route; single-strand and gapped graphs). Default null = sga, except compact-unitig when includeReverseComplement is false or allowIndels is true. With sga, fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance and removeDuplicateEdges have no sga assemble switch and must keep their defaults, and overlapMethod / fmIrreducibleOnly are fixed (sga overlap, irreducible overlaps).")] string? layout = null,
-        [Description("layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read.")] string[]? readIds = null)
+        [Description("layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read.")] string[]? readIds = null,
+        [Description("layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check.")] bool primerCheck = true,
+        [Description("layout = sga only: sga preprocess --dust (default off): drop low-complexity reads.")] bool dustFilter = false,
+        [Description("dustFilter only: sga preprocess --dust-threshold (default 4.0).")] double dustThreshold = 4.0)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -1159,6 +1245,10 @@ public partial class AlignmentTools
             RemoveDuplicateEdges = removeDuplicateEdges,
             Layout = ParseStringGraphLayout(layout),
             ReadIds = readIds,
+            Preprocess = new global::Seqeron.Genomics.Alignment.SgaPreprocessOptions
+            {
+                PrimerCheck = primerCheck, DustFilter = dustFilter, DustThreshold = dustThreshold,
+            },
         };
         var resolved = options.Layout ?? (includeReverseComplement && !allowIndels
             ? global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphLayout.Sga
@@ -2156,7 +2246,7 @@ public partial class AlignmentTools
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k). Omitted or null = -k auto, the default of spades.py: [21, 33, 55], [21, 33, 55, 77] for reads of at least 150 bases and [21, 33, 55, 77, 99, 127] for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; mode sc keeps [21, 33, 55]), without the k that are not smaller than the read length.")] int[]? kSizes = null,
         [Description("Detected erroneous-connection coverage bound (SPAdes 'cb auto' / 'icb auto'); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge).")] double? coverageBound = null,
         [Description("Detected mean coverage; the SPAdes init cleaning runs only when >= 10 (init_clean.activation_cov); omitted = the model's mean when it converged, otherwise 0.")] double? meanCoverage = null,
-        [Description("SPAdes --careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration); default false.")] bool careful = false,
+        [Description("spades.py --careful; default false: the careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration) and then the mismatch corrector of spades.py (spades-corrector-core on a bwa mem alignment of all reads to the contigs: substitutions, insertions and deletions are repaired by majority and read-linked votes). After BayesHammer the corrector aligns the input reads, not the corrected ones, as spades.py does.")] bool careful = false,
         [Description("Contigs shorter than this are dropped (default 0 = all graph edges, SPAdes simplified_contigs).")] int minContigLength = 0,
         [Description("br.parallel (default true): buffered ParallelBulgeRemover; false = the sequential BulgeRemover.")] bool parallelBulgeRemover = true,
         [Description("br.buff_size (default 10000): candidate edges per buffer.")] int bulgeBufferSize = 10000,
@@ -2205,6 +2295,7 @@ public partial class AlignmentTools
         [Description("complex_tc.max_edge_len (default 100).")] int complexTipMaxEdgeLength = 100,
         [Description("complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.")] string complexTipCondition = "{ tc_lb 3.5 }",
         [Description("mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k.")] bool maxFlowEcRemover = false,
+        [Description("Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = false,
         [Description("mfec.max_ec_length_coefficient (default 30; max EC length = k + value).")] int mfecMaxEcLengthCoefficient = 30,
         [Description("mfec.uniqueness_length (default 1500; must be >= plausibility length).")] int mfecUniquenessLength = 1500,
         [Description("mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).")] int mfecPlausibilityLength = 200,
@@ -2233,21 +2324,22 @@ public partial class AlignmentTools
         [Description("gap_closer.before_raw_simplify (default true): early_gapcloser before the initial cleaning; exclusive with gapCloserBeforeSimplify.")] bool gapCloserBeforeRawSimplify = true,
         [Description("gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle.")] bool gapCloserBeforeSimplify = false,
         [Description("gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle.")] bool gapCloserAfterSimplify = true,
-        [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices).")] SpadesLibraryInput[]? additionalLibraries = null,
+        [Description("Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...; type hq-mate-pairs, mate-pairs, or single for --s1, --s2, ... with readIndices = the reads of that library; a dataset of single libraries only needs no pairedInsertSize): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices).")] SpadesLibraryInput[]? additionalLibraries = null,
         [Description("driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike.")] bool driverIterationSettings = true,
         [Description("kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence).")] bool kmerIndexEdgeOrder = true,
         [Description("kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder.")] int kmerIndexSegments = 10,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta.")] bool disableRepeatResolution = false)
+        [Description("spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta.")] bool disableRepeatResolution = false,
+        [Description("The reads of no library are a single-read library of their own (spades.py --s1 next to --pe1) instead of the single reads of the first paired-end library (-s, the default).")] bool pairedSeparateSingleReads = false)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         global::Seqeron.Genomics.Alignment.SpadesPairedLibrary? library = pairedInsertSize.HasValue
-            ? ToSpadesLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, pairedOrientation, pairedReadIndices, null, nameof(pairedInsertSize))
+            ? ToSpadesLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, pairedOrientation, pairedReadIndices, null, nameof(pairedInsertSize), pairedSeparateSingleReads)
             : null;
-        var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(additionalLibraries))).ToList();
-        if (extraLibraries is { Count: > 0 } && library is null)
+        var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(additionalLibraries), l.SeparateSingleReads)).ToList();
+        if (library is null && extraLibraries is not null && extraLibraries.Any(l => l.Type != global::Seqeron.Genomics.Alignment.SpadesLibraryType.SingleReads))
             throw new ArgumentException("additionalLibraries need the first library (pairedInsertSize).", nameof(additionalLibraries));
 
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
@@ -2328,12 +2420,13 @@ public partial class AlignmentTools
             ComplexBulgeRemover = complexBulgeRemover,
             ComplexBulgeMaxRelativeLength = cbrMaxRelativeLength,
             ComplexBulgeMaxLengthDifference = cbrMaxLengthDifference,
+            CoverageModelStopRule = systemNloptStopRule ? global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.System27 : global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.Bundled,
         };
         options = ApplySpadesMode(options, assemblyMode, careful);
         if (bayesHammer ?? qualities is { Length: > 0 })
         {
             var hammerOptions = new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = qualityOffset };
-            if (library is null)
+            if (library is null && extraLibraries is not { Count: > 0 })
                 return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrected(
                     reads ?? Array.Empty<string>(), qualities, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff, disableRepeatResolution));
             // BayesHammer over ALL libraries at once (one global k-mer index, as spades-hammer): every paired library = its left/right mates, the reads of no pair = one single-end library;
@@ -2342,8 +2435,20 @@ public partial class AlignmentTools
             var used = new HashSet<int>();
             var hammerLibraries = new List<global::Seqeron.Genomics.Alignment.SpadesHammerLibrary>();
             string?[]? Quality(IEnumerable<int> idx) => qualities is null ? null : idx.Select(i => i < qualities.Length ? qualities[i] : null).ToArray();
-            foreach (var lib in new[] { library }.Concat(extraLibraries ?? new List<global::Seqeron.Genomics.Alignment.SpadesPairedLibrary>()))
+            var first = library is null ? Enumerable.Empty<global::Seqeron.Genomics.Alignment.SpadesPairedLibrary>() : new[] { library };
+            foreach (var lib in first.Concat(extraLibraries ?? new List<global::Seqeron.Genomics.Alignment.SpadesPairedLibrary>()))
             {
+                if (lib.Type == global::Seqeron.Genomics.Alignment.SpadesLibraryType.SingleReads)
+                {
+                    var own = lib.SingleReadIndices!;
+                    if (own.Any(i => i < 0 || i >= all.Length || !used.Add(i)))
+                        throw new ArgumentException("A single-read library refers to a read that does not exist or is used twice.", nameof(additionalLibraries));
+                    hammerLibraries.Add(new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(
+                        Array.Empty<string>(), null, Array.Empty<string>(), null, own.Select(i => all[i]).ToArray(), Quality(own)),
+                        global::Seqeron.Genomics.Alignment.SpadesPairedLibrary.Unpaired(Array.Empty<int>())));
+                    continue;
+                }
+
                 var pairList = lib.Pairs ?? Enumerable.Range(0, all.Length / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
                 foreach (var (a, b) in pairList)
                 {
@@ -2408,8 +2513,15 @@ public partial class AlignmentTools
         };
     }
 
-    private static global::Seqeron.Genomics.Alignment.SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter)
+    private static global::Seqeron.Genomics.Alignment.SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter, bool separateSingleReads = false)
     {
+        if (type?.ToLowerInvariant() is "single" or "s")
+        {
+            if (readIndices is null)
+                throw new ArgumentException("A single-read library needs readIndices (its reads).", parameter);
+            return global::Seqeron.Genomics.Alignment.SpadesPairedLibrary.Unpaired(readIndices);
+        }
+
         var o = (orientation ?? "fr").ToLowerInvariant() switch
         {
             "fr" => global::Seqeron.Genomics.Alignment.SpadesLibraryOrientation.ForwardReverse,
@@ -2431,9 +2543,9 @@ public partial class AlignmentTools
             "paired-end" or "pe" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.PairedEnd,
             "hq-mate-pairs" or "hqmp" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.HighQualityMatePairs,
             "mate-pairs" or "mp" => global::Seqeron.Genomics.Alignment.SpadesLibraryType.MatePairs,
-            _ => throw new ArgumentException("The library type must be paired-end, hq-mate-pairs or mate-pairs.", parameter)
+            _ => throw new ArgumentException("The library type must be paired-end, hq-mate-pairs, mate-pairs or single.", parameter)
         };
-        return new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(insertSize, deviation, o, pairs, t);
+        return new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(insertSize, deviation, o, pairs, t) { SeparateSingleReadLibrary = separateSingleReads };
     }
 
     private static string SpadesContigLibraryName(global::Seqeron.Genomics.Alignment.SpadesContigLibraryType type) => type switch
@@ -2494,7 +2606,7 @@ public partial class AlignmentTools
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,
@@ -2546,7 +2658,7 @@ public partial class AlignmentTools
         };
 
     [McpServerTool(Name = "estimate_spades_distances", Title = "Assembly — SPAdes DistanceEstimation (Clustered + Scaffolding Paired Index)", ReadOnly = true)]
-    [Description("The DistanceEstimation stage of SPAdes (ablab/spades v3.15.5 projects/spades/distance_estimation.cpp, paired_info/{distance_estimation,pair_info_filters,pair_info_improver,split_path_constructor,smoothing_distance_estimation,data_divider,peak_finder,weights,pair_info_bounds,paired_info}, assembly_graph/paths/path_processor.hpp, configs/debruijn/distance_estimation.info) on the result of estimate_spades_pair_info: for every usable paired-end library the raw paired index is clustered on the lengths of the graph paths between the two edges (GraphDistanceFinder over a bounded PathProcessor: insert size + deviation - k - 2 upper bound, 3000-call limit; DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation, ties split in halves), clusters lighter than clustered_filter_threshold are removed (PairInfoWeightChecker), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT low-pass) is filled for edge pairs without a connecting path. Points are 32-bit floats compared with the 4-ULP math::eq of SPAdes; every index starts with (e, e, 0, 0) per edge (GraphPack::InitRRIndices). Verified: spades.log 'library index size' before/after the filters, 'Paired info stats' and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription (spades_de_oracle.py). Deviations: edge ids are the port's ids (SPAdes breaks ties between intersecting points of FillMissing by its own edge ids: the weight of such an added point can differ), the 16 thread chunks of FillMissing are one chunk, amb_de is not ported (off in every isolate configuration).")]
+    [Description("The DistanceEstimation stage of SPAdes (ablab/spades v3.15.5 projects/spades/distance_estimation.cpp, paired_info/{distance_estimation,pair_info_filters,pair_info_improver,split_path_constructor,smoothing_distance_estimation,data_divider,peak_finder,weights,pair_info_bounds,paired_info}, assembly_graph/paths/path_processor.hpp, configs/debruijn/distance_estimation.info) on the result of estimate_spades_pair_info: for every usable paired-end library the raw paired index is clustered on the lengths of the graph paths between the two edges (GraphDistanceFinder over a bounded PathProcessor: insert size + deviation - k - 2 upper bound, 3000-call limit; DistanceEstimator: each raw point goes to the nearest path length within max_distance_coeff * deviation, ties split in halves), clusters lighter than clustered_filter_threshold are removed (PairInfoWeightChecker), intersecting clusters are resolved (RefinePairedInfo) and the PairInfoImprover runs twice (RemoveContradictional on edges >= max_repeat_length, FillMissing from the split paths); the scaffolding index (SmoothingDistanceEstimator: DataDivider, WeightDEWrapper, PeakFinder with FFT low-pass) is filled for edge pairs without a connecting path. Points are 32-bit floats compared with the 4-ULP math::eq of SPAdes; every index starts with (e, e, 0, 0) per edge (GraphPack::InitRRIndices). Verified: spades.log 'library index size' before/after the filters, 'Paired info stats' and the saved clustered / scaffolding indices of real spades 3.15.5, and an independent Python transcription (spades_de_oracle.py). Fidelity: edge ids are the reference ids (k-mer index order; vertices made by the simplification included), FillMissing runs over the sixteen vertex chunks of one thread, amb_de is available as ambiguousPairInfoFilter (off in every shipped configuration); remaining deviation: equal-distance equal-coverage edges of PathProcessor are ordered by edge id (visible only past the 3000-call limit).")]
     public static SpadesDistanceEstimationResultDto EstimateSpadesDistances(
         [Description("Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T.")] string[] reads,
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]).")] int[]? kSizes,
@@ -2576,13 +2688,15 @@ public partial class AlignmentTools
         [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight.")] bool ambiguousPairInfoFilter = false,
+        [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,
@@ -2612,6 +2726,8 @@ public partial class AlignmentTools
             SmoothingPercentage = smoothingPercentage,
             SmoothingCutoff = smoothingCutoff,
             SmoothingMinPeakPoints = smoothingMinPeakPoints,
+            AmbiguousPairInfoFilter = ambiguousPairInfoFilter,
+            AmbiguousHaplomeThreshold = ambiguousHaplomeThreshold,
         };
         global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationResult r;
         try
@@ -2641,7 +2757,7 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "estimate_spades_paths", Title = "Assembly — SPAdes RepeatResolution (PathExtend) Contigs and Scaffolds", ReadOnly = true)]
-    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries and for unpaired reads (reads of no library: the single-read extender of spades.py -s - read paths of the final graph, LongReadsExtensionChooser with long_reads.single_reads filtering 1.25, weight_priority 5.0, unique_edge_priority 10000, coverage-based short-loop resolution; with a paired-end library the unpaired reads belong to it, as -1 -2 -s, and add no extender) on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Deviations: edge ids are the port's ids (ties SPAdes resolves by its own ids: order of equal-length paths, canonical edge of a pair, order of the outgoing edges), long-read libraries, the mate-pairs type (--mp, mapped by BWA-mem in SPAdes) and the non-base pipelines are not part of the stage. High-quality mate-pair libraries (libraries[].type = hq-mate-pairs, with at least one paired-end library; PairInfoCount neither filters nor rounds their raw index, DistanceEstimation and the gap closer skip them): the main unique-edge storage (edges >= max(2000, largest mate-pair insert size) with a coverage strictly within median x (1 +- 0.5) of the long edges, or x (1 +- 50) when the coverage of the long edges is not uniform), storages of decreasing length (step 300 down to 500), one mate-pair ScaffoldingPathExtender per library and storage (ExtensionChooser2015 over the raw index: from the last unique edge of the path the next unique edge confirmed by >= 2 pairs, graph-connected edges count twice, unique and best in both directions, gap >= k + 10, no gap joiners) with UsedUniqueStorage (a unique edge is used once), and the MatePairGapCloser in the path polisher; verified against real spades 3.15.5 (hq-mate-pairs) final contigs.fasta and scaffolds.fasta. assemble_de_bruijn_spades returns these contigs by default.")]
+    [Description("The RepeatResolution stage of SPAdes (ablab/spades v3.15.5 modules/path_extend/pipeline/{launcher,extenders_logic,launch_support}, path_extender.hpp + path_extenders.cpp, extension_chooser.hpp, weight_counter.hpp, ideal_pair_info.hpp, pe_resolver.cpp, overlap_remover.cpp, path_deduplicator.hpp, loop_traverser.cpp, gap_analyzer.cpp, overlap_analysis.hpp + ssw, scaffolder2015/path_polisher.cpp, assembly_graph/paths/bidirectional_path*, projects/spades/contig_output_stage.cpp, configs/debruijn/pe_params.info) for paired-end libraries and for unpaired reads (reads of no library: the single-read extender of spades.py -s - read paths of the final graph, LongReadsExtensionChooser with long_reads.single_reads filtering 1.25, weight_priority 5.0, unique_edge_priority 10000, coverage-based short-loop resolution; with a paired-end library the unpaired reads belong to it, as -1 -2 -s, and add no extender) on the result of estimate_spades_distances (scaffolding_mode old_pe_2015, base mode): seeds = canonical edges (longest first) grown in both directions by SimpleExtender per library (PathCoverWeightCounter on the clustered index, SimpleExtensionChooser: single_threshold 0.1, weight_threshold 0.5, priority_coeff 1.5, trivial / bulge / no-ideal-info / ambiguous exclusion), ScaffoldingPathExtender per library (scaffolding index, gap fixing by SSW local alignment then Hamming overlap), and the loop-resolving SimpleExtender; then Deduplicate, OverlapRemover (MarkOverlaps + PathSplitter), interstrand-bulge filter, uncovered edges, PathPolisher (DijkstraGapCloser), LoopTraverser and the finalisation again. scaffolds = final paths with N-filled gaps (scaffolds.fasta); contigs = scaffolds broken at gaps and deduplicated (contigs.fasta). Verified: final contigs.fasta and scaffolds.fasta of real spades 3.15.5 (--only-assembler) on the generated assemblies of the corpus, and an independent Python transcription (spades_pe_oracle.py, spades_ssw_oracle.py). Fidelity: edge ids are the reference ids, so ties resolved by id follow them; remaining deviations: the outgoing edges of a vertex are visited in edge-id order; the RNA / meta / plasmid / moleculo pipelines and strand-specific selection are not part of the stage. A dataset of mate-pair libraries only (no paired-end, single or contig library) maps the reads of every library with an estimated insert size as single reads too and extends with them (HasOnlyMP). Single-read libraries (libraries[].type = single) extend one by one. High-quality mate-pair libraries (libraries[].type = hq-mate-pairs; PairInfoCount neither filters nor rounds their raw index, DistanceEstimation and the gap closer skip them): the main unique-edge storage (edges >= max(2000, largest mate-pair insert size) with a coverage strictly within median x (1 +- 0.5) of the long edges, or x (1 +- 50) when the coverage of the long edges is not uniform), storages of decreasing length (step 300 down to 500), one mate-pair ScaffoldingPathExtender per library and storage (ExtensionChooser2015 over the raw index: from the last unique edge of the path the next unique edge confirmed by >= 2 pairs, graph-connected edges count twice, unique and best in both directions, gap >= k + 10, no gap joiners) with UsedUniqueStorage (a unique edge is used once), and the MatePairGapCloser in the path polisher; verified against real spades 3.15.5 (hq-mate-pairs) final contigs.fasta and scaffolds.fasta. assemble_de_bruijn_spades returns these contigs by default.")]
     public static SpadesPathExtendResultDto EstimateSpadesPaths(
         [Description("Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T.")] string[] reads,
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]).")] int[]? kSizes,
@@ -2686,13 +2802,17 @@ public partial class AlignmentTools
         [Description("pe_params.info use_coordinated_coverage (default false in every shipped config): appends the coordinated-coverage extender of library 0 (CoverageAwareIdealInfoProvider + IdealBasedExtensionChooser joined with the CoordinatedCoverageExtensionChooser) after all other extenders: a path longer than coordinatedCoverageMinPathLength with coverage above 10 leaves a repeat component of short edges through the single long coverage-compatible edge. Real spades 3.15.5 changes the output on 59 of 220 generated rows (repeat between flanks of different coverage).")] bool useCoordinatedCoverage = false,
         [Description("coordinated_coverage.max_edge_length_repeat (default 300).")] int coordinatedCoverageMaxEdgeLength = 300,
         [Description("coordinated_coverage.delta (default 0.5).")] double coordinatedCoverageDelta = 0.5,
-        [Description("coordinated_coverage.min_path_len (default 1000).")] int coordinatedCoverageMinPathLength = 1000)
+        [Description("coordinated_coverage.min_path_len (default 1000).")] int coordinatedCoverageMinPathLength = 1000,
+        [Description("amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight.")] bool ambiguousPairInfoFilter = false,
+        [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500,
+        [Description("scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change.")] bool scaffoldGraph = false,
+        [Description("Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = false)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries))).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,
@@ -2732,7 +2852,9 @@ public partial class AlignmentTools
             CoordinatedCoverageMaxEdgeLength = coordinatedCoverageMaxEdgeLength,
             CoordinatedCoverageDelta = coordinatedCoverageDelta,
             CoordinatedCoverageMinPathLength = coordinatedCoverageMinPathLength,
+            ScaffoldGraph = scaffoldGraph ? new global::Seqeron.Genomics.Alignment.SpadesScaffoldGraphOptions() : null,
         };
+        if (systemNloptStopRule) options = options with { CoverageModelStopRule = global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.System27 };
         global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
         try
         {
@@ -2752,7 +2874,11 @@ public partial class AlignmentTools
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(
                 reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, ApplySpadesMode(options, assemblyMode, careful),
                 assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell ? global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions.ForMode(assemblyMode) : null,
-                null, peOptions, assemblyMode, cutoff, disableRepeatResolution, ToContigLibraries(contigLibraries));
+                new global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationOptions
+                {
+                    AmbiguousPairInfoFilter = ambiguousPairInfoFilter, AmbiguousHaplomeThreshold = ambiguousHaplomeThreshold,
+                },
+                peOptions, assemblyMode, cutoff, disableRepeatResolution, ToContigLibraries(contigLibraries));
         }
         catch (NotSupportedException e)
         {
@@ -2768,11 +2894,12 @@ public partial class AlignmentTools
         return new SpadesPathExtendResultDto(
             r.Distances.PairInfo.Edges.Select(e => new SpadesGraphEdgeDto(e.Id, e.Conjugate, e.Sequence, e.Length, e.Coverage)).ToArray(),
             Paths(r.Scaffolds), Paths(r.Contigs),
-            r.UniqueEdgeStorages.Select(u => new SpadesUniqueEdgeStorageDto(u.MinLength, u.Edges.ToArray())).ToArray());
+            r.UniqueEdgeStorages.Select(u => new SpadesUniqueEdgeStorageDto(u.MinLength, u.Edges.ToArray())).ToArray(),
+            r.ScaffoldGraph?.ToData(), r.ScaffoldGraph?.ToDot());
     }
 
     [McpServerTool(Name = "correct_reads_bayes_hammer", Title = "Assembly — SPAdes BayesHammer Read Error Correction", ReadOnly = true)]
-    [Description("BayesHammer (Nikolenko et al. 2013; ablab/spades v3.15.5 projects/hammer main.cpp, kmer_data.cpp, hamcluster.cpp, kmer_cluster.cpp, expander.cpp, read_corrector.cpp, hammer_tools.cpp, configs/hammer/config.info): k = 21 k-mer statistics from the Phred qualities (reads trimmed of N and Phred <= 4 ends), components of the Hamming-distance-1 graph, Bayesian subclustering (l-means with consensus centres, BIC, centre quality > 0.995 and cluster quality > 0.9, or > 0.98), solid k-mer expansion over fully covered reads (<= 25 rounds), best-first correction of the longest solid stretch to the right and left (substitution penalties 5/1, extension 1/2, size cap 100 log2(len)). Reads without a solid k-mer or shorter than 21 are dropped; of a pair a surviving mate whose partner is dropped becomes a single read. Give reads (+ qualities) for single reads, or leftReads/rightReads (+ singleReads) for a paired library. spades.py runs this stage by default before the assembler. Single thread; k-mer index order = ascending 2-bit order (reference: perfect-hash order, only ties of equal-count k-mers); Several libraries (spades.py --pe1-* --pe2-* -s): give `libraries` instead of the read arrays; one k-mer index, Hamming components, subclusters and expansion are built over the reads of every library (a k-mer of one library supports the correction of another), correction and pair bookkeeping run per library; the quality offset is detected from the first library with reads; results are in `libraries` (the top-level read arrays stay empty, the counters are those of the whole run). Verified against real spades.py 3.15.5 runs with 2-3 libraries. tau > 1 not ported (never set by SPAdes).")]
+    [Description("BayesHammer (Nikolenko et al. 2013; ablab/spades v3.15.5 projects/hammer main.cpp, kmer_data.cpp, hamcluster.cpp, kmer_cluster.cpp, expander.cpp, read_corrector.cpp, hammer_tools.cpp, configs/hammer/config.info): k = 21 k-mer statistics from the Phred qualities (reads trimmed of N and Phred <= 4 ends), components of the Hamming-distance-1 graph, Bayesian subclustering (l-means with consensus centres, BIC, centre quality > 0.995 and cluster quality > 0.9, or > 0.98), solid k-mer expansion over fully covered reads (<= 25 rounds), best-first correction of the longest solid stretch to the right and left (substitution penalties 5/1, extension 1/2, size cap 100 log2(len)). Reads without a solid k-mer or shorter than 21 are dropped; of a pair a surviving mate whose partner is dropped becomes a single read. Give reads (+ qualities) for single reads, or leftReads/rightReads (+ singleReads) for a paired library. spades.py runs this stage by default before the assembler. Single thread; k-mers are numbered by the reference perfect-hash index (kmerOrder = spades, default; ascending = the earlier 2-bit order). The ends are trimmed as Read::trimLeftRight does it: after a left trim of L bases a bad right tail of at most 2L bases is kept, so returned reads may keep such a tail. Several libraries (spades.py --pe1-* --pe2-* -s): give `libraries` instead of the read arrays; one k-mer index, Hamming components, subclusters and expansion are built over the reads of every library (a k-mer of one library supports the correction of another), correction and pair bookkeeping run per library; the quality offset is detected from the first library with reads; results are in `libraries` (the top-level read arrays stay empty, the counters are those of the whole run). Verified against real spades.py 3.15.5 runs with 2-3 libraries. tau > 1 not ported (never set by SPAdes).")]
     public static BayesHammerResultDto CorrectReadsBayesHammer(
         [Description("Single reads (library of unpaired reads); may be combined with leftReads/rightReads (then they are the single reads of the library).")] string[]? reads = null,
         [Description("Phred quality strings of reads (one per read, omitted or a null element = constant quality 40).")] string?[]? qualities = null,
@@ -2793,8 +2920,19 @@ public partial class AlignmentTools
         [Description("expand_max_iterations (default 25).")] int expandMaxIterations = 25,
         [Description("general_max_iterations (default 1, as spades.py).")] int maxIterations = 1,
         [Description("Phred value for reads given without quality (default 40; extension, hammer requires FASTQ).")] int defaultQuality = 40,
-        [Description("Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads).")] BayesHammerLibraryInput[]? libraries = null)
+        [Description("Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads).")] BayesHammerLibraryInput[]? libraries = null,
+        [Description("k-mer numbering: spades (default; the minimal perfect hash index of spades-hammer, so corrected reads equal the real ones) or ascending (the earlier 2-bit order).")] string? kmerOrder = null,
+        [Description("corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries).")] bool includeFastq = false)
     {
+        static BayesHammerFastqDto Fastq(global::Seqeron.Genomics.Alignment.BayesHammerResult x) => new(
+            x.PaddedLeftReads.ToArray(), x.PaddedLeftQualities.ToArray(), x.PaddedRightReads.ToArray(), x.PaddedRightQualities.ToArray(),
+            x.PaddedSingleReads.ToArray(), x.PaddedSingleQualities.ToArray());
+        var order = kmerOrder?.ToLowerInvariant() switch
+        {
+            null or "spades" => global::Seqeron.Genomics.Alignment.BayesHammerKmerOrder.SpadesIndex,
+            "ascending" => global::Seqeron.Genomics.Alignment.BayesHammerKmerOrder.Ascending,
+            _ => throw new ArgumentException($"Unknown kmerOrder '{kmerOrder}': use spades or ascending.", nameof(kmerOrder)),
+        };
         if (libraries is not null)
         {
             if (reads is not null || qualities is not null || leftReads is not null || leftQualities is not null || rightReads is not null || rightQualities is not null)
@@ -2818,6 +2956,7 @@ public partial class AlignmentTools
             ExpandMaxIterations = expandMaxIterations,
             MaxIterations = maxIterations,
             DefaultQuality = defaultQuality,
+            KmerOrder = order,
         };
         if (libraries is not null)
         {
@@ -2829,7 +2968,7 @@ public partial class AlignmentTools
             return new BayesHammerResultDto([], [], [], [],
                 all.IndexedKmers, all.SolidKmers, all.NonReadCenters, all.ExpansionIterations, all.ChangedReads, all.ChangedNucleotides, all.UncorrectedNucleotides,
                 all.TotalNucleotides, all.Iterations,
-                results.Select(x => new BayesHammerLibraryResultDto(x.LeftReads.ToArray(), x.RightReads.ToArray(), x.SingleReads.ToArray(), x.PairIndices.ToArray())).ToArray());
+                results.Select(x => new BayesHammerLibraryResultDto(x.LeftReads.ToArray(), x.RightReads.ToArray(), x.SingleReads.ToArray(), x.PairIndices.ToArray(), includeFastq ? Fastq(x) : null)).ToArray());
         }
 
         var r = leftReads is null && rightReads is null
@@ -2839,7 +2978,7 @@ public partial class AlignmentTools
         var s = r.Statistics;
         return new BayesHammerResultDto(r.LeftReads.ToArray(), r.RightReads.ToArray(), r.SingleReads.ToArray(), r.PairIndices.ToArray(),
             s.IndexedKmers, s.SolidKmers, s.NonReadCenters, s.ExpansionIterations, s.ChangedReads, s.ChangedNucleotides, s.UncorrectedNucleotides,
-            s.TotalNucleotides, s.Iterations);
+            s.TotalNucleotides, s.Iterations, Fastq: includeFastq ? Fastq(r) : null);
     }
 
     [McpServerTool(Name = "fit_spades_coverage_model", Title = "Assembly — SPAdes K-mer Coverage Model", ReadOnly = true)]
@@ -2972,21 +3111,7 @@ public partial class AlignmentTools
             var stored = readFiles.Where(f => string.Equals(f.Format, "cny", StringComparison.OrdinalIgnoreCase)).ToList();
             if (stored.Count > 0 && (readFiles.Length != 1 || createBinary))
                 throw new ArgumentException("A 'cny' file (CnyUnifiedSeq, velveth -reuse_binary) is the whole read set: give it alone and without createBinary", nameof(readFiles));
-            foreach (var f in readFiles.Except(stored))
-            {
-                var format = (f.Format ?? "fasta").ToLowerInvariant() switch
-                {
-                    "fasta" or "fasta.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Fasta,
-                    "fastq" or "fastq.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Fastq,
-                    "raw" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Raw,
-                    "raw.gz" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.RawGz,
-                    "auto" => global::Seqeron.Genomics.Alignment.VelvetReadFormat.Auto,
-                    _ => throw new ArgumentException($"Unknown read file format '{f.Format}' (fasta, fastq, raw, raw.gz, auto)", nameof(readFiles)),
-                };
-                if (f.Category is < 0 or > 6)
-                    throw new ArgumentException("Read file category must be 0 (-short), 1 (-shortPaired), 2, 3 (-short2, -shortPaired2), 4 (-long), 5 (-longPaired) or 6 (-reference)", nameof(readFiles));
-                files.Add(new(Convert.FromBase64String(f.ContentBase64), format, f.Category, f.MateBase64 is null ? null : Convert.FromBase64String(f.MateBase64)));
-            }
+            files.AddRange(readFiles.Except(stored).Select(ToVelvetReadFile));
 
             var set = global::Seqeron.Genomics.Alignment.VelvetReadFiles.Read(files, emulatePackagedBzip2ForkFlush);
             if (createBinary)
@@ -3542,7 +3667,8 @@ public partial class AlignmentTools
         [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null,
         [Description("cutadapt's k-mer pre-filter (default true = the real tool: a read in which none of the required adapter k-mers occurs is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner.")] bool kmerHeuristic = true,
         [Description("cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases and an affix that two adapters claim equally well is not matched.")] bool adapterIndex = true,
-        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false)
+        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false,
+        [Description("Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x).")] bool cutadapt44Scoring = false)
     {
         if (read is null)
             throw new ArgumentException("Read cannot be null", nameof(read));
@@ -3550,7 +3676,7 @@ public partial class AlignmentTools
             throw new ArgumentException("Adapters cannot be null", nameof(adapters));
         var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
         var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAdapterMatch(
-            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Index);
+            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Index, cutadapt44Scoring);
         return new FindAdapterMatchResult(m is { } mm ? ToMatchDto(mm) : null);
     }
 
@@ -3571,7 +3697,8 @@ public partial class AlignmentTools
         [Description("cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).")] bool revcomp = false,
         [Description("cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner.")] bool kmerHeuristic = true,
         [Description("cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last.")] bool adapterIndex = true,
-        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false)
+        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false,
+        [Description("Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x).")] bool cutadapt44Scoring = false)
     {
         if (reads is null)
             throw new ArgumentException("Reads cannot be null", nameof(reads));
@@ -3590,13 +3717,13 @@ public partial class AlignmentTools
             _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
         };
         var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
-            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic, adapterIndex, cutadapt44Index);
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic, adapterIndex, cutadapt44Index, cutadapt44Scoring);
         var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
         return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
     }
 
     [McpServerTool(Name = "trim_read_pairs", Title = "Reads — cutadapt Pipeline, Single/Paired-end (-a/-A -g/-G -b/-B, filters)", ReadOnly = true)]
-    [Description("The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Also as cutadapt 5.2: --revcomp (single-end: the reverse complement; paired: the swapped pair), --poly-a (after adapter removal; paired: poly-A tails of read 1, poly-T heads of read 2), -x/-y read name prefix/suffix, --rename templates, the check that the read names of a pair match, and the statistics report (report = full | minimal | json, returned as reportText). The adapter index for anchored adapters is on by default (--no-index: adapterIndex = false). Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs, 330 demultiplexing / side-output runs and 600 report / rename / poly-a runs, 0 differences.")]
+    [Description("The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l/-L, --trim-n, --length-tag, --strip-suffix, -x/-y, --zero-cap, --rename, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --max-aer, --discard-casava, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Also as cutadapt 5.2: --revcomp (single-end: the reverse complement; paired: the swapped pair), --poly-a (after adapter removal; paired: poly-A tails of read 1, poly-T heads of read 2), -x/-y read name prefix/suffix, --rename templates, the check that the read names of a pair match, and the statistics report (report = full | minimal | json, returned as reportText). The adapter index for anchored adapters is on by default (--no-index: adapterIndex = false). Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs, 330 demultiplexing / side-output runs and 600 report / rename / poly-a runs, 0 differences. -L, --length-tag, --strip-suffix, --zero-cap, --discard-casava, --max-aer and infoFilePaired follow cutadapt 5.2 (checked against cutadapt 4.4 runs, which lacks --max-aer and --info-file-paired: those against equivalent 4.4 runs). Not options here because they do not change the records: -j (threads), --compression-level, --fasta, --quiet.")]
     public static TrimReadPairsResult TrimReadPairs(
         [Description("Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.")] SequencingReadDto[] reads1,
         [Description("Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input.")] SequencingReadDto[]? reads2 = null,
@@ -3610,7 +3737,7 @@ public partial class AlignmentTools
         [Description("Allow indels (default true; false = --no-indels).")] bool indels = true,
         [Description("Interpret IUPAC codes in adapters (default true; false = -N).")] bool adapterWildcards = true,
         [Description("Interpret IUPAC codes in reads (--match-read-wildcards).")] bool readWildcards = false,
-        [Description("cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase' or 'none'.")] string? action = null,
+        [Description("cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase', 'crop' (not with pairAdapters) or 'none'.")] string? action = null,
         [Description("cutadapt's k-mer pre-filter (default true).")] bool kmerHeuristic = true,
         [Description("cutadapt --pair-adapters (paired input, equal numbers of read 1 and read 2 adapters, times = 1).")] bool pairAdapters = false,
         [Description("cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end.")] int[]? cut1 = null,
@@ -3640,7 +3767,7 @@ public partial class AlignmentTools
         [Description("cutadapt --info-file: return its text (read 1 of pairs).")] bool infoFile = false,
         [Description("cutadapt --rest-file: return its text.")] bool restFile = false,
         [Description("cutadapt --wildcard-file: return its text.")] bool wildcardFile = false,
-        [Description("Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.")] bool cutadapt44Scoring = false,
+        [Description("Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.")] bool cutadapt44Scoring = false,
         [Description("Build the adapter index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false,
         [Description("cutadapt --revcomp (not with pairAdapters): keep the orientation with the higher total adapter score; renamed reads get ' rc' unless rename is used.")] bool revcomp = false,
         [Description("cutadapt --poly-a.")] bool polyA = false,
@@ -3649,7 +3776,14 @@ public partial class AlignmentTools
         [Description("cutadapt -y: read name suffix; {name} as for prefix.")] string? suffix = null,
         [Description("cutadapt --rename template (not with prefix/suffix): {header} {id} {comment} {cut_prefix} {cut_suffix} {adapter_name} {match_sequence} {rc}; paired input: {rn} and {r1.X}/{r2.X}, no {rc}. \\t = tab.")] string? rename = null,
         [Description("Return cutadapt's statistics report as reportText: 'full', 'minimal' or 'json' (read_counts, basepair_counts, adapter and poly-A histograms). Omitted: no report.")] string? report = null,
-        [Description("cutadapt --gc-content in percent, for the expected counts of the report (default 50).")] double gcContent = 50)
+        [Description("cutadapt --gc-content in percent, for the expected counts of the report (default 50).")] double gcContent = 50,
+        [Description("cutadapt -L: like length, for read 2 only (paired input). Default: the same as length.")] int? length2 = null,
+        [Description("cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \\bTAG[0-9]*\\b.")] string? lengthTag = null,
+        [Description("cutadapt --strip-suffix values, removed in order from the end of read names that end with them (an empty value empties the name, as cutadapt).")] string[]? stripSuffix = null,
+        [Description("cutadapt -z/--zero-cap: quality characters below qualityBase become quality 0 (needs qualities).")] bool zeroCap = false,
+        [Description("cutadapt --max-average-error-rate / --max-aer, between 0 and 1: discard reads whose expected errors divided by length exceed it (ignored without qualities).")] double? maxAverageErrorRate = null,
+        [Description("cutadapt --discard-casava: discard reads whose header has ':Y:' after the first space (failed CASAVA filtering).")] bool discardCasava = false,
+        [Description("cutadapt --info-file-paired: with infoFile, also return the info file of read 2 (pairedInfoText); paired input only.")] bool infoFilePaired = false)
     {
         if (reads1 is null)
             throw new ArgumentException("reads1 cannot be null", nameof(reads1));
@@ -3688,7 +3822,8 @@ public partial class AlignmentTools
             "retain" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Retain,
             "mask" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Mask,
             "lowercase" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Lowercase,
-            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase' or 'none'.", nameof(action)),
+            "crop" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Crop,
+            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
         };
         (int, int)? Cutoffs(string? v)
         {
@@ -3723,6 +3858,8 @@ public partial class AlignmentTools
             WriteInfo = infoFile, WriteRest = restFile, WriteWildcards = wildcardFile, Cutadapt44Scoring = cutadapt44Scoring,
             Cutadapt44Index = cutadapt44Index, ReverseComplement = revcomp, PolyA = polyA, Cutadapt44PolyA = cutadapt44PolyA, Prefix = prefix, Suffix = suffix, Rename = rename,
             GcContent = gcContent / 100.0,
+            Length2 = length2, LengthTag = lengthTag, StripSuffixes = stripSuffix ?? Array.Empty<string>(), ZeroCap = zeroCap,
+            MaxAverageErrorRate = maxAverageErrorRate, DiscardCasava = discardCasava, WriteInfoPaired = infoFilePaired,
             Cut1 = cut1 ?? Array.Empty<int>(), Cut2 = cut2 ?? Array.Empty<int>(), NextSeqTrim = nextSeqTrim,
             QualityCutoff1 = Cutoffs(qualityCutoff1),
             QualityCutoff2 = Cutoffs(qualityCutoff2),
@@ -3750,9 +3887,9 @@ public partial class AlignmentTools
         };
         SequencingReadDto Dto(global::Seqeron.Genomics.Alignment.SequenceAssembler.SequencingRead r) => new(r.Name, r.Sequence, r.Quality);
         var c = res.Counts;
-        var counts = new TrimReadPairsCounts(c.Input, c.Output, c.WithAdapter1, c.WithAdapter2, c.TooShort, c.TooLong, c.TooManyN, c.TooManyExpectedErrors, c.DiscardedTrimmed, c.DiscardedUntrimmed);
+        var counts = new TrimReadPairsCounts(c.Input, c.Output, c.WithAdapter1, c.WithAdapter2, c.TooShort, c.TooLong, c.TooManyN, c.TooManyExpectedErrors, c.DiscardedTrimmed, c.DiscardedUntrimmed, c.TooHighAverageErrorRate, c.CasavaFiltered);
         var files = res.Files.Count == 0 ? null : res.Files.Select(f => new CutadaptFileDto(f.Key, f.Value.Select(Dto).ToArray())).ToArray();
-        TrimReadPairsResult Result(SequencingReadDto[] out1, SequencingReadDto[]? out2) => new(out1, out2, counts, files, res.InfoText, res.RestText, res.WildcardText, reportText);
+        TrimReadPairsResult Result(SequencingReadDto[] out1, SequencingReadDto[]? out2) => new(out1, out2, counts, files, res.InfoText, res.RestText, res.WildcardText, reportText, res.PairedInfoText);
         if (interleaved)
         {
             var merged = global::Seqeron.Genomics.Alignment.SequenceAssembler.InterleaveReads(res.Reads.Select(x => x.Read1).ToList(), res.Reads.Select(x => x.Read2!.Value).ToList());
@@ -4072,6 +4209,41 @@ public partial class AlignmentTools
             : new AlignReadResult(false, 0, 0, false, null, 0, null, 0, 0);
     }
 
+    [McpServerTool(Name = "align_reads", Title = "Reads — Align Many Reads to One Reference (Bowtie 2 model)", ReadOnly = true)]
+    [Description("Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.")]
+    public static AlignReadsResult AlignReads(
+        [Description("Reference sequence.")] string reference,
+        [Description("Read sequences.")] string[] reads,
+        [Description("FASTQ quality strings, one per read (optional).")] string[]? qualities = null,
+        [Description("Read names, one per read (optional; part of the per-read random seed).")] string[]? readNames = null,
+        [Description("Also align the reverse complements (default true; false = --norc).")] bool includeReverseComplement = true,
+        [Description("ASCII offset of the qualities (default 33).")] int phredOffset = 33,
+        [Description("'end-to-end' (default) or 'local' (--local).")] string placementMode = "end-to-end",
+        [Description("Preset: very-fast, fast, sensitive (default), very-sensitive, optionally with -local.")] string? preset = null,
+        [Description("--seed global random seed (default 0).")] long globalSeed = 0,
+        [Description("--nofw: do not align the forward strand.")] bool noForward = false)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (reads is null || reads.Any(r => r is null))
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+        var placement = BuildPlacement(placementMode, 5, 3, 5, 3, 6, 2, 1, 4, null, null, false, null, null, false)!;
+        if (placement.ExhaustiveSearch || placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Ungapped)
+            throw new ArgumentException("placementMode must be 'end-to-end' or 'local'.", nameof(placementMode));
+        placement = placement with
+        {
+            Heuristic = BuildHeuristic(null, null, null, globalSeed, preset: preset, noForward: noForward,
+                local: placement.Mode == global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local),
+        };
+        var index = new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2ReferenceIndex(reference);
+        var alignments = index.AlignReads(reads, placement, includeReverseComplement, qualities, readNames, phredOffset);
+        return new AlignReadsResult(alignments.Select(a => a is { } r
+            ? new AlignReadResult(true, r.Position, r.ReferenceEnd, r.Reverse, r.Cigar, r.Score, r.SecondBestScore, r.Mapq, r.Matches)
+            : new AlignReadResult(false, 0, 0, false, null, 0, null, 0, 0)).ToArray(), alignments.Count(a => a is not null));
+    }
+
+    public sealed record AlignReadsResult(AlignReadResult[] Alignments, int Aligned);
+
     private static global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions BuildHeuristic(int? seedLength, int? failStreak, int? reseeds, long globalSeed, double? intervalCoefficient = null,
         int checkpointMinLength = 2000, int checkpointPow2 = 4, bool checkpointTriangles = false, string? preset = null, string? seedInterval = null, bool noForward = false, bool local = false,
         int seedMismatches = 0, int? reportLimit = null, bool reportAll = false, int? dpad = null, bool exactUpFront = true, bool oneMismatchUpFront = true)
@@ -4322,7 +4494,8 @@ public partial class AlignmentTools
         [Description("Small-repeat resolution length (SGA -r); 0 (default) = off.")] int smallRepeatResolveLength = 0,
         [Description("Edge cap per read (SGA --max-edges, default 128).")] int maxEdges = 128,
         [Description("Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).")] int fuzz = 10,
-        [Description("SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.")] bool removeDuplicateEdges = true)
+        [Description("SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.")] bool removeDuplicateEdges = true,
+        [Description("SGA SGContainRemoveVisitor (exact mode): per read, true = the read is contained in another; it is removed with all its edges before the clean-up. Omit when contained reads are already gone.")] bool[]? containedReads = null)
     {
         if (nodeSequences is null)
             throw new ArgumentException("Node sequences cannot be null", nameof(nodeSequences));
@@ -4346,11 +4519,18 @@ public partial class AlignmentTools
             MaxEdges = maxEdges,
             RemoveDuplicateEdges = removeDuplicateEdges,
         };
+        IReadOnlyList<global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge> graphEdges =
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList();
+        if (containedReads is not null)
+        {
+            if (containedReads.Length != coverage.Length)
+                throw new ArgumentException("containedReads needs one entry per read.", nameof(containedReads));
+            graphEdges = global::Seqeron.Genomics.Alignment.SequenceAssembler.RemoveContainedStringGraphVertices(graphEdges, containedReads, doubleStranded);
+        }
+
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CleanStringGraph(
-            nodeSequences,
-            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
-            coverage, doubleStranded, options);
-        return new StringGraphCleanupDto(r.RemovedReads.ToArray(),
+            nodeSequences, graphEdges, coverage, doubleStranded, options);
+        return new StringGraphCleanupDto(r.RemovedReads.Select((removed, i) => removed || containedReads?[i] == true).ToArray(),
             r.Edges.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray(),
             r.SuperRepeatReads, r.TipReads, r.SmallRepeatEdges, r.Bubbles, r.ComplexBubbles, r.BubbleReads,
             r.DuplicateEdges, r.InputStats?.ToString(), r.FinalStats?.ToString());

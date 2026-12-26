@@ -359,6 +359,21 @@ public class ChromosomeAnalyzer_Centromere_Tests
         });
     }
 
+    // The array ends inside a monomer; the rest of that monomer has 25 substitutions. The whole monomer is a copy (identity
+    // 1 - 25/171 = 0.85, limit 0.8) with 120 of its 171 bases in the array: the array's own last copy, not one outside it.
+    [Test]
+    public void FindCentromereCandidates_CopyMostlyInsideAnArray_DoesNotExtendTheRegion()
+    {
+        string monomer = Random(171, 10);
+        string rest = SyntheticSatellite.Mutate(monomer[120..], 25);
+        string sequence = Random(5000, 1) + SyntheticSatellite.Tile(monomer, 5130 + 120) + rest + Random(5000, 2);
+
+        var region = FindCentromereCandidates("chr1", sequence, Limits(3000, 1000)).Single();
+
+        AssertRegion(region, 5000, 5000 + 5130 + 120);
+        Assert.That(region.RepeatLength, Is.EqualTo(region.FamilyLength), "no copy outside the array");
+    }
+
     // Dispersed repeats can also form short arrays (Alu fragments on human chromosomes).
     [Test]
     public void FindCentromereCandidates_DispersedCopies_NeitherRankNorFormRegions()

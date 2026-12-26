@@ -1,5 +1,18 @@
 namespace Seqeron.Genomics.Alignment;
 
+/// <summary>Numbering of the BayesHammer k-mers (<see cref="BayesHammerOptions.KmerOrder"/>).</summary>
+public enum BayesHammerKmerOrder
+{
+    /// <summary>The numbering of the earlier port: ascending 2-bit order (A &lt; C &lt; G &lt; T), the smaller strand of a k-mer drives its Hamming neighbourhood.</summary>
+    Ascending = 0,
+
+    /// <summary>
+    /// The default: the numbering of <c>spades-hammer</c> 3.15.5. The index is a segmented minimal perfect hash (<c>count_numfiles</c> = 16 buckets, bucket = <c>XXH3_64bits(word) * 16 &gt;&gt; 64</c>,
+    /// inside a bucket the <c>boomphf</c> rank), and <c>TauOneKMerHamClusterer</c> processes the strand whose <c>XXH3_64bits</c> is not larger than its reverse complement's.
+    /// </summary>
+    SpadesIndex = 1,
+}
+
 /// <summary>
 /// Options of <see cref="SequenceAssembler.CorrectReadsBayesHammer(IReadOnlyList{string}, IReadOnlyList{string?}?, BayesHammerOptions?)"/>;
 /// the defaults are <c>configs/hammer/config.info</c> of SPAdes v3.15.5 as the <c>spades.py</c> pipeline writes it (one iteration:
@@ -7,6 +20,9 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record BayesHammerOptions
 {
+    /// <summary>Numbering of the k-mers, which orders the Hamming components and the ties of equal-count k-mers; default <see cref="BayesHammerKmerOrder.SpadesIndex"/>.</summary>
+    public BayesHammerKmerOrder KmerOrder { get; init; } = BayesHammerKmerOrder.SpadesIndex;
+
     /// <summary><c>input_qvoffset</c> (33 or 64, any value 0..255 is accepted); <c>null</c> = determined from the first read file as <c>determine_offset</c> does
     /// (a quality character below ';' means 33, above 'K' means 64, first 10000 reads, otherwise an <see cref="ArgumentException"/>).</summary>
     public int? QualityOffset { get; init; }
@@ -70,8 +86,11 @@ public sealed record BayesHammerResult(
     IReadOnlyList<string> LeftReads, IReadOnlyList<string> RightReads, IReadOnlyList<string> SingleReads,
     IReadOnlyList<int> PairIndices, BayesHammerStatistics Statistics)
 {
-    /// <summary>All reads in SPAdes dataset order (left, right, single), the input of the assembly stage.</summary>
+    /// <summary>All reads in SPAdes dataset order (left, right, single), trimmed.</summary>
     public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).ToList();
+
+    /// <summary>All reads in SPAdes dataset order as hammer writes them (N-padded): the input of the assembly stage, where the position of a base in its read counts for the pair information (F2704).</summary>
+    internal IReadOnlyList<string> GetAllPaddedReads() => PaddedLeftReads.Concat(PaddedRightReads).Concat(PaddedSingleReads).ToList();
 
     /// <summary>Left mates as hammer writes them (<c>Read::print</c>): the trimmed bases come back as 'N' so that every read keeps its input length; empty when not recorded.</summary>
     public IReadOnlyList<string> PaddedLeftReads { get; init; } = Array.Empty<string>();
@@ -81,6 +100,16 @@ public sealed record BayesHammerResult(
 
     /// <summary>Unpaired reads as hammer writes them (N-padded to the input length).</summary>
     public IReadOnlyList<string> PaddedSingleReads { get; init; } = Array.Empty<string>();
+
+    /// <summary>Quality lines of <see cref="PaddedLeftReads"/> in the input offset, as hammer writes them: the input qualities, the trimmed positions as <c>offset + 2</c>.
+    /// Sequence and quality line together are the FASTQ records of <c>spades.py --only-error-correction</c> (<c>corrected/*.cor.fastq</c>).</summary>
+    public IReadOnlyList<string> PaddedLeftQualities { get; init; } = Array.Empty<string>();
+
+    /// <summary>Quality lines of <see cref="PaddedRightReads"/>.</summary>
+    public IReadOnlyList<string> PaddedRightQualities { get; init; } = Array.Empty<string>();
+
+    /// <summary>Quality lines of <see cref="PaddedSingleReads"/>.</summary>
+    public IReadOnlyList<string> PaddedSingleQualities { get; init; } = Array.Empty<string>();
 }
 
 public static partial class SequenceAssembler
@@ -106,9 +135,9 @@ public static partial class SequenceAssembler
     /// (<c>std::priority_queue</c> with libstdc++ heap order, penalties −1/−2 for non-solid k-mers, −5/−1 for a substitution by quality ≥ 20, size cap 100·log2(len)+1,
     /// penalty floor −0.15·len, at most one substitution per 8 bases per path). Reads without any solid k-mer or shorter than 21 are dropped from the dataset.</description></item>
     /// </list>
-    /// <para><b>Declared deviations</b> (single thread, no files): the k-mer index order is the ascending 2-bit order (the reference orders by its minimal perfect hash; this only decides ties of
-    /// equal-count k-mers and the order of independent components), reads are processed in dataset order on one thread (reference: OpenMP, racy expansion), the strand of a Hamming
-    /// pair is chosen by 2-bit value, non-ACGT characters are 'N' and lower case is upper-cased, <c>tau &gt; 1</c> (<c>KMerHamClusterer</c>) is not ported (the pipeline never sets it).</para>
+    /// <para><b>k-mer numbering</b>: that of the reference index (<see cref="BayesHammerKmerOrder.SpadesIndex"/>, default; it decides the ties of equal-count k-mers, the order of the
+    /// independent components and the strand whose Hamming neighbourhood is visited); <see cref="BayesHammerKmerOrder.Ascending"/> is the earlier 2-bit order.</para>
+    /// <para><b>Declared deviations</b> (single thread, no files): reads are processed in dataset order on one thread (reference: OpenMP, racy expansion), non-ACGT characters are 'N' and lower case is upper-cased, <c>tau &gt; 1</c> (<c>KMerHamClusterer</c>) is not ported (the pipeline never sets it).</para>
     /// </summary>
     /// <param name="reads">Reads (one library of single reads).</param>
     /// <param name="qualities">Phred+33/64 quality strings, one per read (<c>null</c> or a null element = <see cref="BayesHammerOptions.DefaultQuality"/> for every base).</param>
@@ -150,8 +179,9 @@ public static partial class SequenceAssembler
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllReads();
-        return AssembleDeBruijnSpades(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution);
+        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllPaddedReads();
+        var raw = mode == SpadesAssemblyMode.Isolate ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
+        return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, null, raw);
     }
 
     /// <summary>
@@ -187,33 +217,36 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(library);
         if (library.Pairs != null)
             throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(library));
-        if (mode == SpadesAssemblyMode.Isolate)
+        ArgumentNullException.ThrowIfNull(leftReads);
+        ArgumentNullException.ThrowIfNull(rightReads);
+        if (leftReads.Count != rightReads.Count)
+            throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
+        // the input dataset: what the assembler gets with --isolate (= --only-assembler), and what the mismatch corrector always gets
+        var input = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
+        var inputLibrary = library with
         {
-            // --isolate implies --only-assembler: the mates go to the assembler as they are
-            ArgumentNullException.ThrowIfNull(leftReads);
-            ArgumentNullException.ThrowIfNull(rightReads);
-            if (leftReads.Count != rightReads.Count)
-                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
-            var raw = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
-            var rawPairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList();
-            var rawSingles = Enumerable.Range(2 * leftReads.Count, raw.Count - 2 * leftReads.Count).ToList();
-            return AssembleDeBruijnSpades(raw, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library with { Pairs = rawPairs, SingleReadIndices = rawSingles }, null, mode, coverageCutoff, disableRepeatResolution);
-        }
+            Pairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList(),
+            SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count).ToList(),
+        };
+        if (mode == SpadesAssemblyMode.Isolate)
+            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
 
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
-        var all = corrected.GetAllReads();
+        var all = corrected.GetAllPaddedReads();
         var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount).ToList();
-        return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution);
+        return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution, null,
+            new SpadesCorrectorDataset(input, new[] { inputLibrary }));
     }
 
     /// <summary>
     /// <see cref="AssembleDeBruijnSpadesCorrectedPaired"/> for several libraries (<c>spades.py --pe1-* --pe2-* -s ...</c>, hammer on): BayesHammer over all libraries at once
     /// (<see cref="CorrectReadsBayesHammerLibraries"/>: one global k-mer index), then the corrected dataset is assembled with every paired library
     /// forwarded in order (the first as <c>pairedLibrary</c>, the others as <c>additionalPairedLibraries</c>); the reads of a library are its surviving pairs (left mates, right mates) followed by its unpaired reads.
-    /// A library without <see cref="SpadesHammerLibrary.Library"/> is a single-end library.
+    /// A library without <see cref="SpadesHammerLibrary.Library"/> holds unpaired reads of <c>-s</c> (they join the first paired-end library, if there is one); a library whose
+    /// <see cref="SpadesHammerLibrary.Library"/> is <see cref="SpadesPairedLibrary.Unpaired"/> (with any index list, e.g. an empty one: its reads are the library's) stays a library of its own (<c>--s&lt;i&gt;</c>).
     /// </summary>
     /// <exception cref="ArgumentException">A paired library carries explicit pairs, or has no mates; a library with mates has none.</exception>
     public static AssemblyResult AssembleDeBruijnSpadesCorrectedLibraries(
@@ -228,39 +261,45 @@ public static partial class SequenceAssembler
             ArgumentNullException.ThrowIfNull(l);
             if (l.Library?.Pairs != null)
                 throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(libraries));
-            if (l.Library == null && l.Reads.LeftReads.Count > 0)
+            if ((l.Library == null || l.Library.Type == SpadesLibraryType.SingleReads) && l.Reads.LeftReads.Count > 0)
                 throw new ArgumentException("A library with mate reads needs a SpadesPairedLibrary.", nameof(libraries));
         }
 
-        var all = new List<string>();
-        var paired = new List<SpadesPairedLibrary>();
-        if (mode == SpadesAssemblyMode.Isolate)
+        // the input dataset: what the assembler gets with --isolate (= --only-assembler), and what the mismatch corrector always gets
+        var input = new List<string>();
+        var inputLibraries = new List<SpadesPairedLibrary>();
+        foreach (var l in libraries)
         {
-            // --isolate implies --only-assembler: the mates go to the assembler as they are
-            foreach (var l in libraries)
-            {
-                if (l.Reads.LeftReads.Count != l.Reads.RightReads.Count)
-                    throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
-                int start = all.Count, n = l.Reads.LeftReads.Count;
-                all.AddRange(l.Reads.LeftReads); all.AddRange(l.Reads.RightReads); all.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
-                if (l.Library != null)
-                    paired.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(i => (start + i, start + n + i)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
-            }
-        }
-        else
-        {
-            var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
-            for (int i = 0; i < libraries.Count; i++)
-            {
-                int start = all.Count, n = corrected[i].LeftReads.Count;
-                all.AddRange(corrected[i].GetAllReads());
-                if (libraries[i].Library != null)
-                    paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
-            }
+            if (l.Reads.LeftReads.Count != l.Reads.RightReads.Count)
+                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
+            int start = input.Count, n = l.Reads.LeftReads.Count;
+            input.AddRange(l.Reads.LeftReads); input.AddRange(l.Reads.RightReads); input.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
+            if (l.Library?.Type == SpadesLibraryType.SingleReads)
+                inputLibraries.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, input.Count - start).ToList()));
+            else if (l.Library != null)
+                inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, input.Count - start - 2 * n).ToList() });
         }
 
-        return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
+        if (mode == SpadesAssemblyMode.Isolate)
+            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+                inputLibraries.Count > 0 ? inputLibraries[0] : null, inputLibraries.Count > 1 ? inputLibraries.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
+
+        var all = new List<string>();
+        var paired = new List<SpadesPairedLibrary>();
+        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
+        for (int i = 0; i < libraries.Count; i++)
+        {
+            int start = all.Count, n = corrected[i].LeftReads.Count;
+            all.AddRange(corrected[i].GetAllPaddedReads());
+            if (libraries[i].Library?.Type == SpadesLibraryType.SingleReads)
+                paired.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, all.Count - start).ToList()));
+            else if (libraries[i].Library != null)
+                paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
+        }
+
+        return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution, null,
+            new SpadesCorrectorDataset(input, inputLibraries));
     }
 
     private const int HammerK = 21;
@@ -299,7 +338,10 @@ public static partial class SequenceAssembler
         /// <summary>The read as <c>Read::print</c> writes it to the corrected file: 'N' x ltrim, the sequence, 'N' x (initial_size - rtrim).</summary>
         public string Padded() => new string('N', LeftTrim) + Seq + new string('N', RightTrim);
 
-        /// <summary><c>Read::trimNsAndBadQuality</c>.</summary>
+        /// <summary>
+        /// <c>Read::trimNsAndBadQuality</c> with <c>Read::trimLeftRight</c>: the left end is erased first and the right test then compares the last good position of the untrimmed
+        /// read with the shortened length, so after a left trim of <c>L</c> bases a bad right tail of at most <c>2L</c> bases is kept (reproduced).
+        /// </summary>
         public int Trim(int threshold)
         {
             int n = Seq.Length, start = 0;
@@ -313,11 +355,35 @@ public static partial class SequenceAssembler
                 return 0;
             }
 
+            int kept = n - start;
+            if (end - start + 1 < kept && end < kept - start - 1)
+            {
+                RightTrim += n - 1 - end;
+                kept = end - start + 1;
+            }
+
             LeftTrim += start;
-            RightTrim += n - 1 - end;
-            Seq = Seq.Substring(start, end - start + 1);
-            Qual = Qual[start..(end + 1)];
+            Seq = Seq.Substring(start, kept);
+            Qual = Qual[start..(start + kept)];
             return Seq.Length;
+        }
+
+        /// <summary>The quality line <c>Read::print</c> writes with <see cref="Padded"/>: <c>offset + 2</c> at the trimmed positions.</summary>
+        public string PaddedQuality(int offset)
+        {
+            var q = new char[LeftTrim + Qual.Length + RightTrim];
+            Array.Fill(q, (char)(offset + 2));
+            for (int i = 0; i < Qual.Length; i++) q[LeftTrim + i] = (char)(Qual[i] + offset);
+            return new string(q);
+        }
+
+        /// <summary>The read as the next hammer iteration reads it back from the corrected file: the trimmed bases are 'N' with Phred 2.</summary>
+        public HammerRead Reread()
+        {
+            var q = new int[LeftTrim + Qual.Length + RightTrim];
+            Array.Fill(q, 2);
+            Qual.CopyTo(q, LeftTrim);
+            return new HammerRead(Padded(), q);
         }
     }
 
@@ -353,6 +419,57 @@ public static partial class SequenceAssembler
         }
 
         return r;
+    }
+
+    /// <summary><c>count_numfiles</c> of <c>configs/hammer/config.info</c>: the number of segments of the k-mer index.</summary>
+    private const int HammerIndexSegments = 16;
+
+    /// <summary><c>Seq::GetHash</c> and the 64-bit word of a k-mer as the reference stores it (nucleotide <c>i</c> in bits <c>2*i</c>): XXH3-64 and XXH3-128 of that word.</summary>
+    private static ulong HammerWord(ulong kmer)
+    {
+        ulong w = 0;
+        for (int i = 0; i < HammerK; i++)
+        {
+            w |= ((kmer >> (2 * (HammerK - 1 - i))) & 3) << (2 * i);
+        }
+
+        return w;
+    }
+
+    private static ulong HammerHash(ulong kmer)
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes, HammerWord(kmer));
+        return SpadesKmerIndexOrder.Xxh3_64(bytes);
+    }
+
+    /// <summary>The k-mers (2-bit, ascending on input) in the order of their index numbers (<c>KMerIndex::seq_idx</c>): segment, then the minimal perfect hash rank.</summary>
+    private static ulong[] HammerIndexOrder(ulong[] sorted)
+    {
+        var members = new List<ulong>[HammerIndexSegments];
+        var hashes = new List<(ulong, ulong)>[HammerIndexSegments];
+        for (int s = 0; s < HammerIndexSegments; s++) { members[s] = new(); hashes[s] = new(); }
+        Span<byte> bytes = stackalloc byte[8];
+        foreach (ulong kmer in sorted)
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(bytes, HammerWord(kmer));
+            int s = (int)Math.BigMul(SpadesKmerIndexOrder.Xxh3_64(bytes), (ulong)HammerIndexSegments, out _);
+            members[s].Add(kmer);
+            hashes[s].Add(SpadesKmerIndexOrder.Xxh3_128(bytes));
+        }
+
+        var res = new ulong[sorted.Length];
+        int at = 0;
+        for (int s = 0; s < HammerIndexSegments; s++)
+        {
+            var positions = SpadesKmerIndexOrder.MphfPositions(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hashes[s]));
+            var keys = members[s].ToArray();
+            Array.Sort(positions, keys);
+            keys.CopyTo(res, at);
+            at += keys.Length;
+        }
+
+        return res;
     }
 
     private static int HammerBase(ulong kmer, int i) => (int)((kmer >> (2 * (HammerK - 1 - i))) & 3);
@@ -421,14 +538,14 @@ public static partial class SequenceAssembler
         public readonly HammerStat[] Stats;
         public readonly List<(ulong Kmer, HammerStat Stat)> Extra = new();
 
-        public HammerData(ulong[] sorted)
+        public HammerData(ulong[] indexed)
         {
-            Kmers = sorted;
-            Index = new Dictionary<ulong, int>(sorted.Length);
-            Stats = new HammerStat[sorted.Length];
-            for (int i = 0; i < sorted.Length; i++)
+            Kmers = indexed;
+            Index = new Dictionary<ulong, int>(indexed.Length);
+            Stats = new HammerStat[indexed.Length];
+            for (int i = 0; i < indexed.Length; i++)
             {
-                Index[sorted[i]] = i;
+                Index[indexed[i]] = i;
                 Stats[i] = new HammerStat();
             }
         }
@@ -791,7 +908,7 @@ public static partial class SequenceAssembler
         }
     }
 
-    private static List<List<int>> HammerHammingClusters(HammerData data)
+    private static List<List<int>> HammerHammingClusters(HammerData data, BayesHammerKmerOrder order)
     {
         int n = data.Kmers.Length;
         var uf = new HammerDsu(n);
@@ -801,7 +918,7 @@ public static partial class SequenceAssembler
             for (int idx = start; idx < end; idx++)
             {
                 ulong kmer = data.Kmers[idx], kr = HammerRc(kmer);
-                if (kmer > kr) continue;
+                if (order == BayesHammerKmerOrder.SpadesIndex ? HammerHash(kmer) > HammerHash(kr) : kmer > kr) continue;
                 int rckidx = -1;
                 for (int k = 0; k < HammerK; k++)
                 {
@@ -1121,6 +1238,8 @@ public static partial class SequenceAssembler
             throw new ArgumentException("DefaultQuality must be within Phred 0..93.", nameof(options));
         if (double.IsNaN(o.SingletonThreshold) || double.IsNaN(o.NonSingletonThreshold) || double.IsNaN(o.CorrectThreshold))
             throw new ArgumentException("Thresholds must not be NaN.", nameof(options));
+        if (!Enum.IsDefined(o.KmerOrder))
+            throw new ArgumentOutOfRangeException(nameof(options), o.KmerOrder, "Unknown k-mer order.");
 
         int offset;
         if (o.QualityOffset.HasValue)
@@ -1155,6 +1274,16 @@ public static partial class SequenceAssembler
         BayesHammerStatistics stats = new(0, 0, 0, 0, 0, 0, 0, 0, 0);
         for (int it = 0; it < o.MaxIterations; it++)
         {
+            if (it > 0)
+            {
+                foreach (var l in libs)
+                {
+                    l.Left = l.Left.Select(r => r.Reread()).ToList();
+                    l.Right = l.Right.Select(r => r.Reread()).ToList();
+                    l.Single = l.Single.Select(r => r.Reread()).ToList();
+                }
+            }
+
             var flat = new List<HammerRead>();
             foreach (var l in libs) { flat.AddRange(l.Left); flat.AddRange(l.Right); flat.AddRange(l.Single); }
             // BuildKMerIndex
@@ -1190,7 +1319,7 @@ public static partial class SequenceAssembler
 
             var sorted = set.ToArray();
             Array.Sort(sorted);
-            var data = new HammerData(sorted);
+            var data = new HammerData(o.KmerOrder == BayesHammerKmerOrder.SpadesIndex ? HammerIndexOrder(sorted) : sorted);
 
             // FillKMerData
             foreach (var r in flat)
@@ -1218,7 +1347,7 @@ public static partial class SequenceAssembler
 
             // Hamming clusters + Bayesian subclustering
             int newKmers = 0;
-            foreach (var cls in HammerHammingClusters(data))
+            foreach (var cls in HammerHammingClusters(data, o.KmerOrder))
             {
                 LibstdcxxSort.Sort(cls, (a, b) => data.Stat(a).Count > data.Stat(b).Count);
                 HammerProcessCluster(data, cls, o, ref newKmers);
@@ -1289,6 +1418,9 @@ public static partial class SequenceAssembler
             PaddedLeftReads = l.Left.Select(r => r.Padded()).ToList(),
             PaddedRightReads = l.Right.Select(r => r.Padded()).ToList(),
             PaddedSingleReads = l.Single.Select(r => r.Padded()).ToList(),
+            PaddedLeftQualities = l.Left.Select(r => r.PaddedQuality(offset)).ToList(),
+            PaddedRightQualities = l.Right.Select(r => r.PaddedQuality(offset)).ToList(),
+            PaddedSingleQualities = l.Single.Select(r => r.PaddedQuality(offset)).ToList(),
         }).ToList();
     }
 

@@ -2,21 +2,16 @@ namespace Seqeron.Genomics.Infrastructure;
 
 /// <summary>
 /// R's default random number generator (R <c>src/main/RNG.c</c>, <c>random.c</c>): Mersenne-Twister seeded as
-/// <c>set.seed(seed)</c> does, with the R ≥ 3.6 <c>sample.kind = "Rejection"</c> integer draws. Used by ports of R
+/// <c>set.seed(seed)</c> does (LCG seeding; the twist and tempering are the shared <see cref="MersenneTwister19937"/>), with the R ≥ 3.6 <c>sample.kind = "Rejection"</c> integer draws. Used by ports of R
 /// reference implementations that call <c>set.seed</c> + <c>sample</c> (e.g. BMIQ calibration), so that they pick the
 /// same elements as R. E.g. <c>set.seed(42); sample(5, 10, TRUE)</c> = 1 5 1 1 2 4 2 2 1 4.
 /// </summary>
 public sealed class RDefaultRandom
 {
-    private const int N = 624;
-    private const int M = 397;
-    private const uint MatrixA = 0x9908b0df;
-    private const uint UpperMask = 0x80000000;
-    private const uint LowerMask = 0x7fffffff;
+    private const int N = MersenneTwister19937.StateLength;
     private const double TwoTo32Inverse = 2.3283064365386963e-10;
     private const double I2To32M1 = 2.328306437080797e-10;
-    private readonly uint[] _mt = new uint[N];
-    private int _mti;
+    private readonly MersenneTwister19937 _twister;
 
     /// <summary>R <c>set.seed(seed)</c> with the default generator.</summary>
     /// <param name="seed">The seed.</param>
@@ -29,19 +24,21 @@ public sealed class RDefaultRandom
         }
 
         s = unchecked((69069u * s) + 1u); // dummy[0] (mti), overwritten by FixupSeeds
+        var state = new uint[N];
         for (int j = 0; j < N; j++)
         {
             s = unchecked((69069u * s) + 1u);
-            _mt[j] = s;
+            state[j] = s;
         }
 
-        _mti = N;
+        // FixupSeeds sets dummy[0] = 624, so the first draw regenerates the state (position N).
+        _twister = MersenneTwister19937.FromState(state, N);
     }
 
     /// <summary>R <c>unif_rand()</c>: a uniform deviate in (0, 1).</summary>
     public double NextUniform()
     {
-        double v = NextWord() * TwoTo32Inverse;
+        double v = _twister.NextUInt32() * TwoTo32Inverse;
         if (v <= 0.0)
         {
             return 0.5 * I2To32M1;
@@ -113,38 +110,6 @@ public sealed class RDefaultRandom
             x[j] = x[--n];
         }
 
-        return y;
-    }
-
-    // MT_genrand (Matsumoto & Nishimura 1998), as in R RNG.c.
-    private uint NextWord()
-    {
-        uint y;
-        if (_mti >= N)
-        {
-            int kk;
-            for (kk = 0; kk < N - M; kk++)
-            {
-                y = (_mt[kk] & UpperMask) | (_mt[kk + 1] & LowerMask);
-                _mt[kk] = _mt[kk + M] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-            }
-
-            for (; kk < N - 1; kk++)
-            {
-                y = (_mt[kk] & UpperMask) | (_mt[kk + 1] & LowerMask);
-                _mt[kk] = _mt[kk + (M - N)] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-            }
-
-            y = (_mt[N - 1] & UpperMask) | (_mt[0] & LowerMask);
-            _mt[N - 1] = _mt[M - 1] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-            _mti = 0;
-        }
-
-        y = _mt[_mti++];
-        y ^= y >> 11;
-        y ^= (y << 7) & 0x9d2c5680;
-        y ^= (y << 15) & 0xefc60000;
-        y ^= y >> 18;
         return y;
     }
 }

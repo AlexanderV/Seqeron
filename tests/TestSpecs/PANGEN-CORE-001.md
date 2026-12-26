@@ -51,7 +51,8 @@
 | `ConstructPanGenome(genomes, identityThreshold, coreFraction)` | PanGenomeAnalyzer | Canonical | Partitions clusters into core/accessory/unique; computes fluidity + openness |
 | `ClusterGenes(genomes, identityThreshold)` | PanGenomeAnalyzer | Internal | Occupancy source; exercised via ConstructPanGenome and directly for occupancy invariants |
 | `GetCoreGeneClusters(clusters, totalGenomes, threshold)` | PanGenomeAnalyzer | Canonical | Core-gene identification (`IdentifyCoreGenes` referent in Registry) |
-| `CalculateGenomeFluidity` (private, via ConstructPanGenome.Statistics.GenomeFluidity) | PanGenomeAnalyzer | Internal | Kislyuk formula |
+| `EstimateGenomeFluidity` (also ConstructPanGenome.Statistics.GenomeFluidity) | PanGenomeAnalyzer | Public | Kislyuk formula and jackknife variance |
+| `FitPanGenomePowerLaw` | PanGenomeAnalyzer | Public | Tettelin 2008 κ·N^γ on median sizes |
 | `DeterminePanGenomeType` (private, via ConstructPanGenome.Statistics.Type) | PanGenomeAnalyzer | Internal | Delegates to canonical `FitHeapsLaw(CreatePresenceAbsenceMatrix(...))` |
 | `CreatePresenceAbsenceMatrix(genomes, clusters)` | PanGenomeAnalyzer | Canonical | Membership by member genome (`GenomeIds`) |
 | `AnalyzeAccessoryGenes`, `FindGenomeSpecificGenes` | PanGenomeAnalyzer | Helpers | strict accessory 1<occ<N; unique occ=1 |

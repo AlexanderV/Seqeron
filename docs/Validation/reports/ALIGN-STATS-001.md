@@ -124,3 +124,5 @@ BLAST+ integer percentages / `BlastPositives` / `pident` text / report line on `
 
 - **Audit R14-13 (F308):** per-column conservation (Capra and Singh 2007: Jensen-Shannon divergence, Shannon / property / relative entropy, sum of pairs, window, Henikoff weights) and the extended `MsaColumnStatistics`; `SummaryInfo` / `Pssm` of Biopython 1.79 (every member); EMBOSS `plotcon`; MCP `msa_conservation`, `alignment_summary_info`, `plotcon`; the recorded run of the real `SummaryInfo` is the user-run package `handoff/R14-13-aligninfo-biopython179`. The returned run of the real `SummaryInfo` (6 199 calls) equals the port: 6 199 / 6 199.
 
+
+- **B09 WP-M1 (F652, F653):** the `blastp` ports of B17 / B18 and B09 are one engine (`Alignment/BlastProteinSearch.cs`); 0 differences to BLAST+ 2.12.0 on the differential sets (up to 1 620 HSPs each), the former disagreements decided by the binary; open items in `B09.md` rows R15-48 ... R15-52.

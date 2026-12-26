@@ -1,6 +1,6 @@
 # abyss_pe
 
-The abyss-pe pipeline of ABySS 2.3.7 for one forward-reverse paired-end library, with the single-process ABYSS (neither np nor B): ABYSS, AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds) and abyss-fac. Returns unitigs, contigs, scaffolds, the scaffold graph and the stats table; allFiles also returns every intermediate file. Every output file was compared byte for byte with real abyss-pe on 184 generated libraries (graph formats dot/adj/gfa1/gfa2, strand-specific, unpaired reads, diploid genomes, k 21-64); where real abyss-pe stops with an error (empty histogram, not forward-reverse, no contigs) the tool fails. FASTA reads only (no quality trimming). Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).
+The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).
 
 ## Overview
 
@@ -8,26 +8,34 @@ The abyss-pe pipeline of ABySS 2.3.7 for one forward-reverse paired-end library,
 |----------|-------|
 | **Server** | Alignment |
 | **Tool Name** | `abyss_pe` |
-| **Method ID** | `SequenceAssembler.AbyssPe` |
+| **Method ID** | `SequenceAssembler.AbyssPeWithLibraries` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
 
-Composes the ports of every `abyss-pe` stage for one forward-reverse paired-end library with the single-process `ABYSS` (`abyss-pe name=N k=K lib=L L="p1 p2" [se=S] scaffolds scaffolds-graph stats`, neither `np` nor `B`; `np=1` runs `ABYSS-P`, whose contig order differs and is not reproduced): ABYSS (k-mer hash order of the binary), AdjList, abyss-filtergraph, MergeContigs, PopBubbles, MergeContigs, abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, abyss-index, MergePaths, PathOverlap, PathConsensus, MergeContigs, PathOverlap, abyss-map, abyss-fixmate, DistanceEst, abyss-scaffold, PathConsensus, MergeContigs, PathOverlap, abyss-fac.
+Composes the ports of every `abyss-pe` stage (`abyss-pe name=N k=K lib='pe1 pe2' pe1=... [mp=mp1 mp1=...] [long=rna rna=...] [se=S] [np=1] [K=half] [B=bytes [H=h] [x=seed]] [aligner=map|map-ssq|kaligner|bwamem|bwa|bowtie|bowtie2|bwasw] [cs=1] [db=FILE] scaffolds scaffolds-graph [long-scaffs] stats`). `np1` reproduces `mpirun -np 1 ABYSS-P`; larger `np` is not offered because `ABYSS-P` output then differs between runs on the same input (6 distinct outputs in 12 runs with `-np 2`). `v=-v` changes only stderr and the `@PG` line of the `.sam.gz` alignments, which the tool does not return.
 
-Verification against apt abyss 2.3.7: Every output file (`x-1.fa` .. `x-8.fa`, graphs, path, dist, histogram and stats files) of 184 generated libraries equals the real run byte for byte; the 44 runs that abyss-pe aborts fail in the tool too (R25a). Frozen corpus: 78 of those libraries.
+Verification against apt abyss 2.3.7: output files of 184 single-library runs, 120 runs with several libraries / mate pairs / FASTQ and 100 `long=` runs equal the real ones byte for byte, and real failures fail; the `ABYSS-P -np 1` assembler equals the binary on 400 libraries (contigs, bubbles, histogram).
+
+`B=` runs `abyss-bloom-dbg -j1` and `abyss-rresolver-short -j1 -f0.8` (all their output files, histograms included, are returned with `allFiles`). With `cs=1` use `contigsOnly`: `Consensus` writes the contigs in hash order and real `DistanceEst` then stops during scaffolding. Against apt abyss 2.3.7: 150 `B=` runs (121 equal, 29 failing in both), 40 `cs=1` runs, 40 `aligner=kaligner` runs and 24 `aligner=bwamem` runs without a difference (`abyss_r28a_real_oracle.py`).
+
+`K=` without `B` runs `abyss-paired-dbg` (without `np`, as real `abyss-pe` does when the goals are named) or, with `np1`, `abyss-paired-dbg-mpi` and `AdjList -K`. `aligner=bwa` is `bwa aln` + `bwa samse`; `aligner=bowtie2` is `bowtie2 --local` (the command the wrapper means: as shipped it fails with Bowtie 2 2.5) and needs FASTQ reads; `aligner=bwasw` is `bwa bwasw`; its wrapper drops every second read, so the run fails unless discarded unchaste reads shift the interleaving (compared with the real pipeline: `abyss_bwasw_real_oracle.py`); `map-ssq` gives the files of `map`. Comparisons with the real binaries: `abyss_r29a_real_oracle.py`. `B=` is reproducible only with `j=1` (real `abyss-bloom-dbg -j4` writes a different contig order on every run).
+
+`aligner=bowtie` is `bowtie -S` of Bowtie 1.3.1 (`-n 2` seeded search; FASTQ reads). `db=true` returns the counter columns of the SQLite database (`database`: table and counters per tool run, 11 tables; no run id, time, path, command line or library names); like the real pipeline it fails with `aligner=kaligner|bwa|bwamem|bwasw|bowtie|bowtie2` and when `DistanceEst` sees a single contig. Comparisons with the real binaries (every table row, every output file): `abyss_bowtie_db_real_oracle.py`.
+
+Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and not in the apt sources), `lr=` (needs the external tigmint and arcs programs).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L171](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L171)
-- Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.16)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371)
+- Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (sections 5.16-5.20)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads1` | array | Yes | Read 1 of every pair (FASTA sequences). |
+| `reads1` | array | Yes | Read 1 of every pair of the first paired-end library. |
 | `reads2` | array | Yes | Read 2 of every pair, same order. |
 | `k` | integer | Yes | k: the k-mer size (5-192). |
 | `singleReads` | array | No | se: unpaired reads, used by the k-mer assembly only. |
@@ -51,6 +59,23 @@ Verification against apt abyss 2.3.7: Every output file (`x-1.fa` .. `x-8.fa`, g
 | `kmerCoverage` | integer | No | kc: ABYSS minimum k-mer multiplicity. (default: 0) |
 | `name` | string | No | name: prefix of the output files (default abyss). |
 | `allFiles` | boolean | No | Also return every file the pipeline writes. (default: false) |
+| `quality1` | array | No | FASTQ quality strings of reads1 (omit for FASTA). |
+| `quality2` | array | No | FASTQ quality strings of reads2. |
+| `trimQuality` | integer | No | q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3). |
+| `maskQuality` | integer | No | Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off). (default: 0) |
+| `illuminaQuality` | boolean | No | The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality). (default: false) |
+| `libraries` | array | No | Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l. A mate-pair library needs a single number scaffoldN. |
+| `longLibraries` | array | No | long= libraries (name, sequences): long reads or transcripts used to join the scaffolds. |
+| `matePairL` | integer | No | L: minimum alignment length of mate-pair-only libraries (default l). |
+| `np1` | boolean | No | np=1: assemble unitigs as mpirun -np 1 ABYSS-P does. (default: false) |
+| `bloomSize` | string | No | B: Bloom filter size such as 100M (k, M, G = powers of 1024). Switches to abyss-bloom-dbg and abyss-rresolver-short; e, E and c are then not accepted. |
+| `bloomHashes` | integer | No | H: hash functions of abyss-bloom-dbg (with bloomSize, default 4). |
+| `spacedSeed` | string | No | x: spaced seed of abyss-bloom-dbg (with bloomSize), a symmetric 0/1 string of length k. |
+| `singleKmer` | integer | No | K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases. (default: 0) |
+| `aligner` | string | No | aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (bwa bwasw; the wrapper normally drops every second read, so the run fails as the real one does); ss=1 always uses map. |
+| `cs` | boolean | No | cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus. (default: false) |
+| `contigsOnly` | boolean | No | Stop after the goals contigs contigs-graph (no scaffolds and statistics). (default: false) |
+| `db` | boolean | No | db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig. (default: false) |
 
 ## Output Schema
 
@@ -62,6 +87,8 @@ Verification against apt abyss 2.3.7: Every output file (`x-1.fa` .. `x-8.fa`, g
 | `scaffoldGraph` | string | name-scaffolds graph |
 | `stats` | string | name-stats.tab (abyss-fac) |
 | `files` | array | Every file (name, content) with allFiles |
+| `longScaffolds` | string | name-long-scaffs.fa (with longLibraries, else null) |
+| `database` | array | With db: one {table, counters} per tool run (the columns of the SQLite row), else null |
 
 ## Errors
 
@@ -72,3 +99,6 @@ Verification against apt abyss 2.3.7: Every output file (`x-1.fa` .. `x-8.fa`, g
 ## Change History
 
 - **R25a (F2300-F2306)**: new tool.
+- **R27c (F2580-F2585)**: several libraries, mate pairs, FASTQ trimming, long sequences, np=1, .md/.html statistics.
+- **R28a (F2620-F2627)**: `B=`, `cs=`, `aligner=kaligner|bwamem`, contigs-only goal.
+- **R31a (F2740-F2743)**: `aligner=bowtie` and `db=` (the counters of the SQLite database).

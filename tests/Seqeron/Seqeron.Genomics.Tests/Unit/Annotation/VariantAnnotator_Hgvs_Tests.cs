@@ -101,4 +101,23 @@ public class VariantAnnotator_Hgvs_Tests
             Assert.That(Describe('-', position, reference, alternate, sense), Is.EqualTo(((string?)coding, (string?)protein)), "'-' strand");
         });
     }
+
+    // ATG CAA TAA GGG GAA TAA: a substitution downstream of the stop inside the CDS still has a residue number.
+    [TestCase(10, "G", "A", "c.10G>A", "p.G4R")]
+    [TestCase(12, "G", "A", "c.12G>A", "p.G4=")]
+    [TestCase(12, "GG", "AT", "c.12_13delinsAT", "p.E5*")]
+    [TestCase(11, "GGGA", "CCCC", "c.11_14delinsCCCC", "p.G4_E5delinsAP")]
+    public void Substitution_AfterStopInsideCds_IsDescribedFromItsCodons(
+        int position, string reference, string alternate, string coding, string protein)
+    {
+        const string cds = "ATGCAATAAGGGGAATAA";
+        var transcript = new Transcript("T", "G", "GENE", "chr1", 1, cds.Length, '+',
+            new List<(int, int)> { (1, cds.Length) }, new List<(int, int)> { (1, cds.Length) }, 1, cds.Length);
+
+        var impact = PredictFunctionalImpact(
+            new VariantAnnotator.Variant("chr1", position, reference, alternate, VariantAnnotator.VariantType.SNV),
+            transcript, cds);
+
+        Assert.That((impact.CodonChange, impact.AminoAcidChange), Is.EqualTo(((string?)coding, (string?)protein)));
+    }
 }

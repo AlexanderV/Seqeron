@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "tetranucleotide_zscores",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.CalculateTetranucleotideZScores",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1177",
+  "description": "TETRA (Teeling 2004) tetranucleotide z-scores of a DNA sequence extended by its reverse complement: all 256 words, expected counts from the 2nd-order Markov model. Words with a non-ACGT symbol are not counted.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "DNA sequence; join several contigs of one genome with N.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "tetranucleotide": {
+              "type": "string"
+            },
+            "zScore": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "tetranucleotide",
+            "zScore"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "What is the TETRA signature of ACGTACGTTCGA?",
+      "input": {
+        "sequence": "ACGTACGTTCGA"
+      },
+      "output": {
+        "items": [
+          {
+            "tetranucleotide": "ACGT",
+            "zScore": 2.4494897427831783
+          }
+        ]
+      }
+    }
+  ]
+}

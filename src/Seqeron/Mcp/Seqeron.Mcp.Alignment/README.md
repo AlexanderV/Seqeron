@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **138 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **143 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (138)
+## Tools (143)
 
 | Tool | Description |
 |------|-------------|
@@ -170,3 +170,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `abyss_pop_bubbles` | ABySS 2.3.7 PopBubbles (the x-2.path / x-3.adj step of abyss-pe): finds the simple bubbles of a contig adjacency graph (ADJ; a vertex whose out edges… |
 | `abyss_scaffold` | ABySS 2.3.7 abyss-scaffold: scaffolds contigs on the distance-estimate graph. inputs = the graph files in command-line order: the first defines the c… |
 | `sspace_scaffold` | SSPACE-Basic 2.1.1 as a whole (SSPACE_Basic_v2.0.pl, bin/ExtendOrFormatContigs.pl, readLibFiles.pl, PairingAndScaffolding.pl; verified against the re… |
+| `abyss_adj_list` | ABySS 2.3.7 AdjList: the contig overlap graph of a contig FASTA (overlaps of k-1 bases; with minOverlap < k-1 also shorter ones between blunt ends), written as adj, dot, gfa1, gfa2, asqg or sam. |
+| `abyss_convert_graph` | Converts a contig graph between the ABySS formats as abyss-todot does: the input (adj, GraphViz dot, GFA 1 / 2, ASQG or a contig FASTA) is detected from its first character, the output is adj, dot, dot-meancov, gfa1, gfa2, asqg or sam. |
+| `abyss_map` | ABySS 2.3.7 abyss-map: aligns each read (or its reverse complement) to its longest exact match on the target FASTA and returns the SAM lines; several equally good matches give mapping quality 0. |
+| `abyss_merge_contigs` | ABySS 2.3.7 MergeContigs: writes the contigs in no path and spells every path (consensus over the edge overlap, overlap alignment fallback, else a single n); writeGraph also returns the updated graph. |
+| `abyss_overlap` | ABySS 2.3.7 Overlap: for distance estimates between blunt contig ends, finds the sequence overlap, adds the edge to the contig graph or joins the pair through a new gap contig. |
+| `abyss_pe` | The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, ... |
+| `abyss_simple_graph` | ABySS 2.3.7 SimpleGraph: for every seed contig searches the contig graph for paths that satisfy its distance estimates and returns the unique path, or the common prefix and suffix around an N node. |
+| `align_reads` | Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. |
+| `bwa_bwasw` | Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). |
+| `estimate_idba_insert_distance` | idba_ud EstimateDistance: aligns mate pairs (read 2i, read 2i + 1) to the contigs with IDBA's HashAligner and reports the mean and standard deviation of the pair distance histogram after the 1 % trim, the number of pairs used and whether idba_ud would accept the library. |
+| `sga_preprocess` | sga preprocess -p 0 (SGA 0.10.15): upper-cases reads, drops reads with an ambiguous base, then optionally hard clips, quality trims (-q, needs qualities), quality filters and dust filters them, runs the primer check (on by default) and drops reads shorter than minLength. |
+| `velveth_no_hash` | velveth -noHash (Velvet 1.2.10): reads the read files and writes the Sequences file (or, with createBinary, CnyUnifiedSeq and CnyUnifiedSeq.names) without hashing the reads, so no Roadmaps file and no k is involved. |

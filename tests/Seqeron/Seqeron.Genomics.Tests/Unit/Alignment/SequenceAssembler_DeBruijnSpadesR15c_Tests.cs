@@ -594,7 +594,7 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
 
     // ------------------------------------------------------------------ API
     [Test]
-    public void MateLibraries_WithoutAPairedEndLibrary_AreNotSupported_AndTheTypeIsValidated()
+    public void MateLibraries_WithoutAPairedEndLibrary_AreResolved_AndTheTypeIsValidated()
     {
         // a mate-pair library alone (SPAdes then maps the single reads of the library as well: HasOnlyMP)
         var g = Build(out _, ("A", V0, V1, 3000, 30), ("B", V1, V2, 2500, 30));
@@ -602,7 +602,8 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
         var mate = new SpadesLibraryPairInfo(0, true, new SpadesInsertSizeEstimate(3000, 100, 3000, 0, 2900, 3100, new Dictionary<int, long> { [3000] = 5 }), 0, 0, 0, 0, Array.Empty<SpadesRawPairedPoint>())
         { ReadLength = 100, TotalNucleotides = 1000, Type = SpadesLibraryType.HighQualityMatePairs };
         var onlyMate = new SpadesDistanceEstimationResult(new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), edges, 0, new[] { mate }), Array.Empty<SpadesLibraryDistances>());
-        Assert.Throws<NotSupportedException>(() => ExtendSpadesPaths(onlyMate));
+        // an empty raw index and no single-read paths: every canonical edge stays a path of its own (R27a: HasOnlyMP datasets are no longer refused)
+        Assert.That(CanonicalSorted(ExtendSpadesPaths(onlyMate).Contigs.Select(c => c.Sequence)), Is.EqualTo(CanonicalSorted(edges.Where(e => e.Id <= e.Conjugate).Select(e => e.Sequence))));
 
         var reads = new[] { new string('A', 60), new string('C', 60) };
         var bad = new SpadesPairedLibrary(300, 10, SpadesLibraryOrientation.ForwardReverse, null, (SpadesLibraryType)7);

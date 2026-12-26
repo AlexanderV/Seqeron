@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_three_prime_compensatory_sites",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.FindThreePrimeCompensatorySites",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.GrimsonContext.cs#L303",
+  "description": "Find 3'-compensatory miRNA target sites (Friedman et al. 2009 Table 1): 7mer/8mer with one G:U wobble or mismatch opposite miRNA nt 2-7 and a 3'-pairing score >= 6.0 / 7.0; optional conservation filter (branch length) from a multi-species alignment and a tree.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "mRnaSequence": {
+        "type": "string",
+        "description": "mRNA / 3'UTR nucleotide sequence (T→U applied internally)",
+        "minLength": 1
+      },
+      "miRna": {
+        "type": "object",
+        "description": "Query miRNA (name, sequence, seedSequence, seedStart, seedEnd)",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "string"
+          },
+          "seedSequence": {
+            "type": "string"
+          },
+          "seedStart": {
+            "type": "integer"
+          },
+          "seedEnd": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "sequence",
+          "seedSequence",
+          "seedStart",
+          "seedEnd"
+        ]
+      },
+      "minScoreGu": {
+        "type": "number",
+        "description": "Minimum 3'-pairing score of a G:U wobble site (>= 0; default 6.0 = Friedman 2009 Table 1)",
+        "minimum": 0
+      },
+      "minScoreMismatch": {
+        "type": "number",
+        "description": "Minimum 3'-pairing score of a mismatch site (>= 0; default 7.0 = Friedman 2009 Table 1)",
+        "minimum": 0
+      },
+      "alignedUtrs": {
+        "type": "object",
+        "description": "Optional multi-species aligned 3'UTRs (species id = tree leaf name -> aligned UTR, '-' gaps) enabling the conservation filter; the referenceSpecies row without gaps must equal mRnaSequence",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "referenceSpecies": {
+        "type": "string",
+        "description": "Species of mRnaSequence (key of alignedUtrs; a tree leaf); default 9606"
+      },
+      "newick": {
+        "type": "string",
+        "description": "Newick tree for the branch lengths (multi-line accepted); exclusive with targetScanBin; only with alignedUtrs"
+      },
+      "targetScanBin": {
+        "type": "integer",
+        "description": "Bundled TargetScan 7.0 bin tree 1-10; exclusive with newick; only with alignedUtrs",
+        "minimum": 1,
+        "maximum": 10
+      },
+      "minBranchLength": {
+        "type": "number",
+        "description": "Minimum branch-length score of a kept site (>= 0; default 1.0 = Friedman Table 1 on Friedman's own tree); only with alignedUtrs",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "mRnaSequence",
+      "miRna"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "targetSequence": {
+              "type": "string"
+            },
+            "miRnaName": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "seedMatchLength": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            },
+            "freeEnergy": {
+              "type": "number"
+            },
+            "alignment": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "branchLengthScores": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "description": "Branch-length score of every returned site (parallel to sites); null without alignedUtrs"
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "mRNA sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "miRNA cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "minScoreGu / minScoreMismatch / minBranchLength must be a finite value >= 0"
+    },
+    {
+      "code": 1001,
+      "message": "Provide exactly one of newick or targetScanBin (with alignedUtrs); the tree arguments need alignedUtrs"
+    },
+    {
+      "code": 1001,
+      "message": "The referenceSpecies row (gaps removed) differs from mRnaSequence / is not a tree leaf"
+    }
+  ],
+  "examples": [
+    {
+      "name": "let-7a wobble at nt 2, extensive 3' pairing",
+      "input": {
+        "mRnaSequence": "AAAAAAAAAAAAAAAAAAAAAACUAUACAACCUACUACCUUAAAAAAAAAAAAAAAAAAAAA",
+        "miRna": {
+          "name": "let-7a",
+          "sequence": "UGAGGUAGUAGGUUGUAUAGUU",
+          "seedSequence": "GAGGUAG",
+          "seedStart": 1,
+          "seedEnd": 7
+        }
+      },
+      "output": {
+        "sites": [
+          {
+            "start": 34,
+            "end": 41,
+            "type": "ThreePrimeCompensatory",
+            "seedMatchLength": 6,
+            "score": 0
+          }
+        ],
+        "branchLengthScores": null
+      }
+    }
+  ]
+}

@@ -15,4 +15,15 @@ public static class IntegerMath
         long remainder = value % modulus;
         return (int)(remainder < 0 ? remainder + modulus : remainder);
     }
+
+    /// <summary>
+    /// The floor of <paramref name="value"/> / <paramref name="divisor"/> (rounded towards −∞; Python <c>//</c>, Java
+    /// <c>Math.floorDiv</c>). The C# <c>/</c> operator truncates towards zero instead (−1 / 7 = 0, whereas this returns −1).
+    /// </summary>
+    /// <exception cref="DivideByZeroException"><paramref name="divisor"/> is zero.</exception>
+    public static long FloorDivide(long value, long divisor)
+    {
+        long quotient = value / divisor;
+        return (value % divisor != 0 && (value < 0) != (divisor < 0)) ? quotient - 1 : quotient;
+    }
 }

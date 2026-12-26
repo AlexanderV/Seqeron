@@ -71,7 +71,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M1 | Closed power curve exact fit | Fixed-order matrix giving new-gene curve x=[2,3], y=[8,4] (1 perm) | Intercept ≈ 26.1640013949735, Alpha ≈ 1.70951129135145, IsOpen=false | [3] + derived (alpha=ln2/ln1.5, K=8·2^alpha) |
+| M1 | Closed power curve fit (micropan optim) | Fixed-order matrix giving new-gene curve x=[2,3], y=[8,4] (1 perm) | Intercept 26.1629625854 ± 0.02, Alpha 1.70946378524 ± 1e-3, IsOpen=false | [3]: R 4.3.3 `optim` on micropan `objectFun` (exact curve: 1.70951, 26.1640) |
 | M2 | Constant curve → open | Matrix giving constant new-gene count (y=[1,1]) | Alpha = 0, Intercept = 1, IsOpen = true | [3] open rule + derived |
 | M3 | Open/closed boundary semantics | alpha<1 open, alpha>1 closed (M1 closed, M2 open) | IsOpen matches alpha<1 strictly | micropan rule [3] |
 | M4 | New-gene first-appearance counting | Genome2 adds 8 novel clusters, Genome3 adds 4 (over shared core) | Curve y=[8,4] drives the M1 fit | INV-3 [3] |
@@ -105,6 +105,13 @@
 | M12 | Two genomes | α = 1, predictor(2) = mean new count, not open |
 | M13 | No new genes | K = 0, α = 1, not open |
 | M14 | Repeated cluster id in the matrix input | one column, union of genomes |
+
+### 4.5 Added 2026-12-25 (size estimators, review B18 WP4)
+
+`PanGenomeAnalyzer_SizeEstimators_Tests`: Tettelin exponential fits (means against brute-force
+enumeration of all n-th-genome/previous-set combinations; parameters, standard errors, r² against
+scipy `curve_fit`; degenerate curves); Chao and binomial mixture (core probability 1 and 0.9)
+against micropan 2.1 in R; argument validation. MCP: `PanGenomeSizeEstimatorTests`.
 
 ## 5. Audit of Existing Tests
 
@@ -190,7 +197,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Bounded coordinate-descent optimizer minimizes the identical micropan objective over identical bounds/start; verified to match the analytic optimum < 1e-9 (optimization method is non-correctness-affecting) | M1, M2, S2 |
+| 1 | None for the optimiser: micropan's `optim(method="L-BFGS-B")` is ported (the former coordinate descent gave different results) | M1, M2, S2 |
 | 2 | `permutations: 1` uses the given row order (used by M1/M2); the default is the exact all-orderings mean | M1, M2, C1 |
 
 ---

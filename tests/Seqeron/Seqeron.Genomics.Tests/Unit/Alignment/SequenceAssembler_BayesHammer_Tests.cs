@@ -226,8 +226,17 @@ public class SequenceAssembler_BayesHammer_Tests
             quals.Add("#" + new string('I', 50) + "#");
         }
 
+        reads.Add("N" + core + "NNN");
+        quals.Add("#" + new string('I', 50) + "###");
+
         var res = CorrectReadsBayesHammer(reads, quals, new BayesHammerOptions { QualityOffset = 33 });
-        Assert.That(res.SingleReads, Is.All.EqualTo(core), "N/low-quality ends are trimmed, lower case is folded");
+        // Read::trimLeftRight (checked with spades.py 3.15.5 --only-error-correction: "ltrim=1", and "ltrim=1 rtrim=3" for the last read):
+        // after a left trim of one base a bad tail of one base stays, a bad tail of three bases is trimmed; lower case is folded
+        Assert.That(res.SingleReads.Take(10), Is.All.EqualTo(core + "N"));
+        Assert.That(res.SingleReads[10], Is.EqualTo(core));
+        Assert.That(res.PaddedSingleReads.Take(10), Is.All.EqualTo("N" + core + "N"));
+        Assert.That(res.PaddedSingleReads[10], Is.EqualTo("N" + core + "NNN"));
+        Assert.That(res.PaddedSingleQualities[10], Is.EqualTo("#" + new string('I', 50) + "###"));
     }
 
     [Test]

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_conserved_genes",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ComparativeGenomics.FindConservedGenesFromAlignments",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Tettelin.cs",
+  "description": "Tettelin et al. (2005) gene conservation of strain A in strain B from the three FASTA searches (ssearch, fasta, tfasty, -m 8); ssearch can be run natively (otherProteins).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "proteins": {
+        "type": "array",
+        "description": "Predicted proteins of strain A",
+        "items": {
+          "$ref": "#/$defs/gene"
+        }
+      },
+      "genes": {
+        "type": "array",
+        "description": "Predicted ORFs of strain A (DNA), same ids",
+        "items": {
+          "$ref": "#/$defs/gene"
+        }
+      },
+      "proteinVsProteins": {
+        "type": "string",
+        "description": "ssearch36 -m 8 output (A proteins vs B proteins)",
+        "default": ""
+      },
+      "geneVsGenome": {
+        "type": "string",
+        "description": "fasta36 -m 8 output (A genes vs B genome)",
+        "default": ""
+      },
+      "proteinVsGenome": {
+        "type": "string",
+        "description": "tfasty36 -m 8 output (A proteins vs B genome)",
+        "default": ""
+      },
+      "minPercentIdentity": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100,
+        "default": 50
+      },
+      "minCoverage": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "default": 0.5
+      },
+      "otherProteins": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Predicted proteins of strain B: run the ssearch search natively and add its alignments",
+        "items": {
+          "$ref": "#/$defs/gene"
+        },
+        "default": null
+      }
+    },
+    "required": [
+      "proteins",
+      "genes"
+    ],
+    "$defs": {
+      "gene": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "genomeId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "strand": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1
+          },
+          "sequence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "genomeId",
+          "start",
+          "end",
+          "strand"
+        ]
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "conserved": {
+              "type": "boolean"
+            },
+            "searches": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ProteinVsProteins",
+                  "GeneVsGenome",
+                  "ProteinVsGenome"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "conservedGenes": {
+        "type": "integer"
+      }
+    }
+  }
+}

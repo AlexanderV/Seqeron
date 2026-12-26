@@ -71,7 +71,7 @@ EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
     "parsers": 62,
-    "alignment": 138,
+    "alignment": 143,
     "multiplealignment": 26,
     "alignmentconsensus": 1,
     "last": 3,
@@ -83,16 +83,16 @@ EXPECTED_COUNTS = {
     "embosssequenceformats": 47,
     "overrepresentedwords": 3,
     "oligothermodynamics": 11,
-    "analysis": 191,
-    "annotation": 181,
+    "analysis": 197,
+    "annotation": 185,
     "chromosome": 87,
-    "metagenomics": 19,
+    "metagenomics": 37,
     "moltools": 83,
     "phylogenetics": 18,
     "population": 37,
     "workspace": 10,
 }
-EXPECTED_TOTAL = 1040
+EXPECTED_TOTAL = 1073
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

@@ -193,3 +193,26 @@ Watson-Crick pairing. Each row is computed independently of any implementation.
   SigProfilerPlotting `plotSBS`: plot order is substitution-major (C>A…T>G) — the order `EnumerateSbs96Channels()`
   uses. Order note added to XML doc/algorithm doc; test M11 locks both orders. Private `Complement` helper
   removed in favour of canonical Core `SequenceExtensions.GetComplementBase`.
+- **2026-12-25** (review campaign 2026-09, B23, WP22): path from variants to the catalog added and compared with
+  the executed original. Ran the unmodified SigProfilerMatrixGenerator 1.6.0 (PyPI wheel, python 3.13, pandas
+  3.0.5, numpy 2.5.3) through `convert_input_to_simple_files.convertVCF`,
+  `MutationMatrixGenerator.catalogue_generator_single` and `MutationMatrixGenerator.matrix_generator` on 1 130
+  random cases (random short contigs written as the byte-per-base `tsb/<chrom>.txt` reference files the tool
+  reads, so no genome download is needed; the generator's own definition block for `tsb_ref`, `bias_sort` and the
+  6144 row labels is exec'd verbatim out of the installed source). Generator:
+  `tests/.../TestData/Oncology/sigprofiler_sbs96_oracle.py`, stored oracle `sigprofiler_sbs96_oracle.txt.gz`
+  (1 130 cases, 70 kB): per case the reference contigs, the input variants in input order, `total_analyzed`,
+  `skipped_count`, the skips per logged message and the non-zero channels. `Build96ContextCatalog(variants,
+  reference)` reproduces all of them. Rules confirmed against the source and now implemented: the five-base
+  window (first/last two bases of a contig are skipped), the reference-base comparison, the N check over all
+  four flanking bases, the allele checks of the converter (lower case and `N` rejected, `-`/multi-allelic/longer
+  alleles routed to the indel catalog without counting as skipped), the split of a two-base substitution into
+  two, the duplicate rule against the previous accepted line, and that adjacent substitutions stay in the SBS
+  catalog in addition to the DBS catalog. Observed defect of the original (cases left out of the oracle):
+  `convertVCF` raises `UnboundLocalError` when every substitution of an input file is rejected by the allele
+  checks, because it closes the per-chromosome files it never opened.
+  Mutation round (5 mutants in the new code: position guard `< 3` → `< 2`, window-length guard `< 5` → `< 4`,
+  N check narrowed to the two inner flanks, the duplicate rule comparing against skipped records as well, only
+  the first base of a two-base substitution counted): all five killed by the oracle test and the hand-made
+  reason test.
+

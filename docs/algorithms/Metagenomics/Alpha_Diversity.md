@@ -5,8 +5,8 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-ALPHA-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Reference |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -80,7 +80,8 @@ which reduces to $S_{obs} + f_1(f_1-1)/2$ when $f_2 = 0$. This branch selection 
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `abundances` | `IReadOnlyDictionary<string, double>` | required | Mapping from taxon name to abundance value | `null` or empty input returns an all-zero result; values `<= 0` are ignored for all reported metrics |
+| `abundances` | `IReadOnlyDictionary<string, double>` | required | Mapping from taxon name to abundance value | `null` or empty input returns an all-zero result; negative, NaN or infinite values throw `ArgumentOutOfRangeException` (the beta-diversity rule; scikit-bio raises on negative counts); zeros are ignored |
+| `biasCorrectedChao1` | `bool` | `false` | Use the bias-corrected Chao1 whatever F₁ / F₂ are (scikit-bio default `bias_corrected=True`) | overload only |
 
 ### 3.2 Output / Return Value
 
@@ -95,7 +96,7 @@ which reduces to $S_{obs} + f_1(f_1-1)/2$ when $f_2 = 0$. This branch selection 
 
 ### 3.3 Preconditions and Validation
 
-`null` or empty input returns `0` for every field. The implementation filters out abundance values less than or equal to zero before computing any metric. Shannon and Simpson are computed after internal normalization by the total positive abundance, so callers may pass either counts or proportional abundances. Chao1 only uses singleton and doubleton logic when every positive abundance is integer-valued within the method's tolerance; otherwise the implementation returns observed richness.
+`null` or empty input returns `0` for every field. Negative, NaN and infinite abundances are rejected; zeros are dropped before computing any metric. Shannon and Simpson are computed after internal normalization by the total positive abundance, so callers may pass either counts or proportional abundances. Chao1 only uses singleton and doubleton logic when every positive abundance is exactly an integer (scikit-bio counts `== 1` and `== 2`); otherwise the implementation returns observed richness. A trace value such as `1e-12` is an observed taxon (`counts != 0`) but not a count.
 
 ## 4. Algorithm
 
@@ -111,7 +112,7 @@ which reduces to $S_{obs} + f_1(f_1-1)/2$ when $f_2 = 0$. This branch selection 
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The implementation distinguishes between count data and proportional data before computing Chao1. If every positive abundance is effectively an integer value, it counts singleton taxa (`f_1`) and doubleton taxa (`f_2`) and uses the Chao1 estimator. If `f_2 = 0`, it uses the bias-corrected branch documented in the source code: `S_obs + f_1 (f_1 - 1) / 2`. If any positive abundance is non-integer, it returns `ObservedSpecies` for `Chao1Estimate` instead of applying the count-data formula.
+The implementation distinguishes between count data and proportional data before computing Chao1. If every positive abundance is an integer, it counts singleton taxa (`f_1`) and doubleton taxa (`f_2`) and uses the Chao1 estimator. With `biasCorrectedChao1` it always uses `S_obs + f_1 (f_1 - 1) / (2 (f_2 + 1))`; otherwise, if `f_2 = 0`, it uses the bias-corrected branch documented in the source code: `S_obs + f_1 (f_1 - 1) / 2`. If any positive abundance is non-integer, it returns `ObservedSpecies` for `Chao1Estimate` instead of applying the count-data formula.
 
 ### 4.3 Complexity
 
@@ -126,10 +127,12 @@ The implementation distinguishes between count data and proportional data before
 **Implementation location:** [MetagenomicsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
 
 - `MetagenomicsAnalyzer.CalculateAlphaDiversity(IReadOnlyDictionary<string, double>)`: Computes all alpha-diversity fields and returns an `AlphaDiversity` record.
+- `MetagenomicsAnalyzer.CalculateAlphaDiversity(IReadOnlyDictionary<string, double>, bool biasCorrectedChao1)`: the same with the Chao1 estimator chosen (MCP `alpha_diversity`).
+- Cross-check: `tools/review/oracles/B17/chao1_oracle.py` (5000 count vectors, both estimators equal to scikit-bio 0.7.4).
 
 ### 5.2 Current Behavior
 
-The repository implementation uses `Math.Log`, so Shannon diversity is reported with the natural logarithm. Non-positive abundances are ignored. `ObservedSpecies` is populated from the number of remaining positive entries, even though the public record field type is `double`. Chao1 is more precise than the older document text implied: the code uses the standard singleton/doubleton formula for integer count data and a bias-corrected `f_2 = 0` branch, but it falls back to observed richness when the input behaves like proportional abundance data rather than counts.
+The repository implementation uses `Math.Log`, so Shannon diversity is reported with the natural logarithm. Zero abundances are ignored. `ObservedSpecies` is populated from the number of remaining positive entries, even though the public record field type is `double`. Chao1 is more precise than the older document text implied: the code uses the standard singleton/doubleton formula for integer count data and a bias-corrected `f_2 = 0` branch, but it falls back to observed richness when the input behaves like proportional abundance data rather than counts.
 
 ### 5.3 Conformance to Theory / Spec
 

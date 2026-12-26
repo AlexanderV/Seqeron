@@ -153,7 +153,7 @@ public class AlignmentSignificance_BlastpDuplicates_Tests
         subjects.AddRange(holders.Select((x, k) => ($"gb|AB123456.1| t{k}", x)));
         var hits = BlastpRun.Run([("lcl|query", First)], subjects, true, Arguments)[0].Rows.Where(r => r.HitAccession == "AB123456").Select(r => r.Hsp).ToList();
         // both subjects are shown as the second holder (49 residues): the first one is searched as its 50 residues and its last column meets the padding, the second one fills the 49
-        Assert.That(hits.Select(h => (h.SubjectEnd, h.Identities)), Is.EqualTo(new[] { (First.Length, First.Length - 1), (First.Length - 1, First.Length - 1) }));
+        Assert.That(hits.Select(h => (h.SubjectEnd + 1, h.Identities)), Is.EqualTo(new[] { (First.Length, First.Length - 1), (First.Length - 1, First.Length - 1) }));
     }
 
     [Test]

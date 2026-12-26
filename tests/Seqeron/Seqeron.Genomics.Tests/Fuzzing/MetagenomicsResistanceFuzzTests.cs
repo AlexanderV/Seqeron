@@ -29,24 +29,20 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// The contract under test
 /// ───────────────────────────────────────────────────────────────────────────
-/// FindAntibioticResistanceGenes screens each contig against a caller-supplied
-/// reference DB. For each (contig, reference) pair the best ungapped (gapless)
-/// alignment is located by sliding the reference across the contig at every
-/// offset (overhanging both ends); for that best window
-///   identity = identical positions / window length    (gapless ⇒ columns = window)
-///   coverage = window length / reference length m
-/// A reference is reported only when identity ≥ identityThreshold AND
-/// coverage ≥ coverageThreshold; the single best-matching reference per contig is
-/// returned (max identity, ties → max coverage). Defaults: 0.90 identity / 0.60
-/// coverage.
-///   — docs/algorithms/Metagenomics/Antibiotic_Resistance_Detection.md §2.2, §4;
-///     src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs
-///     (FindAntibioticResistanceGenes 1236–1293, BestUngappedMatch 1308–1349).
+/// FindAntibioticResistanceGenes searches both strands of each contig for every
+/// reference gene (seeded local alignment) and selects hits as ResFinder does:
+///   identity = identical columns / alignment columns
+///   coverage = (columns − gap columns) / reference length
+/// A hit is reported only when identity ≥ identityThreshold AND coverage ≥
+/// coverageThreshold; overlapping hits compete on identity × coverage. Defaults:
+/// 0.90 identity / 0.60 coverage / word size 28 / allowed overlap 30. The short
+/// references used here need a smaller word size.
+///   — docs/algorithms/Metagenomics/Antibiotic_Resistance_Detection.md.
 ///
 /// Documented invariants this fixture pins (Antibiotic_Resistance_Detection.md §2.4):
 ///   • INV-01: 0 ≤ identity ≤ 1 and 0 ≤ coverage ≤ 1 (matches ≤ window ≤ m).
 ///   • INV-02: a hit is reported only if identity ≥ idThr AND coverage ≥ covThr.
-///   • INV-03: at most one hit per contig (best: max identity, tie → max coverage).
+///   • INV-03: hits of one contig that overlap compete on identity × coverage (ResFinder).
 ///   • INV-04: exact full-length match ⇒ identity = 1.0, coverage = 1.0.
 ///   • INV-05: default thresholds = 0.90 identity, 0.60 coverage.
 ///
@@ -56,7 +52,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     enough ⇒ NO hit for that contig (reporting rule). Resistance is NEVER
 ///     fabricated when nothing aligns. — §6.1 "No reference passes thresholds".
 ///   • EMPTY DB (BE): empty reference database (or a DB whose every reference has
-///     an empty sequence) ⇒ no hits at all, no crash. — §6.1, source 1249–1251.
+///     an empty sequence) ⇒ no hits at all, no crash. — §6.1.
 ///   • PARTIAL HIT (BE): a match below a threshold is NOT reported —
 ///       – partial coverage: a short shared substring scores identity 1.0 but
 ///         coverage < 0.60 ⇒ no hit (e.g. 5-bp perfect window of a 10-bp gene).
@@ -96,7 +92,7 @@ public class MetagenomicsResistanceFuzzTests
 
     // A single reference DB entry used by the worked examples (§7.1).
     private static (string GeneId, string Sequence, string Name, string AntibioticClass)[] BlaXDb() =>
-        new[] { ("blaX", "CGTACGT", "blaX-like", "beta-lactam") };
+        new[] { ("blaX", "GATGGCA", "blaX-like", "beta-lactam") };
 
     #region META-RESIST-001 — antibiotic resistance gene detection
 
@@ -109,10 +105,10 @@ public class MetagenomicsResistanceFuzzTests
     [Test]
     public void FindAntibioticResistanceGenes_ApiWorkedExample_PerfectFullLengthHit()
     {
-        // §7.1: contig "AAA" + "CGTACGT" contains the gene exactly at offset 3.
-        var contigs = new[] { ("c1", "AAACGTACGT") };
+        // §7.1: contig "AAA" + "GATGGCA" contains the gene exactly at offset 3.
+        var contigs = new[] { ("c1", "AAAGATGGCA") };
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb()).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), wordSize: 3).ToList();
 
         var h = hits.Should().ContainSingle().Subject;
         h.ContigId.Should().Be("c1");
@@ -127,17 +123,17 @@ public class MetagenomicsResistanceFuzzTests
     [Test]
     public void FindAntibioticResistanceGenes_NumericalWalkthrough_OneMismatchFailsDefaultIdentity()
     {
-        // §7.1 walk-through: gene "CGTACGT" vs contig "CGTTCGT" ⇒ identity 6/7 ≈ 0.857.
+        // §7.1 walk-through: gene "CGTACGT" vs contig "GATTGCA" ⇒ identity 6/7 ≈ 0.857.
         // 6/7 < 0.90 default ⇒ PARTIAL hit ⇒ NOT reported.
-        var contigs = new[] { ("c1", "CGTTCGT") };
+        var contigs = new[] { ("c1", "GATTGCA") };
 
-        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb()).ToList();
+        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), wordSize: 3).ToList();
         atDefault.Should().BeEmpty("identity 6/7 ≈ 0.857 < 0.90 default ⇒ partial hit, no report — INV-02");
 
         // Lower the identity cutoff below 6/7 and the SAME partial match is reported
         // with the independently-derived identity 6/7 and full coverage.
         var lowered = MetagenomicsAnalyzer
-            .FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: 0.80)
+            .FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: 0.80, wordSize: 3)
             .ToList();
 
         var h = lowered.Should().ContainSingle().Subject;
@@ -147,22 +143,22 @@ public class MetagenomicsResistanceFuzzTests
     }
 
     // ───────────────────────────────────────────────────────────────────────
-    // INV-03: at most one hit per contig — best match (max identity, tie → cov).
+    // INV-03: overlapping hits compete on identity × coverage (ResFinder).
     // Two passing references; the perfect one must win.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void FindAntibioticResistanceGenes_MultiplePassing_ReportsBestMatchOnly()
     {
-        var contigs = new[] { ("c1", "AAACGTACGT") };
+        var contigs = new[] { ("c1", "AAAGATGGCA") };
         var db = new[]
         {
-            ("perfect", "CGTACGT", "perfect-gene", "classA"),     // identity 1.0, coverage 1.0
-            ("partial", "CGTACGA", "partial-gene", "classB"),     // 6/7 identity over same window
+            ("perfect", "GATGGCA", "perfect-gene", "classA"),     // identity 1.0, coverage 1.0
+            ("partial", "GATGGCT", "partial-gene", "classB"),     // 6/7 identity over same window
         };
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3, allowedOverlap: 0).ToList();
 
-        var h = hits.Should().ContainSingle("at most one hit per contig — INV-03").Subject;
+        var h = hits.Should().ContainSingle("one hit per contig locus — INV-03").Subject;
         h.ResistanceGene.Should().Be("perfect-gene", "highest-identity reference wins — INV-03");
         h.PercentIdentity.Should().BeApproximately(1.0, 1e-12);
     }
@@ -175,10 +171,10 @@ public class MetagenomicsResistanceFuzzTests
     public void FindAntibioticResistanceGenes_NoMatchingReference_ProducesNoHit()
     {
         // Contig shares no meaningful similarity with the reference ⇒ no hit.
-        var contigs = new[] { ("c1", "TTTTTTTTTT") };
+        var contigs = new[] { ("c1", "GGGGGGGGGG") };
         var db = new[] { ("g1", "AAAAAAAAAA", "geneA", "classA") };
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3).ToList();
 
         hits.Should().BeEmpty(
             "no window reaches 0.90 identity at 0.60 coverage ⇒ resistance is never fabricated — §6.1");
@@ -190,7 +186,7 @@ public class MetagenomicsResistanceFuzzTests
         // §6.1: empty contig sequence is skipped (nothing to align).
         var contigs = new[] { ("c1", "") };
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb()).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), wordSize: 3).ToList();
 
         hits.Should().BeEmpty("empty contig sequence is skipped — §6.1");
     }
@@ -205,7 +201,7 @@ public class MetagenomicsResistanceFuzzTests
         var contigs = new[] { ("c1", "AAACGTACGT") };
         var emptyDb = Array.Empty<(string, string, string, string)>();
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, emptyDb).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, emptyDb, wordSize: 3).ToList();
 
         hits.Should().BeEmpty("an empty reference DB can never produce a hit — §6.1");
     }
@@ -213,7 +209,7 @@ public class MetagenomicsResistanceFuzzTests
     [Test]
     public void FindAntibioticResistanceGenes_DatabaseOfEmptySequenceReferences_IgnoredNoHits()
     {
-        // §6.1 / source 1249–1251: empty-sequence references are filtered out before matching,
+        // §6.1 / empty-sequence references are filtered out before matching,
         // so a DB consisting only of them behaves like an empty DB.
         var contigs = new[] { ("c1", "AAACGTACGT") };
         var db = new[]
@@ -222,7 +218,7 @@ public class MetagenomicsResistanceFuzzTests
             ("e2", "", "empty-gene-2", "classB"),
         };
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3).ToList();
 
         hits.Should().BeEmpty("references with empty sequences are ignored ⇒ effectively empty DB — §6.1");
     }
@@ -232,7 +228,7 @@ public class MetagenomicsResistanceFuzzTests
     {
         var contigs = Array.Empty<(string, string)>();
 
-        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb()).ToList();
+        var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), wordSize: 3).ToList();
 
         hits.Should().BeEmpty("no contigs ⇒ nothing to report");
     }
@@ -249,14 +245,14 @@ public class MetagenomicsResistanceFuzzTests
         var contigs = new[] { ("c1", "CCCCCAAAAA") };
         var db = new[] { ("g1", "AAAAAAAAAA", "geneA", "classA") };
 
-        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db).ToList();
+        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3).ToList();
         atDefault.Should().BeEmpty(
             "perfect 5-bp window covers only 0.5 of the 10-bp gene < 0.60 ⇒ partial hit, no report — INV-02");
 
         // Lower the coverage cutoff below 0.5 ⇒ the SAME partial match is now reported,
         // with the independently-derived identity 1.0 and coverage 5/10 = 0.5.
         var lowered = MetagenomicsAnalyzer
-            .FindAntibioticResistanceGenes(contigs, db, coverageThreshold: 0.40)
+            .FindAntibioticResistanceGenes(contigs, db, coverageThreshold: 0.40, wordSize: 3)
             .ToList();
 
         var h = lowered.Should().ContainSingle().Subject;
@@ -267,27 +263,20 @@ public class MetagenomicsResistanceFuzzTests
     [Test]
     public void FindAntibioticResistanceGenes_PartialIdentity_BelowThreshold_NoHit()
     {
-        // Reference "AAAAAAAAAA" (m = 10); contig "AGAGAGAGAG" matches only the 5 even
-        // positions (A). The most-matches window has 5 matches; the shortest such window
-        // (contig indices 0..8, offset −1) spans 9 columns ⇒ identity = 5/9 ≈ 0.556,
-        // coverage = 9/10 = 0.9. Identity 0.556 < 0.90 ⇒ partial hit ⇒ no report.
-        var contigs = new[] { ("c1", "AGAGAGAGAG") };
-        var db = new[] { ("g1", "AAAAAAAAAA", "geneA", "classA") };
+        // 14-bp gene with substitutions at positions 4 and 9 ⇒ 12/14 ≈ 0.857 identity over the full length.
+        var contigs = new[] { ("c1", "GATGACATTTAGGA") };
+        var db = new[] { ("g1", "GATGGCATTCAGGA", "geneA", "classA") };
 
-        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db).ToList();
-        atDefault.Should().BeEmpty(
-            "best window identity 5/9 ≈ 0.556 < 0.90 ⇒ partial hit, no report — INV-02");
+        var atDefault = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 4).ToList();
+        atDefault.Should().BeEmpty("identity 12/14 < 0.90 ⇒ partial hit, no report — INV-02");
 
-        // Lower the identity cutoff below 5/9 ⇒ the SAME partial match is reported,
-        // with the independently-derived identity 5/9 and coverage 9/10.
         var lowered = MetagenomicsAnalyzer
-            .FindAntibioticResistanceGenes(contigs, db, identityThreshold: 0.50)
+            .FindAntibioticResistanceGenes(contigs, db, identityThreshold: 0.80, wordSize: 4)
             .ToList();
 
         var h = lowered.Should().ContainSingle().Subject;
-        h.PercentIdentity.Should().BeApproximately(5.0 / 9.0, 1e-12,
-            "5 matched even positions over the shortest 9-column window ⇒ identity 5/9");
-        h.Coverage.Should().BeApproximately(0.9, 1e-12, "9-column window of a 10-bp gene ⇒ coverage 0.9");
+        h.PercentIdentity.Should().BeApproximately(12.0 / 14.0, 1e-12);
+        h.Coverage.Should().BeApproximately(1.0, 1e-12);
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -322,7 +311,7 @@ public class MetagenomicsResistanceFuzzTests
     {
         var contigs = new[] { ("c1", "AAACGTACGT") };
 
-        Action act = () => MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: idThr);
+        Action act = () => MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: idThr, wordSize: 3);
 
         act.Should().Throw<ArgumentOutOfRangeException>()
             .WithParameterName("identityThreshold", "identity threshold must be in [0,1] — §3.3");
@@ -335,7 +324,7 @@ public class MetagenomicsResistanceFuzzTests
     {
         var contigs = new[] { ("c1", "AAACGTACGT") };
 
-        Action act = () => MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), coverageThreshold: covThr);
+        Action act = () => MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, BlaXDb(), coverageThreshold: covThr, wordSize: 3);
 
         act.Should().Throw<ArgumentOutOfRangeException>()
             .WithParameterName("coverageThreshold", "coverage threshold must be in [0,1] — §3.3");
@@ -350,7 +339,7 @@ public class MetagenomicsResistanceFuzzTests
 
         Action act = () =>
             _ = MetagenomicsAnalyzer
-                .FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: 0.0, coverageThreshold: 0.0)
+                .FindAntibioticResistanceGenes(contigs, BlaXDb(), identityThreshold: 0.0, coverageThreshold: 0.0, wordSize: 3)
                 .ToList();
 
         act.Should().NotThrow("0.0 is the lower boundary of the valid [0,1] range — §3.3");
@@ -386,18 +375,15 @@ public class MetagenomicsResistanceFuzzTests
             double covThr = rng.Next(3) switch { 0 => 0.0, 1 => 1.0, _ => rng.NextDouble() };
 
             var hits = MetagenomicsAnalyzer
-                .FindAntibioticResistanceGenes(contigs, db, idThr, covThr)
+                .FindAntibioticResistanceGenes(contigs, db, idThr, covThr, wordSize: 3)
                 .ToList();
-
-            // INV-03: at most one hit per contig.
-            hits.Select(h => h.ContigId).Should().OnlyHaveUniqueItems(
-                "at most one best-matching reference per contig — INV-03");
 
             foreach (var h in hits)
             {
                 // INV-01: identity and coverage are well-formed probabilities in [0,1].
                 h.PercentIdentity.Should().BeInRange(0.0, 1.0, "0 ≤ identity ≤ 1 — INV-01");
-                h.Coverage.Should().BeInRange(0.0, 1.0, "0 ≤ coverage ≤ 1 — INV-01");
+                if (!h.IsSplit) // a split gene's combined length counts gap columns and may exceed 1 (blaster.py)
+                    h.Coverage.Should().BeInRange(0.0, 1.0, "0 ≤ coverage ≤ 1 — INV-01");
                 double.IsNaN(h.PercentIdentity).Should().BeFalse("no NaN identity on boundary input");
                 double.IsNaN(h.Coverage).Should().BeFalse("no NaN coverage on boundary input");
                 double.IsInfinity(h.PercentIdentity).Should().BeFalse("no Infinity identity");

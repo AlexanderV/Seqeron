@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "epigenetic_age_cohort",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L421",
+  "description": "Horvath (2013) DNAm age of several samples as the multi-sample path of StepwiseAnalysis.R: missing β are imputed by cohort impute.knn (CpGs × samples, k = 10) when there is more than one sample and fewer than 3000 missing per sample, otherwise by the gold standard (single sample) or left missing (3000 or more; then no BMIQ); optional BMIQ calibration of every sample to the 21,368-probe gold standard; 353-CpG clock + anti.trafo. Probes of the gold standard that no row supplies take their gold-standard value. Missing = null; an age is null when a clock CpG stays missing.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "probes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Illumina CpG identifier of every row (the row order matters for ties and for the clustering branch of impute.knn)"
+      },
+      "beta": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "description": "β-values, one row per probe, one column per sample; null = missing"
+      },
+      "normalizeBmiq": {
+        "type": "boolean",
+        "description": "BMIQ-calibrate every sample to the gold standard (script default TRUE)",
+        "default": true
+      }
+    },
+    "required": [
+      "probes",
+      "beta"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ages": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "missingPerSample": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "knnImputed": {
+        "type": "boolean"
+      },
+      "normalized": {
+        "type": "boolean"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "beta must be a rectangular array with one row per probe"
+    },
+    {
+      "code": 1001,
+      "message": "Duplicate probe"
+    },
+    {
+      "code": 1001,
+      "message": "A β-value is infinite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One sample, two clock CpGs, gold standard for the rest",
+      "input": {
+        "probes": [
+          "cg00075967",
+          "cg00374717"
+        ],
+        "beta": [
+          [
+            0.5
+          ],
+          [
+            0.9
+          ]
+        ],
+        "normalizeBmiq": false
+      },
+      "output": {
+        "ages": [
+          36.4190889408851
+        ],
+        "missingPerSample": [
+          0
+        ],
+        "knnImputed": false,
+        "normalized": false
+      }
+    }
+  ]
+}
