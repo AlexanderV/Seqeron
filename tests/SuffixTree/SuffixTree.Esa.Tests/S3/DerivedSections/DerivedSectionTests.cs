@@ -155,6 +155,46 @@ public class DerivedSectionTests
     }
 
     [Test]
+    public void TheWriters_InAnyOrder_WriteTheSameSections()
+    {
+        // the container is appended to, so the order of the calls is the order of the sections in the file: the payloads, the CRCs and the entries (the offsets and the order of the table apart) are those of the builder
+        using var dir = new TempDir();
+        int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        int checkedOrders = 0;
+        foreach ((string[] docs, char sep, _, _, long index) in DerivedCases.Stream(S3Seeds.Default + 11, 20).Where(c => c.Docs.Any(d => d.Length > 0)).Take(3))
+        {
+            SesaOracle reference = SesaOracle.FromBytes(DerivedBuild.Of(dir, docs, sep, DerivedKinds.All, v: (int)index, tag: $"r{index}").Container);
+            foreach (int[] order in orders)
+            {
+                IngestBuild.Built plain = DerivedBuild.Of(dir, docs, sep, CollectionSections.None, v: (int)index, tag: $"x{index}-{string.Concat(order)}");
+                foreach (int which in order)
+                {
+                    _ = which switch
+                    {
+                        0 => EsaDerivedSections.AddDocArraySection(plain.Target, fsync: false),
+                        1 => EsaDerivedSections.AddDocCountSection(plain.Target, fsync: false),
+                        _ => EsaDerivedSections.AddDocBitsSection(plain.Target, fsync: false),
+                    };
+                }
+
+                SesaOracle made = SesaOracle.FromBytes(File.ReadAllBytes(plain.Target));
+                foreach (int kind in new[] { DerivedKinds.DocArray, DerivedKinds.DocCount, DerivedKinds.DocBits })
+                {
+                    OracleSection a = reference.Get(kind), b = made.Get(kind);
+                    Assert.That(made.Payload(b), Is.EqualTo(reference.Payload(a)), $"collection {index}, order {string.Concat(order)}: the payload of section {kind}");
+                    Assert.That((b.Flags, b.Length, b.Count, b.ElemWidth, b.Codec, b.Param0, b.Param1, b.Crc), Is.EqualTo((a.Flags, a.Length, a.Count, a.ElemWidth, a.Codec, a.Param0, a.Param1, a.Crc)), $"the entry of section {kind}");
+                }
+
+                using EsaSuffixTree tree = CollectionSupport.Open(plain.Target);
+                Assert.That(CollectionIndex.Open(tree).Sections, Is.EqualTo(DerivedKinds.All));
+                checkedOrders++;
+            }
+        }
+
+        Assert.That(checkedOrders, Is.EqualTo(18));
+    }
+
+    [Test]
     public void TheVersionWord_IsOneTwo_ForEverySubset_AndASectionOf12_NeedsIt()
     {
         using var dir = new TempDir();
@@ -265,7 +305,7 @@ public class DerivedSectionTests
         foreach ((string[] docs, char sep, int kind, string[] patterns, long index) in DerivedCases.Stream(S3Seeds.Default, cases))
         {
             collections++;
-            CheckInMemory(tally, docs, sep, kind, patterns, $"case {index}");
+            CheckInMemory(tally, docs, sep, kind, patterns, $"case {index}", index);
         }
 
         foreach ((string name, string[] docs) in DerivedCases.Shapes())
@@ -325,7 +365,7 @@ public class DerivedSectionTests
     }
 
     /// <summary>One collection in memory: the three sections made by the passes of the product, compared with the oracles entry by entry, and the answers of an index that reads them compared with an index that does not and with the oracle.</summary>
-    internal static void CheckInMemory(Tally tally, string[] docs, char sep, int kind, string[] patterns, string where)
+    internal static void CheckInMemory(Tally tally, string[] docs, char sep, int kind, string[] patterns, string where, long caseIndex = 0)
     {
         using MemoryDerived with = MemoryDerived.Of(docs, sep, DerivedKinds.All);
         using MemoryCollection without = MemoryCollection.Of(docs, sep);
@@ -362,6 +402,9 @@ public class DerivedSectionTests
         DerivedCompare.SameMaps(tally, with.Map, without.Index.Documents, where);
         CollectionChecks.ListingAndCounting(tally, with.Index, layout, patterns, kind, where + " [oracle]");
         CollectionChecks.CountAndLocate(tally, with.Index, layout, patterns, kind, where + " [oracle]");
+        List<string> queries = CollectionChecks.QueriesOf(docs, CollectionAlphabets.Letters(kind), CollectionAlphabets.OracleOf(kind), new SplitMix64(0x5338_5000UL + (ulong)caseIndex));
+        queries.AddRange(CollectionStreams.SeparatorQueries(docs, sep, kind));
+        CollectionChecks.Walks(tally, with.Index, layout, queries, kind, caseIndex, where + " [walks]"); // the walks locate their hits through the map: through DOCBITS here
     }
 
     [Test]

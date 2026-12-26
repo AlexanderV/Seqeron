@@ -1,0 +1,2 @@
+S38-DOCOF n=10099999 r=100000 bits_median_ns=13.5 bits_min_ns=13.4 bits_max_ns=14.6 search_median_ns=113.8 null_ratio=1.064 bits_with_offset_median_ns=19.6 wrong=0 sink=1782469903977
+S38-DOCOF-VERDICT n=10000000 r=100000 bits_ns=13.5 search_ns=113.8 null_ratio=1.064 met

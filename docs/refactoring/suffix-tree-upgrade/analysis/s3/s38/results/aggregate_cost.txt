@@ -1,0 +1,43 @@
+calibration (medianA seconds of the S3.6 build benchmark; 1.40 on the S3.6 host, 1.97 on the S3.7 verification host): cal_n1_r1_p1=2.26, cal_n1_r1_p2=2.48, cal_n1_r1_p3=2.24, cal_n1_r2_p1=1.92, cal_n1_r2_p2=1.95, cal_n1_r2_p3=1.9
+R3 build n=10000000 r=24: DOCARRAY ns/symbol median 15.1 (min 14.3, max 18.0) over 3 processes; DOCCOUNT median 44.7 (min 41.3, max 45.9) over 3 processes; DOCBITS median 0.9 (min 0.8, max 1.2) over 3 processes
+R3 build n=10000000 r=1000: DOCARRAY ns/symbol median 20.7 (min 16.7, max 22.9) over 3 processes; DOCCOUNT median 50.1 (min 43.1, max 51.2) over 3 processes; DOCBITS median 0.9 (min 0.9, max 1.1) over 3 processes
+R3 build n=10000000 r=100000: DOCARRAY ns/symbol median 24.6 (min 20.0, max 29.6) over 3 processes; DOCCOUNT median 52.1 (min 51.8, max 53.3) over 3 processes; DOCBITS median 1.2 (min 1.1, max 1.4) over 3 processes
+R3 build n=100000000 r=24: DOCARRAY ns/symbol median 16.5 (min 16.2, max 16.8) over 3 processes; DOCCOUNT median 32.0 (min 32.0, max 32.4) over 3 processes; DOCBITS median 0.2 (min 0.2, max 0.2) over 3 processes
+R3 build n=100000000 r=1000: DOCARRAY ns/symbol median 20.2 (min 19.4, max 20.6) over 3 processes; DOCCOUNT median 35.3 (min 30.5, max 36.6) over 3 processes; DOCBITS median 0.6 (min 0.5, max 0.6) over 3 processes
+R3 build n=100000000 r=100000: DOCARRAY ns/symbol median 28.7 (min 26.0, max 29.4) over 3 processes; DOCCOUNT median 43.1 (min 39.1, max 44.5) over 3 processes; DOCBITS median 0.3 (min 0.3, max 0.3) over 3 processes
+R4c count n=10000000 r=1000: cold ns median 539100.0 (min 496400.0, max 576700.0) over 3 processes; warm ns median 2000.0 (min 1800.0, max 3100.0) over 3 processes
+R4c count n=100000000 r=100000: cold ns median 1780600.0 (min 1644900.0, max 1787000.0) over 3 processes; warm ns median 5600.0 (min 5300.0, max 5600.0) over 3 processes
+R4b docof n=10099999 r=100000: through DOCBITS ns median 13.8 (min 13.5, max 14.0) over 3 processes; binary search median 118.7 (min 113.8, max 120.6) over 3 processes; with offset median 18.2 (min 18.1, max 19.6) over 3 processes; null ratio median 1.1 (min 1.0, max 1.1) over 3 processes
+R4b docof n=100099999 r=100000: through DOCBITS ns median 29.5 (min 28.6, max 29.5) over 3 processes; binary search median 118.3 (min 113.9, max 119.1) over 3 processes; with offset median 35.3 (min 34.8, max 35.9) over 3 processes; null ratio median 1.3 (min 1.2, max 1.3) over 3 processes
+R4a list n=10000000 r=1000 interval~10: through DOCARRAY ns/occ median 192.4 (min 188.6, max 230.3) over 3 processes; slice form median 220.5 (min 214.1, max 263.2) over 3 processes; without the descent median 21.6 (min 21.1, max 25.4) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=1000 interval~1000: through DOCARRAY ns/occ median 20.0 (min 20.0, max 20.3) over 3 processes; slice form median 42.1 (min 41.1, max 42.4) over 3 processes; without the descent median 18.1 (min 18.1, max 18.2) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=1000 interval~100000: through DOCARRAY ns/occ median 1.4 (min 1.4, max 1.5) over 3 processes; slice form median 16.0 (min 15.4, max 16.5) over 3 processes; without the descent median 1.4 (min 1.4, max 1.5) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=1000 interval~10000000: through DOCARRAY ns/occ no data; slice form no data; without the descent no data; wrong=[None, None, None]
+R4a list n=10000000 r=100000 interval~10: through DOCARRAY ns/occ median 198.4 (min 193.6, max 264.7) over 3 processes; slice form median 220.3 (min 217.1, max 235.8) over 3 processes; without the descent median 26.2 (min 24.1, max 59.9) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=100000 interval~1000: through DOCARRAY ns/occ median 21.6 (min 21.2, max 21.6) over 3 processes; slice form median 50.7 (min 49.3, max 53.8) over 3 processes; without the descent median 18.5 (min 18.1, max 18.5) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=100000 interval~100000: through DOCARRAY ns/occ median 5.5 (min 5.4, max 5.7) over 3 processes; slice form median 24.4 (min 24.2, max 25.2) over 3 processes; without the descent median 5.5 (min 5.4, max 5.7) over 3 processes; wrong=['0', '0', '0']
+R4a list n=10000000 r=100000 interval~10000000: through DOCARRAY ns/occ no data; slice form no data; without the descent no data; wrong=[None, None, None]
+R4a list n=100000000 r=1000 interval~10: through DOCARRAY ns/occ median 244.8 (min 239.4, max 246.7) over 3 processes; slice form median 249.7 (min 249.1, max 253.9) over 3 processes; without the descent median 40.6 (min 14.5, max 41.2) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=1000 interval~1000: through DOCARRAY ns/occ median 17.3 (min 17.0, max 17.8) over 3 processes; slice form median 34.9 (min 34.7, max 35.2) over 3 processes; without the descent median 16.1 (min 15.8, max 16.7) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=1000 interval~100000: through DOCARRAY ns/occ median 1.5 (min 1.5, max 1.6) over 3 processes; slice form median 15.0 (min 14.8, max 15.2) over 3 processes; without the descent median 1.5 (min 1.5, max 1.5) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=1000 interval~10000000: through DOCARRAY ns/occ median 1.4 (min 1.3, max 1.4) over 3 processes; slice form median 14.8 (min 14.8, max 15.0) over 3 processes; without the descent median 1.4 (min 1.3, max 1.4) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=100000 interval~10: through DOCARRAY ns/occ median 251.7 (min 241.9, max 331.4) over 3 processes; slice form median 282.6 (min 278.5, max 394.8) over 3 processes; without the descent median 27.9 (min 19.2, max 28.5) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=100000 interval~1000: through DOCARRAY ns/occ median 18.4 (min 18.2, max 18.9) over 3 processes; slice form median 47.9 (min 47.3, max 59.9) over 3 processes; without the descent median 16.2 (min 15.9, max 16.6) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=100000 interval~100000: through DOCARRAY ns/occ median 6.3 (min 6.3, max 6.8) over 3 processes; slice form median 27.8 (min 23.9, max 30.3) over 3 processes; without the descent median 6.3 (min 6.3, max 6.8) over 3 processes; wrong=['0', '0', '0']
+R4a list n=100000000 r=100000 interval~10000000: through DOCARRAY ns/occ median 1.8 (min 1.6, max 2.8) over 3 processes; slice form median 20.5 (min 19.0, max 30.8) over 3 processes; without the descent median 1.8 (min 1.6, max 2.8) over 3 processes; wrong=['0', '0', '0']
+R6 memory n=100000000 r=24 "DOCARRAY build": peak above the open index MB median 0.9 (min 0.9, max 1.0) over 3 processes
+R6 memory n=100000000 r=24 "DOCBITS build": peak above the open index MB median 0.9 (min 0.9, max 1.0) over 3 processes
+R6 memory n=100000000 r=24 "DOCCOUNT build": peak above the open index MB median 0.0 (min 0.0, max 0.0) over 3 processes
+R6 memory n=100000000 r=24 "reads": peak above the open index MB median 0.0 (min 0.0, max 0.0) over 3 processes
+R6 memory n=100000000 r=1000 "DOCARRAY build": peak above the open index MB median 1.0 (min 0.9, max 1.0) over 3 processes
+R6 memory n=100000000 r=1000 "DOCBITS build": peak above the open index MB median 0.9 (min 0.9, max 1.1) over 3 processes
+R6 memory n=100000000 r=1000 "DOCCOUNT build": peak above the open index MB median 1.5 (min 1.5, max 1.5) over 3 processes
+R6 memory n=100000000 r=1000 "reads": peak above the open index MB median 0.0 (min 0.0, max 0.0) over 3 processes
+R6 memory n=100000000 r=1048575 "DOCARRAY build": peak above the open index MB median 0.9 (min 0.9, max 1.0) over 3 processes
+R6 memory n=100000000 r=1048575 "DOCBITS build": peak above the open index MB median 0.9 (min 0.9, max 0.9) over 3 processes
+R6 memory n=100000000 r=1048575 "DOCCOUNT build": peak above the open index MB median 22.8 (min 22.7, max 22.8) over 3 processes
+R6 memory n=100000000 r=1048575 "reads": peak above the open index MB median 0.7 (min 0.7, max 0.7) over 3 processes
+R6 memory n=100000000 r=4194304 "DOCARRAY build": peak above the open index MB median 1.0 (min 0.9, max 1.0) over 3 processes
+R6 memory n=100000000 r=4194304 "DOCBITS build": peak above the open index MB median 1.0 (min 1.0, max 1.0) over 3 processes
+R6 memory n=100000000 r=4194304 "DOCCOUNT build": peak above the open index MB median 48.3 (min 48.3, max 48.4) over 3 processes
+R6 memory n=100000000 r=4194304 "reads": peak above the open index MB median 17.3 (min 17.3, max 17.3) over 3 processes

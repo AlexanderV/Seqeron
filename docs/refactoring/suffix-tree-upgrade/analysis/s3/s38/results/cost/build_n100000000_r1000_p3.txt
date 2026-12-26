@@ -1,0 +1,3 @@
+S38-BUILD-INPUT n=100000000 r=1000 fasta_bytes=101673067 container_bytes=1337545960
+S38-BUILD n=100000000 r=1000 docarray_ns_per_symbol=20.6 docarray_bytes=125001264 doccount_ns_per_symbol=35.3 doccount_bytes=125001264 docbits_ns_per_symbol=0.54 docbits_bytes=13281424
+S38-BUILD-VERDICT n=100000000 r=1000 docarray_ns_per_symbol=20.6 limit=100 met

@@ -1,0 +1,8 @@
+# S3.8 R2, R5 (a), R7: the Exhaustive tests of the package (DerivedSectionsExhaustiveTests), one run, alone on the machine, started 2026-12-26T15:44:36Z, done 15:57:28Z, on the head 78f68767e
+S38-REPORT definition=SectionsEqualTheOracle stage=exhaustive-letters collections=100000 containers=4000 values=249501235 differences=0
+S38-REPORT definition=SectionsEqualTheOracle stage=exhaustive collections=100000 containers=4000 values=241435097 differences=0
+S38-CORRUPTION stage=exhaustive containers=25 sections=3 applied=1242 refused=1242 not-applicable=333
+# DocArray_DocCount_DocBits_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At100000Cases 00:06:14.3584210 Passed
+# DocArray_DocCount_DocBits_EqualTheOracle_At100000Cases 00:06:10.0879330 Passed
+# ContainersWithoutTheOptions_AreByteForByteUnchanged_At1000Builds 00:00:23.3563210 Passed
+# EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt_Over25Containers 00:00:02.0465310 Passed

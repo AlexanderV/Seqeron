@@ -1,0 +1,9 @@
+S36O-COST round -1 A=2.67 B=2.49 A2=3.00 A/B=1.0723 A2/A=1.1226 (warm-up)
+S36O-COST round 0 A=2.47 B=2.50 A2=2.60 A/B=0.9864 A2/A=1.0561
+S36O-COST round 1 A=2.19 B=2.68 A2=2.38 A/B=0.8191 A2/A=1.0865
+S36O-COST round 2 A=2.30 B=2.34 A2=2.48 A/B=0.9823 A2/A=1.0797
+S36O-COST round 3 A=2.26 B=2.24 A2=2.23 A/B=1.0065 A2/A=0.9878
+S36O-COST round 4 A=2.17 B=2.37 A2=2.31 A/B=0.9145 A2/A=1.0629
+S36O-PHASES A(separator): scan=0.02 create=0.00 pack=0.04 ranks=0.05 sa=0.60 lcpchild=1.28 bwt=0.16 psi=0.10 sums=0.04 seal=0.00 total=2.26
+S36O-PHASES B(none)     : scan=0.02 create=0.00 pack=0.05 ranks=0.05 sa=0.63 lcpchild=1.37 bwt=0.15 psi=0.10 sums=0.04 seal=0.00 total=2.37
+S36O-COST-SUMMARY fasta=c_1e7_r1e3.fa medianA=2.26 medianB=2.37 medianRatioAB=0.9823 meanRatioAB=0.9418 maxRatioAB=1.0065 medianNull=1.0629 medianOfMedians(A)/(B)=0.9516

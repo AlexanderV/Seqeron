@@ -382,6 +382,40 @@ public class DerivedSectionEdgeTests
     }
 
     [Test]
+    public void ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse()
+    {
+        using var dir = new TempDir();
+        string[] docs = [new string('A', 3_000), "ACGT"];
+        string path = Path(dir, CollectionSupport.Build(dir, docs, '#', tag: "n").Container);
+        byte[] before = File.ReadAllBytes(path);
+        long text = SesaOracle.FromBytes(before).TextLen;
+        long exact = EsaDerivedSections.DocCountBuildBytes(text, docs.Length); // a budget that leaves the least stack: 1,024 levels
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => EsaDerivedSections.AddDocCountSection(path, false, budgetBytes: exact))!;
+        Assert.That(e.Message, Does.Contain("nest").And.Contain("1024"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(before), "the container is as it was");
+        Assert.That(Directory.EnumerateFiles(dir.Path, "*", SearchOption.TopDirectoryOnly).Where(f => f.Contains(".stage") || f.Contains(".bak")), Is.Empty, "no staging file, no copy of the header page");
+        Assert.That(EsaDerivedSections.AddDocCountSection(path, false, budgetBytes: exact + (32 * 4_000)), Is.GreaterThan(0), "with room for the stack the same collection is counted");
+    }
+
+    [Test]
+    public void ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections()
+    {
+        using var dir = new TempDir();
+        string input = dir.File("one.fa"), target = dir.File("one.sesa"), scratch = dir.Sub("s");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllBytes(input, CollectionSupport.Fasta(["ACGTACGTTGCA"]));
+        _ = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), target, new EsaBuildOptions { IncludeDocArray = true, IncludeDocCount = true, IncludeDocBits = true, Fsync = false, ScratchDirectory = scratch });
+        using EsaSuffixTree tree = CollectionSupport.Open(target);
+        CollectionIndex index = CollectionIndex.Open(tree);
+        Assert.That(index.Sections, Is.EqualTo(DerivedKinds.All));
+        Assert.That(index.CountDocuments("ACG", StrandMode.Forward, StrandAlphabet.Dna), Is.EqualTo(1));
+        Assert.That(index.Documents.DocumentOf(5, out long offset), Is.Zero);
+        Assert.That(offset, Is.EqualTo(5));
+        SesaOracle o = SesaOracle.FromBytes(File.ReadAllBytes(target));
+        Assert.That((o.Get(DerivedKinds.DocArray).Param0, o.Get(DerivedKinds.DocCount).Param0), Is.EqualTo((1L, 1L)), "one document: one bit an entry in both");
+    }
+
+    [Test]
     public void TheMessages_OfTheRefusals_NameTheirParts()
     {
         using var dir = new TempDir();

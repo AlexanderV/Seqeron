@@ -1,0 +1,6 @@
+S38-LIST-INPUT n=100000000 r=100000 fasta_bytes=102505052 sections_with=DocArray sections_without=None
+S38-LIST n=100000000 r=100000 target=10 patterns=20 occurrences=172 median_ns_per_occurrence=241.9 min_ns=194.2 max_ns=270.3 slice_form_median_ns=278.5 without_descent_median_ns=19.2 wrong=0 sink=3612
+S38-LIST n=100000000 r=100000 target=1000 patterns=20 occurrences=30326 median_ns_per_occurrence=18.9 min_ns=16.8 max_ns=20.8 slice_form_median_ns=47.9 without_descent_median_ns=16.2 wrong=0 sink=630840
+S38-LIST n=100000000 r=100000 target=100000 patterns=20 occurrences=1943577 median_ns_per_occurrence=6.8 min_ns=6.4 max_ns=13.9 slice_form_median_ns=30.3 without_descent_median_ns=6.8 wrong=0 sink=27372191
+S38-LIST n=100000000 r=100000 target=10000000 patterns=20 occurrences=124865263 median_ns_per_occurrence=1.8 min_ns=1.7 max_ns=1.9 slice_form_median_ns=20.5 without_descent_median_ns=1.8 wrong=0 sink=901598243
+S38-LIST-VERDICT every cell of 10^3 occurrences and more <= 25 ns per occurrence
