@@ -135,6 +135,7 @@ public static partial class SequenceAssembler
                 result.AddRange(MergeTrustedPaths(deGraph, pieces, contig));
             }
 
+            DetachEdgeIndex();        // HybridLibrariesAligning detaches the index after a library mapped by BasicSequenceMapper
             return result;
         }
 

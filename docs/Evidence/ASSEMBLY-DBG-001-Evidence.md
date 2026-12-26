@@ -1423,3 +1423,11 @@ Open in the other modes (found on the way, not changed because their default out
 
 - **F3455 (fixed).** `KmerFreeEdgeIndex::PutInIndex` removes a (k+1)-mer met twice; the port kept the first occurrence. Matters after mismatch correction between alike edges (`err` 1: aligned pairs 3258 -> 3245 = SPAdes; `big` 9 exact). RNA mode only.
 - **F3456 (open).** On some sets with mismatch corrections the port aligns more read pairs to long edges than SPAdes although the k-mer map sizes are equal at both normalisations (`big` 2: 78916 and 79166 on both sides) and the graph is identical: 8512 vs 8135 (`big` 2), 7400 vs 7302 (`big` 9), 7880 vs 7859 (`big` 10). Effect on transcripts: `big` 10 and `fl` `par` 10 differ in the strand or order of records (same sequences); no other set is known to differ. The existing modes show the same kind of gap (`--sc -k 33,49`: 7482 vs 7441, 6826 vs 6812; default: 3335 vs 3330), so it is in the shared read mapper. The cause is not yet identified.
+
+## R35a (F3700-F3705): SPAdes after MismatchCorrection
+
+Source (v3.15.5, read as text): `mismatch_correction.cpp`, `pipeline/graph_pack.cpp` (`EnsureIndex`, `PrepareForStage` → `clear_state`), `assembly_graph/index/edge_position_index.hpp` (`KmerFreeEdgeIndex::PutInIndex`), `edge_info_updater.hpp`, `edge_index_builders.hpp` (`GraphPositionFillingIndexBuilder`: one `boomphf::mphf` over the minimal (k+1)-mers with multiplicity), `ext/include/boomphf/BooPHF.h` (`lookup`), `hybrid_aligning.cpp` / `ss_edge_split.cpp` (detach).
+Oracle: apt spades 3.15.5 `-t 1`. Comparison port before / port after / binary on read sets with corrections:
+- `--sc` s217 (811 pairs): before contigs, scaffolds and aligned pairs differ; after all equal. s203, s79: same pattern for contigs/scaffolds. s43, s173: aligned pairs differed before, equal after.
+- default / `--sc` of repeat-rich simulated transcript sets: `default big_3`, `default big_7`, `sc big_3`, `sc err_4` had strand/order differences before, equal after.
+- `--rna` (F3456): 182 short-read sets and 260 long-read / contig sets, all three transcript files byte-equal (before R35a two short-read sets, `big 9` / `big 10`, and `fl par 10` differed).

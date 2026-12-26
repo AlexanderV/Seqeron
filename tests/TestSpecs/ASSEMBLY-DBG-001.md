@@ -1085,3 +1085,12 @@ Fixture: `Unit/Alignment/SequenceAssembler_SpadesRna_R34c_Tests.cs` (+ `R34cSpad
 | RNA-05 | `RnaMode_RefusesWhatSpadesRefuses` | `--careful`, mate pairs, `--sanger`, `--fl-rna` outside RNA, unknown strand value |
 | RNA-06 | `DefaultMode_IsNotChangedByTheRnaOptions` | default presets keep the old values |
 | RNA-07 | MCP `assemble_spades_rna`, `mode: rna` | equals the core; no BayesHammer; refusals surface |
+
+## R35a addendum (F3700-F3705): graph and edge index after MismatchCorrection, all modes
+
+Tests (`Unit/Alignment/SequenceAssembler_SpadesCorrectedGraph_R35a_Tests`; corpus `spades_r35a_real.jsonl.gz`, apt spades 3.15.5 `-t 1`, `tools/review/oracles/B10/spades_r35a_real.py`; default and `--sc`, every case with corrected nucleotides):
+
+| ID | Test | Check |
+|----|------|-------|
+| COR-01 | `PathExtend_AfterMismatchCorrection_EqualsSpades` | pairs aligned to long edges, `contigs.fasta`, `scaffolds.fasta` equal the binary |
+| COR-02 | `CorrectedGraph_EdgeIds_EqualSpades` | edge ids and sequences equal `assembly_graph_after_simplification.gfa` |
