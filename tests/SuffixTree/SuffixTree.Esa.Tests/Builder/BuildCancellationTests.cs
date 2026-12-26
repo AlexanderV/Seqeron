@@ -48,43 +48,39 @@ public sealed class BuildCancellationTests
 
     // ------------------------------------------------------------------ at every hook point
 
+    // One case per configuration: the builds flush every window they write (tens of thousands of msync calls in each case),
+    // so on a disk that other processes are writing to the run takes many times longer, and the hang limit is per case.
     [Test]
     [HangLimit(280)]
-    public void ACancelAtEveryHookPoint_IsAnOperationCanceledException_AndLeavesExactlyWhatAFailedBuildLeaves()
+    public void ACancelAtEveryHookPoint_IsAnOperationCanceledException_AndLeavesExactlyWhatAFailedBuildLeaves([Values(false, true)] bool resume, [Values(1, 3)] int threads)
     {
-        foreach (bool resume in new[] { false, true })
+        foreach (string point in SesaHooks.All)
         {
-            foreach (int threads in new[] { 1, 3 })
+            string label = $"{point}, resume {resume}, {threads} threads";
+            using var failed = new ResumeCase(s_text);
+            Exception? f = BuilderSupport.Run(() => SesaBuilder.Build(failed.Input, failed.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Hook = name => { if (name == point) throw new InjectedFailureException(point); } }));
+            Assert.That(f, Is.InstanceOf<InjectedFailureException>(), label);
+
+            using var cancelled = new ResumeCase(s_text);
+            using var cts = new CancellationTokenSource();
+            var counters = new IoCounters();
+            (long, long, long, long, long, long) mark = default;
+            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Counters = counters, Cancellation = cts.Token, Hook = name => { if (name == point) { mark = Mark(counters); cts.Cancel(); } } }));
+            Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{label}: {BuilderSupport.Describe(e)}");
+            Assert.That(Mark(counters), Is.EqualTo(mark), $"{label}: nothing was read or written after the request (it is honoured at the hook point, not at the next phase)");
+            Assert.That(((OperationCanceledException)e!).CancellationToken, Is.EqualTo(cts.Token), label);
+            Assert.That(File.Exists(cancelled.Target), Is.False, $"{label}: a target was published");
+            Assert.That(File.Exists(cancelled.Lock), Is.False, $"{label}: the lock is left");
+            Assert.That(Left(cancelled), Is.EqualTo(Left(failed)), $"{label}: the files of a cancelled build are the files of a failed build");
+            Assert.That(counters.ScratchLiveBytes, Is.Zero, $"{label}: scratch bytes are still on the account");
+            if (!resume) BuilderSupport.AssertNothingLeft(label, cancelled);
+
+            if (resume)
             {
-                foreach (string point in SesaHooks.All)
-                {
-                    string label = $"{point}, resume {resume}, {threads} threads";
-                    using var failed = new ResumeCase(s_text);
-                    Exception? f = BuilderSupport.Run(() => SesaBuilder.Build(failed.Input, failed.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Hook = name => { if (name == point) throw new InjectedFailureException(point); } }));
-                    Assert.That(f, Is.InstanceOf<InjectedFailureException>(), label);
-
-                    using var cancelled = new ResumeCase(s_text);
-                    using var cts = new CancellationTokenSource();
-                    var counters = new IoCounters();
-                    (long, long, long, long, long, long) mark = default;
-                    Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Counters = counters, Cancellation = cts.Token, Hook = name => { if (name == point) { mark = Mark(counters); cts.Cancel(); } } }));
-                    Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{label}: {BuilderSupport.Describe(e)}");
-                    Assert.That(Mark(counters), Is.EqualTo(mark), $"{label}: nothing was read or written after the request (it is honoured at the hook point, not at the next phase)");
-                    Assert.That(((OperationCanceledException)e!).CancellationToken, Is.EqualTo(cts.Token), label);
-                    Assert.That(File.Exists(cancelled.Target), Is.False, $"{label}: a target was published");
-                    Assert.That(File.Exists(cancelled.Lock), Is.False, $"{label}: the lock is left");
-                    Assert.That(Left(cancelled), Is.EqualTo(Left(failed)), $"{label}: the files of a cancelled build are the files of a failed build");
-                    Assert.That(counters.ScratchLiveBytes, Is.Zero, $"{label}: scratch bytes are still on the account");
-                    if (!resume) BuilderSupport.AssertNothingLeft(label, cancelled);
-
-                    if (resume)
-                    {
-                        // the cancelled build is resumed: the container of an uninterrupted build
-                        SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = true });
-                        Assert.That(BuilderSupport.ReadAll(cancelled.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), $"{label}: resumed after the cancel");
-                        BuilderSupport.AssertNothingLeft($"{label} resumed", cancelled, targetMayExist: true);
-                    }
-                }
+                // the cancelled build is resumed: the container of an uninterrupted build
+                SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = true });
+                Assert.That(BuilderSupport.ReadAll(cancelled.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), $"{label}: resumed after the cancel");
+                BuilderSupport.AssertNothingLeft($"{label} resumed", cancelled, targetMayExist: true);
             }
         }
     }
