@@ -161,7 +161,7 @@
 | cluster_discordant_pairs | Annotation | StructuralVariantAnalyzer.ClusterDiscordantPairs | Annotation/StructuralVariantAnalyzer.cs#L480 | 0/0 | – | – | Build-Ready |
 | find_split_reads | Annotation | StructuralVariantAnalyzer.FindSplitReads | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L111 | 0/0 | – | – | Build-Ready |
 | cluster_split_reads | Annotation | StructuralVariantAnalyzer.ClusterSplitReads | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L183 | 0/0 | – | – | Build-Ready |
-| find_split_read_breakpoints | Annotation | StructuralVariantAnalyzer.FindSplitReadBreakpoints | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391 | 0/0 | – | – | Build-Ready |
+| find_split_read_breakpoints | Annotation | StructuralVariantAnalyzer.FindSplitReadBreakpoints | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L399 | 0/0 | – | – | Build-Ready |
 | segment_copy_number | Annotation | StructuralVariantAnalyzer.SegmentCopyNumber | Annotation/StructuralVariantAnalyzer.cs#L800 | 0/0 | – | – | Build-Ready |
 | identify_cnvs | Annotation | StructuralVariantAnalyzer.IdentifyCNVs | Annotation/StructuralVariantAnalyzer.cs#L878 | 0/0 | – | – | Build-Ready |
 | merge_overlapping_svs | Annotation | StructuralVariantAnalyzer.MergeOverlappingSVs | Annotation/StructuralVariantAnalyzer.cs#L1146 | 0/0 | – | – | Build-Ready |
@@ -204,6 +204,13 @@
 | parse_alignment_reads | Annotation | EpigeneticsAnalyzer.ParseBedReads | Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40 | 0/0 | – | – | Build-Ready |
 | compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
 | refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326 | 0/0 | – | – | Build-Ready |
+| filter_duplicate_reads | Annotation | EpigeneticsAnalyzer.FilterDuplicateReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L76 | 0/0 | – | – | Build-Ready |
+| random_sample_reads | Annotation | EpigeneticsAnalyzer.RandomSampleReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L167 | 0/0 | – | – | Build-Ready |
+| predict_fragment_size | Annotation | EpigeneticsAnalyzer.PredictFragmentSize | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L221 | 0/0 | – | – | Build-Ready |
+| pileup_reads | Annotation | EpigeneticsAnalyzer.PileupReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L258 | 0/0 | – | – | Build-Ready |
+| bedgraph_operate | Annotation | EpigeneticsAnalyzer.OperateBedGraph | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L385 | 0/0 | – | – | Build-Ready |
+| combine_bedgraph_replicates | Annotation | EpigeneticsAnalyzer.CombineBedGraphReplicates | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507 | 0/0 | – | – | Build-Ready |
+| differential_peaks | Annotation | EpigeneticsAnalyzer.CallDifferentialPeaks | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |

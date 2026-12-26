@@ -469,6 +469,21 @@ public record ParsedAlignmentReadsResult(IReadOnlyList<ReadIntervalDto> Reads, i
 /// <summary>A bedGraph row of compare_bedgraphs.</summary>
 public record BedGraphRecordDto(string Chromosome, int Start, int End, double Value);
 
+/// <summary>Result of filter_duplicate_reads: the kept reads (single-end: 5' ends extended to the tag size), the counts, the duplicate limit applied (null = all kept) and the BED text macs3 filterdup writes.</summary>
+public record FilterDuplicateReadsResult(
+    IReadOnlyList<ReadIntervalDto> Reads, long TotalBefore, long TotalAfter, long? MaxDuplicates, int TagSize, bool PairedEnd, string Bed);
+
+/// <summary>Result of predict_fragment_size (macs3 predictd): the fragment size d, the other candidate maxima of the cross-correlation, the tag size, the tags read and the paired peaks the model used.</summary>
+public record PredictedFragmentSizeResult(int FragmentSize, IReadOnlyList<int> AlternativeFragmentSizes, int TagSize, long TotalTags, long PairedPeaks);
+
+/// <summary>A region of differential_peaks: 0-based half-open, with the mean log10 likelihood ratio (float32).</summary>
+public record DifferentialPeakDto(string Chromosome, int Start, int End, double Score);
+
+/// <summary>Result of differential_peaks (macs3 bdgdiff): the three region sets and the BED-like text MACS3 writes for each (names prefix_cond1_N, prefix_cond2_N, prefix_common_N).</summary>
+public record DifferentialPeaksResult(
+    IReadOnlyList<DifferentialPeakDto> Condition1, IReadOnlyList<DifferentialPeakDto> Condition2, IReadOnlyList<DifferentialPeakDto> Common,
+    string Condition1Text, string Condition2Text, string CommonText);
+
 /// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
 public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 
@@ -1085,7 +1100,19 @@ public record SamAlignmentInputDto(
     string Chromosome,
     int Position,
     int MappingQuality,
-    string Cigar);
+    string Cigar,
+    string? Sequence = null);
+
+/// <summary>Consensus-assembly details of one split-read breakpoint (DELLY).</summary>
+public record SplitReadAssemblyDto(
+    int HomologyLength,
+    int InsertionLength,
+    int ConfidenceInterval,
+    double AlignmentQuality,
+    string Consensus,
+    int ConsensusBreakpoint,
+    string? ReferenceAllele,
+    string? AlternateAllele);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -1169,7 +1196,11 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
 /// <summary>Result of find_split_read_breakpoints.</summary>
-public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints)
+{
+    /// <summary>Assembly details, one per breakpoint in the same order; null without reference sequences.</summary>
+    public IReadOnlyList<SplitReadAssemblyDto>? Assemblies { get; init; }
+}
 
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);

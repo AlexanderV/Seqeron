@@ -47,7 +47,7 @@ Caveat: alpha — validate before use.
    supplementaryPosition = junction, clipLength, clippedSequence, clipSide). Only soft-clips (`S`) ≥ `minClipLength` count.
 2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]`
    (position = mean junction, per chromosome and clip side; quality = supporting reads). For typed two-sided calls
-   from all alignment records use `find_split_read_breakpoints` (DELLY split-read method).
+   from all alignment records use `find_split_read_breakpoints` (DELLY split-read method; pass `referenceSequences` and record `sequence` for base-exact, assembly-confirmed calls).
 3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence`
    (overlap-layout-consensus of the clipped sequences, longest contig; `null` without sequences).
 4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → longest shared suffix/prefix
@@ -61,7 +61,7 @@ Provenance
 2) cluster_split_reads(splitReads,clusterDistance=10,minSupport=2) → breakpoints (single-base)
 3) assemble_breakpoint_sequence(splitReads,minOverlap=10) → junction sequence (OLC)
 4) find_microhomology(leftFlank,rightFlank,maxLength=20) → microhomology length + sequence
-Envelope: NO guarded unit. Model floor: no consensus re-alignment against the reference (SV-BREAKPOINT-001).
+Envelope: NO guarded unit. Model floor: consensus re-alignment against the reference only with `referenceSequences` (SV-BREAKPOINT-001).
 Caveat: alpha.
 ```
 

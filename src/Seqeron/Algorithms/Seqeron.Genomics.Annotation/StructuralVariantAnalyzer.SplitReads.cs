@@ -380,7 +380,8 @@ public static partial class StructuralVariantAnalyzer
     /// (3'), '-' right of it (5'). For translocations Chromosome1 is the later chromosome in the order.
     /// <see cref="Breakpoint.Quality"/> is DELLY's SRMAPQ (mean mapping quality of the clique) and
     /// <see cref="Breakpoint.SupportingReads"/> its split-read support. Duplicate, QC-failed and unmapped records
-    /// are ignored. DELLY's later consensus re-alignment against the reference sequence is not part of this method.
+    /// are ignored. Consensus assembly and base-exact re-alignment against the reference are done by
+    /// <see cref="AssembleSplitReadBreakpoints"/>.
     /// One deliberate difference: a clip is "leading" when no aligned base precedes it, so a leading H followed by
     /// S is not mistaken for a trailing clip.
     /// </remarks>
@@ -405,6 +406,37 @@ public static partial class StructuralVariantAnalyzer
         IReadOnlyList<string>? chromosomeOrder = null)
     {
         ArgumentNullException.ThrowIfNull(alignments);
+        var (calls, chromosomeIndex, _) = DetectSplitReadCalls(alignments, minClipLength, minReferenceSeparation,
+            maxReadSeparation, minSupport, minMappingQuality, chromosomeOrder);
+
+        return calls
+            .Select(c => c.Breakpoint)
+            .OrderBy(b => chromosomeIndex[b.Chromosome1])
+            .ThenBy(b => b.Position1)
+            .ThenBy(b => chromosomeIndex[b.Chromosome2])
+            .ThenBy(b => b.Position2)
+            .ToList();
+    }
+
+    /// <summary>One clustered split-read breakpoint with the data the consensus stage needs.</summary>
+    private sealed record SplitReadCall(
+        Breakpoint Breakpoint, int SvClass, int Chromosome, int Chromosome2, int Start, int End, int InsertLength,
+        long QualitySum, int CliqueSize, List<(int Record, int Read, int ReadStart)> Reads);
+
+    /// <summary>The records used by the split-read stage, the chromosome order and the read ids.</summary>
+    private readonly record struct SplitReadInput(
+        List<SequenceIO.SamRecord> Records, List<string> Chromosomes, Dictionary<string, int> Templates)
+    {
+        // Ids 3t (first of pair) and 3t+1 (second / unpaired): consecutive only within a template.
+        public int ReadId(SequenceIO.SamRecord record) =>
+            3 * Templates[record.ReadName] + ((record.Flag & SamFirstOfPair) != 0 ? 0 : 1);
+    }
+
+    private static (List<SplitReadCall> Calls, Dictionary<string, int> ChromosomeIndex, SplitReadInput Input)
+        DetectSplitReadCalls(
+            IEnumerable<SequenceIO.SamRecord> alignments, int minClipLength, int minReferenceSeparation,
+            int maxReadSeparation, int minSupport, int minMappingQuality, IReadOnlyList<string>? chromosomeOrder)
+    {
         ArgumentOutOfRangeException.ThrowIfNegative(minClipLength);
         ArgumentOutOfRangeException.ThrowIfNegative(minReferenceSeparation);
         ArgumentOutOfRangeException.ThrowIfNegative(maxReadSeparation);
@@ -423,15 +455,12 @@ public static partial class StructuralVariantAnalyzer
         var chromosomeIndex = names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
 
         // Reads (template name, first/other mate) numbered so that the two mates of a template are adjacent.
-        var templates = new Dictionary<string, int>(StringComparer.Ordinal);
+        var input = new SplitReadInput(records, names, new Dictionary<string, int>(StringComparer.Ordinal));
         var junctions = new SortedDictionary<int, List<Junction>>();
         foreach (var record in records)
         {
-            if (!templates.TryGetValue(record.ReadName, out int template))
-                templates[record.ReadName] = template = templates.Count;
-
-            // Ids 3t (first of pair) and 3t+1 (second / unpaired): consecutive only within a template.
-            int read = 3 * template + ((record.Flag & SamFirstOfPair) != 0 ? 0 : 1);
+            input.Templates.TryAdd(record.ReadName, input.Templates.Count);
+            int read = input.ReadId(record);
             if (!junctions.TryGetValue(read, out var list))
                 junctions[read] = list = new List<Junction>();
             AddJunctions(record, chromosomeIndex[record.ReferenceName], minClipLength, minReferenceSeparation, list);
@@ -449,7 +478,7 @@ public static partial class StructuralVariantAnalyzer
             SelectTranslocations(read, list, maxReadSeparation, candidates);
         }
 
-        var result = new List<Breakpoint>();
+        var result = new List<SplitReadCall>();
         for (int svClass = 0; svClass < DellyClassCount; svClass++)
         {
             var sorted = candidates[svClass];
@@ -459,12 +488,7 @@ public static partial class StructuralVariantAnalyzer
             ClusterSplitRecords(sorted, svClass, maxReadSeparation, minSupport, names, result);
         }
 
-        return result
-            .OrderBy(b => chromosomeIndex[b.Chromosome1])
-            .ThenBy(b => b.Position1)
-            .ThenBy(b => chromosomeIndex[b.Chromosome2])
-            .ThenBy(b => b.Position2)
-            .ToList();
+        return (result, chromosomeIndex, input);
     }
 
     /// <summary>Junctions of one alignment record (DELLY <c>scanPEandSR</c> CIGAR walk and <c>_insertJunction</c>).</summary>
@@ -653,7 +677,7 @@ public static partial class StructuralVariantAnalyzer
     /// <summary>DELLY <c>cluster</c> for split-read records of one class (sorted).</summary>
     private static void ClusterSplitRecords(
         List<SplitRecord> records, int svClass, int maxReadSeparation, int minSupport,
-        IReadOnlyList<string> names, List<Breakpoint> result)
+        IReadOnlyList<string> names, List<SplitReadCall> result)
     {
         bool translocation = svClass >= DellyTranslocation;
         var component = new int[records.Count];
@@ -764,7 +788,7 @@ public static partial class StructuralVariantAnalyzer
         List<SplitRecord> records,
         SortedDictionary<int, List<(long Weight, int Source, int Target)>> components,
         int svClass, int maxReadSeparation, int minSupport,
-        IReadOnlyList<string> names, List<Breakpoint> result)
+        IReadOnlyList<string> names, List<SplitReadCall> result)
     {
         bool translocation = svClass >= DellyTranslocation;
         foreach (var edges in components.Values)
@@ -837,7 +861,7 @@ public static partial class StructuralVariantAnalyzer
                 _ => ('+', '-')                     // insertion
             };
 
-            result.Add(new Breakpoint(
+            var breakpoint = new Breakpoint(
                 Chromosome1: names[seed.Chromosome],
                 Position1: start,
                 Strand1: strand1,
@@ -856,7 +880,15 @@ public static partial class StructuralVariantAnalyzer
                     _ => SVType.Inversion
                 },
                 InsertionLength = svClass == DellyInsertion ? insertLength : null
-            });
+            };
+
+            // Reads kept for assembly: the clique's reads, the second mate of a doubly present template dropped.
+            var members = clique
+                .Where(v => !(records[v].Read % 3 == 1 && reads.Contains(records[v].Read - 1)))
+                .Select(v => (v, records[v].Read, records[v].ReadStart))
+                .ToList();
+            result.Add(new SplitReadCall(breakpoint, svClass, seed.Chromosome, seed.Chromosome2, start, end,
+                insertLength, quality, clique.Count, members));
         }
     }
 
