@@ -61,7 +61,8 @@ Alignment-method tests: `Unit/Analysis/ComparativeGenomics_AlignmentOrthology_Te
 golden blastp hits of `TestData/Orthology/blastp_comp_based_stats.jsonl.gz`, generator
 `tools/review/oracles/B18/blastp_comp_based_stats_oracle.py`; InParanoid two-pass scores; InParanoid rules worked by hand:
 confidence 0.5, out-paralog exclusion, 0.05 cut-off, score averaging, merge of equal seed pairs, 50-bit outgroup;
-every HSP of a two-domain pair equal to `blastp` / `-use_sw_tback`; HSP summing, order and 5 % overlap limit).
+every HSP of a two-domain pair equal to `blastp` / `-use_sw_tback`; HSP summing, order and 5 % overlap limit; soft
+masking and U/O/J/X identities as `blastp`; segment coverage of already combined hits).
 Random-proteome comparison: `tools/review/oracles/B18/protein_search_oracle.py`.
 
 ---

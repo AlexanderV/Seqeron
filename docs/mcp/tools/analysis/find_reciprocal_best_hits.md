@@ -26,7 +26,8 @@ unique within a genome.
   `compositionBasedStatistics`, default 2; best hit by bit score then E-value; `maxEValue`, `minCoverage`).
   `searchAlgorithm`: `blastp_sw_tback` (default) selects subjects with the word-seeded `blastp` search and aligns them by
   Smith-Waterman (`blastp -use_sw_tback`); `blastp` uses the X-drop traceback; `exhaustive` aligns every pair (slow).
-  Soft masking (`-seg yes -soft_masking true`, also recommended by the paper) is not offered by the search.
+  The query is soft masked as the paper recommends (`-seg yes -soft_masking true`: low-complexity words are not seeded,
+  alignments use the unmasked query); `exhaustive` has no seeding and is unaffected.
 - `method: "nucleotide_alignment"`: the same rules on nucleotide sequences aligned as `blastn -task blastn`
   (+2/−3, gap 5/2, 11-mer words, both strands, DUST soft masking `dust`); `maxEValue`, `minCoverage`.
 
