@@ -109,12 +109,14 @@ public class StructuralVariantAnalyzer_SplitReads_Tests
     }
 
     [Test]
-    public void ClusterSplitReads_IsFindBreakpointsWithDistanceTen()
+    public void ClusterSplitReads_IsFindBreakpointsWithItsDefaults()
     {
         var reads = new[] { Read(1000, ClipSide.Right), Read(1009, ClipSide.Right), Read(5000, ClipSide.Left) };
 
-        Assert.That(ClusterSplitReads(reads), Is.EqualTo(FindBreakpoints(reads, 10, 2)));
-        Assert.That(ClusterSplitReads(reads).Single().Position1, Is.EqualTo(1004));
+        Assert.That(ClusterSplitReads(reads), Is.EqualTo(FindBreakpoints(reads)));
+        Assert.That(ClusterSplitReads(reads), Is.Empty); // 9 bases apart, default tolerance 5
+        Assert.That(ClusterSplitReads(reads, 10), Is.EqualTo(FindBreakpoints(reads, 10, 2)));
+        Assert.That(ClusterSplitReads(reads, 10).Single().Position1, Is.EqualTo(1005)); // mean 1004.5, half up
         Assert.Throws<ArgumentNullException>(() => ClusterSplitReads(null!));
     }
 

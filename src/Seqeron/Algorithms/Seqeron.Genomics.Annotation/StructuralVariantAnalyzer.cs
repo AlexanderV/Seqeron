@@ -231,7 +231,12 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="expectedInsertSize">Mean library insert size.</param>
     /// <param name="insertSizeStdDev">Library insert-size standard deviation.</param>
     /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (BreakDancer -c, default 3).</param>
-    /// <param name="maxInsertSize">Upper bound above which a pair is returned even when inside the cutoff.</param>
+    /// <param name="maxInsertSize">
+    /// Optional caller policy: a pair whose |insert size| exceeds it is returned even when inside the cutoff (its
+    /// <see cref="ClassifySV"/> is then <see cref="SVType.ComplexRearrangement"/>). Off (null) by default: the
+    /// library cutoff mean ± c·sd is BreakDancer's only span criterion, and BreakDancer's <c>-m</c> (maximum SV size,
+    /// default 1000000000) does the opposite — it discards such reads — so no value is sourced for an override.
+    /// </param>
     /// <param name="matePairLibrary">
     /// True for an outward-facing (mate-pair) library: both strands are inverted before classification, so that
     /// reverse-forward is the concordant orientation (DELLY, Rausch et al. 2012: signatures are relative to
@@ -242,7 +247,7 @@ public static partial class StructuralVariantAnalyzer
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
         double cutoffSd = DefaultInsertSizeCutoffSd,
-        int maxInsertSize = 10000,
+        int? maxInsertSize = null,
         bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
@@ -254,7 +259,7 @@ public static partial class StructuralVariantAnalyzer
         int expectedInsertSize,
         int insertSizeStdDev,
         double cutoffSd,
-        int maxInsertSize,
+        int? maxInsertSize,
         bool matePairLibrary)
     {
         foreach (var (readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize) in readPairs)
@@ -480,10 +485,14 @@ public static partial class StructuralVariantAnalyzer
     /// are supplied, the Poisson background of the score is known only if
     /// <paramref name="coveredReferenceLength"/> is given (otherwise it is derived from these pairs, which
     /// understates the score); therefore no score filter is applied unless <paramref name="minScore"/> ≥ 0.
+    /// <paramref name="clusterDistance"/> is BreakDancer's window d and, when null (default), is derived as in
+    /// <c>DetectSVs</c>: max(mean − 2·readLength, 50), lowered to (covered reference length / number of
+    /// insert-size-anomalous reads), or to 50 when there are none. Pass <paramref name="coveredReferenceLength"/>
+    /// for the genome-wide density.
     /// </remarks>
     public static IEnumerable<StructuralVariant> ClusterDiscordantPairs(
         IEnumerable<ReadPairSignature> discordantPairs,
-        int clusterDistance = 500,
+        int? clusterDistance = null,
         int minSupport = DefaultMinSupport,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
@@ -1339,13 +1348,16 @@ public static partial class StructuralVariantAnalyzer
     /// them for the input at hand (BreakDancer's own <c>-y</c>/<c>-r</c> cutoffs are applied by
     /// <c>DetectSVs</c>). The default <paramref name="minLength"/> of 50 bp is the operational boundary between
     /// indels and structural variants (Alkan, Coe &amp; Eichler 2011, Nat. Rev. Genet. 12:363).
+    /// <paramref name="maxLength"/> is unbounded by default: structural variants have no upper size limit (whole
+    /// chromosome arms), and size limits of callers (SURVIVOR <c>filter</c>: "Max SV size (-1 to disable)") are
+    /// user choices.
     /// </remarks>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
         double minQuality = 0,
         int minSupport = 0,
         int minLength = 50,
-        int maxLength = 100_000_000)
+        int maxLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(variants);
         return variants.Where(v =>
