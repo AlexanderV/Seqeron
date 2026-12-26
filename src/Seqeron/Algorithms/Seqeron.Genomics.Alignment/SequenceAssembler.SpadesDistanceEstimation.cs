@@ -9,7 +9,8 @@ namespace Seqeron.Genomics.Alignment;
 public sealed record SpadesDistanceEstimationOptions
 {
     /// <summary>The <c>de</c> block of the config files of <paramref name="mode"/>: no <c>mda_mode.info</c> / <c>isolate_mode.info</c> value of this block differs from the defaults (<c>raw_filter_threshold 0</c> of <c>--sc</c> is <see cref="SpadesPairInfoOptions.RawFilterThreshold"/>).</summary>
-    public static SpadesDistanceEstimationOptions ForMode(SpadesAssemblyMode mode) => new();
+    public static SpadesDistanceEstimationOptions ForMode(SpadesAssemblyMode mode)
+        => new() { ScaffoldingIndex = mode != SpadesAssemblyMode.Rna };        // rna_mode.info scaffolder.cluster_info false
 
     /// <summary><c>de.clustered_filter_threshold</c> (2.0): clustered points of a lighter weight are removed (<c>PairInfoWeightChecker</c>).</summary>
     public double ClusteredFilterThreshold { get; init; } = 2.0;

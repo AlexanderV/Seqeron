@@ -59,6 +59,9 @@ public sealed record SpadesLibraryPairInfo(
 
     /// <summary>Library type: a <see cref="SpadesLibraryType.HighQualityMatePairs"/> raw index is not filtered or rounded, and DistanceEstimation does not process it.</summary>
     public SpadesLibraryType Type { get; init; }
+
+    /// <summary><c>SSCoverageContainer</c> of the library (<c>--rna</c>): mapped (k+1)-mers per base of every edge; null in the other modes.</summary>
+    public IReadOnlyDictionary<int, double>? StrandCoverage { get; init; }
 }
 
 /// <summary>The <c>distance_estimation.info</c> <c>de</c> parameters read by the <c>PairInfoCount</c> stage (defaults of the file) and <c>min_edge_length_for_is_count</c> of <c>config.info</c>.</summary>
@@ -71,8 +74,16 @@ public sealed record SpadesPairInfoOptions
             SpadesAssemblyMode.SingleCell => new SpadesPairInfoOptions { RawFilterThreshold = 0 },
             // meta_mode.info: raw_filter_threshold 1, min_edge_length_for_is_count 900; PairInfoCount takes no N50 bound in a metagenomic pipeline
             SpadesAssemblyMode.Meta => new SpadesPairInfoOptions { RawFilterThreshold = 1, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesMetaPairInfoMinEdgeLength, BoundByN50 = false },
+            // rna_mode.info: raw_filter_threshold 0, min_edge_length_for_is_count 500, calculate_coverage_for_each_lib
+            SpadesAssemblyMode.Rna => new SpadesPairInfoOptions { RawFilterThreshold = 0, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesRnaPairInfoMinEdgeLength, LibraryStrandCoverage = true },
             _ => new SpadesPairInfoOptions(),
         };
+
+    /// <summary><c>calculate_coverage_for_each_lib</c> (<c>rna_mode.info</c>): per-library edge coverage for the coverage extender and the strand selection of the transcripts.</summary>
+    public bool LibraryStrandCoverage { get; init; }
+
+    /// <summary><c>--ss</c>: with a strand-specific library the coverage is not added to the reverse-complement edge.</summary>
+    public SpadesStrandSpecificity StrandSpecificity { get; init; }
 
     /// <summary>The bound of the insert-size edges is also at least the N50 of the edge lengths (every pipeline but the metagenomic ones).</summary>
     public bool BoundByN50 { get; init; } = true;
@@ -110,7 +121,7 @@ public sealed record SpadesPairInfoResult(
     /// <summary>The second and further unpaired-read libraries (<c>--s2</c>, ...), each mapped on its own.</summary>
     public IReadOnlyList<SpadesSingleReadLibrary> AdditionalSingleReads { get; init; } = Array.Empty<SpadesSingleReadLibrary>();
 
-    /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a <see cref="SpadesContigLibraryType.PathExtendContigs"/> library. Empty in the other modes.</summary>
+    /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a library of its own (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>). Empty in the other modes.</summary>
     public IReadOnlyList<string> FirstPhaseContigs { get; init; } = Array.Empty<string>();
 
     /// <summary>The <c>ChromosomeRemoval</c> report of <c>--plasmid</c> (<see cref="SpadesAssemblyMode.Plasmid"/>); <see cref="Edges"/> are then the graph after the removal and <see cref="ExtendSpadesPaths"/> applies
@@ -210,10 +221,14 @@ public static partial class SequenceAssembler
                 info = info with { SingleReadPaths = graph.MapSingleReads(reads1, paired[li].Type == SpadesLibraryType.MatePairs ? bwa.Value : null) };
             }
 
+            if (pairOptions.LibraryStrandCoverage)
+                info = info with { StrandCoverage = graph.StrandCoverage(run.ReadPairs![li].Pairs.SelectMany(p => new[] { p.First, p.Second }).Concat(run.ReadPairs[li].Singles), pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) };
             infos.Add(info);
         }
 
-        var singles = run.SingleLibraries.Select(l => graph.MapSingleReads(l)).ToList();
+        var singles = run.SingleLibraries.Select((l, i) => pairOptions.LibraryStrandCoverage && paired.Count == 0 && i == 0
+            ? graph.MapSingleReads(l) with { StrandCoverage = graph.StrandCoverage(l, pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) }
+            : graph.MapSingleReads(l)).ToList();
         var contigPaths = new List<SpadesContigLibraryPaths>();
         for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
         {
@@ -228,7 +243,7 @@ public static partial class SequenceAssembler
 
         // SecondPhaseSetup: the first-phase contigs are a further library (PathExtendContigs)
         if (run.FirstPhaseContigs is { } firstContigs)
-            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.PathExtendContigs, graph.MapFirstPhaseContigs(firstContigs)));
+            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.Untrusted, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
 
         return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>() };
     }

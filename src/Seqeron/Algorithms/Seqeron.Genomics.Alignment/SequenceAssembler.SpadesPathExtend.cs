@@ -16,6 +16,7 @@ public sealed record SpadesPathExtendOptions
         {
             SpadesAssemblyMode.SingleCell => new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6, OldScaffoldingMode = true, UnevenDepth = true },
             SpadesAssemblyMode.Meta => SequenceAssembler.SpadesMetaPathExtendOptions(),
+            SpadesAssemblyMode.Rna => SequenceAssembler.SpadesRnaPathExtendOptions(),
             _ => new SpadesPathExtendOptions(),
         };
 
@@ -40,6 +41,13 @@ public sealed record SpadesPathExtendOptions
     /// instead of the <c>GlobalCoverageAwareIdealInfoProvider</c> (library coverage), and the <c>LongReadsUniqueEdgeAnalyzer</c> of the trusted-contig chooser skips <c>FindAllUniqueCoverageEdges</c>.
     /// </summary>
     public bool UnevenDepth { get; init; }
+
+    /// <summary><c>multi_path_extend</c> (<c>rna_mode.info</c>): the paired libraries also get the coverage extender and the <c>RNAExtensionChooser</c> <c>MultiExtender</c>, the unpaired and contig libraries the
+    /// <c>LongReadsRNAExtensionChooser</c>, and the scaffolder is the <c>RNAScaffoldingPathExtender</c> over the unclustered paired index.</summary>
+    public bool MultiPathExtend { get; init; }
+
+    /// <summary><c>--ss</c>: every path is turned to the strand with the higher coverage (<c>rf</c>: the antisense coverage) of the first library.</summary>
+    public SpadesStrandSpecificity StrandSpecificity { get; init; }
 
     /// <summary><c>use_coordinated_coverage</c> (false in every shipped config; F1840): appends the <c>MakeCoordCoverageExtender</c> of library 0 (<c>CoverageAwareIdealInfoProvider</c>, <c>IdealBasedExtensionChooser</c> joined with the <c>CoordinatedCoverageExtensionChooser</c>) after all other extenders.</summary>
     public bool UseCoordinatedCoverage { get; init; }
@@ -286,8 +294,10 @@ public static partial class SequenceAssembler
         foreach (var d in distances.Libraries)
         {
             var li = pairInfo.Libraries[d.Library];
+            // multi_path_extend: the RNA scaffolder reads the unclustered index (scaffolder.cluster_info false, preserve_raw_paired_index true)
+            var scaffolding = options.MultiPathExtend ? li.RawIndex.Select(p => new SpadesClusteredPoint(p.First, p.Second, p.Distance, p.Weight, 0.0)).ToList() : d.Scaffolding;
             libs.Add((new PeLib(g, li.Estimate!, li.ReadLength, d.Clustered, li.TotalNucleotides, d.Library),
-                      new PeLib(g, li.Estimate!, li.ReadLength, d.Scaffolding, li.TotalNucleotides, d.Library)));
+                      new PeLib(g, li.Estimate!, li.ReadLength, scaffolding, li.TotalNucleotides, d.Library)));
         }
 
         // mate-pair libraries: the raw (unclustered) index of the library; its PeLib is also used by the MatePairGapCloser
@@ -315,7 +325,16 @@ public static partial class SequenceAssembler
             double libCov = (double)clus.TotalNucleotides / (double)totalNucl * avgCoverage;
             var wc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
             basic.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient), false, clus.IsMax, options.WeightThreshold));
-            if (options.Scaffolding)
+            if (options.MultiPathExtend)
+            {
+                // simple_coverage_resolver, then the RNA MultiExtender (both after the paired-end extender of the library)
+                if (pairInfo.Libraries[clus.LibraryIndex].StrandCoverage is { } coverage)
+                    basic.Add(new SimpleExtender(g, map, new CoverageChooser(g, coverage), false, 1000, 0.0));
+                var rnaWc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
+                basic.Add(new MultiExtender(g, map, new RnaChooser(g, rnaWc, options.WeightThreshold, options.PriorityCoefficient), clus.IsMax, options.WeightThreshold));
+            }
+
+            if (options.Scaffolding && !options.MultiPathExtend)
             {
                 var joiners = new List<SpadesGapAnalyzers.IGapAnalyzer>();
                 if (options.UseLocalAlignmentGapJoiner)
@@ -324,6 +343,21 @@ public static partial class SequenceAssembler
                 var gap = new SpadesGapAnalyzers.CompositeGapAnalyzer(joiners, (int)XMath.Round(options.MaxCanOverlap * scf.IsVariation),
                     (int)XMath.Round(-options.VarianceCoefficient * scf.IsVariation), options.ArtificialGap);
                 scaff.Add(new ScaffoldingExtender(g, map, new ScaffoldingChooser(g, scf, options.ClusterThreshold, options.VarianceCoefficient), gap, scf.IsMax, false, options.AvoidReverseComplementConnections));
+            }
+            else if (options.Scaffolding)
+            {
+                // MakeRNAScaffoldingExtender: scaffolder.cutoff 1 / hard_cutoff 5, rel_cov_cutoff 0.1, min_overlap_for_rna_scaffolding 8
+                var joiners = new List<SpadesGapAnalyzers.IGapAnalyzer>();
+                if (options.UseLocalAlignmentGapJoiner)
+                    joiners.Add(new SpadesGapAnalyzers.LaGapAnalyzer(g, options.MinOverlapLength, options.FlankMultiplicationCoefficient, options.FlankAdditionCoefficient));
+                joiners.Add(new SpadesGapAnalyzers.HammingGapAnalyzer(g, options.MinGapScore, options.ShortOverlap, (int)options.BasicOverlapCoefficient * datasetReadLength));
+                var gap = new SpadesGapAnalyzers.CompositeGapAnalyzer(joiners, (int)XMath.Round(options.MaxCanOverlap * scf.IsVariation),
+                    (int)XMath.Round(-options.VarianceCoefficient * scf.IsVariation), options.ArtificialGap);
+                scaff.Add(new ScaffoldingExtender(g, map, new ScaffoldingChooser(g, scf, 1.0, options.VarianceCoefficient, 0.1), gap, scf.IsMax, false, false)
+                {
+                    StrictChooser = new ScaffoldingChooser(g, scf, 5.0, options.VarianceCoefficient, 0.1),
+                    MinOverlap = 8,
+                });
             }
 
             var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
@@ -335,7 +369,7 @@ public static partial class SequenceAssembler
         var mainStorage = new PeMate.UniqueStorage();
         var extra = new List<PeMate.UniqueStorage>();
         var mate = new List<LoopDetectingExtender>();
-        bool needsUniqueStorage = !options.OldScaffoldingMode && (hasMatePairs || contigLibs.Any(l => l.Type != SpadesContigLibraryType.PathExtendContigs));      // PELaunchSupport::NeedsUniqueEdgeStorage: false for sm_old
+        bool needsUniqueStorage = !options.OldScaffoldingMode && (hasMatePairs || contigLibs.Any(l => !l.FirstPhaseContigs));      // PELaunchSupport::NeedsUniqueEdgeStorage: false for sm_old
         if (needsUniqueStorage)
         {
             long minUnique = options.UniqueLengthUpperBound;
@@ -396,7 +430,7 @@ public static partial class SequenceAssembler
                 {
                     // PathStorage -> PathContainer (paths of at least two edges, with their weight, and their conjugates) -> LongReadsExtensionChooser
                     lmap = PeSingle.BuildCoverageMap(g, new SpadesSingleReadLibrary(lib.Paths.Select(p => new SpadesReadPath(p.Edges, (int)p.Weight)).ToList(), 0, 0));
-                    bool firstPhase = lib.Type == SpadesContigLibraryType.PathExtendContigs;
+                    bool firstPhase = lib.FirstPhaseContigs;
                     bool untrusted = lib.Type == SpadesContigLibraryType.Untrusted;
                     var parameters = untrusted ? options.ContigsLongReads : options.PacBioLongReads;
                     if (firstPhase) parameters = options.FirstPhaseContigsLongReads;
@@ -405,7 +439,7 @@ public static partial class SequenceAssembler
                     (untrusted || firstPhase ? untrustedBasic : longBasic).Add(new SimpleExtender(g, map, chooser, true, 10000, 0.0, false));
                 }
 
-                if (lib.Type != SpadesContigLibraryType.PathExtendContigs) longMaps.Add(lmap);        // no scaffolding extender (IsForSingleReadScaffolder)
+                if (!lib.FirstPhaseContigs) longMaps.Add(lmap);        // no scaffolding extender (IsForSingleReadScaffolder)
             }
 
             // ScaffoldingUniqueEdgeAnalyzer(gp, 500, 0.5).FillUniqueEdgeStorage (not uneven depth); sm_old: "Will not use new long read scaffolding algorithm in this mode" (no PB storage, no scaffolder)
@@ -447,7 +481,12 @@ public static partial class SequenceAssembler
         }
 
         bool onlySingle = pairInfo.Libraries.Count == 0 && contigLibs.Count == 0;
-        foreach (var single in plasmid ? new List<SpadesSingleReadLibrary>() : singles) singleBasic.Add(SingleReadExtender(single, onlySingle));
+        LoopDetectingExtender RnaLongReadsExtender(PeCoverMap reads, SpadesLongReadsOptions o, long repeatBound)
+            => new MultiExtender(g, map, new RnaLongReadsChooser(g, reads, o.Filtering, (int)o.MinSignificantOverlap), repeatBound, 0.0);
+        foreach (var single in plasmid ? new List<SpadesSingleReadLibrary>() : singles)
+            singleBasic.Add(options.MultiPathExtend
+                ? RnaLongReadsExtender(PeSingle.BuildCoverageMap(g, single), options.SingleReadsLongReads, Math.Max(10000, single.ReadLength))
+                : SingleReadExtender(single, onlySingle));
         bool onlyMatePairLibraries = singles.Count == 0 && contigLibs.Count == 0 && pairInfo.Libraries.All(l => IsSpadesMatePair(l.Type) && l.Usable);
         foreach (var l in plasmid ? mateSingles.Take(0) : mateSingles)
             mateBasic.Add(SingleReadExtender(l.SingleReadPaths!, onlyMatePairLibraries && l.Type == SpadesLibraryType.HighQualityMatePairs));
@@ -485,6 +524,30 @@ public static partial class SequenceAssembler
 
         FinalizePaths(contigPaths, polishedMap);
 
+        // PathExtendLauncher::SelectStrandSpecificPaths (--ss): the coverage of the first library decides the strand of every path
+        if (options.StrandSpecificity != SpadesStrandSpecificity.None
+            && ((pairInfo.Libraries.Count > 0 ? pairInfo.Libraries[0].StrandCoverage : null) ?? (singles.Count > 0 ? singles[0].StrandCoverage : null)) is { } strand)
+        {
+            bool antisense = options.StrandSpecificity == SpadesStrandSpecificity.Reverse;
+            double PathCoverage(PePath p)
+            {
+                double sum = 0, length = 0;
+                foreach (int e in p.Edges)
+                {
+                    sum += strand.GetValueOrDefault(antisense ? g.Conj(e) : e) * g.Length(e);
+                    length += g.Length(e);
+                }
+
+                return sum / length;
+            }
+
+            for (int i = 0; i < contigPaths.Count; i++)
+            {
+                var (p, c) = contigPaths.Data[i];
+                if (XMath.Ls(PathCoverage(p), PathCoverage(c))) contigPaths.Data[i] = (c, p);
+            }
+        }
+
         SpadesPathExtendPath Describe(PePath p) => new(p.Edges.ToList(), p.Gaps.Select(x => x.Value).ToList(), MakeSequence(g, p), p.Coverage())
             { ComponentId = components?[p.Edges[0]] };
         // PathExtendLauncher::FilterPaths: the presets in the order of their names (std::map); "default" cleans the final paths after the others
@@ -512,6 +575,9 @@ public static partial class SequenceAssembler
 
         var scaffolds = SortOutput(g, contigPaths, Describe);
 
+        if (options.MultiPathExtend)        // rna_mode.info contig_output: scaffolds_name transcripts, output_broken_scaffolds none
+            return new SpadesPathExtendResult(distances, scaffolds, scaffolds) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph };
+
         int minOverlap = options.BreakGapsOnly ? 0 : g.K;
         var broken = BreakScaffolds(g, contigPaths, minOverlap);
         var brokenMap = new PeCoverMap();
@@ -531,8 +597,7 @@ public static partial class SequenceAssembler
         SpadesContigLibraryType.PacBio => 1,
         SpadesContigLibraryType.Nanopore => 2,
         SpadesContigLibraryType.Trusted => 3,
-        SpadesContigLibraryType.PathExtendContigs => 4,
-        _ => 5,
+        _ => 4,
     };
 
     private static List<SpadesPathExtendPath> BeforeRepeatResolutionContigs(SpadesPairInfoResult info)

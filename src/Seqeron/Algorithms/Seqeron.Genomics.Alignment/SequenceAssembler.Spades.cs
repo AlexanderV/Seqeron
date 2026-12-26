@@ -19,6 +19,7 @@ public sealed record SpadesSimplificationOptions
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
         if (mode == SpadesAssemblyMode.Meta) return SequenceAssembler.SpadesMetaSimplification();
+        if (mode == SpadesAssemblyMode.Rna) return SequenceAssembler.SpadesRnaSimplification();
         if (mode != SpadesAssemblyMode.SingleCell) return new SpadesSimplificationOptions();
         var mda = new SpadesSimplificationOptions
         {
@@ -29,6 +30,9 @@ public sealed record SpadesSimplificationOptions
             ? mda
             : mda with { FinalTipClipperCondition = "{ tc_lb 3.5, cb 100000, rctc 10000 }", FinalBulgeRemover = true, ComplexBulgeRemover = true };
     }
+
+    /// <summary><c>--ss</c> (<c>config.info strand_specificity</c>, <c>--rna</c> only): enables the strand-specific edge splitter (<c>SSEdgeSplit</c>) of the last k.</summary>
+    public SpadesStrandSpecificity StrandSpecificity { get; init; }
 
     /// <summary><c>simp.br.parallel</c> (true by default): the buffered <c>omnigraph::ParallelBulgeRemover</c>; false = the sequential <c>BulgeRemover</c>.</summary>
     public bool ParallelBulgeRemover { get; init; } = true;
@@ -354,6 +358,8 @@ public static partial class SequenceAssembler
 
         if (mode == SpadesAssemblyMode.Meta)
             ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff);
+        if (mode == SpadesAssemblyMode.Rna)
+            ValidateSpadesRna(CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful);
         options = ResolveSpadesOptions(options, mode, coverageCutoff, careful);
         if (kSizes == null)
         {
@@ -541,7 +547,7 @@ public static partial class SequenceAssembler
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
             // uneven_depth (--sc, mode mda): the threshold finder works on the graph (below); no coverage model, estimated mean and trusted bound stay 0
             // --meta: GenomicInfoFiller is not part of the pipeline (bounds and mean stay 0)
-            if (mode is not (SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta) && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
+            if (mode is not (SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta or SpadesAssemblyMode.Rna) && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
             {
                 var fit = FitSpadesKmerCoverageModel(BuildSpadesHistogram(counts), 0.05, 0.999, options.UseCoverageThreshold,
                     options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule);
@@ -557,8 +563,8 @@ public static partial class SequenceAssembler
             var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             graph = SpadesGraph.Build(kSizes[i], counts, trustedContigs is { Count: > 0 } ? contigs.Concat(trustedContigs).ToList() : contigs, earlyBound,
-                options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0, mode == SpadesAssemblyMode.Meta ? SpadesMetaFlankRange : SpadesFlankRange);
-            if (mode == SpadesAssemblyMode.SingleCell && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
+                options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0, mode == SpadesAssemblyMode.Meta ? SpadesMetaFlankRange : SpadesFlankRange, mode == SpadesAssemblyMode.Rna);
+            if (mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Rna && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             var current = graph;
             Action? preliminaryRepeatResolution = mode == SpadesAssemblyMode.Meta && last && firstPhase != null
                 ? () => firstPhaseContigs = firstPhase(new SpadesRun(Array.Empty<string>(), current, readPairs, readLength, current.KmerLength) { SingleLibraries = singleLibraries })
@@ -566,6 +572,12 @@ public static partial class SequenceAssembler
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK, preliminaryRepeatResolution);
             if (options.CorrectMismatches && (!driver || last))
                 graph.CorrectMismatches(folded);
+            // SSEdgeSplit (strand-specific data, main iteration): the reads of the first graph-constructable library
+            if (mode == SpadesAssemblyMode.Rna && last && options.StrandSpecificity != SpadesStrandSpecificity.None)
+            {
+                var first = readPairs is { Count: > 0 } ? readPairs[0].Pairs.SelectMany(p => new[] { p.First, p.Second }).Concat(readPairs[0].Singles).ToList() : singleLibraries.FirstOrDefault()?.ToList();
+                if (first != null && first.Count > 0 && first.Max(r => r.Length) >= kSizes[i]) graph.SplitStrandSpecificEdges(first);
+            }
             if (mode == SpadesAssemblyMode.Plasmid && last)
                 chromosomeRemoval = graph.RemoveChromosome();        // --plasmid: ChromosomeRemoval, after before_rr of the last k
             contigs = graph.CanonicalEdgeSequences();
@@ -637,6 +649,9 @@ public static partial class SequenceAssembler
 
         // --meta (SpadesMetaConfig); the defaults are those of the other modes
         public bool Meta { get; init; }
+        // --rna (SpadesRnaConfig)
+        public bool Rna { get; init; }
+        public double? EcRelativeCoverage { get; init; }
         public int CycleIterations { get; init; } = 10;
         public string? TipConditionText { get; init; }
         public double? CycleEcBound { get; init; }
@@ -654,6 +669,7 @@ public static partial class SequenceAssembler
             // isolate_mode.info = careful_mode.info (+ `mode isolate`, which changes nothing in the stages ported here: F1393)
             if (mode == SpadesAssemblyMode.Isolate) careful = true;
             if (mode == SpadesAssemblyMode.Meta) return SpadesMetaConfig(options, preliminary: false);
+            if (mode == SpadesAssemblyMode.Rna) return SpadesRnaConfig(options);
             var baseConfig = new SpadesConfig(3.0, 100, 1000.0, 1.1, 3, 0.1, 1000, 3000, false, 10.0, true, options);
             if (mode == SpadesAssemblyMode.SingleCell)
             {
@@ -998,7 +1014,7 @@ public static partial class SequenceAssembler
         private static char Comp(char c) => SequenceExtensions.ComplementAcgt(c, 'A');
 
         // ------------------------------------------------------------ construction
-        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0, int flankRange = SpadesFlankRange)
+        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0, int flankRange = SpadesFlankRange, bool lowComplexityClip = false)
         {
             bool faithful = kmerIndexSegments > 0;
             var keyCache = new Dictionary<string, (int Segment, ulong[] Words)>(StringComparer.Ordinal);
@@ -1013,6 +1029,8 @@ public static partial class SequenceAssembler
                 for (int i = 0; i + k + 1 <= c.Length; i++)
                     cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
             var indexedKPlusOneMers = cnt.Keys.ToList();        // the k-mers of the extension index (the early tip clipper removes links, not k-mers)
+            if (lowComplexityClip)
+                cnt = EarlyLowComplexityClip(cnt, k);        // construction.cpp: EarlyATClipper of the RNA pipelines, before the early tip clipper
             if (earlyTipBound.HasValue)
                 cnt = EarlyTipClip(cnt, k, earlyTipBound.Value, kmerIndexSegments);
 
@@ -1838,9 +1856,12 @@ public static partial class SequenceAssembler
             private readonly bool _iterative;
             private double _cur;
 
-            public EcRemover(SpadesGraph g, int maxLen, double bound, bool iterative) : base(g)
+            private readonly RelativeEcRemover? _relative;        // "rcec_cb" of the condition (--rna)
+
+            public EcRemover(SpadesGraph g, int maxLen, double bound, bool iterative, double? relativeCoverage = null) : base(g)
             {
                 _maxLen = maxLen; _bound = bound; _iterative = iterative; _cur = bound;
+                if (relativeCoverage is { } ratio) _relative = new RelativeEcRemover(g, int.MaxValue, ratio);
             }
 
             protected override void Prepare(double progress) => _cur = _iterative ? _bound * progress : _bound;
@@ -1851,7 +1872,7 @@ public static partial class SequenceAssembler
 
             protected override bool Process(int e)
             {
-                if (!Cond(e, _cur)) return false;
+                if (!Cond(e, _cur) || (_relative != null && !_relative.LowRelativeCoverage(e))) return false;
                 G.DeleteEdge(e);
                 return true;
             }
@@ -1875,7 +1896,10 @@ public static partial class SequenceAssembler
                 return sum / total;
             }
 
-            private bool Cond(int e) => SpadesLe(G.Cov(e), _ratio * (AvgLocalityCoverage(e) + 1)) && G.HasAlt(e) && G.Length(e) <= _maxLen;
+            /// <summary><c>RelativeCoverageECCondition</c>: <c>cov ≤ ratio · (average competitor coverage + 1)</c>.</summary>
+            public bool LowRelativeCoverage(int e) => SpadesLe(G.Cov(e), _ratio * (AvgLocalityCoverage(e) + 1));
+
+            private bool Cond(int e) => LowRelativeCoverage(e) && G.HasAlt(e) && G.Length(e) <= _maxLen;
             protected override bool Interesting(int e) => Cond(e);
 
             protected override bool Process(int e)
@@ -2267,12 +2291,28 @@ public static partial class SequenceAssembler
             var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
             var br = NewBulgeRemover(cfg);
             _algos.Add(br);
-            var ec = new EcRemover(this, cfg.EcTipCoefficient is { } ecCoeff ? 2 * SpadesMaxTipLength(rl, k, ecCoeff) - 1 : k + cfg.EcLengthBonus, cfg.CycleEcBound ?? ecBound, true);
+            var ec = new EcRemover(this, cfg.EcTipCoefficient is { } ecCoeff ? 2 * SpadesMaxTipLength(rl, k, ecCoeff) - 1 : k + cfg.EcLengthBonus, cfg.CycleEcBound ?? ecBound, true, cfg.EcRelativeCoverage);
             _algos.Add(ec);
-            int Composite(bool primary, double progress) => tc(primary, progress) + (deadEnd?.Run(primary, progress) ?? 0) + br.Run(primary, progress) + ec.Run(primary, progress);
+            int TipsAndBulges(bool primary, double progress) => tc(primary, progress) + (deadEnd?.Run(primary, progress) ?? 0) + br.Run(primary, progress);
+            // --rna: LoopedAlgorithm(tip clipper, dead-end clipper, bulge remover) until nothing triggers, and every run of the cycle is primary
+            int Looped(bool primary, double progress)
+            {
+                int total = 0, triggered;
+                bool first = primary;
+                do
+                {
+                    triggered = TipsAndBulges(first, progress);
+                    total += triggered;
+                    first = false;
+                }
+                while (triggered > 0);
+                return total;
+            }
+
+            int Composite(bool primary, double progress) => (cfg.Rna ? Looped(primary, progress) : TipsAndBulges(primary, progress)) + ec.Run(primary, progress);
 
             for (int i = 0; i < cfg.CycleIterations; i++)
-                _ = Composite(i == 0, (i + 1) / (double)cfg.CycleIterations);
+                _ = Composite(cfg.Rna || i == 0, (i + 1) / (double)cfg.CycleIterations);
             LoopedRun(Composite, 1, 10, false, true);
 
             CompressAllVertices();
@@ -2290,7 +2330,7 @@ public static partial class SequenceAssembler
                 return a;
             }
 
-            bool initial = !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
+            bool initial = !cfg.Rna && !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
             // two_step_rr (--meta, last k with repeat resolution): RawSimplification and the first Simplification run with preliminary_simp
             var first = preliminaryRepeatResolution != null && cfg.Preliminary is { } preliminary ? preliminary : cfg;
             if (gapCloser is { } early && early.Options.BeforeRawSimplify)
@@ -2300,7 +2340,10 @@ public static partial class SequenceAssembler
             }
 
             ClearIdState();                                       // RawSimplification stage
-            Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
+            if (cfg.Rna)
+                InitialCleaningRna(ecBound, cfg.Options.HiddenEcRelativeThreshold);
+            else
+                Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
             if (initial)
             {
                 if (first.InitTipCondition is { } initCondition) NewStringTipClipper(initCondition, rl, ecBound)!(true, 1.0);
@@ -2373,6 +2416,7 @@ public static partial class SequenceAssembler
                 ? Track(NewLowCoverageEdgeRemover(cfg.Options.LowCoverageEdgeThreshold * (rl - k) / rl))
                 : null;
             var metaThorns = cfg.Meta ? Track(NewMetaThornRemover()) : null;
+            var atTips = cfg.Rna ? Track(NewLowComplexityTipClipper()) : null;        // "AT Tips"
             int Post(bool primary, double progress)
             {
                 int topologyTriggered = 0;
@@ -2383,7 +2427,7 @@ public static partial class SequenceAssembler
                 }
 
                 return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (rcc?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + (ctc?.Run(primary, progress) ?? 0) + (cbr?.Run(primary, progress) ?? 0) + tc2(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
-                + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (metaThorns?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
+                + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (metaThorns?.Run(primary, progress) ?? 0) + (atTips?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
             }
 
             LoopedRun(Post, 1, 1, true, true);
@@ -2398,7 +2442,9 @@ public static partial class SequenceAssembler
                 DisruptSelfConjugate(cfg.Options.MaxRepeatLength);
 
             int maxIsolated = Math.Max(rl, 150);
-            Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= maxIsolated || (Length(e) <= 0 && SpadesLe(Cov(e), 2.0))))).Run();
+            // rna_mode.info ier: max_length max(read length + 2, 80) with coverage <= 2, max_length_any_cov 0
+            int maxAnyCoverage = cfg.Rna ? 0 : maxIsolated, maxLowCoverage = cfg.Rna ? Math.Max(rl + 2, 80) : 0;
+            Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= maxAnyCoverage || (Length(e) <= maxLowCoverage && SpadesLe(Cov(e), 2.0))))).Run();
             if (SpadesGr(trustedBound, 0.0))
                 Track(new OneShot(this, e => SpadesLe(Cov(e), trustedBound), e => Cov(e))).Run();
             DetachAll();

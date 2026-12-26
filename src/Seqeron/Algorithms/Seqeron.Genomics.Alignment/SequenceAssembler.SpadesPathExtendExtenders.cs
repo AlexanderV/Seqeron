@@ -673,6 +673,9 @@ public static partial class SequenceAssembler
             /// <summary><c>UsedUniqueStorage</c> shared by the extenders of one launch (<c>null</c> = disabled, as for an empty unique-edge storage).</summary>
             public PeMate.UsedUniqueStorage? Used { get; set; }
 
+            /// <summary><c>paths_storage</c> of <c>GrowPath</c>: the result container, to which <see cref="MultiExtender"/> adds forked paths.</summary>
+            public PeContainer? Storage { get; set; }
+
             /// <summary><c>LoopDetectingPathExtender::TryUseEdge</c> (<c>UsedUniqueStorage::TryUseEdge</c>): with a non-empty unique-edge storage an edge that is unique and already used is not added (and a repeated prefix marks the path as a cycle).</summary>
             protected bool TryUseEdge(PePath path, int e, Gap gap)
             {
@@ -761,10 +764,11 @@ public static partial class SequenceAssembler
             }
         }
 
-        internal sealed class SimpleExtender : LoopDetectingExtender
+        internal class SimpleExtender : LoopDetectingExtender
         {
             private readonly IExtensionChooser _chooser;
             private readonly ShortLoopResolver? _loopResolver;
+            protected IExtensionChooser Chooser => _chooser;
 
             /// <param name="chooser">A weight-counter based chooser (<see cref="SimpleChooser"/>) or one without a weight counter (<c>JointExtensionChooser</c>: <c>WeightCounterBased</c> false, no short-loop resolution).</param>
             public SimpleExtender(PeGraph g, PeCoverMap map, IExtensionChooser chooser, bool investigateShortLoops, long isz, double weightThreshold, bool useCoverageLoopResolver = false)
@@ -799,7 +803,11 @@ public static partial class SequenceAssembler
                 List<(int Edge, int Distance)> cands = G.Outgoing(G.End(path.Back)).Select(e => (e, 0)).ToList();
                 if (cands.Count == 1 && !InvestigateShortLoops && (EdgeInShortLoop(G, path.Back) || EdgeInShortLoop(G, cands[^1].Edge)) && _chooser.WeightCounterBased) return false;
 
-                cands = _chooser.Filter(path, cands);
+                return AddCandidates(path, _chooser.Filter(path, cands));
+            }
+
+            protected virtual bool AddCandidates(PePath path, List<(int Edge, int Distance)> cands)
+            {
                 if (cands.Count != 1) return false;
                 if (!InvestigateShortLoops && (EdgeInShortLoop(G, path.Back) || EdgeInShortLoop(G, cands[^1].Edge)) && _chooser.WeightCounterBased) return false;
                 return TryUseEdge(path, cands[^1].Edge, new Gap(cands[^1].Distance));
@@ -822,14 +830,23 @@ public static partial class SequenceAssembler
                 _sources = g.Edges.Where(e => g.InCount(g.Start(e)) == 0).Select(e => (e, 0)).ToList();
             }
 
+            /// <summary><c>RNAScaffoldingPathExtender</c>: the second chooser (<c>hard_cutoff</c>), tried without the overlap requirement when the first one gives no step; null = a plain scaffolding extender.</summary>
+            public IExtensionChooser? StrictChooser { get; init; }
+
+            /// <summary><c>min_overlap_for_rna_scaffolding</c>: the first chooser of an <c>RNAScaffoldingPathExtender</c> joins only ends that overlap by this much.</summary>
+            public int MinOverlap { get; init; }
+
             protected override bool CanInvestigateShortLoop => false;
             protected override bool ResolveShortLoop(PePath path) => false;
             private bool IsSink(int e) => G.OutCount(G.End(e)) == 0;
 
             protected override bool SimpleStep(PePath path)
+                => StrictChooser == null ? Step(path, _chooser, null) : Step(path, _chooser, MinOverlap) || Step(path, StrictChooser, null);
+
+            private bool Step(PePath path, IExtensionChooser chooser, int? minOverlap)
             {
                 if (path.Size < 1 || (_checkSink && !IsSink(path.Back))) return false;
-                var cands = _chooser.Filter(path, _sources);
+                var cands = chooser.Filter(path, _sources);
                 if (cands.Count != 1) return false;
                 var (e, d) = cands[^1];
                 if (e == path.Back || (_avoidRc && e == G.Conj(path.Back))) return false;
@@ -843,6 +860,7 @@ public static partial class SequenceAssembler
                     if (fixedGap == null) return false;
                     var (est, ltrim, rtrim) = fixedGap.Value;
                     gap = new Gap(est + G.K - (int)ltrim - (int)rtrim, ltrim, rtrim, false);
+                    if (minOverlap is { } need && gap.OverlapAfterTrim(G.K) < need) return false;        // CheckGap
                 }
                 else
                 {
@@ -895,6 +913,7 @@ public static partial class SequenceAssembler
 
                     if (_map.IsCovered(p)) continue;
                     var path = CreatePath(result, _map, p.Clone());
+                    foreach (var ex in _extenders) ex.Storage = result;
                     int count = 0;
                     long cur;
                     do

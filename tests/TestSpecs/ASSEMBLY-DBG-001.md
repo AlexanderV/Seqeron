@@ -1045,3 +1045,17 @@ Oracle: `tools/review/oracles/B10/spades_r32a_hammer_reads_real.py` (installed s
 | `SequenceAssembler_DeBruijnSpadesR34a_Tests` rule tests | plasmid k list; a closed circle below 150000 is kept while a linear chromosome is removed; component ranking; `Plasmid` mode of `AssembleDeBruijnSpades` equals the named result; default mode unchanged and without component ids |
 | `SpadesPlasmidTests` (MCP) | `mode: plasmid`, `componentId`, `name`, `chromosomeCoverage`; omitted outside the mode |
 
+
+
+## R34b - metaSPAdes (`SpadesAssemblyMode.Meta`, F3300-F3309)
+
+Fixture: `SequenceAssembler_SpadesMeta_R34b_Tests` (+ `R34bSpadesMetaToolsTests` in the MCP project).
+
+| ID | Case | Expectation |
+|----|------|-------------|
+| META-01 | 16 real-output rows (assembler, `--disable-rr`, `-s`, `--pacbio`, full pipeline with BayesHammer) | `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds` equal as canonical multisets (hammer row: contigs; disable-rr: no first phase) |
+| META-02 | `AssembleDeBruijnSpades(mode: Meta)` | the real `contigs.fasta` |
+| META-03 | reads of 250 bases | k list 21,33,55 |
+| META-04 | no / two paired libraries, careful, mismatch correction, cov-cutoff, trusted contigs | `ArgumentException` |
+| META-05 | presets of simplification, pair info, path extension | the values of `meta_mode.info`; Default mode unchanged |
+| META-06 | MCP `mode: meta` | equals the core; meta pair-info defaults apply; refusals surface |

@@ -116,8 +116,8 @@ public class SequenceAssembler_DeBruijnSpadesR34a_Tests
     public void LinearChromosomeIsRemoved_ClosedCircleIsKept_ComponentsAreRankedByLength()
     {
         var rng = new Random(3200);
-        string chromosome = Random(rng, 12000), large = Random(rng, 4000), small = Random(rng, 2000);
-        var reads = Reads(rng, chromosome, false, 20).Concat(Reads(rng, large, true, 60)).Concat(Reads(rng, small, true, 60)).ToList();
+        string chromosome = Random(rng, 5000), large = Random(rng, 2500), small = Random(rng, 1300);
+        var reads = Reads(rng, chromosome, false, 15).Concat(Reads(rng, large, true, 45)).Concat(Reads(rng, small, true, 45)).ToList();
         int[] k = { 21, 33, 55 };
 
         var got = AssembleDeBruijnSpadesPlasmid(reads, k);
@@ -135,7 +135,7 @@ public class SequenceAssembler_DeBruijnSpadesR34a_Tests
         Assert.That(plain.Distances.PairInfo.ChromosomeRemoval, Is.Null);
 
         // a circular chromosome below 150000 bases has no dead end: its component is skipped by the long-edge removal
-        var circular = Reads(rng, chromosome, true, 20).Concat(Reads(rng, small, true, 60)).ToList();
+        var circular = Reads(rng, chromosome, true, 15).Concat(Reads(rng, small, true, 45)).ToList();
         Assert.That(AssembleDeBruijnSpadesPlasmid(circular, k).Contigs.Select(c => c.Sequence.Length), Is.EqualTo(new[] { chromosome.Length + 55, small.Length + 55 }));
     }
 
@@ -143,7 +143,7 @@ public class SequenceAssembler_DeBruijnSpadesR34a_Tests
     public void DisableRepeatResolution_ReturnsTheReducedGraphWithoutComponentNames()
     {
         var rng = new Random(3201);
-        var reads = Reads(rng, Random(rng, 12000), false, 20).Concat(Reads(rng, Random(rng, 2000), true, 60)).ToList();
+        var reads = Reads(rng, Random(rng, 5000), false, 15).Concat(Reads(rng, Random(rng, 1300), true, 45)).ToList();
         var got = AssembleDeBruijnSpadesPlasmid(reads, new[] { 21, 33 }, disableRepeatResolution: true);
         Assert.That(got.Contigs, Has.Count.EqualTo(1));
         Assert.That(got.Contigs[0].ComponentId, Is.Null);

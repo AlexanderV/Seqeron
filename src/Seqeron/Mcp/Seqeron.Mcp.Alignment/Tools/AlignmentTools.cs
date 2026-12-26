@@ -2114,7 +2114,7 @@ public partial class AlignmentTools
                 l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray())
         {
             ContigLibraries = r.ContigLibraries.Count == 0 ? null : r.ContigLibraries.Select(c => new SpadesContigLibraryPathsDto(
-                c.Library, SpadesContigLibraryName(c.Type),
+                c.Library, c.FirstPhaseContigs ? "path-extend-contigs" : SpadesContigLibraryName(c.Type),
                 c.Paths.Select(p => new SpadesContigPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.GapSequences.ToArray()) { Weight = p.Weight }).ToArray())).ToArray(),
         };
 
@@ -2408,7 +2408,8 @@ public partial class AlignmentTools
         [Description("Phred value for reads given without quality (default 40; extension, hammer requires FASTQ).")] int defaultQuality = 40,
         [Description("Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads).")] BayesHammerLibraryInput[]? libraries = null,
         [Description("k-mer numbering: spades (default; the minimal perfect hash index of spades-hammer, so corrected reads equal the real ones) or ascending (the earlier 2-bit order).")] string? kmerOrder = null,
-        [Description("corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries).")] bool includeFastq = false)
+        [Description("corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries).")] bool includeFastq = false,
+        [Description("How filterSingletons recognises singletons: cqf (default; the counting quotient filter of spades-hammer, counts per k-mer fingerprint, so some single k-mers are kept) or exact (exact counts).")] string? singletonFilter = null)
     {
         static BayesHammerFastqDto Fastq(global::Seqeron.Genomics.Alignment.BayesHammerResult x) => new(
             x.PaddedLeftReads.ToArray(), x.PaddedLeftQualities.ToArray(), x.PaddedRightReads.ToArray(), x.PaddedRightQualities.ToArray(),
@@ -2427,11 +2428,19 @@ public partial class AlignmentTools
                 throw new ArgumentException("libraries must hold at least one library and no null entry.", nameof(libraries));
         }
 
+        var filter = singletonFilter?.ToLowerInvariant() switch
+        {
+            null or "cqf" => global::Seqeron.Genomics.Alignment.BayesHammerSingletonFilter.CountingQuotientFilter,
+            "exact" => global::Seqeron.Genomics.Alignment.BayesHammerSingletonFilter.Exact,
+            _ => throw new ArgumentException($"Unknown singletonFilter '{singletonFilter}': use cqf or exact.", nameof(singletonFilter)),
+        };
+
         var options = new global::Seqeron.Genomics.Alignment.BayesHammerOptions
         {
             QualityOffset = qualityOffset,
             TrimQuality = trimQuality,
             FilterSingletons = filterSingletons,
+            SingletonFilter = filter,
             SingletonThreshold = singletonThreshold,
             NonSingletonThreshold = nonSingletonThreshold,
             UseHammingDistance = useHammingDistance,

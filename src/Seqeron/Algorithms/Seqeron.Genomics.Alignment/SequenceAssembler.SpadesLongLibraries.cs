@@ -22,9 +22,6 @@ public enum SpadesContigLibraryType
 
     /// <summary><c>--sanger</c>: as <see cref="PacBio"/>.</summary>
     Sanger = 4,
-
-    /// <summary><c>io::LibraryType::PathExtendContigs</c>: the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library).</summary>
-    PathExtendContigs = 5,
 }
 
 /// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c>): a set of sequences that is not part of the k-mer counting, the insert size
@@ -47,7 +44,12 @@ public sealed record SpadesContigPath(IReadOnlyList<int> Edges, IReadOnlyList<in
 /// <param name="Library">Index of the library in the list that was passed.</param>
 /// <param name="Type">Library kind.</param>
 /// <param name="Paths">Mapped paths (a contig gives one path per run of edges it could not connect).</param>
-public sealed record SpadesContigLibraryPaths(int Library, SpadesContigLibraryType Type, IReadOnlyList<SpadesContigPath> Paths);
+public sealed record SpadesContigLibraryPaths(int Library, SpadesContigLibraryType Type, IReadOnlyList<SpadesContigPath> Paths)
+{
+    /// <summary><c>io::LibraryType::PathExtendContigs</c>: the paths of the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library);
+    /// <see cref="Type"/> is then <see cref="SpadesContigLibraryType.Untrusted"/> (the same path mapping, another chooser parameter set and no scaffolding extender).</summary>
+    public bool FirstPhaseContigs { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -94,7 +96,7 @@ public static partial class SequenceAssembler
         {
             ArgumentNullException.ThrowIfNull(lib);
             ArgumentNullException.ThrowIfNull(lib.Contigs);
-            if (!Enum.IsDefined(lib.Type) || lib.Type == SpadesContigLibraryType.PathExtendContigs) throw new ArgumentOutOfRangeException(nameof(contigLibraries), lib.Type, "Unknown contig library type.");
+            if (!Enum.IsDefined(lib.Type)) throw new ArgumentOutOfRangeException(nameof(contigLibraries), lib.Type, "Unknown contig library type.");
             if (lib.Type != SpadesContigLibraryType.Trusted) continue;        // only trusted contigs take part in the graph construction
             foreach (string c in lib.Contigs)
                 trusted.AddRange(PreprocessContig(c));
