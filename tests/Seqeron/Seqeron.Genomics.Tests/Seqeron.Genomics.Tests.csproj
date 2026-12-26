@@ -179,6 +179,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r34a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r34b_meta_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r34c_rna_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r35a_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_libs_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
