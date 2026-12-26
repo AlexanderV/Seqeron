@@ -21,12 +21,6 @@ public static partial class ComparativeGenomics
     /// <summary>blastn-task default <c>-xdrop_gap_final</c> (<c>BLAST_GAP_X_DROPOFF_FINAL_NUCL</c>).</summary>
     private const double BlastnFinalXDropBits = 100.0;
 
-    // Ungapped Karlin-Altschul λ, K, H of reward 2 / penalty −3 for an unambiguous query (Statistics_lambda, _kappa,
-    // _entropy of the BLAST+ 2.12 XML report), used by the gap trigger and by the ungapped (−ungapped) search.
-    private const double BlastnUngappedLambda = 0.633731443099174;
-    private const double BlastnUngappedK = 0.408145662544724;
-    private const double BlastnUngappedH = 0.91243839227971;
-
     /// <summary>β of the ungapped length adjustment (<c>s_GetUngappedBeta</c>: −2 for reward 2 / penalty −3).</summary>
     private const double BlastnUngappedBeta = -2;
 
@@ -58,8 +52,6 @@ public static partial class ComparativeGenomics
     private readonly record struct BlastnHit(
         int Subject, int Score, int Identities, int Columns, int GapColumns, int QuerySpan, int SubjectSpan);
 
-    /// <summary>Alignment or segment: score and extent (ends exclusive) in oriented-query and subject coordinates.</summary>
-    private readonly record struct BlastnExtent(int Score, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd);
 
     /// <summary>Upper-cases, maps U to T and every symbol that is not an IUPAC nucleotide code to N.</summary>
     private static string NormalizeBlastnSequence(string sequence) =>
@@ -132,16 +124,23 @@ public static partial class ComparativeGenomics
     {
         var scoring = SequenceAligner.BlastDna;
         var gappedStatistics = BlastStatistics.GetBlastnGappedParameters(scoring);
-        var ungappedStatistics = new BlastStatistics.Parameters(
-            scoring.Match, scoring.Mismatch, 0, 0, BlastnUngappedLambda, BlastnUngappedK, BlastnUngappedH,
-            BlastnUngappedLambda / BlastnUngappedH, BlastnUngappedBeta, false);
-        var statistics = gapped ? gappedStatistics : ungappedStatistics;
+        // Ungapped λ, K, H of the query composition (Blast_ScoreBlkKbpUngappedCalc; both strands give the same values):
+        // gap trigger, ungapped X-drop and the −ungapped E-values. A query with no letter to count (only N) has none,
+        // and no word either.
+        if (BlastUngappedKarlin.ComputeNucleotide(fragment, scoring.Match, scoring.Mismatch) is not { } ungapped)
+            return [];
+
+        var statistics = gapped
+            ? gappedStatistics
+            : new BlastStatistics.Parameters(
+                scoring.Match, scoring.Mismatch, 0, 0, ungapped.Lambda, ungapped.K, ungapped.H,
+                ungapped.Lambda / ungapped.H, BlastnUngappedBeta, false);
 
         // BLAST_Cutoffs: raw scores equivalent to the bit values of the gap trigger and the gapped X-drops.
-        int gapTrigger = (int)((BlastnGapTriggerBits * Math.Log(2) + Math.Log(BlastnUngappedK)) / BlastnUngappedLambda);
+        int gapTrigger = (int)((BlastnGapTriggerBits * Math.Log(2) + ungapped.LogK) / ungapped.Lambda);
         int xDrop = (int)(BlastnGappedXDropBits * Math.Log(2) / gappedStatistics.Lambda);
         int finalXDrop = (int)(options.FinalXDropBits * Math.Log(2) / gappedStatistics.Lambda);
-        int ungappedXDrop = (int)Math.Ceiling(BlastnUngappedXDropBits * Math.Log(2) / BlastnUngappedLambda);
+        int ungappedXDrop = (int)Math.Ceiling(BlastnUngappedXDropBits * Math.Log(2) / ungapped.Lambda);
 
         bool IsSignificant(int score) => BlastStatistics.EValue(
             score, statistics, fragment.Length, databaseLength, subjects.Count) <= options.MaxEValue;
@@ -174,13 +173,14 @@ public static partial class ComparativeGenomics
         {
             long averageLength = databaseLength / subjects.Count;
             double searchSpace = (double)Math.Min(averageLength, 2L * fragment.Length) * averageLength;
-            cutoff = (int)Math.Ceiling(Math.Log(BlastnUngappedK * searchSpace / BlastnUngappedCutoffEValue)
-                / BlastnUngappedLambda);
+            cutoff = (int)Math.Ceiling(Math.Log(ungapped.K * searchSpace / BlastnUngappedCutoffEValue)
+                / ungapped.Lambda);
         }
 
         cutoff = Math.Min(cutoff, hitCutoff);
 
-        var wordParameters = new BlastnWordParameters(cutoff, (int)(0.8 * cutoff), ungappedXDrop);
+        var wordScoring = new BlastnStages.WordScoring(
+            scoring.Match, scoring.Mismatch, BlastnWordMatrix, cutoff, (int)(0.8 * cutoff), -ungappedXDrop);
 
         // Low-complexity intervals of the query (plus strand).
         IReadOnlyList<(int Start, int End)> masked = options.Dust
@@ -193,9 +193,10 @@ public static partial class ComparativeGenomics
             return hits;
 
         string reverse = DnaSequence.GetReverseComplementString(fragment);
-        var lookup = new BlastnQuery(fragment, reverse, masked);
+        var lookup = new BlastnStages.Query(
+            BlastnaCodes(fragment), BlastnaCodes(reverse), BlastnWordSize, masked);
         string[] strands = [fragment, reverse];
-        int StrandOf(BlastnInitialHit h) => h.QueryOffset <= fragment.Length ? 0 : 1;
+        int StrandOf(BlastnStages.InitialHit h) => h.QueryOffset <= fragment.Length ? 0 : 1;
 
         for (int s = 0; s < subjects.Count; s++)
         {
@@ -206,7 +207,7 @@ public static partial class ComparativeGenomics
             // lists of the chunks are merged.
             foreach (var (chunkOffset, chunk) in record.Chunks())
             {
-                var words = FindBlastnWords(lookup, chunk, wordParameters);
+                var words = BlastnStages.FindInitialHits(lookup, chunk.Words, wordScoring);
                 for (int strand = 0; strand < 2; strand++)
                 {
                     string query = strands[strand];
@@ -246,7 +247,7 @@ public static partial class ComparativeGenomics
 
                 var alignments = new List<BlastnAlignment>();
                 var operations = new List<byte>();
-                var tracebackTree = new BlastnContainmentTree();
+                var tracebackTree = new BlastnStages.ContainmentTree(BlastnMinDiagSeparation);
                 // s_Blast_HSPListReapByPrelimEvalue before the traceback.
                 foreach (var (extent, queryStart, subjectStart) in candidates[strand]
                     .Where(c => IsSignificant(c.Extent.Score)))
@@ -286,7 +287,7 @@ public static partial class ComparativeGenomics
     {
         var scoring = SequenceAligner.BlastDna;
         var preliminary = new List<BlastnCandidate>();
-        var tree = new BlastnContainmentTree();
+        var tree = new BlastnStages.ContainmentTree(BlastnMinDiagSeparation);
         foreach (var (word, subjectWord, segment) in initial)
         {
             if (tree.Contains(segment))
@@ -382,26 +383,6 @@ public static partial class ComparativeGenomics
                 segment.SubjectStart + bestStart, segment.SubjectStart + bestEnd);
     }
 
-    /// <summary>
-    /// <c>s_HSPIsContained</c> (<c>blast_itree.c</c>): both ends of the ungapped segment lie inside the extent of a
-    /// gapped alignment scoring at least as much, and one end is within <c>min_diag_separation</c> (50 for the blastn
-    /// task) diagonals of the corresponding end of that alignment.
-    /// </summary>
-    private static bool IsContainedBlastnSegment(BlastnExtent segment, BlastnExtent gapped)
-    {
-        static bool Inside(BlastnExtent e, int q, int s) =>
-            q >= e.QueryStart && q <= e.QueryEnd && s >= e.SubjectStart && s <= e.SubjectEnd;
-        static bool Close(int q1, int s1, int q2, int s2) =>
-            Math.Abs(q1 - s1 - (q2 - s2)) < BlastnMinDiagSeparation;
-
-        return segment.Score <= gapped.Score
-            && Inside(gapped, segment.QueryStart, segment.SubjectStart)
-            && Inside(gapped, segment.QueryEnd, segment.SubjectEnd)
-            && (Close(gapped.QueryStart, gapped.SubjectStart, segment.QueryStart, segment.SubjectStart)
-                || Close(gapped.QueryEnd, gapped.SubjectEnd, segment.QueryEnd, segment.SubjectEnd));
-    }
-
-    /// <summary>A traced-back alignment: score and extent, and its columns (0 = aligned pair, else a gap code).</summary>
     private sealed record BlastnAlignment(BlastnExtent Extent, List<byte> Operations);
 
     /// <summary>Like BLAST, prunes leading and trailing gaps of a traceback and returns their cost to the score.</summary>
@@ -453,7 +434,7 @@ public static partial class ComparativeGenomics
             return alignments;
 
         var remainders = new List<BlastnAlignment>();
-        var kept = PurgeBlastnCommonEndpoints(alignments, (other, best, atStart) =>
+        var kept = BlastnStages.PurgeCommonEndpoints(alignments, a => a.Extent, (other, best, atStart) =>
         {
             if (CutBlastnAlignment(query, subject, other, best, atStart) is { } remainder)
                 remainders.Add(remainder);
@@ -465,8 +446,8 @@ public static partial class ComparativeGenomics
         }
 
         var result = new List<BlastnAlignment>();
-        var tree = new BlastnContainmentTree();
-        foreach (var alignment in SortBlastnByScore(PurgeBlastnCommonEndpoints(kept, null)))
+        var tree = new BlastnStages.ContainmentTree(BlastnMinDiagSeparation);
+        foreach (var alignment in SortBlastnByScore(BlastnStages.PurgeCommonEndpoints(kept, a => a.Extent, null)))
         {
             if (!tree.Contains(alignment.Extent))
             {
@@ -483,107 +464,6 @@ public static partial class ComparativeGenomics
         alignments.OrderByDescending(a => a.Extent.Score)
             .ThenBy(a => a.Extent.SubjectStart).ThenByDescending(a => a.Extent.SubjectEnd)
             .ThenBy(a => a.Extent.QueryStart).ThenByDescending(a => a.Extent.QueryEnd);
-
-    /// <summary>
-    /// <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c>: first of the alignments sharing a start point only the first
-    /// in <c>s_QueryOffsetCompareHSPs</c> order stays (highest score, then longest), then of those sharing an end point
-    /// only the first in <c>s_QueryEndCompareHSPs</c> order (highest score, then shortest). With
-    /// <paramref name="cut"/>, a removed alignment reaching beyond the one that stays is handed to it
-    /// (alignment, the one that stays, whether they share the start) instead of being dropped.
-    /// </summary>
-    private static List<BlastnAlignment> PurgeBlastnCommonEndpoints(
-        List<BlastnAlignment> alignments, Action<BlastnAlignment, BlastnExtent, bool>? cut)
-    {
-        var kept = alignments;
-        foreach (bool atStart in (bool[])[true, false])
-        {
-            var sorted = atStart
-                ? kept.OrderBy(a => a.Extent.QueryStart).ThenBy(a => a.Extent.SubjectStart)
-                    .ThenByDescending(a => a.Extent.Score)
-                    .ThenByDescending(a => a.Extent.QueryEnd).ThenByDescending(a => a.Extent.SubjectEnd)
-                : kept.OrderBy(a => a.Extent.QueryEnd).ThenBy(a => a.Extent.SubjectEnd)
-                    .ThenByDescending(a => a.Extent.Score)
-                    .ThenByDescending(a => a.Extent.QueryStart).ThenByDescending(a => a.Extent.SubjectStart);
-
-            var survivors = new List<BlastnAlignment>(kept.Count);
-            foreach (var alignment in sorted)
-            {
-                if (survivors.Count == 0 || !ShareBlastnEndpoint(survivors[^1].Extent, alignment.Extent, atStart))
-                {
-                    survivors.Add(alignment);
-                    continue;
-                }
-
-                var best = survivors[^1].Extent;
-                if (atStart ? alignment.Extent.QueryEnd > best.QueryEnd : alignment.Extent.QueryStart < best.QueryStart)
-                    cut?.Invoke(alignment, best, atStart);
-            }
-
-            kept = survivors;
-        }
-
-        return kept;
-    }
-
-    /// <summary>
-    /// The containment tests of BLAST's interval tree (<c>blast_itree.c</c>). Adding an alignment that shares a start
-    /// (then an end) point with a stored one keeps the better of the two (higher score, then shorter query and
-    /// subject range, then the stored one), so a lower-scoring alignment sharing an end point never hides others.
-    /// </summary>
-    private sealed class BlastnContainmentTree
-    {
-        // At most one stored extent per start point and per end point.
-        private readonly Dictionary<(int, int), BlastnExtent> _byStart = [];
-        private readonly Dictionary<(int, int), BlastnExtent> _byEnd = [];
-
-        public bool Contains(BlastnExtent candidate)
-        {
-            foreach (var (_, stored) in _byStart)
-            {
-                if (IsContainedBlastnSegment(candidate, stored))
-                    return true;
-            }
-
-            return false;
-        }
-
-        public void Add(BlastnExtent added)
-        {
-            foreach (bool atStart in (bool[])[true, false])
-            {
-                var map = atStart ? _byStart : _byEnd;
-                if (!map.TryGetValue(BlastnEndpoint(added, atStart), out var stored))
-                    continue;
-
-                if (!IsBetter(added, stored))
-                    return;
-
-                _byStart.Remove(BlastnEndpoint(stored, atStart: true));
-                _byEnd.Remove(BlastnEndpoint(stored, atStart: false));
-            }
-
-            _byStart[BlastnEndpoint(added, atStart: true)] = added;
-            _byEnd[BlastnEndpoint(added, atStart: false)] = added;
-        }
-
-        private static bool IsBetter(BlastnExtent added, BlastnExtent stored)
-        {
-            if (added.Score != stored.Score)
-                return added.Score > stored.Score;
-
-            int queryDifference = added.QueryEnd - added.QueryStart - (stored.QueryEnd - stored.QueryStart);
-            if (queryDifference != 0)
-                return queryDifference < 0;
-
-            return added.SubjectEnd - added.SubjectStart < stored.SubjectEnd - stored.SubjectStart;
-        }
-    }
-
-    private static (int Query, int Subject) BlastnEndpoint(BlastnExtent e, bool atStart) =>
-        atStart ? (e.QueryStart, e.SubjectStart) : (e.QueryEnd, e.SubjectEnd);
-
-    private static bool ShareBlastnEndpoint(BlastnExtent a, BlastnExtent b, bool atStart) =>
-        BlastnEndpoint(a, atStart) == BlastnEndpoint(b, atStart);
 
     /// <summary>
     /// The part of <paramref name="alignment"/> beyond the end (or before the start) of <paramref name="other"/>

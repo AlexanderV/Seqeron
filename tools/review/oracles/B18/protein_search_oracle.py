@@ -86,9 +86,11 @@ def etol(e):
 CONFIGS = {
     'xdrop': ['-seg', 'no'],
     'sw': ['-seg', 'no', '-use_sw_tback'],
+    'xdrop_soft': ['-seg', 'yes', '-soft_masking', 'true'],
     'paper': ['-seg', 'yes', '-soft_masking', 'true', '-use_sw_tback'],
 }
-PAIRS = [('Blastp', 'xdrop'), ('BlastpSmithWaterman', 'sw'), ('Exhaustive', 'sw'), ('BlastpSmithWaterman', 'paper'), ('Exhaustive', 'paper'), ('Blastp', 'paper')]
+PAIRS = [('Blastp', 'xdrop'), ('BlastpSmithWaterman', 'sw'), ('Exhaustive', 'sw'), ('Blastp_soft', 'xdrop_soft'),
+         ('BlastpSmithWaterman_soft', 'paper'), ('Exhaustive', 'paper')]
 def compare(inp, ours):
     S = collections.defaultdict(collections.Counter)
     times = collections.Counter()
