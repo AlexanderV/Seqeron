@@ -581,13 +581,6 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4135"
   },
   {
-    "tool": "predict_sift",
-    "server": "Annotation",
-    "methodId": "VariantAnnotator.PredictSift",
-    "docPath": "docs/mcp/tools/annotation/predict_sift.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.Sift.cs"
-  },
-  {
     "tool": "process_sga_asqg",
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaAsqg",
@@ -2037,6 +2030,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L543"
   },
   {
+    "tool": "bismark_bedgraph",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ConvertBismarkToBedGraph",
+    "docPath": "docs/mcp/tools/annotation/bismark_bedgraph.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627"
+  },
+  {
+    "tool": "bismark_cytosine_report",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.GenerateCytosineReport",
+    "docPath": "docs/mcp/tools/annotation/bismark_cytosine_report.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172"
+  },
+  {
     "tool": "bisulfite_mbias",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ComputeMBias",
@@ -2373,6 +2380,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L148"
   },
   {
+    "tool": "deduplicate_bisulfite_alignments",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.DeduplicateBismark",
+    "docPath": "docs/mcp/tools/annotation/deduplicate_bisulfite_alignments.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170"
+  },
+  {
     "tool": "detect_alternative_splicing",
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.DetectAlternativeSplicing",
@@ -2476,6 +2490,13 @@
     "methodId": "EpigeneticsAnalyzer.FilterByCoverage",
     "docPath": "docs/mcp/tools/annotation/filter_methylation_by_coverage.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs"
+  },
+  {
+    "tool": "filter_non_converted_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FilterNonConversion",
+    "docPath": "docs/mcp/tools/annotation/filter_non_converted_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477"
   },
   {
     "tool": "filter_svs",

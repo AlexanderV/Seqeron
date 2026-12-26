@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "filter_non_converted_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.FilterNonConversion",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477",
+  "description": "Bismark filter_non_conversion: flag reads (or pairs) with apparent non-bisulfite conversion from their XM:Z methylation-call strings. Default: remove a read with >= threshold (3) methylated non-CG calls (H or X) anywhere in the read; consecutive = true counts only uninterrupted runs (any z, h or x resets); percentageCutoff (1..100, mutually exclusive with consecutive) removes reads with at least minimumCount (5) non-CG calls whose methylated percentage, rounded to one decimal as the script does, reaches the cutoff. For pairs either mate failing removes the pair. Give either methylationCalls (single-end) or pairs (paired-end). Returns the removed flag per read, counts and the script's report text.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "methylationCalls": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "XM:Z strings of single-end reads"
+      },
+      "pairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "mate1": {
+              "type": "string"
+            },
+            "mate2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mate1",
+            "mate2"
+          ]
+        },
+        "description": "XM:Z strings of paired-end reads (mate 1 and mate 2)"
+      },
+      "threshold": {
+        "type": "integer",
+        "description": "Minimum number of methylated non-CG calls (>= 1)",
+        "default": 3
+      },
+      "consecutive": {
+        "type": "boolean",
+        "description": "Count only consecutive methylated non-CG calls",
+        "default": false
+      },
+      "percentageCutoff": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Percentage cutoff 1..100 (percentage mode)"
+      },
+      "minimumCount": {
+        "type": "integer",
+        "description": "Minimum number of non-CG calls in percentage mode (>= 1)",
+        "default": 5
+      },
+      "inputName": {
+        "type": "string",
+        "description": "Input file name printed in the report",
+        "default": "alignments.bam"
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "removed": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      },
+      "analysed": {
+        "type": "integer"
+      },
+      "removedCount": {
+        "type": "integer"
+      },
+      "report": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "removed",
+      "analysed",
+      "removedCount",
+      "report"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "Give either methylationCalls (single-end) or pairs (paired-end)"
+    },
+    {
+      "code": 1003,
+      "message": "threshold / minimumCount below 1, percentageCutoff outside 1..100, percentageCutoff together with consecutive, or an empty call string (the script dies)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Default threshold of three methylated non-CG calls",
+      "input": {
+        "methylationCalls": [
+          "HHH",
+          "HHZZ",
+          "HhH.X",
+          "..Z.z.Z",
+          "XxHhXx"
+        ]
+      },
+      "output": {
+        "removed": [
+          true,
+          false,
+          true,
+          false,
+          true
+        ],
+        "analysed": 5,
+        "removedCount": 3,
+        "report": "Analysed sequences (single-end) in file >> alignments.bam << in total:\t5\nSequences removed because of apparent non-bisulfite conversion (at least 3 non-CG calls per read):\t3 (60.0%)\n\n"
+      }
+    },
+    {
+      "name": "Consecutive mode: only uninterrupted runs count",
+      "input": {
+        "methylationCalls": [
+          "HHhHH",
+          "HHzH",
+          "HHH",
+          "HXxHX"
+        ],
+        "consecutive": true
+      },
+      "output": {
+        "removed": [
+          false,
+          false,
+          true,
+          false
+        ],
+        "analysed": 4,
+        "removedCount": 1,
+        "report": "Analysed sequences (single-end) in file >> alignments.bam << in total:\t4\nSequences removed because of apparent non-bisulfite conversion (at least 3 consecutive non-CG calls per read):\t1 (25.0%)\n\n"
+      }
+    }
+  ]
+}

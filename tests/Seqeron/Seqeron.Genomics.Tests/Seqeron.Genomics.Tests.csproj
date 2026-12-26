@@ -73,6 +73,18 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_calls_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_options_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads_2.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_dedup_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_xm_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_filter_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_extractor_cpg_head.txt" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_cytosine_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
     <!-- EPIGEN-AGE-001 (B15 A12): 450K beta values of GEO sample GSM4137709 (GSE139307) on the 21,368 BMIQ gold-standard probes, 6 dp. -->
     <EmbeddedResource Include="TestData\Epigenetics\bmiq_gse139307_gsm4137709.csv.gz" />

@@ -214,6 +214,10 @@
 | combine_bedgraph_replicates | Annotation | EpigeneticsAnalyzer.CombineBedGraphReplicates | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507 | 0/0 | – | – | Build-Ready |
 | differential_peaks | Annotation | EpigeneticsAnalyzer.CallDifferentialPeaks | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626 | 0/0 | – | – | Build-Ready |
 | call_variants_in_peaks | Annotation | EpigeneticsAnalyzer.CallVariantsInPeaks | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L120 | 0/0 | – | – | Build-Ready |
+| deduplicate_bisulfite_alignments | Annotation | EpigeneticsAnalyzer.DeduplicateBismark | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170 | 0/0 | – | – | Build-Ready |
+| filter_non_converted_reads | Annotation | EpigeneticsAnalyzer.FilterNonConversion | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477 | 0/0 | – | – | Build-Ready |
+| bismark_bedgraph | Annotation | EpigeneticsAnalyzer.ConvertBismarkToBedGraph | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627 | 0/0 | – | – | Build-Ready |
+| bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |

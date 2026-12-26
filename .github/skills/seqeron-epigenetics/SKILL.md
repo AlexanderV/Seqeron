@@ -85,6 +85,10 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Multiply/add/max/min or p2q a bedGraph (MACS3 bdgopt) | `bedgraph_operate` / `EpigeneticsAnalyzer.OperateBedGraph` |
 | Combine replicate bedGraphs, Fisher/max/mean (MACS3 cmbreps) | `combine_bedgraph_replicates` / `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | Differential regions between two conditions (MACS3 bdgdiff) | `differential_peaks` / `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| Remove duplicate bisulfite alignments (Bismark deduplicate_bismark) | `deduplicate_bisulfite_alignments` / `EpigeneticsAnalyzer.DeduplicateBismark` |
+| Flag incompletely converted reads from XM:Z strings (Bismark filter_non_conversion) | `filter_non_converted_reads` / `EpigeneticsAnalyzer.FilterNonConversion` |
+| Methylation-extractor output to bedGraph / coverage (Bismark bismark2bedGraph) | `bismark_bedgraph` / `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
+| Genome-wide cytosine report, NOMe-seq, merged CpG, DRACH (Bismark coverage2cytosine) | `bismark_cytosine_report` / `EpigeneticsAnalyzer.GenerateCytosineReport` |
 | Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi auto|on|off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
 | Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |

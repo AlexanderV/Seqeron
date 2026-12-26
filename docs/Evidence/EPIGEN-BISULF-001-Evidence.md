@@ -172,6 +172,16 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 - C# equals Bismark: pairs 236/166/70 unique, 29/21/8 ambiguous (nd/d/pb); local single 210/144/91; local pairs 271/191/97; gapped mates in the extractor, 0 differences.
 - Network: raw.githubusercontent.com and PyPI only; no personal data sent.
 
+### Audit R3-A5 (B15) — Bismark stages after the aligner, sources opened and executed
+
+All four are the Perl scripts of Bismark v0.24.2 (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/), run unmodified as black boxes on synthetic inputs (only the progress `sleep` calls replaced by a no-op); alignments by the patched `bismark` of A17 with bowtie2 2.5.2 and samtools. Driver: `tools/review/oracles/B15/bismark_postalign_oracle.py`; reads / genome simulator: `TestData/Epigenetics/bismark_postalign_simulate.py` (seed 20261227 / 20261228).
+
+1. **`deduplicate_bismark`** (`-s`, `-p`, `--barcode`): key = Bismark strand + chromosome + start (OT, CTOB) / end = POS-1 + sum of M, D, N (CTOT, OB); paired key = start of mate 1 / end of mate 2 (OT, CTOB), end of mate 1 / start of mate 2 (CTOT, OB); the first alignment of a key is kept; report counts with `%.2f`. Oracle `bismark_postalign_dedup_oracle.tsv` (SE 256 reads, PE 201 pairs, directional and non-directional, barcode 0/1): e.g. SE directional 105 analysed / 41 removed / 19 positions / 64 left; SE non-directional 236 / 93 / 43 / 143.
+2. **`bismark` XM tags and `filter_non_conversion`**: H/X methylated and h/x unmethylated non-CG calls; threshold, `--consecutive` (z resets), `--percentage_cutoff` with `%.1f` rounding and `--minimum_count`; pairs fail when either mate fails. Oracles `bismark_postalign_xm_oracle.tsv`, `bismark_postalign_filter_oracle.tsv` (11 option sets x SE 236 / PE 190).
+3. **`bismark2bedGraph`** after `bismark_methylation_extractor`: per-position totals over all files, `--cutoff`, `--CX`, `%.15g` percent, `track type=bedGraph`, `.cov`, `--zero_based`; chromosome order = ordinal sort of the temp names built from the first file holding the chromosome. Oracle `bismark_postalign_bedgraph_oracle.tsv.gz` (13 runs + 4 hand-written files), `bismark_postalign_extractor_cpg_head.txt` (real extractor head).
+4. **`coverage2cytosine`**: report, `--CX`, `--zero_based`, `--ff`, `--coverage_threshold`, `--nome-seq`, `--gc`, `--merge_CpG`, `--discordance`, `--drach`, context summary; Perl `substr` negative offsets and `sprintf("%.6f")` ties verified on the installed perl 5.38. Oracle `bismark_postalign_cytosine_oracle.tsv.gz` (14 pipeline + 15 edge settings; edge corpus `bismark_postalign_edge_genome.fa`, `bismark_postalign_edge.cov`, `bismark_postalign_edge_clean.cov` with chromosome starts and ends, N, lower case, uncovered / unknown chromosomes, a chromosome in two coverage blocks, a 1/511 tie).
+5. Not opened / not ported: `--split_by_chromosome` and `--gzip` of `coverage2cytosine` change only the file layout; `--counts` of `bismark2bedGraph` is a no-op. No compiled binary was inspected.
+
 ---
 
 ## Change History
@@ -180,3 +190,4 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 - **2026-12-23**: Campaign review B15 — Bismark/methylpy oracles, bottom strand, contexts, non-conversion estimate, strand merging, seeded simulation.
 - **2026-12-23**: Audit A17 (B15) — Bismark read alignment (single-end), gapped-read calling, MCP `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.
 - **2026-12-23**: Audit R2-A5 (B15) — paired-end Bismark alignment, local mode and further Bismark options (oracle data `bismark_pairs_*`, `bismark_local_*`, `bismark_options_oracle.tsv`).
+- **2026-12-26**: Audit R3-A5 (B15) — Bismark `deduplicate_bismark`, `filter_non_conversion`, `bismark2bedGraph`, `coverage2cytosine` (incl. `--nome-seq`, `--gc`, `--merge_CpG`, `--drach`) and four MCP tools (oracle data `bismark_postalign_*`).

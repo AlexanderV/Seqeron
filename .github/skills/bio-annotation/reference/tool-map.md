@@ -255,6 +255,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
 | `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| `deduplicate_bisulfite_alignments` | A | Bismark deduplicate_bismark: duplicate bisulfite alignment removal | `EpigeneticsAnalyzer.DeduplicateBismark` |
+| `filter_non_converted_reads` | A | Bismark filter_non_conversion from XM:Z strings | `EpigeneticsAnalyzer.FilterNonConversion` |
+| `bismark_bedgraph` | A | Bismark bismark2bedGraph from methylation-extractor files | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
+| `bismark_cytosine_report` | A | Bismark coverage2cytosine cytosine report (CX / NOMe-seq / merge CpG / DRACH) | `EpigeneticsAnalyzer.GenerateCytosineReport` |
 | `call_variants_in_peaks` | A | MACS3 callvar (--fermi auto|on|off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
