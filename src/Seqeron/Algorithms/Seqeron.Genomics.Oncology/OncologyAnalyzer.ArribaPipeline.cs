@@ -242,6 +242,12 @@ public static partial class OncologyAnalyzer
         /// <summary>The annotation with the intergenic regions of the sample as dummy genes, to which the genes of the events belong.</summary>
         public required ArribaGeneAnnotation Annotation { get; init; }
 
+        /// <summary>
+        /// The gene models of the run: those of the given annotation without the genes that Arriba leaves out because they reach beyond the end of their contig. Use them for <see cref="LoadProteinDomains(IEnumerable{string}, FusionGeneAnnotation)"/>
+        /// when the domains are to be compared with events of the run.
+        /// </summary>
+        public FusionGeneAnnotation GeneModels => field ??= new FusionGeneAnnotation(Annotation.Genes.Select(g => g.Source).OfType<FusionGene>().ToArray());
+
         /// <summary>Contig id to sequence, interesting contigs only.</summary>
         public required IReadOnlyDictionary<int, string> Assembly { get; init; }
 

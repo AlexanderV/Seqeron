@@ -29,13 +29,13 @@ public static partial class OncologyAnalyzer
     /// <param name="DonorIntronBase">Column 2: first base of the intron on the donor side (1-based), i.e. the base after the last aligned one in the direction of the read.</param>
     /// <param name="DonorStrand">Column 3, <c>+</c> or <c>-</c>.</param>
     /// <param name="AcceptorChromosome">Column 4.</param>
-    /// <param name="AcceptorIntronBase">Column 5: first base of the intron on the acceptor side.</param>
+    /// <param name="AcceptorIntronBase">Column 5: first base of the intron on the acceptor side (1-based).</param>
     /// <param name="AcceptorStrand">Column 6.</param>
     /// <param name="JunctionType">Column 7: -1 = the junction lies between the mates (spanning fragment), otherwise a junction read (1 = GT/AG, 2 = CT/AC, 0 = other).</param>
     /// <param name="ReadName">Column 10.</param>
-    /// <param name="DonorStart">Column 11: first aligned base of the donor segment on the forward strand.</param>
+    /// <param name="DonorStart">Column 11: first aligned base of the donor segment on the forward strand (1-based).</param>
     /// <param name="DonorCigar">Column 12. STAR writes the gap between the mates as <c>p</c>, with a minus sign when the mates overlap.</param>
-    /// <param name="AcceptorStart">Column 13.</param>
+    /// <param name="AcceptorStart">Column 13 (1-based).</param>
     /// <param name="AcceptorCigar">Column 14.</param>
     /// <param name="ReadGroup">Last column (<c>readgrp</c>); <see langword="null"/> when the file has none.</param>
     public readonly record struct StarChimericJunction(

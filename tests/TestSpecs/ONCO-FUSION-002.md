@@ -187,5 +187,5 @@
   (`OncologyAnalyzer_MatchKnownFusions_Tests`), `MitelmanFusions_WithinReadThroughDistance_AreFoundWithAndWithoutGeometry` (`OncologyAnalyzer_BundledKnownFusions_Tests`: 55 bundled pairs within 400 kb per assembly, 6 of them flagged).
 
 ## Review 2026-12 (B23 WP33, A4-5)
-- F179: `MatchKnownFusions` for `ArribaFusionEvent` and `ArribaOutputRow`. The order of the genes, the ambiguity of the strands and the read-through geometry come from the event; an intergenic partner has no designation. Tests in `OncologyAnalyzer_MatchKnownFusions_Tests`:
+- F179: `MatchKnownFusions` for `ArribaFusionEvent` and `ArribaOutputRow`. The order of the genes, the ambiguity of the strands and the read-through geometry come from the event; an intergenic partner is written `?` (`BCR::?`). Tests in `OncologyAnalyzer_MatchKnownFusions_Tests`:
   `MatchKnownFusions_ArribaEvent_TakesOrderAndAmbiguityFromTheEvent`, `MatchKnownFusions_ArribaEvent_ReadThroughEntryNeedsAReadThrough` (constructed events), `MatchKnownFusions_ArribaRows_HaveTheGenesOfFusionsTsv` (stored whole runs of Arriba, 62 rows; the genes are those of the columns `#gene1` and `gene2`, and a partner whose gene strand is `.` in the file has no gene).

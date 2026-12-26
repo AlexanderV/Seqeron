@@ -102,6 +102,13 @@ It needs `bash`, `awk` (mawk 1.3.4 was used), `samtools` (1.19.2) and `perl`, ta
 (`extract_fusion-supporting_alignments.sh`) and `cells` (`util/sc/starF_partition_final_by_sc.pl`; its random order of cells and reads is replaced by a sorted one; key `abridged`: the same table through `util/column_exclusions.pl` with the columns that the driver leaves out). The last two arguments are the number of cases of each kind and the seed; two runs write the same bytes. The coordinates of `table` have three
 digits, because `annotate_exon_numbers.sh` compares them as text.
 
+AGFusion reads the lines of the stored whole runs with its own parser for Arriba:
+
+    python3 -I arriba_rows_agfusion_oracle.py arriba_output_oracle.txt.gz <empty work directory> <work>/arriba_rows_agfusion_oracle.tsv.gz
+
+It needs `agfusion` 1.5.0 and `pyensembl` 2.47.0, takes about ten seconds and is deterministic. AGFusion's lookup of protein domains is replaced by nothing (it needs its SQLite database); everything else is the installed package. The gene models are written again from the exons of the case, because pyensembl cannot read
+transcripts with overlapping exons or with several contigs; they are left out, as are the cases with `-G`. The lines are explained at the start of the script. Read by `OncologyAnalyzer_ArribaEventTranscripts_Tests`.
+
 ## deconstructSigs
 
     Rscript deconstructsigs_oracle.R <deconstructSigs> <work>

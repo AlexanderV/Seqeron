@@ -30,10 +30,10 @@ public static partial class OncologyAnalyzer
         /// <summary>Contig id (<c>contig_t</c>).</summary>
         public int Contig { get; init; }
 
-        /// <summary>First aligned reference base (<c>start</c>).</summary>
+        /// <summary>First aligned reference base, 0-based (<c>start</c>).</summary>
         public int Start { get; init; }
 
-        /// <summary>Last aligned reference base (<c>end</c>).</summary>
+        /// <summary>Last aligned reference base, 0-based (<c>end</c>).</summary>
         public int End { get; init; }
 
         /// <summary>The read aligns to the forward strand (<c>strand == FORWARD</c>).</summary>
