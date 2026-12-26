@@ -5,7 +5,7 @@
 | Algorithm Group | StructuralVar |
 | Test Unit ID | SV-CNV-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Implemented (CBS = DNAcopy `segment()` and `segments.p()`; Yoon GC correction when a reference sequence is given; see 5.3) |
+| Implementation Status | Implemented (CBS = DNAcopy `segment()` and `segments.p()`; Yoon GC correction when a reference sequence is given, ReadDepth mappability correction when a mappability track is given; see 5.3) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -16,7 +16,8 @@ a region is proportional to its copy number [1]. The algorithm summarises a per-
 into non-overlapping fixed-size windows, converts each window's mean depth to a log2 ratio against a
 copy-number-neutral reference depth, and converts that ratio to an integer copy number for a diploid
 genome [2][3]. Noisy copy-number probe data are segmented with circular binary segmentation (CBS)
-[4][5]. GC bias is corrected when the reference sequence is given [1]. Tumour purity, ploidy and sex
+[4][5]. GC bias is corrected when the reference sequence is given [1], and
+mappability bias when a per-position mappability track is given [8]. Tumour purity, ploidy and sex
 chromosomes are handled by `CallCopyNumbers` (CNVkit `call`) [7].
 
 ## 2. Scientific / Formal Basis
@@ -81,6 +82,8 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 | `referenceDepth` | `double?` | null | Neutral reference depth (log2 anchor); null ⇒ overall median of non-zero window means. | Finite and ≥ 0 (else `ArgumentOutOfRangeException`); 0 ⇒ no calls. |
 | `chromosome` | `string` | "chr1" | Contig label recorded on each segment. | — |
 | `referenceSequence` | `string?` | null | Reference bases of the same positions; enables GC correction `r' = r·m/m_GC` [1]. | Length = `depthData.Count` (else `ArgumentException`). |
+| `mappability` | `IReadOnlyList<double>?` | null | Per-position mappability of the same positions (NaN = unknown); enables the ReadDepth correction [8]. `referenceDepth` is then the depth of a fully mappable window. | Length = `depthData.Count` (else `ArgumentException`); values in [0, 1] (else `ArgumentOutOfRangeException`). |
+| `minMappability` | `double` | 0.25 | Windows with a lower mean mappability are not reported [8] (ReadDepth's README example uses 0.75). | [0, 1] (else `ArgumentOutOfRangeException`). |
 | `logRatios` (`SegmentCopyNumber`) | `IEnumerable<double>` | required | Per-window log2 ratios; window i covers coordinate i. | Non-null; NaN entries are no-calls. |
 | `probes` (`SegmentCopyNumber`) | `(Chromosome, Position, LogRatio, BAF)` | required | Copy-number probes, segmented with CBS. | Non-null; non-finite log ratios are ignored. |
 | `options` | `CircularBinarySegmentation.Options?` | DNAcopy defaults | alpha 0.01, 10000 permutations, hybrid p-values, min.width 2, seed 0xA5EED, optional undo and outlier smoothing. | Invalid values ⇒ `ArgumentOutOfRangeException`. |
@@ -110,8 +113,9 @@ When the reference depth is 0 (all windows zero), no segments are emitted.
 
 1. Partition `depthData` into `floor(n / windowSize)` non-overlapping full windows; compute each
    window's mean read depth (INV-05).
-2. If `referenceSequence` is given, correct each window by `m / m_GC` (`m` = median of all windows, `m_GC` =
-   median of the windows with the same integer G+C percentage) [1]. Then determine the reference depth: the supplied `referenceDepth`, or the overall median of the non-zero
+2. If `mappability` is given, divide each window mean by the window mappability and drop filtered windows
+   (5.3) [8]. If `referenceSequence` is given, correct each window by `m / m_GC` (`m` = median of all windows, `m_GC` =
+   median of the windows with the same G+C percentage, rounded half up) [1][9]. Then determine the reference depth: the supplied `referenceDepth`, or the overall median of the non-zero
    window means (ASM-01).
 3. For each window compute `log2 = log2(RD_w / RD_ref)` (−20 if the window has no reads, INV-06) and
    `CN = round(2 · 2^log2)` (INV-02); emit a `CopyNumberSegment`.
@@ -149,8 +153,9 @@ constants are the diploid ploidy (2) and the literature default window size (100
 
 **Implementation location:** [StructuralVariantAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
 
-- `StructuralVariantAnalyzer.DetectCNV(depthData, windowSize, referenceDepth, chromosome)`: windowed
-  read-depth → log2 ratio → integer copy number; one segment per full window.
+- `StructuralVariantAnalyzer.DetectCNV(depthData, windowSize, referenceDepth, chromosome, referenceSequence,
+  mappability, minMappability)`: windowed read-depth → log2 ratio → integer copy number; one segment per full window
+  that passes the mappability filter.
 - `StructuralVariantAnalyzer.SegmentCopyNumber(probes, options, weights)`: CBS segmentation of probes.
 - `StructuralVariantAnalyzer.SegmentCopyNumber(logRatios, chromosome)`: log2-ratio → CN with adjacent
   equal-CN run merging.
@@ -171,7 +176,14 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 - Windowed read-depth summary as a copy-number proxy (Yoon et al. 2009 [1]).
 - log2 ratio `log2(RD_w / RD_ref)` and integer copy number `round(ploidy · 2^log2)` for a diploid
   genome (CNVkit `_log2_ratio_to_absolute_pure` / calling docs [2][3]).
-- GC correction `r' = r·m/m_GC` (Yoon [1]; a window without A/C/G/T or in a class of median 0 is unchanged).
+- GC correction `r' = r·m/m_GC` (Yoon [1]; a window without A/C/G/T or in a class of median 0 is unchanged). G+C
+  percentages are rounded to the nearest integer, halves up: the 1 % classes of CNVnator `correctGC` [9].
+  CNVnator itself divides by the class mean, uses a Gaussian-fitted global mean and pools classes of 90 % G+C and
+  above; here both statistics are Yoon's medians and nothing is pooled.
+- Mappability correction of ReadDepth [8] (`rd.mapCorrect`): `M_w` = mean of the known per-position values of the
+  window, `r' = r / M_w`; a window with `M_w < minMappability` (default 0.25), `M_w = 0` or no known value is not
+  reported and enters neither the GC classes nor the reference median. It runs before the GC correction, the order of
+  ReadDepth.
 - DNAcopy `segments.p()` and `data.type="binary"` (5.6) [6].
 - Non-negative copy number clamp and overall-median baseline (Yoon `m` [1]; CNVkit `max(0,n)` [2]).
 - Circular binary segmentation as DNAcopy `segment()` [4][5][6], with identical change points for the
@@ -181,7 +193,6 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 
 **Not implemented:**
 
-- Mappability correction.
 - Subclonal heterogeneity, and CNVkit allele-specific `cn1` / `cn2` (see Oncology ASCAT-like methods).
 - CNVkit hard-threshold calling is not repeated here: `OncologyAnalyzer.CallCopyNumber` (autosomal, with purity).
 
@@ -255,13 +266,15 @@ flagged for the owner.
 | `windowSize ≤ 0` | `ArgumentOutOfRangeException` | A window must have positive size. |
 | `windowSize` > length | Empty result | No full window (INV-05). |
 | Zero-depth window | CN 0, log2 −20 | INV-06 [1][2]. |
+| Window below `minMappability`, of mappability 0 or unknown | Not reported | ReadDepth sets its depth to NA [8]. |
 | Window mean = reference | CN = 2 (neutral) | INV-01 [2]. |
 | Chromosome too short to split | One segment | DNAcopy [6]. |
 
 ### 6.2 Limitations
 
-No mappability correction and no purity/ploidy estimation; `DetectCNV` is per-window (segment its log
-ratios with the probe overload). Results are unreliable in low-mappability or extreme-GC regions and for
+The mappability track is not computed here (supply it, e.g. from an external mappability tool) and purity/ploidy
+are not estimated; `DetectCNV` is per-window (segment its log
+ratios with the probe overload). Without a mappability track and a reference sequence the results are unreliable in low-mappability or extreme-GC regions; they are also unreliable for
 non-diploid or impure (tumour) samples.
 
 ## 7. Examples and Related Material
@@ -299,3 +312,5 @@ var segments = StructuralVariantAnalyzer.DetectCNV(depth, windowSize: 4, referen
 5. Venkatraman ES, Olshen AB. 2007. A faster circular binary segmentation algorithm for the analysis of array CGH data. Bioinformatics 23(6):657–663. https://doi.org/10.1093/bioinformatics/btl646
 6. Bioconductor DNAcopy 1.88.0 (source package; GPL (>= 2)). https://bioconductor.org/packages/DNAcopy
 7. CNVkit 0.9.14 (PyPI; Apache-2.0): `cnvlib/call.py`, `cnvlib/commands.py`, `cnvlib/export.py`, `cnvlib/cnary.py`, `skgenome/genomebuild.py`.
+8. Miller CA, Hampton O, Coarfa C, Milosavljevic A. 2011. ReadDepth: a parallel R package for detecting copy number alterations from short sequencing reads. PLoS ONE 6(1):e16327. Code read: github.com/chrisamiller/readDepth `R/rd.mapcorrect.R` (commit 090b3bc; Apache-2.0).
+9. Abyzov A, Urban AE, Snyder M, Gerstein M. 2011. CNVnator. Genome Research 21(6):974-984. Code read: github.com/abyzovlab/CNVnator `HisMaker.cpp` `correctGC` / `calcGCcorrection` (commit df36b5c; MIT).
