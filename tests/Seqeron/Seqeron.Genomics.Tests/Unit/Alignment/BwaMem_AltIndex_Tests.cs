@@ -122,6 +122,7 @@ public class BwaMem_AltIndex_Tests
                 var a = Parse(row);
                 var want = row.GetProperty("sam").EnumerateArray().Select(l => l.GetString()!).ToList();
                 var header = row.GetProperty("header").EnumerateArray().Select(l => l.GetString()!).ToList();
+                header.Add("@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188"); // the corpus keeps every header line of bwa but @PG, whose CL holds temporary paths
                 var loaded = BwaMemIndex.Load(WriteIndexFiles(row, directory), a.IgnoreAlt);
                 foreach (var (index, source) in new[] { (loaded, "disk"), (BuildInMemory(row, a.IgnoreAlt), "memory") })
                 {

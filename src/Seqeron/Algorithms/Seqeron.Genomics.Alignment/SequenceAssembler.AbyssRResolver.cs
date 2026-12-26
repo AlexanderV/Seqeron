@@ -430,8 +430,8 @@ public static partial class SequenceAssembler
             long n = _o.Branching, combinations = (long)heads.Count * tails.Count;
             if (combinations > n * n)
             {
-                (_random ??= new GlibcRandom()).Shuffle(heads);
-                _random.Shuffle(tails);
+                Shuffle(_random ??= new GlibcRandom(), heads);
+                Shuffle(_random, tails);
                 if (heads.Count > n && tails.Count > n)
                 {
                     heads.RemoveRange((int)n, heads.Count - (int)n);
@@ -711,40 +711,13 @@ public static partial class SequenceAssembler
             }
         }
 
-        /// <summary>glibc <c>rand()</c> with the default seed 1 (TYPE_3), used by <c>std::random_shuffle</c>.</summary>
-        private sealed class GlibcRandom
+        // std::random_shuffle of libstdc++ over glibc rand().
+        private static void Shuffle<T>(GlibcRandom random, List<T> list)
         {
-            private readonly int[] _state = new int[31];
-            private int _front = 3, _rear;
-
-            public GlibcRandom()
+            for (int i = 1; i < list.Count; i++)
             {
-                _state[0] = 1;
-                for (int i = 1; i < 31; i++)
-                {
-                    long v = 16807L * _state[i - 1] % 2147483647;
-                    _state[i] = (int)(v < 0 ? v + 2147483647 : v);
-                }
-
-                for (int i = 0; i < 310; i++) Next();
-            }
-
-            private int Next()
-            {
-                _state[_front] = unchecked(_state[_front] + _state[_rear]);
-                int value = _state[_front];
-                _front = (_front + 1) % 31;
-                _rear = (_rear + 1) % 31;
-                return (int)((uint)value >> 1);
-            }
-
-            public void Shuffle<T>(List<T> list)
-            {
-                for (int i = 1; i < list.Count; i++)
-                {
-                    int j = Next() % (i + 1);
-                    (list[i], list[j]) = (list[j], list[i]);
-                }
+                int j = random.Next() % (i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
             }
         }
     }

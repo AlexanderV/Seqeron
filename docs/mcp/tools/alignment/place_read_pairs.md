@@ -38,7 +38,7 @@ Places both mates of every read pair on the contigs with the Bowtie 2 placement 
 | `nPenalty` | integer | No | --np (default 1). (default: 1) |
 | `gapBarrier` | integer | No | --gbar (default 4, >= 1). (default: 4) |
 | `matchBonus` | integer | No | --ma match bonus (local only). Omit for the mode default. (default: null) |
-| `scoreMin` | string | No | --score-min function 'T,constant,coefficient'; omit for the mode default. (default: null) |
+| `scoreMin` | string | No | --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default); omit for the mode default. (default: null) |
 | `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). (default: null) |
 
 ## Output Schema

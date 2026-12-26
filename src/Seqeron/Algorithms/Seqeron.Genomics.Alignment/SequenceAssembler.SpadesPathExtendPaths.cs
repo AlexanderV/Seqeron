@@ -16,6 +16,9 @@ public static partial class SequenceAssembler
             public readonly List<int> Edges;
             private readonly List<string> _vertices;
 
+            /// <summary><c>cfg::get().pd</c> (<c>--plasmid</c>): a multiple short loop of less than 1000 bases is unrolled completely by <c>ShortLoopResolver</c>.</summary>
+            public bool PlasmidFullLoops { get; set; }
+
             private long _pathIds;
             public long NextPathId() => ++_pathIds;
 

@@ -99,6 +99,13 @@ public class SequenceAssembler_DeBruijnSpadesR26a_Tests
             rows++;
         }
 
+        // --fl-rna (B10 R34c) exists only with --rna, so it cannot occur in this corpus: its real row (spades.py --rna) is in the R34c corpus and is verified the same way
+        foreach (var row in SequenceAssembler_SpadesRna_R34c_Tests.FullLengthRnaRows())
+        {
+            SequenceAssembler_SpadesRna_R34c_Tests.AssertEqualsRealRnaSpades(row);
+            types.Add(SpadesContigLibraryType.FlRna);
+        }
+
         Assert.Multiple(() =>
         {
             Assert.That(rows, Is.EqualTo(27));
