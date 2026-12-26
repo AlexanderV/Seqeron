@@ -52,6 +52,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `classify_mutation` | A | Transition/transversion/other | `VariantCaller.ClassifyMutation` |
 | `normalize_variant` | A | Trim + classify | `VariantAnnotator.NormalizeVariant` |
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
+| `predict_sift` | A | SIFT score from a supplied homolog alignment | `VariantAnnotator.PredictSift` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
 | `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |

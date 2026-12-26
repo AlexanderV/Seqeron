@@ -232,7 +232,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `RankSolution.Replicates` | `IReadOnlyList<ReplicateFit>` | One row of `*_NMF_Convergence_Information.txt` per replicate (rounded to 3 decimals there) |
 | `RankSolution.SampleFits` | `IReadOnlyList<SampleFit>` | One row of `*_Samples_stats.txt` per sample: how well S·E fits the counts, see 2.2. `SampleRelativeL2Errors` is its `RelativeL2Norm` |
 | `RankSelectionResult.GetSelectedSolution()` | `RankSolution` | The solution of `SelectedRank` |
-| `Channels` (of `SignatureExtractionResult` and `RankSelectionResult`), `GetLabelledSignatures()` | `IReadOnlyList<string>`, `IReadOnlyList<LabelledSignatureColumn>` | Only when the catalogs had labels: the labels in the order of the vectors, and the signatures (of the selected rank) with labels and the names `SBS96A`, `SBS96B`, ...; without labels `Channels` is empty and the method throws `InvalidOperationException` |
+| `Channels` (of `SignatureExtractionResult` and `RankSelectionResult`), `GetLabelledSignatures()` | `IReadOnlyList<string>`, `IReadOnlyList<LabelledSignatureColumn>` | Only when the catalogs had labels: the labels in the order of the vectors, and the signatures (of the selected rank) with labels and the names of the reference: `SBS96A`, `SBS96B`, ... for 96 channels, otherwise by the number of channels `SBS288A`, `SBS384A`, `SBS1536A`, `SBS4608A`, `DBS78A`, `ID83A`, `CNV48A`, `SV32A`, and e.g. `CH100A` for 100 channels; without labels `Channels` is empty and the method throws `InvalidOperationException` |
 | `RankSelectionResult.SampleIndices` | `IReadOnlyList<int>` | Column of `countMatrix` behind each sample of the solutions; samples without mutations do not occur |
 | `SignatureMatch` | record | Per extracted signature: best reference index + cosine similarity |
 
@@ -454,7 +454,7 @@ var catalogs = samples.Select(variants => OncologyAnalyzer.Build96ContextCatalog
 var cosmic = OncologyAnalyzer.ReadSignatureMatrix(File.ReadLines("COSMIC_v3.4_SBS_GRCh37.txt"));
 
 var selection = OncologyAnalyzer.SelectRank(catalogs, minRank: 1, maxRank: 10, runs: 100);
-var deNovo = selection.GetLabelledSignatures();                                             // SBS96A, SBS96B, ...
+var deNovo = selection.GetLabelledSignatures();                                             // SBS96A, SBS96B, ...; DBS78A, ID83A with those channels
 var nearest = OncologyAnalyzer.MatchToReferenceSignatures(deNovo, cosmic);                   // cosmic[nearest[j].ReferenceIndex].Name
 var attribution = OncologyAnalyzer.DecomposeAndAssignSignatures(catalogs, deNovo, cosmic);   // spa_analyze
 

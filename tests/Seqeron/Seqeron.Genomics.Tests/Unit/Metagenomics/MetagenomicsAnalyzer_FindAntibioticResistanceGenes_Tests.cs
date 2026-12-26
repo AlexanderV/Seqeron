@@ -159,6 +159,27 @@ public class MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests
             "polyA", 41, 70, 1.0, 0.5, 31, 60);
     }
 
+    // B17 A2-1: ResFinder keeps one BLAST database per antibiotic class, so near-identical genes of two classes are
+    // both reported; in one database only the better one is (cgecore 2.0.1 Blaster, resfinder_run_fixture.py).
+    [Test]
+    public void FindAntibioticResistanceGenes_NearIdenticalGenesOfTwoClasses_BothReported()
+    {
+        const string aminoglycoside = "CCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAAAAAACTAGATTTCTGGATAG";
+        const string quinolone = "CCTACTACTCTCACCCCTTGCAAGAAATGGATCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAATCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAAACACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAACAAACTAGATTTCTGGATAG";
+        const string contig = "TGAGAGTTTGCCAGTGCACCAAGTCCCGGACGTCGCCGCTCCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAAAAAACTAGATTTCTGGATAGTGATGAAATGCAGATGCGAACGCTGAGTGTATGTCGGTCA";
+        List<MetagenomicsAnalyzer.ResistanceHit> Run(string secondClass) => MetagenomicsAnalyzer.FindAntibioticResistanceGenes(
+            new[] { ("c1", contig) },
+            new[] { ("a", aminoglycoside, "aac(9)-T", "aminoglycoside"), ("q", quinolone, "qnrT", secondClass) }).ToList();
+
+        var twoClasses = Run("quinolone");
+        var oneClass = Run("aminoglycoside");
+
+        Assert.That(twoClasses, Has.Count.EqualTo(2));
+        AssertHit(twoClasses[0], "aac(9)-T", 41, 240, 1.0, 1.0, 1, 200);
+        AssertHit(twoClasses[1], "qnrT", 41, 240, 0.98, 1.0, 1, 200);
+        Assert.That(oneClass.Select(h => h.ResistanceGene), Is.EqualTo(new[] { "aac(9)-T" }));
+    }
+
     [Test]
     public void FindAntibioticResistanceGenes_DefaultThresholds_MatchResFinderValues()
     {

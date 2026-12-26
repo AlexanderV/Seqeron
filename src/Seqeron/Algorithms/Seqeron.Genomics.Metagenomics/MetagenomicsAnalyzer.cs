@@ -974,12 +974,14 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="tree">
     /// Rooted tree (at most two children at the root), e.g. from
     /// <see cref="PhylogeneticAnalyzer.ParseNewick"/>. Tip names must be unique and include every taxon of
-    /// both samples (extra tips are allowed). A missing branch length is read as 0 (the parser does not
-    /// record whether a length was written).
+    /// both samples (extra tips are allowed). Every non-root node needs a branch length
+    /// (<see cref="PhylogeneticAnalyzer.PhyloNode.HasBranchLength"/>), as in scikit-bio; an explicit 0 is a length,
+    /// and a missing length on the root reads as 0. With every length 0 the unweighted and raw weighted values
+    /// are 0 and the normalized value is <see cref="double.NaN"/> (0/0).
     /// </param>
     /// <exception cref="ArgumentException">
     /// The tree is unrooted, has duplicate tip names, lacks a taxon, has a non-finite branch length, or
-    /// has no non-zero branch length below the root.
+    /// has a non-root node without a branch length.
     /// </exception>
     public static BetaDiversity CalculateBetaDiversity(
         string sample1Name,
@@ -1080,20 +1082,17 @@ public static partial class MetagenomicsAnalyzer
 
         var tips = new Dictionary<string, int>(StringComparer.Ordinal);
         var rootDistance = new double[nodes.Count];
-        bool hasBranchLength = false;
         for (int i = 0; i < nodes.Count; i++)
         {
             var (node, parent) = nodes[i];
             if (!double.IsFinite(node.BranchLength))
                 throw new ArgumentException("Branch lengths must be finite.", nameof(tree));
+            if (parent >= 0 && !node.HasBranchLength)
+                throw new ArgumentException("All non-root nodes in the tree must have a branch length.", nameof(tree));
             rootDistance[i] = node.BranchLength + (parent >= 0 ? rootDistance[parent] : 0);
-            hasBranchLength |= parent >= 0 && node.BranchLength != 0;
             if (parent >= 0 && node.IsLeaf && !tips.TryAdd(node.Name, i))
                 throw new ArgumentException($"Duplicate tip name '{node.Name}' in the tree.", nameof(tree));
         }
-
-        if (nodes.Count > 1 && !hasBranchLength)
-            throw new ArgumentException("The tree has no branch lengths.", nameof(tree));
 
         var count1 = new double[nodes.Count];
         var count2 = new double[nodes.Count];
@@ -1290,14 +1289,7 @@ public static partial class MetagenomicsAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return string.Empty;
 
-        string forward = string.Create(sequence.Length, sequence, static (dest, src) =>
-        {
-            for (int i = 0; i < src.Length; i++)
-            {
-                char u = char.ToUpperInvariant(src[i]);
-                dest[i] = u is 'A' or 'C' or 'G' or 'T' ? u : 'N';
-            }
-        });
+        string forward = SequenceText.MaskNonAcgt(sequence, 'N');
 
         return forward + "N" + DnaSequence.GetReverseComplementString(forward);
     }

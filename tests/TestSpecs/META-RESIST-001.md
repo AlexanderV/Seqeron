@@ -109,11 +109,107 @@ BLAST+ 2.17.0 / HMMER 3.4 on the embedded fixture database (`tools/review/oracle
 | AMR-M6 | Word-size-5 blastp and tblastn searches | HSP rows identical to BLAST+ |
 | AMR-M7 | Invalid input and options; protein with > 20 X | exceptions; skipped |
 
+### 4.z AMRFinderPlus `--organism` (B17 WP23)
+
+`MetagenomicsAnalyzer_AmrOrganism_Tests` (7 cases) and the Metagenomics MCP tests; expected reports are the output of
+`amrfinder -O Escherichia --plus [--mutation_all] [--report_common]` 4.2.22 and `stxtyper` 1.0.45 on the embedded Escherichia
+fixture (`tools/review/oracles/B17/amrfinder_organism_fixture.py`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| AMRO-M1 | Proteins with soxS A12S, gyrB D426N + K447E, acrR G28R; acrR truncated / with a stop; wild-type gyrB | POINTP rows; `--mutation_all` table identical |
+| AMRO-M2 | Contigs: the same genes, 16S rrsB A523C, rrsC A964G + G527T on both strands, arsB (suppressed) | POINTX / POINTN rows; suppressed protein absent |
+| AMRO-M3 | `--report_common` | the suppressed protein arsB is reported |
+| AMRO-M4 | Escherichia, `--plus`, stx2a operon and a minus-strand operon with a frameshift | StxTyper rows COMPLETE / FRAMESHIFT |
+| AMRO-M5 | Unknown organism; `--report_common` without organism or `--plus`; `--mutation_all` without organism; Escherichia + `--plus` without `stx.prot` | exceptions; no table |
+
+### RGI contig input (WP21)
+
+| ID | Case | Expected |
+|----|------|----------|
+| RGIC-M1 | `FindResistanceGenesInContigs` on the oracle cases (homolog / variant / overexpression / rRNA, Loose, `--include_nudge`, both nudge directions, both strands) | RGI 6.0.8 rows, bit scores, E-values |
+| RGIC-M2 | `PredictGenesProdigal`: masked N run, ambiguity codes, partial genes | Prodigal 2.6.3 `-m -n -p single` genes and proteins |
+| RGIC-M3 | 19 999 / 20 000 nt, `--low_quality` | metagenomic / single mode |
+| RGIC-M4 | no ORF | nothing reported (rRNA included) |
+| RGIC-M5 | invalid input | exceptions |
+| RGIC-M6 | query with `*`, B, Z | `blastp` E-value and bit score |
+
+### 4.z Read input (B17 WP22)
+
+`MetagenomicsAnalyzer_ReadResistance_Tests`; expected values are the output of ResFinder 4.7.3 with read input and `kma`
+1.4.14 (`tools/review/oracles/B17/kma_fixture.py`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| RD1 | single-end, paired and nanopore-style reads over the PointFinder fixture and two acquired-gene classes (9 runs) | genes, identity, coverage, depth, positions, variations, resistant antibiotics, both text files equal ResFinder |
+| RD2 | `KmaMapReads` on one acquired database | every `.res` column equals `kma` |
+| RD3 | null input, unpaired mate list, threshold outside 0-1, unknown gene, no reads | exceptions / empty result |
+
+Differential tests (random data): `kma_oracle.py`, `kma_resfinder_oracle.py`.
+
+### 4.z ResFinder run: per-class databases, phenotype, result files (B17 WP26)
+
+`MetagenomicsAnalyzer_ResFinderRun_Tests`; inputs and expected values are written by
+`tools/review/oracles/B17/resfinder_run_fixture.py` from ResFinder 4.7.3.
+
+| ID | Case | Expected |
+|----|------|----------|
+| RF1 | two classes with genes 98 % identical, one contig | both genes (one database per class); one class: the better one only |
+| RF2 | contigs: genes, a split-free partial gene, a gyrase-like point mutation, species `ecoli` | JSON regions and phenotypes, `pheno_table.txt`, panel table (row order free), five text files equal ResFinder |
+| RF3 | the same as 100 bp reads (KMA) | as RF2 |
+| RF4 | no species, no point database | no panel table; point-table antibiotics absent |
+| RF5 | found gene without a phenotype row; null / invalid arguments | exceptions |
+
+Differential tests (random data, genes of resfinder_db, pointfinder_db, disinfinder_db): `resfinder_run_oracle.py`
+(contigs and `--reads`).
+
+---
+
+### 4.z AMRFinderPlus `-g` GFF files (B17 WP27)
+
+`MetagenomicsAnalyzer_AmrGff_Tests`; the expected reports are the output of the unmodified `amrfinder` 4.2.22 on the GFF
+files of `TestData/AmrGff` (`tools/review/oracles/B17/amrfinder_gff_oracle.py fixtures`).
+
+| ID | Case | Expected |
+|----|------|----------|
+| AMR-G1 | One GFF file of each `--annotation_format` (bakta ... standard; `--pgap` with `lcl|` contigs) | report identical to `amrfinder -p -n -g` |
+| AMR-G2 | Percent encoding, `project:` prefix, gene + CDS rows of one locus | one locus |
+| AMR-G3 | PGAP `project:accession` | `gnl|project|accession` |
+| AMR-G4 | Malformed line, unknown protein / contig, duplicate identifier, `--pgap` with another format | exceptions as `gff_check` |
+| AMR-L1 | `--list_organisms`: union of the three organism tables | sorted ordinally, the line of `amrfinder` (`..._AmrOrganism_Tests`) |
+
+### 4.z `rgi bwt` (B17 WP27)
+
+`MetagenomicsAnalyzer_RgiBwt_Tests`; expected values are the outputs of `kma` 1.4.14 and RGI's `app/BWT.py`
+(`TestData/RgiBwt`, built by `tools/review/oracles/B17/kma_sam_fixture.py`).
+
+| ID | Test | Expected |
+|----|------|----------|
+| BWT1 | `KmaMapReadsToSam_GivesTheFilesOfKma` (7 cases: paired, interleaved with an odd read, FASTA, reverse-strand pairs, soft clips, rejected template, inserted VCF position, several candidates) | SAM, `.res`, `.fsa`, `.vcf` rows of `kma` |
+| BWT2 | `RgiBwtReport_GivesTheReportsOfRgi` (6 cases: KMA, Bowtie2 with and without baits, BWA) | every report file of `BWT.py` |
+| BWT3 | `KmaMapReadsToSam_ThenRgiBwtReport_CountsTheReadsOfTheAllele` | one allele, four records |
+
+`MetagenomicsAnalyzer_RgiBwtBwa_Tests` (B17 WP29, `rgi bwt -a bwa`); expected values are `bwa` 0.7.17-r1188 SAM and
+`BWT.py`'s reports (`TestData/RgiBwt/bwa_mem_cases.json.gz`, built by `tools/review/oracles/B17/rgi_bwa_fixture.py`).
+
+| ID | Test | Expected |
+|----|------|----------|
+| BWA1 | `BwaMapReadsToSam_GivesTheSamOfBwaMem` (7 cases: proper pairs, supplementary, XA, unpaired with `-M` secondary, FASTA reads, unequal files, ambiguity codes) | SAM lines of `bwa mem` |
+| BWA2 | `RgiBwtReport_ReadsMappedByBwa_GivesTheReportsOfRgi` (paired, unpaired) | report files of `BWT.py` |
+| BWA3 | `BwaMapReadsToSam_NamesAndUnpairedReads`, `..._WrongInput_Throws` | name cutting (kseq, `/1`), errors |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Alignment/BlastNucleotideSearch_Tests.cs`
 - `FindResistanceGenes_*` in `MetagenomicsAnalyzerTests.cs`; Fuzzing / Properties / Metamorphic / Combinatorial metagenomics fixtures
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_PointFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_ResFinderRun_Tests.cs` (+ `.Data.cs`)
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/RunResFinderTests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_ReadResistance_Tests.cs`
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceFromReadsTests.cs`
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrFinder_Tests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiContigs_Tests.cs` (fixture `TestData/Rgi/rgi_contig_cases.json.gz`)
+- `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesInContigsTests.cs`
 - `tests/Seqeron/Seqeron.Mcp.Metagenomics.Tests/FindResistanceGenesTests.cs`, `FindPointMutationsTests.cs`, `FindAmrElementsTests.cs`
+- `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_AmrGff_Tests.cs`

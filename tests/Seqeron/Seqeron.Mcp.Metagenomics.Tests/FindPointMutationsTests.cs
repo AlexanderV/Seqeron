@@ -10,7 +10,7 @@ public class FindPointMutationsTests
 {
     private const string Classes = "Beta-lactam\tUnknown Beta-lactam\tAmpicillin\tCefotaxime\nQuinolone\tUnknown Quinolone\tCiprofloxacin\tNalidixic acid\nMacrolide\tUnknown Macrolide\tErythromycin\n";
 
-    private static PointFinderDatabaseInput Database(string tableFormat = "phenotypes") => new(
+    internal static PointFinderDatabaseInput Database(string tableFormat = "phenotypes") => new(
         "geneA\nrnaB\ngeneC-promoter-size-40bp\n",
         "#Gene_accession\tTypeGene\tMutation ID\tCodon_pos\tRef_nuc\tRef_codon\tRes_codon\tClass\tPhenotype\tPMID\tMechanism of resistance\tNotes\tRequired mutation\t% abundance mutation required\ngeneA_1_FIX001.1\tAA\tSER-12\t12\tTCG\tS\tL,W\tQuinolone\tNalidixic acid,Ciprofloxacin\t111,222\tTarget modification\t\t\t\ngeneA_1_FIX001.1\tAA\tASP-13\t13\tGAC\tD\tG\tQuinolone\tNalidixic acid\t333\tTarget modification\t\t\t\ngeneA_1_FIX001.1\tAA\tTHR-15\t15\tACC\tT\tI\tBeta-lactam\tAmpicillin\t444\tTarget modification\t\tgeneA_1_FIX001.1_D13G\t\ngeneA_1_FIX001.1\tAA\tGLU-18\t18\tGAA\tE\tK\tMacrolide\tErythromycin\t555\tTarget modification\t\t\t\nrnaB_1_FIX002.1\tNUC\tA-100\t100\tA\tA\tG\tMacrolide\tErythromycin\t666\tTarget modification\t\t\t\ngeneC-promoter-size-40bp_1_FIX003.1\tNUC\tC--12\t-12\tC\tC\tT\tBeta-lactam\tAmpicillin,Cefotaxime\t777\tEnzymatic degradation\t\t\t\ngeneC-promoter-size-40bp_1_FIX003.1\tAA\tLYS-2\t2\tAAA\tK\tR\tBeta-lactam\tAmpicillin\t888\tTarget modification\t\t\t\n#Stop codons\tAA\t\t\t\t\t\t\t\t\t\t\t\t\ngeneA_1_FIX001.1\tAA\tASN-1\t1\tN\tN\t*\tQuinolone\tRifampicin\t-\tTarget modification\t\t\t\n# Indels\t\t\t\t\t\t\t\t\t\t\t\t\t\ngeneA_1_FIX001.1\tAA\t\t19\t-\tins\tIA\tQuinolone\tNalidixic acid\t999\tTarget modification\t\t\t\ngeneA_1_FIX001.1\tNUC\t\t23\t-\tdel\tCAC\tQuinolone\tNalidixic acid\t123\tTarget modification\t\t\t\n",
         [
@@ -20,7 +20,7 @@ public class FindPointMutationsTests
         ],
         "rnaB\n", Classes, tableFormat);
 
-    private static readonly GeneInput[] Contigs = [new("c1", "TCGATCTCAGTATAGTAGCCATGATTGGATCTAACTCTGCAAGTGACACGTGGCAAATATATGAAAACCGTGCTGCAGGCGATCCGTAACATGCTGGACAAAACCCTGTGGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAAATGCGTCTGGCGCAGATCACCTACCACTGGTGCCCGTTCTCGGTGAACGACGGTAAACGTGAACTGCAGACCATCTACGCGCACATGAAATGGACTCCTGCACCTCCTATCGTCATAGCAGCGACAGCGTATAGAATGTGTGGCGGTTGACTG")];
+    internal static readonly GeneInput[] Contigs = [new("c1", "TCGATCTCAGTATAGTAGCCATGATTGGATCTAACTCTGCAAGTGACACGTGGCAAATATATGAAAACCGTGCTGCAGGCGATCCGTAACATGCTGGACAAAACCCTGTGGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAAATGCGTCTGGCGCAGATCACCTACCACTGGTGCCCGTTCTCGGTGAACGACGGTAAACGTGAACTGCAGACCATCTACGCGCACATGAAATGGACTCCTGCACCTCCTATCGTCATAGCAGCGACAGCGTATAGAATGTGTGGCGGTTGACTG")];
 
     [Test]
     public void FindPointMutations_Schema_ValidatesCorrectly()

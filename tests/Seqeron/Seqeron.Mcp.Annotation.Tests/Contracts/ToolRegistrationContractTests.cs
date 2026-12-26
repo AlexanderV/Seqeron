@@ -68,6 +68,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "cluster_genes_by_expression",
         "cluster_split_reads",
         "detect_svs",
+        "predict_sift",
         "coding_potential",
         "cpat_coding_probability",
         "cpat_train",

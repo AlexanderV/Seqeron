@@ -32,6 +32,21 @@ public record ContigInput(
     IReadOnlyList<double>? Depths = null,
     IReadOnlyList<double>? DepthVariances = null);
 
+/// <summary>Contig id and sequence (cut_up_contigs).</summary>
+public record ContigSequenceInput(string ContigId, string Sequence);
+
+/// <summary>Result of cut_up_contigs.</summary>
+public record CutUpContigsResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ContigChunk> Items, string Bed);
+
+/// <summary>Cluster of one contig or contig part (a line of CONCOCT's clustering_gt&lt;L&gt;.csv).</summary>
+public record ContigClusterInput(string ContigId, int ClusterId);
+
+/// <summary>Result of merge_cutup_clustering.</summary>
+public record MergeCutupClusteringResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.ConcoctAssignment> Items,
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.CutupClusterConflict> Conflicts);
+
 /// <summary>Predicted protein for functional annotation.</summary>
 public record ProteinInput(string GeneId, string ProteinSequence);
 
@@ -81,7 +96,12 @@ public record BinContigsResult(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.GenomeBin> Items,
     IReadOnlyList<string> Unbinned,
     IReadOnlyList<string> TooShort,
-    IReadOnlyList<string> LowDepth);
+    IReadOnlyList<string> LowDepth,
+    IReadOnlyList<MaxBinBinSummary>? MaxBinBins = null);
+
+/// <summary>MaxBin values of one bin of bin_contigs (algorithm maxbin2).</summary>
+public record MaxBinBinSummary(
+    string BinId, IReadOnlyList<double> Abundance, double MarkerCompleteness, long GenomeSize, double GcPercent);
 
 /// <summary>Result of predict_functions.</summary>
 public record PredictFunctionsResult(
@@ -105,7 +125,9 @@ public record RgiModelEntry(
     string Name,
     string AntibioticClass,
     double BitScoreCutoff,
-    IReadOnlyList<string>? Snps = null);
+    IReadOnlyList<string>? Snps = null,
+    string? DnaSequence = null,
+    bool IsPartial = false);
 
 /// <summary>One resistance-gene hit. <c>Coverage</c> and coordinates are set by the referenceGenes and
 /// proteinModels / rgiModels searches; <c>Category</c>, <c>BitScore</c> and <c>EValue</c> by proteinModels and rgiModels;
@@ -128,6 +150,29 @@ public record ResistanceGeneItem(
     string? ModelType = null,
     string? Mutation = null,
     bool? Nudged = null);
+
+/// <summary>One open reading frame reported by find_resistance_genes_in_contigs (1-based inclusive contig
+/// coordinates; <c>Partial</c> = Prodigal's left/right end flags).</summary>
+public record ContigOrfItem(
+    string OrfId, string ContigId, int Start, int End, string Strand, string Partial, string ProteinSequence);
+
+/// <summary>One hit of find_resistance_genes_in_contigs. <c>Hit.GeneId</c> is the ORF id (protein models) or the contig
+/// id (rRNA models); the other fields are RGI's contig columns (null for rRNA hits).</summary>
+public record ContigResistanceHit(
+    ResistanceGeneItem Hit,
+    string ContigId,
+    int? Start = null,
+    int? End = null,
+    string? Strand = null,
+    string? Note = null,
+    int? PossibleStart = null,
+    int? PossibleEnd = null,
+    string? PossibleProteinSequence = null,
+    string? MissedBases = null);
+
+/// <summary>Result of find_resistance_genes_in_contigs.</summary>
+public record FindResistanceGenesInContigsResult(
+    bool Metagenomic, IReadOnlyList<ContigOrfItem> Orfs, IReadOnlyList<ContigResistanceHit> Hits);
 
 /// <summary>Result of find_resistance_genes.</summary>
 public record FindResistanceGenesResult(IReadOnlyList<ResistanceGeneItem> Items);
@@ -404,5 +449,87 @@ public record FindPointMutationsResult(
     string Results,
     string Table);
 
-/// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>.</summary>
-public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report);
+/// <summary>A sequencing read; qualities is the FASTQ quality line (omit for FASTA).</summary>
+public record SequencingReadInput(string Sequence, string? Qualities = null);
+
+/// <summary>An acquired resistance gene found in reads (identity and coverage 0-1, as find_resistance_genes).</summary>
+public record ReadResistanceItem(
+    string Gene, string AntibioticClass, string ReferenceId, double Identity, double Coverage, double Depth,
+    int ReferenceLength, int ReferenceStart, int ReferenceEnd, int AlignmentLength, int Gaps, long Score, double QValue,
+    double PValue, string Consensus);
+
+/// <summary>Result of find_resistance_genes_in_reads.</summary>
+public record FindResistanceGenesInReadsResult(IReadOnlyList<ReadResistanceItem> Hits);
+
+/// <summary>A gene found in reads by find_point_mutations_in_reads (identity and coverage in percent).</summary>
+public record PointFinderReadRegionItem(
+    string Gene, string ReferenceId, double Identity, double Coverage, double Depth, int AlignmentLength,
+    int ReferenceLength, int ReferenceStart, int ReferenceEnd);
+
+/// <summary>Result of find_point_mutations_in_reads.</summary>
+public record FindPointMutationsInReadsResult(
+    IReadOnlyList<PointFinderReadRegionItem> Regions,
+    IReadOnlyList<PointFinderVariantItem> Variants,
+    IReadOnlyList<PointFinderPhenotypeItem> Phenotypes,
+    string Results,
+    string Table);
+
+/// <summary>Result of find_amr_elements; <c>Report</c> is the tab-separated report of <c>amrfinder</c>, <c>MutationAllReport</c> the
+/// <c>--mutation_all</c> table (null unless requested).</summary>
+public record FindAmrElementsResult(IReadOnlyList<Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.AmrFinderHit> Hits, string Report,
+    string? MutationAllReport = null, IReadOnlyList<string>? Organisms = null);
+
+/// <summary>A DisinFinder database as file contents: the gene files (<c>&lt;name&gt;.fsa</c>), <c>phenotypes.txt</c>,
+/// <c>disinfectant_classes.txt</c> and <c>config</c>.</summary>
+public record DisinFinderDatabaseInput(
+    IReadOnlyList<ResFinderDatabaseFasta> DatabaseFasta,
+    string PhenotypesTxt,
+    string ClassesTxt,
+    string? ConfigTxt = null);
+
+/// <summary>One gene file of a ResFinder database: its name without <c>.fsa</c> and its content.</summary>
+public record ResFinderDatabaseFasta(string Database, string Fasta);
+
+/// <summary>A ResFinder database (<c>resfinder_db</c>) as file contents.</summary>
+public record ResFinderDatabaseInput(
+    IReadOnlyList<ResFinderDatabaseFasta> DatabaseFasta,
+    string PhenotypesTxt,
+    string AntibioticClassesTxt,
+    string? ConfigTxt = null,
+    string? PhenotypePanelsTxt = null,
+    DisinFinderDatabaseInput? Disinfectant = null);
+
+/// <summary>A gene ResFinder found (identity and coverage in percent; contig positions 0 for read input).</summary>
+public record ResFinderGeneItem(
+    string Finder, string Database, string ReferenceId, string Gene, double Identity, double Coverage,
+    int AlignmentLength, int ReferenceLength, int ReferenceStart, int ReferenceEnd, string? ContigId, int ContigStart,
+    int ContigEnd, double? Depth, int? SplitLength);
+
+/// <summary>Predicted phenotype for one antibiotic.</summary>
+public record ResFinderPhenotypeItem(
+    string Antibiotic, IReadOnlyList<string> Classes, bool Resistant, int Match, bool SpeciesRelevant,
+    IReadOnlyList<string> Genes, IReadOnlyList<string> Variants);
+
+/// <summary>The text files of the acquired or disinfectant search.</summary>
+public record ResFinderFilesItem(
+    string ResultsTab, string ResultsTable, string Results, string ResistanceGeneSequences, string HitInGenomeSequences);
+
+/// <summary>Result of <c>run_resfinder</c> / <c>run_resfinder_on_reads</c>: genes, point mutations, phenotypes and
+/// ResFinder's result files.</summary>
+public record RunResFinderResult(
+    IReadOnlyList<ResFinderGeneItem> Genes,
+    IReadOnlyList<PointFinderVariantItem> Variants,
+    IReadOnlyList<ResFinderPhenotypeItem> Phenotypes,
+    string ResultSummary,
+    string Json,
+    string PhenotypeTable,
+    string? SpeciesPhenotypeTable,
+    ResFinderFilesItem? ResFinderFiles,
+    ResFinderFilesItem? DisinFinderFiles,
+    string? PointFinderResults,
+    string? PointFinderTable);
+
+/// <summary>The report files of <c>rgi bwt</c> (find_resistance_alleles_in_reads).</summary>
+public record FindResistanceAllelesInReadsResult(
+    string AlleleMappingData, string GeneMappingData, string AlleleMappingJson, string ReferenceMappingStats,
+    string OverallMappingStats, string ArtifactsMappingStats, string? BaitsMappingStats);

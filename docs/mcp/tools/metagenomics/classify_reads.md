@@ -39,7 +39,7 @@ ones, and calls supported by fewer than `minimumHitGroups` hit groups are left u
 | `k` | integer | No | k-mer length (default 31; 35 in minimizer mode). |
 | `minimizerLength` | integer | No | Kraken 2 minimizer mode (kraken2 default 31): the database holds minimizers (from `build_kmer_database` with the same `k` / `minimizerLength` / seed). |
 | `minimizerSpaces` | integer | No | Minimizer mode: masked spaced-seed positions (default 7, at most `minimizerLength`/4). |
-| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, overrides `minimizerSpaces`. |
+| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, instead of `minimizerSpaces`. |
 | `minimumHitGroups` | integer | No | Minimizer mode: kraken2 `--minimum-hit-groups` (default 2). |
 | `confidenceThreshold` | number | No | Kraken `--confidence` in [0, 1]: the label moves up until its clade holds `ceil(T * Q)` k-mers, else unclassified (default 0). |
 | `paired` | boolean | No | Every read carries `mate2`; both mates are one fragment, no k-mer spans the junction (default false). |
@@ -58,11 +58,15 @@ ones, and calls supported by fewer than `minimumHitGroups` hit groups are left u
 
 ## Errors
 
+A `kmerDatabase` key whose length is not `k` (`minimizerLength` in minimizer mode) is rejected: it could match nothing.
+
 | Code | Message |
 |------|---------|
 | 1002 | `k` must be positive, `confidenceThreshold` in [0, 1] (`ArgumentOutOfRangeException`). |
 | 1001 | `mate2` present / absent inconsistently with `paired` (`ArgumentException`). |
 | 1003 | A required argument is null (`ArgumentNullException`). |
+
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `minimizerSpaces`, `spacedSeedTemplate` without `minimizerLength`; `spacedSeedTemplate` with a non-default `minimizerSpaces`; `minimumHitGroups` without `minimizerLength`.
 
 ## Example
 

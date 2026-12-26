@@ -75,7 +75,8 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
 
 | Item | Detail |
 |------|--------|
-| SIFT, PolyPhen-2, CADD | Not computed (null): they need homology search and trained models. Supply them on the annotation. |
+| SIFT | Computed only from an alignment of homologs that the caller supplies ([SIFT.md](SIFT.md), `BuildSiftProfile`, `WithSiftScore`, MCP `predict_sift`); no homolog search. |
+| PolyPhen-2, CADD | Not computed (null): trained models over licensed / multi-GB data. Supply them on the annotation. |
 | Regulatory features | `AnnotateRegulatoryElements` reports the ensembl-variation terms; which regions are motif features is taken from the region type (`motif_feature`, `MotifFeature`, `TFBS`). Because alleles are fully minimised, an unanchored duplication representation (`X` > `XX`) is read as an insertion for overlap (VEP keeps the `X` span). |
 | splice_region | Reported whenever any intron of the transcript satisfies SO:0001630; VEP's flag is overwritten by the last intron visited, so VEP omits it in some multi-intron cases. |
 | Overlap with no predicate | `sequence_variant` (VEP prints `intergenic_variant`). |

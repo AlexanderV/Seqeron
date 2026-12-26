@@ -233,6 +233,11 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   rounding noise after a signature was removed, one the sign rule of the first singular pair.
 - WP33 added overloads that take catalogs and signatures with channel labels for the fits, the extraction, the rank selection, the matching and the assignment (F176). The chain test uses them and compares the fits of the samples too
   (`SampleFits`, key `fits` of the 12 stored cases, written by the same run of `sigProfilerExtractor()`).
+- WP34 extended the step to the other classes and to `cosmic_fit`. Two defects: `GetLabelledSignatures()` and `NameDeNovoSignatures` called signatures with 78, 83, 48 or 32 channels `SBS96A` (F180), and `AssignSignatures`
+  ignored `ExcludedSignatures` (F181). Added: the probabilities per channel and per mutation (F182), SBS-1536 and SBS-288 with collapsing to SBS-96 (F183), labelled overloads of `AssignSignatures` and `DecomposeSignatures`, and
+  the subgroups as `SignatureSubgroups` (F184). Oracle: `spa_analyze()` on 700 random cases of ten combinations of class and collapsing, each with the chain after the extraction and with `cosmic_fit`: the same names, signatures,
+  novel signatures and activities in 1 452 decompositions and 4 218 refitted samples, probabilities within 6e-15 (45 cases stored). `SelectRank` with 1 536 channels: 8 cases, 12 ranks, no difference.
+  All 22 mutants of this package fail a test (2026-12-26); for one of them, the channel labels of the decomposition in the chain, an assertion was added.
 - The cophenetic correlation agrees with R `hclust` on 4 678 matrices, 4 641 of them with equal distances (1.4e-14). The
   average linkage of the Infrastructure library gives another value for 1 099 of them, up to 0.095, and is not used here.
 - Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:

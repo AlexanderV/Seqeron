@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_resistance_genes_in_contigs",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindResistanceGenesInContigs",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiContigs.cs",
+  "description": "CARD RGI on nucleotide contigs (rgi main -t contig): Prodigal-procedure ORF calling, CARD protein models on the ORF proteins with the Strict-to-Perfect nudge, rRNA gene variant models on the contigs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Contigs (geneId = contig name, nucleotide sequence).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence"
+          ]
+        }
+      },
+      "rgiModels": {
+        "type": "array",
+        "description": "CARD models (protein types and rrna_gene_variant).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "modelType": {
+              "type": "string",
+              "enum": [
+                "protein_homolog",
+                "protein_variant",
+                "protein_overexpression",
+                "rrna_gene_variant"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            },
+            "bitScoreCutoff": {
+              "type": "number"
+            },
+            "snps": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "dnaSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "isPartial": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "modelType",
+            "id",
+            "sequence",
+            "name",
+            "antibioticClass",
+            "bitScoreCutoff"
+          ]
+        }
+      },
+      "lowQuality": {
+        "type": "boolean",
+        "default": false,
+        "description": "RGI --low_quality: metagenomic ORF calling."
+      },
+      "includeLoose": {
+        "type": "boolean",
+        "default": false
+      },
+      "includeNudge": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "contigs",
+      "rgiModels"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "metagenomic": {
+        "type": "boolean"
+      },
+      "orfs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "orfId": {
+              "type": "string"
+            },
+            "contigId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string"
+            },
+            "partial": {
+              "type": "string"
+            },
+            "proteinSequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "orfId",
+            "contigId",
+            "start",
+            "end",
+            "strand",
+            "partial",
+            "proteinSequence"
+          ]
+        }
+      },
+      "hits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "hit": {
+              "type": "object",
+              "properties": {
+                "geneId": {
+                  "type": "string"
+                },
+                "resistanceGene": {
+                  "type": "string"
+                },
+                "antibioticClass": {
+                  "type": "string"
+                },
+                "identity": {
+                  "type": "number"
+                },
+                "coverage": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "queryStart": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "queryEnd": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "referenceStart": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "referenceEnd": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "reverseStrand": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "bitScore": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "eValue": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "modelType": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mutation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nudged": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "geneId",
+                "resistanceGene",
+                "antibioticClass",
+                "identity"
+              ]
+            },
+            "contigId": {
+              "type": "string"
+            },
+            "start": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "end": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "strand": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "possibleStart": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "possibleEnd": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "possibleProteinSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "missedBases": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "hit",
+            "contigId"
+          ]
+        }
+      }
+    },
+    "required": [
+      "metagenomic",
+      "orfs",
+      "hits"
+    ]
+  }
+}

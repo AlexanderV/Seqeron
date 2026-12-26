@@ -135,6 +135,7 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the 
 | Real-valued catalogs; the binomial scheme divided by the truncated total | F120 (WP22) | Integral input unchanged to the last bit |
 | Four more schemes (Poisson and multinomial weights, channels, residuals); stepwise and likelihood-ratio fits of sigminer; Poisson means above the limit of NumPy refused | F121–F124 (WP23) | MSA with NumPy 2.5.3, 9 240 cases: tables equal to the last bit, exposures within 1.4e-13; sigminer: 36 093 fits and 2 716 bootstrap runs within 3.2e-14, except 2 fits with interchangeable signatures. 31 of 32 mutants fail a test |
 | Interval in the chain from variants to processes; catalogs and signatures with labels | F125 (WP24), F176 (WP33) | 12 stored cases against MSA and `numpy.percentile` |
+| `RefitExposures` and `BootstrapExposureReplicates` for a catalog and signatures with labels | F184 (WP34) | Equal to the overloads for vectors, with every option |
 
 - `Channels` and `MultinomialWeights` presume exchangeable channels, their replicates scatter around a flat catalog; the document advises against them for intervals.
 - For the owner: the schemes, the signature selection and the interval rules follow the code of MSA, which is GPL-3 (F165).

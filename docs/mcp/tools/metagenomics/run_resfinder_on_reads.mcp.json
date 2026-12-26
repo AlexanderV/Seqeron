@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "run_resfinder_on_reads",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.RunResFinderOnReads",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ResFinderRun.cs",
+  "description": "Run the whole ResFinder 4.7.3 analysis directly on sequencing reads: the reads are mapped as by KMA 1.4.14 to every ResFinder database (and DisinFinder, PointFinder), then the predicted resistance per antibiotic is derived. Returns the same results as run_resfinder.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Single-end reads, or the first reads of the pairs (sequence + FASTQ qualities; omit qualities for FASTA).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        }
+      },
+      "database": {
+        "description": "The ResFinder database (resfinder_db) as file contents.",
+        "type": "object",
+        "properties": {
+          "databaseFasta": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "database": {
+                  "type": "string"
+                },
+                "fasta": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "database",
+                "fasta"
+              ]
+            }
+          },
+          "phenotypesTxt": {
+            "type": "string"
+          },
+          "antibioticClassesTxt": {
+            "type": "string"
+          },
+          "configTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "phenotypePanelsTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "disinfectant": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "databaseFasta": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/database/properties/databaseFasta/items"
+                }
+              },
+              "phenotypesTxt": {
+                "type": "string"
+              },
+              "classesTxt": {
+                "type": "string"
+              },
+              "configTxt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "databaseFasta",
+              "phenotypesTxt",
+              "classesTxt"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "databaseFasta",
+          "phenotypesTxt",
+          "antibioticClassesTxt"
+        ]
+      },
+      "mates": {
+        "description": "Second reads of the pairs, in the same order (omit for single-end).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "pointDatabase": {
+        "description": "PointFinder species database: also report point mutations (ResFinder -c).",
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "genesTxt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mutationTable": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "geneFasta": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "gene": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fasta": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "gene",
+                "fasta"
+              ]
+            }
+          },
+          "rnaGenesTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "antibioticClassesTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "tableFormat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": "phenotypes"
+          }
+        },
+        "required": [
+          "genesTxt",
+          "mutationTable",
+          "geneFasta"
+        ],
+        "default": null
+      },
+      "species": {
+        "description": "Species, a name or ResFinder abbreviation such as ecoli (-s); selects the phenotype panel.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "acquired": {
+        "description": "Search acquired resistance genes (-acq).",
+        "type": "boolean",
+        "default": true
+      },
+      "identityThreshold": {
+        "description": "Minimum identity 0-1 of a gene (-t; default 0.90).",
+        "type": "number",
+        "default": 0.9
+      },
+      "coverageThreshold": {
+        "description": "Minimum coverage 0-1 of a gene (-l; default 0.60).",
+        "type": "number",
+        "default": 0.6
+      },
+      "pointIdentityThreshold": {
+        "description": "Minimum identity 0-1 of a PointFinder gene (-t_p; default 0.80).",
+        "type": "number",
+        "default": 0.8
+      },
+      "pointCoverageThreshold": {
+        "description": "Minimum coverage 0-1 of a PointFinder gene (-l_p; ResFinder ignores it for reads).",
+        "type": "number",
+        "default": 0.6
+      },
+      "includeUnknownMutations": {
+        "description": "Report point mutations the database does not list as well (-u).",
+        "type": "boolean",
+        "default": false
+      },
+      "sampleName": {
+        "description": "Sample name written in the tables.",
+        "type": "string",
+        "default": "reads.fq"
+      },
+      "outputAlignments": {
+        "description": "Put the alignments in the JSON result (--output_aln).",
+        "type": "boolean",
+        "default": false
+      },
+      "nanopore": {
+        "description": "Long third-generation reads (--nanopore).",
+        "type": "boolean",
+        "default": false
+      },
+      "templateFasta": {
+        "description": "Content of every *.fsa file of the PointFinder species directory in file-name order, to reproduce its KMA index (see find_point_mutations_in_reads).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      }
+    },
+    "required": [
+      "reads",
+      "database"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    {
+      "code": "InvalidArgument",
+      "message": "A required argument is missing, a database file is duplicated or invalid, a found gene has no phenotype row, or a threshold is outside 0-1."
+    }
+  ],
+  "examples": [
+    {
+      "input": {
+        "reads": [
+          {
+            "sequence": "TGAGAGTTTGCCAGTGCACCAAGTCCCGGACGTCGCCGCTCCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGAC",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "AAGTCCCGGACGTCGCCGCTCCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "CCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAAC",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "CAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "AACAATCGAGATATTAAGACACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "ACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "GTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "TCGCCTTGAACAACTCGACGGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAAAAAACTAGATTTCTGGATAG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "GTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAAAAAACTAGATTTCTGGATAGTGATGAAATGCAGATGCGAA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "TTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAAAAAACTAGATTTCTGGATAGTGATGAAATGCAGATGCGAACGCTGAGTGTATGTCGGTCA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          }
+        ],
+        "database": {
+          "databaseFasta": [
+            {
+              "database": "quinolone",
+              "fasta": ">qnrT_1_FIXQ01\nCCTACTACTCTCACCCCTTGCAAGAAATGGATCAGCTTCAAACAATCGAGATATTAAGACACGGTGTTAACAATACAATAATCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACGGTTCTCAAAAACACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAACAAACTAGATTTCTGGATAG\n"
+            }
+          ],
+          "phenotypesTxt": "Gene_accession no.\tClass\tPhenotype\tPMID\tMechanism of resistance\tNotes\tRequired_gene\naac(9)-T_1_FIXA01\tAminoglycoside\tGentamicin, Tobramycin\t1001\tEnzymatic modification\tnote A\t\nqnrT_1_FIXQ01\tQuinolone\tCiprofloxacin\t2002, 2003\tTarget protection\t\t\nblaT_1_FIXB01\tBeta-lactam\tAmpicillin, Unknown Beta-lactam\t3003\tEnzymatic inactivation\tnote B\t\n",
+          "antibioticClassesTxt": "Aminoglycoside\tUnknown Aminoglycoside\tGentamicin\tTobramycin\nBeta-lactam\tUnknown Beta-lactam\tAmpicillin\tCefotaxime\nQuinolone\tUnknown Quinolone\tCiprofloxacin\tNalidixic acid\nMacrolide\tUnknown Macrolide\tErythromycin\n"
+        }
+      },
+      "output": {
+        "genes": [
+          {
+            "finder": "ResFinder",
+            "database": "quinolone",
+            "referenceId": "qnrT_1_FIXQ01",
+            "gene": "qnrT",
+            "identity": 98,
+            "coverage": 100,
+            "alignmentLength": 200,
+            "referenceLength": 200,
+            "referenceStart": 1,
+            "referenceEnd": 201,
+            "contigStart": 0,
+            "contigEnd": 0,
+            "depth": 4.4
+          }
+        ],
+        "variants": [],
+        "phenotypes": [
+          {
+            "antibiotic": "gentamicin",
+            "classes": [
+              "aminoglycoside"
+            ],
+            "resistant": false,
+            "match": 0,
+            "speciesRelevant": true,
+            "genes": [],
+            "variants": []
+          },
+          {
+            "antibiotic": "tobramycin",
+            "classes": [
+              "aminoglycoside"
+            ],
+            "resistant": false,
+            "match": 0,
+            "speciesRelevant": true,
+            "genes": [],
+            "variants": []
+          },
+          {
+            "antibiotic": "ciprofloxacin",
+            "classes": [
+              "quinolone"
+            ],
+            "resistant": true,
+            "match": 2,
+            "speciesRelevant": true,
+            "genes": [
+              "qnrT (qnrT_FIXQ01)"
+            ],
+            "variants": []
+          },
+          {
+            "antibiotic": "ampicillin",
+            "classes": [
+              "beta-lactam"
+            ],
+            "resistant": false,
+            "match": 0,
+            "speciesRelevant": true,
+            "genes": [],
+            "variants": []
+          },
+          {
+            "antibiotic": "unknown beta-lactam",
+            "classes": [
+              "beta-lactam"
+            ],
+            "resistant": false,
+            "match": 0,
+            "speciesRelevant": true,
+            "genes": [],
+            "variants": []
+          }
+        ],
+        "resultSummary": "CIP",
+        "json": "{\"type\":\"software_result\",\"software_name\":\"ResFinder\",\"software_version\":\"4.7.3\",\"software_commit\":\"unknown\",\"run_date\":\"2026-12-25\",\"key\":\"ResFinder-4.7.3\",\"databases\":{\"ResFinder-unknown\":{\"type\":\"database\",\"key\":\"ResFinder-unknown\",\"database_name\":\"ResFinder\",\"database_version\":\"unknown\",\"database_commit\":\"unknown\"}},\"seq_regions\":{\"qnrT;;1;;FIXQ01\":{\"type\":\"seq_region\",\"gene\":true,\"key\":\"qnrT;;1;;FIXQ01\",\"ref_id\":\"qnrT_1_FIXQ01\",\"name\":\"qnrT\",\"ref_database\":[\"ResFinder-unknown\"],\"identity\":98,\"alignment_length\":200,\"ref_seq_length\":200,\"ref_start_pos\":1,\"ref_end_pos\":201,\"coverage\":100,\"grade\":2,\"pmids\":[\"2002\",\"2003\"],\"notes\":[\"\"],\"phenotypes\":[\"ciprofloxacin\"],\"ref_acc\":\"FIXQ01\",\"depth\":4.4}},\"seq_variations\":{},\"phenotypes\":{\"gentamicin\":{\"type\":\"phenotype\",\"category\":\"amr\",\"key\":\"gentamicin\",\"amr_classes\":[\"aminoglycoside\"],\"amr_resistance\":\"gentamicin\",\"amr_resistant\":false,\"amr_species_relevant\":true,\"grade\":0,\"seq_regions\":[],\"seq_variations\":[],\"ref_database\":[]},\"tobramycin\":{\"type\":\"phenotype\",\"category\":\"amr\",\"key\":\"tobramycin\",\"amr_classes\":[\"aminoglycoside\"],\"amr_resistance\":\"tobramycin\",\"amr_resistant\":false,\"amr_species_relevant\":true,\"grade\":0,\"seq_regions\":[],\"seq_variations\":[],\"ref_database\":[]},\"ciprofloxacin\":{\"type\":\"phenotype\",\"category\":\"amr\",\"key\":\"ciprofloxacin\",\"amr_classes\":[\"quinolone\"],\"amr_resistance\":\"ciprofloxacin\",\"amr_resistant\":true,\"amr_species_relevant\":true,\"grade\":2,\"seq_regions\":[\"qnrT;;1;;FIXQ01\"],\"seq_variations\":[],\"ref_database\":[\"ResFinder-unknown\"]},\"ampicillin\":{\"type\":\"phenotype\",\"category\":\"amr\",\"key\":\"ampicillin\",\"amr_classes\":[\"beta-lactam\"],\"amr_resistance\":\"ampicillin\",\"amr_resistant\":false,\"amr_species_relevant\":true,\"grade\":0,\"seq_regions\":[],\"seq_variations\":[],\"ref_database\":[]},\"unknown beta-lactam\":{\"type\":\"phenotype\",\"category\":\"amr\",\"key\":\"unknown beta-lactam\",\"amr_classes\":[\"beta-lactam\"],\"amr_resistance\":\"unknown beta-lactam\",\"amr_resistant\":false,\"amr_species_relevant\":true,\"grade\":0,\"seq_regions\":[],\"seq_variations\":[],\"ref_database\":[]}},\"software_executions\":{\"da39a3ee5e6b4b0d3255bfef95601890afd80709\":{\"type\":\"software_exec\",\"key\":\"da39a3ee5e6b4b0d3255bfef95601890afd80709\",\"command\":\"\",\"parameters\":{\"acquired\":true,\"point\":false,\"disinf\":false,\"species\":null,\"sample_name\":\"reads.fq\",\"method\":\"kma\",\"rf_gene_id\":0.9,\"rf_gene_cov\":0.6,\"rf_overlap\":30,\"output_aln\":false}}},\"aln_hits\":{},\"result_summary\":\"CIP\"}",
+        "phenotypeTable": "# ResFinder phenotype results.\n# Sample: reads.fq\n# \n# The phenotype 'No resistance' should be interpreted with\n# caution, as it only means that nothing in the used\n# database indicate resistance, but resistance could exist\n# from 'unknown' or not yet implemented sources.\n# \n# The 'Match' column stores one of the integers 0, 1, 2, 3.\n#      0: No match found\n#      1: Match < 100% ID AND match length < ref length\n#      2: Match = 100% ID AND match length < ref length\n#      3: Match = 100% ID AND match length = ref length\n# If several hits causing the same resistance are found,\n# the highest number will be stored in the 'Match' column.\n\n# Antimicrobial\tClass\tWGS-predicted phenotype\tMatch\tGenetic background\ngentamicin\taminoglycoside\tNo resistance\t0\t\ntobramycin\taminoglycoside\tNo resistance\t0\t\nciprofloxacin\tquinolone\tResistant\t2\tqnrT (qnrT_FIXQ01)\nampicillin\tbeta-lactam\tNo resistance\t0\t\nunknown beta-lactam\tbeta-lactam\tNo resistance\t0\t\n",
+        "resFinderFiles": {
+          "resultsTab": "Resistance gene\tIdentity\tAlignment Length/Gene Length\tCoverage\tPosition in reference\tContig\tPosition in contig\tPhenotype\tAccession no.\nqnrT\t98.00\t200/200\t100.0\t1..201\tNA\tNA..NA\tCiprofloxacin\tFIXQ01\n",
+          "resultsTable": "quinolone\nResistance gene\tIdentity\tAlignment Length/Gene Length\tCoverage\tPosition in reference\tContig\tPosition in contig\tPhenotype\tAccession no.\nqnrT\t98.00\t200/200\t100.0\t1..201\tNA\tNA..NA\tCiprofloxacin\tFIXQ01\n\n",
+          "results": "+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+\n|                                                                                 quinolone                                                                                  |\n+-------------------+------------+--------------------------------+------------+-------------------------+----------+----------------------+---------------+-----------------+\n| Resistance gene   |   Identity | Alignment Length/Gene Length   |   Coverage | Position in reference   | Contig   | Position in contig   | Phenotype     | Accession no.   |\n|-------------------+------------+--------------------------------+------------+-------------------------+----------+----------------------+---------------+-----------------|\n| qnrT              |         98 | 200/200                        |        100 | 1..201                  | NA       | NA..NA               | Ciprofloxacin | FIXQ01          |\n+-------------------+------------+--------------------------------+------------+-------------------------+----------+----------------------+---------------+-----------------+\n\n##################### quinolone #####################\nqnrT, ID: 98.00 %, Alignment Length/Gene Length: 200/200, Coverage: 100.0, Positions in reference: 1..201, Contig name: NA, Position: NA..NA\n\nCCTACTACTCTCACCCCTTGCAAGAAATGGATCAGCTTCAAACAATCGAGATATTAAGAC\n||||||||||||||||||||||||||||||_|||||||||||||||||||||||||||||\nCCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGAC\n\nACGGTGTTAACAATACAATAATCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACG\n||||||||||||||||||||_|||||||||||||||||||||||||||||||||||||||\nACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACG\n\nGTTCTCAAAAACACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAA\n||||||||||_|||||||||||||||||||||||||||||||||||||||||||||||||\nGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAA\n\nCAAACTAGATTTCTGGATAG\n_|||||||||||||||||||\nAAAACTAGATTTCTGGATAG\n\n\n",
+          "resistanceGeneSequences": ">qnrT_FIXQ01\nCCTACTACTCTCACCCCTTGCAAGAAATGGATCAGCTTCAAACAATCGAGATATTAAGAC\nACGGTGTTAACAATACAATAATCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACG\nGTTCTCAAAAACACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAA\nCAAACTAGATTTCTGGATAG\n",
+          "hitInGenomeSequences": ">qnrT, ID: 98.00 %, Alignment Length/Gene Length: 200/200, Coverage: 100.0, Positions in reference: 1..201, Contig name: NA, Position: NA..NA\nCCTACTACTCTCACCCCTTGCAAGAAATGGTTCAGCTTCAAACAATCGAGATATTAAGAC\nACGGTGTTAACAATACAATAGTCAGCAAAATAGTGTAAACTCGCCTTGAACAACTCGACG\nGTTCTCAAAACCACCACCAATTATCGCCAAGGTCTTGGGGTAGTAAGCGCCGTAGCTGAA\nAAAACTAGATTTCTGGATAG\n"
+        }
+      }
+    }
+  ]
+}

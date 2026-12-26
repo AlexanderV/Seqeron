@@ -4116,6 +4116,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1672"
   },
   {
+    "tool": "cut_up_contigs",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.CutUpContigs",
+    "docPath": "docs/mcp/tools/metagenomics/cut_up_contigs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs"
+  },
+  {
     "tool": "differential_abundance",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.DifferentialAbundance",
@@ -4179,11 +4186,39 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.PointFinder.cs"
   },
   {
+    "tool": "find_point_mutations_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindPointMutationsInReads",
+    "docPath": "docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs"
+  },
+  {
+    "tool": "find_resistance_alleles_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RgiBwtReport",
+    "docPath": "docs/mcp/tools/metagenomics/find_resistance_alleles_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiBwt.cs"
+  },
+  {
     "tool": "find_resistance_genes",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
     "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs"
+  },
+  {
+    "tool": "find_resistance_genes_in_contigs",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindResistanceGenesInContigs",
+    "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.RgiContigs.cs"
+  },
+  {
+    "tool": "find_resistance_genes_in_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads",
+    "docPath": "docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs"
   },
   {
     "tool": "find_significant_taxa",
@@ -4242,11 +4277,32 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L2030"
   },
   {
+    "tool": "merge_cutup_clustering",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.MergeCutupClustering",
+    "docPath": "docs/mcp/tools/metagenomics/merge_cutup_clustering.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs"
+  },
+  {
     "tool": "predict_functions",
     "server": "Metagenomics",
     "methodId": "MetagenomicsAnalyzer.PredictFunctions",
     "docPath": "docs/mcp/tools/metagenomics/predict_functions.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525"
+  },
+  {
+    "tool": "run_resfinder",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RunResFinder",
+    "docPath": "docs/mcp/tools/metagenomics/run_resfinder.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ResFinderRun.cs"
+  },
+  {
+    "tool": "run_resfinder_on_reads",
+    "server": "Metagenomics",
+    "methodId": "MetagenomicsAnalyzer.RunResFinderOnReads",
+    "docPath": "docs/mcp/tools/metagenomics/run_resfinder_on_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ResFinderRun.cs"
   },
   {
     "tool": "select_phylogenetic_markers",

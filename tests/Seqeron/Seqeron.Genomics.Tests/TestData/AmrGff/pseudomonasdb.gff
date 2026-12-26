@@ -1,0 +1,10 @@
+##gff-version 3
+c06	src	gene	101	1540	12.5	+	0	 Note = x;Alias=p08_fusion;locus=L6
+ c05	Protein Homology	gene	81	485	.	+	0	note=a b;Alias=p05_stop;locus=L0
+c01	Protein Homology	CDS	151	1011	12.5	+	0	Alias=p01_allele;locus=L1;partial=true
+c02	.	CDS	121	981	12.5	-	0	gene=abc; Alias=p03_blast;locus=L2;product=p q
+c07	.	gene	1071	1340	.	+	0	Alias="p10_stx";locus=L3;
+ c01	.	CDS	1102	1506	12.5	-	0	note=a b;Alias=p02_exact;locus=L4
+ c01	src	tRNA	x	y	.	?	.	Name=ignored
+c08	src	CDS	101	961	12.5	+	0	 Note = x;Alias=p06_curated_parent;locus=L7;partial=true
+c07	Protein Homology	CDS	101	1060	12.5	+	0	Alias=p09_stx;locus=L5
