@@ -303,6 +303,22 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Quirks of MACS3 locked by the oracle: `exclude` never tests the last fragment of a chromosome; `--pileup-short` divides the short signal in place before the HMM reads it; decoding chunks walk chromosomes in reverse order; the last accessible region is not written; probabilities pass through `%f` before the argmax; `merge_overlap` takes the later region's end, not the maximum.
 - Not provided: binary BAM input (B27 IO-BAM).
 
+## 10d. Audit R3-A3 (B15): `macs3 filterdup | randsample | predictd | pileup | bdgopt | cmbreps | bdgdiff`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `FilterDuplicateReads`, `FormatReadsAsBed` | Canonical | `macs3_commands_oracle.jsonl.gz` `filterdup_*` (20 runs, single-end and BEDPE: `--keep-dup` 0/1/2/3/all/auto, `-g`, `-s`): the `-o` BED text byte for byte, tag size; `auto -p` cases lock `max = scipy binom.ppf(1 - p)` and equality with MACS3's own output at the default p |
+| `RandomSampleReads` | Canonical | `randsample_*` (11 seeded runs, `-p` and `-n`, single-end and paired-end): output text byte for byte (chromosome order as discussed in Evidence) |
+| `PredictFragmentSize` | Canonical | `predictd_*` (10 runs): d (144-148), alternative sizes, `--d-min`, the not-enough-pairs failure, paired-end mean fragment length |
+| `PileupReads` | Canonical | `pileup_*` (8 runs, `--extsize`, `-B`, single-end and paired-end): bedGraph text |
+| `OperateBedGraph` | Canonical | `bdgopt_*` (27 runs: multiply/add/max/min with several parameters, no row merging) and `p2q_*` (3 runs against MACS3 3.0.2; the 3.1.0 output is stored beside it and differs) |
+| `CombineBedGraphReplicates` | Canonical | `cmbreps_*` (11 runs: fisher/max/mean, 2-4 replicates, shifted chromosome sets) |
+| `CallDifferentialPeaks`, `FormatDifferentialPeaks` | Canonical | `bdgdiff_*` (12 runs: cutoffs, min length, max gap, depth ratios): the three output files without the track line, scores to `%.6g` |
+
+- Tests: `EpigeneticsAnalyzer_MacsCommands_Tests` (19: the oracle matrix per command, hand-worked examples (keep-dup of a 5-tag set, a pileup of one read, p2q of two segments = `2 - log10(20)`, Fisher of two `-log10 p = 1` tracks = `-log10(0.01 (1 + 2 ln 10))`) and the argument errors); MCP `MacsCommandToolsTests` (14: keep-dup modes and BED text, paired-end fragments, seeded reproducibility and `-n == -p`, predictd paired-end and not-enough-pairs, pileup 5' extension and `-B`, bdgopt arithmetic without merging and p2q, cmbreps hand values, bdgdiff delegation, argument errors) plus the stdio contract and registration tests of the seven tools.
+- Documented MACS3 3.1.0 deviations: `p2q` rank update commented out (not copied); `filterdup` ignores `-p` in the auto rule (the API honours it); `randsample` walks single-end chromosomes in hash-randomised `set` order (ordinal order is the oracle's, selected with `PYTHONHASHSEED`).
+- Not provided: `macs3 callvar` (DOABLE, see B15.md R3-A3); binary BAM.
+
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
 Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2.5, Supplementary Fig. S1); AIMER 0.1.1 `examples/` (shipped

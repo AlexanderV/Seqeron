@@ -204,6 +204,13 @@
 | parse_alignment_reads | Annotation | EpigeneticsAnalyzer.ParseBedReads | Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40 | 0/0 | – | – | Build-Ready |
 | compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
 | refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326 | 0/0 | – | – | Build-Ready |
+| filter_duplicate_reads | Annotation | EpigeneticsAnalyzer.FilterDuplicateReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L76 | 0/0 | – | – | Build-Ready |
+| random_sample_reads | Annotation | EpigeneticsAnalyzer.RandomSampleReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L167 | 0/0 | – | – | Build-Ready |
+| predict_fragment_size | Annotation | EpigeneticsAnalyzer.PredictFragmentSize | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L221 | 0/0 | – | – | Build-Ready |
+| pileup_reads | Annotation | EpigeneticsAnalyzer.PileupReads | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L258 | 0/0 | – | – | Build-Ready |
+| bedgraph_operate | Annotation | EpigeneticsAnalyzer.OperateBedGraph | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L385 | 0/0 | – | – | Build-Ready |
+| combine_bedgraph_replicates | Annotation | EpigeneticsAnalyzer.CombineBedGraphReplicates | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507 | 0/0 | – | – | Build-Ready |
+| differential_peaks | Annotation | EpigeneticsAnalyzer.CallDifferentialPeaks | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |

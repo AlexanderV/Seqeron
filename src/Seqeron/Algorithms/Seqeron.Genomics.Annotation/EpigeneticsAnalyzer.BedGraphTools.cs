@@ -237,10 +237,33 @@ public static partial class EpigeneticsAnalyzer
         return (ends.ToArray(), treat.ToArray(), control.ToArray());
     }
 
+    // ScoreTrack.py LOG10_E (annotated cython.float but evaluated as the Python double 0.43429448190325176: with the float32 value 0.4342944920 the bdgdiff oracle
+    // differs in the last float bit of one region mean, with the double all 12 oracle runs agree).
+    private const double Log10E = 0.43429448190325176;
+
+    // ScoreTrack.logLR_asym: log10 likelihood ratio of Poisson rates x vs y, signed (negative when x < y); doubles inside, single precision out.
+    private static float AsymmetricLogLikelihoodRatio(float x, float y)
+    {
+        if (x > y)
+            return (float)((x * (Math.Log(x) - Math.Log(y)) + y - x) * Log10E);
+        if (x < y)
+            return (float)((x * (-Math.Log(x) + Math.Log(y)) - y + x) * Log10E);
+        return 0f;
+    }
+
+    // ScoreTrack.logLR_sym: the symmetric variant (always >= 0).
+    private static float SymmetricLogLikelihoodRatio(float x, float y)
+    {
+        if (x > y)
+            return (float)((x * (Math.Log(x) - Math.Log(y)) + y - x) * Log10E);
+        if (y > x)
+            return (float)((y * (Math.Log(x) - Math.Log(y)) + y - x) * Log10E);
+        return 0f;
+    }
+
     // ScoreTrackII.change_score_method (without the q table, which needs every chromosome).
     private static float[] ScoreSegments(int[] ends, float[] treat, float[] control, BedGraphComparison method, float pseudocount)
     {
-        const float Log10E = 0.43429448190325176f; // LOG10_E: cython.float
         var score = new float[ends.Length];
         for (int i = 0; i < score.Length; i++)
         {
@@ -266,27 +289,11 @@ public static partial class EpigeneticsAnalyzer
                     score[i] = (x + pseudocount) / (y + pseudocount);
                     break;
                 case BedGraphComparison.LogLikelihoodRatio:
-                {
-                    float a = x + pseudocount, b = y + pseudocount;
-                    if (a > b)
-                        score[i] = (float)((a * (Math.Log(a) - Math.Log(b)) + b - a) * Log10E);
-                    else if (a < b)
-                        score[i] = (float)((a * (-Math.Log(a) + Math.Log(b)) - b + a) * Log10E);
-                    else
-                        score[i] = 0f;
+                    score[i] = AsymmetricLogLikelihoodRatio(x + pseudocount, y + pseudocount);
                     break;
-                }
                 case BedGraphComparison.SymmetricLogLikelihoodRatio:
-                {
-                    float a = x + pseudocount, b = y + pseudocount;
-                    if (a > b)
-                        score[i] = (float)((a * (Math.Log(a) - Math.Log(b)) + b - a) * Log10E);
-                    else if (b > a)
-                        score[i] = (float)((b * (Math.Log(a) - Math.Log(b)) + b - a) * Log10E);
-                    else
-                        score[i] = 0f;
+                    score[i] = SymmetricLogLikelihoodRatio(x + pseudocount, y + pseudocount);
                     break;
-                }
                 case BedGraphComparison.Max:
                     score[i] = Math.Max(x, y);
                     break;

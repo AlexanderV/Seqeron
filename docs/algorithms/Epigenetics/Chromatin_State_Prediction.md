@@ -193,6 +193,19 @@ in MACS3, and the SPMR bedGraphs fed to `CompareBedGraphs(..., scalingFactor: de
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
 against the macs3 3.1.0 output files.
 
+*Sibling sub-commands (R3-A3).* `FilterDuplicateReads` (+ `FormatReadsAsBed`) is `macs3 filterdup` (`--keep-dup auto|all|N`; single-end tags keep the first element of
+every strand array even at 0, fragments the first of every run; MACS3 3.1.0 ignores `-p` in the auto rule, this API honours it), `RandomSampleReads` is `macs3 randsample`
+(`-p` / `-n`, numpy `RandomState` parity, one shared sampler with `callpeak --down-sample`), `PredictFragmentSize` is `macs3 predictd` (the `callpeak` model without
+duplicate filtering; paired-end: mean fragment length), `PileupReads` is `macs3 pileup` (`--extsize`, `-B`, fragments), `OperateBedGraph` is `macs3 bdgopt`
+(multiply, add, max, min, p2q), `CombineBedGraphReplicates` is `macs3 cmbreps` (fisher through `StatisticsHelper.Macs3ChiSquareEvenLogPValue`, max, mean) and
+`CallDifferentialPeaks` (+ `FormatDifferentialPeaks`) is `macs3 bdgdiff` (three log10 likelihood ratios in float32, the same helpers as `bdgcmp`). `CreateParsedReads` wraps
+intervals that did not come from a parser. All are checked against the files macs3 3.1.0 wrote on 102 simulated runs (`macs3_commands_oracle.jsonl.gz`). **MACS3 3.1.0
+regression:** `BedGraph.p2q` (also in the 3.0.3 and master sources) has the rank update `# k += l` commented out, so `bdgopt -m p2q` returns p - log10(N) instead of the
+Benjamini-Hochberg q-value; the implementation keeps the rank (MACS2 2.2.9.1 and MACS3 3.0.0-3.0.2, verified on MACS3 3.0.2). `bdgdiff` reproduces MACS3's pairing of a flagged
+row with the preceding segment (also in MACS2). MCP: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`,
+`combine_bedgraph_replicates`, `differential_peaks`. Not provided: `macs3 callvar` (needs the BAM reader of B27 or a SAM-text equivalent, the read-level genotype model
+and, for `--fermi auto|on`, a port of fermi-lite; left DOABLE, see B15.md row R3-A3).
+
 *HMMRATAC (R2-A3.6).* `CallHmmRatac` is `macs3 hmmratac` (Tarbell & Liu 2019, NAR 47:e91) on BEDPE fragments (`ReadInterval` / `ParsedReads`) or fragment-file
 records (`ParseFragFragments`, count-weighted `PETrackII`, `Barcodes`, `MaxCount`). Steps, each equal to MACS3 3.1.0: `--remove-dup` and blacklist
 (`-e`) filters; EM of the mono-/di-/tri-nucleosomal fragment-length means and stddevs on a seeded 10 % sample (`HMMR_EM`, float32, one-decimal rounding);
@@ -359,7 +372,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 
 ## MCP exposure
 
-MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`.
+MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`; sibling MACS3 commands: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`, `combine_bedgraph_replicates`, `differential_peaks` (with `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
 
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
 
