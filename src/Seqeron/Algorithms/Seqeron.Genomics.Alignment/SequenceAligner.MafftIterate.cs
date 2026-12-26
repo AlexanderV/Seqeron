@@ -25,6 +25,8 @@ public static partial class SequenceAligner
         internal double AutoSubalignment;
         internal double Cut;
         internal int RandomSeed;
+        /// <summary><c>dvtditr -p BESTFIRST</c>: every thread keeps the best alignment of its branches, the best one of a pass is taken.</summary>
+        internal bool BestFirst;
 
         /// <summary><c>arguments()</c> of <c>dndpre.c</c>: the penalties are not given by the script (the program uses the defaults of the scoring model).</summary>
         internal static MafftGlobals ParseDndpre(IReadOnlyList<string> argv)
@@ -48,15 +50,15 @@ public static partial class SequenceAligner
                         case ':': g.NWildcard = 1; break;
                         case 'K': break;
                         case 'I': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Nadd.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
                         case 'm': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = true; rest = true; break;
                         case 'M': g.MaxDist = CAtoi(Next()); rest = true; break;
-                        case 'C': g.Nthread = CAtoi(Next()); rest = true; break;
+                        case 'C': g.Nthread = k < argv.Count ? CAtoi(Next()) : throw g.MissingValue("myatoi"); rest = true; break;
                         case 'i': Next(); rest = true; break;
                         default:
                             // dndpre.c: "options: Check source file !" and exit( 1 ) for a letter the program does not know (the script passes -Q to it for --lastmultipair)
@@ -64,6 +66,7 @@ public static partial class SequenceAligner
                     }
                 }
             }
+            g.EndOfArguments(argv.Count - k, "options: Check source file !\n", oneAllowed: false);
             return g;
         }
 
@@ -75,7 +78,8 @@ public static partial class SequenceAligner
             g.PenaltyShiftFactor = 1000.0;
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -87,7 +91,7 @@ public static partial class SequenceAligner
                         case 'H': g.Subalignment = true; g.SubalignmentOffset = CAtoi(Next()); rest = true; break;
                         case 'K': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Niter.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'I': g.Niter = CAtoi(Next()); g.Report("niter = " + g.Niter.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q':
                             g.PenaltyShiftFactor = CAtof(Next());
                             if (g.PenaltyShiftFactor < 100.0 && g.PenaltyShiftFactor != 2.0)
@@ -97,15 +101,15 @@ public static partial class SequenceAligner
                             }
                             rest = true;
                             break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("poffset = " + g.Poffset.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("poffset = " + g.Poffset.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; g.Report("blosum " + g.Nblosum.ToString(CultureInfo.InvariantCulture) + " / kimura 200\n"); rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'm': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = true; g.Report("tm " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'C': g.Nthread = CAtoi(Next()); g.Report("nthread = " + g.Nthread.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 't': g.RandomSeed = CAtoi(Next()); g.Report("randomseed = " + g.RandomSeed.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'p': Next(); rest = true; break;
+                        case 'p': g.BestFirst = Next() == "BESTFIRST"; rest = true; break;
                         case 's': g.SpecificityConsideration = CAtof(Next()); rest = true; break;
                         case 'S': g.SpScoreOut = 1; break;
                         case 'a': g.Fmodel = 1; break;
@@ -133,12 +137,13 @@ public static partial class SequenceAligner
                         case 'w': g.FftWinSize = CAtoi(Next()); rest = true; break;
                         case ':': g.NWildcard = 1; break;
                         case 'O': break;
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of dvtditr is not available in this port.");
+                        default: g.IllegalOption(c, DvtditrLetters, "dvtditr"); illegal = true; break;
                     }
                 }
             }
             if (g.FastaThreshold < 0.0001)
                 g.Constraint = 0;
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options : Check source file!\n");
             return g;
         }
     }
@@ -170,6 +175,8 @@ public static partial class SequenceAligner
                 for (int i = 0; i < njob; i++)
                     seq[i] = SequenceCase.ToLowerAscii(seq[i]);
             g2.Constants(seq);
+            if (njob == 0)
+                throw SegmentationFault(DndpreCommandText); // --addfragments with multiple distances and no original sequence: a null pointer is read (valgrind)
             if (new MafftRun(g2).CheckAlphabet(seq) is { } unknownLetter)
                 throw unknownLetter;
             var helper = new MafftRun(g2);
@@ -307,7 +314,7 @@ public static partial class SequenceAligner
             return value;
         }
 
-        private static char CharAt(string s, int i) => i < s.Length ? s[i] : '\0';
+        private static char CharAt(string s, int i) => i >= 0 && i < s.Length ? s[i] : '\0';
 
         /// <summary><c>searchAnchors</c> (<c>mltaln9.c</c>): the windows of the alignment whose average column score exceeds the threshold (the alignment is cut at their centres; <c>dvtditr</c> refines the pieces one by one).</summary>
         private List<int> SearchAnchors(string[] seq)
@@ -418,6 +425,144 @@ public static partial class SequenceAligner
             double cut = G.Cut;
             if (G.Cooling != 0)
                 cut *= 2.0;
+
+            // The two groups of the branch (l, k) of the alignment bseq: the score of the old alignment, then (align) the new alignment in aseq and its score.
+            (bool Identical, double Old, double New) Realign(int l, int k, bool align)
+            {
+            if (locnjob == 2)
+            {
+                // distFromABranch for two sequences: the two branch lengths of the only node
+                distarr[0] = len[0][0];
+                distarr[1] = len[0][1];
+            }
+            else
+            {
+                stopol?.DistFromABranch(distarr, len, l, k);
+            }
+            var (memlist0, memlist1) = OneClusterAndTheOther(locnjob, topol, l, k);
+            int s1 = memlist0[0], s2 = memlist1[0];
+            if (smalldistmtx != null)
+            {
+                for (int i = 0; i < memlist0.Length; i++)
+                    for (int j = 0; j < memlist1.Length; j++)
+                    {
+                        int im = memlist0[i], jm = memlist1[j];
+                        smalldistmtx[i][j] = distarr[im] + distarr[jm]; // USEDISTONTREE (tddis.c): the distance of the two sequences from the branch
+                    }
+            }
+            if (G.Weight == 0)
+            {
+                for (int i = 0; i < locnjob; i++)
+                    effarr[i] = 1.0;
+                if (anyKozo)
+                    for (int i = 0; i < locnjob; i++)
+                        effarrKozo[i] = kozo![i] ? 1.0 : 0.0;
+            }
+            else if (G.Weight == 4)
+            {
+                stopol!.WeightFromABranch(effarr, l, k);
+                if (anyKozo)
+                    for (int i = 0; i < locnjob; i++)
+                        effarrKozo[i] = kozo![i] ? effarr[i] : 0.0; // a single weight
+            }
+            for (int i = 0; i < locnjob; i++)
+                aseq[i] = bseq[i];
+            int length = aseq[0].Length;
+            var mseq1 = new string[memlist0.Length];
+            var mseq2 = new string[memlist1.Length];
+            var effarr1 = new double[memlist0.Length];
+            var effarr2 = new double[memlist1.Length];
+            double[]? effarr1Kozo = null, effarr2Kozo = null;
+            if (anyKozo)
+            {
+                effarr1Kozo = new double[memlist0.Length];
+                effarr2Kozo = new double[memlist1.Length];
+                FastConjunctionKozo(memlist0, aseq, mseq1, effarr1, effarr, effarr1Kozo, effarrKozo);
+                FastConjunctionKozo(memlist1, aseq, mseq2, effarr2, effarr, effarr2Kozo, effarrKozo);
+            }
+            else
+            {
+                FastConjunction(memlist0, aseq, mseq1, effarr1, effarr, G.MinimumWeight);
+                FastConjunction(memlist1, aseq, mseq2, effarr2, effarr, G.MinimumWeight);
+            }
+            int clus1 = memlist0.Length, clus2 = memlist1.Length;
+            if (various != null)
+                ClassifyPairs(various, clus1, effarr1, clus2, effarr2, smalldistmtx!);
+            string[] scoreSeq1 = mseq1, scoreSeq2 = mseq2;
+            if (G.Alg == 'd')
+            {
+                // "Ichijiteki, koredeha scorecheck ga dekinai": the common gaps of both groups are removed in place, the score of the old alignment is taken over the old length from the buffers of the program (the NUL of
+                // the shortened row and what the rows held behind it before)
+                (scoreSeq1, mseq1) = CommonGapPickInPlace(mseq1);
+                (scoreSeq2, mseq2) = CommonGapPickInPlace(mseq2);
+            }
+            double mscore = IntergroupScore(scoreSeq1, scoreSeq2, effarr1, effarr2, clus1, clus2, length); // computed with -Z too ("Oscilation check no tame hitsuyou"): -Z only skips the score of the new alignment (tscore = mscore + 1)
+            if (!align)
+            {
+                // the worker scores the old alignment of a branch that it skips (and the importance of its blocks, which it does not need)
+                return (true, mscore, mscore);
+            }
+            double impmatchdouble = 0.0;
+            if (localhom != null && !G.UseFft)
+            {
+                // exit 1: without the FFT ("-t $randomseed" has taken "-F" when $randomseed is empty) the blocks are refused, by the check of the score when it is on (-Z of --sp turns it off), else by the alignment
+                throw new MafftProgramFailureException(G.ScoreCheck != 0 ? "not supported\n" : "Not supported\n");
+            }
+            else if (localhom != null && G.Alg == 'd')
+            {
+                // constraint == 2 with D__align: the importance matrix of the groups (imp_match_init_strictD, summed over the diagonal only when the score is checked), the dynamic program with the importance
+                if (G.ScoreCheck != 0)
+                    throw new NotSupportedException("The iterative refinement with D__align and the score check is not reachable from the script (--sp passes -Z).");
+                var shrink = ShrinkLocalHom(memlist0, memlist1, localhom);
+                var imp = FillImp(clus1, clus2, length, length, mseq1, mseq2, effarr1, effarr2, shrink, memlist0, memlist1, false, effarr1Kozo, effarr2Kozo, dmtx: true);
+                DAlign(G.NDisConsweightMulti, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, imp, ref impmatchdouble, 1, 1, various);
+            }
+            else if (localhom != null)
+            {
+                // msshrinklocalhom_fast_half, part_imp_match_init_strict, the importance on the diagonal of the groups' own alignment
+                var shrink = ShrinkLocalHom(memlist0, memlist1, localhom);
+                double oimpmatchdouble = 0.0;
+                PartFillImp(clus1, clus2, length, length, mseq1, mseq2, effarr1, effarr2, shrink, memlist0, memlist1, effarr1Kozo, effarr2Kozo);
+                for (int i = length - 1; i >= 0; i--)
+                    oimpmatchdouble += _partImpMtx![i][i];
+                if (G.ScoreCheck != 0)
+                    mscore = oimpmatchdouble + mscore;
+                FalignLocalHom(mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, out impmatchdouble, various);
+            }
+            else if (G.UseFft)
+                Falign(G.NDisConsweightMulti, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen);
+            else
+                throw new MafftProgramFailureException("\n\nUnexpected error.  Please contact katoh@ifrec.osaka-u.ac.jp\n\n\n"); // exit 1: without the FFT ("-t $randomseed" has taken "-F" when $randomseed is empty)
+            for (int i = 0; i < clus1; i++)
+                aseq[memlist0[i]] = mseq1[i];
+            for (int i = 0; i < clus2; i++)
+                aseq[memlist1[i]] = mseq2[i];
+            bool identity = aseq[s1] == bseq[s1] && aseq[s2] == bseq[s2];
+                length = mseq1[0].Length;
+                if (identity)
+                    return (true, mscore, mscore);
+                double tscore;
+                if (G.ScoreCheck != 0)
+                {
+                    tscore = IntergroupScore(mseq1, mseq2, effarr1, effarr2, clus1, clus2, length);
+                    if (localhom != null)
+                        tscore = impmatchdouble + tscore;
+                }
+                else
+                {
+                    tscore = mscore + 1.0;
+                }
+                if (double.IsNaN(mscore))
+                    throw new MafftProgramFailureException("\n\nmscore became NaN\n");
+                if (double.IsNaN(tscore))
+                    throw new MafftProgramFailureException("\n\ntscore became NaN\n");
+                return (false, mscore, tscore);
+            }
+
+            if (G.Nthread > 0)
+                return RefineWithOneWorker(locnjob, bseq, aseq, skipthisbranch, cut, Realign);
+            if (G.BestFirst)
+                throw new MafftProgramFailureException("Not implemented.  Try --thread 1 --bestfirst\n");
             for (int iterate = 0; iterate < G.Niter; iterate++)
             {
                 if (G.Cooling != 0)
@@ -443,144 +588,24 @@ public static partial class SequenceAligner
                             Report(" skip.      \r");
                             continue;
                         }
-                        if (locnjob == 2)
-                        {
-                            // distFromABranch for two sequences: the two branch lengths of the only node
-                            distarr[0] = len[0][0];
-                            distarr[1] = len[0][1];
-                        }
-                        else
-                        {
-                            stopol?.DistFromABranch(distarr, len, l, k);
-                        }
-                        var (memlist0, memlist1) = OneClusterAndTheOther(locnjob, topol, l, k);
-                        int s1 = memlist0[0], s2 = memlist1[0];
-                        if (smalldistmtx != null)
-                        {
-                            for (int i = 0; i < memlist0.Length; i++)
-                                for (int j = 0; j < memlist1.Length; j++)
-                                {
-                                    int im = memlist0[i], jm = memlist1[j];
-                                    smalldistmtx[i][j] = distarr[im] + distarr[jm]; // USEDISTONTREE (tddis.c): the distance of the two sequences from the branch
-                                }
-                        }
-                        if (G.Weight == 0)
-                        {
-                            for (int i = 0; i < locnjob; i++)
-                                effarr[i] = 1.0;
-                            if (anyKozo)
-                                for (int i = 0; i < locnjob; i++)
-                                    effarrKozo[i] = kozo![i] ? 1.0 : 0.0;
-                        }
-                        else if (G.Weight == 4)
-                        {
-                            stopol!.WeightFromABranch(effarr, l, k);
-                            if (anyKozo)
-                                for (int i = 0; i < locnjob; i++)
-                                    effarrKozo[i] = kozo![i] ? effarr[i] : 0.0; // a single weight
-                        }
-                        for (int i = 0; i < locnjob; i++)
-                            aseq[i] = bseq[i];
-                        int length = aseq[0].Length;
-                        var mseq1 = new string[memlist0.Length];
-                        var mseq2 = new string[memlist1.Length];
-                        var effarr1 = new double[memlist0.Length];
-                        var effarr2 = new double[memlist1.Length];
-                        double[]? effarr1Kozo = null, effarr2Kozo = null;
-                        if (anyKozo)
-                        {
-                            effarr1Kozo = new double[memlist0.Length];
-                            effarr2Kozo = new double[memlist1.Length];
-                            FastConjunctionKozo(memlist0, aseq, mseq1, effarr1, effarr, effarr1Kozo, effarrKozo);
-                            FastConjunctionKozo(memlist1, aseq, mseq2, effarr2, effarr, effarr2Kozo, effarrKozo);
-                        }
-                        else
-                        {
-                            FastConjunction(memlist0, aseq, mseq1, effarr1, effarr, G.MinimumWeight);
-                            FastConjunction(memlist1, aseq, mseq2, effarr2, effarr, G.MinimumWeight);
-                        }
-                        int clus1 = memlist0.Length, clus2 = memlist1.Length;
-                        if (various != null)
-                            ClassifyPairs(various, clus1, effarr1, clus2, effarr2, smalldistmtx!);
-                        string[] scoreSeq1 = mseq1, scoreSeq2 = mseq2;
-                        if (G.Alg == 'd')
-                        {
-                            // "Ichijiteki, koredeha scorecheck ga dekinai": the common gaps of both groups are removed in place, the score of the old alignment is taken over the old length from the buffers of the program (the NUL of
-                            // the shortened row and what the rows held behind it before)
-                            (scoreSeq1, mseq1) = CommonGapPickInPlace(mseq1);
-                            (scoreSeq2, mseq2) = CommonGapPickInPlace(mseq2);
-                        }
-                        double mscore = IntergroupScore(scoreSeq1, scoreSeq2, effarr1, effarr2, clus1, clus2, length); // computed with -Z too ("Oscilation check no tame hitsuyou"): -Z only skips the score of the new alignment (tscore = mscore + 1)
-                        double impmatchdouble = 0.0;
-                        if (localhom != null && G.Alg == 'd')
-                        {
-                            // constraint == 2 with D__align: the importance matrix of the groups (imp_match_init_strictD, summed over the diagonal only when the score is checked), the dynamic program with the importance
-                            if (G.ScoreCheck != 0)
-                                throw new NotSupportedException("The iterative refinement with D__align and the score check is not reachable from the script (--sp passes -Z).");
-                            var shrink = ShrinkLocalHom(memlist0, memlist1, localhom);
-                            var imp = FillImp(clus1, clus2, length, length, mseq1, mseq2, effarr1, effarr2, shrink, memlist0, memlist1, false, effarr1Kozo, effarr2Kozo, dmtx: true);
-                            DAlign(G.NDisConsweightMulti, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, imp, ref impmatchdouble, 1, 1, various);
-                        }
-                        else if (localhom != null)
-                        {
-                            // msshrinklocalhom_fast_half, part_imp_match_init_strict, the importance on the diagonal of the groups' own alignment
-                            var shrink = ShrinkLocalHom(memlist0, memlist1, localhom);
-                            double oimpmatchdouble = 0.0;
-                            PartFillImp(clus1, clus2, length, length, mseq1, mseq2, effarr1, effarr2, shrink, memlist0, memlist1, effarr1Kozo, effarr2Kozo);
-                            for (int i = length - 1; i >= 0; i--)
-                                oimpmatchdouble += _partImpMtx![i][i];
-                            if (G.ScoreCheck != 0)
-                                mscore = oimpmatchdouble + mscore;
-                            if (!G.UseFft)
-                                throw new InvalidOperationException("Unexpected error.  Please contact katoh@ifrec.osaka-u.ac.jp");
-                            FalignLocalHom(mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, out impmatchdouble, various);
-                        }
-                        else if (G.UseFft)
-                            Falign(G.NDisConsweightMulti, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen);
-                        else
-                            throw new InvalidOperationException("Unexpected error.  Please contact katoh@ifrec.osaka-u.ac.jp");
-                        for (int i = 0; i < clus1; i++)
-                            aseq[memlist0[i]] = mseq1[i];
-                        for (int i = 0; i < clus2; i++)
-                            aseq[memlist1[i]] = mseq2[i];
-                        bool identity = aseq[s1] == bseq[s1] && aseq[s2] == bseq[s2];
-                        length = mseq1[0].Length;
-                        double tscore;
+                        var (identity, mscore, tscore) = Realign(l, k, true);
                         if (identity)
                         {
-                            tscore = mscore;
                             Report(" identical.   ");
                             converged++;
                         }
+                        else if (tscore > mscore - cut / 100.0 * mscore)
+                        {
+                            for (int i = 0; i < locnjob; i++)
+                                bseq[i] = aseq[i];
+                            Report(" accepted.");
+                            converged = 0;
+                        }
                         else
                         {
-                            if (G.ScoreCheck != 0)
-                            {
-                                tscore = IntergroupScore(mseq1, mseq2, effarr1, effarr2, clus1, clus2, length);
-                                if (localhom != null)
-                                    tscore = impmatchdouble + tscore;
-                            }
-                            else
-                            {
-                                tscore = mscore + 1.0;
-                            }
-                            if (double.IsNaN(mscore))
-                                throw new MafftProgramFailureException("\n\nmscore became NaN\n");
-                            if (double.IsNaN(tscore))
-                                throw new MafftProgramFailureException("\n\ntscore became NaN\n");
-                            if (tscore > mscore - cut / 100.0 * mscore)
-                            {
-                                for (int i = 0; i < locnjob; i++)
-                                    bseq[i] = aseq[i];
-                                Report(" accepted.");
-                                converged = 0;
-                            }
-                            else
-                            {
-                                Report(" rejected.");
-                                tscore = mscore;
-                                converged++;
-                            }
+                            Report(" rejected.");
+                            tscore = mscore;
+                            converged++;
                         }
                         Report(G.Alg == 'd' ? "\n" : "\r");
                         history[iterate][l][k] = tscore;
@@ -610,6 +635,122 @@ public static partial class SequenceAligner
                 }
             }
             return bseq;
+        }
+
+        /// <summary>
+        /// The refinement of <c>dvtditr -C n</c> (<c>athread</c> of <c>tditeration.c</c>) as one worker runs it: the branches come from a table in the same order in every pass (shuffled with <c>--randomseed</c>), a pass ends
+        /// with the checks of thread 0 (no gain, a score seen before, a branch whose score was seen before). With <c>BESTFIRST</c> the best alignment of a pass is taken at its end, so the number of threads does not matter.
+        /// </summary>
+        private string[] RefineWithOneWorker(int locnjob, string[] bseq, string[] aseq, int[][] skipthisbranch, double cut, Func<int, int, bool, (bool Identical, double Old, double New)> realign)
+        {
+            if (G.ScoreCheck == 0)
+            {
+                // -Z (--noscore): the worker stops at its first branch
+                throw new MafftProgramFailureException("score_check = 0\nNot supported.  Please add --threadit 0 to disable the multithreading in the iterative refinement calculation.\n");
+            }
+            int nbranch = (locnjob - 1) * 2 - 1;
+            var branchTable = Enumerable.Range(0, nbranch).ToArray();
+            var rand = new GlibcRandom(unchecked((uint)G.RandomSeed));
+            var branchScores = new double[G.Niter][];
+            for (int i = 0; i < G.Niter; i++)
+                branchScores[i] = new double[nbranch];
+            var passScores = new double[G.Niter];
+            bool finish = false;
+            for (int iterate = 0; iterate < G.Niter; iterate++)
+            {
+                if (!G.BestFirst && G.RandomSeed != 0)
+                    Shuffle(branchTable, rand);
+                double gain = 0.0, passScore = 0.0;
+                string[]? candidate = null;
+                for (int done = 0; done < nbranch; done++)
+                {
+                    AlignmentCancellation.ThrowIfRequested();
+                    int branch = branchTable[done];
+                    int l = branch / 2;
+                    int k = l == locnjob - 2 ? 1 : branch - (l * 2);
+                    bool skip = skipthisbranch[l][k] != 0;
+                    var (identity, mscore, tscore) = realign(l, k, !skip);
+                    ReportBranch(iterate, done, k, skip ? "skip     " : "identical     ");
+                    if (!identity)
+                    {
+                        double better = tscore - (mscore - (cut / 100.0 * mscore));
+                        if (better <= 0)
+                        {
+                            tscore = mscore;
+                            ReportBranch(iterate, done, k, "worse      ");
+                        }
+                        else
+                        {
+                            if (!G.BestFirst)
+                            {
+                                Array.Copy(aseq, bseq, locnjob);
+                                gain += better;
+                                passScore = tscore;
+                            }
+                            else if (better > gain)
+                            {
+                                gain = better;
+                                candidate = (string[])aseq.Clone();
+                                passScore = tscore;
+                            }
+                            ReportBranch(iterate, done, k, "better     ");
+                        }
+                    }
+                    for (int ii = iterate - 2; ii >= 0 && !G.BestFirst; ii--)
+                        finish |= tscore == branchScores[ii][branch];
+                    branchScores[iterate][branch] = tscore;
+                    Report("\r");
+                }
+                // thread 0 leaves its loop before "Reached", except after the last pass
+                if (EndOfPass(iterate, gain, passScore, passScores, candidate, bseq, finish) && iterate < G.Niter - 1)
+                    return bseq;
+            }
+            Report("\nReached " + G.Niter.ToString(CultureInfo.InvariantCulture) + "\n");
+            return bseq;
+        }
+
+        private void ReportBranch(int iterate, int done, int k, string word) =>
+            Report((iterate + 1).ToString("000", CultureInfo.InvariantCulture) + "-" + done.ToString("0000", CultureInfo.InvariantCulture) + "-" + k.ToString(CultureInfo.InvariantCulture) + " (thread    1) " + word + "\r");
+
+        /// <summary>The checks of thread 0 after a pass over all branches; true when the refinement ends.</summary>
+        private bool EndOfPass(int iterate, double gain, double passScore, double[] passScores, string[]? candidate, string[] bseq, bool finish)
+        {
+            bool stop = false;
+            if (gain > 0.0)
+            {
+                if (candidate != null)
+                    Array.Copy(candidate, bseq, candidate.Length);
+                for (int i = iterate - 1; i > 0 && !stop; i--)
+                {
+                    if (passScores[i] == passScore)
+                    {
+                        Report("\nOscillating? " + passScores[i].ToString("F6", CultureInfo.InvariantCulture) + " == " + passScore.ToString("F6", CultureInfo.InvariantCulture) + "\n");
+                        stop = true;
+                    }
+                }
+                passScores[iterate] = passScore;
+            }
+            else
+            {
+                Report("\nConverged.\n");
+                stop = true;
+            }
+            if (finish)
+            {
+                Report("\nConverged2.\n");
+                stop = true;
+            }
+            return stop;
+        }
+
+        private static void Shuffle(int[] table, GlibcRandom rand)
+        {
+            for (int i = 1; i < table.Length; i++)
+            {
+                int x = rand.Next() % (i + 1);
+                if (x != i)
+                    (table[i], table[x]) = (table[x], table[i]);
+            }
         }
 
         /// <summary><c>classifypairs</c>: the class of every pair of the two groups from its distance (<c>(int)( dist / 2 * ndistclass )</c>, at most <c>maxdistclass - 1</c>); the weights of a sequence are kept for the classes in which it has a pair.</summary>
@@ -690,7 +831,10 @@ public static partial class SequenceAligner
         /// <c>dvtditr</c> (<c>dvtditr.c</c>): the iterative refinement of the alignment <paramref name="rows"/> (the output of <c>disttbfast</c>): the guide tree is the UPGMA of the distances <paramref name="hat2"/> of <c>dndpre</c>, the alignment is cut
         /// into segments at the windows with a high column score (<see cref="SearchAnchors"/>; <c>--bunkatsunashi</c> = <c>-B</c> keeps one), and every segment is refined by <see cref="TreeDependentIteration"/>.
         /// </summary>
-        internal Result Dvtditr(string[] rows, double[][] hat2, MafftLocalHom[][]? localhom = null, IReadOnlyList<string>? names = null, bool[]? kozo = null)
+        /// <summary><c>dvtditr</c> without the file <c>hat2</c> (the script runs it after <c>splittbfast</c> with <c>--maxiterate 1</c>): "Make hat2." and exit status 1 after the program has read the alignment.</summary>
+        internal Result DvtditrWithoutDistances(string[] rows) => Dvtditr(rows, null);
+
+        internal Result Dvtditr(string[] rows, double[][]? hat2, MafftLocalHom[][]? localhom = null, IReadOnlyList<string>? names = null, bool[]? kozo = null)
         {
             int njob = rows.Length;
             if (G.SpScoreOut != 0)
@@ -707,6 +851,11 @@ public static partial class SequenceAligner
                     seqG[i] = SequenceCase.ToLowerAscii(seqG[i]);
             if (localhom != null)
                 Report("Loading 'hat3' ... done.\n");
+            if (rows[0].Length > 50000 && localhom == null && G.NeverMemSave == 0 && G.Alg != 'M')
+            {
+                Report("\nnlenmax=" + rows[0].Length.ToString(CultureInfo.InvariantCulture) + ", Switching to the memsave mode\n");
+                G.Alg = 'M';
+            }
             if (G.SpecificityConsideration != 0.0)
             {
                 // calcmaxdistclass: the classes of distance up to the one whose offset is 0
@@ -728,6 +877,8 @@ public static partial class SequenceAligner
                 G.Weight = 0;
                 G.Niter = 1;
             }
+            if (hat2 == null)
+                throw new MafftProgramFailureException("Make hat2.\n");
             CommonGapPick(seqG);
             var eff = new double[njob][];
             for (int i = 0; i < njob; i++)

@@ -85,7 +85,7 @@ public static partial class SequenceAligner
             {
                 double feff = eff[j];
                 string spt = seq[j];
-                int gc = spt[0] == '-' ? 1 : 0;
+                int gc = spt.Length > 0 && spt[0] == '-' ? 1 : 0; // an empty stretch (between two anchors) is its terminating 0
                 for (int i = 0; i < len; i++)
                 {
                     int gb = gc;

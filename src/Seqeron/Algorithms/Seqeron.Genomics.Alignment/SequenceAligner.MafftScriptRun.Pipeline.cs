@@ -20,7 +20,7 @@ public static partial class SequenceAligner
                 Offset = -Num(_aof),
                 GapExtension = -Num(_gexp),
                 AnySymbol = _anysymbol,
-                Retree = _retreeUser,
+                Retree = _retreeUser is { } trees ? Clamp(trees) : 1,
                 Fft = _fft,
                 ForceFft = _forcefft,
                 TerminalGapPenalty = _termgapopt.Trim().Length == 0,
@@ -28,15 +28,15 @@ public static partial class SequenceAligner
                 TupleSize = _tuplesize,
                 TreeMixing = TreeMixing(),
                 LegacyGapPenalty = _legacygapopt == "-L",
-                Threads = _numthreads,
-                ThreadsIterate = _numthreadsit,
-                MaxIterate = _iterate,
+                Threads = Atoi(_numthreads ?? 1),
+                ThreadsIterate = Atoi(_numthreadsit ?? 0),
+                MaxIterate = Clamp(_iterate ?? 0),
                 GuideTree = GuideTreeMethod(),
                 GuideTreeText = (GuideTreeMethod() == MafftGuideTree.UserTree || (GuideTreeMethod() is MafftGuideTree.MemSaveTree or MafftGuideTree.StepAdd && _treein)) && _files.TryGetValue(_treeinfile, out var treeText) ? treeText : null,
                 LhLimit = _lhlimit.Trim().Length == 0 ? int.MaxValue : MafftGlobals.CAtoi(_lhlimit.Trim().Split(' ')[1]),
                 Reorder = _distance == "parttree" ? _partorderopt.Trim().Length == 0 : _outorder == "aligned",
-                PartSize = _partsize,
-                GroupSize = _groupsize,
+                PartSize = Atoi(_partsize ?? 50),
+                GroupSize = Atoi(_groupsize ?? -1),
                 TreeOut = _treeout && !_nodeout,
                 NodeOut = _nodeout,
                 DistOut = _distout,
@@ -45,15 +45,15 @@ public static partial class SequenceAligner
                 AddCount = _nadd,
                 Fragment = _fragment,
                 ExternalAnchors = _anchoropt.Trim() == "-l" && _files.TryGetValue(_anchorfile, out var anchorText) ? anchorText : null,
-                MaxAnchorSeparation = _maxanchorseparation,
+                MaxAnchorSeparation = Clamp(_maxanchorseparation ?? 1000),
                 AdjustDirection = _adjustdirection,
                 NaivePairScore = _usenaivepairscore.Trim() == "-Z",
                 FragmentPairs = _distance switch { "ktuplesmulti" => MafftFragmentPairs.KmerMultiPair, "multi" => MafftFragmentPairs.MultiPair, "hybrid" => MafftFragmentPairs.HybridPair, "local" => MafftFragmentPairs.LocalPair, "last" => MafftFragmentPairs.LastPair, "lastmulti" => MafftFragmentPairs.LastMultiPair, _ => MafftFragmentPairs.KmerPair },
                 LastPrograms = _installation.Last,
                 LastDirectory = _installation.LastDirectory,
                 LibraryDirectory = _installation.LibraryDirectory,
-                LastE = _lastE,
-                LastM = _lastM,
+                LastE = Atoi(_lastE ?? 5000),
+                LastM = Atoi(_lastM ?? 3),
                 LastSubOptimal = _lastSubopt.Trim() == "-S",
                 LastOnce = _lastOnce.Trim() == "-U",
                 CodonPositions = _codonposfile != "/dev/null" && _files.TryGetValue(_codonposfile, out var codonPosText) ? codonPosText : null,
@@ -75,7 +75,7 @@ public static partial class SequenceAligner
                 CoreExtend = _coreext.Trim() == "-c",
                 CoreThreshold = _corethr,
                 CoreWindow = _corewin,
-                RandomSeed = _randomseed,
+                RandomSeed = Atoi(_randomseed ?? 0),
                 NoSegmentation = _bunkatsuopt.Trim() == "-B",
                 OneIteration = _oneiterationopt.Trim() == "-r",
                 SumOfPairs = _sprigorous,
@@ -84,8 +84,10 @@ public static partial class SequenceAligner
                 ParallelizationStrategy = _parallelizationstrategy,
                 ScoreOut = _scoreoutarg.Trim().Length > 0,
                 OutNumber = _outnum.Trim() == "-n",
-                SparsePickup = _npickup,
-                ThreadsProgressive = _numthreadstb,
+                SparsePickup = ShellWords(_npickup) is [var pickupWord] ? MafftGlobals.CAtoi(pickupWord) : 0,
+                SparsePickupWords = ShellWords(_npickup),
+                ThreadsProgressive = _numthreadstb is { } progressive ? Atoi(progressive) : null,
+                Unset = UnsetVariables(),
                 MemoryMode = _memopt.Trim() == "-M -B" ? MafftMemoryMode.MemSave : _memopt.Trim() == "-N" ? MafftMemoryMode.NoMemSave : MafftMemoryMode.Default,
                 PartTree = _distance != "parttree" ? MafftPartTree.None : _partdist == "fasta" ? MafftPartTree.Fasta : _partdist == "localalign" ? MafftPartTree.DynamicProgramming : MafftPartTree.KmerDistance,
                 PairLibrary = _fragment != 0 ? MafftPairLibrary.None : _distance switch { "global" => MafftPairLibrary.Global, "local" => MafftPairLibrary.Local, "localgenaf" => MafftPairLibrary.Genaf, "fasta" => _sw ? MafftPairLibrary.FastaSmithWaterman : MafftPairLibrary.Fasta, "hybrid" => MafftPairLibrary.Hybrid, "last" => MafftPairLibrary.Last, _ => MafftPairLibrary.None },
@@ -100,6 +102,226 @@ public static partial class SequenceAligner
                 GenafExtension = Num(_LEXP),
             };
             return ApplyModel(o);
+        }
+
+        /// <summary><c>cp "$TMPFILE/name" target</c>. The temporary directory of the script is <c>mktemp -dt mafft.XXXXXXXXXX</c>: its random name is written as <c>/tmp/mafft.XXXXXXXXXX</c>.</summary>
+        private void CopyOfTemporaryFile(string? content, string name, string target)
+        {
+            if (content != null)
+                _outFiles[target] = content;
+            else
+                Err("cp: cannot stat '/tmp/mafft.XXXXXXXXXX/" + name + "': No such file or directory\n");
+        }
+
+        /// <summary><c>[ $npickup -ne 0 ]</c> (line 2803): <c>$npickup</c> is not quoted, so the words of the value of <c>--sparsepickup</c> are the words of the test of bash.</summary>
+        private bool PickupTest(string[] words)
+        {
+            try
+            {
+                return new BashTestExpression([.. words, "-ne", "0"]).Value();
+            }
+            catch (BashTestException error)
+            {
+                BashTestMessage(2803, error.Message);
+                return false;
+            }
+        }
+
+        private sealed class BashTestException(string message) : Exception(message);
+
+        /// <summary>
+        /// The builtin <c>test</c> of bash 5.2 (test.c: the rules by the number of words, then <c>expr</c> / <c>or</c> / <c>and</c> / <c>term</c>) with its messages. File operators are false: no word of a value of an option names a file of the test.
+        /// </summary>
+        private sealed class BashTestExpression(string[] a)
+        {
+            private const string UnaryOperators = "abcdefghknoprstuwxzGLOSNvR";
+            private static readonly string[] BinaryOperators = ["=", "==", "!=", "<", ">", "-nt", "-ot", "-ef", "-eq", "-ne", "-lt", "-le", "-gt", "-ge"];
+            private int _pos;
+
+            internal bool Value() => a.Length switch
+            {
+                2 => Two(0),
+                3 => Three(0),
+                4 when a[0] == "!" => !Three(1),
+                4 when a[0] == "(" && a[3] == ")" => Two(1),
+                _ => Whole(),
+            };
+
+            private static bool IsUnary(string w) => w.Length == 2 && w[0] == '-' && UnaryOperators.Contains(w[1], StringComparison.Ordinal);
+
+            private static bool IsBinary(string w) => Array.IndexOf(BinaryOperators, w) >= 0;
+
+            private static bool Unary(string op, string value) => op switch { "-n" => value.Length > 0, "-z" => value.Length == 0, _ => false };
+
+            private static long Number(string w)
+            {
+                if (long.TryParse(w, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v))
+                    return v;
+                throw new BashTestException(w + ": integer expression expected");
+            }
+
+            private static bool Binary(string left, string op, string right)
+            {
+                switch (op)
+                {
+                    case "=" or "==": return left == right;
+                    case "!=": return left != right;
+                    case "<": return string.CompareOrdinal(left, right) < 0;
+                    case ">": return string.CompareOrdinal(left, right) > 0;
+                    case "-nt" or "-ot" or "-ef": return false;
+                }
+
+                long x = Number(left), y = Number(right);
+                return op switch { "-eq" => x == y, "-ne" => x != y, "-lt" => x < y, "-le" => x <= y, "-gt" => x > y, _ => x >= y };
+            }
+
+            private bool Two(int i)
+            {
+                if (a[i] == "!")
+                    return a[i + 1].Length == 0;
+                if (IsUnary(a[i]))
+                    return Unary(a[i], a[i + 1]);
+                throw new BashTestException(a[i] + ": unary operator expected");
+            }
+
+            private bool Three(int i)
+            {
+                if (IsBinary(a[i + 1]))
+                    return Binary(a[i], a[i + 1], a[i + 2]);
+                if (a[i + 1] == "-a")
+                    return a[i].Length > 0 && a[i + 2].Length > 0;
+                if (a[i + 1] == "-o")
+                    return a[i].Length > 0 || a[i + 2].Length > 0;
+                if (a[i] == "!")
+                    return !Two(i + 1);
+                if (a[i] == "(" && a[i + 2] == ")")
+                    return a[i + 1].Length > 0;
+                throw new BashTestException(a[i + 1] + ": binary operator expected");
+            }
+
+            private bool Whole()
+            {
+                bool value = Or();
+                if (_pos != a.Length)
+                    throw new BashTestException(a[_pos].StartsWith('-') ? "syntax error: `" + a[_pos] + "' unexpected" : "too many arguments");
+                return value;
+            }
+
+            private bool Or()
+            {
+                bool value = And();
+                if (_pos >= a.Length || a[_pos] != "-o")
+                    return value;
+                _pos++;
+                bool other = Or();
+                return value || other;
+            }
+
+            private bool And()
+            {
+                bool value = Term();
+                if (_pos >= a.Length || a[_pos] != "-a")
+                    return value;
+                _pos++;
+                bool other = And();
+                return value && other;
+            }
+
+            private bool Term()
+            {
+                if (_pos >= a.Length)
+                    throw new BashTestException("argument expected");
+                bool value;
+                if (a[_pos] == "!")
+                {
+                    _pos++;
+                    return !Term();
+                }
+
+                if (a[_pos] == "(")
+                {
+                    _pos++;
+                    value = Or();
+                    if (_pos >= a.Length || a[_pos] != ")")
+                        throw new BashTestException("`)' expected, found " + (_pos >= a.Length ? "]" : a[_pos]));
+                    _pos++;
+                }
+                else if (_pos + 3 <= a.Length && IsBinary(a[_pos + 1]))
+                {
+                    value = Binary(a[_pos], a[_pos + 1], a[_pos + 2]);
+                    _pos += 3;
+                }
+                else if (_pos + 2 <= a.Length && IsUnary(a[_pos]))
+                {
+                    value = Unary(a[_pos], a[_pos + 1]);
+                    _pos += 2;
+                }
+                else
+                {
+                    value = a[_pos].Length > 0;
+                    _pos++;
+                }
+
+                return value;
+            }
+        }
+
+        /// <summary>A number of the script as a program reads it (<c>atoi</c>: the low 32 bits).</summary>
+        private static int Atoi(long v) => unchecked((int)v);
+
+        /// <summary>A number that the script and the programs only compare.</summary>
+        private static int Clamp(long v) => (int)Math.Clamp(v, int.MinValue, int.MaxValue);
+
+        /// <summary>An unquoted <c>$variable</c> of the script: split at blanks, tabs and newlines; an empty value is no word.</summary>
+        private static string[] ShellWords(string value) => value.Split(new[] { ' ', '\t', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+        private MafftUnsetVariables UnsetVariables()
+        {
+            var unset = MafftUnsetVariables.None;
+            void Add(long? v, MafftUnsetVariables name)
+            {
+                if (v == null)
+                    unset |= name;
+            }
+
+            Add(_iterate, MafftUnsetVariables.MaxIterate);
+            Add(_cycle, MafftUnsetVariables.Retree);
+            Add(_numthreads, MafftUnsetVariables.Threads);
+            Add(_numthreadstb, MafftUnsetVariables.ThreadsProgressive);
+            Add(_numthreadsit, MafftUnsetVariables.ThreadsIterate);
+            Add(_groupsize, MafftUnsetVariables.GroupSize);
+            Add(_partsize, MafftUnsetVariables.PartSize);
+            Add(_maxanchorseparation, MafftUnsetVariables.MaxAnchorSeparation);
+            Add(_randomseed, MafftUnsetVariables.RandomSeed);
+            Add(_lastE, MafftUnsetVariables.LastE);
+            Add(_lastM, MafftUnsetVariables.LastM);
+            if (_laof.Length == 0)
+                unset |= MafftUnsetVariables.LocalPairOffset;
+            if (_pgaof.Length == 0)
+                unset |= MafftUnsetVariables.GlobalPairOffset;
+            return unset;
+        }
+
+        private const string PassMarker = "\u0001later passes\u0001";
+
+        /// <summary>
+        /// The progress text of the programs, with the messages of the script where its loop over the later tree passes and its test for the iterative refinement stand: <c>while [ $cycletbfast -gt 1 ]</c> (line 2651) and
+        /// <c>if [ $iterate -gt 0 ]</c> (line 2663) with an empty variable.
+        /// </summary>
+        private void ProgPrograms(string text, int? cycletbfast)
+        {
+            int at = text.IndexOf(PassMarker, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                Prog(text);
+                return;
+            }
+
+            Prog(text[..at]);
+            if (cycletbfast == null)
+                BashTestMessage(2651, "-gt: unary operator expected");
+            _ = Gt(_iterate, 0, 2663);
+            Prog(text[(at + PassMarker.Length)..]);
         }
 
         /// <summary>The method that the script lets <c>-U</c> read: <c>--pileup</c> / <c>--randomchain</c> / <c>--large</c> ... write their name to <c>_guidetree</c> (only with the 6-mer distances), <c>--treein</c> gives the tree of the user.</summary>
@@ -237,8 +459,14 @@ public static partial class SequenceAligner
                 var seedRecs = MafftProgramIo.Records(text);
                 if (_anysymbol)
                 {
-                    if (seedRecs.Any(r => r.Raw.IndexOfAny(new[] { '=', '<', '>' }) >= 0))
-                        throw new NotSupportedException("--seed --anysymbol with '=', '<' or '>' in a seed sequence: replaceu stops (not ported yet).");
+                    if (seedRecs.Any(r => r.Raw.IndexOfAny(SymbolsOfTitles) >= 0))
+                    {
+                        // getnumlen_casepreserve of replaceu stops at such a character of a sequence; the script stops with it ("|| exit 1")
+                        log.Append("inputfile = ").Append(fileName).Append("\nseedoffset = ").Append(seedoffset.ToString(CultureInfo.InvariantCulture)).Append('\n')
+                            .Append(SymbolOfTitleInSequence);
+                        Prog(log.ToString());
+                        return (true, "", records, null, null);
+                    }
                     originals = seedRecs.Select(r => MafftEngine.PlainOrAnyResidues(r.Raw, true)).ToList();
                     bool nucSeed = MafftEngine.GuessNucleotide(originals, new MafftOptions { SequenceType = seqtype });
                     log.Append("inputfile = ").Append(fileName).Append("\nseedoffset = ").Append(seedoffset.ToString(CultureInfo.InvariantCulture)).Append('\n')
@@ -293,12 +521,23 @@ public static partial class SequenceAligner
             return os < 0 || oe < 0 ? name : name[..os] + name[(oe + 4)..];
         }
 
-        private int Pipeline(string infile, int nseq, int nadd, string strategy, string explanation, string performance, bool memsavetree, int cycletbfast, string localparam)
+        private static readonly char[] SymbolsOfTitles = { '=', '<', '>' };
+
+        /// <summary>The message of <c>getnumlen_casepreserve</c> (<c>io.c</c>).</summary>
+        private const string SymbolOfTitleInSequence = "\nCharacters '= < >' can be used only in the title lines in the --anysymbol or --text mode.\n\n";
+
+        private int Pipeline(string infile, int nseq, int nadd, string strategy, string explanation, string performance, bool memsavetree, int? cycletbfast, string localparam)
         {
             _ = nseq;
             _ = nadd;
             _ = localparam;
 
+            // mafft.tmpl: the first run of replaceu (--anysymbol, on the input with the added sequences); it stops at '=', '<' or '>' of a sequence and the script with it
+            if (_anysymbol && MafftProgramIo.Records(infile).Any(r => r.Raw.IndexOfAny(SymbolsOfTitles) >= 0))
+            {
+                Prog("inputfile = orig\n" + SymbolOfTitleInSequence);
+                return 1;
+            }
 
             if (_mergetable != "/dev/null" && _nadd > 0)
             {
@@ -331,23 +570,6 @@ public static partial class SequenceAligner
             }
             if (RnaExtensionStop(MafftProgramIo.Records(infile), nseq) is { } rnaStop)
                 return rnaStop;
-            MafftRnaPairing? rnaPairing = null;
-            if (_contrafold && ContrafoldSupported())
-            {
-                var wrapped = ContrafoldWrap(MafftProgramIo.Records(infile));
-                if (wrapped.Pairing == null)
-                    return 1;
-                rnaPairing = wrapped.Pairing;
-            }
-            if (_mccaskill && McCaskillSupported())
-            {
-                var wrapped = McCaskillWrap(MafftProgramIo.Records(infile));
-                if (wrapped.Pairing == null)
-                    return 1;
-                rnaPairing = wrapped.Pairing;
-            }
-            if (rnaPairing == null && (_rnaalifold || _mccaskill || _dafs || _contrafold))
-                throw new NotSupportedException("The option RNA secondary structure options (--rnaalifold, --mccaskill, --dafs, --contrafold) of the script mafft is not ported yet.");
             bool seedRun = _seed != "x" || _seedtable != "x" || _newdash;
             bool engine = (_fragment == 0 ? _distance is "ktuples" or "global" or "local" or "localgenaf" or "parttree" or "fasta" or "hybrid" or "last" : _distance is "ktuples" or "ktuplesmulti" or "multi" or "hybrid" or "local" or "last" or "lastmulti");
             if (_nadd > 0 && _distance == "parttree")
@@ -379,6 +601,16 @@ public static partial class SequenceAligner
                 seedTitles = seedStage.AnySymbolTitles;
                 recs = seedStage.SeedRecords.Concat(recs).ToList();
             }
+            // mafft.tmpl 2488 - 2494: the wrapper of the base-pairing probabilities reads infile with the seed sequences, whatever the strategy is (only tbfast and dvtditr read its file hat4)
+            MafftRnaPairing? rnaPairing = null;
+            if (_mccaskill && McCaskillSupported())
+                rnaPairing = new MafftRnaPairing("") { Wrapper = McCaskillWrap };
+            else if (_contrafold && ContrafoldSupported())
+                rnaPairing = new MafftRnaPairing("") { Wrapper = ContrafoldWrap };
+            else if (_mccaskill || _dafs || _contrafold)
+                throw new NotSupportedException("--mccaskill / --contrafold / --dafs: this run of the wrapper is not ported (DAFS with the MAFFT interface; mccaskillwrap with several threads, whose messages are a race).");
+            if (_rnaalifold)
+                rnaPairing = (rnaPairing ?? new MafftRnaPairing("")) with { Alifold = true, AlifoldProgram = _installation.RnaAlifold, GapExtension = _rgep, Ribosum = _rnascoremtx.Trim() == "-s" };
             string pre;
             var names = new List<string>();
             foreach (var r in recs)
@@ -396,7 +628,9 @@ public static partial class SequenceAligner
             if (dashMergeTable != null)
                 o = o with { MergeTable = dashMergeTable };
             if (seedHat3 != null)
-                o = o with { SeedTable = seedHat3, SeedCycle = cycletbfast, ReplaceuLogOverride = seedReplaceuLog };
+                o = o with { SeedTable = seedHat3, SeedCycle = cycletbfast ?? 1, ReplaceuLogOverride = seedReplaceuLog };
+            if (cycletbfast == null || _iterate == null)
+                o = o with { ScriptPassMarker = PassMarker };
             MafftRunResult res;
             var seqs = recs.Select(r => r.Raw).ToList();
             if (_anysymbol && seqs.Any(s => s.IndexOfAny(new[] { '=', '<', '>' }) >= 0))
@@ -405,26 +639,39 @@ public static partial class SequenceAligner
                 return 1;
             }
             string progress;
-            bool singleSequence = false;
-            if (recs.Count == 0)
+            bool shortInput = false;
+            if (recs.Count <= 1)
             {
-                res = new MafftRunResult(MultipleAlignmentResult.Empty, "");
-                progress = "nthread = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nnthreadpair = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nnthreadtb = " + _numthreadstb.ToString(CultureInfo.InvariantCulture) + "\nppenalty_ex = 0\nWarning: Only 0 sequence found.\n";
-            }
-            else if (recs.Count == 1)
-            {
-                // the programs of the chain stop one after the other (MafftEngine.SingleSequenceChain)
-                res = new MafftRunResult(MafftEngine.SingleSequence(seqs[0], o), "") { InputIndex = new[] { 0 } };
-                (progress, int chainExit) = MafftEngine.SingleSequenceChain(o, seqs[0], seedReplaceuLog, cycletbfast);
+                // the programs of the chain stop one after the other (MafftEngine.ShortInputChain)
+                if (rnaPairing?.Wrapper is { } wrapper)
+                {
+                    // no program of the engine runs: the wrapper runs here, behind the messages of replaceu
+                    var originals = seqs.Select(s => MafftEngine.PlainOrAnyResidues(s, _anysymbol)).ToList();
+                    if (_anysymbol)
+                    {
+                        Prog(seedReplaceuLog ?? MafftEngine.ReplaceuLog(originals, MafftEngine.GuessNucleotide(originals, new MafftOptions { SequenceType = _seqtype == "-D" ? MafftSequenceType.Nucleotide : _seqtype == "-P" ? MafftSequenceType.Amino : MafftSequenceType.Auto })));
+                        seedReplaceuLog = "";
+                    }
+                    var (hat4, messages) = wrapper(originals);
+                    Prog(messages);
+                    if (hat4 == null)
+                        return 1;
+                }
+                res = recs.Count == 0 ? new MafftRunResult(MultipleAlignmentResult.Empty, "") : new MafftRunResult(MafftEngine.SingleSequence(seqs[0], o), "") { InputIndex = new[] { 0 } };
+                (progress, int chainExit) = MafftEngine.ShortInputChain(o, seqs, seedReplaceuLog, cycletbfast ?? 1);
                 if (chainExit != 0)
                 {
-                    Prog(progress);
+                    ProgPrograms(progress, cycletbfast);
                     return chainExit;
                 }
-                // --treeout / --distout: the programs wrote no tree and no distance file, the script's cp prints the random name of its temporary directory
-                if (_treeout || _distout || _nodeout)
-                    throw new NotSupportedException("--treeout / --distout / --nodeout with one sequence: the programs write no tree and the shell's cp prints \"cannot stat '/tmp/mafft.XXXXXXXXXX/infile.tree'\" with the random name of the temporary directory (installed mafft 7.505-1: /tmp/mafft.R26ynkZNse and /tmp/mafft.ObWMB4wcvA in two runs) - not reproducible text.");
-                singleSequence = true;
+                shortInput = true;
+                if (o.CoreOut)
+                {
+                    // setcore refuses fewer than two sequences on the terminal and writes nothing; its exit status is not looked at, so the output is empty
+                    var core = new MafftRun(MafftGlobals.ParseSetcore(MafftScript.SetcoreArguments(o)));
+                    core.SetCore(seqs.ToArray(), Array.Empty<string>(), null);
+                    res = new MafftRunResult(MultipleAlignmentResult.Empty, "") { InputIndex = Array.Empty<int>(), CoreNames = Array.Empty<string>(), TerminalText = core.Log.ToString() };
+                }
             }
             else
             {
@@ -434,7 +681,8 @@ public static partial class SequenceAligner
                 }
                 catch (MafftProgramFailureException f)
                 {
-                    Prog(f.Text);
+                    ProgPrograms(f.Text[..^f.ShellText.Length], cycletbfast);
+                    Err(f.ShellText);
                     return f.ExitCode;
                 }
                 catch (ArgumentException e)
@@ -443,7 +691,7 @@ public static partial class SequenceAligner
                 }
                 progress = res.StandardError;
             }
-            Prog(progress);
+            ProgPrograms(progress, cycletbfast);
             if (res.TerminalText.Length > 0)
                 Err(res.TerminalText); // the standard error of setcore is not redirected to the progress file
             if (_anysymbol && !_coreout && (res.NotUsedFile != null || res.InputIndex.Length == 0) && res.InputIndex.Length != recs.Count)
@@ -460,8 +708,16 @@ public static partial class SequenceAligner
             else if (_contrafold)
                 before = MafftScript.ContrafoldNote + before;
             Prog(MafftScript.EpilogueText(strategy, explanation, performance, before, MafftScript.GenafNoteText(_distance is "localgenaf" or "globalgenaf", _oldgenafparam)));
-            if (singleSequence && _outorder == "aligned")
-                return 1; // f2cl -r $TMPFILE/order: the programs of a single sequence wrote no file "order"; f2cl stops with status 1 (its message goes to /dev/null) and the script exits
+            if ((shortInput || res.NoOrderFile) && _outorder == "aligned")
+            {
+                // f2cl -r $TMPFILE/order: the programs of no or one sequence, and a run that only writes the distance matrix, leave no file "order"; f2cl stops with status 1 (its message goes to /dev/null) and the script exits.
+                // After --sparsepickup it is killed instead, and the shell says so.
+                if (_outputfile != "")
+                    _outFiles[_outputfile] = "";
+                if (res.ReorderCrash)
+                    Err(F2clSegmentationFault(_outputfile != ""));
+                return 1;
+            }
 
             // the output (the file pre, then f2cl for the other formats)
             var rows = res.Alignment.AlignedSequences.ToList();
@@ -476,7 +732,7 @@ public static partial class SequenceAligner
                 // splittbfast: sprintf( tmpname, "Group-%d %s", ... ), tmpname[B-1] = 0, then restoreu removes the prefix of replaceu
                 for (int k = 0; k < outNames.Count; k++)
                 {
-                    outNames[k] = RemovePrefix(Truncate(labels[k] + " " + shown[index[k]], MafftProgramIo.NameLimit + 1));
+                    outNames[k] = RemovePrefix(Truncate(labels[k] + " " + TitleOf(index[k]), MafftProgramIo.NameLimit + 1));
                 }
             }
 
@@ -486,10 +742,20 @@ public static partial class SequenceAligner
                 // f2cl -d: the templates (">DASH|...") are dropped and the columns that only gaps remain in are removed from the other rows (constants() of f2cl looked at all rows)
                 (outNames, rows) = MafftProgramIo.DropTemplates(outNames, rows, _outputformat is "clustal" or "phylip");
             }
+            if (_namelength == null && _outputformat == "clustal")
+            {
+                // f2cl -n -c strategy: -n takes "-c", the words that are left stop f2cl (its message goes to /dev/null) and the script exits; the redirection has made the output file
+                if (_outputfile != "")
+                    _outFiles[_outputfile] = "";
+                return 1;
+            }
+
             if (_outputformat == "clustal")
-                pre = MafftProgramIo.Clustal(strategy, outNames, rows, _namelength, nuc, _f2clext == "-E");
+                pre = MafftProgramIo.Clustal(strategy, outNames, rows, Atoi(_namelength ?? -1), nuc, _f2clext == "-E");
+            else if (_namelength == null && (_outputformat == "phylip" || _outorder == "aligned"))
+                pre = MafftProgramIo.Clustal(null, outNames, rows, 0, nuc); // f2cl -n -y / -n -f -r order: -n takes the next option (atoi: 0) and the format stays the default one
             else if (_outputformat == "phylip")
-                pre = MafftProgramIo.Phylip(outNames, rows, _namelength);
+                pre = MafftProgramIo.Phylip(outNames, rows, Atoi(_namelength ?? -1));
             else if (coreRaw)
                 pre = string.Concat(outNames.Select((nm, k) => ">" + nm + "\n" + rows[k] + "\n")); // cat of the file written by setcore: one line per sequence
             else
@@ -498,16 +764,17 @@ public static partial class SequenceAligner
                 _stdout.Append(pre);
             else
                 _outFiles[_outputfile] = pre;
-            if (!string.IsNullOrEmpty(res.MapFile))
-                _outFiles[_mapoutfile == "/dev/null" ? _addfile + ".map" : _mapoutfile] = res.MapFile;
-            if (_npickup != 0 && res.NotUsedFile != null)
-                _outFiles[_infilename + ".notused"] = res.NotUsedFile;
+            // the files the script copies after the output (lines 2792 - 2815), in its order: the messages of cp and of the test of $npickup come in this order
+            if (_treeout)
+                CopyOfTemporaryFile(res.TreeFile, "infile.tree", _infilename + ".tree");
             if (!string.IsNullOrEmpty(res.GuideTreeCopy))
                 _outFiles["GuideTree"] = res.GuideTreeCopy;
-            if (_treeout && res.TreeFile != null)
-                _outFiles[_infilename + ".tree"] = res.TreeFile;
-            if (_distout && res.DistanceFile != null)
-                _outFiles[_infilename + ".hat2"] = res.DistanceFile;
+            if (_distout)
+                CopyOfTemporaryFile(res.DistanceFile, "hat2", _infilename + ".hat2");
+            if (PickupTest(ShellWords(_npickup)))
+                CopyOfTemporaryFile(res.NotUsedFile, "notused", _infilename + ".notused");
+            if (!string.IsNullOrEmpty(res.MapFile))
+                _outFiles[_mapoutfile == "/dev/null" ? _addfile + ".map" : _mapoutfile] = res.MapFile;
             return 0;
         }
     }

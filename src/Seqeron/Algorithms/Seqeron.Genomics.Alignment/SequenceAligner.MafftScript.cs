@@ -108,7 +108,7 @@ public static partial class SequenceAligner
             args.Add("-M");
             args.Add("2");
             args.Add("-C");
-            args.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
             return args;
         }
 
@@ -134,9 +134,9 @@ public static partial class SequenceAligner
             if (o.OutNumber)
                 args.Add("-n");
             args.Add("-C");
-            args.Add(threadsIt.ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.ThreadsIterate, threadsIt.ToString(CultureInfo.InvariantCulture));
             args.Add("-t");
-            args.Add(o.RandomSeed.ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.RandomSeed, o.RandomSeed.ToString(CultureInfo.InvariantCulture));
             args.Add("-F");
             args.AddRange(MemoryArguments(o));
             if (o.NoScore)
@@ -160,7 +160,7 @@ public static partial class SequenceAligner
             args.Add("-h");
             args.Add(aof);
             args.Add("-I");
-            args.Add(Iterations(o).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.MaxIterate, Iterations(o).ToString(CultureInfo.InvariantCulture));
             if (o.Unweight)
                 args.Add("-u");
             if (o.GuideTree != MafftGuideTree.Default)
@@ -197,7 +197,8 @@ public static partial class SequenceAligner
             if (o.OutNumber)
                 args.Add("-n");
             args.Add("-C");
-            args.Add(threadsTb.ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.ThreadsProgressive, threadsTb.ToString(CultureInfo.InvariantCulture));
+            args.AddRange(RnaArguments(o));
             if (o.Unweight)
                 args.Add("-u");
             args.AddRange(TreeOutArguments(o, 1));
@@ -276,15 +277,18 @@ public static partial class SequenceAligner
             else if (o.SequenceType == MafftSequenceType.Amino)
                 args.Add("-P");
             args.AddRange(ModelArguments(o));
-            args.AddRange(new[] { "-f", "-" + Text(o.GapOpen), "-Q", Text(o.ShiftPenalty), "-h", aof, "-p", o.PartSize.ToString(CultureInfo.InvariantCulture), "-s", groupsize.ToString(CultureInfo.InvariantCulture),
-                "-X", o.TreeMixing is { } mix ? Text(mix) : "0.1", "-i", "infile" });
+            args.AddRange(new[] { "-f", "-" + Text(o.GapOpen), "-Q", Text(o.ShiftPenalty), "-h", aof, "-p" });
+            AddValue(args, o, MafftUnsetVariables.PartSize, o.PartSize.ToString(CultureInfo.InvariantCulture));
+            args.Add("-s");
+            AddValue(args, o, MafftUnsetVariables.GroupSize, groupsize.ToString(CultureInfo.InvariantCulture));
+            args.AddRange(new[] { "-X", o.TreeMixing is { } mix ? Text(mix) : "0.1", "-i", "infile" });
             return args;
         }
 
         /// <summary>
         /// The name of the strategy and its description that the script prints at the end of the run (<c>strategy</c>, <c>explanation</c>, <c>performance</c> of <c>mafft.tmpl</c>), from the variables of the script.
         /// </summary>
-        internal static string StrategyName(string treeext, string distance, bool sw, bool fft, string weighti, bool memsavetree, int iterate, string partdist, int fragment, int cycle, out string explanation, out string performance, bool rna = false)
+        internal static string StrategyName(string treeext, string distance, bool sw, bool fft, string weighti, bool memsavetree, int iterate, string partdist, int fragment, int? cycle, out string explanation, out string performance, bool rna = false)
         {
             string strategy;
             if (treeext == "pileup")
@@ -324,7 +328,7 @@ public static partial class SequenceAligner
             if (MafftGlobals.CAtof(weighti) > 0.0)
                 strategy += "I";
             strategy += "NS-";
-            string c = cycle.ToString(CultureInfo.InvariantCulture);
+            string c = cycle?.ToString(CultureInfo.InvariantCulture) ?? "";
             if (iterate > 0)
                 strategy += "i";
             else if (distance == "parttree")
@@ -473,7 +477,8 @@ public static partial class SequenceAligner
             bool genaf = o.PairLibrary == MafftPairLibrary.Genaf;
             if (genaf)
                 aof = "0.000"; // E-INS: the offset of the progressive stage is 0 whatever --ep says
-            var pair = new List<string> { "-u", Text(o.UnalignLevel), "-l", weighti, "-C", threads.ToString(CultureInfo.InvariantCulture) };
+            var pair = new List<string> { "-u", Text(o.UnalignLevel), "-l", weighti, "-C" };
+            AddValue(pair, o, MafftUnsetVariables.Threads, threads.ToString(CultureInfo.InvariantCulture));
             if (o.SequenceType == MafftSequenceType.Nucleotide)
                 pair.Add("-D");
             else if (o.SequenceType == MafftSequenceType.Amino)
@@ -493,21 +498,27 @@ public static partial class SequenceAligner
                 case MafftPairLibrary.Last:
                     break;
                 case MafftPairLibrary.Global:
-                    pair.AddRange(new[] { "-g", Text(o.GlobalPairExtension), "-f", Text(o.GlobalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", AwkPrint(0.0 + 0.0 + o.GlobalPairOffset), "-A" });
+                    pair.AddRange(new[] { "-g", Text(o.GlobalPairExtension), "-f", Text(o.GlobalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", GlobalOffsetWord(o, AwkPrint(0.0 + 0.0 + o.GlobalPairOffset)), "-A" });
                     break;
                 case MafftPairLibrary.Local:
-                    pair.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", AwkPrint(0.0 + 0.0 + o.LocalPairOffset), "-L" });
+                    pair.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", LocalOffsetWord(o, AwkPrint(0.0 + 0.0 + o.LocalPairOffset)), "-L" });
                     break;
                 default:
                     // the new parameters of E-INS-i (7.243): no offset, no extension in the pair stage and the score of the pair is the plain sum of the matrix scores of its aligned columns (-Z)
                     pair.AddRange(o.OldGenafParameters
-                        ? new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", AwkPrint(0.0 + 0.0 + o.LocalPairOffset), "-O", Text(o.GenafOpen), "-E", Text(o.GenafExtension), "-N" }
+                        ? new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", LocalOffsetWord(o, AwkPrint(0.0 + 0.0 + o.LocalPairOffset)), "-O", Text(o.GenafOpen), "-E", Text(o.GenafExtension), "-N" }
                         : new[] { "-g", "0.0", "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", AwkPrint(0.0 + 0.0 + 0.0), "-O", Text(o.GenafOpen), "-E", Text(o.GenafExtension), "-N", "-Z" });
                     break;
             }
+            // $usenaivepairscore of --shortlongpair / --longshortpair (the new E-INS-i parameters above set it themselves)
+            if (o.NaivePairScore && !external && !(genaf && !o.OldGenafParameters))
+                pair.Add("-Z");
             var tb = new List<string>();
             if (o.GuideTree is not (MafftGuideTree.MemSaveTree or MafftGuideTree.StepAdd) && !external)
-                tb.AddRange(new[] { "-+", Iterations(o).ToString(CultureInfo.InvariantCulture) });
+            {
+                tb.Add("-+");
+                AddValue(tb, o, MafftUnsetVariables.MaxIterate, Iterations(o).ToString(CultureInfo.InvariantCulture));
+            }
             tb.AddRange(new[] { "-W", Text(o.MinimumWeight), "-V", "-" + gopdist, "-s", Text(o.UnalignLevel) });
             if (o.LegacyGapPenalty)
                 tb.Add("-L");
@@ -518,9 +529,8 @@ public static partial class SequenceAligner
             tb.AddRange(AddArguments(o));
             tb.AddRange(MergeArguments(o));
             tb.Add("-C");
-            tb.Add((o.ThreadsProgressive ?? threadsTb).ToString(CultureInfo.InvariantCulture));
-            if (o.RnaPairing is { } rna)
-                tb.AddRange(new[] { "-o", rna.GapOpen, "-c", rna.ConsistencyWeight, "-r", rna.StructureWeight });
+            AddValue(tb, o, MafftUnsetVariables.ThreadsProgressive, (o.ThreadsProgressive ?? threadsTb).ToString(CultureInfo.InvariantCulture));
+            tb.AddRange(RnaArguments(o));
             if (o.Unweight)
                 tb.Add("-u");
             if (o.GuideTree != MafftGuideTree.Default)
@@ -541,7 +551,7 @@ public static partial class SequenceAligner
             tb.AddRange(new[] { "-X", o.TreeMixing is { } mix ? Text(mix) : "0.1" });
             if (o.ScoreOut)
                 tb.AddRange(new[] { "-S", "-B" });
-            return (pair, tb);
+            return (DropEmptyWords(pair), tb);
         }
 
         /// <summary><c>$lhlimit -u ... $localparam -C n $seqtype $model -g -f -Q -h -A|-L|-N $usenaivepairscore $focusarg $treeinopt $treeoutopt -i infile</c>: the command of <c>nodepair</c> (the arguments of the pair stage of <c>tbfast</c> with the tree options).</summary>
@@ -646,7 +656,7 @@ public static partial class SequenceAligner
 
             int threads = o.Threads < 0 ? Environment.ProcessorCount : o.Threads;
             args.Add("-C");
-            args.Add(threads.ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, threads.ToString(CultureInfo.InvariantCulture));
             args.AddRange(MemoryArguments(o));
             if (o.Unweight)
                 args.Add("-u");
@@ -710,16 +720,16 @@ public static partial class SequenceAligner
             args.AddRange(new[] { "-M", "2" });
             args.AddRange(FragmentAddArguments(o));
             args.Add("-C");
-            args.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
             if (o.SequenceType == MafftSequenceType.Nucleotide)
                 args.Add("-D");
             else if (o.SequenceType == MafftSequenceType.Amino)
                 args.Add("-P");
             args.AddRange(ModelArguments(o));
-            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-h", Text(o.LocalPairOffset) });
+            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-h", LocalOffsetWord(o, Text(o.LocalPairOffset)) });
             if (o.NaivePairScore)
                 args.Add("-Z");
-            return args;
+            return DropEmptyWords(args);
         }
 
         /// <summary><c>pairlocalalign [-l weighti] $addarg -C $numthreads $seqtype $model -g $lexp -f $lgop -Q $spfactor -h $laof (-Y | -L) [$usenaivepairscore]</c> (<c>-Y</c> for the multi and hybrid chains, <c>-L</c> for <c>--localpair</c>).</summary>
@@ -734,17 +744,17 @@ public static partial class SequenceAligner
 
             args.AddRange(AddArgOnly(o));
             args.Add("-C");
-            args.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
             if (o.SequenceType == MafftSequenceType.Nucleotide)
                 args.Add("-D");
             else if (o.SequenceType == MafftSequenceType.Amino)
                 args.Add("-P");
             args.AddRange(ModelArguments(o));
-            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", Text(o.LocalPairOffset) });
+            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", LocalOffsetWord(o, Text(o.LocalPairOffset)) });
             args.Add(o.FragmentPairs == MafftFragmentPairs.LocalPair ? "-L" : "-Y");
             if (o.NaivePairScore && o.FragmentPairs != MafftFragmentPairs.HybridPair && o.PairLibrary != MafftPairLibrary.Hybrid)
                 args.Add("-Z");
-            return args;
+            return DropEmptyWords(args);
         }
 
         /// <summary><c>dndpre $model -M 2 $addarg -C $numthreads $seqtype $model -g $lexp -f $lgop -Q $spfactor -h $laof</c> (the first call of <c>--lastmultipair</c>: <c>dndpre</c> does not know <c>-Q</c> and stops).</summary>
@@ -755,14 +765,14 @@ public static partial class SequenceAligner
             args.AddRange(new[] { "-M", "2" });
             args.AddRange(FragmentAddArguments(o));
             args.Add("-C");
-            args.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
             if (o.SequenceType == MafftSequenceType.Nucleotide)
                 args.Add("-D");
             else if (o.SequenceType == MafftSequenceType.Amino)
                 args.Add("-P");
             args.AddRange(ModelArguments(o));
-            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", Text(o.LocalPairOffset) });
-            return args;
+            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", LocalOffsetWord(o, Text(o.LocalPairOffset)) });
+            return DropEmptyWords(args);
         }
 
         /// <summary><c>pairlocalalign $addarg -C $numthreads $seqtype $model -g $lexp -f $lgop -Q $spfactor -h $laof</c> (the options of <c>--lastpair</c> that <c>pairlocalalign</c> shares with the other pair programs; <c>-e -w -R -S -U -d</c> are given to the program separately).</summary>
@@ -771,14 +781,14 @@ public static partial class SequenceAligner
             var args = new List<string>();
             args.AddRange(AddArgOnly(o));
             args.Add("-C");
-            args.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.Threads, (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(CultureInfo.InvariantCulture));
             if (o.SequenceType == MafftSequenceType.Nucleotide)
                 args.Add("-D");
             else if (o.SequenceType == MafftSequenceType.Amino)
                 args.Add("-P");
             args.AddRange(ModelArguments(o));
-            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", Text(o.LocalPairOffset) });
-            return args;
+            args.AddRange(new[] { "-g", Text(o.LocalPairExtension), "-f", Text(o.LocalPairOpen), "-Q", Text(o.ShiftPenalty), "-h", LocalOffsetWord(o, Text(o.LocalPairOffset)) });
+            return DropEmptyWords(args);
         }
 
         /// <summary><c>disttbfast -E 1 -s $unalignlevel $legacygapopt -W $tuplesize $termgapopt $outnum $addarg $add2ndhalfarg -C n-m $memopt $weightopt $treeinopt $treeoutopt -T -y $seqtype $model -f -gop -Q $spfactor -h $aof $param_fft $algopt $treealg</c> (<c>--hybridpair</c>: the 6-mer distances of all sequences, no alignment).</summary>
@@ -806,7 +816,7 @@ public static partial class SequenceAligner
             int threads = o.Threads < 0 ? Environment.ProcessorCount : o.Threads;
             int threadsTb = o.ThreadsProgressive ?? (threads < 16 ? threads : 16);
             args.Add("-C");
-            args.Add(threads.ToString(CultureInfo.InvariantCulture) + "-" + threadsTb.ToString(CultureInfo.InvariantCulture));
+            args.Add(ThreadPairWord(o, threads, threadsTb));
             args.AddRange(MemoryArguments(o));
             if (o.Unweight)
                 args.Add("-u");
@@ -830,8 +840,49 @@ public static partial class SequenceAligner
             return args;
         }
 
+        /// <summary><c>$v</c> of the script: no word when the variable is empty.</summary>
+        private static void AddValue(List<string> args, MafftOptions o, MafftUnsetVariables variable, string value)
+        {
+            if ((o.Unset & variable) == 0)
+                args.Add(value);
+        }
+
+        /// <summary><c>$numthreads-$numthreadstb</c> of the script (one word, whatever variable is empty).</summary>
+        private static string ThreadPairWord(MafftOptions o, int threads, int threadsTb) =>
+            ((o.Unset & MafftUnsetVariables.Threads) != 0 ? "" : threads.ToString(CultureInfo.InvariantCulture)) + "-"
+            + ((o.Unset & MafftUnsetVariables.ThreadsProgressive) != 0 ? "" : threadsTb.ToString(CultureInfo.InvariantCulture));
+
+        /// <summary><c>$laof</c> / <c>$pgaof</c>: the word of the offset, empty when the awk that computes it stopped (an empty word is taken out of the arguments, <see cref="DropEmptyWords"/>).</summary>
+        private static string LocalOffsetWord(MafftOptions o, string text) => (o.Unset & MafftUnsetVariables.LocalPairOffset) != 0 ? "" : text;
+
+        private static string GlobalOffsetWord(MafftOptions o, string text) => (o.Unset & MafftUnsetVariables.GlobalPairOffset) != 0 ? "" : text;
+
+        /// <summary>An unquoted empty variable is no word of the command line.</summary>
+        private static List<string> DropEmptyWords(List<string> args)
+        {
+            args.RemoveAll(a => a.Length == 0);
+            return args;
+        }
+
         /// <summary>The text of a number as the user wrote it on the command line (the script passes it on unchanged).</summary>
-        internal static string Text(double v) => v.ToString("R", CultureInfo.InvariantCulture);
+        internal static string Text(double v)
+        {
+            // a number too large for a double ("1e999") is infinite to atof
+            if (double.IsPositiveInfinity(v))
+                return "1e999";
+            return double.IsNegativeInfinity(v) ? "-1e999" : v.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary><c>$rnaopt</c> of the script for <c>tbfast</c> (<c>mafft.tmpl</c> 1500 - 1506).</summary>
+        private static string[] RnaArguments(MafftOptions o)
+        {
+            if (o.RnaPairing is not { } rna)
+                return [];
+            if (!rna.Alifold)
+                return ["-o", rna.GapOpen, "-c", rna.ConsistencyWeight, "-r", rna.StructureWeight];
+            string[] alifold = ["-e", rna.GapExtension, "-o", rna.GapOpen, "-c", rna.ConsistencyWeight, "-r", rna.StructureWeight, "-R"];
+            return rna.Ribosum ? [.. alifold, "-s"] : alifold;
+        }
 
         /// <summary><c>$treeoutopt $distoutopt</c> of the script: <c>--retree 0</c> computes only the guide tree (<c>-t -T</c> / <c>-^ -T</c>) or the distances (<c>-y -T</c>), otherwise the tree and the distances are written along with the alignment.</summary>
         internal static List<string> TreeOutArguments(MafftOptions o, int cycle)
@@ -911,13 +962,14 @@ public static partial class SequenceAligner
             string gopdist = o.GapOpenDistance is { } gd ? Text(gd) : gop;
             string aof = OffsetText(o);
             string gexp = AwkPrint(-1.0 * o.GapExtension);
-            var args = new List<string>
-            {
-                "-q", o.SparsePickup.ToString(CultureInfo.InvariantCulture),
-                "-E", cycledisttbfast.ToString(CultureInfo.InvariantCulture),
-                "-V", "-" + gopdist,
-                "-s", Text(o.UnalignLevel),
-            };
+            var args = new List<string> { "-q" };
+            args.AddRange(o.SparsePickupWords ?? new[] { o.SparsePickup.ToString(CultureInfo.InvariantCulture) });
+            args.Add("-E");
+            if (o.SeedTable != null)
+                args.Add("1");
+            else
+                AddValue(args, o, MafftUnsetVariables.Retree, cycledisttbfast.ToString(CultureInfo.InvariantCulture));
+            args.AddRange(new[] { "-V", "-" + (o.GapOpenDistanceWord ?? gopdist), "-s", Text(o.UnalignLevel) });
             if (o.LegacyGapPenalty)
                 args.Add("-L");
             args.Add("-W");
@@ -931,7 +983,7 @@ public static partial class SequenceAligner
             args.AddRange(AddArguments(o));
             args.AddRange(MergeArguments(o));
             args.Add("-C");
-            args.Add(threads.ToString(CultureInfo.InvariantCulture) + "-" + threadsTb.ToString(CultureInfo.InvariantCulture));
+            args.Add(ThreadPairWord(o, threads, threadsTb));
             args.AddRange(MemoryArguments(o));
             if (o.Unweight)
                 args.Add("-u");
@@ -963,7 +1015,7 @@ public static partial class SequenceAligner
             if (o.ExternalAnchors != null)
                 args.Add("-l");
             args.Add("-x");
-            args.Add(o.MaxAnchorSeparation.ToString(CultureInfo.InvariantCulture));
+            AddValue(args, o, MafftUnsetVariables.MaxAnchorSeparation, o.MaxAnchorSeparation.ToString(CultureInfo.InvariantCulture));
             if (o.OneIteration)
                 args.Add("-r");
             return args;

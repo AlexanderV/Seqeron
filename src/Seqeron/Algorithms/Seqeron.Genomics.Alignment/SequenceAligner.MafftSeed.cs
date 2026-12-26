@@ -72,7 +72,8 @@ public static partial class SequenceAligner
 
         /// <summary>
         /// <c>readlocalhomtable2_half</c> (<c>io.c</c>): the lines "i j overlapaa opt start1 end1 start2 end2 kind" of the file hat3 (i &lt; j, 0-based) become the chain of blocks of the pair; <paramref name="kozo"/> marks the sequences that a block of
-        /// kind 'k' (a structure) names. The scores are rescaled as <c>opt / 5.8 * 600</c>. A line with fewer fields (the program then reuses the values of the line before) and a number outside the table (the program writes outside its table) are refused.
+        /// kind 'k' (a structure) names. The scores are rescaled as <c>opt / 5.8 * 600</c>. A line with fewer fields (a comment, a line of blanks) keeps the values of the line before, as the variables of the program do; a number outside the table (the
+        /// program writes outside its table) is refused.
         /// </summary>
         internal static MafftLocalHom[][] ReadLocalHomTable2Half(string hat3Text, int njob, bool[] kozo, MafftLocalHom[][]? existing = null, bool afterFirstCharacter = false)
         {
@@ -104,11 +105,16 @@ public static partial class SequenceAligner
                     last[i][j] = tail;
                 }
             }
+            var line = new BlockLine();
+            bool first = true;
             foreach (string buff in SplitFgetsLines(hat3Text, 256))
             {
-                var sc = new CScanner(buff);
-                if (!sc.Int(out int i) || !sc.Int(out int j) || !sc.Int(out int overlapaa) || !sc.Double(out double opt) || !sc.Int(out int start1) || !sc.Int(out int end1) || !sc.Int(out int start2) || !sc.Int(out int end2) || !sc.Word(out string infor))
-                    throw new NotSupportedException("A line of the file hat3 / of the seed table has fewer than nine fields: the program reads the variables of the line before (undefined on the first line).");
+                // a line that stops before its eighth number keeps the values of the line before; a first line with no number at all leaves i and j as they are (0 0: "Check hat3"), one with some of the numbers reads the stack
+                int fields = line.Scan(buff);
+                if (first && fields > 0 && fields < 8)
+                    throw new NotSupportedException("The first line of the file hat3 / of the seed table has some but not all of its eight numbers: the program uses variables that nothing has set (undefined behaviour).");
+                first = false;
+                var (i, j, overlapaa, start1, end1, start2, end2, opt, kind) = (line.I, line.J, line.Overlapaa, line.Start1, line.End1, line.Start2, line.End2, line.Opt, line.Kind);
                 if (i < 0 || i >= njob || j >= njob && i < njob)
                 {
                     if (i >= njob || i < 0)
@@ -116,7 +122,7 @@ public static partial class SequenceAligner
                     if (!afterFirstCharacter)
                         throw new NotSupportedException("The seed table names a sequence number that is not in the alignment: the program writes behind the table of the pair (undefined behaviour).");
                 }
-                if (infor[0] == 'k')
+                if (kind == 'k')
                 {
                     // the flags of the sequences (a vector of the length of the whole input; a number behind it is written outside the vector, which the program does not read again)
                     if (i < kozo.Length)
@@ -145,9 +151,50 @@ public static partial class SequenceAligner
                 node.End2 = end2;
                 node.Opt = (opt + 0.00) / 5.8 * 600;
                 node.Overlapaa = overlapaa;
-                node.Korh = infor[0];
+                node.Korh = kind;
             }
             return table;
+        }
+
+        /// <summary>The variables of <c>sscanf( buff, "%d %d %d %lf %d %d %d %d %s", ... )</c> over the lines of a table: a conversion that fails leaves its variable and all behind it as they were.</summary>
+        private struct BlockLine
+        {
+            internal int I, J, Overlapaa, Start1, End1, Start2, End2;
+            internal double Opt;
+            internal char Kind;
+
+            /// <summary>Reads one line; the number of the numeric fields that were set (8 = all of them).</summary>
+            internal int Scan(string text)
+            {
+                var sc = new CScanner(text);
+                if (!sc.Int(out int i))
+                    return 0;
+                I = i;
+                if (!sc.Int(out int j))
+                    return 1;
+                J = j;
+                if (!sc.Int(out int overlapaa))
+                    return 2;
+                Overlapaa = overlapaa;
+                if (!sc.Double(out double opt))
+                    return 3;
+                Opt = opt;
+                if (!sc.Int(out int start1))
+                    return 4;
+                Start1 = start1;
+                if (!sc.Int(out int end1))
+                    return 5;
+                End1 = end1;
+                if (!sc.Int(out int start2))
+                    return 6;
+                Start2 = start2;
+                if (!sc.Int(out int end2))
+                    return 7;
+                End2 = end2;
+                if (sc.Word(out string word))
+                    Kind = word[0];
+                return 8;
+            }
         }
     }
 

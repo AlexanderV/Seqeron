@@ -125,6 +125,17 @@ public static partial class SequenceAligner
                 return value.Length > 0;
             }
 
+            /// <summary><c>%3s</c> and its like: at most <paramref name="max"/> characters of the next word; the rest of the word is left for the next conversion.</summary>
+            internal bool Word(int max, out string value)
+            {
+                SkipSpace();
+                int start = _pos;
+                while (More && _pos - start < max && Peek is not (' ' or '\t' or '\n' or '\r' or '\v' or '\f'))
+                    _pos++;
+                value = _s[start.._pos];
+                return value.Length > 0;
+            }
+
             /// <summary><c>%x</c> into an <c>unsigned int</c>: <c>strtoul</c> with base 16 (optional sign, optional 0x); the value is truncated to 32 bits; false when no hexadecimal number follows.</summary>
             internal bool Hex(out uint value)
             {

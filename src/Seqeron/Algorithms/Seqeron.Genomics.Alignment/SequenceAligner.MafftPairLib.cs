@@ -29,6 +29,9 @@ public static partial class SequenceAligner
         internal double FastaThreshold;
         internal int OutputHat23;
 
+        /// <summary>The stop of <c>arguments()</c> of <c>pairlocalalign</c> inside <c>tbfast</c>: it happens when <c>tbfast</c> calls the pair stage, after its own messages.</summary>
+        internal MafftProgramFailureException? ArgumentFailure;
+
         /// <summary><c>arguments()</c> of <c>pairlocalalign.c</c> for the options the script <c>mafft</c> passes in <c>tbfast _ ... _</c>.</summary>
         internal static MafftGlobals ParsePairlocalalign(IReadOnlyList<string> argv)
         {
@@ -36,7 +39,8 @@ public static partial class SequenceAligner
             g.PenaltyShiftFactor = 1000.0;
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -45,12 +49,12 @@ public static partial class SequenceAligner
                     char c = a[ci];
                     switch (c)
                     {
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'O': g.PpenaltyOp = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'E': g.PpenaltyExGenaf = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'O': g.PpenaltyOp = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'E': g.PpenaltyExGenaf = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -73,10 +77,11 @@ public static partial class SequenceAligner
                         case 'A': g.Alg = 'A'; break;
                         case 'Z': g.UseNaiveScore = true; break;
                         case ':': g.NWildcard = 1; break;
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of pairlocalalign is not available in this port.");
+                        default: g.IllegalOption(c, PairlocalalignLetters, "pairlocalalign"); illegal = true; break;
                     }
                 }
             }
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "pairlocalalign options: Check source file !\n");
             return g;
         }
 
@@ -91,7 +96,8 @@ public static partial class SequenceAligner
             g.MinimumWeight = 0.00001;
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -100,11 +106,11 @@ public static partial class SequenceAligner
                     char c = a[ci];
                     switch (c)
                     {
-                        case 'V': g.PpenaltyDist = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'V': g.PpenaltyDist = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -146,15 +152,17 @@ public static partial class SequenceAligner
                         case '@': g.Alg = 'd'; break;
                         case 'r': g.ConsweightRna = CAtof(Next()); g.RnaKozo = true; rest = true; break;
                         case 'c': g.ConsweightMulti = CAtof(Next()); rest = true; break;
-                        case 'o': g.RnaPpenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'e': g.RnaPthr = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'o': g.RnaPpenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'e': g.RnaPthr = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'R': g.RnaAlifold = true; g.Fmodel = 1; break; // tbfast.c: "case 'R':" falls through into "case 'a':"
                         case '+': g.OutputHat23 = CAtoi(Next()); g.Report("outputhat23=" + g.OutputHat23.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of tbfast is not available in this port.");
+                        default: g.IllegalOption(c, TbfastLetters, "tbfast"); illegal = true; break;
                     }
                 }
             }
             if (g.FastaThreshold < 0.0001)
                 g.Constraint = 0;
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "argc=" + (illegal ? -1 : argv.Count - k).ToString(CultureInfo.InvariantCulture) + ", tbfast options: Check source file !\n");
             return g;
         }
     }
@@ -179,6 +187,8 @@ public static partial class SequenceAligner
         /// </summary>
         internal (double[][] Iscore, MafftLocalHom[][] LocalHom) PairLocalAlign(string[] seq, double[][]? expdist = null)
         {
+            if (G.ArgumentFailure is { } stop)
+                throw new MafftProgramFailureException(stop.Text, stop.ExitCode);
             int njob = seq.Length;
             G.Constants(seq);
             var bseq = new string[njob];
@@ -1469,6 +1479,7 @@ public static partial class SequenceAligner
                     localhom = null!;
                 }
             }
+            G.SecondMatrixLoad = pairG != null;
             G.Constants(seq);
             Report("Gap Penalty = " + MafftGlobals.F((double)G.Ppenalty / 1000, 5, 2, true) + ", " + MafftGlobals.F((double)G.PpenaltyEx / 1000, 5, 2, true) + ", " + MafftGlobals.F((double)G.Poffset / 1000, 5, 2, true) + "\n");
             if (G.DistOut != 0 && G.TreeOut == 0 && G.NoAlign != 0)
@@ -1497,6 +1508,12 @@ public static partial class SequenceAligner
                         Report("\nwriting hat2 (2)\n");
                         DistFile = WriteHat2(iscore, fileNames);
                     }
+                }
+                else if (pairG == null)
+                {
+                    // the tbfast after nodepair that has lost its "-U": no file hat2 was written
+                    Report("Loading 'hat2' ... ");
+                    throw new MafftProgramFailureException("Make hat2.\n");
                 }
 
                 double[][]? iscoreKozo = null;
@@ -1598,7 +1615,7 @@ public static partial class SequenceAligner
             var tree = new GuideTree(topol0, topol1, dep, len);
             int[] order = tree.Order(njob - 2, 2);
             if (G.TreeOut != 0 && G.NoAlign != 0)
-                return NoAlignResult(seq, njob, "tbfast");
+                return NoAlignResult(seq, njob, "tbfast", order);
             double[] eff = new double[njob];
             if (G.Tbrweight != 0)
             {
@@ -1647,7 +1664,7 @@ public static partial class SequenceAligner
                 for (int i = 0; i < njob; i++)
                     bseq[i] = seq[i].Replace("-", "");
             }
-            if (G.RnaKozo)
+            if (G.RnaKozo && !G.RnaAlifold)
                 LoadHat4(bseq);
             int alloclen = _nlenmax * 2 + 1;
             Report("Progressive alignment ... \n");

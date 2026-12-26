@@ -52,12 +52,12 @@ public static partial class SequenceAligner
                     switch (c)
                     {
                         case 'i': g.NodeInput = Next(); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'O': g.PpenaltyOp = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'E': g.PpenaltyExGenaf = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'O': g.PpenaltyOp = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'E': g.PpenaltyExGenaf = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -175,6 +175,16 @@ public static partial class SequenceAligner
             PutLocalHom2(a[0], b[0], head, off1, off2);
         }
 
+        /// <summary>The algorithms that <c>nodepair</c> refuses before it looks at the sequences: its message, or null.</summary>
+        internal static string? NodePairAlgorithmRefusal(MafftGlobals g)
+        {
+            if (g.Alg is not ('A' or 'L' or 'N'))
+                return "alg " + g.Alg + " is not yet supported\n";
+            if (g.Alg != 'N' && g.UseNaiveScore)
+                return "The combination of usenaivescoreinsteadofalignmentscore and alg " + g.Alg + " is not yet supported\n";
+            return null;
+        }
+
         /// <summary>
         /// <c>nodepair</c> (<c>nodepair.c</c> with <c>pairalign_node</c> of <c>pairlocalalign.c</c>): the guide tree from the dynamic-programming distance of every sequence to the earlier ones (<c>compacttreedpdist</c>, the tree of
         /// <see cref="CompactTreeGivenDist"/>) or the tree of the user, then the pairwise alignment of every pair of sequences at the node that joins them (only pairs with a sequence of <c>uselh</c>): their blocks are what <c>tbfast</c> reads.
@@ -183,10 +193,8 @@ public static partial class SequenceAligner
         {
             int njob = seq0.Count;
             _njob = njob;
-            if (G.Alg is not ('A' or 'L' or 'N'))
-                throw new MafftProgramFailureException("alg " + G.Alg + " is not yet supported\n");
-            if (G.Alg != 'N' && G.UseNaiveScore)
-                throw new MafftProgramFailureException("The combination of usenaivescoreinsteadofalignmentscore and alg " + G.Alg + " is not yet supported\n");
+            if (NodePairAlgorithmRefusal(G) is { } unsupported)
+                throw new MafftProgramFailureException(unsupported);
             int lhlimit = G.LhLimit;
             int constraint = G.Constraint;
             if (G.FastaThreshold < 0.0001)

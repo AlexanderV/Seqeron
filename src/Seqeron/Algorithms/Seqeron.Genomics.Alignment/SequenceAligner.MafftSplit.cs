@@ -43,10 +43,10 @@ public static partial class SequenceAligner
                         case 'p': g.PickSize = CAtoi(Next()); g.Report("picksize = " + g.PickSize.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 's': g.ClassSize = CAtoi(Next()); g.Report("groupsize = " + g.ClassSize.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'i': g.InputFile = Next(); g.Report("inputfile = " + g.InputFile + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kimuraR = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -69,12 +69,11 @@ public static partial class SequenceAligner
                         case 'E': g.TreeMethod = 'E'; break;
                         case 'q': g.TreeMethod = 'q'; break;
                         case '@': g.Report("illegal option @\n"); illegal = true; break; // --sp: the script passes -@ to every program, splittbfast does not know it
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of splittbfast is not available in this port.");
+                        default: g.IllegalOption(c, SplittbfastLetters, "splittbfast"); illegal = true; break;
                     }
                 }
             }
-            if (illegal)
-                throw new MafftProgramFailureException(g.Log + "options: Check source file !\n");
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             return g;
         }
     }

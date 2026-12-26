@@ -8,34 +8,78 @@ public static partial class SequenceAligner
 {
     internal sealed partial class MafftScriptRun
     {
+        /// <summary><c>countlen &lt; "$TMPFILE/file" &gt; "$TMPFILE/size"</c> without the file, and the <c>awk</c> commands that read the size file that was not written.</summary>
+        private void ReportMissingSizes(string file, string sizeFile, int line, int reads)
+        {
+            Err(MafftProgram.ProgramPath + ": line " + line.ToString(CultureInfo.InvariantCulture) + ": /tmp/mafft.XXXXXXXXXX/" + file + ": No such file or directory\n");
+            for (int i = 0; i < reads; i++)
+                Err("awk: cannot open \"/tmp/mafft.XXXXXXXXXX/" + sizeFile + "\" (No such file or directory)\n");
+        }
+
+        /// <summary>
+        /// <c>--auto</c> without a readable input (<c>mafft.tmpl</c> 1270 - 1385 of the installed script): <c>nseq</c> and <c>nlen</c> are empty, every test of them fails with a message of <c>[</c>, so that the last branch (PartTree with
+        /// 6-mers) is taken; with <c>--addfragments</c> <c>expr</c> and the tests of the numbers of pairs fail in the same way and the multiple-pair branch is taken.
+        /// </summary>
+        private void AutoWithoutInput()
+        {
+            ReportMissingSizes("infile", "size", 1270, 2);
+            foreach (int line in new[] { 1274, 1279, 1284 })
+                BashTestMessage(line, "too many arguments");
+            foreach (int line in new[] { 1289, 1294, 1301, 1308 })
+                BashTestMessage(line, "-lt: unary operator expected");
+            _distance = "parttree";
+            _partdist = "ktuples";
+            _algopt = " ";
+            _algoptit = " ";
+            _cycle = 1;
+            if (_fragment == 0)
+                return;
+            Err("expr: syntax error: missing argument after '*'\n");
+            Prog("nadd = \nnpair = \nnseq = \nnlen = \n");
+            BashTestMessage(1368, "-: integer expression expected");
+            BashTestMessage(1376, "too many arguments");
+            BashTestMessage(1380, "too many arguments");
+            _distance = "multi";
+            Prog("use multipair, weighti=" + _weighti + "!\n");
+            _pairspecified = true;
+        }
+
         private int Rest(string infile, string addfileText)
         {
             string progname = "mafft";
             _ = progname;
             // ---- the number of threads (mafft.tmpl 1196 - 1243)
-            if (_numthreads < 0)
+            if (Lt(_numthreads, 0, 1189))
             {
                 int cores = Environment.ProcessorCount;
                 Prog("OS = linux\n");
                 Prog("The number of physical cores =  " + cores.ToString(CultureInfo.InvariantCulture) + "\n");
                 _numthreads = cores;
             }
-            if (_numthreadstb < 0)
-                _numthreadstb = _numthreads < 16 || _mpi ? _numthreads : 16;
-            if (_numthreadsit < 0)
-                _numthreadsit = _numthreads < 8 ? _numthreads : 8;
-            if (_numthreadsit == 0 && _parallelizationstrategy == "BESTFIRST")
+            if (Lt(_numthreadstb, 0, 1228))
+                _numthreadstb = !Missing(_numthreads, 1229) && (_numthreads < 16 || _mpi) ? _numthreads : 16;
+            if (Lt(_numthreadsit, 0, 1237))
+                _numthreadsit = Lt(_numthreads, 8, 1238) ? _numthreads : 8;
+            if (!Missing(_numthreadsit, 1245) && _numthreadsit == 0 && _parallelizationstrategy == "BESTFIRST")
             {
                 Err("Impossible\n");
                 Exit(1);
             }
 
             // ---- --add*, --auto (mafft.tmpl 1250 - 1385)
+            // an input that cannot be read (or no input): the script goes on without the files of its temporary directory and ends with the usage; the counts it would have read from them are empty
+            bool noInput = infile.Length == 0;
             int nadd;
             if (_addarg0 != " ")
             {
+                if (noInput)
+                    ReportMissingSizes("_addfile", "addsize", 1254, 1);
                 nadd = MafftProgramIo.Records(addfileText).Count;
-                if (nadd == 0)
+                if (noInput)
+                {
+                    BashTestMessage(1256, "-eq: unary operator expected");
+                }
+                else if (nadd == 0)
                 {
                     Err("Check " + _addfile + "\n");
                     Exit(1);
@@ -50,10 +94,12 @@ public static partial class SequenceAligner
             {
                 nadd = 0;
             }
-            if (_auto)
+            if (_auto && noInput)
             {
-                if (infile.Length == 0)
-                    throw new NotSupportedException("--auto with an unreadable input file: the script reads a file of its random temporary directory.");
+                AutoWithoutInput();
+            }
+            else if (_auto)
+            {
                 var recs = MafftProgramIo.Records(infile);
                 int nseqCl = recs.Count;
                 int nlenCl = recs.Count == 0 ? 0 : recs.Max(r => MafftEngine.PlainResidues(r.Raw).Replace("-", "", StringComparison.Ordinal).Length);
@@ -101,10 +147,10 @@ public static partial class SequenceAligner
                 {
                     int norg = nseqCl - nadd;
                     long npair = (long)norg * nadd;
-                    Prog("nadd = " + nadd.ToString(CultureInfo.InvariantCulture) + "\n");
-                    Prog("npair = " + npair.ToString(CultureInfo.InvariantCulture) + "\n");
-                    Prog("nseq = " + nseqCl.ToString(CultureInfo.InvariantCulture) + "\n");
-                    Prog("nlen = " + nlenCl.ToString(CultureInfo.InvariantCulture) + "\n");
+                    Prog("nadd =  " + nadd.ToString(CultureInfo.InvariantCulture) + "\n");
+                    Prog("npair =  " + npair.ToString(CultureInfo.InvariantCulture) + "\n");
+                    Prog("nseq =  " + nseqCl.ToString(CultureInfo.InvariantCulture) + "\n");
+                    Prog("nlen =  " + nlenCl.ToString(CultureInfo.InvariantCulture) + "\n");
                     if (norg == 0)
                     {
                         Prog("\nThe reference sequence was removed because of ambiguous letters?\n\n");
@@ -215,18 +261,18 @@ public static partial class SequenceAligner
                 Prog("\nSimilarity must be between -1.0 and +1.0\n\n");
                 Exit(1);
             }
-            _aof = MafftScript.AwkPrint(0.0 + Num(_similarityoffset) + Num(_aof));
-            _laof = MafftScript.AwkPrint(0.0 + Num(_similarityoffset) + Num(_laof));
-            _pgaof = MafftScript.AwkPrint(0.0 + Num(_similarityoffset) + Num(_pgaof));
+            _aof = AwkOffset(_aof);
+            _laof = AwkOffset(_laof);
+            _pgaof = AwkOffset(_pgaof);
             int iteratelimit = _parallelizationstrategy is "BESTFIRST" or "BAATARI0" ? 254 : 16;
-            if (_iterate > iteratelimit)
+            if (Gt(_iterate, iteratelimit, 1496))
                 _iterate = iteratelimit;
             if (_sprigorous)
             {
                 _algopt = " -@ ";
-                if (_iterate > 0)
+                if (Gt(_iterate, 0, 1525))
                 {
-                    if (_numthreadsit == 0)
+                    if (Eq(_numthreadsit, 0, 1526))
                     {
                         _algoptit = " -@ -B -Z -z 1000 ";
                     }
@@ -281,7 +327,7 @@ public static partial class SequenceAligner
 
             // ---- --retree 0, the tree and distance files (mafft.tmpl 1745 - 1790)
             _retreeUser = _cycle;
-            if (_cycle == 0)
+            if (Eq(_cycle, 0, 1761))
             {
                 _iterate = 0;
                 _weighti = "0.0";
@@ -290,7 +336,7 @@ public static partial class SequenceAligner
             }
             else if (_nodeout)
             {
-                if (_iterate > 0)
+                if (Gt(_iterate, 0, 1787))
                 {
                     Err("The --nodeout option supports only progressive method (--maxiterate 0) for now.\n");
                     Exit(1);
@@ -310,9 +356,9 @@ public static partial class SequenceAligner
             int nseq = MafftProgramIo.CountRecordLines(infile);
             if (nseq == 2)
                 _cycle = 1;
-            if (_cycle > 3)
+            if (Gt(_cycle, 3, 1819))
                 _cycle = 3;
-            if (nseq > 60000 && _iterate > 1)
+            if (!Missing(_iterate, 1823) && nseq > 60000 && _iterate > 1)
             {
                 Err("Too many sequences to perform iterative refinement!\nPlease use a progressive method.\n");
                 Exit(1);
@@ -358,7 +404,7 @@ public static partial class SequenceAligner
                     Err("Impossible\n");
                     Exit(1);
                 }
-                if (_iterate > 1)
+                if (Gt(_iterate, 1, 1863))
                 {
                     Err("Impossible\n");
                     Exit(1);
@@ -387,9 +433,9 @@ public static partial class SequenceAligner
             }
             else if (_distance is "ktuples" or "ktuplesmulti")
             {
-                if (_cycle < 2)
+                if (Lt(_cycle, 2, 1887))
                     _cycle = 2;
-                if (_iterate < 2)
+                if (Lt(_iterate, 2, 1890))
                 {
                     Err("############################################################################\n# Warning:\n#   Progressive alignment method is incompatible with the --seed option.\n#   Automatically switched to the iterative refinement method.\n#   \n# Also consider using the '--add' option, which is compatible with\n#   the progressive method and FASTER than the '--seed' option.\n#   Usage is:\n#   % mafft --add newSequences existingAlignment > output\n############################################################################\n");
                     _iterate = 2;
@@ -400,13 +446,13 @@ public static partial class SequenceAligner
             {
                 localparam = "";
                 _weighti = "0.0";
-                if (_groupsize > -1)
+                if (Gt(_groupsize, -1, 1907))
                     _cycle = 1;
             }
             else
             {
                 localparam = "-l " + _weighti;
-                if (_cycle > 1)
+                if (Gt(_cycle, 1, 1913))
                     _cycle = 1;
             }
             if (_distance is "localgenaf" or "globalgenaf")
@@ -455,7 +501,7 @@ public static partial class SequenceAligner
                         Exit(0);
                     }
                 }
-                if (_iterate > 0)
+                if (Gt(_iterate, 0, 1999))
                 {
                     Prog("Iterative refinment is not supported for --large or --" + _treeext + "\n\n");
                     Exit(1);
@@ -512,7 +558,8 @@ public static partial class SequenceAligner
                     _bunkatsuopt = " -B ";
                     if (_add2ndhalfarg != " ")
                     {
-                        if (_auto || _iterate > 0)
+                        // [ $auto -eq 1 -o $iterate -gt 0 ]
+                        if (!Missing(_iterate, 2052) && (_auto || _iterate > 0))
                             _iterate = 0;
                     }
                 }
@@ -538,12 +585,12 @@ public static partial class SequenceAligner
                     Exit(1);
                 }
             }
-            int cycletbfast, cycledisttbfast;
+            long? cycletbfast, cycledisttbfast;
             if (localparam.Length == 0 && _fragment == 0 && _distance != "parttree")
             {
                 cycletbfast = 1;
                 cycledisttbfast = _cycle;
-                if (cycledisttbfast == 0)
+                if (Eq(cycledisttbfast, 0, 2099))
                     cycledisttbfast = 1;
             }
             else
@@ -551,7 +598,7 @@ public static partial class SequenceAligner
                 cycletbfast = _cycle;
                 cycledisttbfast = 1;
             }
-            _ = cycledisttbfast;
+            _ = cycledisttbfast; // empty exactly when _cycle is: disttbfast then gets no word for -E
             if (_adjustdirection > 0 && _seed != "x")
             {
                 Err("\nThe combination of --adjustdirection(accurately) and --seed is not supported.\n\n");
@@ -572,7 +619,8 @@ public static partial class SequenceAligner
             }
 
             // ---- the strategy (mafft.tmpl 2080 - 2200)
-            string strategy = MafftScript.StrategyName(_treeext, _distance, _sw, _fft, _weighti, memsavetree, _iterate, _partdist, _fragment, _cycle, out string explanation, out string performance, rna: _mccaskill || _dafs || _rnaalifold || _contrafold);
+            _ = Gt(_iterate, 0, 2188); // the message of the test of the strategy's name (false for an empty variable: the name ends with the number of trees)
+            string strategy = MafftScript.StrategyName(_treeext, _distance, _sw, _fft, _weighti, memsavetree, _iterate is { } it ? Clamp(it) : 0, _partdist, _fragment, _cycle is { } cy ? Clamp(cy) : null, out string explanation, out string performance, rna: _mccaskill || _dafs || _rnaalifold || _contrafold);
             if (_outorder == "aligned" && _outputformat == "pir")
                 _ = 0;
 
@@ -580,7 +628,7 @@ public static partial class SequenceAligner
                 throw new NotSupportedException("The option " + _portNeeded[0] + " of the script mafft is not ported yet.");
             if (nseq < 0)
                 return 1;
-            return Pipeline(infile, nseq, nadd, strategy, explanation, performance, memsavetree, cycletbfast, localparam);
+            return Pipeline(infile, nseq, nadd, strategy, explanation, performance, memsavetree, cycletbfast is { } ct ? Clamp(ct) : null, localparam);
         }
 
         private static bool IsBlankLed(string line)

@@ -27,7 +27,8 @@ public static partial class SequenceAligner
 
         private static string Letter(int id) => id switch { 0 => "t", 1 => "c", 2 => "a", _ => "g" };
 
-        internal static string Name(int id) => Letter(id / 16) + Letter(id % 16 / 4) + Letter(id % 4);
+        /// <summary><c>id2codon</c> as compiled: "id - 16 * id/16" is id - (16 * id) / 16 = 0, so only the first letter comes from the number and the other two are "tt".</summary>
+        internal static string Name(int id) => Letter(id / 16) + "tt";
     }
 
     internal sealed partial class MafftGlobals
@@ -155,6 +156,10 @@ public static partial class SequenceAligner
                 Array.Fill(mtx[i], -99999.0);
             }
 
+            // the variables of sscanf( "%3s %s %3s %s %lf" ) are those of the whole loop: what a short line does not assign keeps the value of the line before. Before the first assignment the codons are empty and the score reads as 0
+            // (the stack of this program holds a denormal number there). "char codon1[3], codon2[3]" are adjacent: the NUL of a codon of three letters empties codon2 before codon2 is read.
+            string codon1 = "", codon2 = "", aa1 = "";
+            double score = 0.0;
             foreach (string buf in SplitFgetsLines(text, 1001))
             {
                 if (buf.Length > 0 && buf[0] == '#')
@@ -162,15 +167,31 @@ public static partial class SequenceAligner
                 if (buf.Length == 0 || buf[^1] != '\n')
                     throw new MafftProgramFailureException(buf + ": too long in codonscore file.\n");
                 var sc = new CScanner(buf);
-                double score = 0.0;
-                if (!sc.Word(out string c1) || !sc.Word(out _) || !sc.Word(out string c2) || !sc.Word(out _) || !sc.Double(out score))
-                    throw new NotSupportedException("A line of the codon score file has fewer than five fields: the program reads the variables of the line before.");
-                string codon1 = c1.Length > 3 ? c1[..3] : c1;
-                string codon2 = c2.Length > 3 ? c2[..3] : c2;
+                if (sc.Word(3, out string word1))
+                {
+                    codon1 = word1;
+                    if (word1.Length == 3)
+                        codon2 = "";
+                    if (sc.Word(out string word))
+                    {
+                        aa1 = word;
+                        if (sc.Word(3, out string word2))
+                        {
+                            codon2 = word2;
+                            if (sc.Word(out _) && sc.Double(out double value))
+                                score = value;
+                        }
+                    }
+                }
+
                 int id1 = MafftCodon.Id(codon1, 0);
                 int id2 = MafftCodon.Id(codon2, 0);
                 if (id1 < 0 || id2 < 0)
-                    throw new MafftProgramFailureException("Cannot use codon pair " + codon1 + " - " + codon2 + ": Use small letter, a, c, g, t (instead of u)\n");
+                {
+                    // codon1 of three letters has no NUL of its own once codon2 is written behind it
+                    string shown = codon1.Length == 3 ? codon1 + codon2 : codon1;
+                    throw new MafftProgramFailureException("Cannot use codon pair " + shown + " - " + codon2 + ": Use small letter, a, c, g, t (instead of u)\n");
+                }
                 mtx[id1][id2] = mtx[id2][id1] = score;
             }
 
@@ -179,7 +200,8 @@ public static partial class SequenceAligner
                 for (int j = 0; j < 64; j++)
                 {
                     if (mtx[i][j] == -99999.0)
-                        throw new MafftProgramFailureException("\nCodon score for " + MafftCodon.Name(i) + "-" + MafftCodon.Name(j) + " (id" + i.ToString(CultureInfo.InvariantCulture) + "-id" + j.ToString(CultureInfo.InvariantCulture) + ") is not given.\n");
+                        // the name has no NUL: the text of the last amino acid read follows it
+                        throw new MafftProgramFailureException("\nCodon score for " + MafftCodon.Name(i) + aa1 + "-" + MafftCodon.Name(j) + aa1 + " (id" + i.ToString(CultureInfo.InvariantCulture) + "-id" + j.ToString(CultureInfo.InvariantCulture) + ") is not given.\n");
                 }
             }
 

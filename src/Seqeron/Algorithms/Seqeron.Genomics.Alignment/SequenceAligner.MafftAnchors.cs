@@ -26,8 +26,21 @@ public static partial class SequenceAligner
 
     internal sealed partial class MafftRun
     {
-        private const string AnchorBehindEndMessage =
-            "An anchor ends behind the last residue of its sequence: recountpositions reads the table of positions (a calloc of one int more than the alignment length) behind its end, which is undefined behaviour.";
+        /// <summary>
+        /// <c>table[index]</c> of a table of <c>calloc( table.Length, sizeof( int ) )</c> of glibc, also outside of it: the block is rounded up (the rest of it is zeroed too), in front of it lies the size of the block
+        /// (the upper half, 0, at -1; the size with the bit "previous block in use" at -2). Anything farther away is what the heap happens to hold.
+        /// </summary>
+        private static int CallocRead(int[] table, int index)
+        {
+            int block = Math.Max(32, (4 * table.Length + 8 + 15) & ~15);
+            if (index >= 0 && index < table.Length)
+                return table[index];
+            if (index >= table.Length && index < (block - 8) / 4 || index == -1)
+                return 0;
+            if (index == -2)
+                return block | 1;
+            throw new NotSupportedException("An anchor lies far outside of its sequence (or names a sequence below -1): the program reads memory of its heap that does not belong to the table it indexes (undefined behaviour).");
+        }
 
         private List<MafftExtAnch>? _extAnch;
         private int[][]? _anchIndex;
@@ -48,7 +61,8 @@ public static partial class SequenceAligner
             }
 
             Report("sorting anchors\n");
-            var sorted = list.ToArray();
+            // indexanchors counts the anchors up to the first one of a sequence below 1: it and everything behind it in the file is never used
+            var sorted = list.TakeWhile(a => a.I >= 0).ToArray();
             MergeSortLikeGlibc(sorted, (p, q) => p.I != q.I ? p.I - q.I : p.J - q.J);
             _extAnch = sorted.ToList();
             for (int n = 0; n < _extAnch.Count; n++)
@@ -81,13 +95,14 @@ public static partial class SequenceAligner
                 if (a.I >= a.J)
                     throw new MafftProgramFailureException("\nFormat problem?  \"" + (a.I + 1).ToString(CultureInfo.InvariantCulture) + " " + (a.J + 1).ToString(CultureInfo.InvariantCulture) + "\" in line " + lineno.ToString(CultureInfo.InvariantCulture)
                         + ".\nThe sequence id of the first column must be less than the second.\n");
-                if (a.I < 0 || a.J < 0)
-                    throw new NotSupportedException("An anchor names the sequence 0: the program reads nogaplen[-1].");
-                if (a.StartI > nogaplen[a.I])
-                    throw new MafftProgramFailureException("\nOut of range?  len(seq" + (a.I + 1).ToString(CultureInfo.InvariantCulture) + ")=" + nogaplen[a.I].ToString(CultureInfo.InvariantCulture) + ", but anchor=" + (a.StartI + 1).ToString(CultureInfo.InvariantCulture)
+                // the sequence 0 (and below) is read in front of the table of lengths
+                int lengthI = CallocRead(nogaplen, a.I);
+                if (a.StartI > lengthI)
+                    throw new MafftProgramFailureException("\nOut of range?  len(seq" + (a.I + 1).ToString(CultureInfo.InvariantCulture) + ")=" + lengthI.ToString(CultureInfo.InvariantCulture) + ", but anchor=" + (a.StartI + 1).ToString(CultureInfo.InvariantCulture)
                         + " in line " + lineno.ToString(CultureInfo.InvariantCulture) + ".\nNote that position is counted from 1.\n");
-                if (a.StartJ > nogaplen[a.J])
-                    throw new MafftProgramFailureException("\nOut of range?  len(seq" + a.J.ToString(CultureInfo.InvariantCulture) + ")=" + (nogaplen[a.J] + 1).ToString(CultureInfo.InvariantCulture) + ", but anchor=" + (a.StartJ + 1).ToString(CultureInfo.InvariantCulture)
+                int lengthJ = CallocRead(nogaplen, a.J);
+                if (a.StartJ > lengthJ)
+                    throw new MafftProgramFailureException("\nOut of range?  len(seq" + a.J.ToString(CultureInfo.InvariantCulture) + ")=" + (lengthJ + 1).ToString(CultureInfo.InvariantCulture) + ", but anchor=" + (a.StartJ + 1).ToString(CultureInfo.InvariantCulture)
                         + " in line " + lineno.ToString(CultureInfo.InvariantCulture) + ".\nNote that position is counted from 1.\n");
                 list.Add(a);
             }
@@ -150,10 +165,8 @@ public static partial class SequenceAligner
                 {
                     if (a.I == k)
                     {
-                        if (a.StartI >= map.Length || a.EndI >= map.Length || a.StartI < 0 || a.EndI < 0)
-                            throw new NotSupportedException(AnchorBehindEndMessage);
-                        a.StartI = map[a.StartI];
-                        a.EndI = map[a.EndI];
+                        a.StartI = CallocRead(map, a.StartI);
+                        a.EndI = CallocRead(map, a.EndI);
                     }
                 }
             }
@@ -176,10 +189,8 @@ public static partial class SequenceAligner
                 {
                     if (a.J == k)
                     {
-                        if (a.StartJ >= map.Length || a.EndJ >= map.Length || a.StartJ < 0 || a.EndJ < 0)
-                            throw new NotSupportedException(AnchorBehindEndMessage);
-                        a.StartJ = map[a.StartJ];
-                        a.EndJ = map[a.EndJ];
+                        a.StartJ = CallocRead(map, a.StartJ);
+                        a.EndJ = CallocRead(map, a.EndJ);
                     }
                 }
             }
@@ -275,6 +286,13 @@ public static partial class SequenceAligner
 
             MergeSortLikeGlibc(a, (p, q) => p.StartI != q.StartI ? p.StartI - q.StartI : -1);
             return a.ToList();
+        }
+
+        /// <summary><c>strncpy</c> of the columns [from, to) of a row: it stops at the end of the row.</summary>
+        private static string Stretch(string row, int from, int to)
+        {
+            int start = Math.Min(from, row.Length);
+            return row.Substring(start, Math.Min(to, row.Length) - start);
         }
 
         private static double EstimateGapFreq(int n, string[] s)
@@ -408,32 +426,35 @@ public static partial class SequenceAligner
                 var egap2 = new char[clus2];
                 if (cut1[i] != 0)
                     for (int j = 0; j < clus1; j++)
-                        sgap1[j] = seq1[j][cut1[i] - 1];
+                        sgap1[j] = CharAt(seq1[j], cut1[i] - 1);
                 else
                     Array.Fill(sgap1, 'o');
                 if (cut2[i] != 0)
                     for (int j = 0; j < clus2; j++)
-                        sgap2[j] = seq2[j][cut2[i] - 1];
+                        sgap2[j] = CharAt(seq2[j], cut2[i] - 1);
                 else
                     Array.Fill(sgap2, 'o');
                 if (cut1[i + 1] != len1)
                     for (int j = 0; j < clus1; j++)
-                        egap1[j] = seq1[j][cut1[i + 1]];
+                        egap1[j] = CharAt(seq1[j], cut1[i + 1]);
                 else
                     Array.Fill(egap1, 'o');
                 if (cut2[i + 1] != len2)
                     for (int j = 0; j < clus2; j++)
-                        egap2[j] = seq2[j][cut2[i + 1]];
+                        egap2[j] = CharAt(seq2[j], cut2[i + 1]);
                 else
                     Array.Fill(egap2, 'o');
                 Report("DP " + (i + 1).ToString("D5", CultureInfo.InvariantCulture) + " / " + (count - 1).ToString("D5", CultureInfo.InvariantCulture) + " " + new string('\b', 17));
                 var tmpres1 = new string[clus1];
                 var tmpres2 = new string[clus2];
+                // a cut in front of the one before it: strncpy is asked for a negative number of characters and writes until the program is killed
+                if (cut1[i + 1] < cut1[i] || cut2[i + 1] < cut2[i])
+                    throw DisttbfastSegmentationFault();
                 for (int j = 0; j < clus1; j++)
-                    tmpres1[j] = seq1[j].Substring(cut1[i], cut1[i + 1] - cut1[i]);
+                    tmpres1[j] = Stretch(seq1[j], cut1[i], cut1[i + 1]);
                 int orilen1 = tmpres1[0].Length;
                 for (int j = 0; j < clus2; j++)
-                    tmpres2[j] = seq2[j].Substring(cut2[i], cut2[i + 1] - cut2[i]);
+                    tmpres2[j] = Stretch(seq2[j], cut2[i], cut2[i + 1]);
                 int orilen2 = tmpres2[0].Length;
                 bool copy = alignorcopy[i] == 'c' && orilen1 == orilen2 && orilen1 == tmpres1[0].Length && string.Equals(tmpres1[0], tmpres2[0], StringComparison.Ordinal);
                 if (copy)
@@ -462,12 +483,12 @@ public static partial class SequenceAligner
                 {
                     if (starttermcut1 != 0)
                     {
-                        if (Enumerable.Range(0, clus2).Any(j => tmpres2[j][0] != '-'))
+                        if (Enumerable.Range(0, clus2).Any(j => CharAt(tmpres2[j], 0) != '-'))
                             Report("There may be a problem in a hard-coded parameter (1).  Please contact katoh@ifrec.osaka-u.ac.jp\n");
                     }
                     else if (starttermcut2 != 0)
                     {
-                        if (Enumerable.Range(0, clus1).Any(j => tmpres1[j][0] != '-'))
+                        if (Enumerable.Range(0, clus1).Any(j => CharAt(tmpres1[j], 0) != '-'))
                             Report("There may be a problem in a hard-coded parameter (2).  Please contact katoh@ifrec.osaka-u.ac.jp\n");
                     }
                     else
@@ -480,13 +501,13 @@ public static partial class SequenceAligner
                     if (endtermcut1 != 0)
                     {
                         int tmplen = tmpres2[0].Length;
-                        if (Enumerable.Range(0, clus2).Any(j => tmpres2[j][tmplen - 1] != '-'))
+                        if (Enumerable.Range(0, clus2).Any(j => CharAt(tmpres2[j], tmplen - 1) != '-'))
                             Report("There may be a problem in a hard-coded parameter (3).  Please contact katoh@ifrec.osaka-u.ac.jp\n");
                     }
                     else if (endtermcut2 != 0)
                     {
                         int tmplen = tmpres1[0].Length;
-                        if (Enumerable.Range(0, clus1).Any(j => tmpres1[j][tmplen - 1] != '-'))
+                        if (Enumerable.Range(0, clus1).Any(j => CharAt(tmpres1[j], tmplen - 1) != '-'))
                             Report("There may be a problem in a hard-coded parameter (4).  Please contact katoh@ifrec.osaka-u.ac.jp\n");
                     }
                     else

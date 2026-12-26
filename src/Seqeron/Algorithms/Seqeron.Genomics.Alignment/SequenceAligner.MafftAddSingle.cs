@@ -38,16 +38,19 @@ public static partial class SequenceAligner
                     switch (c)
                     {
                         case 'I': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Nadd.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        // "-^" of --nodeout takes the next word as the threshold of the list of hits (hitout = atof). Every word the script can put after it starts with "-" (atof 0: no list), so the word is only taken away:
+                        // "-T" (--retree 0) or the seqtype is then lost, or "-b" of the model, which leaves words behind ("options: Check source file !")
+                        case '^':
                         case 'e':
                         case 'o':
                         case 'r':
                             CAtof(Next());
                             rest = true;
                             break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; g.Report("blosum " + g.Nblosum.ToString(CultureInfo.InvariantCulture) + " / kimura 200\n"); rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -94,12 +97,13 @@ public static partial class SequenceAligner
                         case ':': g.NWildcard = 1; break;
                         case '@': g.Report("illegal option @\n"); illegal = true; break; // --sp: addsingle does not know -@
                         default:
-                            throw new NotSupportedException($"The MAFFT option -{c} of addsingle is not available in this port.");
+                            g.IllegalOption(c, AddsingleLetters, "addsingle");
+                            illegal = true;
+                            break;
                     }
                 }
             }
-            if (illegal)
-                throw new MafftProgramFailureException(g.Log + "options: Check source file !\n");
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             if (g.FastaThreshold < 0.0001)
                 g.Constraint = 0;
             return g;
@@ -296,7 +300,11 @@ public static partial class SequenceAligner
                 for (int j = i + 1; j < norg; j++)
                     iscoreo[i][j - i] = iscore[i][j - i];
             MafftAddTree[]? addtree = G.TreeOut != 0 ? Enumerable.Range(0, nadd).Select(_ => new MafftAddTree()).ToArray() : null;
-            if (G.TreeIn != 0)
+            if (norg == 0)
+            {
+                // no sequence to join: the trees of the program are empty (it is killed in the first step)
+            }
+            else if (G.TreeIn != 0)
             {
                 Report("Loading a tree ... ");
                 LoadTop(norg, iscoreo, topol0, topol1, len, names, dep);
@@ -798,6 +806,9 @@ public static partial class SequenceAligner
                     else if (iadd % 100 == 0)
                         Report("\nSTEP " + iadd.ToString(CultureInfo.InvariantCulture) + " / " + nadd.ToString(CultureInfo.InvariantCulture) + "                    \n");
                 }
+
+                if (norg == 0)
+                    throw SegmentationFault(AddsingleCommandText()); // no original sequence: the program writes in front of its arrays and is killed in the first step (installed 7.505, 2 - 30 added sequences)
 
                 string targetseq = seq[norg + iadd];
                 for (int i = 0; i < norg; i++)

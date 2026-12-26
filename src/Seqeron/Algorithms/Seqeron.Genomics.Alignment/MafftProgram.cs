@@ -34,6 +34,12 @@ public sealed record MafftInstallation(string LibraryDirectory, bool Mxscarna, b
     public Func<string, double, string>? ContrafoldPredictor { get; init; }
 
     /// <summary>
+    /// The program <c>RNAalifold</c> of the ViennaRNA package (<c>RNAalifold -p FILE</c>) that <c>tbfast</c> runs for every group of <c>--rnaalifold</c> (<see cref="MafftAlifoldResult"/>); <c>null</c> = not installed: the run stops with the messages of the shell and of <c>tbfast</c>,
+    /// as the Debian installation without the package <c>vienna-rna</c> does.
+    /// </summary>
+    public Func<string, MafftAlifoldResult>? RnaAlifold { get; init; }
+
+    /// <summary>
     /// The program <c>mxscarnamod -m -writebpp _mccaskillin</c> that <c>mccaskillwrap</c> runs for every sequence (<c>--mccaskill</c>): the text it writes to standard output for the sequence (the ungapped sequence, lower case letters as <c>mccaskillwrap</c> writes them; lines "left right probability" with zero-based positions,
     /// lines starting with '&gt;' are skipped). <c>null</c> = MXSCARNA is not ported yet (<c>--mccaskill</c> is refused with <see cref="NotSupportedException"/>). The function may throw <see cref="ArgumentException"/> where the program fails (<c>mccaskillwrap</c> then stops with "ERROR IN mccaskill_mea").
     /// </summary>

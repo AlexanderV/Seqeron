@@ -63,7 +63,28 @@ public static partial class SequenceAligner
                     eof = true;
                 buf[n] = '\0';
             }
+            // A row with too few numbers is scanned on behind its end: first the rest of the buffer (what longer lines left there), then, past its 1000 bytes, the heap of the program: the size field of the next block (0x1011) and the
+            // buffer of the stream, which holds the file (the block of 4096 bytes read last; what it did not overwrite of the block before stays). That is the heap of the first load of a process; the second one (tbfast after its pair
+            // stage) finds other left-overs there.
+            char[] Memory(char[] buf)
+            {
+                const int block = 4096;
+                var memory = new char[buf.Length + 8 + block + 1];
+                buf.CopyTo(memory, 0);
+                memory[buf.Length] = (char)0x11;
+                memory[buf.Length + 1] = (char)0x10;
+                int current = Math.Max(pos - 1, 0) / block * block;
+                for (int i = 0; i < block; i++)
+                {
+                    if (current + i < text.Length)
+                        memory[buf.Length + 8 + i] = text[current + i];
+                    else if (current > 0)
+                        memory[buf.Length + 8 + i] = text[current - block + i];
+                }
+                return memory;
+            }
             var inorder = new char[1000];
+            int readable = SecondMatrixLoad ? inorder.Length : inorder.Length + 8 + 4096;
             while (!eof)
             {
                 Fgets(inorder);
@@ -96,17 +117,13 @@ public static partial class SequenceAligner
                 Fgets(line);
                 if (line[0] == '#')
                     continue;
+                var memory = Memory(line);
                 int ptr = 0;
                 for (int j = 0; j <= row; j++)
                 {
-                    while (!(line[ptr] is >= '0' and <= '9') && line[ptr] != '-' && line[ptr] != '.')
-                    {
-                        ptr++;
-                        if (ptr >= line.Length)
-                            throw new NotSupportedException("The matrix line has fewer numbers than the program expects: it reads behind its buffer (undefined behaviour).");
-                    }
-                    raw[row][j] = CAtof(Cstr(line, ptr));
-                    ptr = IndexOf(line, ptr, ' ');
+                    ptr = NextNumber(memory, ptr, readable);
+                    raw[row][j] = CAtof(Cstr(memory, ptr));
+                    ptr = IndexOf(memory, ptr, ' ');
                     if (ptr < 0)
                     {
                         if (j < row)
@@ -136,17 +153,13 @@ public static partial class SequenceAligner
                 }
                 if (key == "frequency")
                 {
+                    var memory = Memory(line);
                     int ptr = 0;
                     for (int j = 0; j < 20; j++)
                     {
-                        while (!(line[ptr] is >= '0' and <= '9') && line[ptr] != '-' && line[ptr] != '.')
-                        {
-                            ptr++;
-                            if (ptr >= line.Length)
-                                throw new NotSupportedException("The frequency line has fewer numbers than the program expects: it reads behind its buffer (undefined behaviour).");
-                        }
-                        raw[20][j] = CAtof(Cstr(line, ptr));
-                        ptr = IndexOf(line, ptr, ' ');
+                        ptr = NextNumber(memory, ptr, readable);
+                        raw[20][j] = CAtof(Cstr(memory, ptr));
+                        ptr = IndexOf(memory, ptr, ' ');
                         if (ptr < 0)
                         {
                             if (j < 19)
@@ -194,6 +207,16 @@ public static partial class SequenceAligner
             }
             Report("inorder = " + order + "\n");
             return (tri, freq, rescale);
+        }
+
+        /// <summary>The next digit, '-' or '.' of the memory (the loop of <c>loadaamtx</c> in front of every <c>atof</c>).</summary>
+        private static int NextNumber(char[] memory, int ptr, int readable)
+        {
+            while (ptr < readable && memory[ptr] is not (>= '0' and <= '9' or '-' or '.'))
+                ptr++;
+            if (ptr >= readable)
+                throw new NotSupportedException("A line of the user matrix has fewer numbers than the program expects: it reads behind its buffer what its heap happens to hold (undefined behaviour).");
+            return ptr;
         }
 
         private static string Cstr(char[] buf, int start)

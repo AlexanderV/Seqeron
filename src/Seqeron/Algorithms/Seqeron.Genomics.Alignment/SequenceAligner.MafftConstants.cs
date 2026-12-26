@@ -55,6 +55,9 @@ public static partial class SequenceAligner
         internal char Alg = 'A';
         internal int Outgap = 1;
         internal int Scoremtx = 1;
+
+        /// <summary>The user matrix is read for the second time in one process (tbfast after its pair stage): the heap behind the line buffer is not that of the first load.</summary>
+        internal bool SecondMatrixLoad;
         internal int TreeIn, TreeOut, DistOut, NoAlign;
         internal int SparsePickup;
         /// <summary><c>*newgapstr</c>: the letter the alignment routines write for a gap they insert ('=' while sequences are added to an alignment, '-' otherwise).</summary>
@@ -110,6 +113,7 @@ public static partial class SequenceAligner
 
         // ---- the RNA options of tbfast (-r, -o, -e): rnakozo, consweight_rna, RNAppenalty, RNApthr and what constants() makes of them
         internal bool RnaKozo;
+        internal bool RnaAlifold; // rnaprediction 'r' (-R of tbfast)
         internal double ConsweightRna;
         internal int RnaPpenalty = NotSpecified, RnaPpenaltyEx = NotSpecified, RnaPthr = NotSpecified;
         internal int RnaPenalty, RnaPenaltyEx, RnaThr;
@@ -120,7 +124,8 @@ public static partial class SequenceAligner
             var g = new MafftGlobals();
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false; // an option with an argument ends the bundle of flags ("goto nextoption")
@@ -129,11 +134,11 @@ public static partial class SequenceAligner
                     char c = a[ci];
                     switch (c)
                     {
-                        case 'V': g.PpenaltyDist = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'V': g.PpenaltyDist = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -167,7 +172,7 @@ public static partial class SequenceAligner
                         case 'P': g.Dorp = 'p'; break;
                         case 'L': g.LegacyGapCost = 1; break;
                         case 'e': g.FftScore = 0; break;
-                        case 'x': g.MaxAnchorSeparation = CAtof(Next()); rest = true; break;
+                        case 'x': g.MaxAnchorSeparation = k < argv.Count ? CAtof(Next()) : throw g.MissingValue("myatof"); rest = true; break;
                         case 'l': g.UseExternalAnchors = true; break;
                         case 'q': g.SparsePickup = CAtoi(Next()); rest = true; break;
                         case 'X': g.TreeMethod = 'X'; g.SueffGlobal = CAtof(Next()); rest = true; break;
@@ -191,14 +196,17 @@ public static partial class SequenceAligner
                         case 'n': g.OutNumber = 1; break;
                         case ':': g.NWildcard = 1; break;
                         default:
-                            throw new NotSupportedException($"The MAFFT option -{c} is not available in this port.");
+                            g.IllegalOption(c, DisttbfastLetters, "disttbfast");
+                            illegal = true;
+                            break;
                     }
                 }
             }
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             return g;
         }
 
-        /// <summary><c>atof</c> of the C library: the longest numeric prefix (decimal, optional sign, fraction and exponent), 0 when there is none.</summary>
+        /// <summary><c>atof</c> of the C library: the longest numeric prefix (decimal or hexadecimal, optional sign, fraction and exponent, "inf" / "nan"), 0 when there is none; a number too large is infinite.</summary>
         internal static double CAtof(string s)
         {
             int i = 0, n = s.Length;
@@ -207,6 +215,8 @@ public static partial class SequenceAligner
             int start = i;
             if (i < n && (s[i] == '+' || s[i] == '-'))
                 i++;
+            if (CAtofWord(s, i, i > start && s[start] == '-') is { } special)
+                return special;
             int digits = 0;
             while (i < n && s[i] >= '0' && s[i] <= '9') { i++; digits++; }
             if (i < n && s[i] == '.')
@@ -227,6 +237,51 @@ public static partial class SequenceAligner
                     i = j;
             }
             return double.Parse(s[start..i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The forms of <c>strtod</c> behind the sign that are not decimal digits: "inf", "nan" and "0x..." (binary exponent after 'p'); <c>null</c> for anything else.</summary>
+        private static double? CAtofWord(string s, int i, bool negative)
+        {
+            double sign = negative ? -1.0 : 1.0;
+            var rest = s.AsSpan(Math.Min(i, s.Length));
+            if (rest.StartsWith("inf", StringComparison.OrdinalIgnoreCase))
+                return sign * double.PositiveInfinity;
+            if (rest.StartsWith("nan", StringComparison.OrdinalIgnoreCase))
+                return double.NaN;
+            if (rest.Length < 3 || rest[0] != '0' || (rest[1] is not ('x' or 'X')))
+                return null;
+            double value = 0.0, scale = 1.0;
+            int k = 2, digits = 0;
+            bool fraction = false;
+            for (; k < rest.Length && (Uri.IsHexDigit(rest[k]) || (rest[k] == '.' && !fraction)); k++)
+            {
+                if (rest[k] == '.')
+                {
+                    fraction = true;
+                    continue;
+                }
+                digits++;
+                if (fraction)
+                {
+                    scale /= 16.0;
+                    value += Uri.FromHex(rest[k]) * scale;
+                }
+                else
+                {
+                    value = (value * 16.0) + Uri.FromHex(rest[k]);
+                }
+            }
+            if (digits == 0)
+                return null;
+            if (k + 1 < rest.Length && rest[k] is 'p' or 'P')
+            {
+                int e = k + 1;
+                if (rest[e] is '+' or '-')
+                    e++;
+                if (e < rest.Length && char.IsAsciiDigit(rest[e]))
+                    value = Math.ScaleB(value, CAtoi(rest[(k + 1)..].ToString()));
+            }
+            return sign * value;
         }
 
         /// <summary><c>myatoi</c> / <c>atoi</c>: an optional sign and digits, 0 when there are none.</summary>
@@ -292,16 +347,16 @@ public static partial class SequenceAligner
                 if (RnaPpenalty == NotSpecified) RnaPpenalty = -1530;
                 if (RnaPpenaltyEx == NotSpecified) RnaPpenaltyEx = 0;
                 if (RnaPthr == NotSpecified) RnaPthr = 0;
-                RnaPenalty = (int)(3 * 600.0 / 1000.0 * RnaPpenalty + 0.5);
-                RnaPenaltyEx = (int)(3 * 600.0 / 1000.0 * RnaPpenaltyEx + 0.5);
-                RnaThr = (int)(3 * 600.0 / 1000.0 * RnaPthr + 0.5);
-                Penalty = (int)(3 * 600.0 / 1000.0 * Ppenalty + 0.5);
-                PenaltyDist = (int)(3 * 600.0 / 1000.0 * PpenaltyDist + 0.5);
-                PenaltyShift = (int)(PenaltyShiftFactor * Penalty);
-                PenaltyEx = (int)(3 * 600.0 / 1000.0 * PpenaltyEx + 0.5);
-                PenaltyOp = (int)(3 * 600.0 / 1000.0 * PpenaltyOp + 0.5);
-                PenaltyExOp = (int)(3 * 600.0 / 1000.0 * PpenaltyExGenaf + 0.5);
-                Offset = (int)(1 * 600.0 / 1000.0 * Poffset + 0.5);
+                RnaPenalty = CInt(3 * 600.0 / 1000.0 * RnaPpenalty + 0.5);
+                RnaPenaltyEx = CInt(3 * 600.0 / 1000.0 * RnaPpenaltyEx + 0.5);
+                RnaThr = CInt(3 * 600.0 / 1000.0 * RnaPthr + 0.5);
+                Penalty = CInt(3 * 600.0 / 1000.0 * Ppenalty + 0.5);
+                PenaltyDist = CInt(3 * 600.0 / 1000.0 * PpenaltyDist + 0.5);
+                PenaltyShift = CInt(PenaltyShiftFactor * Penalty);
+                PenaltyEx = CInt(3 * 600.0 / 1000.0 * PpenaltyEx + 0.5);
+                PenaltyOp = CInt(3 * 600.0 / 1000.0 * PpenaltyOp + 0.5);
+                PenaltyExOp = CInt(3 * 600.0 / 1000.0 * PpenaltyExGenaf + 0.5);
+                Offset = CInt(1 * 600.0 / 1000.0 * Poffset + 0.5);
                 OffsetFft = (int)(1 * 600.0 / 1000.0 * (-0) + 0.5);
                 string amino = MafftNucAlphabet;
                 for (int i = 0; i < 26; i++)
@@ -319,10 +374,15 @@ public static partial class SequenceAligner
                     freq[0] = freq[1] = freq[2] = freq[3] = 0.25;
                 }
                 if (KimuraR == 9999)
-                    throw new NotSupportedException("--kappa 9999 (the fixed nucleotide matrix of MAFFT) is not available in this port.");
-                Report("generating a scoring matrix for nucleotide (dist=" + PamN.ToString(CultureInfo.InvariantCulture) + ") ... ");
-                nDis = NucleotideMatrix(freq);
-                Report("done\n");
+                {
+                    nDis = FixedNucleotideMatrix(); // --kappa 9999: no messages
+                }
+                else
+                {
+                    Report("generating a scoring matrix for nucleotide (dist=" + PamN.ToString(CultureInfo.InvariantCulture) + ") ... ");
+                    nDis = NucleotideMatrix(freq);
+                    Report("done\n");
+                }
                 ModelName = (RnaKozo ? "RNA" : "DNA") + PamN.ToString(CultureInfo.InvariantCulture) + " (" + KimuraR.ToString(CultureInfo.InvariantCulture) + "), " + F(-(double)Ppenalty * 0.001, 4, 2) + " (" + F(-(double)Ppenalty * 0.003, 4, 2) + "), "
                     + F(-(double)Poffset * 0.001, 4, 2) + " (" + F(-(double)Poffset * 0.003, 4, 2) + "), " + (TryWarp ? F(-(double)PenaltyShift / 1800, 4, 2) + " (" + F(-(double)PenaltyShift / 600, 4, 2) + ")" : "noshift");
                 int[] grp = { 0, 1, 2, 3, 3, 0, 1, 2, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 };
@@ -332,8 +392,10 @@ public static partial class SequenceAligner
                 if (NWildcard != 0)
                     NScore(nDis);
             }
-            else if (Dorp == 'p' && Scoremtx == 1 && Nblosum >= -1)
+            else if (Dorp == 'p' && Scoremtx == 1 && Nblosum != -2)
             {
+                if (Nblosum == 0)
+                    throw new MafftProgramFailureException("nblosum=0??\n");
                 charsize = 0x80;
                 if (Ppenalty == NotSpecified) Ppenalty = -1530;
                 if (PenaltyDistIsUnset()) PpenaltyDist = Ppenalty;
@@ -357,15 +419,11 @@ public static partial class SequenceAligner
                 ModelName = (Nblosum == -1 ? "User-defined" : "BLOSUM" + Nblosum.ToString(CultureInfo.InvariantCulture)) + ", " + F(-(double)Ppenalty / 1000, 4, 2) + ", " + F(-(double)Poffset / 1000, 4, 2, true) + ", " + F(-(double)PpenaltyEx / 1000, 4, 2, true) + ", "
                     + (TryWarp ? F(-(double)PenaltyShift / 600, 4, 2) : "noshift");
             }
-            else if (Dorp == 'p' && Scoremtx == 1 && Nblosum == -2)
+            else if (Dorp == 'p' && Scoremtx == 1)
             {
                 // the extended alphabet of the text mode
                 charsize = 0x100;
                 nDis = ExtendedMatrix(seq, out _);
-            }
-            else if (Dorp == 'p' && Scoremtx == 1)
-            {
-                throw new NotSupportedException("A BLOSUM number below -2 (the scoring matrix of the program is then read as a user-defined BLOSUM) is not available in this port.");
             }
             else if (Dorp == 'p' && Scoremtx == 2)
             {
@@ -383,7 +441,7 @@ public static partial class SequenceAligner
                 if (PamN == NotSpecified) PamN = 200;
                 if (KimuraR == NotSpecified) KimuraR = 1;
                 if (PamN == 0)
-                    throw new ArgumentException("pamN=0??");
+                    throw new MafftProgramFailureException("pamN=0??\n");
                 bool makeAverage0 = true;
                 int pamn = PamN;
                 if (pamn < 0)
@@ -494,13 +552,13 @@ public static partial class SequenceAligner
 
         private void SetProteinPenalties()
         {
-            Penalty = (int)(600.0 / 1000.0 * Ppenalty + 0.5);
-            PenaltyDist = (int)(600.0 / 1000.0 * PpenaltyDist + 0.5);
-            PenaltyShift = (int)(PenaltyShiftFactor * Penalty);
-            PenaltyEx = (int)(600.0 / 1000.0 * PpenaltyEx + 0.5);
-            PenaltyOp = (int)(600.0 / 1000.0 * PpenaltyOp + 0.5);
-            PenaltyExOp = (int)(600.0 / 1000.0 * PpenaltyExGenaf + 0.5);
-            Offset = (int)(600.0 / 1000.0 * Poffset + 0.5);
+            Penalty = CInt(600.0 / 1000.0 * Ppenalty + 0.5);
+            PenaltyDist = CInt(600.0 / 1000.0 * PpenaltyDist + 0.5);
+            PenaltyShift = CInt(PenaltyShiftFactor * Penalty);
+            PenaltyEx = CInt(600.0 / 1000.0 * PpenaltyEx + 0.5);
+            PenaltyOp = CInt(600.0 / 1000.0 * PpenaltyOp + 0.5);
+            PenaltyExOp = CInt(600.0 / 1000.0 * PpenaltyExGenaf + 0.5);
+            Offset = CInt(600.0 / 1000.0 * Poffset + 0.5);
             OffsetFft = (int)(600.0 / 1000.0 * (-0) + 0.5);
         }
 
@@ -617,7 +675,10 @@ public static partial class SequenceAligner
                 for (int j = 0; j < 4; j++)
                 {
                     if (pamx[i, j] == 0.0)
+                    {
+                        Report("WARNING: pamx[i][j] = 0.0 ?\n"); // a distance of 0 (--kimura 0) or a ratio of 0 (--kappa 0)
                         pamx[i, j] = 0.00001;
+                    }
                     pamx[i, j] = Math.Log10(pamx[i, j]) * 1000.0;
                 }
             }
@@ -640,6 +701,31 @@ public static partial class SequenceAligner
             for (int i = 0; i < 4; i++)
                 for (int j = 0; j < 4; j++)
                     pamx[i, j] = Shishagonyuu(pamx[i, j]);
+            return ExtendNucleotideMatrix(pamx);
+        }
+
+        /// <summary><c>--kappa 9999</c>: the matrix <c>locn_disn</c> of <c>DNA.h</c> (1000 match, 600 transition, 0 transversion), its mean taken off, scaled by 600 / mean, the offset subtracted.</summary>
+        private int[,] FixedNucleotideMatrix()
+        {
+            var pamx = new double[11, 11];
+            double average = 0.0;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++)
+                {
+                    double transition = i / 2 == j / 2 ? 600.0 : 0.0; // a-g and c-t
+                    pamx[i, j] = i == j ? 1000.0 : transition;
+                    average += pamx[i, j];
+                }
+            average /= 16.0;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++)
+                    pamx[i, j] = ((pamx[i, j] - average) * (600.0 / average)) - Offset;
+            return ExtendNucleotideMatrix(pamx);
+        }
+
+        /// <summary>The rows of u (those of t) and of the capital letters, then the integers of <c>n_dis</c>.</summary>
+        private static int[,] ExtendNucleotideMatrix(double[,] pamx)
+        {
             for (int i = 0; i < 5; i++)
             {
                 pamx[4, i] = pamx[3, i];
@@ -714,8 +800,8 @@ public static partial class SequenceAligner
             double[] freq = MafftTables.BlosumFrequencies;
             if (Nblosum == -1)
                 (tri, freq, rescale) = LoadAaMatrix(AaMatrixText);
-            else
-                tri = MafftTables.BlosumLowerTriangle[Nblosum];
+            else if (!MafftTables.BlosumLowerTriangle.TryGetValue(Nblosum, out tri!))
+                throw new MafftProgramFailureException("blosum " + Nblosum.ToString(CultureInfo.InvariantCulture) + " ?\n");
             double[] freq1 = freq;
             if (Fmodel == 1)
             {
@@ -827,7 +913,10 @@ public static partial class SequenceAligner
                 for (int j = 0; j < 20; j++)
                 {
                     if (pamx[i, j] == 0.0)
+                    {
+                        Report("WARNING: pamx[" + i.ToString(CultureInfo.InvariantCulture) + "][" + j.ToString(CultureInfo.InvariantCulture) + "] = 0.0?\n");
                         pamx[i, j] = 0.00001;
+                    }
                     pamx[i, j] = Math.Log10(pamx[i, j]) * 1000.0;
                 }
             }

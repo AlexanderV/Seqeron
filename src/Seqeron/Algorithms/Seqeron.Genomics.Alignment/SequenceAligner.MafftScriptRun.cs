@@ -2,6 +2,7 @@
 using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Seqeron.Genomics.Alignment;
 
@@ -56,6 +57,17 @@ public static partial class SequenceAligner
 
         private void Err(string s) => _stderr.Append(s);
 
+        /// <summary>A file name in a message of GNU coreutils (<c>quotef</c>, the style "shell-escape"): in quotes when it is empty or a shell would read it otherwise.</summary>
+        private static string CoreutilsName(string name)
+        {
+            bool quote = name.Length == 0 || name[0] is '#' or '~' || name is "{" or "}" || name.AsSpan().IndexOfAny(" !\"$&'()*:;<=>?[\\^`|") >= 0;
+            if (!quote)
+                return name;
+            if (name.Contains('\'', StringComparison.Ordinal) && name.AsSpan().IndexOfAny("\"$\\`") < 0)
+                return "\"" + name + "\"";
+            return "'" + name.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+        }
+
         private void Exit(int code) => throw new ExitException(code);
 
         /// <summary><c>expr STRING : "[0-9]"</c> (the pattern is anchored at the start of the string).</summary>
@@ -65,43 +77,116 @@ public static partial class SequenceAligner
         private static bool StartsWithDigitOrDash(string s) => s.Length > 0 && (char.IsAsciiDigit(s[0]) || s[0] == '-' || s[0] == '\\');
 
         /// <summary>
-        /// <c>expr "$1" - 0</c>: the integer, or null with the message <c>expr: non-integer argument</c> on standard error (the variable is then empty and the script fails later with messages that name its line numbers).
+        /// <c>expr "$1" - 0</c>: the integer, or null with the message <c>expr: non-integer argument</c> on standard error. The variable of the script is then empty: a test with it prints a message with the line of the script and is false
+        /// (<see cref="Gt"/>, <see cref="Lt"/>, <see cref="Eq"/>), and a command line gets no word for it (<see cref="MafftUnsetVariables"/>). Numbers beyond 64 bits are kept at the bound.
         /// </summary>
-        private int? ExprInt(string s)
+        private long? ExprInt(string s)
         {
             int i = 0;
             if (s.Length > 0 && s[0] == '-')
                 i = 1;
-            if (s.Length > i && s.Skip(i).All(char.IsAsciiDigit) && long.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) && v >= int.MinValue && v <= int.MaxValue)
-                return (int)v;
+            if (s.Length > i && s.Skip(i).All(char.IsAsciiDigit))
+                return long.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) ? v : i == 1 ? long.MinValue : long.MaxValue;
             Err("expr: non-integer argument\n");
             return null;
         }
 
-        private int ExprIntOrFail(string s)
-        {
-            return ExprInt(s) ?? throw new NotSupportedException($"'{s}' is not an integer: the script's variable is then empty and bash goes on with error messages that carry the line numbers of the script and runs the programs with garbage (not ported).");
-        }
-
         /// <summary><c>v=`expr "$1" - 0`</c> followed by <c>if ! expr "$1" : "[0-9]"</c>: the message and <c>exit</c> (status 0) when the argument does not start with a digit.</summary>
-        private int ExprThenDigitCheck(string arg, string message)
+        private long? ExprThenDigitCheck(string arg, string message)
         {
-            int? v = ExprInt(arg);
+            long? v = ExprInt(arg);
             if (!StartsWithDigit(arg))
             {
                 Err(message);
                 Exit(0);
             }
-            return v ?? ExprIntOrFail(arg);
+            return v;
+        }
+
+        // ---------------------------------------------------------------- tests of bash with a variable that may be empty
+
+        private void BashTestMessage(int line, string text) => Err(MafftProgram.ProgramPath + ": line " + line.ToString(CultureInfo.InvariantCulture) + ": [: " + text + "\n");
+
+        private bool Compare(long? v, int line, string op, Func<long, bool> test)
+        {
+            if (v is { } n)
+                return test(n);
+            BashTestMessage(line, op + ": unary operator expected");
+            return false;
+        }
+
+        /// <summary><c>[ $v -gt k ]</c> of line <paramref name="line"/> of the script.</summary>
+        private bool Gt(long? v, long k, int line) => Compare(v, line, "-gt", n => n > k);
+
+        /// <summary><c>[ $v -lt k ]</c>.</summary>
+        private bool Lt(long? v, long k, int line) => Compare(v, line, "-lt", n => n < k);
+
+        /// <summary><c>[ $v -eq k ]</c>.</summary>
+        private bool Eq(long? v, long k, int line) => Compare(v, line, "-eq", n => n == k);
+
+        /// <summary>A test with <c>-a</c> / <c>-o</c> that has the empty variable <paramref name="v"/> as a term: <c>too many arguments</c>, false.</summary>
+        private bool Missing(long? v, int line)
+        {
+            if (v != null)
+                return false;
+            BashTestMessage(line, "too many arguments");
+            return true;
         }
 
         /// <summary>awk <c>0.0 + "str"</c>: the numeric prefix of the string.</summary>
         private static double Num(string s) => MafftGlobals.CAtof(s);
 
+        /// <summary>
+        /// <c>awk "BEGIN{print 0.0 + \"$similarityoffset\" + $word}"</c>: the word is part of the text of the awk program, where "inf" is the name of an empty variable, numbers and names that follow each other are joined ("0x1.8" is 0, the
+        /// variable x1 and .8: "00.8"), and a constant that does not fit stops awk with an empty output (the variable of the script is then empty, so the word vanishes from the command lines).
+        /// </summary>
+        private string AwkOffset(string word)
+        {
+            var signs = AwkSigns.Match(word);
+            double sign = signs.Value.Count(x => x == '-') % 2 == 1 ? -1.0 : 1.0;
+            string? first = null, tail = "";
+            int at = signs.Length;
+            while (at < word.Length && AwkToken.Match(word, at) is { Success: true } token)
+            {
+                string number = token.Groups["number"].Value;
+                if (number.Length > 0 && AwkRangeError(number) is { } range)
+                {
+                    Err("awk: line 1: " + number + " : decimal " + range + "\n");
+                    return "";
+                }
+                if (first == null)
+                    first = number.Length > 0 ? number : "0";
+                else if (number.Length > 0)
+                    tail += MafftScript.AwkPrint(MafftGlobals.CAtof(number));
+                at += token.Length;
+            }
+            if (first == null && word.Trim().Length == 0)
+            {
+                Err("awk: line 1: syntax error at or near }\n");
+                return "";
+            }
+            // other characters are left to the plain number at the start of the word
+            double value = first == null ? Num(word) : sign * MafftGlobals.CAtof(first);
+            return MafftScript.AwkPrint(0.0 + Num(_similarityoffset) + value) + tail;
+        }
+
+        private static readonly Regex AwkSigns = new(@"\G[ \t]*(?:[+-][ \t]*)*", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        private static readonly Regex AwkToken = new(@"\G[ \t]*(?:(?<number>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|[A-Za-z_][A-Za-z_0-9]*)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+        /// <summary>mawk reads a constant with <c>strtod</c> and stops on <c>ERANGE</c>: "overflow" for a number that is too large or denormal, "underflow" for one that becomes zero.</summary>
+        private static string? AwkRangeError(string number)
+        {
+            double v = MafftGlobals.CAtof(number);
+            if (double.IsInfinity(v) || double.IsSubnormal(v))
+                return "overflow";
+            // zero written with a digit that is not zero in front of the exponent
+            return v == 0.0 && number.TakeWhile(x => x is not ('e' or 'E')).Any(x => x is >= '1' and <= '9') ? "underflow" : null;
+        }
+
         // ---------------------------------------------------------------- the variables of the script
 
         private string _outputfile = "";
-        private int _namelength = -1;
+        private long? _namelength = -1;
         private bool _anysymbol;
         private string _parallelizationstrategy = "BAATARI2";
         private string _kappa = " ";
@@ -112,10 +197,10 @@ public static partial class SequenceAligner
         private string _gop = "1.53";
         private string _gopdist = "1.53";
         private string _aof = "0.000";
-        private int _cycle = 2;
+        private long? _cycle = 2;
         /// <summary>The number of tree builds as it stands when the script decides about <c>-T</c> (<c>--retree 0</c>), before the number of sequences resets it.</summary>
-        private int _retreeUser = 2;
-        private int _iterate;
+        private long? _retreeUser = 2;
+        private long? _iterate = 0;
         private bool _fft = true;
         private string _distance = "ktuples";
         private bool _forcefft;
@@ -131,7 +216,7 @@ public static partial class SequenceAligner
         private string _progressfile = "/dev/stderr";
         private string _anchorfile = "/dev/null";
         private string _anchoropt = "";
-        private int _maxanchorseparation = 1000;
+        private long? _maxanchorseparation = 1000;
         private bool _sw;
         private string _algopt = "  ", _algoptit = "  ";
         private bool _pairspecified;
@@ -143,7 +228,7 @@ public static partial class SequenceAligner
         private string _outorder = "input";
         private string _seed = "x", _seedtable = "x";
         private bool _auto;
-        private int _groupsize = -1, _partsize = 50;
+        private long? _groupsize = -1, _partsize = 50;
         private string _partdist = "ktuples";
         private string _partorderopt = " -x ";
         private bool _treeout, _nodeout, _distout;
@@ -162,8 +247,8 @@ public static partial class SequenceAligner
         private string _maxambiguous = "1.0";
         private bool _dofilter;
         private string _scoreoutarg = " ";
-        private int _numthreads, _numthreadsit = -1, _numthreadstb = -1;
-        private int _randomseed;
+        private long? _numthreads = 0, _numthreadsit = -1, _numthreadstb = -1;
+        private long? _randomseed = 0;
         private string _addfile = "/dev/null";
         private string _addarg0 = " ", _addarg = " ", _addsinglearg = " ", _add2ndhalfarg = " ";
         private string _mapoutfile = "/dev/null";
@@ -171,7 +256,7 @@ public static partial class SequenceAligner
         private string _legacygapopt = " ";
         private string _mergetable = "/dev/null";
         private string _outnum = " ";
-        private int _lastE = 5000, _lastM = 3;
+        private long? _lastE = 5000, _lastM = 3;
         private string _lastSubopt = " ", _lastOnce = " ";
         private int _adjustdirection;
         private int _tuplesize = 6;
@@ -187,7 +272,8 @@ public static partial class SequenceAligner
         private bool _exclude_ho;
         private string _fixthreshold = "0.0";
         private string _bunkatsuopt = " ";
-        private int _npickup;
+        /// <summary><c>$npickup</c>: the text of the argument of <c>--sparsepickup</c> as it is.</summary>
+        private string _npickup = "0";
         private string _minimumweight = "0.00001";
         private string _usenaivepairscore = " ";
         private bool _oldgenafparam;
@@ -282,7 +368,7 @@ public static partial class SequenceAligner
                     foreach (var f in new[] { _scorematrix, _mergetable, _treeinfile, _codonposfile, _codonscorefile, _seedtablefile, _laraparams, _pdblist, _ownlist, _anchorfile })
                     {
                         if (!Readable(f))
-                            Err("cat: " + f + ": No such file or directory\n");
+                            Err("cat: " + CoreutilsName(f) + ": No such file or directory\n");
                     }
                     var seedList = _seedfiles.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     for (int s = 1; s < seedList.Length; s++)
@@ -495,7 +581,7 @@ public static partial class SequenceAligner
                             Err("Specify maximum gap length between anchors.\n");
                             Exit(0);
                         }
-                        _maxanchorseparation = ExprIntOrFail(Cur);
+                        _maxanchorseparation = ExprInt(Cur);
                         break;
                     case "--anchors":
                         Shift();
@@ -514,7 +600,7 @@ public static partial class SequenceAligner
                             Err("Specify the number of threads.  Or, use --thread -1\n");
                             Exit(0);
                         }
-                        _numthreads = ExprIntOrFail(Cur);
+                        _numthreads = ExprInt(Cur);
                         break;
                     case "--threadtb":
                         Shift();
@@ -523,7 +609,7 @@ public static partial class SequenceAligner
                             Err("Check the argument after --threadtb, the number of threads for the progressive step.\n");
                             Exit(0);
                         }
-                        _numthreadstb = ExprIntOrFail(Cur);
+                        _numthreadstb = ExprInt(Cur);
                         break;
                     case "--threadit":
                         Shift();
@@ -532,13 +618,13 @@ public static partial class SequenceAligner
                             Err("Check the argument after --threadit, the number of threads for the iterative step.\n");
                             Exit(0);
                         }
-                        _numthreadsit = ExprIntOrFail(Cur);
+                        _numthreadsit = ExprInt(Cur);
                         break;
                     case "--last_subopt": _lastSubopt = "-S"; break;
                     case "--last_once": _lastOnce = "-U"; break;
-                    case "--last_m": Shift(); _lastM = ExprIntOrFail(Cur); break;
-                    case "--last_e": Shift(); _lastE = ExprIntOrFail(Cur); break;
-                    case "--randomseed": Shift(); _randomseed = ExprIntOrFail(Cur); break;
+                    case "--last_m": Shift(); _lastM = ExprInt(Cur); break;
+                    case "--last_e": Shift(); _lastE = ExprInt(Cur); break;
+                    case "--randomseed": Shift(); _randomseed = ExprInt(Cur); break;
                     case "--bestfirst": _parallelizationstrategy = "BESTFIRST"; break;
                     case "--adhoc0": _parallelizationstrategy = "BAATARI0"; break;
                     case "--adhoc1": _parallelizationstrategy = "BAATARI1"; break;
@@ -756,7 +842,9 @@ public static partial class SequenceAligner
                         _newdash = true;
                         if (_distance != "local" && _distance != "localgenaf")
                             _distance = "global";
-                        if (_iterate == 0)
+                        if (_iterate == null)
+                            BashTestMessage(990, ": integer expression expected"); // if [ "$iterate" -eq 0 ]
+                        else if (_iterate == 0)
                             _iterate = 3;
                         break;
                     case "--dashserver": Shift(); _dashserver = Cur; break;
@@ -772,7 +860,7 @@ public static partial class SequenceAligner
                     case "--sp": _sprigorous = true; break;
                     case "--focus": _focusarg = " -= "; break;
                     case "--lhlimit": Shift(); _lhlimit = " -q " + Cur + " "; break;
-                    case "--sparsepickup": Shift(); _npickup = ExprIntOrFail(Cur); break;
+                    case "--sparsepickup": Shift(); _npickup = Cur; break;
                     default:
                         Err("Unknown option:  " + o + "\n");
                         _er = 1;

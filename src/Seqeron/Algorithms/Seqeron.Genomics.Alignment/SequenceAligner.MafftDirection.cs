@@ -23,7 +23,8 @@ public static partial class SequenceAligner
             var g = new MafftGlobals { Nthread = 1, Ppenalty = NotSpecified, PpenaltyEx = NotSpecified, Poffset = NotSpecified, PpenaltyDist = NotSpecified, KimuraR = 2, PamN = 200, Alg = 'm' };
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : "";
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -35,9 +36,9 @@ public static partial class SequenceAligner
                         case 'i': g.Report("inputfile = " + Next() + "\n"); rest = true; break;
                         case 'I': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Nadd.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'C': g.Nthread = CAtoi(Next()); g.Report("nthread = " + g.Nthread.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 't': g.ThresholdToRev = CAtof(Next()); g.Report("thresholdtorev = " + g.ThresholdToRev.ToString("F6", CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -54,10 +55,13 @@ public static partial class SequenceAligner
                         case 'D': g.Dorp = 'd'; break;
                         case 'P': g.Dorp = 'p'; break;
                         default:
-                            throw new NotSupportedException($"The MAFFT option -{c} of makedirectionlist is not available in this port.");
+                            g.IllegalOption(c, "iICfghkjtorcdFaSMmGDP", "makedirectionlist");
+                            illegal = true;
+                            break;
                     }
                 }
             }
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             return g;
         }
     }
@@ -163,7 +167,7 @@ public static partial class SequenceAligner
         {
             int njob = rows.Count;
             int nadd = G.Nadd;
-            int nlenmax = rows.Max(r => r.Length);
+            int nlenmax = rows.Select(r => r.Length).DefaultIfEmpty(0).Max(); // no sequence: "Not necessary!" (the type is then protein)
             _njob = njob;
             _nlenmax = nlenmax;
             char dorp = MafftEngine.GuessNucleotide(rows, new MafftOptions()) ? 'd' : 'p';
@@ -450,8 +454,8 @@ public static partial class SequenceAligner
             Report("inputfile = " + (originalFile ? "orig" : "infile") + "\n");
             Report("subalignment = " + (subalignment ? 1 : 0).ToString(CultureInfo.InvariantCulture) + "\n");
             Report("subalignmentoffset = " + (subalignment ? G.SubalignmentOffset : 0).ToString(CultureInfo.InvariantCulture) + "\n");
-            int nlenmax = rows.Max(r => r.Length);
-            int nlenmin = rows.Min(r => r.Length);
+            int nlenmax = rows.Select(r => r.Length).DefaultIfEmpty(0).Max(); // no sequence: "Not necessary!" (the type is then protein)
+            int nlenmin = rows.Select(r => r.Length).DefaultIfEmpty(99999999).Min(); // the initial minimum of countlen
             char dorp = MafftEngine.GuessNucleotide(rows, new MafftOptions()) ? 'd' : 'p';
             Report(njob.ToString(CultureInfo.InvariantCulture) + " x " + nlenmax.ToString(CultureInfo.InvariantCulture) + " - " + nlenmin.ToString(CultureInfo.InvariantCulture) + " " + dorp + "\n");
             var seq = rows.ToArray();
