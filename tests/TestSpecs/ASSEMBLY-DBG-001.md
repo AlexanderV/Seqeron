@@ -1019,3 +1019,29 @@ Oracle: `tools/review/oracles/B10/spades_r32a_hammer_reads_real.py` (installed s
 | `UnknownKmerOrder_Throws` | an undefined `BayesHammerKmerOrder` is rejected |
 
 `SequenceAssembler_DeBruijnSpadesR30a_Tests.CorrectedCareful_RealBinaryRows_ContigsAreEqual` now also holds the former misses 120, 135, 148, 151; `TrimmedEnds_AreRemoved_AndNonAcgtIsN` asserts the reference trimming. `bayeshammer_oracle.py` (143 rows) carries the same numbering and trimming. MCP: `CorrectReadsBayesHammer_Binding_KmerOrderAndFastq`.
+
+## R33d tests (2026-12-25): SPAdes incoming-edge order (F3120-F3122)
+
+| Test (`SequenceAssembler_SpadesIncomingOrder_Tests`) | Asserts |
+|---|---|
+| `IncomingEdges_AreOrderedByConjugateId_OutgoingEdgesById` | incoming by conjugate id (2, 3, 1 for ids 1, 2, 3 with conjugates 13, 11, 12), outgoing by id (`graph_core.hpp`) |
+| `ProcessPaths_EqualDistanceAndCoverage_VisitsPathsInConjugateIdOrder` | equal-distance, equal-coverage paths are reported in the conjugate order |
+
+## R33c tests (2026-12-25): bwa aln / samse / sampe, bwa index files, FASTA / FASTQ / BAM input, @PG (F3080-F3084)
+
+| Test | Asserts |
+|---|---|
+| `BwaAln_Tests.IndexAlnSamseSampe_MatchRealBwaByteForByte` | 54 frozen cases of the real bwa 0.7.17 (of 56; 2 where bwa itself fails): `.amb .ann .bwt .pac .sa` and `.sai` byte for byte, every SAM and header line unchanged |
+| `BwaAln_Tests.AlignAlnSamse_WritesTheOptionalFieldsOfBwa_AndCanOmitThem` | hand row: tags of `samse`, `@PG` with and without `CL`, `OmitOptionalFields`, `OmitProgramLine` |
+| `BwaAln_Tests.ReadReads_ReadsFastaAndGzipFastq_AndRefusesOtherFiles` | canonical parsers, gzip, comment kept, non-FASTX refused |
+| `BwaAln_Tests.Sampe_RefusesPairsWithDifferentNamesOrCounts_AndForeignSai` | error paths |
+| `BwaAlnToolTests` (MCP) | `bwa_index`, `bwa_aln` single / paired, file inputs of `bwa_mem` and `bwa_bwasw` |
+
+## R34a tests (2026-12-26): spades.py --plasmid (F3200-F3204)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR34a_Tests.Plasmid_RealBinaryRows_HeadersSequencesAndOrderEqual` | real `spades.py --plasmid` rows (`spades_r34a_plasmid_real.jsonl.gz`): headers, sequences and order of `contigs.fasta` / `scaffolds.fasta`, k list |
+| `SequenceAssembler_DeBruijnSpadesR34a_Tests` rule tests | plasmid k list; a closed circle below 150000 is kept while a linear chromosome is removed; component ranking; `Plasmid` mode of `AssembleDeBruijnSpades` equals the named result; default mode unchanged and without component ids |
+| `SpadesPlasmidTests` (MCP) | `mode: plasmid`, `componentId`, `name`, `chromosomeCoverage`; omitted outside the mode |
+

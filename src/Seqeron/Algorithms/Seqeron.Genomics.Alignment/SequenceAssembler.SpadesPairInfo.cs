@@ -66,7 +66,16 @@ public sealed record SpadesPairInfoOptions
 {
     /// <summary>The <c>de</c> block of the config files of <paramref name="mode"/>: <c>--sc</c> (<c>mda_mode.info</c>) sets <c>raw_filter_threshold 0</c> (no raw filtering), every other mode keeps the defaults.</summary>
     public static SpadesPairInfoOptions ForMode(SpadesAssemblyMode mode)
-        => mode == SpadesAssemblyMode.SingleCell ? new SpadesPairInfoOptions { RawFilterThreshold = 0 } : new SpadesPairInfoOptions();
+        => mode switch
+        {
+            SpadesAssemblyMode.SingleCell => new SpadesPairInfoOptions { RawFilterThreshold = 0 },
+            // meta_mode.info: raw_filter_threshold 1, min_edge_length_for_is_count 900; PairInfoCount takes no N50 bound in a metagenomic pipeline
+            SpadesAssemblyMode.Meta => new SpadesPairInfoOptions { RawFilterThreshold = 1, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesMetaPairInfoMinEdgeLength, BoundByN50 = false },
+            _ => new SpadesPairInfoOptions(),
+        };
+
+    /// <summary>The bound of the insert-size edges is also at least the N50 of the edge lengths (every pipeline but the metagenomic ones).</summary>
+    public bool BoundByN50 { get; init; } = true;
 
     /// <summary><c>min_edge_length_for_is_count</c> (0; 900 for <c>--meta</c>): lower bound of the length of an edge that insert-size pairs must lie on; the stage uses <c>max(this, N50 of the edge lengths)</c> (<c>Nx(graph, 50)</c>).</summary>
     public int MinEdgeLengthForInsertSize { get; init; }
@@ -100,6 +109,13 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary>The second and further unpaired-read libraries (<c>--s2</c>, ...), each mapped on its own.</summary>
     public IReadOnlyList<SpadesSingleReadLibrary> AdditionalSingleReads { get; init; } = Array.Empty<SpadesSingleReadLibrary>();
+
+    /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a <see cref="SpadesContigLibraryType.PathExtendContigs"/> library. Empty in the other modes.</summary>
+    public IReadOnlyList<string> FirstPhaseContigs { get; init; } = Array.Empty<string>();
+
+    /// <summary>The <c>ChromosomeRemoval</c> report of <c>--plasmid</c> (<see cref="SpadesAssemblyMode.Plasmid"/>); <see cref="Edges"/> are then the graph after the removal and <see cref="ExtendSpadesPaths"/> applies
+    /// the plasmid rules of path extension. Null in the other modes.</summary>
+    public SpadesChromosomeRemovalReport? ChromosomeRemoval { get; init; }
 
     /// <summary>The reference vertex iteration order of the graph (vertex id order), when known: the PathExtend stage breaks ties over vertices (bounded Dijkstra, <c>LoopTraverser</c> components) in it.</summary>
     internal IReadOnlyDictionary<string, int>? VertexPositions { get; init; }
@@ -151,23 +167,42 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingThreshold);
         if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
             throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
-        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries);
+        return SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, mode, coverageCutoff, contigLibraries, repeatResolution: true);
+    }
+
+    /// <summary>The graph stages and <c>PairInfoCount</c>; <paramref name="repeatResolution"/> (<c>rr_enable</c>) also selects the two-step pipeline of <c>--meta</c>.</summary>
+    private static SpadesPairInfoResult SpadesPairInfoStage(
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries, double? coverageBound, double? meanCoverage, bool careful,
+        SpadesSimplificationOptions? options, SpadesPairInfoOptions pairOptions, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution)
+    {
+        var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
+        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
             return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
 
+        return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions);
+    }
+
+    /// <summary><c>HybridLibrariesAligning</c> + <c>PairInfoCount</c> on the graph of <paramref name="run"/>.</summary>
+    private static SpadesPairInfoResult SpadesPairInfoOfRun(SpadesRun run, AssemblyResult assembly, IReadOnlyList<SpadesPairedLibrary> libraries,
+        SpadesPairInfoOptions pairOptions, IReadOnlyList<SpadesContigLibrary>? contigLibraries, IReadOnlyList<IReadOnlyDictionary<int, long>?>? previousDistributions = null)
+    {
         var graph = run.Graph!;
         var random = new BwaLrand48();       // the lrand48 stream of the process: one value per read the BWA-mem mapper aligns
         // HybridLibrariesAligning: the GAligner libraries close gaps of the graph before anything is mapped on it
         var hybrid = graph.AlignHybridLibraries(contigLibraries ?? Array.Empty<SpadesContigLibrary>(), random);
         var edges = graph.PairInfoEdges();
-        int threshold = Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50));
+        int threshold = pairOptions.BoundByN50 ? Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50)) : pairOptions.MinEdgeLengthForInsertSize;
         var infos = new List<SpadesLibraryPairInfo>();
         var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random));        // the BWAIndex of ChooseProperMapper
         var paired = libraries.Where(l => l.Type != SpadesLibraryType.SingleReads).ToList();
         bool onlyMatePairs = run.SingleLibraries.Count == 0 && contigLibraries is not { Count: > 0 } && paired.All(l => IsSpadesMatePair(l.Type));        // HasOnlyMP
         for (int li = 0; li < paired.Count; li++)
         {
-            var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa);
+            var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa,
+                previousDistributions != null && li < previousDistributions.Count ? previousDistributions[li] : null);
             // PairInfoCount::run: a library whose insert size could not be estimated is skipped altogether (`continue`)
             if (onlyMatePairs && info.Usable)
             {
@@ -191,7 +226,11 @@ public static partial class SequenceAssembler
             contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + ci, library.Type, paths));
         }
 
-        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions() };
+        // SecondPhaseSetup: the first-phase contigs are a further library (PathExtendContigs)
+        if (run.FirstPhaseContigs is { } firstContigs)
+            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.PathExtendContigs, graph.MapFirstPhaseContigs(firstContigs)));
+
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>() };
     }
 
     private sealed partial class SpadesGraph
@@ -223,7 +262,8 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>One library of <c>PairInfoCount::run</c>: <c>CollectLibInformation</c>, the <c>DEFilter</c> pass and the <c>LatePairedIndexFiller</c> pass.</summary>
-        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o, Lazy<SpadesBwaMapper> bwaMapper)
+        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o, Lazy<SpadesBwaMapper> bwaMapper,
+            IReadOnlyDictionary<int, long>? previousDistribution = null)
         {
             int k1 = _k + 1;
             // data.unmerged_read_length / total_nucls of the read converter: the pairs and the library's single reads
@@ -279,7 +319,7 @@ public static partial class SequenceAssembler
             var empty = Array.Empty<SpadesRawPairedPoint>();
             if (counted == 0)
                 return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
-            var estimate = EstimateInsertSize(hist);
+            var estimate = EstimateInsertSize(hist, previousDistribution);
             if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
                 return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
 
@@ -347,7 +387,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary><c>find_median</c> + <c>find_mean</c> + <c>GetISInterval(0.8, ...)</c> of <c>insert_size_refiner.hpp</c> on an insert size histogram.</summary>
-    private static SpadesInsertSizeEstimate EstimateInsertSize(SortedDictionary<int, long> hist)
+    private static SpadesInsertSizeEstimate EstimateInsertSize(SortedDictionary<int, long> hist, IReadOnlyDictionary<int, long>? previousDistribution = null)
     {
         double MedianOf(SortedDictionary<int, long> h)
         {
@@ -395,9 +435,11 @@ public static partial class SequenceAssembler
         (mean, delta) = Moments(mean - 5 * delta, mean + 5 * delta);
 
         // find_median: crop to median +- 5 * 1.4826 * MAD, then median and MAD of the crop
-        var cropped = new SortedDictionary<int, long>();
+        // hist_crop inserts into the library's insert_size_distribution with std::map::insert: what an earlier estimation of the same library left there (the first phase of --meta) stays,
+        // only new insert sizes are added, and the median, MAD and quantiles are those of the merged map
+        var cropped = previousDistribution == null ? new SortedDictionary<int, long>() : new SortedDictionary<int, long>(previousDistribution.ToDictionary(kv => kv.Key, kv => kv.Value));
         foreach (var kv in hist)
-            if (kv.Key >= low && kv.Key <= high) cropped[kv.Key] = kv.Value;
+            if (kv.Key >= low && kv.Key <= high) cropped.TryAdd(kv.Key, kv.Value);
         double median = MedianOf(cropped);
         double croppedMad = Mad(cropped, median);
 

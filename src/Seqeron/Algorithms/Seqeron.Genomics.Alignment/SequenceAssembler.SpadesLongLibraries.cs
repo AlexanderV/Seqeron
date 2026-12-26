@@ -22,6 +22,9 @@ public enum SpadesContigLibraryType
 
     /// <summary><c>--sanger</c>: as <see cref="PacBio"/>.</summary>
     Sanger = 4,
+
+    /// <summary><c>io::LibraryType::PathExtendContigs</c>: the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library).</summary>
+    PathExtendContigs = 5,
 }
 
 /// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c>): a set of sequences that is not part of the k-mer counting, the insert size
@@ -91,7 +94,7 @@ public static partial class SequenceAssembler
         {
             ArgumentNullException.ThrowIfNull(lib);
             ArgumentNullException.ThrowIfNull(lib.Contigs);
-            if (!Enum.IsDefined(lib.Type)) throw new ArgumentOutOfRangeException(nameof(contigLibraries), lib.Type, "Unknown contig library type.");
+            if (!Enum.IsDefined(lib.Type) || lib.Type == SpadesContigLibraryType.PathExtendContigs) throw new ArgumentOutOfRangeException(nameof(contigLibraries), lib.Type, "Unknown contig library type.");
             if (lib.Type != SpadesContigLibraryType.Trusted) continue;        // only trusted contigs take part in the graph construction
             foreach (string c in lib.Contigs)
                 trusted.AddRange(PreprocessContig(c));
@@ -113,6 +116,7 @@ public static partial class SequenceAssembler
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
+            if (_edges.Count == 0) return new List<SpadesContigPath>();        // nothing to map on (--plasmid can remove every edge)
             var deGraph = new SpadesDeGraph(PairInfoEdges());
             var result = new List<SpadesContigPath>();
             foreach (string contig in contigs)

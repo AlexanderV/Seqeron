@@ -1305,3 +1305,42 @@ Sources opened as text: ablab/spades tag v3.15.5 `projects/hammer/{kmer_data,ham
 
 `bayeshammer_oracle.py` uses the same numbering and trimming (XXH3 / `mphf_positions` through the system libxxhash): 112 of its 143 expected results changed, the port agrees with all 143.
 
+
+## R33d (2026-12-25): order of `IncomingEdges` in SPAdes (F3120-F3122)
+
+Source, read as text (never built), `ablab/spades` v3.15.5 `assembler/src/common/`:
+
+- `assembly_graph/core/graph_core.hpp`: `IncomingEdges(v)` = `cvertex(v).out_begin(this, true) .. out_end(this, true)` (also `in_begin`), i.e. the outgoing list of the conjugate vertex, each element mapped through `conjugate()`; `PairedVertex::AddOutgoingEdge` inserts at `std::upper_bound`, so that list is sorted by id. Incoming edges are therefore in ascending **conjugate** id; outgoing edges in ascending id.
+- `assembly_graph/paths/path_processor.hpp`: `Traversal::Go` copies the counted incoming edges and `std::sort`s them by (distance, coverage descending). A vertex has at most a few incoming edges, so libstdc++ uses its final insertion sort and equal keys keep the conjugate order.
+- `modules/simplification/ec_threshold_finder.hpp`: the uneven-depth bulge test reads `v2 = IncomingEdges(EdgeEnd(e))` and compares `v2[0]`, `v2[1]`.
+
+- **F3120 (defect).** Both port graphs (`SpadesDeGraph.Incoming`, the simplification graph's `Ins`) listed incoming edges by edge id. Hand case (k = 3, three edges `AAC`->`GGT` with ids 1, 2, 3 and conjugate ids 13, 11, 12): reference order 2, 3, 1; old order 1, 2, 3. It is visible without the 3000-call limit wherever the first of several equal paths is taken, and in the EC threshold test.
+- **F3121 (defect).** `PathProcessor` (and the one of the relative-coverage EC remover) used `List<T>.Sort`, which is not stable even for 2-3 elements, and the remover broke ties by edge id. Both now use `LibstdcxxSort`.
+- **F3122 (stale text, deviation closed).** "Outgoing edges are visited in edge-id order (reference: adjacency list order)" was not a deviation: the reference list is sorted by id. Removed from the XML comment, `estimate_spades_paths` and the algorithm document.
+
+The transcriptions `spades_oracle.py` and `spades_de_oracle.py` had the same id order and are corrected (frozen corpora not regenerated). No real-binary row that separates the two orders was built; the evidence for the order is the source.
+
+## R33c (2026-12-25): bwa aln / samse / sampe and the files of bwa (F3080-F3084)
+
+Sources, read as text (never built), lh3/bwa tag v0.7.17: `bwtaln.c`, `bwtgap.c`, `bwase.c`, `bwape.c`, `bwaseqio.c`, `bwtindex.c`, `bntseq.c`, `bwa.c`, `main.c`, `utils.c`, `kseq.h`. Oracle: apt `bwa` 0.7.17-r1188, `tools/review/oracles/B10/bwa_aln_real_oracle.py`.
+
+- **F3080 (missing).** `samse` records lacked `XT NM XN X0 X1 XM XO XG MD XA`; only default options of `aln` / `samse` existed; `sampe` and an MCP tool were absent. All ported.
+- **F3081 (missing).** No writer of the index files of `bwa index`. `Save` writes `.amb .ann .bwt .pac .sa` equal byte for byte.
+- **F3082 (missing).** No `@PG` line in the headers of `mem` / `samse` (the binary writes it; `bwasw` writes none).
+- **F3083 (missing).** No FASTA / FASTQ reading; `FromFasta` / `ReadReads` use `FastaParser` / `FastqParser`; `ReadBamReads` for `aln -b`.
+- **F3084 (duplicate).** `samse` had its own copy of the 48-bit generator; it now uses `BwaLrand48`.
+
+Numbers: 15 batches of 200 random cases (seeds 1-15, about 265,000 SAM records, 165 BAM cases, about 10,000 mate-rescued and 18,900 gapped records) are identical for index, `.sai` and SAM; the cases where the binary fails (mates dropped by `-Y` / `-B`: different names or counts) raise in the port too. Frozen corpus: seed 77, 56 cases, 5,423 records. Two defects of the first port version were found by the oracle and fixed: `infer_isize` accumulates the standard deviation from -1; `AM` is 0 for an unmapped mate.
+
+## R34a (2026-12-26): spades.py --plasmid (F3200-F3204)
+
+Source, read as text (never built), `ablab/spades` v3.15.5 `assembler/src`: `common/modules/chromosome_remover.{hpp,cpp}`, `common/assembly_graph/graph_support/coverage_uniformity_analyzer.cpp`, `common/assembly_graph/components/connected_component.cpp`, `common/assembly_graph/core/observable_graph.hpp` (`CompressVertex`), `common/assembly_graph/graph_support/edge_removal.hpp`, `common/modules/simplification/tip_clipper.hpp` (`DeadEndCondition`), `common/modules/path_extend/{path_extender.hpp,pipeline/{launcher,extenders_logic,launch_support}.cpp}`, `projects/spades/{pipeline,contig_output_stage,chromosome_removal}.cpp`, `spades_pipeline/{options_parser.py,options_storage.py,stages/{spades_stage,spades_iteration_stage}.py}`, `configs/debruijn/plasmid_mode.info`.
+
+Oracle: apt `spades` 3.15.5, `spades.py --plasmid --only-assembler -t 1` (`tools/review/oracles/B10/spades_plasmid_real.py`). Compared: every `[header, sequence]` record of `contigs.fasta` and `scaffolds.fasta`, in file order, and the k list.
+
+- **F3200 (missing).** `--plasmid` was not ported (`SpadesDriver.cs`). Added: plasmid k list, `ChromosomeRemoval`, plasmid path-extension rules, component names, C# and MCP surface.
+- **F3201 (defect found while porting).** The first version compressed the graph after chromosome removal with `Compressor` (longest path) instead of `Graph::CompressVertex` (edge pair): 7 of the first 286 rows cut a circular contig at another position or strand. 
+- **F3202 (defect found while porting).** Components of equal total length are numbered in reverse order of discovery over the vertices (`ConstEdgeBegin`), not over edge ids (row 282: the two names were swapped).
+- **F3203 (defect).** `MapTrustedContigs` threw `ArgumentOutOfRangeException` on a graph without edges; reachable when chromosome removal deletes everything and `--trusted-contigs` is given (4 rows).
+- **F3204 (coverage).** The "full loop resolving" rule was not reached by the random families; the targeted family (seeds 1000+) reaches it; with the rule switched off 8 of its first 24 rows (40000-base variant) differ.
+

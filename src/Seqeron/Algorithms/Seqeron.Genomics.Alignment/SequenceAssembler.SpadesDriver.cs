@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// The assembly mode of <c>spades.py</c> that selects the extra config files of <c>spades_iteration_stage.py</c> (<c>mode_config_mapping</c>): <c>--sc</c> adds <c>mda_mode.info</c>, <c>--isolate</c> adds <c>isolate_mode.info</c>
-/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--meta</c>, <c>--plasmid</c>, <c>--rna</c>, <c>--bio</c>, <c>--corona</c>, <c>--metaviral</c>, <c>--metaplasmid</c>, <c>--rnaviral</c>, moleculo) are not ported.
+/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--rna</c>, <c>--bio</c>, <c>--corona</c>, <c>--metaviral</c>, <c>--metaplasmid</c>, <c>--rnaviral</c>, moleculo) are not ported.
 /// </summary>
 public enum SpadesAssemblyMode
 {
@@ -15,6 +15,14 @@ public enum SpadesAssemblyMode
 
     /// <summary><c>--isolate</c> (high-coverage isolate / multi-cell data): <c>isolate_mode.info</c> = <c>careful_mode.info</c> without the mismatch corrector; implies <c>--only-assembler</c> (this port's assembler never runs BayesHammer on its own).</summary>
     Isolate = 2,
+
+    /// <summary><c>--plasmid</c> (plasmidSPAdes): <c>plasmid_mode.info</c>: the plasmid k list, the <c>ChromosomeRemoval</c> stage after the simplification of the last k and the plasmid rules of
+    /// path extension (<see cref="SequenceAssembler.AssembleDeBruijnSpadesPlasmid"/>, which also returns the <c>_component_N</c> contig names).</summary>
+    Plasmid = 3,
+
+    /// <summary><c>--meta</c> (metaSPAdes): <c>mda_mode.info</c> then <c>meta_mode.info</c>; k list 21,33,55; no k-mer coverage model; the meta simplification (preliminary and main), two-step repeat resolution
+    /// (the first-phase contigs feed the second), and the meta pair-info / path-extension parameters. Input: exactly one paired-end library, optionally one PacBio or Nanopore library; no <c>--careful</c> / <c>--cov-cutoff</c>.</summary>
+    Meta = 4,
 }
 
 /// <summary>The <c>--cov-cutoff</c> option of <c>spades.py</c>: <c>off</c> (default), <c>auto</c> (the low threshold of the k-mer coverage model) or a positive coverage value.</summary>
@@ -149,7 +157,8 @@ public static partial class SequenceAssembler
     private static IReadOnlyList<int> ResolveSpadesKSizes(IReadOnlyList<int>? kSizes, IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode)
     {
         if (kSizes != null) return kSizes;
-        var auto = SpadesAutoKSizes(SpadesEstimatedReadLength(reads, libraries), mode == SpadesAssemblyMode.SingleCell);
+        int readLength = SpadesEstimatedReadLength(reads, libraries);
+        var auto = mode == SpadesAssemblyMode.Plasmid ? SpadesPlasmidAutoKSizes(readLength) : SpadesAutoKSizes(readLength, mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta);        // auto_K_allowed is false for --sc and --meta
         if (auto.Count == 0)
             throw new ArgumentOutOfRangeException(nameof(kSizes), "-k auto: the reads are not longer than the smallest k (21); no k size is left.");
         return auto;
