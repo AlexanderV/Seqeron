@@ -191,7 +191,12 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
   label-keyed overloads) → `GreedySignatureFitResult`.
 - `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the label-keyed overloads of
   `NormalizeToTrinucleotideFrequencies` / `FitSignaturesGreedy` (`OncologyAnalyzer.SignatureCatalogs.cs`): the same
-  fits on a catalog keyed by channel label, so that catalog → normalisation → fit needs no conversion.
+  fits on a catalog keyed by channel label.
+- `OncologyAnalyzer.FitSignatures(catalog, columns)`, `FitSignaturesGreedy(counts, columns, ...)`,
+  `DecomposeAndAssignSignatures(catalogs, deNovo, references, options)` with `LabelledSignatureColumn` (F176): catalog
+  and signatures both have labels, e.g. those of `ReadSignatureMatrix`. The channels are aligned by label; a label that
+  one side does not have is an `ArgumentException`. The channel vectors in the results are in ordinal order of the
+  labels, for `FitSignaturesGreedy` in the order of `EnumerateSbs96Channels`.
 - `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: the sigminer fits (sum-constrained,
   likelihood, likelihood-ratio), documented with ONCO-SIG-003.
 - `OncologyAnalyzer.DecomposeAndAssignSignatures(countMatrix, deNovo, references, options)`, `DecomposeSignatures(deNovo, references, options)`,

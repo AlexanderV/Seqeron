@@ -26,7 +26,7 @@ for tag, d in (("r", a), ("m", b)):
     for l in open(f"{d}/agf.txt"):
         f = l.rstrip("\n").split("\t")
         if f[4] != "ERROR": rows[tag + f[1]].append([f[0], tag + f[1]] + f[2:])
-        if f[4] not in ("ERROR", "outside") and f[2] in complete and f[3] in complete: A[f[1]].add((f[4], f[5]))
+        if f[0] == "A" and f[4] not in ("ERROR", "outside") and f[2] in complete and f[3] in complete: A[f[1]].add((f[4], f[5]))
     small = lambda t: t != "." and size[t] < largest.get(t.split("x")[0], 0)
     want = list(cases)[:160] if tag == "r" else []
     pool = list(cases); rng.shuffle(pool)
@@ -39,6 +39,6 @@ for tag, d in (("r", a), ("m", b)):
     keep += [(tag, cases[c], A[c]) for c in dict.fromkeys(want)]
 open(f"{out}/cases.tsv", "w").write("".join("\t".join([t + c[0]] + c[1:]) + "\n" for t, c, _ in keep))
 ids = [t + c[0] for t, c, _ in keep]
-open(f"{out}/sorted.txt", "w").write("".join("\t".join(r) + "\n" for i in ids for r in rows[i] if r[0] != "A"))
-open(f"{out}/agf.txt", "w").write("".join("\t".join(r) + "\n" for i in ids for r in rows[i] if r[0] == "A"))
+open(f"{out}/sorted.txt", "w").write("".join("\t".join(r) + "\n" for i in ids for r in rows[i] if r[0] not in "AC"))
+open(f"{out}/agf.txt", "w").write("".join("\t".join(r) + "\n" for i in ids for r in rows[i] if r[0] in "AC"))
 print(len(ids), "cases,", len({p for _, _, ps in keep for p in ps}), "location pairs")

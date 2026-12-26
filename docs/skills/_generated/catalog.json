@@ -5212,14 +5212,14 @@
     "server": "Parsers",
     "methodId": "SequenceIO.ReadSam",
     "docPath": "docs/mcp/tools/parsers/sam_parse.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L209"
   },
   {
     "tool": "sam_write",
     "server": "Parsers",
     "methodId": "SequenceIO.WriteSam",
     "docPath": "docs/mcp/tools/parsers/sam_write.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L416"
   },
   {
     "tool": "tabix_index",

@@ -142,7 +142,7 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_FitSignatures_Tests.cs` — all cases.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FitSignatures_Tests.cs` — all cases.
 - **Remove:** none (no pre-existing file).
 
 ### 5.4 Final State After Consolidation
@@ -203,9 +203,10 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
    replacing the former normal-equations variant with an absolute 1e-12 dual tolerance, which truncated tiny
    catalogs to zero and failed to terminate on the full COSMIC set at large magnitudes (R3, R7).
 1. Decision: implement the Lawson-Hanson active-set NNLS (Source 3) as the deterministic solver for the
-   MutationalPatterns NNLS objective (Source 1); deconstructSigs' iterative greedy heuristic (Source 2) is NOT
-   reproduced (it is a non-deterministic threshold heuristic), but its reconstruction model R=S·W,
-   non-negativity, and proportion normalisation are adopted as they coincide with the NNLS minimiser.
+   MutationalPatterns NNLS objective (Source 1) in `FitSignatures`. deconstructSigs' greedy forward selection
+   (Source 2) is a deterministic heuristic with its own result and has its own entry point,
+   `FitSignaturesGreedy`: a statement-by-statement port of `whichSignatures` 1.9.0, compared with 249 fits of the
+   executed R code (`OncologyAnalyzer_GreedyFit_Tests.cs`). (Until the B23 review it was not implemented.)
 
 ---
 
@@ -263,22 +264,23 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
 
 ### A.6 Coverage (extension)
 
-Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ExtractSignatures_Tests.cs` (19 tests). All cases
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExtractSignatures_Tests.cs` (19 tests). All cases
 M1–M6, S1–S3, V1–V10 ✅ Implemented and passing. Work queue remaining = 0.
 
 ### A.7 Assumptions (extension)
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 3 | NMF objective = squared Euclidean (Frobenius), Lee & Seung Theorem 1 (KL/Poisson variant not implemented) | M1–M6 |
+| 3 | NMF objective = squared Euclidean (Frobenius), Lee & Seung Theorem 1, the default of `ExtractSignatures`; `NmfObjective.KullbackLeibler` (Theorem 2) is the default of `SelectRank`, Appendix B | M1–M6 |
 | 4 | Deterministic seeded non-negative random initialisation (seed default 42) | S2 |
 
 ### A.8 Open Questions / Decisions (extension)
 
-1. Decision: implement the **Frobenius** objective (clean monotone-non-increase property; faithful Lee & Seung
-   Theorem 1). KL/Poisson variant documented as a not-implemented refinement.
-2. Out of scope (residual limitation): automatic rank selection / model-stability selection (many NMF restarts
-   choosing k by reproducibility + error, à la SigProfiler). Extraction is at a **caller-specified** k only.
+1. Decision: the **Frobenius** objective is the default (clean monotone-non-increase property; faithful Lee & Seung
+   Theorem 1). The KL/Poisson objective followed with Appendix B.
+2. `ExtractSignatures` works at a **caller-specified** k. The automatic choice by stability and error over many
+   restarts is `SelectRank` (Appendix B; since the B23 review by the rules of SigProfilerExtractor, see the review sections
+   at the end).
 3. Planted-truth recovery (M3) uses **separable** W₀, H₀ (pure-pixel condition) so the nonnegative factorisation
    is unique up to permutation/scaling, making ground truth recoverable; verification runs to tight convergence
    (tolerance 0) since the default relative-change stop halts before full stationarity.
@@ -348,7 +350,7 @@ COSMIC references").
 
 ### B.6 Coverage (enhancement)
 
-Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_SelectRank_Tests.cs` (21 tests). All cases
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SelectRank_Tests.cs` (21 tests). All cases
 M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and passing. Work queue remaining = 0.
 
 ### B.7 Assumptions (enhancement)
@@ -486,3 +488,14 @@ The oracle now also stores the statistics of every sample and their summary per 
 | `SelectRank_CorrelationDistance_IsNotTheCosineDistance` | the same cases with the default distance have other stabilities |
 | `Oracle_CoversTheBranches` | counts of the stored cases, now 64: samples without mutations 25, range lowered 39, both limits 19, manual cutoff 18, no stable rank 6, another rank for exomes 7, with the stability drop 2 |
 | `SingularValueDecomposition_Tests` | by hand (values √45 and √5); orthonormal vectors and U·S·Vᵀ = A for five shapes; zero, empty and rank-deficient matrices |
+
+### Addendum 2026-12-26 (B23 WP33): channel labels and the fits of the samples
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` (M-CH1) | steps 4 to 6 with the labelled overloads (F176); `RankSolution.SampleFits` and `RankStability.SampleFits` of every rank in the chain (A4-8) | executed originals; key `fits` of `signature_chain_oracle.jsonl.gz` = the values that `sigProfilerExtractor()` writes for the samples and the ranks |
+| `Chain_WithChannelLabels_IsThatOfTheVectorsInFileOrder` | `ExtractSignatures`, `SelectRank`, `FitSignaturesGreedy`, `DecomposeAndAssignSignatures` for catalogs with labels, in any order of the entries; `Channels`, `GetLabelledSignatures()` | the overloads for vectors in the order of the COSMIC files |
+| `LabelledOverloads_PassEveryOptionOn` | every optional argument of the overloads with labels, with values that change the result of the overload for vectors | the overloads for vectors |
+| `LabelledOverloads_RefuseOtherChannels` | a missing, an additional and a different label; results without labels | contract |
+
+Sensitivity: 6 single changes (one round) in the overloads with labels. 5 were found at once. The distance that `SelectRank` did not pass on was not; `LabelledOverloads_PassEveryOptionOn` was added for it and finds it.

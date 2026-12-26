@@ -181,8 +181,14 @@ Also in [OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/
 - `OncologyAnalyzer.ReadSignatureMatrix(lines)`: reader for the tab-separated COSMIC / `.SBS96` layout from lines
   the caller supplies.
 - `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the `IReadOnlyDictionary<string, int>`
-  overloads of `NormalizeToTrinucleotideFrequencies` and `FitSignaturesGreedy`: label-keyed entry points, so that
-  catalog → normalisation → fit needs no conversion.
+  overloads of `NormalizeToTrinucleotideFrequencies` and `FitSignaturesGreedy`: label-keyed entry points for
+  catalog → normalisation → fit.
+- `FitSignatures`, `FitSignaturesGreedy`, `ExtractSignatures`, `SelectRank`, `BootstrapExposures`,
+  `MatchToReferenceSignatures` and `DecomposeAndAssignSignatures` also take the catalogs of `Build96ContextCatalog`
+  and the `LabelledSignatureColumn`s of `ReadSignatureMatrix` as they are (F176, WP33): the channels are aligned by
+  label, in ordinal order, and different sets of labels are refused. From variants to the decomposition the caller
+  converts nothing; the example is in
+  [Mutational_Signature_Extraction_NMF.md](Mutational_Signature_Extraction_NMF.md) §7.1.
 
 ### 5.2 Current Behavior
 

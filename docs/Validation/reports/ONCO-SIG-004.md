@@ -4,6 +4,7 @@
 - **Canonical method(s):** `OncologyAnalyzer.ClassifyMutationalProcess(exposures, contributionCutoff)`, `OncologyAnalyzer.GetMutationalProcess(signatureLabel)`
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS-WITH-NOTES (test-coverage gaps closed in this session; no algorithm defect)
+- **Current state:** the section "Rounds 2 to 4 of the B23 review" at the end. The text in between has the verdicts and line numbers of 2026-06-16.
 
 ## Stage A — Description
 
@@ -83,3 +84,13 @@ No algorithm defect. The implementation matches the externally validated descrip
   - **F13:** the SBS → process map covered 13 labels, so signatures with a known aetiology (e.g. SBS3, SBS18, SBS10a, SBS44) returned `Unknown`. It now covers every COSMIC v3.6 signature with a known aetiology (101 "Proposed Aetiology" strings parsed; the table is locked in a test). The aetiology per label is COSMIC's; grouping the labels into processes is a library choice.
   - **F14:** with `contributionCutoff = 0` a signature of exposure 0 was reported as active; weight 0 now means absent. The default cutoff is unchanged.
 - The 13-label map and the enum line numbers above are historical.
+
+## Rounds 2 to 4 of the B23 review (2026-12-25 to 2026-12-26)
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the numbers of cases and mutants of every package.
+
+- **F115 (WP22, defect):** an infinite exposure, or a sum that overflows, gave "no active process"; now `ArgumentException`.
+- **F119 (WP22):** labels of older COSMIC releases: `SBS7`, `SBS10`, `SBS22` and the 15 signatures of version 2 for which the COSMIC v2 page states an aetiology; the other 15 are left out on purpose.
+- **F125 (WP24):** the classification is the last step of the chain test: the weights and the present signatures of 12 cases follow from the catalogs of 4 508 variants. The 0.06 rule of the expected values is written in the generator after `whichSignatures.R`, not executed from it; the executed rule is in the comparison of `FitSignaturesGreedy` with 249 fits (F41, ONCO-SIG-002).
+- **F127 (WP24):** the document names all 21 processes and the input checks. A presence rule from bootstrap intervals has no source in the reference programs; the sourced one is sigminer's p-value (`BootstrapExposurePValues`, ONCO-SIG-003).
+- **Verdict after round 4:** Stage A ✅ (which labels form a process is a choice of the library, the aetiologies are COSMIC's), Stage B ✅.

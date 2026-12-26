@@ -1,7 +1,7 @@
 // ONCO-FUSION-003 — isoform resolution of genomic fusion breakpoints (review campaign 2026-09, B23, WP13 / A1-14).
 // Expected values come from EXECUTED originals:
 //  * Arriba v2.5.1 (suhrig/arriba 02bfd7d, source/annotation.cpp, output_fusions.cpp, annotate_protein_domains.cpp; driver harness13.cpp) — sites, reported isoforms, reading_frame, peptide;
-//  * AGFusion 1.5.0 model.FusionTranscript with pyensembl 2.47.0 (driver agf13.py) — junction location, coding potential, CDS junctions, effect, protein.
+//  * AGFusion 1.5.0 model.FusionTranscript with pyensembl 2.47.0 (driver agf13.py) — junction location, coding potential, CDS junctions, effect, protein, cDNA.
 // Data: TestData/Oncology/fusion_transcripts_arriba_agfusion_oracle.tsv.gz (gen13.py, select13.py) and eml4_alk_ensembl116_arriba_oracle.tsv.gz (Ensembl 116 GFF3 + GRCh38).
 // TestSpec: tests/TestSpecs/ONCO-FUSION-003.md   Evidence: docs/Evidence/ONCO-FUSION-003-Evidence.md
 
@@ -18,7 +18,7 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
         ["CDS", "CDS (start)", "CDS (end)", "5UTR", "5UTR (end)", "3UTR", "3UTR (start)", "exon", "intron", "intron (cds)", "intron (before cds)", "intron (after cds)", "outside"];
 
     private sealed record Oracle(FusionGeneAnnotation Annotation, FusionProteinDomainAnnotation Domains, Func<string, long, long, string?> Reference, Dictionary<string, FusionTranscriptResolution> Results,
-        Dictionary<string, string[]> Cases, List<string[]> Selected, List<string[]> Pairs, List<string[]> AgFusion);
+        Dictionary<string, string[]> Cases, List<string[]> Selected, List<string[]> Pairs, List<string[]> AgFusion, List<string[]> AgFusionCdna);
 
     private static readonly Lazy<Oracle> Synthetic = new(LoadSynthetic);
     private static readonly Lazy<Dictionary<string, List<string>>> EmlAlk = new(() => ReadSections("eml4_alk_ensembl116_arriba_oracle.tsv.gz"));
@@ -67,7 +67,7 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
         }
 
         List<string[]> Rows(string name) => s[name].Select(l => l.Split('\t')).ToList();
-        return new Oracle(annotation, LoadProteinDomains(s["domains"], annotation), Reference, results, cases, Rows("S"), Rows("P"), Rows("A"));
+        return new Oracle(annotation, LoadProteinDomains(s["domains"], annotation), Reference, results, cases, Rows("S"), Rows("P"), Rows("A"), Rows("C"));
     }
 
     // The oracle files hold Arriba's 0-based positions; 1 = DOWNSTREAM.
@@ -269,6 +269,74 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
             Assert.That(trimmed, Is.GreaterThan(0));
             Assert.That(mismatches, Is.Empty);
         });
+    }
+
+    /// <summary>AGFusion writes the cDNA (<c>*_cdna.fa</c>) of every pair of isoforms with both breakpoints inside, with and without coding potential.</summary>
+    [Test]
+    public void ResolveFusionTranscripts_EveryIsoformPairHasTheCdnaOfExecutedAgFusion()
+    {
+        Oracle o = Synthetic.Value;
+        var pairs = o.Results.SelectMany(r => r.Value.Pairs.Select(p => (Key: (r.Key, p.FivePrime.TranscriptId, p.ThreePrime!.TranscriptId), Pair: p))).ToDictionary(x => x.Key, x => x.Pair);
+        var mismatches = new List<string>();
+        int outside = 0, notCoding = 0, inIntron = 0, withInsertion = 0, edges = 0, atEnd = 0;
+        foreach (string[] e in o.AgFusionCdna)
+        {
+            FusionTranscriptPair p = pairs[(e[0], e[1], e[2])];
+            if (e[3] == "outside")
+            {
+                outside++;
+                Assert.That((p.RetainedFivePrimeCdna, p.RetainedThreePrimeCdna, p.FusionCdna), Is.EqualTo(((string?)null, (string?)null, (string?)null)));
+                continue;
+            }
+
+            // Documented deviation, as for the CDS: AGFusion drops the junction base when it is the first base of a 5' exon or the last base of a 3' exon.
+            string[] c = o.Cases[e[0]];
+            string edge5 = IsExonEdge(p.FivePrime, long.Parse(c[3]) + 1, first: true) ? p.RetainedFivePrimeCdna![^1..] : "", edge3 = IsExonEdge(p.ThreePrime!, long.Parse(c[4]) + 1, first: false) ? p.RetainedThreePrimeCdna![..1] : "";
+            edges += edge5.Length + edge3.Length;
+            int junction5 = int.Parse(e[3]);
+            if ((p.RetainedFivePrimeCdna!.Length, ExonicLength(p.ThreePrime!) - p.RetainedThreePrimeCdna!.Length) != (junction5 + edge5.Length, int.Parse(e[4]) - edge3.Length)
+                || p.FusionCdna != e[5].Insert(junction5, edge5 + edge3))
+            {
+                mismatches.Add(string.Join(' ', e.Take(5)));
+            }
+
+            if (p is { HasCodingPotential: true, FivePrimeCdsLength: var coding5 })
+            {
+                // the 5' part of the CDS is the end of the 5' cDNA, unless the breakpoint lies behind the CDS
+                atEnd += p.RetainedFivePrimeCdna.EndsWith(p.FivePrimeCds![..coding5], StringComparison.Ordinal) ? 1 : 0;
+                Assert.That(p.RetainedFivePrimeCdna, Does.Contain(p.FivePrimeCds![..coding5]));
+                Assert.That(p.RetainedThreePrimeCdna, Does.Contain(p.ThreePrimeCds![p.ThreePrimeCdsOffset..]));
+            }
+
+            notCoding += p.HasCodingPotential ? 0 : 1;
+            inIntron += p.FivePrimeLocation is FusionJunctionLocation.Intron or FusionJunctionLocation.IntronCds or FusionJunctionLocation.IntronBeforeCds or FusionJunctionLocation.IntronAfterCds ? 1 : 0;
+            withInsertion += o.Cases[e[0]][9] == "." ? 0 : 1;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mismatches, Is.Empty);
+            Assert.That((o.AgFusionCdna.Count, outside), Is.EqualTo((3240, 269)));
+            Assert.That(edges, Is.EqualTo(317));
+            Assert.That(atEnd, Is.GreaterThan(0));
+            Assert.That((notCoding, inIntron, withInsertion), Is.EqualTo((1717, 576, 624)));
+        });
+
+        static bool IsExonEdge(FusionTranscript transcript, long position, bool first) =>
+            transcript.Exons.Any(x => position == (first == transcript.OnForwardStrand ? x.Start : x.End));
+
+        static long ExonicLength(FusionTranscript transcript) => transcript.Exons.Sum(x => x.End - x.Start + 1);
+    }
+
+    [Test]
+    public void ResolveFusionTranscripts_WithoutReferenceSequence_HasNoCdna()
+    {
+        Oracle o = Synthetic.Value;
+        string[] c = o.Cases["r1"];
+        FusionGene gene5 = o.Annotation.FindGene(c[1])!, gene3 = o.Annotation.FindGene(c[2])!;
+        FusionTranscriptResolution r = ResolveFusionTranscripts(o.Annotation, gene5, Breakpoint(gene5, c[3], c[5]), gene3, Breakpoint(gene3, c[4], c[6]));
+        Assert.That(r.Pairs, Is.Not.Empty);
+        Assert.That(r.Pairs.Select(p => p.FusionCdna), Is.All.Null);
     }
 
     private static bool IsSegmentEdge(FusionTranscript transcript, long position, bool first)

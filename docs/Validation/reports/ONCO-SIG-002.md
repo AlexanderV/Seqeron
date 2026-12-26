@@ -231,6 +231,8 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   `Mutational_Signature_Extraction_NMF.md` §5.3.
   26 of 29 mutants fail a test (2026-12-26). The 3 others give the same results on all 3 000 cases: two change what happens when a fit gets better by
   rounding noise after a signature was removed, one the sign rule of the first singular pair.
+- WP33 added overloads that take catalogs and signatures with channel labels for the fits, the extraction, the rank selection, the matching and the assignment (F176). The chain test uses them and compares the fits of the samples too
+  (`SampleFits`, key `fits` of the 12 stored cases, written by the same run of `sigProfilerExtractor()`).
 - The cophenetic correlation agrees with R `hclust` on 4 678 matrices, 4 641 of them with equal distances (1.4e-14). The
   average linkage of the Infrastructure library gives another value for 1 099 of them, up to 0.095, and is not used here.
 - Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:

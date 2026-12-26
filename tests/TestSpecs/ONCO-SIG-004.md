@@ -111,7 +111,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ClassifyMutationalProcess_Tests.cs` — all ONCO-SIG-004 cases.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyMutationalProcess_Tests.cs` — all ONCO-SIG-004 cases.
 - **Remove:** none.
 
 ### 5.4 Final State After Consolidation

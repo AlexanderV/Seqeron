@@ -928,7 +928,17 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<IReadOnlyList<double>> Exposures,
         double FinalResidual,
         int Iterations,
-        IReadOnlyList<double> ObjectiveHistory);
+        IReadOnlyList<double> ObjectiveHistory)
+    {
+        /// <summary>
+        /// The labels of the channels in the order of the vectors in <see cref="Signatures"/> when the catalogs had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
+
+        /// <summary><see cref="Signatures"/> with their channel labels, named as by <see cref="NameDeNovoSignatures"/>.</summary>
+        /// <exception cref="InvalidOperationException">There are no <see cref="Channels"/>.</exception>
+        public IReadOnlyList<LabelledSignatureColumn> GetLabelledSignatures() => LabelSignatures(Signatures, Channels);
+    }
 
     /// <summary>
     /// De-novo mutational-signature extraction by Non-negative Matrix Factorization (NMF). Given a non-negative
@@ -1789,6 +1799,17 @@ public static partial class OncologyAnalyzer
         /// the analysis, so their columns do not occur.
         /// </summary>
         public IReadOnlyList<int> SampleIndices { get; init; } = [];
+
+        /// <summary>
+        /// The labels of the channels in the order of the signature vectors in <see cref="Solutions"/> when the catalogs had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
+
+        /// <summary>
+        /// The signatures of <see cref="GetSelectedSolution"/> with their channel labels, named as by <see cref="NameDeNovoSignatures"/>.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">There are no <see cref="Channels"/>, or no solution of the selected rank.</exception>
+        public IReadOnlyList<LabelledSignatureColumn> GetLabelledSignatures() => LabelSignatures(GetSelectedSolution().Signatures, Channels);
 
         /// <summary>The signatures and exposures of <see cref="SelectedRank"/>.</summary>
         /// <exception cref="InvalidOperationException"><see cref="Solutions"/> has no entry for the selected rank.</exception>

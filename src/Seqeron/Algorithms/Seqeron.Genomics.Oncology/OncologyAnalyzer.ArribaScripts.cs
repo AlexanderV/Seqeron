@@ -222,7 +222,30 @@ public static partial class OncologyAnalyzer
     /// Mapped records that are not among the given ones, for the total in RPKM. The script takes them from the BAM index, if there is one, and then reads the viral contigs only.
     /// </param>
     public sealed record ArribaVirusExpressionOptions(
-        string ViralContigs = "^[AN]C_", int KmerLength = 12, double MaxSharedKmersPercent = 10, double MinCoveredGenomePercent = 5, double MinCoveredGenomeBases = 100, long OtherMappedReads = 0);
+        string ViralContigs = "^[AN]C_", int KmerLength = 12, double MaxSharedKmersPercent = 10, double MinCoveredGenomePercent = 5, double MinCoveredGenomeBases = 100, long OtherMappedReads = 0)
+    {
+        internal void Check()
+        {
+            static void NotNegative(double value, string name)
+            {
+                if (!(value >= 0))
+                {
+                    throw new ArgumentOutOfRangeException(name, value, $"{name} must be at least 0.");
+                }
+            }
+
+            ArgumentNullException.ThrowIfNull(ViralContigs);
+            if (KmerLength < 1)
+            {
+                throw new ArgumentException("The word length must be positive.", nameof(KmerLength));
+            }
+
+            NotNegative(MaxSharedKmersPercent, nameof(MaxSharedKmersPercent));
+            NotNegative(MinCoveredGenomePercent, nameof(MinCoveredGenomePercent));
+            NotNegative(MinCoveredGenomeBases, nameof(MinCoveredGenomeBases));
+            NotNegative(OtherMappedReads, nameof(OtherMappedReads));
+        }
+    }
 
     /// <summary>One line of the result of <c>quantify_virus_expression.sh</c>.</summary>
     /// <param name="Virus"><c>VIRUS</c>: name of the contig.</param>
@@ -259,18 +282,16 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     /// <param name="alignments">Header and records of the alignment file; unmapped records are ignored.</param>
     /// <param name="options">Options; <see langword="null"/> = those of the script.</param>
-    /// <exception cref="ArgumentNullException">Header or records are null.</exception>
-    /// <exception cref="ArgumentException">The word length is below 1, or a viral alignment refers to a contig that the header does not have.</exception>
+    /// <exception cref="ArgumentNullException">Header, records or the expression for viral contigs are null.</exception>
+    /// <exception cref="ArgumentException">The word length is below 1, the expression for viral contigs is invalid, or a viral alignment refers to a contig that the header does not have.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A threshold is negative or not a number, or <see cref="ArribaVirusExpressionOptions.OtherMappedReads"/> is negative.</exception>
     public static IReadOnlyList<ArribaVirusExpression> QuantifyArribaVirusExpression(
         (SequenceIO.SamHeader Header, IEnumerable<SequenceIO.SamRecord> Records) alignments, ArribaVirusExpressionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(alignments.Header);
         ArgumentNullException.ThrowIfNull(alignments.Records);
         options ??= new ArribaVirusExpressionOptions();
-        if (options.KmerLength < 1)
-        {
-            throw new ArgumentException("The word length must be positive.", nameof(options));
-        }
+        options.Check();
 
         (string Name, int Length)[] contigs = [.. alignments.Header.GetReferenceSequences()];
         var viruses = contigs.Select((contig, id) => (contig, id)).DistinctBy(c => c.contig.Name).ToDictionary(c => c.contig.Name, c => new VirusCoverage(c.id, c.contig.Name, c.contig.Length), StringComparer.Ordinal);

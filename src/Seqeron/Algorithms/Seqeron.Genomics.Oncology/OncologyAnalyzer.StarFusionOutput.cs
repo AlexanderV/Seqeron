@@ -120,14 +120,15 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="writer">Receives the text.</param>
     /// <param name="calls">Result of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.</param>
+    /// <param name="abridged">Without the columns <c>JunctionReads</c> and <c>SpanningFrags</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="calls"/> is null.</exception>
     /// <exception cref="ArgumentException">A call has no <see cref="FusionCall.Candidate"/>.</exception>
-    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<FusionCall> calls)
+    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<FusionCall> calls, bool abridged = false)
     {
         ArgumentNullException.ThrowIfNull(writer);
         using var table = new StringWriter(CultureInfo.InvariantCulture);
         WriteStarFusionOutput(table, calls);
-        WriteStarFusionOutputByCell(writer, table.ToString().TrimEnd('\n').Split('\n'));
+        WriteStarFusionOutputByCell(writer, table.ToString().TrimEnd('\n').Split('\n'), abridged);
     }
 
     /// <summary>
@@ -136,10 +137,13 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <remarks>Cells and reads are in ordinal order (in the original in the random order of a Perl hash); lines of a cell with equally many junction reads keep the order of the table, as in the original.</remarks>
     /// <param name="writer">Receives the text, every line with <c>\n</c> at its end.</param>
-    /// <param name="table">Lines of the table with its header, without line breaks.</param>
+    /// <param name="table">Lines of the full table with its header, without line breaks.</param>
+    /// <param name="abridged">
+    /// Without the columns <c>JunctionReads</c> and <c>SpanningFrags</c>: <c>star-fusion.fusion_predictions.tsv.samples_deconvolved.abridged.tsv</c>, otherwise <c>.samples_deconvolved.tsv</c>.
+    /// </param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">The table has no header or no column <c>JunctionReads</c>, <c>SpanningFrags</c> (they are missing in the abridged table) or <c>#FusionName</c>, or a line has another number of fields.</exception>
-    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<string> table)
+    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<string> table, bool abridged = false)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(table);
@@ -169,7 +173,9 @@ public static partial class OncologyAnalyzer
             }));
         }
 
-        bool[] isWritten = [.. header.Select((column, i) => i == 0 || !(column.Contains("est_J", StringComparison.Ordinal) || column.Contains("est_S", StringComparison.Ordinal) || column.Contains(StarFfpmColumn, StringComparison.Ordinal)))];
+        bool IsReadColumn(int column) => header[column] is StarJunctionReadsColumn or StarSpanningFragmentsColumn; // column_exclusions.pl
+        bool[] isWritten = [.. header.Select((column, i) => !(abridged && IsReadColumn(i))
+            && (i == 0 || !(column.Contains("est_J", StringComparison.Ordinal) || column.Contains("est_S", StringComparison.Ordinal) || column.Contains(StarFfpmColumn, StringComparison.Ordinal))))];
         void WriteLine(string[] fields, string cell) => writer.Write(string.Join('\t', fields.Where((_, i) => isWritten[i]).Take(1).Append(cell).Concat(fields.Where((_, i) => isWritten[i]).Skip(1))) + "\n");
         WriteLine(header, "Cell");
         foreach (var cell in rows.GroupBy(r => r.Cell).OrderBy(g => g.Key, StringComparer.Ordinal))
