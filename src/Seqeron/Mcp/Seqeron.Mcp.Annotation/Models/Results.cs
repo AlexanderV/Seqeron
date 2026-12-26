@@ -1025,6 +1025,52 @@ public record StructuralVariantDto(
     public int? SizeEstimate { get; init; }
 }
 
+/// <summary>Support and copy number of one library (or BAM file) in a paired-end call.</summary>
+public record LibrarySupportDto(string Library, int SupportingPairs, double? CopyNumber);
+
+/// <summary>A detect_svs call: the structural variant with BreakDancer's library, copy-number and AF columns.</summary>
+public record DetectedSvDto(
+    string Id,
+    string Chromosome,
+    int Start,
+    int End,
+    string Type,
+    int Length,
+    double Quality,
+    int SupportingReads,
+    string? InsertedSequence)
+    : StructuralVariantDto(Id, Chromosome, Start, End, Type, Length, Quality, SupportingReads, InsertedSequence)
+{
+    /// <summary>Supporting pairs and copy number per library (or BAM file), ordered by name.</summary>
+    public IReadOnlyList<LibrarySupportDto> Libraries { get; init; } = Array.Empty<LibrarySupportDto>();
+
+    /// <summary>BreakDancer allele frequency (-h); null when undefined.</summary>
+    public double? AlleleFrequency { get; init; }
+}
+
+/// <summary>A mapped read pair with optional per-mate mapping qualities (detect_svs input).</summary>
+public record PairedEndReadPairDto(
+    string ReadId,
+    string Chr1,
+    int Pos1,
+    char Strand1,
+    string Chr2,
+    int Pos2,
+    char Strand2,
+    int InsertSize,
+    int? Mapq1 = null,
+    int? Mapq2 = null);
+
+/// <summary>One paired-end library (detect_svs input).</summary>
+public record PairedEndLibraryDto(
+    IReadOnlyList<PairedEndReadPairDto> ReadPairs,
+    int MeanInsertSize = 400,
+    int InsertSizeStdDev = 50,
+    bool MatePair = false,
+    string? Name = null,
+    string? BamFile = null,
+    int? MinMappingQuality = null);
+
 /// <summary>A breakpoint joining two genomic loci.</summary>
 public record BreakpointDto(
     string Chromosome1,
@@ -1173,6 +1219,9 @@ public record FindDiscordantPairsResult(IReadOnlyList<ReadPairSignatureDto> Pair
 
 /// <summary>Result of cluster_discordant_pairs.</summary>
 public record ClusterDiscordantPairsResult(IReadOnlyList<StructuralVariantDto> Variants);
+
+/// <summary>Result of detect_svs.</summary>
+public record DetectSvsResult(IReadOnlyList<DetectedSvDto> Variants);
 
 /// <summary>Result of find_split_reads.</summary>
 public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);

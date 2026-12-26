@@ -242,6 +242,7 @@
 | `detect_alternative_splicing` | Annotation | `SpliceSitePredictor.DetectAlternativeSplicing` | [doc](../../../../docs/mcp/tools/annotation/detect_alternative_splicing.md) |
 | `detect_differential_splicing` | Annotation | `TranscriptomeAnalyzer.DetectDifferentialSplicing` | [doc](../../../../docs/mcp/tools/annotation/detect_differential_splicing.md) |
 | `detect_isoform_switching` | Annotation | `TranscriptomeAnalyzer.DetectIsoformSwitching` | [doc](../../../../docs/mcp/tools/annotation/detect_isoform_switching.md) |
+| `detect_svs` | Annotation | `StructuralVariantAnalyzer.DetectSVs` | [doc](../../../../docs/mcp/tools/annotation/detect_svs.md) |
 | `differential_expression` | Annotation | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | [doc](../../../../docs/mcp/tools/annotation/differential_expression.md) |
 | `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |

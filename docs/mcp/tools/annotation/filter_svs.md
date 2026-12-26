@@ -21,7 +21,7 @@ window counts), so those two filters are off unless a cutoff is given.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1223)
+- Source: [StructuralVariantAnalyzer.cs#L1662](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1662)
 
 ## Input Schema
 

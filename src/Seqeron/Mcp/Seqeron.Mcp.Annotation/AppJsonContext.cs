@@ -337,7 +337,14 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(ReadPairSignatureDto))]
 [JsonSerializable(typeof(SplitReadDto))]
 [JsonSerializable(typeof(SvAnnotationDto))]
+[JsonSerializable(typeof(LibrarySupportDto))]
+[JsonSerializable(typeof(DetectedSvDto))]
 // StructuralVariantAnalyzer — input DTOs
+[JsonSerializable(typeof(PairedEndReadPairDto))]
+[JsonSerializable(typeof(PairedEndLibraryDto))]
+[JsonSerializable(typeof(IReadOnlyList<PairedEndLibraryDto>))]
+[JsonSerializable(typeof(List<PairedEndLibraryDto>))]
+[JsonSerializable(typeof(PairedEndLibraryDto[]))]
 [JsonSerializable(typeof(ReadPairInputDto))]
 [JsonSerializable(typeof(AlignmentInputDto))]
 [JsonSerializable(typeof(SamAlignmentInputDto))]
@@ -378,6 +385,7 @@ namespace Seqeron.Mcp.Annotation.Json;
 // StructuralVariantAnalyzer — tool results
 [JsonSerializable(typeof(FindDiscordantPairsResult))]
 [JsonSerializable(typeof(ClusterDiscordantPairsResult))]
+[JsonSerializable(typeof(DetectSvsResult))]
 [JsonSerializable(typeof(FindSplitReadsResult))]
 [JsonSerializable(typeof(ClusterSplitReadsResult))]
 [JsonSerializable(typeof(FindSplitReadBreakpointsResult))]

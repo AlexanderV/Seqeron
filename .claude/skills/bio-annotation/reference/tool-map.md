@@ -70,6 +70,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 |---|---|---|---|
 | `find_discordant_pairs` | A | Discordant read-pair SV signatures | `StructuralVariantAnalyzer.FindDiscordantPairs` |
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
+| `detect_svs` | A | Paired-end SV calling, multi-library (BreakDancerMax) | `StructuralVariantAnalyzer.DetectSVs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
 | `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
