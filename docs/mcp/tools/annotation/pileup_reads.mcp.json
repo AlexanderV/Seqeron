@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "pileup_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.PileupReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L258",
+  "description": "macs3 pileup: the coverage track of the reads extended from their 5' ends by extensionSize (single-end: +strand to the right, -strand to the left; with bothDirections each read is extended extensionSize on both sides of its 5' end, i.e. -B), or the fragment coverage for paired-end input. Returns bedGraph rows (chromosome, start, end, value; neighbouring equal values merged; chromosomes in order of first appearance for single-end, sorted for paired-end, as MACS3). Verified against macs3 3.1.0 on 8 libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads or, with pairedEnd, fragments",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        }
+      },
+      "pairedEnd": {
+        "description": "The intervals are sequenced fragments (-f BEDPE); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "extensionSize": {
+        "description": "Extension size (--extsize); default 200",
+        "type": "integer",
+        "default": 200
+      },
+      "bothDirections": {
+        "description": "Extend to both sides of the 5' end (-B/--both-direction); default false",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "reads is empty"
+    },
+    {
+      "code": 1003,
+      "message": "A read with end <= start, or a non-positive extension size"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One + read at 100, extended 50 bp",
+      "input": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 100,
+            "end": 136,
+            "reverseStrand": false
+          }
+        ],
+        "extensionSize": 50
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "start": 0,
+          "end": 100,
+          "value": 0
+        },
+        {
+          "chromosome": "chr1",
+          "start": 100,
+          "end": 150,
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

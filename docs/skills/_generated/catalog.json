@@ -2009,6 +2009,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L459"
   },
   {
+    "tool": "bedgraph_operate",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.OperateBedGraph",
+    "docPath": "docs/mcp/tools/annotation/bedgraph_operate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L385"
+  },
+  {
     "tool": "binarize_chromatin_reads",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReads",
@@ -2233,6 +2240,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2272"
   },
   {
+    "tool": "combine_bedgraph_replicates",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CombineBedGraphReplicates",
+    "docPath": "docs/mcp/tools/annotation/combine_bedgraph_replicates.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507"
+  },
+  {
     "tool": "compare_bedgraphs",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CompareBedGraphs",
@@ -2380,6 +2394,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L341"
   },
   {
+    "tool": "differential_peaks",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CallDifferentialPeaks",
+    "docPath": "docs/mcp/tools/annotation/differential_peaks.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626"
+  },
+  {
     "tool": "dinucleotide_shuffle",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.DinucleotideShuffle",
@@ -2427,6 +2448,13 @@
     "methodId": "GenomeAnnotator.CalculateFickettScore",
     "docPath": "docs/mcp/tools/annotation/fickett_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1213"
+  },
+  {
+    "tool": "filter_duplicate_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FilterDuplicateReads",
+    "docPath": "docs/mcp/tools/annotation/filter_duplicate_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L76"
   },
   {
     "tool": "filter_methylation_by_coverage",
@@ -2954,6 +2982,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PhenoAgeClock.cs#L634"
   },
   {
+    "tool": "pileup_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.PileupReads",
+    "docPath": "docs/mcp/tools/annotation/pileup_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L258"
+  },
+  {
     "tool": "pooled_rscu",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
@@ -2973,6 +3008,13 @@
     "methodId": "MiRnaAnalyzer.PredictDroshaDicerCleavage",
     "docPath": "docs/mcp/tools/annotation/predict_drosha_dicer_cleavage.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3094"
+  },
+  {
+    "tool": "predict_fragment_size",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.PredictFragmentSize",
+    "docPath": "docs/mcp/tools/annotation/predict_fragment_size.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L221"
   },
   {
     "tool": "predict_gene_structure",
@@ -3050,6 +3092,13 @@
     "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
     "docPath": "docs/mcp/tools/annotation/quantile_normalize.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L293"
+  },
+  {
+    "tool": "random_sample_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.RandomSampleReads",
+    "docPath": "docs/mcp/tools/annotation/random_sample_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L167"
   },
   {
     "tool": "refine_peak_summits",

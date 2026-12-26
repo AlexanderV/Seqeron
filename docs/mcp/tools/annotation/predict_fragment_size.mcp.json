@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_fragment_size",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.PredictFragmentSize",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L221",
+  "description": "macs3 predictd: the fragment size d of a library. Single-end: the paired-peak cross-correlation model of callpeak without duplicate filtering (needs >= 100 paired plus/minus-strand peaks, else an error as in MACS3); also returns the other candidate maxima. Paired-end: the mean fragment length (MACS3 ignores genome size, bandwidth and the other options there). Verified against macs3 3.1.0 on 10 simulated libraries.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads or, with pairedEnd, fragments",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        }
+      },
+      "pairedEnd": {
+        "description": "The intervals are sequenced fragments (-f BEDPE); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "effectiveGenomeSize": {
+        "description": "Effective genome size (-g); default 2913022398 (hs)",
+        "type": "number",
+        "default": 2913022398
+      },
+      "bandWidth": {
+        "description": "Model band width (--bw); default 300",
+        "type": "integer",
+        "default": 300
+      },
+      "minFragmentSize": {
+        "description": "Minimum fragment size candidate (--d-min); default 20",
+        "type": "integer",
+        "default": 20
+      },
+      "modelFoldLower": {
+        "description": "Lower fold-enrichment bound of model peaks (-m); default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "modelFoldUpper": {
+        "description": "Upper fold-enrichment bound of model peaks (-m); default 50",
+        "type": "integer",
+        "default": 50
+      },
+      "tagSize": {
+        "description": "Tag size (-s); default the mean length of the first 10 reads",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fragmentSize": {
+        "type": "integer"
+      },
+      "alternativeFragmentSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "tagSize": {
+        "type": "integer"
+      },
+      "totalTags": {
+        "type": "integer"
+      },
+      "pairedPeaks": {
+        "type": "integer"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "reads is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid option (band width, fold bounds, tag size)"
+    },
+    {
+      "code": 1004,
+      "message": "Fewer than 100 paired peaks, or no maximum above minFragmentSize"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Paired-end: two fragments of 200 and 300 bp",
+      "input": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 200,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 50,
+            "end": 350,
+            "reverseStrand": false
+          }
+        ],
+        "pairedEnd": true
+      },
+      "output": {
+        "fragmentSize": 250,
+        "alternativeFragmentSizes": [],
+        "tagSize": 250,
+        "totalTags": 2,
+        "pairedPeaks": 0
+      }
+    }
+  ]
+}

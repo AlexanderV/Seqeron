@@ -247,6 +247,13 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `parse_alignment_reads` | A | MACS3 -f text parsers (BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE, BAMPE on SAM text) for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
 | `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
 | `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
+| `filter_duplicate_reads` | A | MACS3 filterdup duplicate removal (keep N/auto/all) | `EpigeneticsAnalyzer.FilterDuplicateReads` |
+| `random_sample_reads` | A | MACS3 randsample seeded random read subset | `EpigeneticsAnalyzer.RandomSampleReads` |
+| `predict_fragment_size` | A | MACS3 predictd fragment-size model | `EpigeneticsAnalyzer.PredictFragmentSize` |
+| `pileup_reads` | A | MACS3 pileup of extended reads/fragments to bedGraph | `EpigeneticsAnalyzer.PileupReads` |
+| `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
+| `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
+| `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
 | `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |
