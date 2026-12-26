@@ -91,6 +91,7 @@
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
+| `predict_sift` | `VariantAnnotator.PredictSift` | [doc](../../mcp/tools/annotation/predict_sift.md) |
 | `process_sga_asqg` | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../mcp/tools/alignment/process_sga_asqg.md) |
 | `process_sga_string_graph` | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |

@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 826 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 827 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 826 | 826 |
-| Schema+Binding tests | 826 | 826 |
-| Docs (.md + .mcp.json) | 826 | 826 |
+| Gold-standard binding | 827 | 827 |
+| Schema+Binding tests | 827 | 827 |
+| Docs (.md + .mcp.json) | 827 | 827 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 196 | 196/196 | 196/196 | 196/196 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 197 | 197/197 | 197/197 | 197/197 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -415,7 +415,7 @@
 | 167 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
 | 167 | `hmmalign` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 196 tools
+### Annotation (Seqeron.Mcp.Annotation) — 197 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -615,6 +615,7 @@
 | 194 | `call_variants_in_peaks` | ☑ | ☑ | ☑ |
 | 195 | `filter_methylation_by_coverage` | ☑ | ☑ | ☑ |
 | 196 | `normalize_methylation_coverage` | ☑ | ☑ | ☑ |
+| 197 | `predict_sift` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 
