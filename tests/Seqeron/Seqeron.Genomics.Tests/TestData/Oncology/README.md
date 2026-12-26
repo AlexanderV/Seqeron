@@ -144,6 +144,14 @@ signatures (3 000 cases take 7 minutes). A case has the `references` (COSMIC nam
 `error` is set when the program stops (no channel in common, no signature to add, a negative exposure); such cases are not stored. The stored cases were chosen so that every option, size of a composition and special
 value occurs at least five times; in 100, 167, 307 and 362 the penalty for the mouse genome changes the result. From case 5000 on all totals end in .5, where the program often stops. Cases in which the order of a Python `set` decides between two trials with equal errors were left out.
 
+    python3 -I sigprofiler_assignment_oracle.py <site> ../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt <work>/sigprofiler_assignment_classes_oracle.jsonl.gz subgroups channels 10200 10420 10510 10530 10630 10221 10401 10411 10611 10651 10322 10332 10502 10672 10293 10403 10613 10673 10094 10154 10284 10444 10494 10125 10325 10355 10485 10495 10016 10046 10286 10616 10626 10247 10277 10367 10597 10088 10158 10308 10628 10249 10299 10549 10589
+
+The cases from 10000 on have other channels than SBS-96, by the last digit of the number: 0 SBS96, 1 DBS78, 2 ID83, 3 CNV48, 4 SV32, 5 SBS1536 with 96-channel references, 6 SBS1536, 7 SBS1536 with `collapse_to_SBS96=False`,
+8 SBS288 with 96-channel references, 9 SBS288 not collapsed. All signatures are artificial; `references`, `denovo` and `v` have the non-zero values by channel. `extracted` is the run after an extraction, `cosmic` the run with
+`cosmic_fit_option`; each has `exposures`, `fits`, `signatures` and `probabilities` per refit, and `mutations`, the rows of the files per mutation (sample, contig, position, probabilities) for the `variants` of a case.
+`exclude` has the subgroups that were excluded. `cosmic_collapse` is the value of `collapse_to_SBS96` for the second run, which stops for most classes unless it is false.
+The line `subgroups` (case -1) has, for each subgroup, the names out of `SBS1` to `SBS120d` (also `DBS` and `ID`) that the program left out; the line `channels` (case -2) has the labels of every class.
+
 ## SigProfilerMatrixGenerator
 
     pip download --no-deps SigProfilerMatrixGenerator==1.6.0 sigProfilerPlotting==1.6.0 plotly   # unpack the wheels into <site>
@@ -152,7 +160,8 @@ value occurs at least five times; in 100, 167, 307 and 362 the penalty for the m
 It runs the unmodified `convert_input_to_simple_files.convertVCF`, `MutationMatrixGenerator.catalogue_generator_single` and
 `MutationMatrixGenerator.matrix_generator` on random variants (about 40 seconds for 1 200 cases, two runs write the same bytes) and writes one block per case:
 the reference contigs (`REF`), the input variants in input order (`VAR`), `total_analyzed` (`ANALYZED`), `skipped_count` (`SKIPPED`), the skips per logged message
-(`WHY`) and the non-zero channels of the SBS96 matrix (`CAT`). The arguments after the output file are the first case and the number of cases.
+(`WHY`), the non-zero channels of the SBS96 matrix (`CAT`) and of the SBS1536 matrix (`PENTA`), and the substitutions with their channel out of the
+`seqinfo` files (`SEQ`; missing in the one case in which the original stops when it writes them). The arguments after the output file are the first case and the number of cases.
 
 - Replaced: the installed reference genome. The tool reads one byte per base from `references/chromosomes/tsb/<genome>/<chrom>.txt` (transcription class × base);
   the script writes such files for random short contigs, so the 3 GB download and the md5 check of `SigProfilerMatrixGeneratorFunc` are not needed — that function

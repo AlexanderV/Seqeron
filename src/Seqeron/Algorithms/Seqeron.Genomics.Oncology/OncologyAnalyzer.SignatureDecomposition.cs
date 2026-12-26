@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Oncology;
@@ -28,8 +29,9 @@ public static partial class OncologyAnalyzer
     public readonly record struct NamedSignature(string Name, IReadOnlyList<double> Weights);
 
     /// <summary>
-    /// Penalties and label rules of <see cref="DecomposeSignatures"/> and <see cref="AssignSignatures"/>, with the defaults of
-    /// SigProfilerExtractor 1.6.1 for SBS signatures. An empty list turns a label rule off.
+    /// Penalties and label rules of <c>DecomposeSignatures</c> and <c>AssignSignatures</c>, with the defaults of
+    /// SigProfilerExtractor 1.6.1. An empty list turns a label rule off. The rules go by the names of SBS signatures, so that the
+    /// defaults change nothing for DBS, ID, CN and SV signatures; the reference has no such rules for them either.
     /// </summary>
     public sealed record SignatureAssignmentOptions
     {
@@ -43,13 +45,13 @@ public static partial class OncologyAnalyzer
 
         /// <summary>
         /// <c>initial_remove_penalty</c>: the same for the first pass over a sample, which starts with all signatures. Not used
-        /// by <see cref="DecomposeSignatures"/>.
+        /// by <c>DecomposeSignatures</c>.
         /// </summary>
         public double InitialRemovePenalty { get; init; } = 0.05;
 
         /// <summary>
         /// <c>new_signature_thresh_hold</c>: a de-novo signature is novel unless the cosine similarity of its decomposition is
-        /// above this. Used by <see cref="DecomposeSignatures"/> only.
+        /// above this. Used by <c>DecomposeSignatures</c> only.
         /// </summary>
         public double NovelSignatureThreshold { get; init; } = 0.8;
 
@@ -72,8 +74,9 @@ public static partial class OncologyAnalyzer
         ];
 
         /// <summary>
-        /// Reference signatures that <see cref="DecomposeSignatures"/> leaves out (<c>exclude_signature_subgroups</c>; the
-        /// members of the subgroups are for the caller to list).
+        /// Signatures that <c>DecomposeSignatures</c> and <c>AssignSignatures</c> leave out (<c>exclude_signature_subgroups</c>). The
+        /// subgroups of the reference are in <see cref="SignatureSubgroups"/>. Names that do not occur are ignored.
+        /// <c>DecomposeAndAssignSignatures</c> applies it to the reference signatures only, not to de-novo signatures.
         /// </summary>
         public IReadOnlyList<string> ExcludedSignatures { get; init; } = [];
 
@@ -86,6 +89,13 @@ public static partial class OncologyAnalyzer
 
         /// <summary><c>check_rule_penalty</c>: factor for <see cref="HinderedSignatures"/>.</summary>
         public double HinderedSignaturePenalty { get; init; } = 1.5;
+
+        /// <summary>
+        /// <c>collapse_to_SBS96</c>: signatures and catalogs with SBS-1536 or SBS-288 channels are added up to SBS-96
+        /// (<c>CollapseToSbs96</c>) before they are compared with reference signatures. Used by the overloads with channel labels
+        /// only; the others take the channels as they are.
+        /// </summary>
+        public bool CollapseToSbs96 { get; init; } = true;
 
         internal void Validate()
         {
@@ -148,7 +158,7 @@ public static partial class OncologyAnalyzer
         double CosineSimilarity,
         double Correlation);
 
-    /// <summary>The result of <see cref="DecomposeSignatures"/>.</summary>
+    /// <summary>The result of <c>DecomposeSignatures</c>.</summary>
     /// <param name="Decompositions">One entry per de-novo signature, in input order.</param>
     /// <param name="Signatures">
     /// The signatures that explain the data: the reference signatures found in a signature that is not novel and the background
@@ -156,18 +166,110 @@ public static partial class OncologyAnalyzer
     /// </param>
     public sealed record SignatureDecompositionResult(
         IReadOnlyList<SignatureDecomposition> Decompositions,
-        IReadOnlyList<NamedSignature> Signatures);
+        IReadOnlyList<NamedSignature> Signatures)
+    {
+        /// <summary>
+        /// The labels of the channels in the order of the weights in <see cref="Signatures"/> when the signatures had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
 
-    /// <summary>The mutations of every sample assigned to signatures (<see cref="AssignSignatures"/>).</summary>
-    /// <param name="Signatures">The signatures, as given.</param>
+        /// <summary><see cref="Signatures"/> with their channel labels, for the <c>AssignSignatures</c> overload with labels.</summary>
+        /// <exception cref="InvalidOperationException">There are no <see cref="Channels"/>.</exception>
+        public IReadOnlyList<LabelledSignatureColumn> GetLabelledSignatures() => WithLabels(Signatures, Channels);
+    }
+
+    /// <summary>The probabilities that one substitution comes from each signature.</summary>
+    /// <param name="Variant">The substitution with its channel.</param>
+    /// <param name="Probabilities">
+    /// One probability per signature, in the order of <see cref="SignatureAssignment.Signatures"/>; NaN when no signature with mutations in the
+    /// sample has the channel.
+    /// </param>
+    public readonly record struct VariantSignatureProbabilities(ClassifiedSbsVariant Variant, IReadOnlyList<double> Probabilities);
+
+    /// <summary>The mutations of every sample assigned to signatures (<c>AssignSignatures</c>).</summary>
+    /// <param name="Signatures">The signatures, as given, without the excluded ones.</param>
     /// <param name="Exposures">Mutations per signature (outer list) and sample, whole numbers (<c>*_Activities.txt</c>).</param>
     /// <param name="SampleFits">How well they reconstruct each sample (<c>*_Samples_Stats.txt</c>).</param>
     public sealed record SignatureAssignment(
         IReadOnlyList<NamedSignature> Signatures,
         IReadOnlyList<IReadOnlyList<double>> Exposures,
-        IReadOnlyList<SampleFit> SampleFits);
+        IReadOnlyList<SampleFit> SampleFits)
+    {
+        /// <summary>
+        /// The labels of the channels in the order of the weights in <see cref="Signatures"/> when the catalogs had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
 
-    /// <summary>The result of <see cref="DecomposeAndAssignSignatures"/>.</summary>
+        /// <summary>
+        /// The probability that a mutation of a sample comes from each signature, for every channel (SigProfilerAssignment
+        /// <c>probabilities</c>, the rows of a sample in <c>De_Novo_MutationType_Probabilities.txt</c> and
+        /// <c>Decomposed_MutationType_Probabilities.txt</c>): the mutations that the signature contributes to the channel, as a share
+        /// of those of all signatures.
+        /// </summary>
+        /// <param name="sample">Position of the sample in the count matrix.</param>
+        /// <returns>
+        /// One row per channel with one probability per signature. A row adds up to 1; all values are NaN when no signature with
+        /// mutations in the sample has the channel.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">There is no such sample.</exception>
+        public IReadOnlyList<IReadOnlyList<double>> GetMutationTypeProbabilities(int sample)
+        {
+            if (sample < 0 || sample >= SampleFits.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(sample), sample, $"There are {SampleFits.Count} samples.");
+            }
+
+            return Enumerable.Range(0, Signatures[0].Weights.Count).Select(channel =>
+            {
+                double[] mutations = Signatures.Select((signature, k) => signature.Weights[channel] * Exposures[k][sample]).ToArray();
+                double total = mutations.Sum();
+                return Array.ConvertAll(mutations, value => value / total);
+            }).ToArray();
+        }
+
+        /// <summary>
+        /// The probability that each substitution of a sample comes from each signature: the probabilities of its channel
+        /// (SigProfilerAssignment <c>probabilities_per_mutation</c>, the files in <c>De_Novo_Mutation_Probabilities</c> and
+        /// <c>Decomposed_Mutation_Probabilities</c>, which are ordered by contig and position).
+        /// </summary>
+        /// <param name="sample">Position of the sample in the count matrix.</param>
+        /// <param name="variants">
+        /// The substitutions of this sample, <see cref="Sbs96CatalogBuild.Classified"/> or <see cref="Sbs1536CatalogBuild.Classified"/>.
+        /// </param>
+        /// <returns>One entry per substitution, in input order.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+        /// <exception cref="ArgumentException">A variant has no channel.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">There is no such sample.</exception>
+        /// <exception cref="InvalidOperationException">The <see cref="Channels"/> are not those of SBS-96 or SBS-1536.</exception>
+        public IReadOnlyList<VariantSignatureProbabilities> GetMutationProbabilities(int sample, IEnumerable<ClassifiedSbsVariant> variants)
+        {
+            ArgumentNullException.ThrowIfNull(variants);
+            if (Channels.Count is not (Sbs96ChannelCount or Sbs1536ChannelCount))
+            {
+                throw new InvalidOperationException("Substitutions can be joined only to an assignment with the channel labels of SBS-96 or SBS-1536.");
+            }
+
+            IReadOnlyList<IReadOnlyList<double>> rows = GetMutationTypeProbabilities(sample);
+            Dictionary<string, IReadOnlyList<double>> byChannel = Channels.Zip(rows).ToDictionary(x => x.First, x => x.Second, StringComparer.Ordinal);
+            var result = new List<VariantSignatureProbabilities>();
+            foreach (ClassifiedSbsVariant variant in variants)
+            {
+                string channel = variant.PentanucleotideChannel ?? string.Empty;
+                if (Channels.Count == Sbs96ChannelCount && channel.Length > 2)
+                {
+                    channel = variant.TrinucleotideChannel;
+                }
+
+                result.Add(byChannel.TryGetValue(channel, out IReadOnlyList<double>? probabilities)
+                    ? new VariantSignatureProbabilities(variant, probabilities)
+                    : throw new ArgumentException($"'{channel}' is no channel of the assignment.", nameof(variants)));
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>The result of <c>DecomposeAndAssignSignatures</c>.</summary>
     /// <param name="DeNovo">The samples refitted to the de-novo signatures (<c>De_Novo_Solution</c>).</param>
     /// <param name="Decomposition">The de-novo signatures as mixtures of the references.</param>
     /// <param name="Decomposed">
@@ -201,14 +303,30 @@ public static partial class OncologyAnalyzer
         SignatureAssignmentOptions? options = null)
     {
         options ??= SignatureAssignmentOptions.Default;
+        return DecomposeAndAssign(countMatrix, deNovo, countMatrix, deNovo, references, options);
+    }
+
+    /// <summary>
+    /// The chain when the comparison with the references needs other channels (<paramref name="compared"/>, <paramref name="comparable"/>)
+    /// than the first refit (<paramref name="counts"/>, <paramref name="deNovo"/>).
+    /// </summary>
+    private static SignatureAttribution DecomposeAndAssign(
+        IReadOnlyList<IReadOnlyList<double>> counts,
+        IReadOnlyList<NamedSignature> deNovo,
+        IReadOnlyList<IReadOnlyList<double>> compared,
+        IReadOnlyList<NamedSignature> comparable,
+        IReadOnlyList<NamedSignature> references,
+        SignatureAssignmentOptions options)
+    {
         SignatureDecompositionResult decomposition = DecomposeSignatures(
-            deNovo, references,
+            comparable, references,
             options with { AddPenalty = DecompositionAddPenalty, RemovePenalty = DecompositionRemovePenalty });
         string[] background = options.BackgroundSignatures.Intersect(references.Select(s => s.Name)).ToArray();
+        SignatureAssignmentOptions refit = options with { ExcludedSignatures = [] };
         return new SignatureAttribution(
-            AssignSignatures(countMatrix, deNovo, options with { InitialRemovePenalty = 0.0 }),
+            AssignSignatures(counts, deNovo, refit with { InitialRemovePenalty = 0.0 }),
             decomposition,
-            AssignSignatures(countMatrix, decomposition.Signatures, options with { BackgroundSignatures = background }));
+            AssignSignatures(compared, decomposition.Signatures, refit with { BackgroundSignatures = background }));
     }
 
     /// <summary>
@@ -226,6 +344,8 @@ public static partial class OncologyAnalyzer
     /// Where SigProfilerAssignment stops with an error there is a result here: a reference without a channel in common with the
     /// signature is passed over, and when all references are background signatures their fit is the composition. Of two
     /// references that give the same error the first one is taken; there the order of a Python set decides.
+    /// <para>As in the reference, the label rules do not apply to signatures with 1536 or 288 channels: the background signatures are in
+    /// <see cref="SignatureDecompositionResult.Signatures"/>, but the compositions do not start with them.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">
@@ -253,12 +373,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException("The weights of a de-novo signature must not be negative and should add up to 1.", nameof(deNovo));
         }
 
-        NamedSignature[] used = references.Where(s => !options.ExcludedSignatures.Contains(s.Name)).ToArray();
-        if (used.Length == 0)
-        {
-            throw new ArgumentException("No reference signature is left after the exclusion.", nameof(references));
-        }
-
+        NamedSignature[] used = WithoutExcluded(references, options, nameof(references));
         double[][] profiles = RequireNamedSignatures(used, nameof(references));
         if (profiles[0].Length != observed[0].Length)
         {
@@ -266,8 +381,10 @@ public static partial class OncologyAnalyzer
                 $"The references have {profiles[0].Length} channels, the de-novo signatures {observed[0].Length}.", nameof(references));
         }
 
-        var rules = new LabelRules(used, options);
-        var found = new SortedSet<int>(rules.Background);
+        var found = new SortedSet<int>(new LabelRules(used, options).Background);
+        var rules = new LabelRules(
+            used,
+            IsCollapsible(profiles[0].Length) ? options with { BackgroundSignatures = [], ConnectedSignatures = [], HinderedSignatures = [] } : options);
         var decompositions = new List<SignatureDecomposition>(observed.Length);
         var novel = new List<NamedSignature>();
         for (int i = 0; i < observed.Length; i++)
@@ -291,8 +408,9 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Assigns the mutations of every sample to signatures with penalties for small contributions (SigProfilerAssignment
-    /// <c>process_sample</c>). A sample starts with the fit of all signatures, from which signatures are removed under the initial
-    /// penalty; the rounds of <see cref="DecomposeSignatures"/> follow. <see cref="FitSignatures(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}})"/>
+    /// <c>process_sample</c>); with the reference signatures and the default options this is <c>cosmic_fit</c>. A sample starts with
+    /// the fit of all signatures, from which signatures are removed under the initial penalty; the rounds of <c>DecomposeSignatures</c>
+    /// follow. <see cref="FitSignatures(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}})"/>
     /// is the fit without penalties.
     /// </summary>
     /// <param name="countMatrix">Mutation counts, one row per channel, as for <see cref="SelectRank"/>.</param>
@@ -305,12 +423,12 @@ public static partial class OncologyAnalyzer
     /// mutations less than the sample has. A background signature can be taken for another one with the same exposure when signatures
     /// are removed. The largest exposure of a sample with fewer mutations than signatures can become negative.
     /// <para>A sample without mutations, or without a channel in common with the signatures, has only exposures of 0; the
-    /// reference stops there.</para>
+    /// reference stops there, or, in <c>cosmic_fit</c>, leaves a sample without mutations out.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">
     /// Invalid counts, no signatures, one without name or weights, another number of channels than the counts, a weight that is not
-    /// finite, or a name that occurs twice.
+    /// finite, a name that occurs twice, or no signature left after the exclusion.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
     public static SignatureAssignment AssignSignatures(
@@ -321,14 +439,16 @@ public static partial class OncologyAnalyzer
         options ??= SignatureAssignmentOptions.Default;
         options.Validate();
         double[][] v = ValidateCountMatrix(countMatrix, out int channels, out int samples);
-        double[][] profiles = RequireNamedSignatures(signatures, nameof(signatures));
+        RequireNamedSignatures(signatures, nameof(signatures));
+        NamedSignature[] used = WithoutExcluded(signatures, options, nameof(signatures));
+        double[][] profiles = RequireNamedSignatures(used, nameof(signatures));
         if (profiles[0].Length != channels)
         {
             throw new ArgumentException(
                 $"The signatures have {profiles[0].Length} channels, the counts {channels}.", nameof(signatures));
         }
 
-        var rules = new LabelRules(signatures, options);
+        var rules = new LabelRules(used, options);
         double[][] exposures = profiles.Select(_ => new double[samples]).ToArray();
         for (int s = 0; s < samples; s++)
         {
@@ -340,19 +460,50 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        return new SignatureAssignment([.. signatures], exposures, MeasureSolution(profiles, exposures, v).Samples);
+        return new SignatureAssignment(used, exposures, MeasureSolution(profiles, exposures, v).Samples);
     }
+
+    private static NamedSignature[] WithoutExcluded(IReadOnlyList<NamedSignature> signatures, SignatureAssignmentOptions options, string paramName)
+    {
+        NamedSignature[] used = signatures.Where(s => !options.ExcludedSignatures.Contains(s.Name)).ToArray();
+        return used.Length > 0 ? used : throw new ArgumentException("No signature is left after the exclusion.", paramName);
+    }
+
+    /// <summary>
+    /// Names signatures as SigProfilerExtractor does: the mutation context, which goes by the number of channels, and A to Z, then AA
+    /// to ZZ. The contexts are <c>SBS96</c>, <c>SBS288</c>, <c>SBS384</c>, <c>SBS1536</c>, <c>SBS4608</c>, <c>DBS78</c>, <c>ID83</c>,
+    /// <c>CNV48</c> and <c>SV32</c>; with another number of channels, e.g. 100, it is <c>CH100</c>.
+    /// </summary>
+    /// <param name="signatures">The signatures in the order of the result of <see cref="SelectRank"/>; at most 702.</param>
+    /// <returns>The named signatures.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="signatures"/> is null.</exception>
+    /// <exception cref="ArgumentException">More than 702 signatures.</exception>
+    public static IReadOnlyList<NamedSignature> NameDeNovoSignatures(IReadOnlyList<IReadOnlyList<double>> signatures)
+    {
+        ArgumentNullException.ThrowIfNull(signatures);
+        return NameDeNovoSignatures(signatures, DeNovoPrefix(signatures.Count > 0 ? signatures[0].Count : Sbs96ChannelCount));
+    }
+
+    /// <summary><c>mutation_type</c> of SigProfilerExtractor for a matrix with this number of channels.</summary>
+    private static string DeNovoPrefix(int channels) => channels switch
+    {
+        78 => "DBS78",
+        83 => "ID83",
+        48 => "CNV48",
+        32 => "SV32",
+        Sbs96ChannelCount or 288 or 384 or Sbs1536ChannelCount or 4608 => $"SBS{channels}",
+        _ => $"CH{channels}",
+    };
 
     /// <summary>
     /// Names signatures as SigProfilerExtractor does (<c>make_letter_ids</c>): prefix and A to Z, then AA to ZZ.
     /// </summary>
     /// <param name="signatures">The signatures in the order of the result of <see cref="SelectRank"/>; at most 702.</param>
-    /// <param name="prefix">The mutation context, <c>SBS96</c> by default.</param>
+    /// <param name="prefix">The mutation context, e.g. <c>SBS96</c>.</param>
     /// <returns>The named signatures.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">More than 702 signatures.</exception>
-    public static IReadOnlyList<NamedSignature> NameDeNovoSignatures(
-        IReadOnlyList<IReadOnlyList<double>> signatures, string prefix = "SBS96")
+    public static IReadOnlyList<NamedSignature> NameDeNovoSignatures(IReadOnlyList<IReadOnlyList<double>> signatures, string prefix)
     {
         ArgumentNullException.ThrowIfNull(signatures);
         ArgumentNullException.ThrowIfNull(prefix);
@@ -366,6 +517,36 @@ public static partial class OncologyAnalyzer
         return [.. signatures.Select((weights, i) => new NamedSignature(
             prefix + (i < Letters ? $"{Letter(i)}" : $"{Letter((i / Letters) - 1)}{Letter(i % Letters)}"), weights))];
     }
+
+    /// <summary>
+    /// Groups of COSMIC signatures by cause that SigProfilerAssignment can leave out (<c>exclude_signature_subgroups</c>), with the
+    /// names of the SBS, DBS and ID signatures of each: the artefacts, for example, are excluded with
+    /// <c>ExcludedSignatures = SignatureSubgroups["Artifact_signatures"]</c>, several groups with <c>[.. a, .. b]</c>.
+    /// The reference looks only at the names of the class of the samples; names that do not occur are ignored, so the result is the same.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> SignatureSubgroups { get; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            // default_subgroups_siglists of decomposition.py
+            ["MMR_deficiency_signatures"] = ["SBS6", "SBS14", "SBS15", "SBS20", "SBS21", "SBS26", "SBS44", "DBS7", "DBS10", "ID7"],
+            ["POL_deficiency_signatures"] = ["SBS10a", "SBS10b", "SBS10c", "SBS10d", "DBS3"],
+            ["HR_deficiency_signatures"] = ["SBS3", "DBS13", "ID6"],
+            ["BER_deficiency_signatures"] = ["SBS30", "SBS36"],
+            ["Chemotherapy_signatures"] = ["SBS11", "SBS25", "SBS31", "SBS35", "SBS86", "SBS87", "SBS90", "SBS99", "DBS5"],
+            ["Immunosuppressants_signatures"] = ["SBS32"],
+            ["Treatment_signatures"] = ["SBS11", "SBS25", "SBS31", "SBS32", "SBS35", "SBS86", "SBS87", "SBS90", "SBS99", "SBS113", "DBS5"],
+            ["APOBEC_signatures"] = ["SBS2", "SBS13"],
+            ["Tobacco_signatures"] = ["SBS4", "SBS29", "SBS92", "SBS100", "SBS109", "DBS2", "ID3"],
+            ["UV_signatures"] = ["SBS7a", "SBS7b", "SBS7c", "SBS7d", "SBS38", "DBS1", "ID13"],
+            ["AA_signatures"] = ["SBS22", "SBS22a", "SBS22b", "SBS22c", "DBS20", "ID23"],
+            ["Colibactin_signatures"] = ["SBS88", "ID18"],
+            ["Artifact_signatures"] =
+            [
+                "SBS27", "SBS43", "SBS45", "SBS46", "SBS47", "SBS48", "SBS49", "SBS50", "SBS51", "SBS52", "SBS53", "SBS54", "SBS55", "SBS56",
+                "SBS57", "SBS58", "SBS59", "SBS60", "SBS95", "DBS14",
+            ],
+            ["Lymphoid_signatures"] = ["SBS9", "SBS84", "SBS85"],
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static double[][] RequireNamedSignatures(IReadOnlyList<NamedSignature> signatures, string paramName)
     {
