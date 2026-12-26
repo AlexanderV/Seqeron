@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 831 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 832 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 831 | 831 |
-| Schema+Binding tests | 831 | 831 |
-| Docs (.md + .mcp.json) | 831 | 831 |
+| Gold-standard binding | 832 | 832 |
+| Schema+Binding tests | 832 | 832 |
+| Docs (.md + .mcp.json) | 832 | 832 |
 
 ## Per-server summary
 
@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 168 | 168/168 | 168/168 | 168/168 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 201 | 201/201 | 201/201 | 201/201 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 167 tools
+### Analysis (Seqeron.Mcp.Analysis) — 168 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -414,6 +414,7 @@
 | 166 | `search_homology_hits` | ☑ | ☑ | ☑ |
 | 167 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
 | 167 | `hmmalign` | ☑ | ☑ | ☑ |
+| 168 | `predict_disorder_metapredict` | ☑ | ☑ | ☑ |
 
 ### Annotation (Seqeron.Mcp.Annotation) — 201 tools
 

@@ -192,3 +192,19 @@ All parameters sourced from published peer-reviewed research. No implementation-
 ## 7. Notes
 
 Three classification sets (disorder/order/ambiguous) cover all 20 AA exactly — verified in C5.
+
+---
+
+## Audit R3-A10 addition: metapredict BiLSTM (`DisorderPredictor_Metapredict_Tests.cs`, 51 tests; MCP 2)
+
+Method: `PredictMetapredict(sequence, MetapredictNetwork, normalized)`; networks loaded by `MetapredictNetwork.Load / LoadFromPath` from the caller's metapredict files (not bundled, see Evidence).
+
+| ID | Test | Reference value |
+|---|---|---|
+| P1 | `RawOutputs_MatchTorchReference` x 18 (V1/V2/V3 x p53 TAD, alpha-synuclein, ubiquitin, poly-E, `GSAK`, mixed-case) | unmodified metapredict 3.1.1 `architectures.py` + `encode_sequence.one_hot` (torch 2.16 CPU) on synthetic seeded networks of the real architectures, tolerance 1e-6 |
+| P2 | `NormalizedOutputs_AreClippedToUnitInterval` x 18; the oracle contains values < 0 and > 1 | `np.clip(out, 0, 1)` of `predictor.py` |
+| P3 | V1 file in the legacy (pre-1.6) pickle container, V2 in a zip state dict, V3 in a pytorch-lightning-style checkpoint (optimizer state, loop counters, floats, hyper-parameters ignored) all load; architecture read from tensor shapes (5x1, 10x2, 12x2 + LayerNorm); default thresholds 0.42 / 0.5 / 0.5 | `network_parameters.py`, `parameters.py` |
+| P4 | lowercase = uppercase; single residue; empty/null, non-standard residue (`X`, `*`, `B`) -> `ArgumentException` (reference `ValueError`); V3 file as V2 and vice versa, garbage file -> `FormatException`; directory lookup of the PyPI file names | `encode_sequence.one_hot` |
+| P5 | MCP `predict_disorder_metapredict`: all 18 oracle rows via the tool (version string case-insensitive), raw mode, missing/bad path, unknown version, `SEQERON_METAPREDICT_DATA` | same oracle |
+
+Real V1/V2/V3 files of the PyPI sdist (not committed): max |diff| 2.5e-7 over 18 sequence/version pairs (Evidence).

@@ -11,7 +11,8 @@ namespace Seqeron.Genomics.Analysis;
 /// the single-residue TOP-IDP scale averaged over a sliding window (<see cref="PredictDisorder"/>, Campen et al. 2008),
 /// the IUPred2A / IUPred3 pairwise-energy models and ANCHOR2 (<see cref="PredictIupred2Long"/>, <see cref="PredictIupred3"/>,
 /// <see cref="PredictAnchor2"/>), the MoRFchibi 2.0 ensemble of convolutional networks (<see cref="PredictMoRFchibi"/>),
-/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>) and the MobiDB-lite consensus
+/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>), the metapredict bidirectional-LSTM regressors V1-V3
+/// (<see cref="PredictMetapredict"/>, Emenecker et al. 2021; MIT package, the caller's network files) and the MobiDB-lite consensus
 /// (<see cref="PredictMobiDbLiteConsensus"/>). The composition-only members (TOP-IDP window, Kyte-Doolittle hydropathy,
 /// Shannon entropy) use no evolutionary information; the model-based members run the published parameters,
 /// which for IUPred2A/3 and MoRFchibi are the caller's licensed copies (not bundled).</para>
