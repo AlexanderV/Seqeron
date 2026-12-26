@@ -74,8 +74,8 @@ public static partial class DisorderPredictor
     /// <remarks>
     /// <para>The scores of the eight predictors are inputs: DisEMBL (<see cref="PredictDisEmbl"/>), GlobPlot
     /// (<see cref="PredictGlobPlot"/>) and IUPred 1.0 (<see cref="PredictIupred1"/>) are implemented here from their open algorithms
-    /// with the caller's licensed parameter files; ESpritz-D/-N/-X are closed-source BRNN executables (no source, undocumented
-    /// model format) and must be supplied by running the program.
+    /// with the caller's licensed parameter files; ESpritz-D/-N/-X are computed by <see cref="PredictEspritz"/> (BRNN 3.01 forward
+    /// pass of the caller's non-commercial model files; conventions the closed <c>disbin</c> programs alone can confirm are listed there).
     /// The low-complexity track of the sub-regions is SEG (12, 2.2, 2.5) unless given.</para>
     /// <para>As in MobiDB-lite, a predictor whose score vector is missing or has the wrong length is excluded; unless
     /// <paramref name="force"/> is set (<c>--force</c>) all eight are required.</para>

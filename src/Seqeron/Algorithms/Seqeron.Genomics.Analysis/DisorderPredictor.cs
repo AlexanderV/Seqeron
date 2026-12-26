@@ -50,8 +50,8 @@ namespace Seqeron.Genomics.Analysis;
 ///
 /// <para><b>MobiDB-lite consensus.</b> <see cref="PredictMobiDbLiteConsensus"/> is the 5-of-8 consensus of MobiDB-lite
 /// (release 4.0 by default); its members are <see cref="PredictDisEmbl"/>, <see cref="PredictGlobPlot"/>,
-/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors, closed-source programs whose scores
-/// are supplied by the caller.</para>
+/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors (<see cref="PredictEspritz"/>, the
+/// forward pass of the caller's model files).</para>
 ///
 /// <para><b>Recommended use.</b>
 /// The TOP-IDP window and the composition profiles are coarse first-pass screens. For publication-grade or clinical

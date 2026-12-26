@@ -126,7 +126,7 @@ The implementation clips edge windows to the available sequence bounds rather th
 
 **Not implemented:**
 
-- Predictors that incorporate evolutionary profiles (PSI-BLAST/HHblits) or predicted secondary structure, and the DisProt-trained deep models flDPnn and SPOT-Disorder (not obtainable as plain-text parameters; see the B15 audit worklist row R3-B5); **users should rely on:** the external tools ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). metapredict's domain decomposition (`predict_disorder_domains`) is not ported (only the per-residue scores). ESpritz-D/-N/-X (members of the MobiDB-lite consensus) are closed-source binaries with an undocumented model format and a non-commercial licence: their scores are inputs of `PredictMobiDbLiteConsensus`.
+- Predictors that incorporate evolutionary profiles (PSI-BLAST/HHblits) or predicted secondary structure, and the DisProt-trained deep models flDPnn and SPOT-Disorder (not obtainable as plain-text parameters; see the B15 audit worklist row R3-B5); **users should rely on:** the external tools ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). metapredict's domain decomposition (`predict_disorder_domains`) is not ported (only the per-residue scores). ESpritz-D/-N/-X (members of the MobiDB-lite consensus) are implemented as `PredictEspritz` from the caller's non-commercial model files (B15 F118; residual convention check against the original `disbin` programs is the owner Docker run H1, `tools/review/docker/B15/espritz/`).
 
 ### 5.4 Deviations and Assumptions
 
