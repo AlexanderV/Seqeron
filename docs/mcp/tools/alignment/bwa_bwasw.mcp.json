@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BwaMemIndex.AlignBwaSw",
   "docRef": "Seqeron.Genomics.Alignment/BwaSw.cs",
-  "description": "Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
+  "description": "Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header has no @PG line, as bwa bwasw writes none. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,7 +29,8 @@
         "items": {
           "type": "string"
         },
-        "description": "Reads (mate 1 when reads2 is given)."
+        "description": "Reads (mate 1 when reads2 is given); omit with readsFile.",
+        "default": null
       },
       "reads2": {
         "type": "array",
@@ -168,12 +169,26 @@
         },
         "description": "Comments of reads2.",
         "default": null
+      },
+      "referenceFasta": {
+        "type": "string",
+        "description": "FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences.",
+        "default": null
+      },
+      "readsFile": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.",
+        "default": null
+      },
+      "reads2File": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.",
+        "default": null
       }
     },
     "required": [
       "referenceNames",
-      "referenceSequences",
-      "reads"
+      "referenceSequences"
     ]
   },
   "outputSchema": {

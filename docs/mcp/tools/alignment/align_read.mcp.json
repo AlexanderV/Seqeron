@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignRead",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L325",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L350",
   "description": "Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (the Bowtie 2 heuristic search by default since R21b; heuristic = false or placementMode 'exhaustive' selects the exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). R19b (F1356-F1359): seedMismatches (-N 0/1, half-and-half one-mismatch seeds), dpad (--dpad), exactUpFront / oneMismatchUpFront (false = --no-exact-upfront / --no-1mm-upfront), reportLimit (-k) and reportAll (-a) select the primary of a multi-report run (use align_read_multi for every record); the heuristic search equals the real bowtie2 2.5.2 on 17,000 single-end rows and 768 pairs of the R19b corpus.",
   "inputSchema": {
     "type": "object",
@@ -72,7 +72,7 @@
       },
       "scoreMin": {
         "type": "string",
-        "description": "--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null)"
+        "description": "--score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null)"
       },
       "nCeilFraction": {
         "type": "number",

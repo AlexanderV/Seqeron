@@ -18,7 +18,7 @@ windowmasker -convert: reads a WindowMasker unit-counts file (ascii or oascii te
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746)
+- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L904](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L904)
 - Algorithm: [Assembly Repeat Analysis](../../../algorithms/Assembly/Assembly_Repeat_Analysis.md)
 
 ## Input Schema

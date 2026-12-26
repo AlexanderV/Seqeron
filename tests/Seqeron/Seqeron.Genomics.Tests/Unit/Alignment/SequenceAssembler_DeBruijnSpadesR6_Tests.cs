@@ -275,7 +275,7 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         { FinalTipClipperCondition = "loop 2 { tc_lb 3.5, cb 1000000, rctc 2.0 } { rlmk 2.0 icb auto } { to_ec_lb 5 ec_lb 20 lb 30 rl 1.0 }" }, disableRepeatResolution: true));
         // tokens of the reference parser that are not ported are reported, not ignored
         Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "{ nbr }" }, disableRepeatResolution: true));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DeadEndCondition = "{ mmm 1 }" }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DeadEndCondition = "{ rcec_cb 0.5 }" }, disableRepeatResolution: true));
         Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "tc_lb 3.5" }, disableRepeatResolution: true));
         Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "loop 0 { tc_lb 3.5 }" }, disableRepeatResolution: true));
     }

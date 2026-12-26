@@ -78,7 +78,7 @@ The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for
 | `report` | string | No | Return cutadapt's statistics report as reportText: 'full', 'minimal' or 'json' (read_counts, basepair_counts, adapter and poly-A histograms). Omitted: no report. |
 | `gcContent` | number | No | cutadapt --gc-content in percent, for the expected counts of the report (default 50). |
 | `length2` | integer | No | cutadapt -L: like length, for read 2 only (paired input). Default: the same as length. |
-| `lengthTag` | string | No | cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \bTAG[0-9]*\b. |
+| `lengthTag` | string | No | cutadapt --length-tag TAG, e.g. 'length=': in read names containing TAG, the number after it is replaced by the trimmed length. TAG is used in the regular expression \bTAG[0-9]*\b and, with the length appended, as the replacement template (Python re syntax and group references). |
 | `stripSuffix` | array | No | cutadapt --strip-suffix values, removed in order from the end of read names that end with them (an empty value empties the name, as cutadapt). |
 | `zeroCap` | boolean | No | cutadapt -z/--zero-cap: quality characters below qualityBase become quality 0 (needs qualities). (default: false) |
 | `maxAverageErrorRate` | number | No | cutadapt --max-average-error-rate / --max-aer, between 0 and 1: discard reads whose expected errors divided by length exceed it (ignored without qualities). |
