@@ -89,8 +89,8 @@ public static partial class SequenceAssembler
     /// (<c>SplitPathConstructor</c>), and the scaffolding index is filled for the edge pairs without a connecting path (<c>SmoothingDistanceEstimator</c>: <c>DataDivider</c>, <c>WeightDEWrapper</c>, <c>PeakFinder</c> with FFT smoothing).
     /// Points and weights are 32-bit floats compared with the 4-ULP <c>math::eq</c> of SPAdes.
     /// <para>Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), <c>FillMissing</c> runs over the sixteen vertex chunks of one
-    /// thread (<c>-t 1</c>) and <c>amb_de</c> is available as an option (off in every shipped configuration). <b>Declared deviation:</b> the order of incoming edges of equal distance and coverage in <c>PathProcessor</c>
-    /// follows the edge id (visible only when the 3000-call limit triggers).</para>
+    /// thread (<c>-t 1</c>) and <c>amb_de</c> is available as an option (off in every shipped configuration). Incoming edges are listed as <c>GraphCore::IncomingEdges</c> lists them (ascending conjugate edge id), which decides the
+    /// order of the <c>PathProcessor</c> paths of equal distance and coverage.</para>
     /// </summary>
     /// <param name="pairInfo">Result of <see cref="AssembleDeBruijnSpadesPairInfo"/>.</param>
     /// <param name="options">Stage options; <c>null</c> = SPAdes defaults.</param>
@@ -204,6 +204,9 @@ public static partial class SequenceAssembler
                 if (!_in.TryGetValue(t, out var i)) _in[t] = i = new List<int>();
                 i.Add(e.Id);
             }
+
+            // GraphCore::IncomingEdges: the (id-sorted) outgoing edges of the conjugate vertex mapped through conjugate(), i.e. ascending conjugate id (F3120)
+            foreach (var i in _in.Values) i.Sort((a, b) => Conj(a).CompareTo(Conj(b)));
 
             int n = 0;
             foreach (string v in _out.Keys.Concat(_in.Keys).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal))
@@ -492,11 +495,10 @@ public static partial class SequenceAssembler
                 }
 
                 var incoming = g.Incoming(v).Where(e => dj.Dist.ContainsKey(g.Start(e))).ToList();
-                incoming.Sort((a, b) =>
+                LibstdcxxSort.Sort(incoming, (a, b) =>
                 {
                     long da = dj.Dist[g.Start(a)], db = dj.Dist[g.Start(b)];
-                    if (da != db) return da.CompareTo(db);
-                    return g.Coverage(b).CompareTo(g.Coverage(a));
+                    return da != db ? da < db : g.Coverage(a) > g.Coverage(b);
                 });
                 foreach (int e in incoming)
                 {

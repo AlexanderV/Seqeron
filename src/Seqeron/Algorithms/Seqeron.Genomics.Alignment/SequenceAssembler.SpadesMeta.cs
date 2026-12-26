@@ -1,0 +1,303 @@
+namespace Seqeron.Genomics.Alignment;
+
+// spades.py --meta (metaSPAdes), ablab/spades v3.15.5: the config layers mda_mode.info + meta_mode.info (spades_iteration_stage.add_configs), the two_step_rr pipeline of
+// projects/spades/pipeline.cpp (preliminary simplification, preliminary repeat resolution, SecondPhaseSetup) and the meta-only graph algorithms of common/stages/simplification.cpp.
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes --meta (metaSPAdes)
+
+    // meta_mode.info simp / preliminary_simp conditions
+    private const string SpadesMetaTipCondition = "{ rl 0.2 } { rlmk 2., rctc 2.0 }";
+    private const string SpadesMetaFinalTipCondition = "{ lb 500, rctc 0.4 } { lb 850, rctc 0.2 }";
+    private const string SpadesMetaInitTipCondition = "{ tc_lb 3.5, cb 2.1 }";
+    private const string SpadesMetaPreliminaryInitTipCondition = "loop 2 { rlmk 1., cb 1.2, mmm 2 } { rlmk 1., cb 1.2, mmm 0.05 } { rl 0.2, cb 1.2 }";
+    private const int SpadesMetaFlankRange = 30;                    // meta_mode.info flanking_range
+    internal const int SpadesMetaPairInfoMinEdgeLength = 900;       // meta_mode.info min_edge_length_for_is_count
+    private const int SpadesMetaUniquenessLength = 1500;            // isec.uniqueness_length / her.uniqueness_length
+
+    /// <summary>The <c>simp</c> option values of <c>mda_mode.info</c> + <c>meta_mode.info</c> that are not engine values: the post-simplification removers of metaSPAdes.</summary>
+    internal static SpadesSimplificationOptions SpadesMetaSimplification() => new()
+    {
+        FinalTipClipperCondition = SpadesMetaFinalTipCondition,
+        FinalBulgeRemover = true,
+        ComplexTipClipper = true,
+        ComplexBulgeRemover = true,
+        RelativeCoverageComponentRemover = true,
+        RelativeCoverageComponentGap = 5.0,
+        RelativeCoverageComponentLengthCoefficient = 3.0,
+        RelativeCoverageComponentLengthWithTipsCoefficient = 5.0,
+        RelativeCoverageComponentMaxVertexCount = 100,
+        RelativeCoverageComponentMaxEcLengthCoefficient = 300,
+        RelativeCoverageComponentMaxCoverageCoefficient = -1.0,
+        RelativeEdgeDisconnector = true,
+        RelativeEdgeDisconnectorDiffMultiplier = 10.0,
+        RelativeEdgeDisconnectorUnconditionalMultiplier = 50.0,
+    };
+
+    internal static SpadesPathExtendOptions SpadesMetaPathExtendOptions() => SpadesMetaPathExtend(preliminary: false);
+
+    /// <summary>The engine values of <c>meta_mode.info</c> for the main (<paramref name="preliminary"/> false) and the <c>preliminary_simp</c> configuration.</summary>
+    private static SpadesConfig SpadesMetaConfig(SpadesSimplificationOptions options, bool preliminary)
+    {
+        // br: max_coverage 1e6, max_relative_coverage 5 (preliminary 0.5), max_delta 10, max_relative_delta 0.1; the other values are those of simplification.info
+        var main = new SpadesConfig(3.0, 100, 1000000.0, preliminary ? 0.5 : 5.0, 10, 0.1, 1000, 3000, false, -1.0, true, options)
+        {
+            Meta = true,
+            CycleIterations = 3,
+            TipConditionText = SpadesMetaTipCondition,
+            EcTipCoefficient = null,
+            EcLengthBonus = 30,
+            CycleEcBound = 2.5,                                       // ec.condition { ec_lb 30, icb 2.5 }
+            InitTipCondition = preliminary ? SpadesMetaPreliminaryInitTipCondition : SpadesMetaInitTipCondition,
+            InitEcLengthBonus = preliminary ? 0 : 10,
+            InitEcBound = preliminary ? 0.9 : 1.5,
+            DisconnectFlankCoverage = preliminary ? 0.8 : -1.0,
+        };
+        if (preliminary) return main;
+        // final_br (main_iteration_only): max_bulge_length_coefficient 30, max_relative_coverage 0.5, max_delta 45, max_relative_delta 0.1, min_identity 0.7
+        var finalBr = new SpadesConfig(30.0, 100, 1000000.0, 0.5, 45, 0.1, 1000, 3000, false, -1.0, true, options with { BulgeMinIdentity = 0.7 });
+        return main with { FinalBulge = finalBr, Preliminary = SpadesMetaConfig(options, preliminary: true) };
+    }
+
+    /// <summary>The <c>pe.params</c> of <c>mda_mode.info</c> + <c>meta_mode.info</c>; <paramref name="preliminary"/> = the <c>prelim_pe</c> block of the first repeat resolution.</summary>
+    private static SpadesPathExtendOptions SpadesMetaPathExtend(bool preliminary)
+    {
+        var main = new SpadesPathExtendOptions
+        {
+            UnevenDepth = true,
+            SingleThreshold = 0.3,
+            WeightThreshold = 0.6,
+            MaxRepeatLength = 1000000,
+            OverlapRemovalCutAll = true,
+            MaxPathDifference = 0,
+            UseCoordinatedCoverage = true,
+            CoordinatedCoverageMinPathLength = 10000,
+        };
+        return preliminary
+            ? main with { OldScaffoldingMode = true, OverlapRemoval = false, UseCoordinatedCoverage = false }
+            : main;
+    }
+
+    /// <summary>
+    /// The input restrictions of <c>spades.py --meta</c> / <c>MetaCompatibleLibraries</c>: exactly one paired-end library (its own single reads included), optionally one PacBio or Nanopore library;
+    /// no <c>--careful</c>, <c>--mismatch-correction</c> or <c>--cov-cutoff</c>.
+    /// </summary>
+    private static void ValidateSpadesMeta(IReadOnlyList<string>? reads, IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries,
+        bool careful, SpadesCoverageCutoff? coverageCutoff)
+    {
+        const string Libraries = "spades.py: you cannot specify any data types except a single paired-end library (optionally accompanied by a single library of PacBio reads or Nanopore reads) in metaSPAdes mode.";
+        if (careful) throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(careful));
+        if (coverageCutoff is { Enabled: true })
+            throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(coverageCutoff));
+        if (libraries.Count != 1 || libraries[0].Type != SpadesLibraryType.PairedEnd)
+            throw new ArgumentException(Libraries, nameof(libraries));
+        if (contigLibraries != null && (contigLibraries.Count > 1
+                || contigLibraries.Any(l => l == null || l.Type is not (SpadesContigLibraryType.PacBio or SpadesContigLibraryType.Nanopore))))
+            throw new ArgumentException(Libraries, nameof(contigLibraries));
+        if (reads is { Count: > 0 } && SpadesUnpairedReads(reads, libraries).Single.Count > 0)
+            throw new ArgumentException(Libraries + " Some reads belong to no library (spades.py -s); list unpaired reads of the paired-end library in SingleReadIndices.", nameof(reads));
+    }
+
+    /// <summary>
+    /// The first phase of <c>two_step_rr</c> at the last k, on the preliminarily simplified graph: <c>PairInfoCount</c>, <c>DistanceEstimation</c> and <c>RepeatResolution</c> with the <c>prelim_pe</c>
+    /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase.
+    /// </summary>
+    private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions)
+    {
+        var assembly = new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
+        var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
+        var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
+        return ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true)).Contigs.Select(c => c.Sequence).ToList();
+    }
+
+    private sealed partial class SpadesGraph
+    {
+        /// <summary><c>MismatchTipCondition</c> (<c>mmm</c>): a longer outgoing edge of the start vertex differs from the edge in at most <paramref name="maxDiff"/> positions after the first k
+        /// (a value below 1 is a fraction of the edge length); the edge or its conjugate.</summary>
+        private bool MismatchTip(int e, double maxDiff) => MismatchTipOneStrand(e, maxDiff) || MismatchTipOneStrand(Conj(e), maxDiff);
+
+        private bool MismatchTipOneStrand(int e, double maxDiff)
+        {
+            int length = Length(e);
+            long bound = SpadesRound(maxDiff >= 1.0 - SpadesEps ? maxDiff : maxDiff * length);
+            string sequence = _edges[e].Seq;
+            foreach (int other in Outs(St(e)))
+            {
+                if (other == e || length >= Length(other)) continue;
+                string alternative = _edges[other].Seq;
+                int mismatches = 0;
+                for (int i = _k; i < sequence.Length; i++)
+                    if (sequence[i] != alternative[i]) mismatches++;
+                if (mismatches <= bound) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary><c>LowFlankDisconnectorInstance</c>: <c>DisconnectionAlgorithm</c> of the edges of a branching vertex whose flanking coverage at the start is at most <paramref name="bound"/>.</summary>
+        private PersistentAlgo NewLowFlankDisconnector(double bound)
+            => new RelativeDisconnector(this, e => OutCount(St(e)) > 1 && SpadesLe(FlankCov(e), bound));
+
+        /// <summary><c>Thorn remover (meta)</c>: a short edge (≤ k + 100) that is highly covered around on four sides (flanking coverage, gap 2), follows a unique edge and jumps to the conjugate of its
+        /// end by a path of at most 5 edges and 15000 (k+1)-mers (<c>TopologicalThornCondition</c>).</summary>
+        private PersistentAlgo NewMetaThornRemover()
+        {
+            int maxLength = _k + 100;                                   // isec.max_ec_length_coefficient
+            const int SpanDistance = 15000, MaxEdgeCount = 5;
+            return new MetaThornRemover(this, e => Length(e) <= maxLength && HighlyCoveredOnFourSides(e, 2.0)
+                && InCount(St(e)) == 1 && UniquePathLengthLowerBound(_in[St(e)].First(), SpadesMetaUniquenessLength)
+                && ShortThorn(e, SpanDistance, MaxEdgeCount));
+        }
+
+        private sealed class MetaThornRemover : PersistentAlgo
+        {
+            private readonly Func<int, bool> _cond;
+
+            public MetaThornRemover(SpadesGraph g, Func<int, bool> cond) : base(g) { _cond = cond; }
+
+            // ParallelEdgeRemovingAlgorithm defaults: canonical_only false, identity priority, changes tracked
+            protected override bool CanonicalOnly => false;
+            protected override bool Interesting(int e) => _cond(e);
+
+            protected override bool Process(int e)
+            {
+                if (!_cond(e)) return false;
+                G.DeleteEdge(e);
+                return true;
+            }
+        }
+
+        /// <summary><c>RelativeCoverageHelper::AnyHighlyCoveredOnFourSides</c>: at both ends of the edge an incoming and an outgoing edge have flanking coverage above <paramref name="gap"/> times its own.</summary>
+        private bool HighlyCoveredOnFourSides(int e, double gap)
+        {
+            bool Side(string v, double local)
+                => AnyHighlyCovered(Ins(v), v, local, gap) && AnyHighlyCovered(Outs(v), v, local, gap);
+
+            return Side(St(e), FlankCov(e)) && Side(En(e), FlankCov(Conj(e)));
+        }
+
+        /// <summary><c>TopologicalThornCondition</c> with <c>max_edge_cnt</c>: start → conjugate end in at most <paramref name="maxEdges"/> edges of total length at most <paramref name="span"/>.</summary>
+        private bool ShortThorn(int e, int span, int maxEdges)
+        {
+            string s = St(e), t = En(e);
+            if (s == t || OutCount(s) != 2 || InCount(s) != 1 || OutCount(t) != 1 || InCount(t) != 2) return false;
+            string target = ReverseComplement(t);
+            if (target == s) return true;
+            // shortest length to every vertex reachable with 1, 2, ... maxEdges edges
+            var frontier = new Dictionary<string, long>(StringComparer.Ordinal) { [s] = 0 };
+            for (int step = 0; step < maxEdges && frontier.Count > 0; step++)
+            {
+                var next = new Dictionary<string, long>(StringComparer.Ordinal);
+                foreach (var (v, distance) in frontier)
+                    foreach (int x in Outs(v))
+                    {
+                        long d = distance + Length(x);
+                        if (d > span) continue;
+                        string w = En(x);
+                        if (w == target) return true;
+                        if (!next.TryGetValue(w, out long old) || d < old) next[w] = d;
+                    }
+
+                frontier = next;
+            }
+
+            return false;
+        }
+
+        /// <summary><c>MetaHiddenECRemover</c>: at a vertex with one unique incoming edge and two outgoing edges that are each other's conjugate, the outgoing edge of the lower flanking coverage is
+        /// disconnected when <paramref name="relativeThreshold"/> times it is below the other one, otherwise both are.</summary>
+        private void RemoveMetaHiddenEc(int uniquenessLength, double relativeThreshold)
+        {
+            bool Suspicious(string v)
+            {
+                if (InCount(v) != 1 || OutCount(v) != 2) return false;
+                var outgoing = Outs(v);
+                return Conj(outgoing[0]) == outgoing[1] && UniquePathLengthLowerBound(_in[v].First(), uniquenessLength);
+            }
+
+            int trim = _k + 1;
+            bool changed = true;
+            while (changed)
+            {
+                var candidates = InIdOrder(VertexStrings().Where(Suspicious));
+                int triggered = 0;
+                foreach (string v in candidates)
+                {
+                    if (!Suspicious(v)) continue;
+                    var edges = Outs(v).ToList();
+                    if (SpadesGr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
+                    if (SpadesGr(FlankCov(edges[^1]), FlankCov(edges[0]) * relativeThreshold))
+                        Disconnect(edges[0], trim, true);
+                    else
+                        while (OutCount(v) > 0) Disconnect(_out[v].First(), trim, false);
+                    triggered++;
+                }
+
+                changed = triggered > 0;
+            }
+        }
+
+        /// <summary>
+        /// The <c>LongReadMapper</c> of a <c>PathExtendContigs</c> library: every first-phase contig is mapped on the final graph and split by <c>GappedPathExtractor</c>
+        /// (an edge needs more than 100 mapped bases or a mapped share above 0.3; gaps are closed by <c>TryCloseGap</c>, otherwise the path is cut); equal paths add their weight.
+        /// </summary>
+        public List<SpadesContigPath> MapFirstPhaseContigs(IReadOnlyList<string> contigs)
+        {
+            int k1 = _k + 1;
+            var index = BuildEdgeIndex();
+            NormalizeKmerMap();
+            var deGraph = new SpadesDeGraph(PairInfoEdges());
+            var storage = new Dictionary<string, (List<int> Edges, int Weight)>(StringComparer.Ordinal);
+            foreach (string contig in contigs)
+            {
+                var mapping = MapSequence(contig, k1, index).ToList();
+                var kept = new List<int>();
+                int at = 0, previous = -1;
+                foreach (var m in mapping)
+                {
+                    if (m.edge == previous) continue;            // MappingPathFixer::DeleteSameEdges
+                    previous = m.edge;
+                    while (mapping[at].edge != m.edge) at++;
+                    long mapped = 0;
+                    for (; at < mapping.Count && mapping[at].edge == m.edge; at++) mapped += mapping[at].initEnd - mapping[at].initStart;
+                    if (mapped > 100 || SpadesGr((double)mapped / Length(m.edge), 0.3)) kept.Add(m.edge);
+                }
+
+                var piece = new List<int>();
+                void Emit()
+                {
+                    if (piece.Count == 0) return;
+                    string id = string.Join(',', piece);
+                    storage[id] = storage.TryGetValue(id, out var entry) ? (entry.Edges, entry.Weight + 1) : (piece, 1);
+                    piece = new List<int>();
+                }
+
+                foreach (int edge in kept)
+                {
+                    if (piece.Count > 0 && deGraph.End(piece[^1]) != deGraph.Start(edge))
+                    {
+                        var closure = TryCloseGap(deGraph, deGraph.End(piece[^1]), deGraph.Start(edge));
+                        if (closure.Count > 0) piece.AddRange(closure);
+                        else Emit();
+                    }
+
+                    piece.Add(edge);
+                }
+
+                Emit();
+            }
+
+            var paths = storage.Values.ToList();
+            paths.Sort(static (a, b) =>
+            {
+                for (int i = 0; i < a.Edges.Count && i < b.Edges.Count; i++)
+                    if (a.Edges[i] != b.Edges[i]) return a.Edges[i].CompareTo(b.Edges[i]);
+                return a.Edges.Count.CompareTo(b.Edges.Count);
+            });
+            return paths.Select(p => new SpadesContigPath(p.Edges, new int[p.Edges.Count], new string?[p.Edges.Count]) { Weight = p.Weight }).ToList();
+        }
+    }
+
+    #endregion
+}

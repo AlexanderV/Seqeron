@@ -538,6 +538,18 @@ public static partial class SequenceAssembler
                         path.PushBack(fwd);
                         path.PushBack(loopOutgoing);
                     }
+                    else if (_g.PlasmidFullLoops && (long)count * (_g.Length(fwd) + _g.Length(loopOutgoing)) < 1000)
+                    {
+                        // "Plasmid mode: full loop resolving"
+                        for (int i = 0; i < count - 1; i++)
+                        {
+                            path.PushBack(fwd);
+                            path.PushBack(back);
+                        }
+
+                        path.PushBack(fwd);
+                        path.PushBack(loopOutgoing);
+                    }
                     else
                     {
                         uint overlapping = (uint)Math.Max(_g.K - _g.Length(fwd), 0);
