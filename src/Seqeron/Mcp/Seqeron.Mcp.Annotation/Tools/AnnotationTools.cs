@@ -3175,7 +3175,7 @@ public partial class AnnotationTools
 
     /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS. Copy number is called as CNVkit call -m clonal for the given ploidy, purity and sample sex; with purity < 1 the returned log2 ratio and BAF are rescaled.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
         [Description("Significance level for accepting a change point")] double alpha = 0.01,
@@ -3184,9 +3184,15 @@ public partial class AnnotationTools
         [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
         [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
         [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
-        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null,
+        [Description("Ploidy of the sample cells (>= 1)")] double ploidy = 2,
+        [Description("Tumour cell fraction (purity), in (0, 1]; 1 = pure sample")] double purity = 1,
+        [Description("Sample sex: female or male; omit to treat chrX / chrY like autosomes")] string? sampleSex = null,
+        [Description("The log2 reference is male (one X); requires sampleSex")] bool maleReference = false,
+        [Description("Treat pseudo-autosomal regions of this build as diploid: grch37 or grch38; requires sampleSex")] string? diploidParXGenome = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        var callOptions = ToCallOptions(ploidy, purity, sampleSex, maleReference, diploidParXGenome);
 
         var options = new CircularBinarySegmentation.Options
         {
@@ -3206,24 +3212,52 @@ public partial class AnnotationTools
 
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, options, weights)
+            .SegmentCopyNumber(input, options, weights);
+        return new SegmentCopyNumberResult(StructuralVariantAnalyzer
+            .CallCopyNumbers(segments, callOptions)
             .Select(ToDto)
-            .ToList();
-        return new SegmentCopyNumberResult(segments);
+            .ToList());
     }
+
+    private static StructuralVariantAnalyzer.CopyNumberCallOptions ToCallOptions(
+        double ploidy, double purity, string? sampleSex, bool maleReference, string? diploidParXGenome) =>
+        new()
+        {
+            Ploidy = ploidy,
+            Purity = purity,
+            IsSampleFemale = sampleSex?.ToLowerInvariant() switch
+            {
+                null => null,
+                "female" => true,
+                "male" => false,
+                _ => throw new ArgumentException("sampleSex must be female or male.", nameof(sampleSex))
+            },
+            IsHaploidXReference = maleReference,
+            DiploidParXGenome = diploidParXGenome
+        };
 
     /// <summary>Convert non-baseline copy-number segments into deletion / duplication SVs.</summary>
     [McpServerTool(Name = "identify_cnvs", Title = "SV — Identify CNVs", ReadOnly = true)]
-    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants.")]
+    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants. With ploidy or sampleSex the baseline is the copy number expected per chromosome (CNVkit export vcf); otherwise normalCopyNumber.")]
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0,
+        [Description("Ploidy of the sample cells (>= 1); replaces normalCopyNumber")] double? ploidy = null,
+        [Description("Sample sex: female or male; sets the expected copies of chrX / chrY")] string? sampleSex = null,
+        [Description("Pseudo-autosomal build (grch37 or grch38); requires sampleSex")] string? diploidParXGenome = null)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        var variants = StructuralVariantAnalyzer
-            .IdentifyCNVs(segments.Select(FromDto), normalCopyNumber, minLength)
+        var input = segments.Select(FromDto);
+        bool perChromosome = ploidy is not null || sampleSex is not null || diploidParXGenome is not null;
+        if (perChromosome && normalCopyNumber != 2)
+            throw new ArgumentException("Give either normalCopyNumber or ploidy / sampleSex, not both.", nameof(normalCopyNumber));
+
+        var variants = (perChromosome
+                ? StructuralVariantAnalyzer.IdentifyCNVs(
+                    input, ToCallOptions(ploidy ?? 2, 1, sampleSex, false, diploidParXGenome), minLength)
+                : StructuralVariantAnalyzer.IdentifyCNVs(input, normalCopyNumber, minLength))
             .Select(ToDto)
             .ToList();
         return new IdentifyCnvsResult(variants);

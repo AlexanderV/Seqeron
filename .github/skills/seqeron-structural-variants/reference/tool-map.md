@@ -30,8 +30,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)`, mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
-| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` → **Deletion** (below) / **Duplication** (above); optional `minLength` (default 0). id `CNV1…`, length `End − Start + 1`, quality = supportingReads = probeCount. | `identify_cnvs.md` |
+| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)` by default, or CNVkit `call -m clonal` for `ploidy` / `purity` / `sampleSex` / `maleReference` / `diploidParXGenome` (purity < 1 rescales logR and BAF), mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
+| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` → **Deletion** (below) / **Duplication** (above); optional `minLength` (default 0); with `ploidy` / `sampleSex` the baseline is the expected copy number per chromosome. id `CNV1…`, length `End − Start + 1`, quality = supportingReads = probeCount. | `identify_cnvs.md` |
 
 ## SV post-processing
 
