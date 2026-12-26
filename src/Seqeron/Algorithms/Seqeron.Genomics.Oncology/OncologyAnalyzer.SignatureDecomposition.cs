@@ -693,8 +693,10 @@ public static partial class OncologyAnalyzer
             Fit initial = Remove(RoundConservingSum(ScaleToTotal(full.Exposures, Sample)), [], _options.InitialRemovePenalty)!.Value;
             int[] start = NonZero(initial.Exposures).Union(_rules.Background).ToArray();
 
-            // When nothing is left to add, add_remove_signatures fails on an unset variable, and process_sample goes on with what it has.
-            Composition? composition = start.Length == all.Length ? null : AddAndRemove(start);
+            // When nothing is left to add, add_remove_signatures fails on an unset variable, and when the signatures to start with have no
+            // overlap with the sample, on NaN; process_sample goes on with what it has.
+            bool fails = start.Length == all.Length || LeastSquares(_rules.Complete(start)) is null;
+            Composition? composition = fails ? null : AddAndRemove(start);
             return composition?.Exposures ?? initial.Exposures.Select(Math.Truncate).ToArray();
         }
 
@@ -773,7 +775,8 @@ public static partial class OncologyAnalyzer
         /// </summary>
         private Fit? Remove(double[] exposures, int[] background, double penalty)
         {
-            double distance = LeastSquares(NonZero(exposures))!.Value.Distance;
+            // When the rounding leaves only signatures without overlap (possible with negative weights), nnls gives zeros: the error is 1.
+            double distance = LeastSquares(NonZero(exposures))?.Distance ?? 1.0;
             double[] current = exposures;
             int[] kept = background;
             while (NonZero(current).Length > 1)

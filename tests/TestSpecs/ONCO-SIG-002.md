@@ -516,3 +516,26 @@ Sensitivity: 6 single changes (one round) in the overloads with labels. 5 were f
 | `LabelledOverloads_InvalidInput_Throws`, `Oracle_CoversTheClassesAndOptions` | contract; the stored cases have every class and option | contract |
 
 Sensitivity: 22 single changes (one round) in the new code of WP34. 21 were found at once. The labels of the decomposition in the chain were not compared; `DecomposeSignatures_WithLabels_IsTheMiddleStepOfTheChain` now does it.
+
+### Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+All of them are heavy-tier tests (`Category=Property`, `Fuzzing`, `Metamorphic`). The fuzz tests have fixed seeds; the FsCheck properties draw new seeds in every run and report the one that fails. The invariants were read in the source of the original or in the documentation of the method, and were tried once with ten times the cases given here.
+
+| Test | Invariant | Cases |
+|------|-----------|-------|
+| `OncologySignatureProperties.ExtractSignatures_RandomMixtures_AreDistributionsAndNoUpdateRaisesTheObjective`, `ExtractSignatures_NndsvdStart_SamplesInAnotherOrderHaveTheirExposures` | signatures add up to 1; the objective does not rise; the order of the samples does not matter | 100, 100 |
+| `NndsvdFactors_RandomMatrices_AreNonNegativeAndNeedNoSeed`, `SingularValueDecomposition_RandomMatrices_IsOrthonormalAndGivesTheMatrix` | definition | 200, 300 |
+| `MatchToReferenceSignatures_OneToOne_HasTheLargestSumOfAllAssignments` | the exhaustive search over all assignments | 300 |
+| `DecomposeAndAssignSignatures_RandomMixtures_AssignWholeMutationsSampleBySample`, `OverloadsWithLabels_ShuffledCatalogs_GiveTheResultOfTheMatrix` | whole numbers that miss at most one mutation per signature; percentages and probabilities add up to 100 and 1; the order of the samples and of the labels does not matter | 60, 40 |
+| `SelectRank_OneSeed_GivesOneResultWithTheTotalsOfTheSamples` | the same seed, the same result | 12 |
+| `FitSignaturesGreedy_Counts_DependOnTheFractionsOnly` | a multiple of the catalog has the same weights | 200 |
+| `OncologySignatureGreedyFuzzTests.FitSignaturesGreedy_ExtremeValues_…`, `DecomposeAndAssignSignatures_ExtremeValues_…` | finite weights and whole numbers, or the documented exception | 2 000, 600 |
+| `OncologyAnalyzer_SignatureDecomposition_Tests.AssignSignatures_RoundingLeavesNoOverlap_KeepsTheRoundedExposures` (2 cases) | F193. Executed SigProfilerAssignment 1.1.6, the steps of `process_sample`: [0, 4090] and [0, 4090, 0] | failed before the change |
+
+F193: with a negative weight in a signature the rounding can leave only signatures without overlap with the sample. `AssignSignatures` and `DecomposeAndAssignSignatures` then ended with an undocumented `InvalidOperationException`. The original keeps the rounded exposures. Found with
+ten times the cases of the fuzz test (seed 1331), not with the 600 cases above; the unit test holds it.
+
+F194: `SingularValueDecomposition` (start values of the `Nndsvd` start) had two limits for the rounding error. For a small matrix without full rank a value between them was returned with vectors that were not orthogonal (42 of 200 000 matrices with at most 9 rows and columns, 0 of 1 000 000 after the
+change). For 96 channels the two limits leave no gap. Found by the property test in one of its later runs, not in the run with ten times the cases; `SingularValueDecomposition_Tests.Compute_ValueBelowTheLimitOfTheRotations_IsZeroWithoutVectors` holds it.
+
+The mutation check of WP36 is described in ONCO-FUSION-001.

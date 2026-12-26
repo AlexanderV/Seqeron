@@ -73,6 +73,19 @@ public class SingularValueDecomposition_Tests
         });
     }
 
+    /// <summary>
+    /// The third row is twice the first one, so the rank is 2. The rounding leaves a third value of 7.6e-16 of the largest one: more than 3 × 2.2e-16, but too small for the rotations, which leave its vector parallel to another.
+    /// </summary>
+    [Test]
+    public void Compute_ValueBelowTheLimitOfTheRotations_IsZeroWithoutVectors()
+    {
+        SingularValueDecomposition.Result svd = SingularValueDecomposition.Compute(
+            [[0, 0, 505.3200225836225], [434.490794983921, -76.06568610112451, 824.8076419461554], [0, 0, 1010.640045167245]]);
+
+        Assert.That(svd.Values[1], Is.GreaterThan(300.0));
+        Assert.That((svd.Values[2], svd.Left[2].Sum(Math.Abs), svd.Right[2].Sum(Math.Abs)), Is.EqualTo((0.0, 0.0, 0.0)));
+    }
+
     [Test]
     public void Compute_ZeroAndEmptyMatrix()
     {

@@ -302,6 +302,7 @@ public class OncologyAnalyzer_ArribaEventTranscripts_Tests
 
     /// <summary>
     /// The columns LeftBreakpoint and RightBreakpoint of STAR-Fusion are 1-based like the gene models: with the position of the text and the side that follows from its strand, the coding sequences are those of fusion_to_coding_region_effect.pl.
+    /// The overload for a call reads both from the text; with a shifted position the breakpoints are given.
     /// </summary>
     [Test]
     public void ResolveFusionTranscripts_BreakpointsOfStarFusion_GiveItsFusionCds()
@@ -322,7 +323,8 @@ public class OncologyAnalyzer_ArribaEventTranscripts_Tests
                 {
                     (FusionGene gene5, FusionGenomicBreakpoint at5) = Partner(call.Candidate!.Value.LeftGene!, call.LeftBreakpoint!, true, shift);
                     (FusionGene gene3, FusionGenomicBreakpoint at3) = Partner(call.Candidate!.Value.RightGene!, call.RightBreakpoint!, false, shift);
-                    return ResolveFusionTranscripts(annotation, gene5, at5, gene3, at3, options).Pairs.SingleOrDefault(p => p.FivePrime.TranscriptId == e[1] && p.ThreePrime!.TranscriptId == e[3]) is { } pair
+                    FusionTranscriptResolution resolution = shift == 0 ? ResolveFusionTranscripts(call, annotation, options)! : ResolveFusionTranscripts(annotation, gene5, at5, gene3, at3, options);
+                    return resolution.Pairs.SingleOrDefault(p => p.FivePrime.TranscriptId == e[1] && p.ThreePrime!.TranscriptId == e[3]) is { } pair
                         ? pair.FivePrime.StopCodon.Count % 3 == 0 && pair.ThreePrime!.StopCodon.Count % 3 == 0 ? CdsAsStarFusion(pair, at5.Position, at3.Position) : ("", false) : null;
                 }
 

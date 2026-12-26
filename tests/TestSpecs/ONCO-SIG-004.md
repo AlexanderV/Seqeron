@@ -201,3 +201,7 @@
 |------|----------------------------------|---------------------|
 | `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | step 7 of the chain: the active processes, their contributions and the dominant process at the 6 % cutoff, from the exposures that step 5 fitted | the cutoff rule of `whichSignatures.R` (deconstructSigs 1.9.0), written out in the generator and not executed from the package; signature to process as in `GetMutationalProcess` |
 | `ClassifyMutationalProcess_TotalBelowOne_IsNormalisedBeforeTheCutoff` (2 cases) in `OncologyAnalyzer_ClassifyMutationalProcess_Tests` | exposures that sum to less than 1 are divided by their sum before the cutoff | the lines from `weights <- w/sum(w)` to `unknown <- 1 - sum(weights)` of `whichSignatures.R`, executed |
+
+## 10. Addendum 2026-12-26 (B23 WP36)
+
+WP36 added property and fuzz tests for the catalogs, fits and refits (ONCO-SIG-001 to ONCO-SIG-003). `ClassifyMutationalProcess` itself has no new test. Its input is covered further up the chain: `FitSignaturesGreedy_Counts_DependOnTheFractionsOnly` and `FitSignaturesGreedy_ExtremeValues_GivesFiniteWeightsOrADocumentedException`.

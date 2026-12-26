@@ -808,6 +808,50 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
         });
     }
 
+    /// <summary>
+    /// The stop codon lies on two exons, and the record of its second part is missing. pyensembl 2.47.0, which AGFusion reads the annotation with, gives <c>complete</c> = False and a
+    /// ValueError for <c>coding_sequence</c> then (executed), so there is no protein; with both records <c>coding_sequence</c> has 138 bases.
+    /// </summary>
+    [TestCase(false, 136, 138, true)]
+    [TestCase(true, 135, 135, false)]
+    public void ResolveFusionTranscripts_StopCodonWithoutItsSecondPart_HasNoProtein(bool isIncomplete, int codingBases, int cdsLength, bool hasProtein)
+    {
+        const string a = """gene_id "A"; transcript_id "TA"; gene_name "A";""", b = """gene_id "B"; transcript_id "TB"; gene_name "B";""";
+        List<string> lines =
+        [
+            Row("exon", 103, 137, a), Row("exon", 173, 285, a), Row("exon", 335, 339, a), Row("CDS", 115, 137, a), Row("CDS", 173, 284, a), Row("start_codon", 115, 117, a), Row("stop_codon", 285, 285, a),
+            Row("exon", 501, 600, b), Row("CDS", 511, 570, b), Row("start_codon", 511, 513, b), Row("stop_codon", 571, 573, b),
+        ];
+        if (!isIncomplete)
+        {
+            lines.Add(Row("stop_codon", 335, 336, a));
+        }
+
+        FusionGeneAnnotation annotation = BuildFusionGeneAnnotation(GffParser.Parse(string.Join('\n', lines), GffParser.GffFormat.GTF));
+        var options = new FusionTranscriptOptions((_, start, end) => new string('G', (int)(end - start + 1)));
+        FusionGenomicBreakpoint intronOfA = new("chr1", 326, BreakpointDirection.Downstream), intronOfAReversed = new("chr1", 326, BreakpointDirection.Upstream);
+        FusionTranscriptPair pair = ResolveFusionTranscripts(annotation, annotation.FindGene("A")!, intronOfA, annotation.FindGene("B")!, new("chr1", 505, BreakpointDirection.Upstream), options).Pairs.Single();
+        Assert.That((pair.FivePrimeCdsLength, pair.FivePrimeCds!.Length, pair.HasCodingPotential, pair.Protein is not null), Is.EqualTo((codingBases, cdsLength, hasProtein, hasProtein)));
+
+        pair = ResolveFusionTranscripts(annotation, annotation.FindGene("B")!, new("chr1", 540, BreakpointDirection.Downstream), annotation.FindGene("A")!, intronOfAReversed, options).Pairs.Single();
+        Assert.That((pair.ThreePrimeCdsOffset, pair.ThreePrimeCds!.Length, pair.HasCodingPotential, pair.Protein is not null), Is.EqualTo((codingBases, cdsLength, hasProtein, hasProtein)));
+    }
+
+    /// <summary>
+    /// A wrong end in the record of a stop codon: it is no codon then and does not count, so the CDS stays as Arriba reads it (it takes no notice of stop_codon records). The length of the record must
+    /// not be used up as memory: with one position per base an end of 2147483647 takes more than there is.
+    /// </summary>
+    [Test]
+    public void BuildFusionGeneAnnotation_StopCodonOfMillionsOfBases_IsIgnoredWithoutMemoryForThem()
+    {
+        string[] lines = [Row("exon", 101, 400, GtfAttributes), Row("CDS", 201, 314, GtfAttributes), Row("start_codon", 201, 203, GtfAttributes), Row("stop_codon", 315, 5_000_000, GtfAttributes)];
+        GffParser.GffRecord[] records = [.. GffParser.Parse(string.Join('\n', lines), GffParser.GffFormat.GTF)];
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        FusionTranscript transcript = Single(BuildFusionGeneAnnotation(records));
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(5_000_000));
+        Assert.That((transcript.CodingLength, transcript.StopCodon.Count, transcript.HasStartCodon), Is.EqualTo((114L, 0, (bool?)true)));
+    }
+
     [Test]
     public void ResolveFusionTranscripts_InvalidArguments()
     {

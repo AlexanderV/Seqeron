@@ -390,6 +390,64 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
     [TestCase("L", "chr1:6:+", "R", "chr2:19:+")] // the last one: nothing behind it
     public void PredictStarFusionCodingEffects_NoCodingPart_IsEmpty(string left, string? leftBreakpoint, string right, string rightBreakpoint) => Assert.That(Predict(left, leftBreakpoint!, right, rightBreakpoint), Is.Empty);
 
+    // ---- the same calls by the rules of Arriba and AGFusion
+
+    private static OncologyAnalyzer.FusionTranscriptResolution? Resolve(string left, string? leftBreakpoint, string right, string? rightBreakpoint, bool noJunctionReads = false) =>
+        OncologyAnalyzer.ResolveFusionTranscripts(CallOf(new Candidate(left, right, 1, 0, 0, NoJunctionReadsIdentified: noJunctionReads, LeftBreakpoint: leftBreakpoint, RightBreakpoint: rightBreakpoint)), CodingGenes, new OncologyAnalyzer.FusionTranscriptOptions(Bases));
+
+    private static string Transcripts(OncologyAnalyzer.FusionTranscriptResolution? resolution) => string.Join(", ", resolution!.Pairs.Select(p => $"{p.FivePrime.TranscriptId}+{p.ThreePrime?.TranscriptId}"));
+
+    // Exons 1-6 of L and 11-19 of R, as in the test of the coding effect. The reverse strand of the 3' part means that the part lies below the breakpoint.
+    [TestCase("R", "chr2:11:+", "T1+T3, T2+T3")]
+    [TestCase("RM", "chr3:29:-", "T1+T4, T2+T4")]
+    [TestCase("RM", "3:29:-", "T1+T4, T2+T4")] // contig names are compared without chr
+    public void ResolveFusionTranscripts_CallOfStarFusion_ReadsTheBreakpointsFromTheText(string right, string rightBreakpoint, string expected)
+    {
+        OncologyAnalyzer.FusionTranscriptResolution? resolution = Resolve("L", "chr1:6:+", right, rightBreakpoint);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Transcripts(resolution), Is.EqualTo(expected));
+            Assert.That(resolution!.IsJunctionExact, Is.True);
+            Assert.That(resolution.Pairs.Select(p => p.FusionCdna), Is.All.EqualTo("ATGGCTTGTGATTAG"));
+        });
+    }
+
+    // STAR-Fusion gives no strand to a fusion with spanning fragments only: that of the gene counts, and no frame is given.
+    [Test]
+    public void ResolveFusionTranscripts_CallWithoutJunctionReads_HasTheStrandOfTheGeneAndNoFrame()
+    {
+        OncologyAnalyzer.FusionTranscriptResolution? resolution = Resolve("L", "chr1:6", "RM", "chr3:29", noJunctionReads: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Transcripts(resolution), Is.EqualTo("T1+T4, T2+T4"));
+            Assert.That(resolution!.IsJunctionExact, Is.False);
+            Assert.That(resolution.Pairs.Select(p => p.FusionCdna), Is.All.EqualTo("ATGGCTTGTGATTAG"));
+            Assert.That(resolution.Pairs.Select(p => p.FrameStatus), Is.All.EqualTo(OncologyAnalyzer.BreakpointFrameStatus.NotPredicted));
+        });
+    }
+
+    // Here the contig of the breakpoint decides, for the identifier as well as for the symbol.
+    [TestCase("W^ID_W", "chr6:6:+", "T6+T3, T8+T3")]
+    [TestCase("W^ID_W", "chr7:8:+", "T7+T3")]
+    [TestCase("W", "chr6:6:+", "T6+T3, T8+T3")]
+    [TestCase("W", "chr7:8:+", "T7+T3")]
+    public void ResolveFusionTranscripts_CallWithGeneOnTwoContigs_TheContigDecides(string gene, string breakpoint, string expected) => Assert.That(Transcripts(Resolve(gene, breakpoint, "R", "chr2:11:+")), Is.EqualTo(expected));
+
+    [Test]
+    public void ResolveFusionTranscripts_CallWithTheOtherStrandTranscribed_HasNoPairs() => Assert.That(Resolve("L", "chr1:6:-", "R", "chr2:11:+")!.Pairs, Is.Empty);
+
+    [TestCase("GONE", "chr1:6:+", "R", "chr2:11:+")]
+    [TestCase("L", "chr1:6:+", "GONE", "chr2:11:+")]
+    [TestCase("L", "chr2:6:+", "R", "chr2:11:+")] // no L on chr2
+    [TestCase("L", "chr1:x:+", "R", "chr2:11:+")]
+    [TestCase("L", "chr1", "R", "chr2:11:+")]
+    [TestCase("L", null, "R", "chr2:11:+")]
+    [TestCase("L", "chr1:6:+", "R", null)]
+    public void ResolveFusionTranscripts_CallWithoutGeneModelOrPosition_IsNull(string left, string? leftBreakpoint, string right, string? rightBreakpoint) => Assert.That(Resolve(left, leftBreakpoint, right, rightBreakpoint), Is.Null);
+
+    [Test]
+    public void ResolveFusionTranscripts_CallWithoutAnnotation_Throws() => Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.ResolveFusionTranscripts(CallOf(Fusion), null!));
+
     [Test]
     public void PredictStarFusionCodingEffects_InvalidArguments_Throw()
     {

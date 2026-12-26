@@ -102,7 +102,7 @@ The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePri
 | cdsIncludesStopCodon | bool? | null | null = GFF3 yes, GTF no |
 | referenceSequence | Func\<contig, start, end, bases\> | null | Checks the first and last codon of GFF3 isoforms that have no codon records |
 
-`ResolveFusionTranscripts`: annotation, the two genes (`FusionGeneAnnotation.FindGene`), the two `FusionGenomicBreakpoint` (contig, 1-based position of the last retained base, Arriba direction) and `FusionTranscriptOptions` (reference sequence callback, transcribed segments per partner, non-template bases). An overload takes a `FusionTranscribedStrand` after each breakpoint; without it the strands follow from the breakpoint directions. For the results of `RunArriba` there are overloads that take the event or the row and the run (3.4). `LoadProteinDomains`: GFF3 lines or records with the attributes `Name`, `gene_id`, `gene_name`.
+`ResolveFusionTranscripts`: annotation, the two genes (`FusionGeneAnnotation.FindGene`), the two `FusionGenomicBreakpoint` (contig, 1-based position of the last retained base, Arriba direction) and `FusionTranscriptOptions` (reference sequence callback, transcribed segments per partner, non-template bases). An overload takes a `FusionTranscribedStrand` after each breakpoint; without it the strands follow from the breakpoint directions. For the results of `RunArriba` there are overloads that take the event or the row and the run, and for the calls of the STAR-Fusion path one that takes the call and the annotation (3.4, 3.5). `LoadProteinDomains`: GFF3 lines or records with the attributes `Name`, `gene_id`, `gene_name`.
 
 ### 3.2 Output / Return Value
 
@@ -158,7 +158,11 @@ The frame and the peptide belong to the whole isoforms with the bases of the ref
 
 `GetRetainedProteinDomains` throws an `ArgumentException` when the domains were loaded for other gene models than those of the event, because the genes are compared by reference. Load them with `ArribaRun.GeneModels` or with the annotation that was given to `RunArriba`.
 
-The columns `LeftBreakpoint` and `RightBreakpoint` of STAR-Fusion are 1-based and in the order 5', 3', so their positions fit `FusionGenomicBreakpoint` as they are. The direction follows from the strand in the text: `+` = `Downstream` for the left and `Upstream` for the right gene, `-` the other way round. `PredictStarFusionCodingEffects` reads the text itself.
+### 3.5 Calls of the STAR-Fusion path
+
+`ResolveFusionTranscripts(FusionCall, FusionGeneAnnotation, options)` reads the breakpoints from the call. The columns `LeftBreakpoint` and `RightBreakpoint` of STAR-Fusion (`contig:position:strand`) are 1-based and in the order 5', 3'; the direction follows from the strand: `+` = `Downstream` for the left and `Upstream` for the right gene, `-` the other way round. Without strand (a call with spanning fragments only) the strand of the gene counts. The genes are found on the contig of their breakpoint by the identifier behind the caret in `LeftGene`/`RightGene`, otherwise by symbol; of several loci the one around the breakpoint counts. The result is `null` when a breakpoint has no position or a gene has no model on that contig. Without junction reads the positions are only the ends of a pair of mates: `IsJunctionExact` is `false` and `FrameStatus` is `NotPredicted`.
+
+`PredictStarFusionCodingEffects` answers the same question by the rules of STAR-Fusion, which differ: it joins the coding segments also when the other strand of a gene is transcribed (here: no pairs), it needs a breakpoint in a coding segment, it drops the base of a breakpoint on the first base of a left or the last base of a right segment, and it takes the longest open reading frame.
 
 ## 4. Algorithm
 
@@ -198,6 +202,7 @@ The columns `LeftBreakpoint` and `RightBreakpoint` of STAR-Fusion are 1-based an
 - `OncologyAnalyzer.ResolveFusionTranscripts(annotation, gene5, breakpoint5, gene3, breakpoint3, options)`: isoform pairs and the reported pair; calls `AnalyzeBreakpoint`, `ClassifyFusionPeptide` and `PredictFusionProtein`.
 - `OncologyAnalyzer.ResolveFusionTranscripts(annotation, gene5, breakpoint5, strand5, gene3, breakpoint3, strand3, options)`: the same with given transcribed strands; the first overload calls it.
 - `OncologyAnalyzer.ResolveFusionTranscripts(event | row, run)` ([OncologyAnalyzer.ArribaEventTranscripts.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaEventTranscripts.cs)): the same for an event of `RunArriba`; order, strands, 1-based positions and isoforms come from the code that also writes the output table.
+- `OncologyAnalyzer.ResolveFusionTranscripts(call, annotation, options)` ([OncologyAnalyzer.StarFusionCodingEffect.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.StarFusionCodingEffect.cs)): the same for a call of `DetectFusions` with the text of the breakpoints of STAR-Fusion.
 - Shared with the output table of Arriba (`GetArribaOutputRows`): `get_fusion_site`, `get_transcripts`, the loop over the isoforms, the wild-type protein (`translate_reference_protein`), `dna_to_protein` and the classes of the peptide. Not shared: the transcript that is translated (here whole isoforms, there the assembled reads).
 
 **Protein domains:** [OncologyAnalyzer.ArribaProteinDomains.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaProteinDomains.cs)
@@ -348,4 +353,5 @@ The junctions E2, E6, E13, E18 and E20 to ALK exon 20 are in-frame, E14, E15 and
 - A1-14: isoform resolution from `GffParser` records (`BuildFusionGeneAnnotation`, `ResolveFusionTranscripts`); executed Arriba v2.5.1 and AGFusion 1.5.0 as oracles.
 - A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` (WP25: also with the transcribed strand, F100); executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.
 - WP33 (A4-14): `FusionCdna` and its parts (F174); equal to the cDNA of AGFusion for 186 426 isoform pairs, 3 240 of them stored, except for the junction base (5.3).
+- WP36: `ResolveFusionTranscripts` for a call of the STAR-Fusion path (3.5). F190: an annotated stop codon of which a part is missing counted for the position in the CDS, but not for the CDS itself, and a breakpoint behind it raised an `ArgumentOutOfRangeException`. pyensembl 2.47.0 has no coding sequence for such a transcript (`Expected 3 positions for stop_codon`, executed), so it now has no `Protein`; frame and peptide by the rules of Arriba are unaffected. F192: `BuildFusionGeneAnnotation` kept every base of a `stop_codon` record, so that a wrong end in the file could take gigabytes of memory; a record of more than three bases is no codon and no longer counts.
 - WP26: `ResolveFusionTranscripts` with the transcribed strands (F128) and `ThreePrimeTranscript` (F129); executed Arriba v2.5.1 as oracle.

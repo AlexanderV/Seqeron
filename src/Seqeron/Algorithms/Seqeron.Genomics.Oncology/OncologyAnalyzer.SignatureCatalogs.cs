@@ -182,7 +182,8 @@ public static partial class OncologyAnalyzer
     /// what the reference files of SigProfilerMatrixGenerator contain.
     /// </param>
     /// <returns>The catalog and the report of what was skipped.</returns>
-    /// <exception cref="ArgumentNullException">An argument, a contig or an allele is null.</exception>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
     public static Sbs96CatalogBuild Build96ContextCatalog(
         IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> variants,
         Func<string, long, long, string?> referenceSequence)
@@ -202,7 +203,8 @@ public static partial class OncologyAnalyzer
     /// <param name="variants">The variants of one sample in input order.</param>
     /// <param name="referenceSequence">The reference genome, see the canonical overload.</param>
     /// <returns>The catalog and the report of what was skipped.</returns>
-    /// <exception cref="ArgumentNullException">An argument, a contig or an allele is null.</exception>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
     public static Sbs96CatalogBuild Build96ContextCatalog(
         IEnumerable<VariantAnnotator.Variant> variants,
         Func<string, long, long, string?> referenceSequence)
@@ -597,7 +599,8 @@ public static partial class OncologyAnalyzer
     /// The lines of the file, header first. Empty lines and lines beginning with <c>#</c> are skipped.
     /// </param>
     /// <returns>One entry per column, in header order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="lines"/> or a line is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentException">A line is null.</exception>
     /// <exception cref="FormatException">
     /// No header, no data row, a row with a different number of fields than the header, a repeated channel label,
     /// or a value that is not a number.
