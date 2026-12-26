@@ -101,6 +101,12 @@ public class DerivedSectionCorruptionTests
             i[(int)(s.Offset + s.Length - 8)] = 1;
             return true;
         }, ResealSections: true),
+        new("the last byte of the spare word of the payload is not zero", EsaValidationLevel.Structure, "spare", (i, s, k, n, r) =>
+        {
+            if (k == DerivedKinds.DocBits) return false;
+            i[(int)(s.Offset + s.Length - 1)] = 0x80;
+            return true;
+        }, ResealSections: true),
         new("a bit set that is no start (the popcount is not r)", EsaValidationLevel.Structure, "popcount", (i, s, k, n, r) =>
         {
             if (k != DerivedKinds.DocBits) return false;
@@ -275,7 +281,7 @@ public class DerivedSectionCorruptionTests
         (int applied, int refused, int notApplicable) = Run(6, 0);
         TestContext.Out.WriteLine($"S38-CORRUPTION stage=default containers=6 operators={Operators.Length} sections=3 applied={applied} refused={refused} not-applicable={notApplicable}");
         Assert.That(refused, Is.EqualTo(applied));
-        Assert.That(Operators, Has.Length.EqualTo(33));
+        Assert.That(Operators, Has.Length.EqualTo(34));
         Assert.That(applied, Is.GreaterThan(250));
     }
 
