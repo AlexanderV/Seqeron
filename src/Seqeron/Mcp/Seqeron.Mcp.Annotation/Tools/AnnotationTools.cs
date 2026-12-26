@@ -3074,7 +3074,7 @@ public partial class AnnotationTools
         [Description("Read pairs to evaluate")] IReadOnlyList<ReadPairInputDto> readPairs,
         [Description("Expected insert size (nt) for the library")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
-        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000,
+        [Description("Optional: also report pairs whose |insert size| exceeds this (nt); omitted = only the mean ± cutoffSd·sd criterion")] int? maxInsertSize = null,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
         [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
@@ -3094,7 +3094,7 @@ public partial class AnnotationTools
     [Description("Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax region-linking algorithm (quality = BreakDancer score).")]
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
-        [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
+        [Description("BreakDancer window d (nt) between consecutive reads of a region; omitted = derived as BreakDancer does")] int? clusterDistance = null,
         [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
@@ -3120,7 +3120,7 @@ public partial class AnnotationTools
     [Description("Find split reads from soft-clipped CIGAR alignments (SAM semantics); each read reports its junction coordinate and clip side.")]
     public static FindSplitReadsResult FindSplitReads(
         [Description("Aligned reads with CIGAR strings")] IReadOnlyList<AlignmentInputDto> alignments,
-        [Description("Minimum soft-clip length (nt) to call a split read")] int minClipLength = 20)
+        [Description("Minimum soft-clip length (nt) to call a split read (samblaster --minClipSize default 20)")] int minClipLength = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
@@ -3161,7 +3161,7 @@ public partial class AnnotationTools
     [Description("Cluster split reads into one-sided breakpoints by junction coordinate and clip side (quality = supporting reads).")]
     public static ClusterSplitReadsResult ClusterSplitReads(
         [Description("Split reads to cluster")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Maximum gap (nt) between adjacent junction positions in a cluster")] int clusterDistance = 10,
+        [Description("Maximum gap (nt) between adjacent junction positions in a cluster (ClipCrop: 5)")] int clusterDistance = 5,
         [Description("Minimum supporting reads per cluster")] int minSupport = 2)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
@@ -3254,7 +3254,7 @@ public partial class AnnotationTools
         [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
         [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
-        [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
+        [Description("Maximum SV length (nt); unbounded by default")] int maxLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
@@ -3317,7 +3317,7 @@ public partial class AnnotationTools
     [Description("Assemble the junction sequence from the clipped sequences of the split reads of one breakpoint with an overlap-layout-consensus assembler; returns the longest contig, or null without sequences.")]
     public static AssembleBreakpointSequenceResult AssembleBreakpointSequence(
         [Description("Split reads supporting a breakpoint")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Minimum overlap (nt) between assembled fragments")] int minOverlap = 10)
+        [Description("Minimum overlap (nt) between assembled fragments (library default; raise for long clips)")] int minOverlap = 10)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
 
@@ -3327,11 +3327,11 @@ public partial class AnnotationTools
 
     /// <summary>Find shared microhomology at the junction of two flanking sequences.</summary>
     [McpServerTool(Name = "find_microhomology", Title = "SV — Find Microhomology", ReadOnly = true)]
-    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt).")]
+    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (optionally capped at maxLength nt).")]
     public static FindMicrohomologyResult FindMicrohomology(
         [Description("Left flanking sequence (5' side of the junction)")] string leftFlank,
         [Description("Right flanking sequence (3' side of the junction)")] string rightFlank,
-        [Description("Maximum microhomology length to search (nt)")] int maxLength = 20)
+        [Description("Maximum microhomology length to search (nt); bounded only by the flanks by default")] int maxLength = int.MaxValue)
     {
         if (string.IsNullOrEmpty(leftFlank))
             throw new ArgumentException("Left flank cannot be null or empty", nameof(leftFlank));

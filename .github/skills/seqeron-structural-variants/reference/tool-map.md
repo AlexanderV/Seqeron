@@ -13,7 +13,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | Flag read pairs inconsistent with the library: interchromosomal (translocation), insert size outside `mean ± 3·sd` (del/ins), non-FR orientation (inv/dup), or above `maxInsertSize`. Concordant FR pairs excluded. O(n). | `find_discordant_pairs.md` |
+| `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | Flag read pairs inconsistent with the library: interchromosomal (translocation), insert size outside `mean ± 3·sd` (del/ins), non-FR orientation (inv/dup), or above the optional `maxInsertSize`. Concordant FR pairs excluded. O(n). | `find_discordant_pairs.md` |
 | `cluster_discordant_pairs` | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | BreakDancerMax region linking over the discordant pairs (window `clusterDistance`, ≥ `minSupport` pairs); SV type = majority signature, `quality` = BreakDancer score. | `cluster_discordant_pairs.md` |
 
 ## Split-read evidence + breakpoint

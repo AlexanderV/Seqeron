@@ -29,7 +29,7 @@ default. Algorithm and deviations: [SV_Detection.md](../../../algorithms/Structu
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `discordantPairs` | array | Yes | Discordant read-pair signatures |
-| `clusterDistance` | integer | No | Max anchor distance within a cluster (default 500) |
+| `clusterDistance` | integer | No | BreakDancer window d; omitted = derived, `max(mean - 2*readLength, 50)` lowered by the anomalous-read density |
 | `minSupport` | integer | No | Minimum supporting pairs per cluster (BreakDancer `-r`, default 2) |
 | `expectedInsertSize` / `insertSizeStdDev` | integer | No | Library statistics (400 / 50) |
 | `cutoffSd` | number | No | Cutoff in standard deviations (3) |
