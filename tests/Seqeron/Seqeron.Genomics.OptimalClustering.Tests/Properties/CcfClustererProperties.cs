@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Tests of the port of Ckmeans.1d.dp 4.3.6 (CcfClusterer), part of Seqeron.Genomics.OptimalClustering.Tests; licensed under the GNU Lesser General Public License, version 3 or later (see LICENSE in the production project).
+using System.Globalization;
 using FsCheck;
 using FsCheck.Fluent;
 using Seqeron.Genomics.Oncology;
@@ -208,7 +209,11 @@ public class CcfClustererProperties
 
     /// <summary>
     /// Agreement of the two implementations: the MIT <c>AnalyzeHeterogeneity</c> (independent optimal one-dimensional k-means)
-    /// reports the same subclone count and clone-size Shannon diversity as the Ckmeans.1d.dp port clustering of the same values.
+    /// and the Ckmeans.1d.dp port report the same subclone count, and each reports the clone-size Shannon diversity of a partition
+    /// of least within-cluster sum of squares. Where that partition is unique the two diversities are therefore equal; where
+    /// several partitions are optimal, each implementation may take another one. On rare inputs (about 1 in 100 000) the port's
+    /// own partition is not a minimum: Ckmeans.1d.dp's SMAWK fill runs in double precision and rounding misleads it, while the
+    /// same steps in exact arithmetic reach the minimum (B09 R15-54). Its diversity is then not compared.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeHeterogeneity_AgreesWithCkmeansPort()
@@ -216,17 +221,120 @@ public class CcfClustererProperties
         var arb = (from n in Gen.Choose(1, 30)
                    from raw in Gen.Choose(0, 200).ArrayOf(n)
                    from k in Gen.Choose(1, n)
-                   select (raw.Select(v => v / 200.0).ToArray(), k)).ToArbitrary();
+                   select (raw, k)).ToArbitrary();
 
         return Prop.ForAll(arb, t =>
         {
-            var port = CcfClusterer.ClusterCcfValues(t.Item1, t.k);
-            var sizes = new int[port.Centroids.Count];
-            foreach (int label in port.Assignments)
-                sizes[label]++;
-            var mit = OncologyAnalyzer.AnalyzeHeterogeneity(t.Item1, t.Item1, t.k);
-            return (mit.SubcloneCount == InferSubclones(port) && Math.Abs(mit.ShannonDiversity - StatisticsHelper.ShannonIndex(sizes)) <= 1e-12)
-                .Label($"k={t.k}, MIT subclones {mit.SubcloneCount}, shannon {mit.ShannonDiversity}");
+            var (countsAgree, port, portIsOptimal, mit, optimal) = Heterogeneity(t.raw, t.k);
+            return (countsAgree && IsOneOf(mit, optimal) && (!portIsOptimal || IsOneOf(port, optimal)))
+                .Label($"k={t.k}, shannon port {port}, MIT {mit}, optimal {string.Join(' ', optimal)}");
         });
+    }
+
+    /// <summary>
+    /// A case with two optimal partitions of different cluster sizes: in units of 1/200, {67 75 78 84}{169 171 171 173}{179 181}
+    /// and {67}{75 78 84}{169 171 171 173 179 181} both cost 160, the other six clusters being the same.
+    /// </summary>
+    [Test]
+    public void AnalyzeHeterogeneity_TiedOptima_EachImplementationTakesOneOfThem()
+    {
+        int[] units =
+        [
+            193, 75, 146, 169, 22, 78, 181, 115, 141, 96, 20, 84, 97, 102, 171,
+            96, 190, 8, 5, 118, 173, 26, 67, 199, 126, 94, 171, 179, 22, 144,
+        ];
+
+        var (countsAgree, port, portIsOptimal, mit, optimal) = Heterogeneity(units, 9);
+
+        Assert.That(countsAgree, Is.True);
+        Assert.That(optimal, Has.Length.EqualTo(2));
+        Assert.That(portIsOptimal, Is.True);
+        Assert.That(IsOneOf(port, optimal), Is.True);
+        Assert.That(IsOneOf(mit, optimal), Is.True);
+    }
+
+    private static (bool CountsAgree, double Port, bool PortIsOptimal, double Mit, double[] Optimal) Heterogeneity(int[] units, int k)
+    {
+        double[] values = units.Select(v => v / 200.0).ToArray();
+        var port = CcfClusterer.ClusterCcfValues(values, k);
+        var sizes = new int[port.Centroids.Count];
+        foreach (int label in port.Assignments)
+            sizes[label]++;
+        // The allele fractions enter only the MATH score, which is not compared here and is undefined for a median of 0.
+        var mit = OncologyAnalyzer.AnalyzeHeterogeneity(Enumerable.Repeat(0.5, values.Length).ToArray(), values, k);
+        long common = LeastCommonMultipleUpTo(units.Length);
+        long portCost = port.Assignments.Zip(units).GroupBy(p => p.First)
+            .Sum(g => Cost(g.Select(p => (long)p.Second), common));
+        var (least, optimal) = OptimalPartitions(units, k, common);
+        return (mit.SubcloneCount == InferSubclones(port), StatisticsHelper.ShannonIndex(sizes), portCost == least,
+            mit.ShannonDiversity, optimal);
+    }
+
+    private static bool IsOneOf(double value, double[] optimal) => optimal.Any(o => Math.Abs(o - value) <= 1e-12);
+
+    private static long LeastCommonMultipleUpTo(int count)
+    {
+        long common = 1;
+        for (long i = 2; i <= count; i++)
+        {
+            long a = common, b = i;
+            while (b != 0)
+                (a, b) = (b, a % b);
+            common = common / a * i;
+        }
+
+        return common;
+    }
+
+    // Within-cluster sum of squares (n Σx² − (Σx)²) / n of one block of values, exact: scaled by a multiple of every block size.
+    private static long Cost(IEnumerable<long> block, long common)
+    {
+        long n = 0, sum = 0, squares = 0;
+        foreach (long v in block)
+        {
+            n++;
+            sum += v;
+            squares += v * v;
+        }
+
+        return (n * squares - sum * sum) * (common / n);
+    }
+
+    // The least within-cluster sum of squares over the partitions of the sorted values into min(k, distinct) contiguous blocks,
+    // and the clone-size Shannon diversities of all partitions that attain it.
+    private static (long Least, double[] Diversities) OptimalPartitions(int[] units, int k, long common)
+    {
+        long[] x = units.Order().Select(v => (long)v).ToArray();
+        int n = x.Length, blocks = Math.Min(k, x.Distinct().Count());
+
+        // best[i]: least cost of the first i values in the current number of blocks, with the block sizes of all partitions that reach it
+        var best = new (long Cost, HashSet<string> Sizes)[n + 1];
+        for (int i = 1; i <= n; i++)
+            best[i] = (Cost(x.Take(i), common), [i.ToString(CultureInfo.InvariantCulture)]);
+        for (int block = 2; block <= blocks; block++)
+        {
+            var next = new (long Cost, HashSet<string> Sizes)[n + 1];
+            for (int i = block; i <= n; i++)
+            {
+                next[i] = (long.MaxValue, []);
+                for (int j = block - 1; j < i; j++)
+                {
+                    long cost = best[j].Cost + Cost(x.Skip(j).Take(i - j), common);
+                    if (cost > next[i].Cost)
+                        continue;
+                    if (cost < next[i].Cost)
+                        next[i] = (cost, []);
+                    foreach (string sizes in best[j].Sizes)
+                        next[i].Sizes.Add(string.Join(',', sizes.Split(',').Append((i - j).ToString(CultureInfo.InvariantCulture)).Order()));
+                }
+            }
+
+            best = next;
+        }
+
+        return (best[n].Cost, best[n].Sizes
+            .Select(s => StatisticsHelper.ShannonIndex(s.Split(',').Select(c => int.Parse(c, CultureInfo.InvariantCulture)).ToArray()))
+            .Distinct()
+            .ToArray());
     }
 }

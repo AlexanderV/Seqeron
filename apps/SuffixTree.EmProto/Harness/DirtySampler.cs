@@ -133,7 +133,7 @@ internal sealed class DirtySampler : IDisposable
             long dirty = Field(text, KeyDirty);
             long writeback = Field(text, KeyWriteback);
             long process = 0;
-            if (smaps is not null) process = FileMappedDirtyKb(smaps, smapsBuffer, _filePrefix!);
+            if (smaps is not null) process = FileMappedDirtyKb(smaps, ref smapsBuffer, _filePrefix!);
             Interlocked.Exchange(ref _lastDirty, dirty);
             Interlocked.Increment(ref _samples);
             Atomic.RaiseTo(ref _maxDirty, dirty);
@@ -149,12 +149,13 @@ internal sealed class DirtySampler : IDisposable
         }
     }
 
-    /// <summary>Sum of <c>Private_Dirty</c> and <c>Shared_Dirty</c> of the mappings of <c>/proc/self/smaps</c> whose path starts with <paramref name="prefix"/>.</summary>
-    internal static long FileMappedDirtyKb(SafeFileHandle smaps, byte[] buffer, string prefix)
+    /// <summary>Sum of <c>Private_Dirty</c> and <c>Shared_Dirty</c> of the mappings of <c>/proc/self/smaps</c> whose path starts with <paramref name="prefix"/>. The whole file is read: <paramref name="buffer"/> grows when smaps is larger (about 800 bytes per mapping), so no mapping is cut off.</summary>
+    internal static long FileMappedDirtyKb(SafeFileHandle smaps, ref byte[] buffer, string prefix)
     {
         int total = 0;
-        while (total < buffer.Length)
+        while (true)
         {
+            if (total == buffer.Length) Array.Resize(ref buffer, 2 * buffer.Length);
             int got = RandomAccess.Read(smaps, buffer.AsSpan(total), total);
             if (got <= 0) break;
             total += got;
