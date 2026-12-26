@@ -1295,13 +1295,13 @@ public partial class AnnotationTools
 
     /// <summary>Identify differentially methylated regions between two groups of samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context); p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
+    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context) and pre-processed per sample with methylKit filterByCoverage (minCoverage / lowCoveragePercentile / maxCoverage / highCoveragePercentile) and normalizeCoverage (median / mean) before tiling; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
     public static FindDmrsResult FindDmrs(
         [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
         [Description("Tiling window width (bp)")] int windowSize = 1000,
         [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
-        [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
+        [Description("Minimum covered cytosines per sample and window (methylKit tileMethylCounts cov.bases; default 0)")] int minCpGCount = 0,
         [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
         [Description("Multiple-testing adjustment: 'SLIM' (methylKit default), 'BH', 'fdr', 'holm', 'hochberg', 'hommel', 'bonferroni', 'BY', 'none' or 'qvalue'")] string qValueMethod = "SLIM",
         [Description("Distance between window starts in bp (methylKit step.size); omit for non-overlapping windows")] int? stepSize = null,
@@ -1315,7 +1315,12 @@ public partial class AnnotationTools
         [Description("Replicates: definition of the difference, 'wmean' (default), 'mean' or 'predicted'")] string effect = "wmean",
         [Description("Replicates: minimum samples per group covering a window (methylKit min.per.group); omit to require all")] int? minSamplesPerGroup = null,
         [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null,
-        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none")
+        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none",
+        [Description("methylKit filterByCoverage lo.count, per sample before tiling: drop sites with coverage below this; omit = off")] double? minCoverage = null,
+        [Description("methylKit filterByCoverage lo.perc in [0,100] (overrides minCoverage); omit = off")] double? lowCoveragePercentile = null,
+        [Description("methylKit filterByCoverage hi.count: drop sites with coverage at or above this; omit = off")] double? maxCoverage = null,
+        [Description("methylKit filterByCoverage hi.perc in [0,100] (e.g. 99.9; overrides maxCoverage); omit = off")] double? highCoveragePercentile = null,
+        [Description("methylKit normalizeCoverage across samples after the filter: 'none' (default), 'median' or 'mean'")] string normalizeCoverage = "none")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
@@ -1361,6 +1366,14 @@ public partial class AnnotationTools
                 ("predicted", EpigeneticsAnalyzer.DmrEffect.Predicted)),
             MinSamplesPerGroup = minSamplesPerGroup,
             Covariates = covariates,
+            MinCoverage = minCoverage,
+            LowCoveragePercentile = lowCoveragePercentile,
+            HighCoverage = maxCoverage,
+            HighCoveragePercentile = highCoveragePercentile,
+            CoverageNormalization = ParseDmrChoice(normalizeCoverage, nameof(normalizeCoverage),
+                ("none", EpigeneticsAnalyzer.CoverageNormalization.None),
+                ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+                ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean)),
             Context = ParseDmrChoice<EpigeneticsAnalyzer.MethylationType?>(context, nameof(context),
                 ("none", null),
                 ("CpG", EpigeneticsAnalyzer.MethylationType.CpG),
@@ -1399,6 +1412,7 @@ public partial class AnnotationTools
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
         [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         var decoder = ParseChromatinMethod(method);
@@ -1410,15 +1424,16 @@ public partial class AnnotationTools
         ValidateSignal(h3k9me3, nameof(h3k9me3));
 
         var state = EpigeneticsAnalyzer.PredictChromatinState(
-            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, method: decoder);
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, decoder);
         return new PredictChromatinStateResult(state.ToString());
     }
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= presenceThreshold, which the caller states). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
         [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
+        [Description("Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default")] double presenceThreshold,
         [Description("Decoder: 'Roadmap18' (default) or 'Roadmap15'")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
@@ -1426,7 +1441,7 @@ public partial class AnnotationTools
 
         var input = modifications.Select(m => (m.Start, m.End, m.Mark, m.Signal));
         var annotations = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(input, method: decoder)
+            .AnnotateHistoneModifications(input, presenceThreshold, decoder)
             .Select(h => new HistoneModificationAnnotationDto(
                 h.Start, h.End, h.Mark, h.Signal, h.PredictedState.ToString()))
             .ToList();
@@ -1438,9 +1453,9 @@ public partial class AnnotationTools
     [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit; peakType is the constant 'narrowPeak' (MACS output class, not a strength grade). nearbyGenes lists the ids of the optional genes intervals that overlap the region. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
-        [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
-        [Description("Minimum region width (bp)")] int minWidth = 100,
-        [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
+        [Description("Signal cutoff for an accessible bin (inclusive; macs3 bdgpeakcall -c, default 5)")] double threshold = 5,
+        [Description("Minimum region width in bp (macs3 bdgpeakcall -l, default 200)")] int minWidth = 200,
+        [Description("Maximum gap in bp between accessible bins merged into one region (macs3 bdgpeakcall -g, default 30)")] int maxGap = 30,
         [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1,
         [Description("Optional gene/feature intervals (id, start, end; half-open) in the signal's coordinates; overlapping ones populate nearbyGenes")] IReadOnlyList<GeneIntervalInputDto>? genes = null)
     {
@@ -3047,7 +3062,7 @@ public partial class AnnotationTools
     #endregion
 
     // ================================================================
-    // StructuralVariantAnalyzer tools (12)
+    // StructuralVariantAnalyzer tools
     // ================================================================
 
     #region StructuralVariantAnalyzer
@@ -3059,7 +3074,7 @@ public partial class AnnotationTools
         [Description("Read pairs to evaluate")] IReadOnlyList<ReadPairInputDto> readPairs,
         [Description("Expected insert size (nt) for the library")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
-        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000,
+        [Description("Optional: also report pairs whose |insert size| exceeds this (nt); omitted = only the mean ± cutoffSd·sd criterion")] int? maxInsertSize = null,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
         [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
@@ -3079,7 +3094,7 @@ public partial class AnnotationTools
     [Description("Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax region-linking algorithm (quality = BreakDancer score).")]
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
-        [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
+        [Description("BreakDancer window d (nt) between consecutive reads of a region; omitted = derived as BreakDancer does")] int? clusterDistance = null,
         [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
@@ -3100,12 +3115,70 @@ public partial class AnnotationTools
         return new ClusterDiscordantPairsResult(variants);
     }
 
+    /// <summary>Paired-end SV calling (BreakDancerMax) over one or several libraries.</summary>
+    [McpServerTool(Name = "detect_svs", Title = "SV — Detect SVs From Read Pairs", ReadOnly = true)]
+    [Description("Call structural variants (deletion, insertion, inversion, duplication, translocation) from ALL mapped read pairs of one or several libraries with the BreakDancerMax algorithm (concordant pairs set the score background and copy number). Returns position, size estimate, score, supporting pairs, per-library (or per-BAM) support and copy number, and allele frequency. With mapq1/mapq2 a mate is used only if its quality is greater than minMappingQuality.")]
+    public static DetectSvsResult DetectSvs(
+        [Description("Libraries: read pairs (all mapped pairs) with mean insert size and standard deviation; optional name, bamFile (libraries sharing it are reported together) and minMappingQuality")] IReadOnlyList<PairedEndLibraryDto> libraries,
+        [Description("Insert-size cutoff in standard deviations (-c)")] double cutoffSd = 3.0,
+        [Description("BreakDancer window d (nt); omitted = derived as BreakDancer does")] int? clusterDistance = null,
+        [Description("Minimum supporting read pairs (-r)")] int minSupport = 2,
+        [Description("Report only calls with a score above this (-y); negative keeps all")] int minScore = 30,
+        [Description("Read length (nt), 0 if unknown")] int readLength = 0,
+        [Description("Reference length covered by the libraries; derived from the reads when omitted")] long? coveredReferenceLength = null,
+        [Description("Minimum anchoring-region length (-s)")] int minRegionLength = 7,
+        [Description("Combine the libraries' P-values with Fisher's method (-f)")] bool useFisher = false,
+        [Description("Minimum mapping quality (-q), applied to pairs that give mapq1 and mapq2")] int minMappingQuality = 35,
+        [Description("Only interchromosomal pairs are analysed (-t)")] bool transchromosomalOnly = false,
+        [Description("Report support and copy number per library (-a) instead of per bamFile")] bool perLibraryCopyNumber = false)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+
+        var input = libraries.Select(ToPairedEndLibrary).ToList();
+
+        var variants = StructuralVariantAnalyzer
+            .DetectSVs(input, cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength,
+                minRegionLength, useFisher, minMappingQuality, transchromosomalOnly, perLibraryCopyNumber)
+            .Select(v => new DetectedSvDto(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
+                v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+            {
+                Chromosome2 = v.Chromosome2,
+                SizeEstimate = v.SizeEstimate,
+                Libraries = v.Libraries!.Select(l => new LibrarySupportDto(l.Library, l.SupportingPairs, l.CopyNumber)).ToList(),
+                AlleleFrequency = v.AlleleFrequency
+            })
+            .ToList();
+        return new DetectSvsResult(variants);
+    }
+
+    /// <summary>SIFT / SIFT 4G scores of amino-acid substitutions from a caller-supplied alignment of homologs.</summary>
+    [McpServerTool(Name = "predict_sift", Title = "Variant — SIFT Score From Homolog Alignment", ReadOnly = true)]
+    [Description("SIFT / SIFT 4G (Ng & Henikoff 2003; Vaser et al. 2016) scores of substitutions such as K2S from an alignment of homologous proteins YOU supply (homolog search is not performed): position-based sequence weights, Dirichlet-mixture pseudocounts, score = normalised probability of the alternate residue (1 = most frequent residue); below 0.05 is Deleterious. Returns score, call, median sequence information, sequences at the position and total sequences, and sift4g's reference-residue warning. Homologs must be aligned to the query (same length, - or X for gaps), closest first; at most 399 are used.")]
+    public static PredictSiftResult PredictSift(
+        [Description("Query protein (20 standard amino acids)")] string query,
+        [Description("Homologs aligned to the query, each exactly as long as the query ('-' or 'X' = no residue), closest first")] IReadOnlyList<string> homologs,
+        [Description("Substitutions to score: reference residue, 1-based query position, alternate residue (K2S)")] IReadOnlyList<string> substitutions,
+        [Description("Drop homologs at least this % identical to the query (sift4g --seq-identity)")] double maxSequenceIdentity = 100.0,
+        [Description("Add homologs in the given order only until the alignment's median conservation is at most this (sift4g --median-threshold, 2.75 there; SIFT 3.0); omitted = use all")] double? medianThreshold = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(query);
+        ArgumentNullException.ThrowIfNull(homologs);
+        ArgumentNullException.ThrowIfNull(substitutions);
+
+        var profile = VariantAnnotator.BuildSiftProfile(query, homologs, maxSequenceIdentity, medianThreshold);
+        var predictions = VariantAnnotator.PredictSift(profile, substitutions)
+            .Select(r => new SiftPredictionDto(r.Substitution, r.Position, r.Score, r.Prediction.ToString(),
+                r.MedianSequenceInformation, r.SequencesAtPosition, r.TotalSequences, r.ReferenceResidueWarning))
+            .ToList();
+        return new PredictSiftResult(profile.TotalSequences, predictions);
+    }
+
     /// <summary>Find split reads from soft-clipped CIGAR alignments.</summary>
     [McpServerTool(Name = "find_split_reads", Title = "SV — Find Split Reads", ReadOnly = true)]
     [Description("Find split reads from soft-clipped CIGAR alignments (SAM semantics); each read reports its junction coordinate and clip side.")]
     public static FindSplitReadsResult FindSplitReads(
         [Description("Aligned reads with CIGAR strings")] IReadOnlyList<AlignmentInputDto> alignments,
-        [Description("Minimum soft-clip length (nt) to call a split read")] int minClipLength = 20)
+        [Description("Minimum soft-clip length (nt) to call a split read (samblaster --minClipSize default 20)")] int minClipLength = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
@@ -3119,20 +3192,35 @@ public partial class AnnotationTools
 
     /// <summary>Two-sided breakpoints from split alignments (DELLY split-read method).</summary>
     [McpServerTool(Name = "find_split_read_breakpoints", Title = "SV — Find Split-Read Breakpoints", ReadOnly = true)]
-    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ.")]
+    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ. With referenceSequences (and SEQ on the records) the split reads of each cluster are assembled into a consensus and re-aligned (DELLY assembly): only confirmed, base-exact breakpoints are returned, with consensus, homology, inserted length and alleles; quality is then the median MAPQ and position2 of a deletion is DELLY's (first base after it).")]
     public static FindSplitReadBreakpointsResult FindSplitReadBreakpoints(
-        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR)")] IReadOnlyList<SamAlignmentInputDto> alignments,
+        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, and SEQ for assembly)")] IReadOnlyList<SamAlignmentInputDto> alignments,
         [Description("Clips must be longer than this (nt)")] int minClipLength = 25,
         [Description("CIGAR indels and breakend separation must exceed this (nt)")] int minReferenceSeparation = 25,
         [Description("Maximum read-offset gap between paired junctions (nt)")] int maxReadSeparation = 40,
         [Description("Minimum supporting templates (values below 2 act as 2)")] int minSupport = 2,
         [Description("Minimum mapping quality of a record")] int minMappingQuality = 1,
-        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null)
+        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null,
+        [Description("Reference sequence per chromosome name; enables split-read consensus assembly and re-alignment")] Dictionary<string, string>? referenceSequences = null,
+        [Description("Reads assembled per breakpoint (assembly only)")] int maxReadsPerBreakpoint = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
         var records = alignments.Select(a => new SequenceIO.SamRecord(
-            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, "*", "*"));
+            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, a.Sequence ?? "*", "*"));
+        if (referenceSequences is not null)
+        {
+            var assembled = StructuralVariantAnalyzer.AssembleSplitReadBreakpoints(records, referenceSequences,
+                minClipLength, minReferenceSeparation, maxReadSeparation, minSupport, minMappingQuality,
+                maxReadsPerBreakpoint, chromosomeOrder);
+            return new FindSplitReadBreakpointsResult(assembled.Select(a => ToDto(a.Breakpoint)).ToList())
+            {
+                Assemblies = assembled.Select(a => new SplitReadAssemblyDto(a.HomologyLength, a.InsertionLength,
+                    a.ConfidenceInterval, a.AlignmentQuality, a.Consensus, a.ConsensusBreakpoint,
+                    a.ReferenceAllele, a.AlternateAllele)).ToList()
+            };
+        }
+
         var breakpoints = StructuralVariantAnalyzer
             .FindSplitReadBreakpoints(records, minClipLength, minReferenceSeparation, maxReadSeparation,
                 minSupport, minMappingQuality, chromosomeOrder)
@@ -3141,12 +3229,46 @@ public partial class AnnotationTools
         return new FindSplitReadBreakpointsResult(breakpoints);
     }
 
+    /// <summary>Germline SV calling and genotyping of one sample (DELLY short reads).</summary>
+    [McpServerTool(Name = "call_structural_variants", Title = "SV — Call Structural Variants (DELLY)", ReadOnly = true)]
+    [Description("Germline structural-variant calls of one sample from short paired reads as DELLY 2.8.5 `delly sr` makes them: paired-end clusters merged with assembled split-read breakpoints, genotyped (GT, PL, GQ, reference/variant pairs and junction reads, read depth) and filtered (calls with fewer than 2 variant observations are dropped; FILTER LowQual for weak support). Give every record of the sample with SEQ and mate fields. The library (median read length, insert median and MAD) is estimated from the records when at least 1000 reads are given; otherwise pass library. Position1 is VCF POS; end is VCF INFO/END.")]
+    public static CallStructuralVariantsResult CallStructuralVariants(
+        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, SEQ, RNEXT, PNEXT, TLEN)")] IReadOnlyList<PairedSamAlignmentInputDto> alignments,
+        [Description("Reference sequence per chromosome name")] Dictionary<string, string> referenceSequences,
+        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null,
+        [Description("Library statistics to use instead of estimating them (median insert size 0: split reads only)")] SvLibraryInputDto? library = null)
+    {
+        ArgumentNullException.ThrowIfNull(alignments);
+        ArgumentNullException.ThrowIfNull(referenceSequences);
+
+        var records = alignments.Select(a => new SequenceIO.SamRecord(
+            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, a.Sequence, "*")
+        {
+            MateReferenceName = a.MateChromosome,
+            MatePosition = a.MatePosition,
+            TemplateLength = a.TemplateLength
+        });
+        var calls = StructuralVariantAnalyzer.CallStructuralVariants(records, referenceSequences, chromosomeOrder,
+            library is null
+                ? null
+                : new StructuralVariantAnalyzer.DellyLibrary(library.ReadLength, library.MedianInsertSize, library.InsertSizeMad));
+        return new CallStructuralVariantsResult(calls.Select(c => new CalledSvDto(
+            ToDto(c.Breakpoint), c.Precise, c.End, c.Filter, c.PairedEndSupport, c.PairedEndMapQuality,
+            c.SplitReadSupport, c.SplitReadMapQuality,
+            c.ConfidenceIntervalPosition.Low, c.ConfidenceIntervalPosition.High,
+            c.ConfidenceIntervalEnd.Low, c.ConfidenceIntervalEnd.High,
+            c.InsertionLength, c.HomologyLength, c.AlignmentQuality, c.Consensus, c.ConsensusBreakpoint,
+            c.ReferenceAllele, c.AlternateAllele, c.Genotype, c.PhredLikelihoods, c.GenotypeQuality, c.GenotypeFilter,
+            c.ReferencePairs, c.VariantPairs, c.ReferenceJunctionReads, c.VariantJunctionReads,
+            c.LeftReadCount, c.ReadCount, c.RightReadCount, c.CopyNumber)).ToList());
+    }
+
     /// <summary>Cluster split reads into breakpoint candidates.</summary>
     [McpServerTool(Name = "cluster_split_reads", Title = "SV — Cluster Split Reads", ReadOnly = true)]
     [Description("Cluster split reads into one-sided breakpoints by junction coordinate and clip side (quality = supporting reads).")]
     public static ClusterSplitReadsResult ClusterSplitReads(
         [Description("Split reads to cluster")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Maximum gap (nt) between adjacent junction positions in a cluster")] int clusterDistance = 10,
+        [Description("Maximum gap (nt) between adjacent junction positions in a cluster (ClipCrop: 5)")] int clusterDistance = 5,
         [Description("Minimum supporting reads per cluster")] int minSupport = 2)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
@@ -3160,7 +3282,7 @@ public partial class AnnotationTools
 
     /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS. Copy number is called as CNVkit call -m clonal for the given ploidy, purity and sample sex; with purity < 1 the returned log2 ratio and BAF are rescaled. With segmentPValues each segment followed by another carries changePoint: DNAcopy segments.p() statistic, approximate p-value and permutation confidence limits (probe positions) of that change point.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
         [Description("Significance level for accepting a change point")] double alpha = 0.01,
@@ -3169,9 +3291,19 @@ public partial class AnnotationTools
         [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
         [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
         [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
-        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null,
+        [Description("Ploidy of the sample cells (>= 1)")] double ploidy = 2,
+        [Description("Tumour cell fraction (purity), in (0, 1]; 1 = pure sample")] double purity = 1,
+        [Description("Sample sex: female or male; omit to treat chrX / chrY like autosomes")] string? sampleSex = null,
+        [Description("The log2 reference is male (one X); requires sampleSex")] bool maleReference = false,
+        [Description("Treat pseudo-autosomal regions of this build as diploid: grch37 or grch38; requires sampleSex")] string? diploidParXGenome = null,
+        [Description("Add change-point p-values and confidence limits (DNAcopy segments.p)")] bool segmentPValues = false,
+        [Description("segments.p: confidence level of the limits is 1 - confidenceAlpha")] double confidenceAlpha = 0.05,
+        [Description("segments.p: the change point is re-estimated within +/- searchRange probes")] int searchRange = 100,
+        [Description("segments.p: number of permutations of the confidence limits")] int confidencePermutations = 1000)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        var callOptions = ToCallOptions(ploidy, purity, sampleSex, maleReference, diploidParXGenome);
 
         var options = new CircularBinarySegmentation.Options
         {
@@ -3186,29 +3318,65 @@ public partial class AnnotationTools
                 _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
             },
             SmoothOutliers = smoothOutliers,
-            Seed = seed
+            Seed = seed,
+            PValues = segmentPValues
+                ? new CircularBinarySegmentation.SegmentPValueOptions
+                {
+                    Alpha = confidenceAlpha,
+                    SearchRange = searchRange,
+                    Permutations = confidencePermutations
+                }
+                : null
         };
 
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, options, weights)
+            .SegmentCopyNumber(input, options, weights);
+        return new SegmentCopyNumberResult(StructuralVariantAnalyzer
+            .CallCopyNumbers(segments, callOptions)
             .Select(ToDto)
-            .ToList();
-        return new SegmentCopyNumberResult(segments);
+            .ToList());
     }
+
+    private static StructuralVariantAnalyzer.CopyNumberCallOptions ToCallOptions(
+        double ploidy, double purity, string? sampleSex, bool maleReference, string? diploidParXGenome) =>
+        new()
+        {
+            Ploidy = ploidy,
+            Purity = purity,
+            IsSampleFemale = sampleSex?.ToLowerInvariant() switch
+            {
+                null => null,
+                "female" => true,
+                "male" => false,
+                _ => throw new ArgumentException("sampleSex must be female or male.", nameof(sampleSex))
+            },
+            IsHaploidXReference = maleReference,
+            DiploidParXGenome = diploidParXGenome
+        };
 
     /// <summary>Convert non-baseline copy-number segments into deletion / duplication SVs.</summary>
     [McpServerTool(Name = "identify_cnvs", Title = "SV — Identify CNVs", ReadOnly = true)]
-    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants.")]
+    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants. With ploidy or sampleSex the baseline is the copy number expected per chromosome (CNVkit export vcf); otherwise normalCopyNumber.")]
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0,
+        [Description("Ploidy of the sample cells (>= 1); replaces normalCopyNumber")] double? ploidy = null,
+        [Description("Sample sex: female or male; sets the expected copies of chrX / chrY")] string? sampleSex = null,
+        [Description("Pseudo-autosomal build (grch37 or grch38); requires sampleSex")] string? diploidParXGenome = null)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        var variants = StructuralVariantAnalyzer
-            .IdentifyCNVs(segments.Select(FromDto), normalCopyNumber, minLength)
+        var input = segments.Select(FromDto);
+        bool perChromosome = ploidy is not null || sampleSex is not null || diploidParXGenome is not null;
+        if (perChromosome && normalCopyNumber != 2)
+            throw new ArgumentException("Give either normalCopyNumber or ploidy / sampleSex, not both.", nameof(normalCopyNumber));
+
+        var variants = (perChromosome
+                ? StructuralVariantAnalyzer.IdentifyCNVs(
+                    input, ToCallOptions(ploidy ?? 2, 1, sampleSex, false, diploidParXGenome), minLength)
+                : StructuralVariantAnalyzer.IdentifyCNVs(input, normalCopyNumber, minLength))
             .Select(ToDto)
             .ToList();
         return new IdentifyCnvsResult(variants);
@@ -3239,7 +3407,7 @@ public partial class AnnotationTools
         [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
         [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
-        [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
+        [Description("Maximum SV length (nt); unbounded by default")] int maxLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
@@ -3302,7 +3470,7 @@ public partial class AnnotationTools
     [Description("Assemble the junction sequence from the clipped sequences of the split reads of one breakpoint with an overlap-layout-consensus assembler; returns the longest contig, or null without sequences.")]
     public static AssembleBreakpointSequenceResult AssembleBreakpointSequence(
         [Description("Split reads supporting a breakpoint")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Minimum overlap (nt) between assembled fragments")] int minOverlap = 10)
+        [Description("Minimum overlap (nt) between assembled fragments (library default; raise for long clips)")] int minOverlap = 10)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
 
@@ -3312,11 +3480,11 @@ public partial class AnnotationTools
 
     /// <summary>Find shared microhomology at the junction of two flanking sequences.</summary>
     [McpServerTool(Name = "find_microhomology", Title = "SV — Find Microhomology", ReadOnly = true)]
-    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt).")]
+    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (optionally capped at maxLength nt).")]
     public static FindMicrohomologyResult FindMicrohomology(
         [Description("Left flanking sequence (5' side of the junction)")] string leftFlank,
         [Description("Right flanking sequence (3' side of the junction)")] string rightFlank,
-        [Description("Maximum microhomology length to search (nt)")] int maxLength = 20)
+        [Description("Maximum microhomology length to search (nt); bounded only by the flanks by default")] int maxLength = int.MaxValue)
     {
         if (string.IsNullOrEmpty(leftFlank))
             throw new ArgumentException("Left flank cannot be null or empty", nameof(leftFlank));
@@ -3330,6 +3498,27 @@ public partial class AnnotationTools
     // ================================
     // StructuralVariantAnalyzer mapping helpers
     // ================================
+
+    private static StructuralVariantAnalyzer.PairedEndLibrary ToPairedEndLibrary(PairedEndLibraryDto library)
+    {
+        if (library?.ReadPairs is null)
+            throw new ArgumentException("A library has no readPairs.", nameof(library));
+
+        var pairs = library.ReadPairs;
+        bool hasQualities = pairs.Any(p => p.Mapq1 is not null || p.Mapq2 is not null);
+        if (hasQualities && pairs.Any(p => p.Mapq1 is null || p.Mapq2 is null))
+            throw new ArgumentException("Give mapq1 and mapq2 for every read pair of a library, or for none.", nameof(library));
+
+        return new StructuralVariantAnalyzer.PairedEndLibrary(
+            pairs.Select(p => (p.ReadId, p.Chr1, p.Pos1, p.Strand1, p.Chr2, p.Pos2, p.Strand2, p.InsertSize)),
+            library.MeanInsertSize, library.InsertSizeStdDev, library.MatePair)
+        {
+            Name = library.Name,
+            BamFile = library.BamFile,
+            MinMappingQuality = library.MinMappingQuality,
+            MappingQualities = hasQualities ? pairs.Select(p => (p.Mapq1!.Value, p.Mapq2!.Value)).ToList() : null
+        };
+    }
 
     private static StructuralVariantDto ToDto(StructuralVariantAnalyzer.StructuralVariant v) =>
         new(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
@@ -3387,7 +3576,16 @@ public partial class AnnotationTools
         };
 
     private static CopyNumberSegmentDto ToDto(StructuralVariantAnalyzer.CopyNumberSegment s) =>
-        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);
+        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount)
+        {
+            ChangePoint = s.ChangePoint is { } point ? ToDto(point) : null
+        };
+
+    // NaN (undefined) has no JSON representation.
+    private static SegmentChangePointDto ToDto(StructuralVariantAnalyzer.SegmentChangePoint p) =>
+        new(double.IsFinite(p.Statistic) ? p.Statistic : null,
+            double.IsFinite(p.PValue) ? p.PValue : null,
+            p.LowerPosition, p.UpperPosition);
 
     private static StructuralVariantAnalyzer.CopyNumberSegment FromDto(CopyNumberSegmentDto s) =>
         new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);

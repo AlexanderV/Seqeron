@@ -108,7 +108,7 @@
 | F15 | FlavorNullOrEmptyThrows | null / "" region sequence | `ArgumentException` | Input validation |
 | F16 | FlavorBoundariesUnchanged | 30×P region stays `[0,29]`; flavor `ProlineRich` | Start=0, End=29 | Boundaries from TOP-IDP (Campen 2008), unaffected |
 | FS1 | FlavorSubregions two blocks | A10+(RK)7+A11+P13+A10, IDR [0,57], no LC | PPE (9,24), ProlineRich (34,48) | MobiDB-lite v3 code run verbatim |
-| FS2 | FlavorSubregions α-synuclein | TOP-IDP IDRs (10–43,47–66,94–139), no LC | PA (94,104), NPE (111,139); region-level label of 94–139 = PA | MobiDB-lite v3 code run verbatim |
+| FS2 | FlavorSubregions α-synuclein | TOP-IDP IDRs of >= 20 residues (10–43,47–66,94–139; `minRegionLength: 20`), no LC | PA (94,104), NPE (111,139); region-level label of 94–139 = PA | MobiDB-lite v3 code run verbatim |
 | FS3 | LC beats polar | W10+(SQ)10+W10, LC mask 10–29 | LowComplexity (10,29); without mask Polar (9,30) | `consensus.py` priority G → LC → polar |
 | FS4 | Morphology closes short gaps | E12+A3+E12 / E12+A8+E12 | NPE (0,26) / NPE (0,12),(19,31) | `states.py:math_morphology(rmax=5)` |
 | FS5 | Min length 10 within IDR | E30, IDR (5,13) / (5,14) | none / NPE (5,14) | `feature_len_thr=10` |
@@ -138,3 +138,15 @@
 | R7 | missing predictor without `force` names it; wrong-length scores excluded; contracts (thresholds, 0.625) | – |
 
 Real-file parity (not committed): IUPred 1.0 long/short, GlobPlot, DisEMBL equal the programs exactly; consensus regions/sub-regions equal `mobidb_lite` for α-synuclein and p53 (Evidence).
+
+## Audit R3-H1 (B15, F118): ESpritz-D/-N/-X — `DisorderPredictor_Espritz_Tests.cs` (12 tests)
+| id | test | oracle |
+|---|---|---|
+| E1 | `SyntheticEnsemble_EqualsBrnnLibraryDriver_AllRows` (546 rows: random-weight networks, context 1 / shortcut 2 / Atchley input) | Pollastri BRNN library compiled from Porter5, 1e-9 |
+| E2 | `RealModelFiles_EqualBrnnLibraryDriver` D/N/X (8 sequences each; needs `SEQERON_ESPRITZ_DATA`, otherwise ignored) | same, real model files of MobiDB-lite `bin/ESpritz` |
+| E3 | case folding, non-standard letters = zero vectors, thresholds = `MobiDbLiteStateThresholds`, states, member scores, consensus with library scores, invalid inputs, `LoadFromDirectory` | spec / MobiDB-lite `consensus.py` |
+MCP: `PredictMobiDbLiteConsensus_EspritzDirectory_ComputesTheThreeEspritzTracks` (agreement = votes of the driver scores + GlobPlot). Unconfirmed against the original `disbin` programs: Atchley scale, X/U/B/Z handling, first p53 region (Docker package `tools/review/docker/B15/espritz/`).
+
+## Audit R3-A7 (B15): default `minRegionLength`
+
+`PredictDisorder` / `PredictDisorderRegions` / MCP `predict_disorder` default `minRegionLength` is 1 (`DisorderPredictor.CampenMinRegionLength`): Campen et al. 2008 classify single residues and define no minimum region length, so every maximal run is a region; the former default 5 had no source. MobiDB-lite's 20 (`MobiDbLiteMinRegionLength`, `get_regions(min_length=20)`) is passed explicitly. Tests `PredictDisorder_DefaultMinRegionLength_IsOne_EveryMaximalRunIsARegion` and `PredictDisorder_ExplicitMinRegionLength_FiltersTheRuns`: `NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN`, window 3 -> runs [7,9], [14,18], [25,27] with mean scores 0.650810618207732 / 0.7636557990379476 / 0.650810618207732 (independent Python evaluation of the TOP-IDP scale); `minRegionLength` 5 keeps [14,18], 20 none.

@@ -20,10 +20,10 @@ public static partial class OncologyAnalyzer
         /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
         public required ArribaGene Gene { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene)); }
 
-        /// <summary>First base of the exon.</summary>
+        /// <summary>First base of the exon, 0-based.</summary>
         public int Start { get; init; }
 
-        /// <summary>Last base of the exon.</summary>
+        /// <summary>Last base of the exon, 0-based.</summary>
         public int End { get; init; }
 
         /// <summary><c>previous_exon != NULL</c>: the transcript has an exon before this one (in genome coordinates).</summary>
@@ -32,13 +32,13 @@ public static partial class OncologyAnalyzer
         /// <summary><c>next_exon != NULL</c>; <c>true</c> as soon as <see cref="NextExonStart"/> is given.</summary>
         public bool HasNextExon { get => field || NextExonStart is not null; init; }
 
-        /// <summary><c>next_exon-&gt;start</c>: first base of the next exon of the transcript (<c>null</c>: there is none or it is not known). Only <see cref="ArribaExonIndex.GetSplicedDistance"/> needs it.</summary>
+        /// <summary><c>next_exon-&gt;start</c>: first base of the next exon of the transcript, 0-based (<c>null</c>: there is none or it is not known). Only <see cref="ArribaExonIndex.GetSplicedDistance"/> needs it.</summary>
         public int? NextExonStart { get; init; }
 
-        /// <summary><c>coding_region_start</c> (-1 when the transcript is not coding).</summary>
+        /// <summary><c>coding_region_start</c>: lowest coding base of the exon, 0-based (-1 when the exon has none).</summary>
         public int CodingRegionStart { get; init; } = -1;
 
-        /// <summary><c>coding_region_end</c>.</summary>
+        /// <summary><c>coding_region_end</c>: highest coding base of the exon, 0-based (-1 when it has none).</summary>
         public int CodingRegionEnd { get; init; } = -1;
 
         /// <summary><c>transcript</c> and the position of the exon in <see cref="FusionTranscript.Exons"/>; <c>null</c> for exons made by the caller.</summary>
@@ -69,7 +69,7 @@ public static partial class OncologyAnalyzer
                 CopyOrCreate(regions, start - 1);
 
                 // add the feature to all sets between start and end
-                for (int i = LowerBound(regions, end); i >= 0 && regions.Keys[i] >= start; i--)
+                for (int i = SortedSearch.LowerBound(regions, end); i >= 0 && regions.Keys[i] >= start; i--)
                 {
                     regions.Values[i].Add(feature);
                 }
@@ -78,35 +78,14 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        /// <summary>The regions of a contig: last coordinate and features (empty for a contig without features).</summary>
+        /// <summary>The regions of a contig: last coordinate and features (empty for a contig without features). <see cref="SortedSearch"/> finds the region of a position; <c>Count</c> stands for <c>end()</c>.</summary>
         public SortedList<int, List<int>> Regions(int contig) => _contigs.GetValueOrDefault(contig, NoRegions);
 
         public IEnumerable<SortedList<int, List<int>>> AllRegions => _contigs.Values;
 
-        /// <summary><c>lower_bound</c>: index of the first region whose key is not less than <paramref name="key"/>; <c>Count</c> stands for <c>end()</c>.</summary>
-        public static int LowerBound(SortedList<int, List<int>> regions, int key)
-        {
-            IList<int> keys = regions.Keys;
-            int lo = 0, hi = keys.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >>> 1;
-                if (keys[mid] < key)
-                {
-                    lo = mid + 1;
-                }
-                else
-                {
-                    hi = mid;
-                }
-            }
-
-            return lo;
-        }
-
         private static void CopyOrCreate(SortedList<int, List<int>> regions, int key)
         {
-            int at = LowerBound(regions, key);
+            int at = SortedSearch.LowerBound(regions, key);
             if (at == regions.Count)
             {
                 regions[key] = new List<int>();
@@ -126,7 +105,7 @@ public static partial class OncologyAnalyzer
             SortedList<int, List<int>> regions = Regions(contig);
             if (start == end)
             {
-                int at = LowerBound(regions, start);
+                int at = SortedSearch.LowerBound(regions, start);
                 return at != regions.Count ? regions.Values[at] : [];
             }
 
@@ -136,7 +115,7 @@ public static partial class OncologyAnalyzer
             }
 
             IReadOnlyList<int> atStart = [], atEnd = [];
-            int ps = LowerBound(regions, start);
+            int ps = SortedSearch.LowerBound(regions, start);
             if (ps != regions.Count)
             {
                 atStart = regions.Values[ps];
@@ -146,7 +125,7 @@ public static partial class OncologyAnalyzer
                 }
             }
 
-            int pe = LowerBound(regions, end);
+            int pe = SortedSearch.LowerBound(regions, end);
             if (pe != regions.Count)
             {
                 atEnd = regions.Values[pe];
@@ -231,7 +210,7 @@ public static partial class OncologyAnalyzer
         /// <summary>
         /// <c>get_annotation_by_coordinate</c> on the exon index: for a single position the exons of the index bucket; for a range the intersection of the exons
         /// at the start (bucket and, within 2 bases, the next one) and at the end (bucket and, within 2 bases, the previous one), or their union when the intersection is empty
-        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>).
+        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>). Positions are 0-based.
         /// </summary>
         public HashSet<ArribaExon> GetExons(int contig, int start, int end) => _index.Find(contig, start, end).Select(i => _exons[i]).ToHashSet();
 
@@ -264,13 +243,13 @@ public static partial class OncologyAnalyzer
         /// <summary>
         /// <c>is_breakpoint_spliced</c>: the breakpoint is within <see cref="ArribaMaxSpliceSiteDistance"/> of an exon boundary of the gene
         /// (start for <see cref="BreakpointDirection.Upstream"/>, end for <see cref="BreakpointDirection.Downstream"/>) that is not a terminal one
-        /// (unless the transcript has a single coding exon or the exon boundary is coding), looked up in the index bucket of the breakpoint and its two neighbours.
+        /// (unless the transcript has a single coding exon or the exon boundary is coding), looked up in the index bucket of the breakpoint and its two neighbours. The breakpoint is 0-based.
         /// </summary>
         public bool IsBreakpointSpliced(ArribaGene gene, BreakpointDirection direction, int breakpoint)
         {
             ArgumentNullException.ThrowIfNull(gene);
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
-            int at = ArribaRegionIndex.LowerBound(regions, breakpoint);
+            int at = SortedSearch.LowerBound(regions, breakpoint);
             for (int i = Math.Max(at - 1, 0); i <= at + 1 && i < regions.Count; i++)
             {
                 if (NearSpliceSite(gene, direction, breakpoint, regions.Values[i]))
@@ -287,8 +266,8 @@ public static partial class OncologyAnalyzer
         /// exon of that transcript, unless the next exon lies beyond the second position. Contigs without exons give the plain distance.
         /// </summary>
         /// <param name="contig">Contig of both positions.</param>
-        /// <param name="position1">One position.</param>
-        /// <param name="position2">The other position (in any order).</param>
+        /// <param name="position1">One position, 0-based.</param>
+        /// <param name="position2">The other position (in any order), 0-based.</param>
         /// <param name="gene">The gene whose introns are skipped.</param>
         /// <exception cref="InvalidOperationException">An exon of the gene in this range has a next exon (<see cref="ArribaExon.HasNextExon"/>), but <see cref="ArribaExon.NextExonStart"/> was not given.</exception>
         public int GetSplicedDistance(int contig, int position1, int position2, ArribaGene gene)
@@ -301,7 +280,7 @@ public static partial class OncologyAnalyzer
 
             SortedList<int, List<int>> regions = _index.Regions(contig);
             int distance = 0;
-            int region = ArribaRegionIndex.LowerBound(regions, position1);
+            int region = SortedSearch.LowerBound(regions, position1);
             if (region != regions.Count && regions.Keys[region] < position2)
             {
                 distance += regions.Keys[region] - position1; // to the next exon boundary
@@ -359,7 +338,7 @@ public static partial class OncologyAnalyzer
             ArgumentNullException.ThrowIfNull(gene);
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
             int intronicBases = 0, previousPosition = gene.Start;
-            for (int region = ArribaRegionIndex.LowerBound(regions, gene.Start); region != regions.Count && regions.Keys[region] <= gene.End; region++)
+            for (int region = SortedSearch.LowerBound(regions, gene.Start); region != regions.Count && regions.Keys[region] <= gene.End; region++)
             {
                 foreach (int i in regions.Values[region])
                 {
@@ -389,7 +368,7 @@ public static partial class OncologyAnalyzer
         {
             var sites = new List<int>();
             SortedList<int, List<int>> regions = _index.Regions(gene.Contig);
-            for (int i = ArribaRegionIndex.LowerBound(regions, gene.Start); i < regions.Count && regions.Keys[i] <= gene.End; i++)
+            for (int i = SortedSearch.LowerBound(regions, gene.Start); i < regions.Count && regions.Keys[i] <= gene.End; i++)
             {
                 if (IsBreakpointSpliced(gene, BreakpointDirection.Downstream, regions.Keys[i]))
                 {
@@ -435,10 +414,10 @@ public static partial class OncologyAnalyzer
             _index = new ArribaRegionIndex(_genes.Select(g => (g.Contig, g.Start, g.End)));
         }
 
-        /// <summary>The genes that contain a position; fits <see cref="ArribaGenesAt"/>.</summary>
+        /// <summary>The genes that contain a 0-based position; fits <see cref="ArribaGenesAt"/>.</summary>
         public IReadOnlyList<ArribaGene> GetGenes(int contig, int position) => GetGenes(contig, position, position);
 
-        /// <summary>The genes of an alignment from <paramref name="start"/> to <paramref name="end"/>: those at both ends (within 2 bases) or, when no gene is at both, those at either end.</summary>
+        /// <summary>The genes of an alignment from <paramref name="start"/> to <paramref name="end"/> (0-based, inclusive): those at both ends (within 2 bases) or, when no gene is at both, those at either end.</summary>
         public IReadOnlyList<ArribaGene> GetGenes(int contig, int start, int end) => _index.Find(contig, start, end).Select(i => _genes[i]).ToArray();
 
         /// <summary>Positions of the genes in the list instead of the genes.</summary>
@@ -451,7 +430,7 @@ public static partial class OncologyAnalyzer
         internal int? NextBoundary(int contig, int position)
         {
             SortedList<int, List<int>> regions = _index.Regions(contig);
-            int at = ArribaRegionIndex.LowerBound(regions, position);
+            int at = SortedSearch.LowerBound(regions, position);
             return at != regions.Count ? regions.Keys[at] : null;
         }
     }
@@ -517,8 +496,8 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="annotation">Gene models.</param>
     /// <param name="contigNames">
-    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of genes that the list lacks get the next ids in
-    /// the order of the genes and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
+    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of the annotation that the list lacks get the
+    /// next ids in the order of the first line that names a gene on them, also for genes that are left out, and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
     /// </param>
     /// <param name="assembly">Contig id to reference sequence, to leave out genes beyond the end of a contig; <c>null</c>: no such check.</param>
     /// <exception cref="ArgumentException">A contig name is <c>null</c> or occurs twice, or a gene has a coordinate beyond the 32 bits of Arriba.</exception>
@@ -538,16 +517,15 @@ public static partial class OncologyAnalyzer
             }
         }
 
+        foreach (string name in annotation.Contigs.Where(name => contigIds.TryAdd(name, contigs.Count)))
+        {
+            contigs.Add(name);
+        }
+
         var models = new List<(FusionGene Gene, int Contig)>();
         foreach (FusionGene gene in annotation.Genes)
         {
-            string name = NormalizeContig(gene.Chromosome);
-            if (!contigIds.TryGetValue(name, out int contig))
-            {
-                contigIds[name] = contig = contigs.Count;
-                contigs.Add(name);
-            }
-
+            int contig = contigIds[NormalizeContig(gene.Chromosome)];
             if (gene.AnnotatedEnd > int.MaxValue || gene.Start < 1)
             {
                 throw new ArgumentException($"Gene {gene.GeneId} has coordinates outside 1..{int.MaxValue}.", nameof(annotation));
@@ -567,7 +545,7 @@ public static partial class OncologyAnalyzer
             {
                 for (int e = 0; e < transcript.Exons.Count; e++)
                 {
-                    (int order, int owner) = transcript.ExonRecords[e];
+                    (int order, int owner, _, _) = transcript.ExonRecords[e];
                     if (owner == models[g].Gene.Order)
                     {
                         records.Add((order, g, transcript, e));
@@ -609,10 +587,11 @@ public static partial class OncologyAnalyzer
         {
             IReadOnlyList<FusionExon> exons = r.Transcript.Exons;
             FusionExon exon = exons[r.Exon];
+            FusionExonRecord record = r.Transcript.ExonRecords[r.Exon];
             return new ArribaExon
             {
-                Gene = genes[r.Gene], Start = (int)exon.Start - 1, End = (int)exon.End - 1, HasPreviousExon = r.Exon > 0,
-                NextExonStart = r.Exon + 1 < exons.Count ? (int)exons[r.Exon + 1].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1, Source = (r.Transcript, r.Exon)
+                Gene = genes[r.Gene], Start = (int)exon.Start - 1, End = (int)exon.End - 1, HasPreviousExon = record.Previous is not null,
+                NextExonStart = record.Next is { } next ? (int)exons[next].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1, Source = (r.Transcript, r.Exon)
             };
         }).ToArray();
         return new ArribaGeneAnnotation(genes, new ArribaExonIndex(exonRecords, index), contigs);

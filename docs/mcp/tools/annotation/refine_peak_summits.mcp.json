@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.RefinePeakSummits",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L333",
   "description": "Move each peak summit to the position that maximises the SPP-style strand-balance score 2*sqrt(Wleft*Cright) - Wright - Cleft over the 5' ends of + and - reads within windowSize bp, scanning the peak extended by windowSize on both sides (macs3 refinepeak). Peaks scoring above the cutoff are named *_R, others *_F. Verified against macs3 3.1.0 output.",
   "inputSchema": {
     "type": "object",

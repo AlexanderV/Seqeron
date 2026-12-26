@@ -23,7 +23,7 @@ public class OncologyAnalyzer_FusionBiopythonCrossCheck_Tests
         {
             var p = OncologyAnalyzer.PredictFusionProtein(new Break("A", "B", Site.Cds, Site.Cds, v.C5, v.Off3), (v.Cds5, v.Cds3));
             Assert.That(p.Peptide, Is.EqualTo(v.Peptide), $"{v.C5}/{v.Off3}");
-            Assert.That(p.HasPrematureStop, Is.EqualTo(v.StopIdx >= 0));
+            Assert.That(p.HasPrematureStop, Is.EqualTo(v.StopIdx >= 0 && v.StopIdx < p.ChimericCds.Length / 3 - 1), "a stop codon at the end of the CDS is not premature (WP28, A3-3)");
         }
     }
 

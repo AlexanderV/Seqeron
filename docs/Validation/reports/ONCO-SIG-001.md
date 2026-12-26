@@ -6,6 +6,7 @@
   (`src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs:2113-2261`)
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS-WITH-NOTES (test-coverage gap found and fixed in-session; no code/description defect)
+- **Current state:** the section "Rounds 2 to 4 of the B23 review" at the end. The text in between has the verdicts and line numbers of 2026-06-16.
 
 ## Stage A — Description
 
@@ -123,3 +124,14 @@ branches + two validation branches untested), completely fixed this session. Log
 - Stage B: ✅. A Python port of the fold in `SigProfilerMatrixGenerator/scripts/MutationMatrixGenerator.py` over all 192 (5', REF, ALT, 3') inputs equals `ClassifySbsContext` 192/192; the 96 labels equal the row labels of `COSMIC_v3.4_SBS_GRCh37.txt`.
 - No numeric change. The private `Complement` helper was replaced by the canonical `SequenceExtensions.GetComplementBase`.
 - The code now lives in `OncologyAnalyzer.Signatures.cs`; the `OncologyAnalyzer.cs` line numbers above are historical.
+
+## Rounds 2 to 4 of the B23 review (2026-12-25 to 2026-12-26)
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the numbers of cases and mutants of every package.
+
+- **From variants to the catalog (F111, WP22):** the unit classified contexts that the caller had cut out; there was no path from (contig, position, reference, alternate). `Build96ContextCatalog(variants, referenceSequence)` follows SigProfilerMatrixGenerator 1.6.0 with the reasons for skipped variants. Oracle: `convertVCF`, `catalogue_generator_single` and `matrix_generator` of the unmodified program on 1 130 random cases: 0 differences in catalogs, `total_analyzed` and `skipped_count`; the count per reason is compared in the 752 cases without adjacent substitutions. 5 of 5 mutants fail a test.
+- **Channel order and labels (F114, WP22):** `EnumerateSbs96ChannelsInFileOrder`, `ToChannelVector`, `ToLabelledCatalog`, `ReadSignatureMatrix` for the COSMIC and `.SBS96` layout. Since F176 (WP33) every later step (`FitSignatures`, `FitSignaturesGreedy`, `ExtractSignatures`, `SelectRank`, `BootstrapExposures`, `MatchToReferenceSignatures`, `DecomposeAndAssignSignatures`) takes the labelled catalog and aligns the channels by label.
+- **Chain (F125, WP24):** 12 stored cases with 4 508 variants and 48 catalogs run from the variants to the active processes against the original programs.
+- **SBS-1536 (F183, WP34):** `Build1536ContextCatalog` with the rules and the code of `Build96ContextCatalog`, `CollapseToSbs96`, and `Classified` with the channel of every counted substitution, which `SignatureAssignment.GetMutationProbabilities` joins. The same 1 130 cases: 0 differences in the 1 536 channels, and 0 in the channel of each substitution in the 1 129 cases for which the original writes it. Catalogs of doublets, indels, copy number and structural variants are proposed as units ONCO-SIGDBS-001, -SIGID-001, -SIGCN-001 and -SIGSV-001.
+- Documented deviation: the original compares whole VCF lines, so records that differ only in ID, QUAL or INFO are duplicates here and not there. Not covered: contexts of 192, 288 or 384 channels (transcribed strand), doublets and indels.
+- **Verdict after round 4:** Stage A ✅, Stage B ✅.

@@ -83,10 +83,10 @@ WebFetch of the PMC text.
 | Canonical designation | `BCR::ABL1` |
 | Reciprocal (different fusion) | `ABL1::BCR` |
 
-### Dataset: Caller-supplied known-fusion list (illustrative; lists are NOT bundled with the library)
+### Dataset: Caller-supplied known-fusion list (illustrative)
 
 **Source:** designations are formatted per Bruford et al. (2021); membership is caller-supplied
-(Mitelman / COSMIC / ChimerDB are NOT fabricated or bundled — see Assumption 1).
+or comes from the bundled Mitelman list (`GetBundledMitelmanFusions`, F57); COSMIC and ChimerDB are not bundled — see Assumption 1.
 
 | Designation | Annotation (caller-supplied label) |
 |-------------|------------------------------------|
@@ -97,9 +97,8 @@ WebFetch of the PMC text.
 
 ## Assumptions
 
-1. **ASSUMPTION: Known-fusion membership is caller-supplied** — The library does not bundle Mitelman, COSMIC,
-   or ChimerDB content (licensing + curation are out of scope; per the unit mandate). `MatchKnownFusions`
-   takes the known-fusion set as a parameter. Only the *designation format* and the *directional 5′/3′ keying*
+1. **ASSUMPTION: Known-fusion membership is caller-supplied** — `MatchKnownFusions`
+   takes the known-fusion set as a parameter. The library has one ready-made set, the Mitelman fusions in the lists of Arriba (`GetBundledMitelmanFusions`, F57); it does not bundle COSMIC or ChimerDB (licences). Only the *designation format* and the *directional 5′/3′ keying*
    are evidence-defined (Bruford et al. 2021); the set contents are the caller's responsibility. This makes
    the unit a Framework algorithm: format/keying are source-backed, data is supplied.
 2. **ASSUMPTION: Symbol case-insensitivity** — HGNC approved symbols are case-defined (uppercase Latin), but
@@ -140,3 +139,6 @@ WebFetch of the PMC text.
   2d6975f9c9379085d67f44cf45eac15f; 542 pairs, 624 range lines), `known_fusions_hg19_hs37d5_GRCh37_v2.5.1.tsv.gz` (md5 2f063a0065c1c88d86c859b924d8d590; 545 pairs, 606 range lines),
   `LICENSE` ("License of arriba (code & executable), documentation, and database files": MIT/Expat) and `database/CREDITS` (source: Mitelman Database 2020); and
   https://mitelmandatabase.isb-cgc.org/about ("licensed under a Creative Commons Attribution 4.0 International License"). Both files are bundled unmodified with the notices.
+
+- **2026-12-26 (B23 WP33, A4-5)**: `MatchKnownFusions` for the events and rows of `RunArriba`. Order of the genes: `output_fusions.cpp` (`gene_5` is gene 2 when `transcript_start` is `TRANSCRIPT_START_GENE2`); ambiguity: `recover_known_fusions.cpp` (`transcript_start_ambiguous`, and not on one contig closer than 1 Mb),
+  the same function as in the port of this filter. Arriba itself matches coordinates, not names, and writes the tags of `-t` (`ArribaOptions.Tags`).

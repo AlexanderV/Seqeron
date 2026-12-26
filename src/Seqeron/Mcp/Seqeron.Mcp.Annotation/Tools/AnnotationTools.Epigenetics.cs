@@ -67,6 +67,12 @@ public record DiscordantPairDto(MethylationSiteDto Top, MethylationSiteDto Botto
 public record MergeMethylationStrandsResult(
     IReadOnlyList<MethylationSiteDto> Sites, IReadOnlyList<DiscordantPairDto> DiscordantPairs);
 
+/// <summary>Result of filter_methylation_by_coverage.</summary>
+public record FilterMethylationByCoverageResult(IReadOnlyList<MethylationSiteDto> Sites);
+
+/// <summary>Result of normalize_methylation_coverage: one site list per input sample, in input order.</summary>
+public record NormalizeMethylationCoverageResult(IReadOnlyList<IReadOnlyList<MethylationSiteDto>> Samples);
+
 /// <summary>
 /// MCP tools for the epigenetic clocks, the ChromHMM model layer and the remaining public
 /// <see cref="EpigeneticsAnalyzer"/> methods; every tool delegates to the library.
@@ -230,22 +236,24 @@ public partial class AnnotationTools
 
     /// <summary>ChromHMM MakeSegmentation.</summary>
     [McpServerTool(Name = "segment_chromatin_states", Title = "Epigenetics — Segment Chromatin States", ReadOnly = true)]
-    [Description("Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools.")]
+    [Description("Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools. many / scaleBeta are the jar's -many and -scalebeta numerical switches (default: neither, as the jar).")]
     public static SegmentChromatinStatesResult SegmentChromatinStates(
         [Description("Binarized bins in genomic order, one 0/1/2 value per mark in the model's mark order (see marks in the result)")] int[][] bins,
         [Description("'Roadmap18' (default) or 'Roadmap15'; ignored with modelText")] string model = "Roadmap18",
         [Description("ChromHMM model file text to use instead of the embedded models")] string? modelText = null,
         [Description("Bin size in bp (ChromHMM default 200)")] int binSize = 200,
         [Description("Chromosome name written on the segments")] string chromosome = "chr1",
-        [Description("Also return the posterior probability of every state for every bin")] bool includePosteriors = false)
+        [Description("Also return the posterior probability of every state for every bin")] bool includePosteriors = false,
+        [Description("-many: numerically stable emission procedure (several hundred marks)")] bool many = false,
+        [Description("-scalebeta: rescale the backward variables by their sum, floor alpha/beta at 1e-300")] bool scaleBeta = false)
     {
         ArgumentNullException.ThrowIfNull(bins);
         var (hmm, _) = SelectChromHmm(model, modelText);
         var rows = bins.Select(b => (IReadOnlyList<int>)b).ToList();
-        var segments = EpigeneticsAnalyzer.SegmentChromatinStates(hmm, rows, binSize)
+        var segments = EpigeneticsAnalyzer.SegmentChromatinStates(hmm, rows, binSize, many, scaleBeta)
             .Select(s => new ChromatinStateSegmentDto(chromosome, s.Start, s.End, s.StateIndex + 1, s.StateName))
             .ToList();
-        return new SegmentChromatinStatesResult(hmm.MarkNames, segments, includePosteriors ? hmm.Posterior(rows) : null);
+        return new SegmentChromatinStatesResult(hmm.MarkNames, segments, includePosteriors ? hmm.Posterior(rows, many, scaleBeta) : null);
     }
 
     /// <summary>ChromHMM BinarizeSignal.</summary>
@@ -348,6 +356,38 @@ public partial class AnnotationTools
             discordant.Select(p => new DiscordantPairDto(ToDto(p.Top), ToDto(p.Bottom))).ToList());
     }
 
+    /// <summary>methylKit filterByCoverage for one sample.</summary>
+    [McpServerTool(Name = "filter_methylation_by_coverage", Title = "Epigenetics — Filter Methylation Sites by Coverage", ReadOnly = true)]
+    [Description("methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with coverage >= loCount and < hiCount; loPerc / hiPerc (0..100, R quantile type 7 of the sample's coverage) override the count cut-offs. Use hiPerc (e.g. 99.9) to remove PCR-duplicate artefacts and loCount (e.g. 10) for better statistics. Sites of coverage 0 are dropped when any cut-off is given.")]
+    public static FilterMethylationByCoverageResult FilterMethylationByCoverage(
+        [Description("The sample's methylation sites")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Lower coverage cut-off, inclusive (lo.count)")] double? loCount = null,
+        [Description("Lower coverage percentile 0..100 (lo.perc; overrides loCount)")] double? loPerc = null,
+        [Description("Upper coverage cut-off, exclusive (hi.count)")] double? hiCount = null,
+        [Description("Upper coverage percentile 0..100 (hi.perc; overrides hiCount)")] double? hiPerc = null)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        return new FilterMethylationByCoverageResult(
+            EpigeneticsAnalyzer.FilterByCoverage(sites.Select(FromDto), loCount, loPerc, hiCount, hiPerc).Select(ToDto).ToList());
+    }
+
+    /// <summary>methylKit normalizeCoverage across samples.</summary>
+    [McpServerTool(Name = "normalize_methylation_coverage", Title = "Epigenetics — Normalize Methylation Coverage", ReadOnly = true)]
+    [Description("methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the sample's median (default) or mean coverage, rounding with R's round-half-to-even; methylated and unmethylated counts are rescaled and rounded separately, and a returned site carries coverage = methylated' + unmethylated'.")]
+    public static NormalizeMethylationCoverageResult NormalizeMethylationCoverage(
+        [Description("One site list per sample")] IReadOnlyList<IReadOnlyList<MethylationSiteDto>> samples,
+        [Description("'median' (default) or 'mean'")] string method = "median")
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        var kind = ParseDmrChoice(method, nameof(method),
+            ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+            ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean));
+        if (samples.Any(static s => s is null))
+            throw new ArgumentException("A sample is null.", nameof(samples));
+        var normalized = EpigeneticsAnalyzer.NormalizeCoverage(samples.Select(s => s.Select(FromDto)).ToList(), kind);
+        return new NormalizeMethylationCoverageResult(normalized.Select(s => (IReadOnlyList<MethylationSiteDto>)s.Select(ToDto).ToList()).ToList());
+    }
+
     private static (EpigeneticsAnalyzer.ChromHmmModel Model, Func<string, EpigeneticsAnalyzer.ChromatinState>? Collapse)
         SelectChromHmm(string model, string? modelText)
     {
@@ -398,7 +438,7 @@ public partial class AnnotationTools
 
     /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
     [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
-    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).")]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Not provided: FRAG/binary BAM input (use parse_alignment_reads for BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text and BAMPE SAM text).")]
     public static CallPeaksResult CallPeaks(
         [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
         [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
@@ -430,7 +470,9 @@ public partial class AnnotationTools
         [Description("Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1")] double broadCutoff = 0.1,
         [Description("Return the cutoff analysis table (--cutoff-analysis); default false")] bool cutoffAnalysis = false,
         [Description("Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false")] bool downSample = false,
-        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null)
+        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null,
+        [Description("Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes)")] double? ratio = null,
+        [Description("Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false")] bool spmr = false)
     {
         ArgumentNullException.ThrowIfNull(treatment);
 
@@ -464,6 +506,8 @@ public partial class AnnotationTools
             CutoffAnalysis = cutoffAnalysis,
             DownSample = downSample,
             Seed = seed,
+            ScalingRatio = ratio,
+            Spmr = spmr,
         };
 
         var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
@@ -484,12 +528,12 @@ public partial class AnnotationTools
             result.UsedTreatmentTotal, result.UsedControlTotal);
     }
 
-    /// <summary>Parse BED / BEDPE / SAM text into call_peaks intervals (MACS3 parsers).</summary>
-    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse BED/BEDPE/SAM Reads (MACS3)", ReadOnly = true)]
-    [Description("Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.")]
+    /// <summary>Parse BED / BEDPE / SAM / ELAND / ELANDMULTI / ELANDEXPORT / BOWTIE / BAMPE text into call_peaks intervals (MACS3 parsers).</summary>
+    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse Alignment Reads (MACS3 -f formats)", ReadOnly = true)]
+    [Description("Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments from SAM text records: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary BAM is not parsed here.")]
     public static ParsedAlignmentReadsResult ParseAlignmentReads(
-        [Description("File text (BED, BEDPE or SAM)")] string text,
-        [Description("Format: BED, BEDPE or SAM")] string format = "BED")
+        [Description("File text (in the given format; for BAMPE the SAM text of a paired-end BAM)")] string text,
+        [Description("Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE (SAM text)")] string format = "BED")
     {
         ArgumentNullException.ThrowIfNull(text);
         var parsed = (format ?? "").ToUpperInvariant() switch
@@ -497,7 +541,12 @@ public partial class AnnotationTools
             "BED" => EpigeneticsAnalyzer.ParseBedReads(text),
             "BEDPE" => EpigeneticsAnalyzer.ParseBedpeFragments(text),
             "SAM" => EpigeneticsAnalyzer.ParseSamReads(text),
-            _ => throw new ArgumentException("format must be BED, BEDPE or SAM.", nameof(format)),
+            "ELAND" => EpigeneticsAnalyzer.ParseElandReads(text),
+            "ELANDMULTI" => EpigeneticsAnalyzer.ParseElandMultiReads(text),
+            "ELANDEXPORT" => EpigeneticsAnalyzer.ParseElandExportReads(text),
+            "BOWTIE" => EpigeneticsAnalyzer.ParseBowtieReads(text),
+            "BAMPE" => EpigeneticsAnalyzer.ParseSamFragments(text),
+            _ => throw new ArgumentException("format must be BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE.", nameof(format)),
         };
         return new ParsedAlignmentReadsResult(
             parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList(),
@@ -533,6 +582,172 @@ public partial class AnnotationTools
             .Select(r => new BedGraphRecordDto(r.Chromosome, r.Start, r.End, r.Value)).ToList();
     }
 
+    private static EpigeneticsAnalyzer.ParsedReads ToParsedReads(IReadOnlyList<ReadIntervalDto> reads, bool pairedEnd, int? tagSize)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        return EpigeneticsAnalyzer.CreateParsedReads(reads.Select(ToInterval), pairedEnd, tagSize);
+    }
+
+    private static List<ReadIntervalDto> ToDtos(EpigeneticsAnalyzer.ParsedReads parsed) =>
+        parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList();
+
+    private static List<BedGraphRecordDto> ToDtos(IEnumerable<EpigeneticsAnalyzer.BedGraphRecord> rows) =>
+        rows.Select(r => new BedGraphRecordDto(r.Chromosome, r.Start, r.End, r.Value)).ToList();
+
+    /// <summary>Remove duplicate reads (MACS3 filterdup).</summary>
+    [McpServerTool(Name = "filter_duplicate_reads", Title = "Epigenetics — Filter Duplicate Reads (MACS3 filterdup)", ReadOnly = true)]
+    [Description("macs3 filterdup: keep at most N reads per strand and 5' position (fragments with the same left and right end when pairedEnd), N = keepDuplicates: 'auto' (default; the smallest x with P(Binomial(reads, 1/effectiveGenomeSize) <= x) > 1 - pValue), 'all' (nothing removed) or an integer (the first read of a position is always kept, also for 0). Returns the kept reads as MACS3 stores them (single-end 5' ends extended to the tag size, + strand then - strand, chromosomes in ordinal order), the counts and the BED text of macs3 filterdup -o. MACS3 3.1.0 ignores -p in the auto rule; this tool honours pValue (identical at the default 1e-5). Verified against macs3 3.1.0 output on 20 inputs.")]
+    public static FilterDuplicateReadsResult FilterDuplicateReads(
+        [Description("Reads (0-based half-open, with strand) or, with pairedEnd, fragments (parse_alignment_reads output)")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("The intervals are sequenced fragments (-f BEDPE); default false")] bool pairedEnd = false,
+        [Description("--keep-dup: 'auto', 'all' or a non-negative integer; default auto")] string keepDuplicates = "auto",
+        [Description("Effective genome size (-g) of the auto rule; default 2913022398 (hs)")] double effectiveGenomeSize = 2_913_022_398,
+        [Description("p-value of the auto rule (-p); default 1e-5")] double pValue = 1e-5,
+        [Description("Tag size of the output (-s); default the mean length of the first 10 reads")] int? tagSize = null)
+    {
+        var parsed = ToParsedReads(reads, pairedEnd, tagSize);
+        var mode = (keepDuplicates ?? "").Trim().ToLowerInvariant();
+        int? limit = null;
+        if (mode is not ("auto" or "all"))
+        {
+            if (!int.TryParse(mode, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n))
+                throw new ArgumentException("keepDuplicates must be auto, all or a non-negative integer.", nameof(keepDuplicates));
+            limit = n;
+        }
+        var options = new EpigeneticsAnalyzer.DuplicateFilterOptions
+        {
+            EffectiveGenomeSize = effectiveGenomeSize,
+            PValue = pValue,
+            TagSize = tagSize,
+            AutoKeepDuplicates = mode == "auto",
+            KeepDuplicates = limit,
+        };
+        var result = EpigeneticsAnalyzer.FilterDuplicateReads(parsed, options);
+        return new FilterDuplicateReadsResult(
+            ToDtos(result.Reads), result.TotalBefore, result.TotalAfter, result.MaxDuplicates, result.Reads.TagSize, pairedEnd,
+            EpigeneticsAnalyzer.FormatReadsAsBed(result.Reads));
+    }
+
+    /// <summary>Randomly sample reads (MACS3 randsample).</summary>
+    [McpServerTool(Name = "random_sample_reads", Title = "Epigenetics — Random Sample Reads (MACS3 randsample)", ReadOnly = true)]
+    [Description("macs3 randsample: keep a random subset of the reads, percentage percent of them or number of them (converted to a percentage of the total). Every chromosome and strand is shuffled with numpy's RandomState seeded by seed, cut to int(round(n * fraction, 5)) and sorted again, so the result equals macs3's for the same seed (single-end: np.random.seed; paired-end: RandomState(MT19937(SeedSequence(seed)))). MACS3 3.1.0 visits single-end chromosomes in the order of a hash-randomised Python set; this tool uses ordinal order (what macs3 gives for the PYTHONHASHSEED values that produce that order). Verified against macs3 3.1.0 output.")]
+    public static ParsedAlignmentReadsResult RandomSampleReads(
+        [Description("Reads or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("Percentage of the reads to keep (-p), in (0, 100]; exclusive with number")] double? percentage = null,
+        [Description("Number of reads to keep (-n), at most the total; exclusive with percentage")] long? number = null,
+        [Description("Random seed (--seed), non-negative; omit for an unseeded run")] int? seed = null,
+        [Description("The intervals are sequenced fragments (-f BEDPE); default false")] bool pairedEnd = false,
+        [Description("Tag size of the output; default the mean length of the first 10 reads")] int? tagSize = null)
+    {
+        var sampled = EpigeneticsAnalyzer.RandomSampleReads(ToParsedReads(reads, pairedEnd, tagSize), percentage, number, seed);
+        return new ParsedAlignmentReadsResult(ToDtos(sampled), sampled.TagSize, sampled.PairedEnd, sampled.Reads.Count);
+    }
+
+    /// <summary>Predict the fragment size of a library (MACS3 predictd).</summary>
+    [McpServerTool(Name = "predict_fragment_size", Title = "Epigenetics — Predict Fragment Size (MACS3 predictd)", ReadOnly = true)]
+    [Description("macs3 predictd: the fragment size d of a library. Single-end: the paired-peak cross-correlation model of callpeak without duplicate filtering (needs >= 100 paired plus/minus-strand peaks, else an error as in MACS3); also returns the other candidate maxima. Paired-end: the mean fragment length (MACS3 ignores genome size, bandwidth and the other options there). Verified against macs3 3.1.0 on 10 simulated libraries.")]
+    public static PredictedFragmentSizeResult PredictFragmentSize(
+        [Description("Reads or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("The intervals are sequenced fragments (-f BEDPE); default false")] bool pairedEnd = false,
+        [Description("Effective genome size (-g); default 2913022398 (hs)")] double effectiveGenomeSize = 2_913_022_398,
+        [Description("Model band width (--bw); default 300")] int bandWidth = 300,
+        [Description("Minimum fragment size candidate (--d-min); default 20")] int minFragmentSize = 20,
+        [Description("Lower fold-enrichment bound of model peaks (-m); default 5")] int modelFoldLower = 5,
+        [Description("Upper fold-enrichment bound of model peaks (-m); default 50")] int modelFoldUpper = 50,
+        [Description("Tag size (-s); default the mean length of the first 10 reads")] int? tagSize = null)
+    {
+        var p = EpigeneticsAnalyzer.PredictFragmentSize(
+            ToParsedReads(reads, pairedEnd, tagSize), effectiveGenomeSize, bandWidth, minFragmentSize, modelFoldLower, modelFoldUpper, tagSize);
+        return new PredictedFragmentSizeResult(p.FragmentSize, p.AlternativeSizes, p.TagSize, p.TotalTags, p.PairedPeaks);
+    }
+
+    /// <summary>Pile up reads into a bedGraph track (MACS3 pileup).</summary>
+    [McpServerTool(Name = "pileup_reads", Title = "Epigenetics — Pileup Reads (MACS3 pileup)", ReadOnly = true)]
+    [Description("macs3 pileup: the coverage track of the reads extended from their 5' ends by extensionSize (single-end: +strand to the right, -strand to the left; with bothDirections each read is extended extensionSize on both sides of its 5' end, i.e. -B), or the fragment coverage for paired-end input. Returns bedGraph rows (chromosome, start, end, value; neighbouring equal values merged; chromosomes in order of first appearance for single-end, sorted for paired-end, as MACS3). Verified against macs3 3.1.0 on 8 libraries.")]
+    public static IReadOnlyList<BedGraphRecordDto> PileupReads(
+        [Description("Reads or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> reads,
+        [Description("The intervals are sequenced fragments (-f BEDPE); default false")] bool pairedEnd = false,
+        [Description("Extension size (--extsize); default 200")] int extensionSize = 200,
+        [Description("Extend to both sides of the 5' end (-B/--both-direction); default false")] bool bothDirections = false)
+    {
+        return ToDtos(EpigeneticsAnalyzer.PileupReads(ToParsedReads(reads, pairedEnd, null), extensionSize, bothDirections));
+    }
+
+    /// <summary>Operate on a bedGraph track (MACS3 bdgopt).</summary>
+    [McpServerTool(Name = "bedgraph_operate", Title = "Epigenetics — bedGraph Operation (MACS3 bdgopt)", ReadOnly = true)]
+    [Description("macs3 bdgopt: modify the score column of a bedGraph track with multiply, add, max (larger of value and parameter), min, or p2q (-log10 p-values to -log10 Benjamini-Hochberg q-values over the length-weighted scores; no parameter). Arithmetic in double, stored as float32; multiply/add/max/min do not merge rows, p2q does. MACS3 3.1.0 has the BH rank update of p2q commented out (q = p - log10(N)); this tool implements the documented rank version of MACS2 2.2.9.1 / MACS3 3.0.2, against which it is verified.")]
+    public static IReadOnlyList<BedGraphRecordDto> BedGraphOperate(
+        [Description("bedGraph text (chrom start end value; track/#/browse lines skipped)")] string bedGraph,
+        [Description("Method: multiply, add, max, min or p2q")] string method,
+        [Description("The parameter of multiply/add/max/min (-p); ignored by p2q; default 0")] double parameter = 0)
+    {
+        ArgumentNullException.ThrowIfNull(bedGraph);
+        var op = (method ?? "").ToLowerInvariant() switch
+        {
+            "multiply" => EpigeneticsAnalyzer.BedGraphOperation.Multiply,
+            "add" => EpigeneticsAnalyzer.BedGraphOperation.Add,
+            "max" => EpigeneticsAnalyzer.BedGraphOperation.Max,
+            "min" => EpigeneticsAnalyzer.BedGraphOperation.Min,
+            "p2q" => EpigeneticsAnalyzer.BedGraphOperation.PValueToQValue,
+            _ => throw new ArgumentException("method must be one of multiply, add, max, min, p2q.", nameof(method)),
+        };
+        return ToDtos(EpigeneticsAnalyzer.OperateBedGraph(EpigeneticsAnalyzer.ParseBedGraph(bedGraph), op, parameter));
+    }
+
+    /// <summary>Combine replicate bedGraph tracks (MACS3 cmbreps).</summary>
+    [McpServerTool(Name = "combine_bedgraph_replicates", Title = "Epigenetics — Combine bedGraph Replicates (MACS3 cmbreps)", ReadOnly = true)]
+    [Description("macs3 cmbreps: combine the score tracks of replicates (at least two) over the chromosomes they all contain: method fisher (Fisher's combined probability test of -log10 p-value tracks: -log10 of the chi-square upper tail with 2n degrees of freedom at 2*sum/log10(e)), max or mean. The tracks are cut at the union of their breakpoints up to the end of the shortest track; neighbouring rows of equal value merge. Verified against macs3 3.1.0 on 11 replicate sets.")]
+    public static IReadOnlyList<BedGraphRecordDto> CombineBedGraphReplicates(
+        [Description("bedGraph text of each replicate (at least two)")] IReadOnlyList<string> replicates,
+        [Description("Method: fisher, max or mean; default fisher")] string method = "fisher")
+    {
+        ArgumentNullException.ThrowIfNull(replicates);
+        if (replicates.Any(r => r is null))
+            throw new ArgumentException("A replicate bedGraph is null.", nameof(replicates));
+        var m = (method ?? "").ToLowerInvariant() switch
+        {
+            "fisher" => EpigeneticsAnalyzer.BedGraphCombination.Fisher,
+            "max" => EpigeneticsAnalyzer.BedGraphCombination.Max,
+            "mean" => EpigeneticsAnalyzer.BedGraphCombination.Mean,
+            _ => throw new ArgumentException("method must be fisher, max or mean.", nameof(method)),
+        };
+        return ToDtos(EpigeneticsAnalyzer.CombineBedGraphReplicates(
+            replicates.Select(r => (IEnumerable<EpigeneticsAnalyzer.BedGraphRecord>)EpigeneticsAnalyzer.ParseBedGraph(r)).ToList(), m));
+    }
+
+    /// <summary>Differential peaks between two conditions (MACS3 bdgdiff).</summary>
+    [McpServerTool(Name = "differential_peaks", Title = "Epigenetics — Differential Peaks (MACS3 bdgdiff)", ReadOnly = true)]
+    [Description("macs3 bdgdiff: differential regions between two conditions from the treatment pileup and control lambda bedGraphs of callpeak -B (not --SPMR). Per segment three log10 likelihood ratios on (value + 0.01) * depth factor (float32; the larger library is scaled down): treatment1 vs control1, treatment2 vs control2, treatment1 vs treatment2; condition-1 / condition-2 / common regions at cutoff, merged at maxGap and kept at minLength. MACS3 pairs each flagged row with the interval of the preceding segment (also in MACS2); that behaviour is reproduced. Verified against macs3 3.1.0 on 12 runs (regions and scores to the printed %.6g).")]
+    public static DifferentialPeaksResult DifferentialPeaks(
+        [Description("Treatment pileup bedGraph of condition 1")] string treatment1,
+        [Description("Control lambda bedGraph of condition 1")] string control1,
+        [Description("Treatment pileup bedGraph of condition 2")] string treatment2,
+        [Description("Control lambda bedGraph of condition 2")] string control2,
+        [Description("Log10 likelihood-ratio cutoff (-C); default 3")] double cutoff = 3,
+        [Description("Minimum region length (-l); default 200")] int minLength = 200,
+        [Description("Maximum gap merged inside a region (-g); must be below minLength; default 100")] int maxGap = 100,
+        [Description("Sequencing depth of condition 1 (--d1); only the ratio to depth2 matters; default 1")] double depth1 = 1,
+        [Description("Sequencing depth of condition 2 (--d2); default 1")] double depth2 = 1,
+        [Description("Prefix of the region names in the text outputs (--o-prefix); default 'diff'")] string namePrefix = "diff")
+    {
+        ArgumentNullException.ThrowIfNull(treatment1);
+        ArgumentNullException.ThrowIfNull(control1);
+        ArgumentNullException.ThrowIfNull(treatment2);
+        ArgumentNullException.ThrowIfNull(control2);
+        ArgumentNullException.ThrowIfNull(namePrefix);
+        var r = EpigeneticsAnalyzer.CallDifferentialPeaks(
+            EpigeneticsAnalyzer.ParseBedGraph(treatment1), EpigeneticsAnalyzer.ParseBedGraph(control1),
+            EpigeneticsAnalyzer.ParseBedGraph(treatment2), EpigeneticsAnalyzer.ParseBedGraph(control2),
+            cutoff, minLength, maxGap, depth1, depth2);
+        static List<DifferentialPeakDto> Dtos(IEnumerable<EpigeneticsAnalyzer.DifferentialPeak> peaks) =>
+            peaks.Select(p => new DifferentialPeakDto(p.Chromosome, p.Start, p.End, p.Score)).ToList();
+        return new DifferentialPeaksResult(
+            Dtos(r.Condition1), Dtos(r.Condition2), Dtos(r.Common),
+            EpigeneticsAnalyzer.FormatDifferentialPeaks(r.Condition1, namePrefix + "_cond1_"),
+            EpigeneticsAnalyzer.FormatDifferentialPeaks(r.Condition2, namePrefix + "_cond2_"),
+            EpigeneticsAnalyzer.FormatDifferentialPeaks(r.Common, namePrefix + "_common_"));
+    }
+
     /// <summary>Refine peak summits from strand-specific tag counts (MACS3 refinepeak).</summary>
     [McpServerTool(Name = "refine_peak_summits", Title = "Epigenetics — Refine Peak Summits (MACS3 refinepeak)", ReadOnly = true)]
     [Description("Move each peak summit to the position that maximises the SPP-style strand-balance score 2*sqrt(Wleft*Cright) - Wright - Cleft over the 5' ends of + and - reads within windowSize bp, scanning the peak extended by windowSize on both sides (macs3 refinepeak). Peaks scoring above the cutoff are named *_R, others *_F. Verified against macs3 3.1.0 output.")]
@@ -547,6 +762,75 @@ public partial class AnnotationTools
         return EpigeneticsAnalyzer.RefinePeakSummits(reads.Select(ToInterval), EpigeneticsAnalyzer.ParsePeakRegions(peaks), windowSize, cutoff)
             .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
     }
+
+    /// <summary>Variants inside peak regions from SAM alignments (MACS3 callvar, --fermi auto|on|off).</summary>
+    [McpServerTool(Name = "call_variants_in_peaks", Title = "Epigenetics — Call Variants in Peaks (MACS3 callvar)", ReadOnly = true)]
+    [Description("macs3 callvar (SAPPER): SNVs and small indels inside peak regions from coordinate-sorted SAM text (treatment and optional control). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). --fermi auto (default; assembles a peak whose first-pass calls contain an indel or a reference-biased 0/1 call) and --fermi on (always) assemble the reads of each peak locally with a C# port of fermi-lite (error correction, FMD-index unitigs, graph cleaning), align the unitigs to the peak reference (Smith-Waterman of swalign.c), map the reads onto the unitigs and call the variants from the unitig columns; --fermi off keeps the first pass. Verified against macs3 3.1.0 on 74 simulated --fermi off runs and 130 --fermi auto|on runs (option sweeps, edge cases; rows identical) and against the fermi-lite C code on 28 read sets (unitigs identical). With --fermi on a peak without any unitig makes macs3 fail with a TypeError, the tool reports an error. Reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
+    public static CallVariantsInPeaksResult CallVariantsInPeaks(
+        [Description("Peak rows: 'chrom start end' per line (BED, 0-based half-open; further columns ignored)")] string peaks,
+        [Description("Treatment alignments as SAM text with @SQ header lines, coordinate sorted, MD tags unless references are given")] string treatmentSam,
+        [Description("Control alignments as SAM text (-c); omit for none")] string? controlSam = null,
+        [Description("Reference sequences; when given the MD tags of both SAM inputs are computed from them (samtools calmd)")] IReadOnlyList<ReferenceSequenceDto>? references = null,
+        [Description("Minimum base quality (-Q); default 20")] int minBaseQuality = 20,
+        [Description("Maximum duplicate reads kept per position/strand/CIGAR (-D); default 1")] int maxDuplicates = 1,
+        [Description("Minimum genotype quality of a heterozygous call (-g, truncated to an integer); default 0")] double minHeterozygousGenotypeQuality = 0,
+        [Description("Minimum genotype quality of a homozygous call (-G, truncated to an integer); default 0")] double minHomozygousGenotypeQuality = 0,
+        [Description("Minimum top2/top1 allele count ratio for a heterozygous call (--top2alleles-mratio); default 0.8")] double top2AllelesMinRatio = 0.8,
+        [Description("Minimum alternative allele count (--altallele-count); default 2")] int minAlternativeAlleleCount = 2,
+        [Description("Maximum allele ratio of the major allele in a heterozygous call (--max-ar); default 0.95")] double maxAlleleRatio = 0.95,
+        [Description("Local assembly with fermi-lite (-F / --fermi): auto (default), on or off")] string fermi = "auto",
+        [Description("Minimal read overlap of the assembly (--fermi-overlap); default 30 (the second round uses half of it)")] int fermiOverlap = 30,
+        [Description("Include the VCF header in vcf; default true")] bool includeVcfHeader = true,
+        [Description("##fileDate of the VCF header (yyyyMMdd); default today")] string? fileDate = null)
+    {
+        ArgumentNullException.ThrowIfNull(peaks);
+        ArgumentNullException.ThrowIfNull(treatmentSam);
+        ArgumentNullException.ThrowIfNull(fermi);
+        var fermiMode = fermi.ToLowerInvariant() switch
+        {
+            "auto" => EpigeneticsAnalyzer.CallVariantsFermiMode.Auto,
+            "on" => EpigeneticsAnalyzer.CallVariantsFermiMode.On,
+            "off" => EpigeneticsAnalyzer.CallVariantsFermiMode.Off,
+            _ => throw new ArgumentException("fermi must be auto, on or off.", nameof(fermi)),
+        };
+        var options = new EpigeneticsAnalyzer.CallVariantsOptions
+        {
+            Fermi = fermiMode,
+            FermiMinimumOverlap = fermiOverlap,
+            MinBaseQuality = minBaseQuality,
+            MaxDuplicates = maxDuplicates,
+            MinHeterozygousGenotypeQuality = minHeterozygousGenotypeQuality,
+            MinHomozygousGenotypeQuality = minHomozygousGenotypeQuality,
+            Top2AllelesMinRatio = top2AllelesMinRatio,
+            MinAlternativeAlleleCount = minAlternativeAlleleCount,
+            MaxAlleleRatio = maxAlleleRatio,
+        };
+        IReadOnlyDictionary<string, string>? referenceMap = null;
+        if (references is not null)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var r in references)
+            {
+                if (r is null || string.IsNullOrEmpty(r.Name) || r.Sequence is null)
+                    throw new ArgumentException("A reference needs a name and a sequence.", nameof(references));
+                if (!map.TryAdd(r.Name, r.Sequence))
+                    throw new ArgumentException($"Duplicate reference name '{r.Name}'.", nameof(references));
+            }
+
+            referenceMap = map;
+        }
+
+        var variants = EpigeneticsAnalyzer.CallVariantsInPeaks(peaks, treatmentSam, controlSam, options, referenceMap);
+        string vcf = EpigeneticsAnalyzer.FormatVariantsAsVcf(
+            variants, EpigeneticsAnalyzer.ReadSamReferences(treatmentSam.Split('\n')), fileDate, programArguments: null, includeHeader: includeVcfHeader);
+        return new CallVariantsInPeaksResult(variants.Select(ToDto).ToList(), vcf);
+    }
+
+    private static PeakVariantDto ToDto(EpigeneticsAnalyzer.PeakVariant v) => new(
+        v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele, v.Quality, v.Filter, v.Model, v.MutationType, v.Genotype, v.Depth,
+        v.DepthTreatment, v.DepthControl, v.Top1Allele, v.Top2Allele, v.Top1Treatment, v.Top2Treatment, v.Top1Control, v.Top2Control,
+        v.Top1PlusStrand, v.Top2PlusStrand, v.Top1MinusStrand, v.Top2MinusStrand, v.DeltaBic, v.BicHomoMajor, v.BicHomoMinor, v.BicHeterNoAs, v.BicHeterAs,
+        v.AlleleRatio, v.PhredLikelihood00, v.PhredLikelihood01, v.PhredLikelihood11);
 
     /// <summary>ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).</summary>
     [McpServerTool(Name = "call_hmmratac", Title = "Epigenetics — HMMRATAC Accessible Regions (MACS3 hmmratac)", ReadOnly = true)]

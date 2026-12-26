@@ -15,7 +15,7 @@ Annotate intervals with predicted chromatin state from a histone mark and signal
 ## Description
 
 Labels each input interval with the chromatin state implied by its single histone mark. A mark with signal below the
-presence threshold (`0.5`, ChromHMM present/absent binarization; Ernst & Kellis 2012) is `LowSignal`. Otherwise the
+caller's `presenceThreshold` (ChromHMM present/absent binarization, `-g signalthresh` semantics; Ernst & Kellis 2012; required, no default - the former unsourced 0.5 was removed, audit R3-A7.2) is `LowSignal`. Otherwise the
 `method` decides:
 
 - **`Roadmap18` (default)** — the region's single mark is expanded to the model's mark vector (that mark present, every other
@@ -30,13 +30,14 @@ The unsourced single-mark `SignatureTable` (incl. H3K9ac → ActivePromoter) was
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1055](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1055)
+- Source: [EpigeneticsAnalyzer.cs#L1054](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1054)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `modifications` | array | Yes | List of `{ start, end, mark, signal }` intervals |
+| `presenceThreshold` | number | Yes | A mark is present when its signal is `>=` this value (no default) |
 | `method` | string | No | `Roadmap18` (default) or `Roadmap15` |
 
 ## Output Schema
@@ -60,7 +61,7 @@ The unsourced single-mark `SignatureTable` (incl. H3K9ac → ActivePromoter) was
 ```json
 {
   "tool": "annotate_histone_modifications",
-  "arguments": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.9 } ] }
+  "arguments": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.9 } ], "presenceThreshold": 0.5 }
 }
 ```
 

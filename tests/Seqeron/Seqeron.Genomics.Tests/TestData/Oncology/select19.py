@@ -2,16 +2,17 @@
 arriba_pipeline_oracle.txt.gz) and, among those from 2000000 on, as many as are needed (greedily: new effects per byte) until every effect that occurs is covered.  An effect is a value of a column of the output
 files, or a kind of value: the control characters of the transcript, the shape of the peptide, of the gene names and of the lists.  The state of the program between reading and writing is left out.
 A case that comes twice on the standard input (from the unmodified program and from the variant that visits isoforms by transcript id) is used only if both texts are the same.
-usage: run18.sh <arriba> <htslib> <hat-trie> <build> 2000000 500 rows | python3 select19.py <out.txt.gz> [case ...]"""
+A case with a plus sign (+2000142) is added after the selection and does not change it.
+usage: run18.sh <arriba> <htslib> <hat-trie> <build> 2000000 500 rows | python3 select19.py <out.txt.gz> [[+]case ...]"""
 import gzip, hashlib, re, sys
 LEFT_OUT = ("FRAG", "FRAGS", "COV", "FUS", "LIST", "DUMMY", "READS", "PAR", "NAMES")
 sys.stdin.reconfigure(errors="surrogateescape")
-wanted, seen, block, text_hash = [int(x) for x in sys.argv[2:]], {}, [], hashlib.sha256()
+wanted, added, seen, block, text_hash = [int(x) for x in sys.argv[2:] if x[0] != "+"], [int(x) for x in sys.argv[2:] if x[0] == "+"], {}, [], hashlib.sha256()
 for line in sys.stdin:
     text_hash.update(line.encode(errors="surrogateescape"))
     if line.split(" ", 1)[0] not in LEFT_OUT: block.append(line)
     if line.startswith("ENDCASE"): seen.setdefault(int(block[0].split()[1]), []).append((text_hash.digest(), block)); block, text_hash = [], hashlib.sha256()
-cases = [runs[0][1] for n, runs in sorted(seen.items()) if (n >= 2000000 or n in wanted) and all(r[0] == runs[0][0] for r in runs)]
+cases = [runs[0][1] for n, runs in sorted(seen.items()) if (n >= 2000000 or n in wanted + added) and all(r[0] == runs[0][0] for r in runs)]
 def effects(block):
     found, options, header, viral = set(), [l.split()[1] for l in block if l.startswith("ARG -")], None, {}
     gaps = "-I" in options
@@ -42,13 +43,15 @@ number = [int(c[0].split()[1]) for c in cases]
 effect = [effects(c) for c in cases]
 def text(i): return "".join(l for l in cases[i] if number[i] >= 2000000 or l.split(" ", 1)[0] in ("CASE", "TAG", "DOMAIN", "ABORT", "ROW", "DROW", "ENDCASE\n") or l in ("ARG -X\n", "ARG -I\n")).encode(errors="surrogateescape")
 size = [len(gzip.compress(text(i))) for i in range(len(cases))]
-chosen = [i for i in range(len(cases)) if number[i] in wanted]
-missing = set().union(*effect) - set().union(set(), *(effect[i] for i in chosen))
+pool = [i for i in range(len(cases)) if number[i] not in added]
+chosen = [i for i in pool if number[i] in wanted]
+missing = set().union(*(effect[i] for i in pool)) - set().union(set(), *(effect[i] for i in chosen))
 while missing:
-    best = max((i for i in range(len(cases)) if i not in chosen), key=lambda i: len(effect[i] & missing) / size[i])
+    best = max((i for i in pool if i not in chosen), key=lambda i: len(effect[i] & missing) / size[i])
     chosen.append(best); missing -= effect[best]
 for i in sorted(chosen, key=lambda i: -size[i]): # those that the others make superfluous
     if number[i] not in wanted and effect[i] <= set().union(*(effect[k] for k in chosen if k != i)): chosen.remove(i)
+chosen += [i for i in range(len(cases)) if number[i] in added]
 header = "# Arriba v2.5.1 (suhrig/arriba 02bfd7d), the two output files for random SAM files: run18.sh ... rows compiles the unmodified sources with harness18.cpp (format there), select19.py chose the cases.\n"
 with open(sys.argv[1], "wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as g:
     g.write(header.encode())

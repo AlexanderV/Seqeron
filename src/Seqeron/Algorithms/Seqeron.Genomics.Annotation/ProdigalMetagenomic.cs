@@ -146,7 +146,7 @@ internal static partial class ProdigalEngine
     /// path score (strictly greater than the previous best, initial −100, as <c>main.c</c>) provides the genes.
     /// </summary>
     /// <returns>null when no model is inside the window or none yields a path.</returns>
-    internal static MetaResult? RunMeta(string sequence, IReadOnlyList<RbsModel> models)
+    internal static MetaResult? RunMeta(string sequence, IReadOnlyList<RbsModel> models, IReadOnlyList<(int Begin, int End)>? masks = null)
     {
         int gcCount = 0;
         foreach (char c in sequence) if (c is 'G' or 'g' or 'C' or 'c') gcCount++;
@@ -166,6 +166,7 @@ internal static partial class ProdigalEngine
             if (i == 0 || m.TranslationTable != models[i - 1].TranslationTable)
             {
                 q = Encode(sequence, m.TranslationTable);
+                q.Masks = masks ?? [];
                 nodes = AddNodes(q, closed: false);
             }
 
@@ -232,13 +233,24 @@ public static partial class GenomeAnnotator
     /// <param name="prefix">Gene id prefix.</param>
     /// <param name="models">Candidate models (must carry a coding model, i.e. be trained from a genome); sorted so that models with the same translation table are adjacent.</param>
     /// <exception cref="ArgumentException">The sequence is empty or a model has no coding model.</exception>
-    public static MetagenomicPrediction PredictGenesMetagenomic(string dnaSequence, string prefix = "gene", IReadOnlyList<RbsModel>? models = null)
+    public static MetagenomicPrediction PredictGenesMetagenomic(string dnaSequence, string prefix = "gene", IReadOnlyList<RbsModel>? models = null) =>
+        PredictGenesMetagenomic(dnaSequence, maskNRuns: false, prefix, models);
+
+    /// <summary>
+    /// <see cref="PredictGenesMetagenomic(string, string, IReadOnlyList{RbsModel}?)"/> with Prodigal's <c>-m</c> option.
+    /// </summary>
+    /// <param name="dnaSequence">Contig sequence.</param>
+    /// <param name="maskNRuns">Prodigal <c>-m</c>: no gene may run across a masked run of N (at least 50 nt, followed by another base).</param>
+    /// <param name="prefix">Gene id prefix.</param>
+    /// <param name="models">Candidate models (default <see cref="BuiltInMetagenomicModels"/>).</param>
+    /// <exception cref="ArgumentException">The sequence is empty or a model has no coding model.</exception>
+    public static MetagenomicPrediction PredictGenesMetagenomic(string dnaSequence, bool maskNRuns, string prefix = "gene", IReadOnlyList<RbsModel>? models = null)
     {
         ArgumentNullException.ThrowIfNull(dnaSequence);
         if (dnaSequence.Length == 0) throw new ArgumentException("Sequence cannot be empty.", nameof(dnaSequence));
         models ??= BuiltInMetagenomicModels;
         if (models.Count == 0) throw new ArgumentException("At least one model is required.", nameof(models));
-        var result = ProdigalEngine.RunMeta(dnaSequence, models);
+        var result = ProdigalEngine.RunMeta(dnaSequence, models, maskNRuns ? ProdigalEngine.NRunMasks([dnaSequence]) : null);
         if (result is not { } r) return new MetagenomicPrediction(Array.Empty<GeneAnnotation>(), null, -1, double.NaN, double.NaN);
         var model = models[r.ModelIndex];
         var genes = EmitDpGenes(r.Genes, dnaSequence, prefix, model.TranslationTable, partialAndModel: model.Name ?? $"model_{r.ModelIndex}").ToList();

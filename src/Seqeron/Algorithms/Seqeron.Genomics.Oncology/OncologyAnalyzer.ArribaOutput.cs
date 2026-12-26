@@ -19,7 +19,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public sealed record ArribaOutputRow
     {
-        /// <summary>The event that the line describes; its gene 1 is the one with the lower coordinate, not the 5' gene.</summary>
+        /// <summary>The event that the line describes; its gene 1 is the one with the lower coordinate, not the 5' gene, and its positions are 0-based.</summary>
         public required ArribaFusionEvent Event { get; init; }
 
         /// <summary><c>gene1</c>: name of the 5' gene; for an intergenic breakpoint the closest genes on both sides with their distances, e.g. <c>TMPRSS2(1200),ERG(350)</c>.</summary>
@@ -34,10 +34,10 @@ public static partial class OncologyAnalyzer
         /// <summary><c>strand2(gene/fusion)</c>.</summary>
         public required string Strand2 { get; init; }
 
-        /// <summary><c>breakpoint1</c>: <c>contig:position</c>.</summary>
+        /// <summary><c>breakpoint1</c>: <c>contig:position</c> of the 5' gene, 1-based.</summary>
         public required string Breakpoint1 { get; init; }
 
-        /// <summary><c>breakpoint2</c>.</summary>
+        /// <summary><c>breakpoint2</c>: that of the 3' gene, 1-based.</summary>
         public required string Breakpoint2 { get; init; }
 
         /// <summary><c>site1</c>: <c>CDS</c>, <c>5'UTR</c>, <c>3'UTR</c>, <c>UTR</c>, <c>exon</c>, <c>intron</c> or <c>intergenic</c>; with <c>/splice-site</c> behind it when the breakpoint is a splice site.</summary>
@@ -76,7 +76,7 @@ public static partial class OncologyAnalyzer
         /// <summary><c>retained_protein_domains</c>: domains of gene 1, a pipe, domains of gene 2.</summary>
         public required string RetainedProteinDomains { get; init; }
 
-        /// <summary><c>closest_genomic_breakpoint1</c>: breakpoint of the matching structural variant and its distance, <c>contig:position(distance)</c>.</summary>
+        /// <summary><c>closest_genomic_breakpoint1</c>: breakpoint of the matching structural variant (1-based) and its distance, <c>contig:position(distance)</c>.</summary>
         public required string ClosestGenomicBreakpoint1 { get; init; }
 
         /// <summary><c>closest_genomic_breakpoint2</c>.</summary>
@@ -269,8 +269,7 @@ public static partial class OncologyAnalyzer
 
             if (run.Options.ProteinDomains is { } domains)
             {
-                // the genes that Arriba has loaded, without those that reach beyond the end of their contig
-                _domains = LoadProteinDomains(domains, new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray()));
+                _domains = LoadProteinDomains(run.GeneModels, ReadArribaProteinDomains(domains), run.Annotation.Genes.Any(g => g.IsDummy));
                 if (_domains.Domains.Count == 0)
                 {
                     throw new ArgumentException("No protein domain belongs to a gene of the annotation.", nameof(run));
@@ -327,18 +326,11 @@ public static partial class OncologyAnalyzer
 
         private static string Joined(IEnumerable<string> values) => string.Join(',', values) is { Length: > 0 } text ? text : ".";
 
-        /// <summary>The columns of one of the two genes.</summary>
-        private sealed record Partner(ArribaGene Gene, int Contig, int Breakpoint, BreakpointDirection Direction, int SplitReads, bool Forward, FusionTranscribedStrand Strand, int ClosestGenomicBreakpoint, bool IsSpliced);
-
         public ArribaOutputRow Build(ArribaFusionEvent f, bool withExtraInfo)
         {
-            CheckGene(f.Gene1);
-            CheckGene(f.Gene2);
-            var gene1 = new Partner(f.Gene1, f.Contig1, f.Breakpoint1, f.Direction1, f.SplitReads1, f.PredictedStrand1Forward, f.TranscribedStrand1, f.ClosestGenomicBreakpoint1, f.Spliced1);
-            var gene2 = new Partner(f.Gene2, f.Contig2, f.Breakpoint2, f.Direction2, f.SplitReads2, f.PredictedStrand2Forward, f.TranscribedStrand2, f.ClosestGenomicBreakpoint2, f.Spliced2);
-            (Partner five, Partner three) = f.TranscriptStartsInGene1 ? (gene1, gene2) : (gene2, gene1);
+            (ArribaPartner five, ArribaPartner three) = ArribaPartnersOf(f);
             ArribaFragment[] reads = [.. f.SplitReadList1, .. f.SplitReadList2, .. f.DiscordantMateList];
-            TranscriptColumns transcript = withExtraInfo ? AssembleTranscript(f, five, three) : new TranscriptColumns(".", ".", ".", null, null);
+            ArribaTranscript transcript = withExtraInfo ? DescribeArribaTranscript(f, five, three, AssembleArribaTranscript(f, _run.Assembly), _run) : new ArribaTranscript(".", ".", ".", null, null);
             return new ArribaOutputRow
             {
                 Event = f, Gene1 = NameOf(five), Gene2 = NameOf(three), Strand1 = StrandOf(five), Strand2 = StrandOf(three),
@@ -352,21 +344,13 @@ public static partial class OncologyAnalyzer
             };
         }
 
-        private static void CheckGene(ArribaGene gene)
-        {
-            if (gene.Source is null && !gene.IsDummy)
-            {
-                throw new ArgumentException($"The gene {gene.Name ?? gene.Id.ToString(CultureInfo.InvariantCulture)} has no gene model; use an annotation from {nameof(BuildArribaGeneAnnotation)}.", nameof(gene));
-            }
-        }
+        private string PositionOf(int contig, int position) => string.Create(CultureInfo.InvariantCulture, $"{_run.Reads.ContigNames[contig]}:{ToOneBased(position)}");
 
-        private string PositionOf(int contig, int position) => string.Create(CultureInfo.InvariantCulture, $"{_run.Reads.ContigNames[contig]}:{position + 1}");
-
-        private string GenomicBreakpointOf(Partner p) => p.ClosestGenomicBreakpoint < 0
+        private string GenomicBreakpointOf(ArribaPartner p) => p.ClosestGenomicBreakpoint < 0
             ? "." : string.Create(CultureInfo.InvariantCulture, $"{PositionOf(p.Contig, p.ClosestGenomicBreakpoint)}({Math.Abs(p.Breakpoint - p.ClosestGenomicBreakpoint)})");
 
         // on the side that the fusion does not lose
-        private int? CoverageOf(Partner p)
+        private int? CoverageOf(ArribaPartner p)
         {
             BreakpointDirection side = p.Direction == BreakpointDirection.Upstream ? BreakpointDirection.Downstream : BreakpointDirection.Upstream;
             int reads = _run.Reads.Coverage.GetCoverage(p.Contig, p.Breakpoint, side);
@@ -374,7 +358,7 @@ public static partial class OncologyAnalyzer
         }
 
         /// <summary><c>gene_to_name</c>: for an intergenic region the next genes on both sides with their distances from the breakpoint.</summary>
-        private string NameOf(Partner p)
+        private string NameOf(ArribaPartner p)
         {
             if (!p.Gene.IsDummy)
             {
@@ -385,7 +369,7 @@ public static partial class OncologyAnalyzer
             SortedList<int, List<int>> regions = _run.Annotation.GeneIndex.Regions(p.Contig);
             bool HasNoGene(int region) => regions.Values[region].Count == 0 || genes[regions.Values[region][0]].IsDummy;
             IEnumerable<ArribaGene> GenesOf(int region) => region < 0 || region >= regions.Count ? [] : regions.Values[region].Select(g => genes[g]).Where(g => !g.IsDummy);
-            int after = ArribaRegionIndex.LowerBound(regions, p.Breakpoint), before = after - 1;
+            int after = SortedSearch.LowerBound(regions, p.Breakpoint), before = after - 1;
             while (before >= 0 && HasNoGene(before))
             {
                 before--;
@@ -401,7 +385,7 @@ public static partial class OncologyAnalyzer
         }
 
         /// <summary><c>get_fusion_strand</c>.</summary>
-        private static string StrandOf(Partner p)
+        private static string StrandOf(ArribaPartner p)
         {
             static string Sign(bool isForward) => isForward ? "+" : "-";
             return (p.Gene.IsDummy ? "." : Sign(p.Gene.ForwardStrand)) + "/" + (p.Strand == FusionTranscribedStrand.Unknown ? "." : Sign(p.Forward));
@@ -411,23 +395,17 @@ public static partial class OncologyAnalyzer
         /// <c>get_fusion_site</c>, without its test of <c>exonic</c>: a breakpoint is the first or the last base of an alignment, and <c>annotate_alignment</c> calls an alignment exonic when an exon of any gene
         /// contains one of the two (<see cref="ArribaAlignment.IsExonic"/>), so no exon contains the breakpoint of an event that is not exonic, which is "intron" in both cases.
         /// </summary>
-        private static string SiteOf(Partner p)
+        private static string SiteOf(ArribaPartner p)
         {
-            if (p.Gene.IsDummy || p.Breakpoint < p.Gene.Start || p.Breakpoint > p.Gene.End)
+            string site = p.Gene.IsDummy ? "intergenic" : ClassifyArribaSite(p.Gene.Source!, ToOneBased(p.Breakpoint)) switch
             {
-                return "intergenic";
-            }
-
-            string site = ClassifyArribaSite(p.Gene.Source!.Transcripts, p.Gene.Source, p.Breakpoint + 1L) switch
-            {
-                BreakpointSite.Cds => "CDS", BreakpointSite.FivePrimeUtr => "5'UTR", BreakpointSite.ThreePrimeUtr => "3'UTR", BreakpointSite.Utr => "UTR", BreakpointSite.Exon => "exon", _ => "intron"
+                BreakpointSite.Cds => "CDS", BreakpointSite.FivePrimeUtr => "5'UTR", BreakpointSite.ThreePrimeUtr => "3'UTR", BreakpointSite.Utr => "UTR", BreakpointSite.Exon => "exon", BreakpointSite.Intergenic => "intergenic", _ => "intron"
             };
-            return p.IsSpliced && site != "intron" ? site + "/splice-site" : site;
+            return p.IsSpliced && site is not ("intron" or "intergenic") ? site + "/splice-site" : site;
         }
 
         /// <summary><c>annotate_retained_protein_domains</c>.</summary>
-        private IReadOnlyList<RetainedProteinDomain> DomainsOf(Partner p) => _domains is null || p.Gene.Source is null
-            ? [] : GetRetainedProteinDomains(_domains, p.Gene.Source, new FusionGenomicBreakpoint(p.Gene.Source.Chromosome, p.Breakpoint + 1L, p.Direction), p.Strand);
+        private IReadOnlyList<RetainedProteinDomain> DomainsOf(ArribaPartner p) => _domains is null ? [] : GetRetainedProteinDomains(_domains, p);
 
         private static string FiltersOf(ArribaFusionEvent f, IEnumerable<ArribaFragment> reads)
         {
@@ -443,35 +421,6 @@ public static partial class OncologyAnalyzer
             }
 
             return Joined(filters.Select(x => x.Value == 0 ? x.Key : string.Create(CultureInfo.InvariantCulture, $"{x.Key}({x.Value})")));
-        }
-
-        private sealed record TranscriptColumns(string Sequence, string Peptide, string ReadingFrame, FusionTranscript? FivePrime, FusionTranscript? ThreePrime);
-
-        /// <summary>The first pair of isoforms that is in frame, or the largest ones when none is.</summary>
-        private TranscriptColumns AssembleTranscript(ArribaFusionEvent f, Partner five, Partner three)
-        {
-            (string sequence, List<int> positions) = AssembleArribaTranscript(f, _run.Assembly);
-            IEnumerable<FusionTranscript?> Isoforms(Partner p, bool isFivePrimePart) =>
-                SelectArribaTranscripts(sequence, positions, p.Gene, f.PredictedStrandsAmbiguous ? null : p.Forward, isFivePrimePart, _run.Annotation.ExonIndex).DefaultIfEmpty();
-
-            FusionTranscript?[] isoforms3 = Isoforms(three, false).ToArray();
-            IEnumerable<FusionTranscript?> isoforms5 = Isoforms(five, true).Take(isoforms3[0] is null ? 1 : int.MaxValue); // without a 3' isoform the original tries only one
-            TranscriptColumns row = null!;
-            foreach ((FusionTranscript? isoform5, FusionTranscript? isoform3) in isoforms5.SelectMany(_ => isoforms3, (a, b) => (a, b)))
-            {
-                (ArribaGene, FusionTranscript?, bool) part5 = (five.Gene, isoform5, five.Forward), part3 = (three.Gene, isoform3, three.Forward);
-                (string filled, List<int> filledPositions) = _run.Options.FillSequenceGaps
-                    ? FillArribaTranscriptGaps(sequence, positions, part5, part3, f.IsInternalTandemDuplication(_run.Options.MaxItdLength), _run.Assembly) : (sequence, positions);
-                string peptide = TranslateArribaFusion(filled, filledPositions, part5, part3, _run.Assembly);
-                string frame = ArribaReadingFrameText(peptide);
-                row = new TranscriptColumns(filled, frame == "stop-codon" ? "." : peptide, frame, isoform5, isoform3);
-                if (frame == "in-frame")
-                {
-                    break;
-                }
-            }
-
-            return row;
         }
     }
 

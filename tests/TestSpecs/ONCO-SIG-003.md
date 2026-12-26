@@ -138,7 +138,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_BootstrapExposures_Tests.cs` — all ONCO-SIG-003 tests.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_BootstrapExposures_Tests.cs` — all ONCO-SIG-003 tests.
 - **Remove:** none (no prior tests).
 
 ### 5.4 Final State After Consolidation
@@ -241,3 +241,25 @@ removed private `Percentile`; the estimator itself is covered by `StatisticsHelp
 | `NumPyRandom_Tests` | `MersenneTwister19937.FromState`, `NextInteger`, `Choice(n, count)`, `Shuffle`, argument checks of `NumPyDistributions` | NumPy 2.5.3 and R 4.3.3, executed (`numpy_random_oracle.py`) |
 
 In four `likelihood` fits (cases 164 and 9002) sigminer's result depends on rounding errors; there the expected value is that of sigminer with costs rounded to 9 decimals (lines `EXACT`).
+
+## 11. Review B23, WP24 and WP27 (2026-12-25): chain test
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 5 and 6 of the chain, on the catalog that step 1 made from the variants and with five fixed COSMIC references: the NNLS and the sum-constrained refit, the binomial bootstrap replicates with their refits, mean and percentile interval | scipy `nnls`, sigminer 2.4.1 `sig_fit`, MSA `run_NNLS.py`, `numpy.percentile`, executed |
+
+### Addendum 2026-12-26 (B23 WP33)
+
+- F176: `BootstrapExposures` for a catalog and signatures with channel labels; step 6 of the chain test (M-CH1 of ONCO-SIG-002) uses it, `LabelledOverloads_RefuseOtherChannels` has the refused input.
+
+### Addendum 2026-12-26 (B23 WP34)
+
+- `Refits_WithLabels_AreThoseOfTheVectors` in `OncologyAnalyzer_SignatureClasses_Tests`: `RefitExposures` and `BootstrapExposureReplicates` for a catalog and signatures with labels in different orders give what the overloads for vectors give, with every option passed on.
+
+### Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+Heavy tier, in `OncologySignatureProperties` (new seeds in every run) and `OncologySignatureGreedyFuzzTests` (fixed seeds); tried once with ten times these cases.
+
+- `RefitExposures_RandomMixtures_KeepTheNumberOfMutations` (100): exposures are not negative and add up to the mutations of the sample. The two methods with a likelihood may keep no signature when a sample has very few mutations; the exposures are 0 then.
+- `ResampleCatalogs_MoreReplicates_ContinueTheStream` (200): the first replicates do not depend on how many follow. `BootstrapExposurePValues_LargerThreshold_IsNoMoreCertain` (200).
+- `ResampleCatalogs_ExtremeCounts_GivesWholeNumbersOrAnArgumentException` (2 000).

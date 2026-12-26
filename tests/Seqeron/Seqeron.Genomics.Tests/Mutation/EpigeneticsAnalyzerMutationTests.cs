@@ -23,35 +23,35 @@ public class EpigeneticsAnalyzerMutationTests
     public void PredictChromatinState_K4me1ExactlyAtThreshold_IsWeakEnhancer()
     {
         // Signal exactly equal to the default 0.5 presence call must count as PRESENT (>=).
-        var state = PredictChromatinState(0, 0.5, 0, 0, 0, 0);
+        var state = PredictChromatinState(0, 0.5, 0, 0, 0, 0, presenceThreshold: 0.5);
         Assert.That(state, Is.EqualTo(ChromatinState.WeakEnhancer)); // a '>' mutant ⇒ LowSignal
     }
 
     [Test]
     public void PredictChromatinState_K36me3ExactlyAtThreshold_IsTranscribed()
     {
-        Assert.That(PredictChromatinState(0, 0, 0, 0.5, 0, 0), Is.EqualTo(ChromatinState.Transcribed));
+        Assert.That(PredictChromatinState(0, 0, 0, 0.5, 0, 0, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.Transcribed));
     }
 
     [Test]
     public void PredictChromatinState_K27me3ExactlyAtThreshold_IsRepressed()
     {
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0.5, 0), Is.EqualTo(ChromatinState.Repressed));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0.5, 0, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.Repressed));
     }
 
     [Test]
     public void PredictChromatinState_K9me3ExactlyAtThreshold_IsPresent()
     {
         // signal == threshold is present: Roadmap18 (default) → the near-tie ZNF/Rpts. Below the threshold → Quies.
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5), Is.EqualTo(ChromatinState.ZnfRepeats));
-        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.49), Is.EqualTo(ChromatinState.LowSignal));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.5, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.ZnfRepeats));
+        Assert.That(PredictChromatinState(0, 0, 0, 0, 0, 0.49, presenceThreshold: 0.5), Is.EqualTo(ChromatinState.LowSignal));
     }
 
     [Test]
     public void AnnotateHistoneModifications_MarkExactlyAtThreshold_IsPresent()
     {
         // signal == threshold is present (guard is strict 'signal < threshold' ⇒ LowSignal only below).
-        var mods = AnnotateHistoneModifications(new[] { (0, 10, "H3K4me3", 0.5) }).ToList();
+        var mods = AnnotateHistoneModifications(new[] { (0, 10, "H3K4me3", 0.5) }, presenceThreshold: 0.5).ToList();
         Assert.That(mods, Has.Count.EqualTo(1));
         Assert.That(mods[0].PredictedState, Is.EqualTo(ChromatinState.ActivePromoter));
     }

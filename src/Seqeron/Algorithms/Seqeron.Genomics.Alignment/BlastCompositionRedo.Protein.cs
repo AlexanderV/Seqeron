@@ -137,23 +137,38 @@ public static partial class BlastCompositionRedo
         {
             ArgumentNullException.ThrowIfNull(subject);
             ArgumentNullException.ThrowIfNull(isSignificant);
+            return [.. Traceback(subject, preliminary, isSignificant, severalHsps: true).Select(t => t.Alignment)];
+        }
+
+        // Blast_RedoOneMatchSmithWaterman with the edit operations: do ... while (significant && window->hspcnt > 1), so a subject
+        // with one preliminary HSP gives one alignment; contained alignments are removed (s_HitlistReapContained).
+        internal IReadOnlyList<(ProteinAlignmentResult Alignment, List<byte> Operations)> Traceback(
+            string subject, ProteinAlignmentResult preliminary, Func<double, bool> isSignificant, bool severalHsps)
+        {
             if (!Prepare(subject, preliminary, out var original, out var data))
                 return [];
 
             List<(int Start, int End)>?[]? forbidden = null;
-            var found = new List<ProteinAlignmentResult>();
+            var found = new List<(ProteinAlignmentResult Alignment, List<byte> Operations)>();
             while (Next(original, data, forbidden, isSignificant, best: null) is { } next)
             {
-                found.Add(next.Alignment);
+                found.Add((next.Alignment, next.Operations));
+                if (!severalHsps)
+                    break;
                 Forbid(next.Alignment, ref forbidden);
             }
 
-            var kept = new List<ProteinAlignmentResult>();
-            foreach (var a in found.OrderByDescending(a => a.Score)) // stable
+            var kept = new List<(ProteinAlignmentResult Alignment, List<byte> Operations)>();
+            // Blast_HSPListSortByScore (ScoreCompareHSPs): of equally scoring alignments the one starting first in the subject,
+            // then the longer one, comes first and is the one that can contain the others.
+            foreach (var candidate in found.OrderByDescending(f => f.Alignment.Score)
+                .ThenBy(f => f.Alignment.SubjectStart).ThenByDescending(f => f.Alignment.SubjectEnd)
+                .ThenBy(f => f.Alignment.QueryStart).ThenByDescending(f => f.Alignment.QueryEnd))
             {
-                if (!kept.Any(k => Contained(k.QueryStart, k.QueryEnd, a.QueryStart, k.SubjectStart, k.SubjectEnd, a.SubjectStart)
-                        && Contained(k.QueryStart, k.QueryEnd, a.QueryEnd, k.SubjectStart, k.SubjectEnd, a.SubjectEnd)))
-                    kept.Add(a);
+                var a = candidate.Alignment;
+                if (!kept.Any(f => Contained(f.Alignment.QueryStart, f.Alignment.QueryEnd, a.QueryStart, f.Alignment.SubjectStart, f.Alignment.SubjectEnd, a.SubjectStart)
+                        && Contained(f.Alignment.QueryStart, f.Alignment.QueryEnd, a.QueryEnd, f.Alignment.SubjectStart, f.Alignment.SubjectEnd, a.SubjectEnd)))
+                    kept.Add(candidate);
             }
             return kept;
         }
@@ -197,7 +212,7 @@ public static partial class BlastCompositionRedo
                 _mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, _workspace!, out _, out _) == 0;
         }
 
-        private (ProteinAlignmentResult Alignment, double SmithWatermanScore)? Next(
+        private (ProteinAlignmentResult Alignment, double SmithWatermanScore, List<byte> Operations)? Next(
             byte[] original, byte[] data, List<(int Start, int End)>?[]? forbidden, Func<double, bool> isSignificant, double? best)
         {
             int open = ProteinAligner.DefaultGapOpen * _scale, ext = ProteinAligner.DefaultGapExtend * _scale;
@@ -233,7 +248,7 @@ public static partial class BlastCompositionRedo
             }
 
             return (new ProteinAlignmentResult(found / (double)_scale, qStart, qStart + queryExtent - 1,
-                sStart, sStart + subjectExtent - 1, identities, ops.Count), swScore);
+                sStart, sStart + subjectExtent - 1, identities, ops.Count), swScore, ops);
         }
     }
 

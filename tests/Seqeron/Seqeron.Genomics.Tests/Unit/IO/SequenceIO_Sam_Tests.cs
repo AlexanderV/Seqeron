@@ -47,6 +47,31 @@ public class SequenceIO_Sam_Tests
         });
     }
 
+    /// <summary>The records come from the reader while they are enumerated, so a second enumeration would find the rest of the file only: nothing or, for <c>ReadSam</c>, the first record.</summary>
+    [Test]
+    public void ReadSamAndParseSam_SecondEnumeration_ThrowsInsteadOfLosingRecords()
+    {
+        var (_, read) = SequenceIO.ReadSam(new StringReader(Text));
+        IEnumerable<SequenceIO.SamRecord> parsed = SequenceIO.ParseSam(new StringReader(Text));
+        var (_, none) = SequenceIO.ReadSam(new StringReader(Header));
+        foreach (var (records, count) in new[] { (read, 2), (parsed, 2), (none, 0) })
+        {
+            Assert.That(records.Count(), Is.EqualTo(count));
+            var error = Assert.Throws<InvalidOperationException>(() => records.Count());
+            Assert.That(error!.Message, Does.Contain("read once from the reader").And.Contain("ToList()"));
+        }
+
+        // Any() has taken the first record out of the reader
+        var (_, begun) = SequenceIO.ReadSam(new StringReader(Text));
+        Assert.That(begun.Any());
+        Assert.Throws<InvalidOperationException>(() => begun.ToList());
+
+        IEnumerable<SequenceIO.SamRecord> fromText = SequenceIO.ParseSamString(Text);
+        List<SequenceIO.SamRecord> first = fromText.ToList();
+        Assert.That(first, Has.Count.EqualTo(2));
+        Assert.That(fromText, Is.EqualTo(first), "the text can be read again");
+    }
+
     [Test]
     public void ToSam_RoundTripsTheText()
     {

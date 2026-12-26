@@ -1,0 +1,14 @@
+##gff-version 3
+c07	.	gene	101	1060	12.5	+	0	gene=abc; ID=102;
+c08	src	CDS	101	961	12.5	+	0	ID=101
+ c06	src	gene	101	1540	12.5	+	0	note=a b;ID=100
+c01	.	CDS	1102	1506	.	-	0	ID=104
+c05	Protein Homology	CDS	81	485	.	+	0	ID=105;
+c06	src	gene	101	1540	12.5	+	0	note=a b;ID=100
+ c08	src	gene	101	961	12.5	+	0	ID=101
+c01	.	gene	1102	1506	.	-	0	ID=104
+c01	Protein Homology	CDS	151	1011	.	+	0	ID=103;
+c01	Protein Homology	gene	151	1011	.	+	0	ID=103;
+ c02	src	CDS	121	981	.	-	0	 Note = x;ID=107;product=p q
+c07	.	CDS	1071	1340	.	+	0	product=beta%2Dlactamase;ID="106"
+c07	.	gene	1071	1340	.	+	0	product=beta%2Dlactamase;ID="106"

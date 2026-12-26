@@ -29,7 +29,7 @@ break-induced replication / end-joining.
 |-----------|------|----------|-------------|
 | `leftFlank` | string | Yes | Left flanking sequence (5' side) |
 | `rightFlank` | string | Yes | Right flanking sequence (3' side) |
-| `maxLength` | integer | No | Maximum microhomology length to search (default 20) |
+| `maxLength` | integer | No | Maximum microhomology length to search (default: unbounded, 2147483647) |
 
 ## Output Schema
 
@@ -64,8 +64,8 @@ break-induced replication / end-joining.
 
 ## Performance
 
-- **Time Complexity:** O(maxLength · L) worst case
-- **Space Complexity:** O(maxLength)
+- **Time Complexity:** O(min(maxLength, L)^2) worst case
+- **Space Complexity:** O(min(maxLength, L))
 
 ## See Also
 

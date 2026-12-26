@@ -6,7 +6,7 @@
 | Test Unit ID | SV-DETECT-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Implemented (BreakDancerMax port; see 5.4) |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-26 |
 
 ## 1. Overview
 
@@ -48,6 +48,18 @@ A mate-pair (outward-facing) library inverts the strand expected on the leftmost
 
 Size estimate (column 8 of BreakDancer) = mean abs(insert size) of the supporting pairs - library mean.
 
+### 2.3 Read filter, library columns, allele frequency
+
+- Mapping quality (-q 35, per library `map:` / `mapqual:`): a mate is used only when its quality (the `AM` tag, else
+  MAPQ) is greater than the threshold. A pair with one usable mate still marks its region but never links two regions;
+  only the usable mate counts in the score background.
+- -t: only pairs with mates on different chromosomes are read; the window is then 50 (no insert-size-anomalous read).
+- Copy number (two-region calls): `2 * n / (D * L)`, where `n` = reads of concordant pairs after the first region up
+  to the second (intervening regions included), `D` = (such reads of the library or BAM file) / (covered reference
+  length), `L` = distance between the unpadded coordinates; single precision. Keys are BAM files (default) or
+  libraries (-a; `D` = 1e-6 for a library without such reads).
+- Allele frequency (-h): `1 - (sum of copy numbers) / (2 * number of keys with a copy number)`, not clamped.
+
 ## 3. Contract
 
 ### 3.1 `DetectSVs` parameters
@@ -64,12 +76,22 @@ Size estimate (column 8 of BreakDancer) = mean abs(insert size) of the supportin
 | coveredReferenceLength | null | null derives sum over chromosomes of (last - first read); supply it for subsets |
 | minRegionLength | 7 | -s |
 | matePairLibrary | false | outward-facing library |
+| mappingQualities | null | (mate 1, mate 2) quality per read pair; null = no filter |
+| minMappingQuality | 35 | -q; a library may override it (`MinMappingQuality`) |
+| transchromosomalOnly | false | -t |
 
-The overload taking `IReadOnlyList<PairedEndLibrary>` analyses several libraries jointly (`useFisher` = -f).
-Mapping quality is not an input; filter reads first (BreakDancer -q 35).
+The overload taking `IReadOnlyList<PairedEndLibrary>` analyses several libraries jointly (`useFisher` = -f,
+`perLibraryCopyNumber` = -a). `PairedEndLibrary` carries `Name`, `BamFile`, `MappingQualities` and
+`MinMappingQuality`. Names must be unique and the quality list as long as the read pairs (`ArgumentException`).
+The MCP tool `detect_svs` exposes this overload.
 
 `ClusterDiscordantPairs` runs the same algorithm on discordant pairs only; because the background is then
-unknown unless `coveredReferenceLength` is given, its default `minScore` is -1 (no score filter).
+unknown unless `coveredReferenceLength` is given, its default `minScore` is -1 (no score filter). Its
+`clusterDistance` default is null: the window d of 2.2, as in `DetectSVs`.
+
+`FindDiscordantPairs` flags by the signatures of 2.1 (mu +/- c*sigma). The optional `maxInsertSize` (default null)
+additionally returns pairs with a larger span. It is a caller policy with no published value: BreakDancer `-m`
+(maximum SV size, default 1000000000) does the opposite and discards such reads.
 
 ### 3.2 Output
 
@@ -78,12 +100,16 @@ coordinates. `Chromosome2` is set for translocations. `Length` = abs(size estima
 DUP/INV, 0 for translocations. `SupportingReads` = pairs of the reported signature; `Quality` = Q;
 `SizeEstimate` = column 8.
 
+`Libraries` lists, per BAM file or library, the supporting pairs of the reported signature and the copy number
+(null = BreakDancer "NA"); `AlleleFrequency` as in 2.3. Both copy number and allele frequency are null for
+translocations, interchromosomal calls, single-region calls and when no concordant read lies between the regions.
+
 ### 3.3 Post-processing
 
 | Method | Rule |
 |--------|------|
 | `MergeOverlappingSVs` | same type and chromosomes; reciprocal overlap >= `overlapFraction` with the group seed on closed intervals [7]; translocations (breakend order ignored) when both breakends are within 1000 bp [8]; `overlapFraction` in (0, 1]; merged `Length` follows the median-start member (SURVIVOR `SVLEN`): coordinate-derived lengths are recomputed over the union, size estimates and inserted lengths are kept [8] |
-| `FilterSVs` | quality, support (both off by default: scales differ between callers), length bounds (default minimum 50 bp); translocations are exempt from length bounds [8] |
+| `FilterSVs` | quality, support (both off by default: scales differ between callers), length bounds (default minimum 50 bp [Alkan et al. 2011], no maximum: SURVIVOR `filter` likewise lets the user disable the maximum size); translocations are exempt from length bounds [8] |
 | `AnnotateSVs` | VEP SV predicates per transcript (strand, exons, CDS): transcript_ablation / amplification, feature_truncation / elongation, frameshift, inframe_deletion, start_lost, stop_lost, coding_sequence, UTR, non_coding_transcript_exon, intron, polypyrimidine tract, upstream / downstream (5 kb), intergenic; no splice donor / acceptor terms (VEP restricts them to sequence variants); VEP's start_retained_variant, printed for every SV over the start codon, is not reported; exon-only gene tuples are non-coding forward-strand transcripts; IMPACT of the most severe term [9]. Pathogenicity and population frequency are not assessed (`false`, 0) |
 | `GenotypeSV` | SVTyper `bayes_gt`: alt-read probability (0.001, 0.5, 0.9), duplications (0.01, 0.2, 1/3); GQ = min(200, floor(10*(best - second log10 likelihood))) [10] |
 
@@ -107,7 +133,10 @@ No substring search is performed, so the suffix tree is not applicable.
 
 Calls (position, type, size, score, support) were compared with BreakDancerMax built from genome/breakdancer
 sources on randomized scenarios (single and two libraries, with and without Fisher): identical with the
-deviations of 5.4 applied to the reference build.
+deviations of 5.4 applied to the reference build. The columns, the quality filter, `AM`, per-library `mapqual:`, -a,
+-h and -t were compared on BAM files (1-3 libraries in 1-3 BAM files, `-b 1000000`): 3,000 randomized scenarios,
+11,841 calls; 2,998 scenarios identical (copy number and allele frequency to the printed precision), 2 differ only
+by deviation 7. Reads equal in position and strand in different BAM files were removed from that set (deviation 6).
 
 ### 5.4 Deviations from BreakDancerMax
 
@@ -117,7 +146,9 @@ deviations of 5.4 applied to the reference build.
 | 2 | Reverse-reverse pairs are counted with forward-forward in the score background (BreakDancer merges them for support only) | inversion scores |
 | 3 | Mates at identical positions are read as FR | rare INS/ITX difference |
 | 4 | One pass over all regions (BreakDancer flushes every -b 100 regions) | memory only |
-| 5 | No MAPQ filter, no copy-number / allele-frequency column, `-t` (restrict to translocations) not offered | not reported |
+| 5 | `-m` (maximum SV size, default 1e9), `-o` (one chromosome), `-d` / `-g` (FASTQ / BED dumps) not offered | not reported |
+| 6 | Proper reads are those of pairs without an anomalous signature (BreakDancer: SAM flag 0x2). A proper and an anomalous read equal in position and strand: the anomalous read is taken first (BreakDancer: file order; unspecified between BAM files) | copy number by one read |
+| 7 | No copy number or allele frequency for translocations or interchromosomal calls (BreakDancer prints "NA" copy numbers for CTX but a `-h` number, and numbers across two chromosomes for other types) | null |
 
 ## 6. Edge Cases and Limitations
 

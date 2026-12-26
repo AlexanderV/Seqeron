@@ -51,7 +51,9 @@
 | `PredictFusionProtein(fusion, transcripts)` | OncologyAnalyzer | Canonical | Builds chimeric CDS, translates with the standard genetic code, truncates at first stop. |
 | `BuildFusionGeneAnnotation(records, cdsIncludesStopCodon, referenceSequence)` | OncologyAnalyzer | Canonical | Gene models from `GffParser` records (Arriba `read_annotation_gtf`). |
 | `ResolveFusionTranscripts(annotation, gene5, bp5, gene3, bp3, options)` | OncologyAnalyzer | Canonical | Isoform pairs, reported pair, frame, peptide, protein. |
-| `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` | OncologyAnalyzer | Canonical | Arriba `retained_protein_domains`; the last two with the role of the partner or with its transcribed strand. |
+| `ResolveFusionTranscripts(annotation, gene5, bp5, strand5, gene3, bp3, strand3, options)` | OncologyAnalyzer | Canonical | The same with given transcribed strands. |
+| `ResolveFusionTranscripts(event, run)`, `ResolveFusionTranscripts(row, run)` | OncologyAnalyzer | Canonical | The same for an event or a row of `RunArriba`; order, strands, positions, isoforms and bases come from the event. |
+| `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` | OncologyAnalyzer | Canonical | Arriba `retained_protein_domains`; the last two with the role of the partner, with its transcribed strand, or for an event or row of `RunArriba`. |
 | `IsInFrame(fivePrimeCodingBases, threePrimeStartPhase)` | OncologyAnalyzer | Internal | Reused frame primitive (ONCO-FUSION-001); tested indirectly. |
 
 ---
@@ -122,6 +124,9 @@ All expected values are outputs of the executed originals unless noted.
 | T10 | incomplete CDS: no whole codons, `cds_end_NF`/`cds_start_NF` on the CDS or on the transcript record, codons read from the reference | no stop codon / no start codon | Source 6 |
 | T11 | gene > 3 Mb, malformed GENCODE transcript, exon shared by isoforms, override of the CDS convention | as Arriba `read_annotation_gtf` | Source 4 (source read) |
 | T12 | antisense partner; invalid arguments | no pairs, NotPredicted; exceptions | Source 4; contract |
+| T13 | 600 synthetic fusions with random directions and strands (225 with the strand of the side, 117 unknown, 258 with the other strand) | sites, isoforms, `reading_frame`, domain column identical; without strands 347 differ | Source 4 (`fusion_transcripts_strands_arriba_oracle.tsv.gz`) |
+| T14 | the lines of `fusions.tsv` / `fusions.discarded.tsv` whose strands do not follow from the breakpoints | senses, `transcript_id1`, `transcript_id2`; NotPredicted; the two documented deviations counted | Source 4, whole program (ONCO-FUSION-001, F128) |
+| T15 | a 3' gene in sense orientation next to an antisense 5' gene; no isoform fits | `ThreePrimeTranscript` set, `Selected` null; both null | Source 4 |
 | D1 | 900 breakpoint pairs on 170 real Pfam entries of 14 fusion genes | `retained_protein_domains` identical (rows with domains > 850) | Source 4 on `protein_domains_hg38_GRCh38_v2.5.1.gff3` |
 | D2 | EML4-ALK E13;A20 / E6;A20 | `HELP_motif(100%),WD_domain__G-beta_repeat(25%)\|Protein_kinase_domain(100%)` / `\|Protein_kinase_domain(100%)` | Source 4 |
 | D3 | breakpoint on the first / last base of a domain, truncation of the percentage, non-coding gene, antisense, name clean-up, skipped records | as `annotate_retained_protein_domains` / `load_protein_domains` | Source 4 (source read) |
@@ -232,3 +237,48 @@ All expected values are outputs of the executed originals unless noted.
 
 ## Review 2026-12 (B23 WP25)
 - F100: `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` with `FusionTranscribedStrand` (case D4). Tests: `GetRetainedProteinDomains_TranscribedStrand_DecidesTheSense`, `AnnotateRetainedProteinDomains_TranscribedStrands_EqualTheColumn`, `OncologyAnalyzer_ArribaOutput_Tests.GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba`.
+
+## Review 2026-12 (B23 WP26)
+- F128: `ResolveFusionTranscripts` with `FusionTranscribedStrand` (T13, T14). F129: `FusionTranscriptResolution.ThreePrimeTranscript` (T13, T15). Tests: `ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba`, `ResolveFusionTranscripts_StrandAgainstTheSideOfTheBreakpoint_NamesIsoformsWithoutJunction`,
+  `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba`. The overload without strands gives the results of before (T1 to T12 unchanged).
+
+## Review 2026-12 (B23 WP28)
+- F143: `HasPrematureStop` was true for every stop codon, also for the regular one at the end of the chimeric CDS, and was described as Arriba's `stop-codon`. It now means that the first stop codon is not the last whole codon; Arriba's value is `Effect` = StopCodon (a stop codon before the junction). Three expected values of `OncologyAnalyzer_AnalyzeBreakpoint_Tests`,
+  the Biopython comparison and the property test follow the definition; new test `PredictFusionProtein_StopCodon_IsPrematureOnlyBeforeTheLastCodon`. M9 is unchanged: its stop codon is followed by `GGT`.
+- F144: `AnalyzeBreakpoint` refuses a site that is no value of `BreakpointSite` (`AnalyzeBreakpoint_UndefinedSite_Throws`).
+
+## Review 2026-12 (B23 WP33)
+- F174: `FusionTranscriptPair.FusionCdna`, `RetainedFivePrimeCdna`, `RetainedThreePrimeCdna`. Test `ResolveFusionTranscripts_EveryIsoformPairHasTheCdnaOfExecutedAgFusion`: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 240 pairs of isoforms. 269 of them have a breakpoint outside of a transcript (no cDNA
+  in AGFusion, `null` here). The rest is equal, except for the base at the junction that AGFusion loses when the breakpoint is the first base of an exon of the 5' transcript or the last base of an exon of the 3' transcript; the test adds this base to the value of AGFusion and counts the cases.
+  `ResolveFusionTranscripts_WithoutReferenceSequence_HasNoCdna`: contract.
+
+## Review 2026-12 (B23 WP35, A5-2)
+- F186 to F188: `ResolveFusionTranscripts`, `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` for an event or a row of `RunArriba` (algorithm document 3.4). F189: the comments of the public types say for every position whether it is 0-based or 1-based. New class `OncologyAnalyzer_ArribaEventTranscripts_Tests`; its input are the 31 stored whole-program cases that have both files (1 370 lines).
+
+| Test | Expected value | Covered |
+|---|---|---|
+| `ResolveFusionTranscripts_ArribaEvent_HasTheSitesStrandsAndIsoformsOfArriba` | columns `strand1/2`, `site1/2`, `transcript_id1/2` of Arriba | all 1 370 lines, the isoforms in the 1 217 lines that have them; twelve combinations of sense, antisense, unknown strand and no gene, with the number of lines, of lines with pairs and of lines with a selected pair |
+| `ResolveFusionTranscripts_ArribaEvent_HasTheFrameAndPeptideOfArriba` | `reading_frame`, `peptide_sequence` | 1 217 lines in six classes. Two different frames only where a read differs from the reference (13). In the 48 lines without gap and without another base (`-I`) frame and peptide are equal |
+| `ResolveFusionTranscripts_ArribaEvent_HasTheCdnaOfAgFusion` | AGFusion 1.5.0 on the same lines (`arriba_rows_agfusion_oracle.tsv.gz`) | 3 617 pairs of isoforms equal (127 junction bases as in F174), 1 351 with a breakpoint outside of a transcript, 431 on contigs without sequence in the run, 818 of transcripts that pyensembl cannot represent or of cases with `-G`. The overload for gene models gives the same cDNA for the positions of the line, and another one for 3 004 pairs if 1 is subtracted, which is what the positions of the event are |
+| `ResolveFusionTranscripts_ArribaEvent_WorkedExample` | the example of the algorithm document, positions counted in the sequences | one event |
+| `ResolveFusionTranscripts_ArribaEvent_IntergenicPartnerWithVariantsAtTheBreakpoint` | the peptide behind the junction, translated by hand from the bases of the example | two bases next to the 3' breakpoint differ from the reference and have no position in the transcript of Arriba (`\|aa\|`); the 3' part begins at the breakpoint all the same |
+| `ResolveFusionTranscripts_ArribaEvent_InvalidArguments` | contract | null, event of another run, domains of other gene models (all genes, or one of the two), genes without model |
+| `ResolveFusionTranscripts_BreakpointsOfStarFusion_GiveItsFusionCds` | `FUSION_CDS` of the executed `fusion_to_coding_region_effect.pl` | the positions of STAR-Fusion are 1-based: 996 pairs equal (745 as they are, 251 after the two rules of the helper: junction base on the edge of a coding segment, stop codon without records), 990 of them different if 1 is subtracted; 103 with a breakpoint on the other strand of the gene (no pairs here) and 15 with a stop codon that lies in the exons only in part are counted |
+- `OncologyAnalyzer_ArribaOutput_Tests.GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba`: the column of the 809 lines now also from the overloads for the event and the row. The conversion in the test code (`At`, `AlignedBlocks`) is gone; the overloads for gene models get the 1-based text of the line.
+- `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` (92 lines) is replaced by the first test, which has these lines too, without the exception for non-template bases at the wrong end: the overload for the event names the isoforms of Arriba there. The overload with given strands keeps its oracle `fusion_transcripts_strands_arriba_oracle.tsv.gz`.
+- Mutants: 16 in `OncologyAnalyzer.ArribaEventTranscripts.cs`, `ArribaFusionTranscript.cs` and the common part of `ResolveFusionTranscripts`; 14 are found. Two cannot change a result: isoforms for unknown strands (the assembled transcript is `.` then) and the first instead of the last pipe (the bases between two pipes have no position).
+
+## Review 2026-12 (B23 WP36, A4-7)
+
+`ResolveFusionTranscripts` for a call of the STAR-Fusion path (section 3.5 of the algorithm document), and heavy-tier tests with random genes (`RandomFusionGenes`: two contigs of 360 bases, both strands, GTF or GFF3).
+
+| Tests | Invariant | Cases |
+|-------|-----------|-------|
+| `OncologyArribaProperties.ResolveFusionTranscripts_RandomGenes_KeepTheExonBasesUpToTheBreakpoints`, `GetRetainedProteinDomains_RandomDomains_AddUpToTheWholeDomain` | the transcript is made of the exon bases up to the breakpoints; the two parts of a domain add up | 400, 400 |
+| `OncologyStarFusionProperties.PredictStarFusionCodingEffects_RandomBreakpoints_AreTheTwoPartsOfTheCds` | the coding sequence is that of the two parts; the new overload agrees with the one for genes and breakpoints; breakpoints without a strand | 300 |
+| `OncologyArribaMetamorphicTests`: `ResolveFusionTranscripts_OppositeStrandOfTheContigs_…`, `ResolveFusionTranscripts_ShiftedCoordinates_…`, `ResolveFusionTranscripts_GenesFromGtfAndGff3_…`, `GetRetainedProteinDomains_OppositeStrandOfTheContigs_…` | reverse-complemented contigs, shifted coordinates and the other file format give the same transcripts and percentages. AGFusion's rule for introns depends on the strand and is left out of the first comparison | random genes |
+| `OncologyFusionTranscriptFuzzTests` (6 of its 8 tests; the other two are in ONCO-FUSION-001) | damaged annotation, calls, domain tables and attribute names give a result or the documented exception | 1 000 to 5 000 each |
+| `OncologyAnalyzer_FusionTranscripts_Tests.ResolveFusionTranscripts_StopCodonWithoutItsSecondPart_HasNoProtein` (2 cases) | F190: a stop codon with a missing part. Executed pyensembl 2.47.0: `complete` is false, `coding_sequence` raises | failed before the change with an undocumented `ArgumentOutOfRangeException` |
+| `BuildFusionGeneAnnotation_StopCodonOfMillionsOfBases_IsIgnoredWithoutMemoryForThem` (same class) | F192: a `stop_codon` record with a wrong end is no codon. By hand; Arriba reads no `stop_codon` records | failed before the change (280 MB for 5 000 000 bases) |
+
+200 000 further damaged annotations were resolved in a run outside the test project: no exception, with the heap limited to 1.5 GB. The first run of this scan, before F192, was killed by the system at 10 GB and does not count; the cause is a `stop_codon` record with the end 2147483647 (seeds 112409 and 115014 of `RandomFusionGenes` with 20 % damaged lines: `OutOfMemoryException` at a limit of 2 GB before the change, 0.3 MB after it).

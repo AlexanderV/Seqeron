@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "normalize_methylation_coverage",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.NormalizeCoverage",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L64",
+  "description": "methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the sample's median (default) or mean coverage, rounding with R's round-half-to-even; methylated and unmethylated counts are rescaled and rounded separately, and a returned site carries coverage = methylated' + unmethylated'.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "string"
+              },
+              "context": {
+                "type": "string"
+              },
+              "methylationLevel": {
+                "type": "number"
+              },
+              "coverage": {
+                "type": "integer"
+              },
+              "reverseStrand": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": [
+              "position",
+              "type",
+              "context",
+              "methylationLevel",
+              "coverage"
+            ]
+          }
+        },
+        "description": "One site list per sample"
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "median",
+          "mean"
+        ],
+        "description": "Scale by the median or mean coverage",
+        "default": "median"
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array"
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "Two single-site samples, median coverage 2 and 3: sc.fac 1.5 and 1; the first site becomes C = round(1.5) = 2, T = 2",
+      "input": {
+        "samples": [
+          [
+            {
+              "position": 0,
+              "type": "CpG",
+              "context": "CG",
+              "methylationLevel": 0.5,
+              "coverage": 2,
+              "reverseStrand": false
+            }
+          ],
+          [
+            {
+              "position": 0,
+              "type": "CpG",
+              "context": "CG",
+              "methylationLevel": 0.6666666666666666,
+              "coverage": 3,
+              "reverseStrand": false
+            }
+          ]
+        ]
+      },
+      "output": {
+        "samples": [
+          [
+            {
+              "position": 0,
+              "type": "CpG",
+              "context": "CG",
+              "methylationLevel": 0.5,
+              "coverage": 4,
+              "reverseStrand": false
+            }
+          ],
+          [
+            {
+              "position": 0,
+              "type": "CpG",
+              "context": "CG",
+              "methylationLevel": 0.6666666666666666,
+              "coverage": 3,
+              "reverseStrand": false
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

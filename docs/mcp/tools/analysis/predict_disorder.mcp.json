@@ -13,7 +13,7 @@
       "sequence": { "type": "string", "description": "Protein sequence (single-letter amino acids)", "minLength": 1 },
       "windowSize": { "type": "integer", "description": "Sliding window size (default 21)", "default": 21 },
       "disorderThreshold": { "type": "number", "description": "Threshold on TOP-IDP normalized score (default 0.542)", "default": 0.542 },
-      "minRegionLength": { "type": "integer", "description": "Minimum reported region length (default 5)", "default": 5 }
+      "minRegionLength": { "type": "integer", "description": "Minimum reported region length (default 1: Campen 2008 defines no minimum; MobiDB-lite uses 20)", "default": 1 }
     },
     "required": ["sequence"]
   },

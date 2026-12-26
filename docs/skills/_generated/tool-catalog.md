@@ -115,7 +115,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (167 tools)
+## Analysis (168 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -234,6 +234,7 @@
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | `DisorderPredictor.PredictDisorder` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
 | `predict_iupred1` | `DisorderPredictor.PredictIupred1` | [doc](../../mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | `DisorderPredictor.PredictIupred2Glob` | [doc](../../mcp/tools/analysis/predict_iupred2_glob.md) |
@@ -287,7 +288,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (185 tools)
+## Annotation (202 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -309,8 +310,11 @@
 | `assemble_breakpoint_sequence` | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | [doc](../../mcp/tools/annotation/assemble_breakpoint_sequence.md) |
 | `assess_hairpin_by_mfe` | `MiRnaAnalyzer.AssessHairpinByMfe` | [doc](../../mcp/tools/annotation/assess_hairpin_by_mfe.md) |
 | `assign_targetscan_utr_bin` | `MiRnaAnalyzer.AssignTargetScanUtrBin` | [doc](../../mcp/tools/annotation/assign_targetscan_utr_bin.md) |
+| `bedgraph_operate` | `EpigeneticsAnalyzer.OperateBedGraph` | [doc](../../mcp/tools/annotation/bedgraph_operate.md) |
 | `binarize_chromatin_reads` | `EpigeneticsAnalyzer.BinarizeReads` | [doc](../../mcp/tools/annotation/binarize_chromatin_reads.md) |
 | `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../mcp/tools/annotation/binarize_read_counts.md) |
+| `bismark_bedgraph` | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` | [doc](../../mcp/tools/annotation/bismark_bedgraph.md) |
+| `bismark_cytosine_report` | `EpigeneticsAnalyzer.GenerateCytosineReport` | [doc](../../mcp/tools/annotation/bismark_cytosine_report.md) |
 | `bisulfite_mbias` | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../mcp/tools/annotation/bmiq_calibrate.md) |
 | `build_coexpression_network` | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../mcp/tools/annotation/build_coexpression_network.md) |
@@ -323,8 +327,10 @@
 | `calculate_tpm` | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../mcp/tools/annotation/calculate_tpm.md) |
 | `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | [doc](../../mcp/tools/annotation/call_hmmratac.md) |
 | `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../mcp/tools/annotation/call_peaks.md) |
+| `call_structural_variants` | `StructuralVariantAnalyzer.CallStructuralVariants` | [doc](../../mcp/tools/annotation/call_structural_variants.md) |
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |
+| `call_variants_in_peaks` | `EpigeneticsAnalyzer.CallVariantsInPeaks` | [doc](../../mcp/tools/annotation/call_variants_in_peaks.md) |
 | `can_pair` | `MiRnaAnalyzer.CanPair` | [doc](../../mcp/tools/annotation/can_pair.md) |
 | `chromatin_browser_bed` | `EpigeneticsAnalyzer.ToBrowserDenseBed` | [doc](../../mcp/tools/annotation/chromatin_browser_bed.md) |
 | `chromatin_neighborhood_enrichment` | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | [doc](../../mcp/tools/annotation/chromatin_neighborhood_enrichment.md) |
@@ -341,6 +347,7 @@
 | `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | [doc](../../mcp/tools/annotation/cluster_split_reads.md) |
 | `coding_potential` | `GenomeAnnotator.CalculateCodingPotential` | [doc](../../mcp/tools/annotation/coding_potential.md) |
 | `codon_usage` | `GenomeAnnotator.GetCodonUsage` | [doc](../../mcp/tools/annotation/codon_usage.md) |
+| `combine_bedgraph_replicates` | `EpigeneticsAnalyzer.CombineBedGraphReplicates` | [doc](../../mcp/tools/annotation/combine_bedgraph_replicates.md) |
 | `compare_bedgraphs` | `EpigeneticsAnalyzer.CompareBedGraphs` | [doc](../../mcp/tools/annotation/compare_bedgraphs.md) |
 | `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | [doc](../../mcp/tools/annotation/compare_chromatin_models.md) |
 | `compare_seed_regions` | `MiRnaAnalyzer.CompareSeedRegions` | [doc](../../mcp/tools/annotation/compare_seed_regions.md) |
@@ -357,10 +364,13 @@
 | `cpat_train` | `GenomeAnnotator.CpatModel.Train` | [doc](../../mcp/tools/annotation/cpat_train.md) |
 | `cpg_observed_expected` | `EpigeneticsAnalyzer.CalculateCpGObservedExpected` | [doc](../../mcp/tools/annotation/cpg_observed_expected.md) |
 | `create_mirna` | `MiRnaAnalyzer.CreateMiRna` | [doc](../../mcp/tools/annotation/create_mirna.md) |
+| `deduplicate_bisulfite_alignments` | `EpigeneticsAnalyzer.DeduplicateBismark` | [doc](../../mcp/tools/annotation/deduplicate_bisulfite_alignments.md) |
 | `detect_alternative_splicing` | `SpliceSitePredictor.DetectAlternativeSplicing` | [doc](../../mcp/tools/annotation/detect_alternative_splicing.md) |
 | `detect_differential_splicing` | `TranscriptomeAnalyzer.DetectDifferentialSplicing` | [doc](../../mcp/tools/annotation/detect_differential_splicing.md) |
 | `detect_isoform_switching` | `TranscriptomeAnalyzer.DetectIsoformSwitching` | [doc](../../mcp/tools/annotation/detect_isoform_switching.md) |
+| `detect_svs` | `StructuralVariantAnalyzer.DetectSVs` | [doc](../../mcp/tools/annotation/detect_svs.md) |
 | `differential_expression` | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | [doc](../../mcp/tools/annotation/differential_expression.md) |
+| `differential_peaks` | `EpigeneticsAnalyzer.CallDifferentialPeaks` | [doc](../../mcp/tools/annotation/differential_peaks.md) |
 | `dinucleotide_shuffle` | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `enrichment_score` | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../mcp/tools/annotation/epigenetic_age.md) |
@@ -368,6 +378,9 @@
 | `eval_chromatin_subset` | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../mcp/tools/annotation/eval_chromatin_subset.md) |
 | `fickett_scan` | `GenomeAnnotator.ScanFickettScore` | [doc](../../mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | `GenomeAnnotator.CalculateFickettScore` | [doc](../../mcp/tools/annotation/fickett_score.md) |
+| `filter_duplicate_reads` | `EpigeneticsAnalyzer.FilterDuplicateReads` | [doc](../../mcp/tools/annotation/filter_duplicate_reads.md) |
+| `filter_methylation_by_coverage` | `EpigeneticsAnalyzer.FilterByCoverage` | [doc](../../mcp/tools/annotation/filter_methylation_by_coverage.md) |
+| `filter_non_converted_reads` | `EpigeneticsAnalyzer.FilterNonConversion` | [doc](../../mcp/tools/annotation/filter_non_converted_reads.md) |
 | `filter_svs` | `StructuralVariantAnalyzer.FilterSVs` | [doc](../../mcp/tools/annotation/filter_svs.md) |
 | `find_acceptor_branch_point` | `SpliceSitePredictor.FindAcceptorBranchPoint` | [doc](../../mcp/tools/annotation/find_acceptor_branch_point.md) |
 | `find_acceptor_sites` | `SpliceSitePredictor.FindAcceptorSites` | [doc](../../mcp/tools/annotation/find_acceptor_sites.md) |
@@ -432,6 +445,7 @@
 | `methylation_from_bisulfite_reads` | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../mcp/tools/annotation/methylation_profile.md) |
 | `mirna_seed_sequence` | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../mcp/tools/annotation/mirna_seed_sequence.md) |
+| `normalize_methylation_coverage` | `EpigeneticsAnalyzer.NormalizeCoverage` | [doc](../../mcp/tools/annotation/normalize_methylation_coverage.md) |
 | `normalize_variant` | `VariantAnnotator.NormalizeVariant` | [doc](../../mcp/tools/annotation/normalize_variant.md) |
 | `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../mcp/tools/annotation/over_representation_analysis.md) |
 | `parse_alignment_reads` | `EpigeneticsAnalyzer.ParseBedReads` | [doc](../../mcp/tools/annotation/parse_alignment_reads.md) |
@@ -441,9 +455,11 @@
 | `pearson_correlation` | `TranscriptomeAnalyzer.CalculatePearsonCorrelation` | [doc](../../mcp/tools/annotation/pearson_correlation.md) |
 | `perform_pca` | `TranscriptomeAnalyzer.PerformPCA` | [doc](../../mcp/tools/annotation/perform_pca.md) |
 | `phenotypic_age` | `EpigeneticsAnalyzer.CalculatePhenotypicAge` | [doc](../../mcp/tools/annotation/phenotypic_age.md) |
+| `pileup_reads` | `EpigeneticsAnalyzer.PileupReads` | [doc](../../mcp/tools/annotation/pileup_reads.md) |
 | `pooled_rscu` | `GenomeAnnotator.GetCodonUsage` | [doc](../../mcp/tools/annotation/pooled_rscu.md) |
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | [doc](../../mcp/tools/annotation/predict_chromatin_state.md) |
 | `predict_drosha_dicer_cleavage` | `MiRnaAnalyzer.PredictDroshaDicerCleavage` | [doc](../../mcp/tools/annotation/predict_drosha_dicer_cleavage.md) |
+| `predict_fragment_size` | `EpigeneticsAnalyzer.PredictFragmentSize` | [doc](../../mcp/tools/annotation/predict_fragment_size.md) |
 | `predict_gene_structure` | `SpliceSitePredictor.PredictGeneStructure` | [doc](../../mcp/tools/annotation/predict_gene_structure.md) |
 | `predict_genes` | `GenomeAnnotator.PredictGenes` | [doc](../../mcp/tools/annotation/predict_genes.md) |
 | `predict_imprinted_genes` | `EpigeneticsAnalyzer.PredictImprintedGenes` | [doc](../../mcp/tools/annotation/predict_imprinted_genes.md) |
@@ -451,10 +467,12 @@
 | `predict_introns` | `SpliceSitePredictor.PredictIntrons` | [doc](../../mcp/tools/annotation/predict_introns.md) |
 | `predict_pathogenicity` | `VariantAnnotator.PredictPathogenicity` | [doc](../../mcp/tools/annotation/predict_pathogenicity.md) |
 | `predict_roadmap_chromatin_state` | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | [doc](../../mcp/tools/annotation/predict_roadmap_chromatin_state.md) |
+| `predict_sift` | `VariantAnnotator.PredictSift` | [doc](../../mcp/tools/annotation/predict_sift.md) |
 | `predict_tf_binding_change` | `VariantAnnotator.PredictTfBindingChange` | [doc](../../mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | `VariantCaller.PredictEffect` | [doc](../../mcp/tools/annotation/predict_variant_effect.md) |
 | `prune_chromatin_states` | `EpigeneticsAnalyzer.StatePruning` | [doc](../../mcp/tools/annotation/prune_chromatin_states.md) |
 | `quantile_normalize` | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../mcp/tools/annotation/quantile_normalize.md) |
+| `random_sample_reads` | `EpigeneticsAnalyzer.RandomSampleReads` | [doc](../../mcp/tools/annotation/random_sample_reads.md) |
 | `refine_peak_summits` | `EpigeneticsAnalyzer.RefinePeakSummits` | [doc](../../mcp/tools/annotation/refine_peak_summits.md) |
 | `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | [doc](../../mcp/tools/annotation/reorder_chromatin_model.md) |
 | `rna_reverse_complement` | `MiRnaAnalyzer.GetReverseComplement` | [doc](../../mcp/tools/annotation/rna_reverse_complement.md) |
@@ -593,7 +611,7 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
-## Metagenomics (37 tools)
+## Metagenomics (45 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -611,6 +629,7 @@
 | `construct_pangenome` | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../mcp/tools/metagenomics/construct_pangenome.md) |
 | `core_gene_clusters` | `PanGenomeAnalyzer.GetCoreGeneClusters` | [doc](../../mcp/tools/metagenomics/core_gene_clusters.md) |
 | `core_genome_alignment` | `PanGenomeAnalyzer.CreateCoreGenomeAlignment` | [doc](../../mcp/tools/metagenomics/core_genome_alignment.md) |
+| `cut_up_contigs` | `MetagenomicsAnalyzer.CutUpContigs` | [doc](../../mcp/tools/metagenomics/cut_up_contigs.md) |
 | `differential_abundance` | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../mcp/tools/metagenomics/differential_abundance.md) |
 | `differential_abundance_aldex2` | `MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2` | [doc](../../mcp/tools/metagenomics/differential_abundance_aldex2.md) |
 | `estimate_bin_quality` | `MetagenomicsAnalyzer.AssessBinFromGenes` | [doc](../../mcp/tools/metagenomics/estimate_bin_quality.md) |
@@ -620,7 +639,11 @@
 | `find_length_biased_pathway_enrichment` | `MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased` | [doc](../../mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md) |
 | `find_pathway_enrichment` | `MetagenomicsAnalyzer.FindPathwayEnrichment` | [doc](../../mcp/tools/metagenomics/find_pathway_enrichment.md) |
 | `find_point_mutations` | `MetagenomicsAnalyzer.FindPointMutations` | [doc](../../mcp/tools/metagenomics/find_point_mutations.md) |
+| `find_point_mutations_in_reads` | `MetagenomicsAnalyzer.FindPointMutationsInReads` | [doc](../../mcp/tools/metagenomics/find_point_mutations_in_reads.md) |
+| `find_resistance_alleles_in_reads` | `MetagenomicsAnalyzer.RgiBwtReport` | [doc](../../mcp/tools/metagenomics/find_resistance_alleles_in_reads.md) |
 | `find_resistance_genes` | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../mcp/tools/metagenomics/find_resistance_genes.md) |
+| `find_resistance_genes_in_contigs` | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | [doc](../../mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) |
+| `find_resistance_genes_in_reads` | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | [doc](../../mcp/tools/metagenomics/find_resistance_genes_in_reads.md) |
 | `find_significant_taxa` | `MetagenomicsAnalyzer.FindSignificantTaxa` | [doc](../../mcp/tools/metagenomics/find_significant_taxa.md) |
 | `fit_core_new_gene_decay` | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../mcp/tools/metagenomics/fit_heaps_law.md) |
@@ -629,7 +652,10 @@
 | `gene_presence_absence_matrix` | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
 | `genome_fluidity` | `PanGenomeAnalyzer.EstimateGenomeFluidity` | [doc](../../mcp/tools/metagenomics/genome_fluidity.md) |
 | `mann_whitney_u` | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../mcp/tools/metagenomics/mann_whitney_u.md) |
+| `merge_cutup_clustering` | `MetagenomicsAnalyzer.MergeCutupClustering` | [doc](../../mcp/tools/metagenomics/merge_cutup_clustering.md) |
 | `predict_functions` | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../mcp/tools/metagenomics/predict_functions.md) |
+| `run_resfinder` | `MetagenomicsAnalyzer.RunResFinder` | [doc](../../mcp/tools/metagenomics/run_resfinder.md) |
+| `run_resfinder_on_reads` | `MetagenomicsAnalyzer.RunResFinderOnReads` | [doc](../../mcp/tools/metagenomics/run_resfinder_on_reads.md) |
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 | `tetranucleotide_correlation` | `MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation` | [doc](../../mcp/tools/metagenomics/tetranucleotide_correlation.md) |

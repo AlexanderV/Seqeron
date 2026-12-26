@@ -27,6 +27,7 @@
 | 10 | BioAge `phenoage_calc.R` (`orig = TRUE`, Levine's unrounded Phenotypic Age parameters) | 3 | https://raw.githubusercontent.com/dayoonkwon/BioAge/master/R/phenoage_calc.R | 2026-10-24 |
 | 11 | pyaging 0.6 model files `horvath2013`, `skinandblood`, `dnamphenoage`, `phenoage`; biolearn 0.9.1 `data/Horvath1/Horvath2/PhenoAge.csv` (independent table cross-check) | 3 | https://huggingface.co/pyaging/<clock> ; PyPI biolearn / pyaging | 2026-10-24 |
 | 12 | biolearn 0.9.1 PyPI sdist: `biolearn/imputation.py` (`hybrid_impute`), `model_gallery.py` (`global_default = "sesame_450k"`), `data/sesame_450k_median.csv` (486,427 probes; BSD-3 licence; SeSAMe, Zhou 2018 NAR 46:e123) | 3 | https://pypi.org/project/biolearn/0.9.1/ ; https://raw.githubusercontent.com/bio-learn/biolearn/master/LICENSE | 2026-12-23 |
+| 13 | sesameData v1.17.1 `HM450.imputationDefault` (ExperimentHub EH8067; `mghp.osn.xsede.org/bir190004-bucket01/ExperimentHub/sesameData/v1.17.1/`) | 3 | Bioconductor ExperimentHub (origin of #12: Blood median rounded to 3 decimals, 486,425 / 486,425 rows) | 2026-12-26 |
 
 ### 1.2 Key Evidence Points
 
@@ -119,6 +120,7 @@ Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, orac
 | R8 | PhenoAge g1/g2/zeros | −13.764360562069996 / 97.120510042041658 / 60.664 | #8 (R-run) |
 | R9 | Skin & blood / PhenoAge partial profile: `Throw` mode names the missing CpGs; caller-table overload imputation needs `referenceMeans`; caller means reproduce the measured age | see tests | #3, biolearn contract |
 | R12 | Sesame medians: 1,119 CpGs covering all three clocks, verbatim biolearn values | see tests | #12 |
+| R12b | Sesame medians = `round(Blood$median, 3)` of sesameData v1.17.1 `HM450.imputationDefault` (6 probes, unrounded values from R; full-table 486,425 / 486,425, embedded 1,119 / 1,119) | `Sesame450kClockMedians_AreSesameDataBloodMediansRoundedToThreeDecimals` | #13 |
 | R13 | Single-sample default imputation (Sesame medians), observed = i mod 3 ≠ 0: skin & blood / PhenoAge / Horvath 2013 (Sesame option) | 2.58145266306523 / 48.206142467632 / 13.9112004726249 | #12 (biolearn `hybrid_impute` run) |
 | R14 | 5-sample matrix `HybridImputeClockMatrix` (rows < 80 % observed → reference; rows absent → reference; others → column mean): per-sample ages, 3 clocks | skin & blood 36.4731…–36.6050, PhenoAge −6.4628 / −2.2175 / −3.5559 / −8.2585 / −25.9489, Horvath 40.8979…/41.5517 | #12 (biolearn `hybrid_impute` run) |
 | R10 | Clinical Phenotypic Age + mortality score, 4 profiles | 39.969278367237123 / 20.151246288788471 / 88.938949860236875 / 7.4904463451329093 (M 0.0189…, 0.0032…, 0.7942…, 0.00102…) | #10 (R-run) |

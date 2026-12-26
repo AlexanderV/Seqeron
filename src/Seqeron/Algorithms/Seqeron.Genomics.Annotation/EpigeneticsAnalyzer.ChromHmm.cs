@@ -320,36 +320,107 @@ public static partial class EpigeneticsAnalyzer
         }
 
         /// <summary>
-        /// Posterior state probabilities P(state_t = s | all bins) by the scaled forward-backward algorithm (ChromHMM
-        /// <c>MakeSegmentation -printposterior</c>).
+        /// Posterior state probabilities P(state_t = s | all bins) by the scaled forward-backward algorithm with the jar's default
+        /// numerics (ChromHMM <c>MakeSegmentation -printposterior</c> without <c>-many</c>/<c>-scalebeta</c>; see
+        /// <see cref="Posterior(IReadOnlyList{IReadOnlyList{int}}, bool, bool)"/> for the switches).
         /// </summary>
         /// <param name="bins">One row per bin; each row one 0/1/2 observation per mark in <see cref="MarkNames"/> order.</param>
         /// <returns><c>result[t][s]</c>; each row sums to 1.</returns>
         public double[][] Posterior(IReadOnlyList<IReadOnlyList<int>> bins)
+            => Posterior(bins, scaleEmissions: false, scaleBeta: false);
+
+        /// <summary>
+        /// The posterior state probabilities of ChromHMM's <c>MakeSegmentation</c> / <c>EvalSubset</c> engine with its numerical
+        /// switches: <c>-many</c> (<paramref name="scaleEmissions"/>) rescales the emission products mark by mark and the backward
+        /// emission terms by their maximum (ChromHMM manual: "slower, but more numerically stable", relevant with several hundred
+        /// marks); <c>-scalebeta</c> (<paramref name="scaleBeta"/>) normalises the backward variables by their sum and floors alpha and beta at 1e-300
+        /// (prevents numerical overflow in specialised settings). Without either the emission products are used directly
+        /// (floored at 1e-300 when no state reaches it) — the jar's default path, which can underflow with very many marks.
+        /// </summary>
+        /// <param name="bins">One row per bin; each row one 0/1/2 observation per mark in <see cref="MarkNames"/> order.</param>
+        /// <param name="scaleEmissions">The jar's <c>-many</c>.</param>
+        /// <param name="scaleBeta">The jar's <c>-scalebeta</c>.</param>
+        /// <returns><c>result[t][s]</c>; each row sums to 1 (up to the jar's own degenerate rows when all products vanish).</returns>
+        public double[][] Posterior(IReadOnlyList<IReadOnlyList<int>> bins, bool scaleEmissions, bool scaleBeta)
+            => Posterior(bins, scaleEmissions, scaleBeta, null);
+
+        /// <summary>
+        /// <see cref="Posterior(IReadOnlyList{IReadOnlyList{int}}, bool, bool)"/> with an optional table of the emission rows of
+        /// mark combinations already seen (ChromHMM stores one row per distinct combination of the whole data set; with
+        /// <c>-lowmem</c> only the combinations of the current sequence are kept). The row of a combination is a pure function of
+        /// the combination, so sharing the table does not change any result.
+        /// </summary>
+        internal double[][] Posterior(
+            IReadOnlyList<IReadOnlyList<int>> bins, bool scaleEmissions, bool scaleBeta, Dictionary<string, (double[] Row, double Log)>? rows)
         {
             CheckBins(bins);
             int n = StateCount, len = bins.Count;
             var post = new double[len][];
             if (len == 0)
                 return post;
-            var emit = new double[len][];
-            var emitLog = new double[len];
+            rows ??= [];
             var order = new int[len];
+            var index = new Dictionary<string, int>(StringComparer.Ordinal);
+            var emit = new List<double[]>();
+            var emitLog = new List<double>();
             for (int t = 0; t < len; t++)
             {
-                emit[t] = new double[n];
-                double[] lg = new double[n];
-                for (int s = 0; s < n; s++) lg[s] = LogEmission(s, bins[t]);
-                double mx = lg.Max();
-                for (int s = 0; s < n; s++) emit[t][s] = Math.Exp(lg[s] - mx);   // per-bin scaling cancels in the posterior
-                emitLog[t] = mx;
-                order[t] = t;
+                string key = Combination(bins[t]);
+                if (!index.TryGetValue(key, out int slot))
+                {
+                    if (!rows.TryGetValue(key, out var entry))
+                    {
+                        double[] row = new double[n];
+                        entry = (row, EpigeneticsAnalyzer.EmissionRow(bins[t].ToArray(), Emission, scaleEmissions, row));
+                        rows[key] = entry;
+                    }
+
+                    slot = emit.Count;
+                    index[key] = slot;
+                    emit.Add(entry.Row);
+                    emitLog.Add(entry.Log);
+                }
+
+                order[t] = slot;
             }
 
-            // The recursion LearnModel uses (ExpectationStep) with -scalebeta and the emission clamps off.
-            ScaledForwardBackward(_initial, _transition, order, emit, emitLog, new double[len, n], new double[len],
-                scaleBeta: false, scaleEmissions: true, onGamma: (t, gamma) => post[t] = (double[])gamma.Clone(), xiSum: null);
+            EpigeneticsAnalyzer.ScaledForwardBackward(_initial, _transition, order, emit.ToArray(), emitLog.ToArray(),
+                new double[len, n], new double[len], scaleBeta, scaleEmissions, (t, gamma) => post[t] = (double[])gamma.Clone(), xiSum: null);
             return post;
+        }
+
+        private double[,,]? _emissionTable;
+
+        /// <summary>P(value | state, mark) as <c>[state, mark, 0 = absent / 1 = present]</c>.</summary>
+        private double[,,] Emission
+        {
+            get
+            {
+                if (_emissionTable != null) return _emissionTable;
+                var table = new double[StateCount, _markNames.Length, 2];
+                for (int s = 0; s < StateCount; s++)
+                    for (int m = 0; m < _markNames.Length; m++)
+                    {
+                        table[s, m, 0] = _emissionAbsent[s, m];
+                        table[s, m, 1] = _emissionPresent[s, m];
+                    }
+
+                return _emissionTable = table;
+            }
+        }
+
+        private static string Combination(IReadOnlyList<int> obs)
+        {
+            var chars = new char[obs.Count];
+            for (int k = 0; k < chars.Length; k++)
+            {
+                int o = obs[k];
+                if (o is < 0 or > MissingObservation)
+                    throw new ArgumentOutOfRangeException(nameof(obs), o, "An observation must be 0, 1 or 2 (missing).");
+                chars[k] = (char)('0' + o);
+            }
+
+            return new string(chars);
         }
 
         /// <summary>
@@ -360,8 +431,17 @@ public static partial class EpigeneticsAnalyzer
         /// <param name="bins">One row per bin; each row one 0/1/2 observation per mark in <see cref="MarkNames"/> order.</param>
         /// <returns>The 0-based state of every bin.</returns>
         public int[] DecodeStates(IReadOnlyList<IReadOnlyList<int>> bins)
+            => DecodeStates(bins, scaleEmissions: false, scaleBeta: false);
+
+        /// <summary>
+        /// <see cref="DecodeStates(IReadOnlyList{IReadOnlyList{int}})"/> with the jar's numerical switches of
+        /// <c>MakeSegmentation</c>: <c>-many</c> (<paramref name="scaleEmissions"/>) and <c>-scalebeta</c> (<paramref name="scaleBeta"/>),
+        /// see <see cref="Posterior(IReadOnlyList{IReadOnlyList{int}}, bool, bool)"/>. Without both the jar's default path is used,
+        /// which differs from <c>-many</c> only when the emission products underflow (hundreds of marks).
+        /// </summary>
+        public int[] DecodeStates(IReadOnlyList<IReadOnlyList<int>> bins, bool scaleEmissions, bool scaleBeta)
         {
-            double[][] post = Posterior(bins);
+            double[][] post = Posterior(bins, scaleEmissions, scaleBeta);
             var states = new int[post.Length];
             for (int t = 0; t < post.Length; t++)
             {
@@ -391,10 +471,24 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="binSize">Bin size in bp (ChromHMM default 200).</param>
     public static IReadOnlyList<ChromatinSegment> SegmentChromatinStates(
         ChromHmmModel model, IReadOnlyList<IReadOnlyList<int>> bins, int binSize = 200)
+        => SegmentChromatinStates(model, bins, binSize, scaleEmissions: false, scaleBeta: false);
+
+    /// <summary>
+    /// <see cref="SegmentChromatinStates(ChromHmmModel, IReadOnlyList{IReadOnlyList{int}}, int)"/> with the jar's numerical
+    /// switches of <c>MakeSegmentation</c> (<c>-many</c>, <c>-scalebeta</c>; see
+    /// <see cref="ChromHmmModel.DecodeStates(IReadOnlyList{IReadOnlyList{int}}, bool, bool)"/>).
+    /// </summary>
+    /// <param name="model">The ChromHMM model.</param>
+    /// <param name="bins">Binarized marks per bin (0/1/2) in <see cref="ChromHmmModel.MarkNames"/> order.</param>
+    /// <param name="binSize">Bin size in bp (ChromHMM default 200).</param>
+    /// <param name="scaleEmissions">The jar's <c>-many</c>.</param>
+    /// <param name="scaleBeta">The jar's <c>-scalebeta</c>.</param>
+    public static IReadOnlyList<ChromatinSegment> SegmentChromatinStates(
+        ChromHmmModel model, IReadOnlyList<IReadOnlyList<int>> bins, int binSize, bool scaleEmissions, bool scaleBeta)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentOutOfRangeException.ThrowIfLessThan(binSize, 1);
-        int[] path = model.DecodeStates(bins);
+        int[] path = model.DecodeStates(bins, scaleEmissions, scaleBeta);
         var segments = new List<ChromatinSegment>();
         int start = 0;
         for (int i = 1; i <= path.Length; i++)
@@ -427,6 +521,13 @@ public static partial class EpigeneticsAnalyzer
     /// Het → Heterochromatin; TssBiv → BivalentPromoter; EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed;
     /// Quies → LowSignal.
     /// </summary>
+    /// <remarks>
+    /// <b>An API-level summary, not a result of the model</b> (audit R3-A7.3): the Roadmap release publishes per state only the
+    /// number, mnemonic, description and colour (<c>labelmap_/colormap_18_core_K27ac.tab</c>; the colour families, e.g. one
+    /// OrangeRed for TssFlnk/TssFlnkU/TssFlnkD and one Orange for EnhA1/EnhA2, are the only grouping it carries) and no
+    /// nine-class grouping, so the table cannot be derived from the release files. Use <see cref="RoadmapStateCall.Mnemonic"/>
+    /// when the published 18 states are needed.
+    /// </remarks>
     /// <exception cref="ArgumentException">The mnemonic is not an 18-state mnemonic.</exception>
     public static ChromatinState CollapseRoadmap18Mnemonic(string mnemonic)
     {
@@ -451,9 +552,14 @@ public static partial class EpigeneticsAnalyzer
     /// Collapses a Roadmap 15-state mnemonic (<see cref="ChromHmmModel.Roadmap15CoreMarks"/>) to <see cref="ChromatinState"/>:
     /// TssA/TssAFlnk → ActivePromoter; TxFlnk/Tx/TxWk → Transcribed; EnhG/Enh → WeakEnhancer (the 15-state model has no H3K27ac,
     /// so an enhancer cannot be called active); ZNF/Rpts → ZnfRepeats; Het → Heterochromatin; TssBiv/BivFlnk → BivalentPromoter;
-    /// EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed; Quies → LowSignal. The collapse is a library summary of the
-    /// published mnemonics (labelmap_15_coreMarks.tab), not part of the Roadmap release.
+    /// EnhBiv → BivalentEnhancer; ReprPC/ReprPCWk → Repressed; Quies → LowSignal.
     /// </summary>
+    /// <remarks>
+    /// <b>An API-level summary, not a result of the model</b> (audit R3-A7.3): <c>labelmap_15_coreMarks.tab</c> publishes only the
+    /// mnemonic, description and colour of each state, no grouping into these nine classes (BivFlnk, "flanking bivalent TSS/Enh", is
+    /// assigned to BivalentPromoter by this library; EnhG "genic enhancers" and Enh "enhancers" both to WeakEnhancer because the model has
+    /// no H3K27ac). Use <see cref="RoadmapStateCall.Mnemonic"/> when the published 15 states are needed.
+    /// </remarks>
     /// <exception cref="ArgumentException">The mnemonic is not a Roadmap 15-state mnemonic.</exception>
     public static ChromatinState CollapseRoadmap15Mnemonic(string mnemonic)
     {
@@ -484,7 +590,7 @@ public static partial class EpigeneticsAnalyzer
     /// </remarks>
     public static RoadmapStateCall PredictRoadmapChromatinState(
         double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        double presenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
         => PredictRoadmapLocus(ChromHmmModel.Roadmap18CoreK27ac, CollapseRoadmap18Mnemonic,
             h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
 
@@ -496,7 +602,7 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     public static RoadmapStateCall PredictRoadmap15ChromatinState(
         double h3k4me3, double h3k4me1, double h3k36me3, double h3k27me3, double h3k9me3,
-        double presenceThreshold = DefaultMarkPresenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
+        double presenceThreshold, ChromHmmPrior prior = ChromHmmPrior.Stationary)
         => PredictRoadmapLocus(ChromHmmModel.Roadmap15CoreMarks, CollapseRoadmap15Mnemonic,
             h3k4me3, h3k4me1, double.NaN, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, prior);
 

@@ -16,12 +16,14 @@ namespace Seqeron.Genomics.Tests.Unit.Oncology;
 [Category("ONCO-FUSION-001")]
 public class OncologyAnalyzer_StarFusionPredict_Tests
 {
-    private static readonly Lazy<List<StarFusionPredictOracle>> Cases = new(() =>
+    private static readonly Lazy<List<StarFusionPredictOracle>> Cases = new(() => Load("predict")), ChainCases = new(() => Load("chain"));
+
+    private static List<StarFusionPredictOracle> Load(string name)
     {
-        using Stream raw = typeof(OncologyAnalyzer_StarFusionPredict_Tests).Assembly.GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Oncology.starfusion_predict_oracle.txt.gz")!;
+        using Stream raw = typeof(OncologyAnalyzer_StarFusionPredict_Tests).Assembly.GetManifestResourceStream($"Seqeron.Genomics.Tests.TestData.Oncology.starfusion_{name}_oracle.txt.gz")!;
         using var reader = new StreamReader(new GZipStream(raw, CompressionMode.Decompress));
         return StarFusionPredictOracle.Load(ReadLines(reader));
-    });
+    }
 
     private static readonly Lazy<ILookup<string, (string Case, IReadOnlyList<string> Expected, IReadOnlyList<string> Actual)>> Comparisons = new(() =>
         Cases.Value.SelectMany(c => c.Compare().Select(x => (c.Name, Item: x))).ToLookup(x => x.Item.Kind, x => (x.Name, x.Item.Expected, x.Item.Actual)));
@@ -69,7 +71,31 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
         });
     }
 
-    // What the stored cases must contain for the test above to mean something.
+    // WP29: the same chain with FusionAnnotator in it. AnnotateFusion gives the tags to the annotation filter, and the table of similar genes comes from the same library.
+    [Test]
+    public void Oracle_ChainWithFusionAnnotator()
+    {
+        int removed = 0;
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChainCases.Value, Has.Count.EqualTo(20));
+            foreach (StarFusionPredictOracle c in ChainCases.Value)
+            {
+                Assert.That(c.HasAnnotationLibrary, Is.True);
+                foreach ((string kind, IReadOnlyList<string> expected, IReadOnlyList<string> actual) in c.Compare())
+                {
+                    Assert.That(actual, Is.EqualTo(expected), $"case {c.Name}, {kind}");
+                }
+
+                GeneModels annotation = c.BuildAnnotation();
+                IReadOnlyList<Candidate> candidates = OncologyAnalyzer.PredictStarFusionCandidates(OncologyAnalyzer.ReadStarChimericJunctions(c.JunctionLines).Junctions, annotation, c.Options).Candidates;
+                removed += c.Detect(candidates, annotation, c.Fragments, applyAnnotationFilter: false).Count - (c.Table.Count - 1);
+            }
+        });
+        Assert.That(removed, Is.GreaterThan(4), "fusions that only the annotation filter removes");
+    }
+
+    // What the stored cases must contain for the tests above to mean something.
     [Test]
     public void Oracle_CoversTheBranchesOfTheScripts()
     {
@@ -221,6 +247,18 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCandidates(null!, TwoGenes));
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCandidates([], null!));
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.GetFusionGeneSpans(null!));
+    }
+
+    // A3-5: NullReferenceException before
+    [Test]
+    public void NullElements_Throw()
+    {
+        OncologyAnalyzer.StarChimericJunction valid = Parse(Line(21));
+        Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.ReadStarChimericJunctions([Line(21), null!]))!.ParamName, Is.EqualTo("lines"));
+        foreach (OncologyAnalyzer.StarChimericJunction junction in new[] { default, valid with { DonorChromosome = null! }, valid with { AcceptorChromosome = null! }, valid with { ReadName = null! }, valid with { DonorCigar = null! }, valid with { AcceptorCigar = null! } })
+        {
+            Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([valid, junction], TwoGenes))!.ParamName, Is.EqualTo("junctions"));
+        }
     }
 
     [Test]
@@ -450,6 +488,30 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
         {
             ["S"] = new("chr2", 30, 40), ["ID_S/1"] = new("chr1", 10, 60), ["ID_S/2"] = new("chr2", 30, 40), ["T"] = new("chr3", 5, 9), ["ID_T"] = new("chr3", 5, 9)
         }));
+    }
+
+    // gtf_to_gene_spans.pl (executed): one identifier on two contigs is one gene with the contig of its last exon record.
+    [Test]
+    public void GetFusionGeneSpans_IdentifierOnTwoContigs_HasTheContigOfTheLastExonRecord()
+    {
+        static string Exon(string contig, int start, int end, string transcript) => $"{contig}\tx\texon\t{start}\t{end}\t.\t+\t.\tgene_id \"a\"; transcript_id \"{transcript}\"; gene_name \"A\";\n";
+        OncologyAnalyzer.FusionGeneAnnotation annotation = OncologyAnalyzer.BuildFusionGeneAnnotation(GffParser.Parse(Exon("chr1", 100, 200, "x") + Exon("chr2", 300, 400, "y") + Exon("chr1", 500, 600, "x"), GffParser.GffFormat.GTF));
+        Assert.That(OncologyAnalyzer.GetFusionGeneSpans(annotation)["A"], Is.EqualTo(new OncologyAnalyzer.GeneSpan("chr1", 100, 600)));
+    }
+
+    // The keys and symbols that gtf_to_exon_gene_records.pl and gtf_to_gene_spans.pl (ctat-genome-lib-builder, executed) give these lines: the first attribute counts whose name ends with gene_name, an empty one is none.
+    [TestCase("""gene_id "G"; transcript_id "T"; ref_gene_id "E"; ref_gene_name "REF";""", "REF")]
+    [TestCase("""gene_id "G"; transcript_id "T"; gene_name "";""", "G")]
+    [TestCase("""gene_id "G"; transcript_id "T"; ref_gene_name "REF"; gene_name "OWN";""", "REF")]
+    [TestCase("""gene_id "G"; transcript_id "T"; gene_name ""; ref_gene_name "REF";""", "REF")]
+    [TestCase("""gene_id "G"; transcript_id "T"; gene_name "OWN"; gene_name "SECOND";""", "OWN")]
+    public void GeneSymbol_IsTheFirstAttributeThatEndsWithGeneName(string attributes, string symbol)
+    {
+        OncologyAnalyzer.FusionGeneAnnotation annotation = OncologyAnalyzer.BuildFusionGeneAnnotation(GffParser.Parse($"chr1\tx\texon\t11\t90\t.\t+\t.\t{attributes}", GffParser.GffFormat.GTF));
+        var span = new OncologyAnalyzer.GeneSpan("chr1", 11, 90);
+        Assert.That(OncologyAnalyzer.GetFusionGeneSpans(annotation), Is.EquivalentTo(new Dictionary<string, OncologyAnalyzer.GeneSpan> { [symbol] = span, ["G"] = span }));
+        OncologyAnalyzer.StarGeneHit hit = OncologyAnalyzer.MapStarAlignment(new("chr1", 91, '+', "chr2", 5, '+', 1, "r", 61, "30M", 6, "30M"), new OncologyAnalyzer.StarExonIndex(annotation)).Left.Hits.Single();
+        Assert.That((hit.Gene, hit.Symbol), Is.EqualTo((symbol == "G" ? "G" : symbol + "^G", symbol)));
     }
 
     #endregion

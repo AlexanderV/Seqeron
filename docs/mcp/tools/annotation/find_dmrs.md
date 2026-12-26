@@ -31,7 +31,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.Dmr.cs#L289](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs#L289)
+- Source: [EpigeneticsAnalyzer.Dmr.cs#L307](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs#L307)
 
 ## Input Schema
 
@@ -41,7 +41,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `sample2` | array | Yes | Treatment sample methylation sites |
 | `windowSize` | integer | No | Tiling window width in bp (default 1000) |
 | `minDifference` | number | No | Minimum absolute pooled methylation difference (0..1), strict (default 0.25) |
-| `minCpGCount` | integer | No | Minimum covered CpGs per sample and window (default 3) |
+| `minCpGCount` | integer | No | Minimum covered cytosines per sample and window = methylKit `tileMethylCounts` `cov.bases` (default 0; was 3 before audit R3-A7.4) |
 | `maxQValue` | number | No | q-value cutoff in (0,1], strict (default 0.01) |
 | `qValueMethod` | string | No | `SLIM` (default), `BH`, `fdr`, `holm`, `hochberg`, `hommel`, `bonferroni`, `BY`, `none`, `qvalue` |
 | `stepSize` | integer | No | Distance between window starts (default `windowSize`) |
@@ -56,6 +56,11 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `minSamplesPerGroup` | integer | No | Replicates: `min.per.group` (default all samples) |
 | `covariates` | array of arrays | No | Replicates: numeric covariates, one row per sample, controls first |
 | `context` | string | No | `none` (default, all sites), `CpG`, `CHG` or `CHH`: keep only sites of that type (methylKit `methRead(context=)`) before de-duplication, strand pooling and tiling |
+| `minCoverage` | number | No | methylKit `filterByCoverage` `lo.count`, per sample before tiling: drop sites with coverage below this (default off) |
+| `lowCoveragePercentile` | number | No | `lo.perc` in [0,100] (overrides `minCoverage`; R `quantile` type 7) |
+| `maxCoverage` | number | No | `hi.count`: drop sites with coverage at or above this (exclusive) |
+| `highCoveragePercentile` | number | No | `hi.perc` in [0,100], e.g. 99.9 (overrides `maxCoverage`) |
+| `normalizeCoverage` | string | No | methylKit `normalizeCoverage` across samples after the filter: `none` (default), `median`, `mean` |
 
 ## Output Schema
 
@@ -78,7 +83,7 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | 1001 | Both samples cannot be empty |
 | 1001 | `<parameter>` must be one of … (unknown choice) |
 | 1001 | Too many covariates/too few replicates; malformed covariate table |
-| 1001 | windowSize / minCpGCount < 1, minDifference outside [0,1], maxQValue outside (0,1], site level outside [0,1] or negative coverage |
+| 1001 | windowSize < 1 or minCpGCount < 0, minDifference outside [0,1], maxQValue outside (0,1], site level outside [0,1] or negative coverage |
 
 ## Examples
 

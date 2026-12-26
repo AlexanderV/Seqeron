@@ -11,7 +11,8 @@ namespace Seqeron.Genomics.Analysis;
 /// the single-residue TOP-IDP scale averaged over a sliding window (<see cref="PredictDisorder"/>, Campen et al. 2008),
 /// the IUPred2A / IUPred3 pairwise-energy models and ANCHOR2 (<see cref="PredictIupred2Long"/>, <see cref="PredictIupred3"/>,
 /// <see cref="PredictAnchor2"/>), the MoRFchibi 2.0 ensemble of convolutional networks (<see cref="PredictMoRFchibi"/>),
-/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>) and the MobiDB-lite consensus
+/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>), the metapredict bidirectional-LSTM regressors V1-V3
+/// (<see cref="PredictMetapredict"/>, Emenecker et al. 2021; MIT package, the caller's network files) and the MobiDB-lite consensus
 /// (<see cref="PredictMobiDbLiteConsensus"/>). The composition-only members (TOP-IDP window, Kyte-Doolittle hydropathy,
 /// Shannon entropy) use no evolutionary information; the model-based members run the published parameters,
 /// which for IUPred2A/3 and MoRFchibi are the caller's licensed copies (not bundled).</para>
@@ -49,8 +50,8 @@ namespace Seqeron.Genomics.Analysis;
 ///
 /// <para><b>MobiDB-lite consensus.</b> <see cref="PredictMobiDbLiteConsensus"/> is the 5-of-8 consensus of MobiDB-lite
 /// (release 4.0 by default); its members are <see cref="PredictDisEmbl"/>, <see cref="PredictGlobPlot"/>,
-/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors, closed-source programs whose scores
-/// are supplied by the caller.</para>
+/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors (<see cref="PredictEspritz"/>, the
+/// forward pass of the caller's model files).</para>
 ///
 /// <para><b>Recommended use.</b>
 /// The TOP-IDP window and the composition profiles are coarse first-pass screens. For publication-grade or clinical
@@ -126,6 +127,15 @@ public static partial class DisorderPredictor
     /// Based on maximum-likelihood methods.
     /// </summary>
     private const double TopIdpCutoff = 0.542;
+
+    /// <summary>
+    /// Default minimum length of a reported region: 1. Campen et al. 2008 classify single residues (I &lt; 0 ⟹ disordered) and
+    /// define no minimum region length, so a region is every maximal run of disordered residues (audit R3-A7.3; the former default 5
+    /// had no source). Published consumers filter on top of it: MobiDB-lite reports consensus IDRs of at least 20 residues
+    /// (<see cref="MobiDbLiteMinRegionLength"/>; <c>get_regions(min_length=20)</c>); pass it, or any other length, as
+    /// <c>minRegionLength</c>.
+    /// </summary>
+    public const int CampenMinRegionLength = 1;
 
     // SEG low-complexity defaults — Wootton &amp; Federhen (1993) Comput. Chem. 17(2):149-163;
     // reference values from the NCBI BLAST implementation (blast_seg.c:
@@ -283,12 +293,14 @@ public static partial class DisorderPredictor
     /// No unsourced confidence is computed (none exists on <see cref="DisorderedRegion"/>), so the call is valid under every
     /// <see cref="Seqeron.Genomics.Core.LimitationMode"/> (R2-A7.1, R3-A8.2).
     /// </remarks>
+    /// <param name="minRegionLength">Minimum length of a reported region (default <see cref="CampenMinRegionLength"/> = 1: Campen 2008
+    /// defines none; MobiDB-lite uses <see cref="MobiDbLiteMinRegionLength"/> = 20).</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static DisorderPredictionResult PredictDisorder(
         string sequence,
         int windowSize = 21,
         double disorderThreshold = TopIdpCutoff,
-        int minRegionLength = 5)
+        int minRegionLength = CampenMinRegionLength)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
         if (string.IsNullOrEmpty(sequence))
@@ -307,7 +319,7 @@ public static partial class DisorderPredictor
         string sequence,
         int windowSize = 21,
         double disorderThreshold = TopIdpCutoff,
-        int minRegionLength = 5) =>
+        int minRegionLength = CampenMinRegionLength) =>
         PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength);
 
     private static DisorderPredictionResult ComputeDisorder(

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.AnnotateHistoneModifications",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1055",
-  "description": "Annotate intervals with predicted chromatin state from a histone mark and signal level (present when >= 0.5). method Roadmap18 (default) decodes the single mark with the published Roadmap 18-state ChromHMM model, Roadmap15 the 15-state model; marks absent from the model give LowSignal.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1054",
+  "description": "Annotate intervals with predicted chromatin state from a histone mark and signal level (present when >= presenceThreshold, which the caller states). method Roadmap18 (default) decodes the single mark with the published Roadmap 18-state ChromHMM model, Roadmap15 the 15-state model; marks absent from the model give LowSignal.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,14 +19,15 @@
             "start": { "type": "integer", "description": "0-based interval start" },
             "end": { "type": "integer", "description": "0-based interval end" },
             "mark": { "type": "string", "description": "Histone mark, e.g. H3K4me3, H3K27ac, H3K9me3" },
-            "signal": { "type": "number", "description": "Mark signal (present when >= 0.5)" }
+            "signal": { "type": "number", "description": "Mark signal (present when >= presenceThreshold, which the caller states)" }
           },
           "required": ["start", "end", "mark", "signal"]
         }
       },
+      "presenceThreshold": { "type": "number", "description": "Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default" },
       "method": { "type": "string", "enum": ["Roadmap18", "Roadmap15"], "default": "Roadmap18", "description": "Decoder: Roadmap18 (default) or Roadmap15" }
     },
-    "required": ["modifications"]
+    "required": ["modifications", "presenceThreshold"]
   },
   "outputSchema": {
     "type": "object",
@@ -54,12 +55,12 @@
   "examples": [
     {
       "name": "Active promoter mark",
-      "input": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.9 } ] },
+      "input": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.9 } ], "presenceThreshold": 0.5 },
       "output": { "annotations": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.9, "predictedState": "ActivePromoter" } ] }
     },
     {
       "name": "Below-threshold mark is LowSignal",
-      "input": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.3 } ] },
+      "input": { "modifications": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.3 } ], "presenceThreshold": 0.5 },
       "output": { "annotations": [ { "start": 0, "end": 100, "mark": "H3K4me3", "signal": 0.3, "predictedState": "LowSignal" } ] }
     }
   ]

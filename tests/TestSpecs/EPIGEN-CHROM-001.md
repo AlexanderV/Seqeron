@@ -212,7 +212,7 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Presence-call threshold value (default 0.5 on normalized [0,1]); state logic given present/absent pattern is source-backed | PredictChromatinState parameter |
+| 1 | ~~Presence-call threshold value (default 0.5)~~ **Resolved (R3-A7.2):** `presenceThreshold` is a required parameter (ChromHMM `-g signalthresh` semantics, no sourced default); tests pass 0.5 explicitly; state logic given the present/absent pattern is source-backed | PredictChromatinState parameter |
 | 2 | Promoter (H3K4me3) precedence over enhancer (H3K4me1) at one locus | M12 |
 
 ---
@@ -274,6 +274,19 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Tests: `EpigeneticsAnalyzer_PeakCallingModes_Tests` (16), `EpigeneticsAnalyzer_BedGraphTools_Tests` (5), `NumPyRandom_Tests.Shuffle_*`; MCP `SequencingReadToolsTests` (call_peaks modes, `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
 - Documented deviations: empty lines ignored by the parsers; BED end <= start is a `FormatException`; MACS3 3.1.0 SAM reverse-read `TypeError` is not reproduced.
 
+## 10b2. Audit R3-A1 (B15): `callpeak --ratio` and `--SPMR`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallPeaks` `ScalingRatio` (`--ratio`) | Canonical | `macs3_callpeak_scaling_oracle.tsv.gz` (generator `macs3_callpeak_scaling_simulate.py`) `ratio_*` and `spmr_*ratio*` (19 runs): narrowPeak (start, end, summit, score, fold enrichment, p, q), `treat_pileup.bdg`, `control_lambda.bdg`, d, tag totals; treatment larger / control larger, `--scale-to large`, `--nolambda`, `-p`, `--slocal/--llocal`, `--down-sample --seed`, no control (no effect), paired-end, ratio 1.0 (= unset), `1.00000001` (float32 `1/ratio == 1`) |
+| `CallPeaks` `Spmr` (`--SPMR`) | Canonical | `spmr_*` (16 runs): the two tracks divided by the depth of the library both were scaled to (control when the treatment was scaled to it, else the treatment; float32 divisor); peaks unchanged |
+| `CompareBedGraphs(..., scalingFactor: depth)` on the SPMR tracks | Canonical | `macs3 bdgcmp -m ppois -S depth` on the same bedGraphs (12 round trips), row by row |
+
+- Tests: `EpigeneticsAnalyzer_PeakCallingScaling_Tests` (10: oracle matrix, `ratio == 1` equals unset, inverse-ratio treatment scale, no control has no effect, invalid ratio (0, negative, NaN, infinity), SPMR changes tracks only, control-depth and treatment-depth divisors, float32 scale-factor test, `-S` round trip, no effect without `IncludeTrack`); MCP `SequencingReadToolsTests` (`call_peaks` `ratio` / `spmr` delegation).
+- Documented deviation of MACS3 itself: `macs3 callpeak --help` (3.1.0) lists `--ratio` as obsolete / no effect; `PeakDetect.py` applies it and the output changes, so the code and the output are the reference.
+- Alignment text: `ParseElandReads`, `ParseElandMultiReads`, `ParseElandExportReads`, `ParseBowtieReads`, `ParseSamFragments` (the `-f BAMPE` rule on SAM text) are locked by `EpigeneticsAnalyzer_PeakCallingFormats_Tests` against `macs3 callpeak -f FORMAT` 3.1.0 (8 cases: peaks, tag size, treatment/control totals and the `filterdup` 5' ends; ELANDMULTI through the BED parser, see Evidence) plus unit tests of the documented lines, flags and errors.
+- Not provided: binary BAM.
+
 ## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
 
 | Method | Class | Oracle / locked value |
@@ -289,6 +302,22 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Tests: `EpigeneticsAnalyzer_HmmRatac_Tests` (23), `BaumWelchHmm_Tests` (6), `NumPyRandom_Tests.Shuffle_*` (assertion for Generator updated); MCP `SequencingReadToolsTests` (`call_hmmratac` delegation, cutoff-only, FRAG, errors).
 - Quirks of MACS3 locked by the oracle: `exclude` never tests the last fragment of a chromosome; `--pileup-short` divides the short signal in place before the HMM reads it; decoding chunks walk chromosomes in reverse order; the last accessible region is not written; probabilities pass through `%f` before the argmax; `merge_overlap` takes the later region's end, not the maximum.
 - Not provided: binary BAM input (B27 IO-BAM).
+
+## 10d. Audit R3-A3 (B15): `macs3 filterdup | randsample | predictd | pileup | bdgopt | cmbreps | bdgdiff`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `FilterDuplicateReads`, `FormatReadsAsBed` | Canonical | `macs3_commands_oracle.jsonl.gz` `filterdup_*` (20 runs, single-end and BEDPE: `--keep-dup` 0/1/2/3/all/auto, `-g`, `-s`): the `-o` BED text byte for byte, tag size; `auto -p` cases lock `max = scipy binom.ppf(1 - p)` and equality with MACS3's own output at the default p |
+| `RandomSampleReads` | Canonical | `randsample_*` (11 seeded runs, `-p` and `-n`, single-end and paired-end): output text byte for byte (chromosome order as discussed in Evidence) |
+| `PredictFragmentSize` | Canonical | `predictd_*` (10 runs): d (144-148), alternative sizes, `--d-min`, the not-enough-pairs failure, paired-end mean fragment length |
+| `PileupReads` | Canonical | `pileup_*` (8 runs, `--extsize`, `-B`, single-end and paired-end): bedGraph text |
+| `OperateBedGraph` | Canonical | `bdgopt_*` (27 runs: multiply/add/max/min with several parameters, no row merging) and `p2q_*` (3 runs against MACS3 3.0.2; the 3.1.0 output is stored beside it and differs) |
+| `CombineBedGraphReplicates` | Canonical | `cmbreps_*` (11 runs: fisher/max/mean, 2-4 replicates, shifted chromosome sets) |
+| `CallDifferentialPeaks`, `FormatDifferentialPeaks` | Canonical | `bdgdiff_*` (12 runs: cutoffs, min length, max gap, depth ratios): the three output files without the track line, scores to `%.6g` |
+
+- Tests: `EpigeneticsAnalyzer_MacsCommands_Tests` (19: the oracle matrix per command, hand-worked examples (keep-dup of a 5-tag set, a pileup of one read, p2q of two segments = `2 - log10(20)`, Fisher of two `-log10 p = 1` tracks = `-log10(0.01 (1 + 2 ln 10))`) and the argument errors); MCP `MacsCommandToolsTests` (14: keep-dup modes and BED text, paired-end fragments, seeded reproducibility and `-n == -p`, predictd paired-end and not-enough-pairs, pileup 5' extension and `-B`, bdgopt arithmetic without merging and p2q, cmbreps hand values, bdgdiff delegation, argument errors) plus the stdio contract and registration tests of the seven tools.
+- Documented MACS3 3.1.0 deviations: `p2q` rank update commented out (not copied); `filterdup` ignores `-p` in the auto rule (the API honours it); `randsample` walks single-end chromosomes in hash-randomised `set` order (ordinal order is the oracle's, selected with `PYTHONHASHSEED`).
+- Not provided: binary BAM.
 
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
@@ -324,8 +353,40 @@ Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAna
 | CP5 | `ConvertGeneTable` 6 variants; hand-computed strands, clipping, duplicates | byte-equal / exact | jar |
 | CP6 | `StatePruning` Euclidean, correlation, single model; probability sums; hand-computed removal | byte-equal / exact | jar |
 | CP7 | `EvalSubset` 4 masks x states / segments / posterior; hand-computed independent bins | byte-equal / exact | jar |
+| CP7b (R3-A4) | `EvalSubset` `-many` / `-scalebeta` / `-lowmem`: 5 states x 300 marks (products underflow), 4 masks x 3 input modes x 8 flag combinations (96 runs); the three numerical paths differ, `-lowmem` never changes a number; the 6-state corpus is unchanged by every switch; `MakeSegmentation` `-many` / `-scalebeta` states and segments on the same data; null options, invalid observation | byte-equal / exact | jar v1.28 built from its Java source |
 | CP8 | `JavaDoubleString`, confusion rounding (`NumberFormat`) | exact | java |
 | CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
 | CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
 
-Not provided: gzip and directory handling (caller), `EvalSubset -many/-scalebeta/-lowmem` (numerical switches of the jar's engine), binary BAM (IO-BAM).
+Not provided: gzip and directory handling (caller), binary BAM (IO-BAM). (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
+
+## Audit R3-A7 (B15): unsourced defaults
+
+| # | Case | Expected | Oracle |
+|---|------|----------|--------|
+| D1 | `FindAccessibleRegions(track)` with no options on a 12,382-sample track = `macs3 bdgpeakcall` with no options (`-c 5 -l 200 -g 30`); the former 0.5/100/50 give a different result | 20 peaks, start-end-summit equal; constants 5 / 200 / 30 | macs3 3.1.0, `macs3_bdgpeakcall_defaults_oracle.tsv` (`..._simulate.py`) |
+| D2 | `PredictChromatinState` / `AnnotateHistoneModifications` / `PredictRoadmap(15)ChromatinState` take a required `presenceThreshold` (compile-time; MCP `presenceThreshold` required) | existing Roadmap-model oracle (numpy decode of the model files) unchanged with the explicit 0.5 | model files |
+| D3 | The nine-class collapse of the Roadmap mnemonics is an API-level summary, not a result of the model | documented in the enum/collapse remarks (the release publishes only mnemonic, description and colour) | `labelmap_/colormap_*.tab`, Kundaje-lab visualizer copy of the 18-state table |
+
+## 10e. Audit R3-A3.5 (B15): `macs3 callvar --fermi off`, `samtools calmd` MD tags
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallVariantsInPeaks`, `ParseCallVariantPeaks` | Canonical | `macs3_callvar_oracle.jsonl.gz` (74 runs of macs3 3.1.0, generator `macs3_callvar_simulate.py`): 10 dataset profiles with default options (odd read lengths, no control, allele bias, duplicates, noisy qualities, soft/hard clips, reads across the peak ends, N operations), 39 option runs (`-Q`, `-D`, `-g/-G`, `--top2alleles-mratio`, `--altallele-count`, `--max-ar`), 3 fractional GQ cut-offs, 19 edge cases (FLAG/MAPQ filters, MD/SEQ/QUAL defects, extra peaks, no control), control header without the chromosome, 3 chromosomes: VCF data rows byte for byte; a macs3 crash (N operations shortening the reference) = `FormatException` |
+| `FormatVariantsAsVcf`, `ReadSamReferences` | Canonical | header of macs3 3.1.0 (`##source=MACS_V3.1.0`, `##Program_Args`, `##contig`) and rows; `%.2f` half to even (0.625 -> 0.62) |
+| `AddMdTags` | Canonical | `samtools calmd` on 3 simulated libraries with lower-case, N and IUPAC reference letters and I/D/S/N operations: MD:Z per read; recomputation inside `CallVariantsInPeaks` gives the same rows as input with MD |
+
+- Tests: `EpigeneticsAnalyzer_CallVariants_Tests` (18, oracle by group + header + rounding + MD + argument errors); MCP `CallVariantsInPeaksToolTests` (5: macs3 row of a 30-read library from references, options incl. truncated `-g`, missing-MD skip, the documented example row, argument errors) plus the stdio contract and registration tests for `call_variants_in_peaks`.
+- Documented MACS3 3.1.0 deviations: reads of the peak's chromosome only (macs3's BAM scan mixes neighbouring chromosomes); an N-operation read that shortens the peak reference throws instead of IndexError. Reproduced as written: the `fix_indels` `str(bytes)` anchor and the always-true `top1isreference`.
+- Not provided: binary BAM (B27). (`--fermi auto|on` is provided, section 10f.)
+
+## 10f. Audit R3-A3.9 (B15): `macs3 callvar --fermi auto|on` and the fermi-lite assembler
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallVariantsInPeaks` (`Fermi`, `FermiMinimumOverlap`) | Canonical | `macs3_callvar_fermi_oracle.jsonl.gz` (130 runs of macs3 3.1.0, generator `macs3_callvar_fermi_simulate.py`): 20 dataset profiles x `--fermi auto|on`, option sweeps (`--fermi-overlap` 3/20/25/31/33/40, `-Q`, `-D`, `--altallele-count`, `--max-ar`, `--top2alleles-mratio`, `-g/-G`) on 3 datasets, reads that cannot be aligned to the peak reference; 124 VCF data row sets byte for byte (10 empty), 6 macs3 TypeErrors (no unitig collection with `on`) -> `InvalidOperationException` |
+| `FermiLiteAssembler.Assemble` | Canonical | `fermi_lite_oracle.jsonl.gz` (generator `fermi_lite_simulate.py`): unitig sequence, read count and coverage string of the original fermi-lite C code (`example.c`, `-O`) on 28 read sets (error-correction k 0/-1/11, overlaps 17-33, duplicates, reverse palindromes, lower case, N, reads shorter than the overlap) |
+
+- Tests: `EpigeneticsAnalyzer_CallVariantsFermi_Tests` (9); the existing `EpigeneticsAnalyzer_CallVariants_Tests` oracle (74 `--fermi off` runs) runs with `Fermi = Off`; MCP `CallVariantsInPeaksToolTests` (+1: `--fermi off|auto|on` and the error on the same library).
+- Reproduced quirks of macs3: `fermiMinOverlap/2` is a Python float handed to a Cython int, truncated (the 6 odd-overlap runs do not distinguish truncation from rounding); reference position of the unitig alignment `start + left_padding_ref + left_padding_unitig` (the `!= b'-'` comparison of an int is always true); unitig kept as its reverse complement unless `score_f > score_r`; `verify_alns` threshold 150 per 100 columns; read-to-unitig mapping by substring.
+- Not offered (MACS3 never sets them): fermi-lite aggressive tip trimming (flag 0x20), open-bubble popping (0x40) and bubble simplification (MACS3 passes 0x80 only).

@@ -27,7 +27,7 @@ public sealed partial class CollectionIndex
     /// (the forward strand first, then the reverse strand: the order of the engine, not ascending). <paramref name="skip"/> of the documents are passed over first, so that a list of any length is read by pages; a page costs the occurrences scanned up to its end. In a legacy collection an
     /// occurrence that crosses a border is not counted. Allocates nothing after the first call (the stamp array is pooled: 4 bytes a document for each call in flight).
     /// </summary>
-    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection.</param>
+    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection (refused by name). The reverse strand of a pattern whose reverse complement holds the separator letter has no hit (see <see cref="LongCount"/>): it lists nothing and is not refused.</param>
     /// <param name="mode">The strands.</param>
     /// <param name="alphabet">The alphabet of the complement.</param>
     /// <param name="skip">How many documents to pass over (in the order of the listing).</param>
@@ -55,7 +55,7 @@ public sealed partial class CollectionIndex
     /// <see cref="PrepareCounting"/>; a read is O(1)), the union of the two strands costing a listing when both have an occurrence and the intervals differ; in a legacy collection the number of documents in the listing of the hits that lie inside one document. It equals the number of
     /// documents of <see cref="ListDocuments"/> on every pattern.
     /// </summary>
-    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection.</param>
+    /// <param name="pattern">The pattern: not empty, and without the separator letter of a separated collection (refused by name). The reverse strand of a pattern whose reverse complement holds the separator letter has no hit (see <see cref="LongCount"/>): it counts nothing and is not refused.</param>
     /// <param name="mode">The strands.</param>
     /// <param name="alphabet">The alphabet of the complement.</param>
     /// <returns>The number of documents.</returns>
@@ -84,7 +84,7 @@ public sealed partial class CollectionIndex
             EsaIndex index = _tree.Index;
             long forwardLo = 0, forwardHi = 0, backwardLo = 0, backwardHi = 0;
             bool hasForward = mode != StrandMode.Reverse && index.TryMatch(pattern, out forwardLo, out forwardHi);
-            bool hasBackward = mode != StrandMode.Forward && index.TryMatch(reverse, out backwardLo, out backwardHi);
+            bool hasBackward = mode != StrandMode.Forward && !HoldsSeparator(reverse) && index.TryMatch(reverse, out backwardLo, out backwardHi);
             if (hasForward && hasBackward && (forwardLo != backwardLo || forwardHi != backwardHi))
             {
                 RequireListable();
@@ -193,7 +193,7 @@ public sealed partial class CollectionIndex
                 long distinct = 0;
                 bool more = true;
                 if (mode != StrandMode.Reverse) more = ScanSlice(pattern, state.Marks, epoch, skip, output, ref distinct, ref written);
-                if (more && mode != StrandMode.Forward) _ = ScanSlice(reverse, state.Marks, epoch, skip, output, ref distinct, ref written);
+                if (more && mode != StrandMode.Forward && !HoldsSeparator(reverse)) _ = ScanSlice(reverse, state.Marks, epoch, skip, output, ref distinct, ref written);
                 return distinct;
             }
             finally

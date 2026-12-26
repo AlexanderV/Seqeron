@@ -9,12 +9,12 @@ public static partial class OncologyAnalyzer
     #region Arriba in_vitro and spliced stages (ONCO-FUSION-001, review 2026-09 B23 WP10 / A1-35)
 
     /// <summary>
-    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the position, in the order of the
+    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the 0-based position, in the order of the
     /// annotation file (Arriba: ascending addresses of the pointer-ordered <c>gene_set_t</c>), which decides ties between equally expressed genes. <see cref="ArribaGeneIndex.GetGenes(int, int)"/> is such a function.
     /// </summary>
     public delegate IReadOnlyList<ArribaGene> ArribaGenesAt(int contig, int position);
 
-    /// <summary>Arriba default (<c>-q</c>, <c>options.high_expression_quantile</c> = 0.998 is passed literally by <c>main()</c> to <c>recover_both_spliced</c>).</summary>
+    /// <summary>Arriba default (<c>-Q</c>, <c>options.high_expression_quantile</c> = 0.998 is passed literally by <c>main()</c> to <c>recover_both_spliced</c>).</summary>
     public const float DefaultArribaHighExpressionQuantile = 0.998f;
 
     // `find_top_expressed_genes`: chimeric reads per gene (genes of MATE1 and of MATE2 / SUPPLEMENTARY) and the read count at the quantile of the genes sorted by

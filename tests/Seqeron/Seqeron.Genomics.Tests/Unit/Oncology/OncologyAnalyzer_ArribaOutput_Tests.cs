@@ -3,6 +3,7 @@
 // Data: TestData/Oncology/arriba_output_oracle.txt.gz (run18.sh ... rows, harness18.cpp, select19.py next to it), read by ArribaPipelineOracle.cs. The peptides with unknown bases are printed by harness13.cpp.
 // TestSpec: tests/TestSpecs/ONCO-FUSION-001.md   Evidence: docs/Evidence/ONCO-FUSION-001-Evidence.md
 
+using System.Globalization;
 using Seqeron.Genomics.IO;
 using Seqeron.Genomics.Oncology;
 using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
@@ -17,7 +18,8 @@ public class OncologyAnalyzer_ArribaOutput_Tests
     /// <summary>
     /// The text of both files, line by line, for cases that are made for them (genes with UTRs and open reading frames, a sample that differs from the reference, non-template bases). The lines of the cases of
     /// arriba_pipeline_oracle.txt.gz are compared in OncologyAnalyzer_ArribaPipeline_Tests. VIRAL: also proper pairs on two contigs, one of them viral (A2-45).
-    /// ABORT: a hard-clipped primary alignment ends the original with an exception.
+    /// ABORT: a hard-clipped primary alignment ends the original with an exception. In the cases from 5000000 on, exons of a transcript occur twice or overlap, transcripts have versions, the GTF file uses other names (<c>-G</c>), and attributes of the
+    /// domain file have names that end in <c>gene_name</c>, occur twice or are empty (A3-10, A3-16).
     /// </summary>
     [Test]
     public void OutputFiles_EqualArriba()
@@ -26,10 +28,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(cases.SelectMany(c => c.Differences).Take(20), Is.Empty);
-            Assert.That(cases, Has.Count.EqualTo(19));
+            Assert.That(cases, Has.Count.EqualTo(32));
             Assert.That(cases.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
             {
-                ["ABORT"] = 1, ["DROW"] = 907, ["ERROR"] = 18, ["LENGTH"] = 18, ["MAPPED"] = 18, ["ROW"] = 84, ["STAGE"] = 1408, ["STRANDED"] = 14, ["VIRAL"] = 145, ["WARNINGS"] = 36
+                ["ABORT"] = 1, ["DROW"] = 1401, ["ERROR"] = 31, ["LENGTH"] = 31, ["MAPPED"] = 31, ["ROW"] = 155, ["STAGE"] = 2412, ["STRANDED"] = 26, ["VIRAL"] = 259, ["WARNINGS"] = 62
             }));
         });
     }
@@ -65,8 +67,8 @@ public class OncologyAnalyzer_ArribaOutput_Tests
     }
 
     /// <summary>
-    /// The public functions for one fusion give the column <c>retained_protein_domains</c> of the original when they get the strands that Arriba has predicted (A2-46). Without strands they take the one that follows from the
-    /// side of the breakpoint; the original differs from that when it cannot predict the strands, and for read-through events without split reads, whose 5' gene is a guess.
+    /// The public functions give the column <c>retained_protein_domains</c> of the original for an event, whose genes, positions and strands they take as they are (A5-2), and for the 1-based positions of the row with the strands that Arriba has predicted
+    /// (A2-46). Without strands they take the one that follows from the side of the breakpoint; the original differs from that when it cannot predict the strands, and for read-through events without split reads, whose 5' gene is a guess.
     /// </summary>
     [Test]
     public void GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba()
@@ -74,22 +76,28 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         int rows = 0;
         var mismatches = new List<string>();
         var differences = new List<(ArribaOutputRow Row, string FromBreakpoint)>();
-        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DOMAIN") && c.Contains("DROW")))
+        // A domain with an empty identifier belongs to an intergenic region of the sample, which LoadProteinDomains does not know; such files are compared in OutputFiles_EqualArriba only.
+        static bool HasEmptyIdentifier(string line) => line.Split("gene_id=", 2) is [_, var rest] && rest.Split(';')[0].Length == 0;
+        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DOMAIN") && c.Contains("DROW") && !c["DOMAIN"].Any(HasEmptyIdentifier)))
         {
             ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(stored);
             ArribaRun run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
-            FusionProteinDomainAnnotation domains = LoadProteinDomains(stored["DOMAIN"], new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray()));
+            FusionProteinDomainAnnotation domains = LoadProteinDomains(stored["DOMAIN"], run.GeneModels);
             ArribaOutputRow[] actual = [.. GetArribaOutputRows(run), .. GetArribaOutputRows(run, discarded: true)];
             string[] expected = [.. stored["ROW"].Skip(1), .. stored["DROW"].Skip(1)]; // without the header
             Assert.That(actual, Has.Length.EqualTo(expected.Length));
             foreach ((ArribaOutputRow row, string line) in actual.Zip(expected))
             {
                 string column = line.Split('\t')[17];
-                (string predicted, string fromBreakpoint) = RetainedDomains(domains, row.Event);
-                if (predicted != column)
+                string ofEvent = AnnotateRetainedProteinDomains(domains, row.Event);
+                (string predicted, string fromBreakpoint) = RetainedDomains(domains, row);
+                if (ofEvent != column || predicted != column)
                 {
-                    mismatches.Add($"{line} <> {predicted}");
+                    mismatches.Add($"{line} <> {ofEvent} <> {predicted}");
                 }
+
+                (IReadOnlyList<RetainedProteinDomain> five, IReadOnlyList<RetainedProteinDomain> three) = GetRetainedProteinDomains(domains, row);
+                Assert.That(string.Join(',', five) + "|" + string.Join(',', three), Is.EqualTo(column == "." ? "|" : column));
 
                 if (fromBreakpoint != column)
                 {
@@ -103,25 +111,26 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(mismatches, Is.Empty);
-            Assert.That(rows, Is.EqualTo(557));
-            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(26));
-            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(29));
-            Assert.That(differences, Has.Count.EqualTo(26 + 29));
+            Assert.That(rows, Is.EqualTo(809));
+            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(56));
+            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(40));
+            Assert.That(differences, Has.Count.EqualTo(56 + 40));
         });
     }
 
-    private static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
+    internal static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
     {
         int number = 0;
         return ArribaPipelineOracle.Resource("arriba_output_oracle.txt.gz").GroupBy(l => number += l.StartsWith("CASE ", StringComparison.Ordinal) ? 1 : 0)
             .Select(c => ArribaPipelineOracle.ByKind(c.ToArray())).Where(c => c.Contains("SAM")).ToArray();
     });
 
-    private static (string Predicted, string FromBreakpoint) RetainedDomains(FusionProteinDomainAnnotation domains, ArribaFusionEvent f)
+    private static (string Predicted, string FromBreakpoint) RetainedDomains(FusionProteinDomainAnnotation domains, ArribaOutputRow row)
     {
-        FusionGenomicBreakpoint at1 = At(f.Gene1, f.Breakpoint1, f.Direction1), at2 = At(f.Gene2, f.Breakpoint2, f.Direction2);
-        (FusionGene? gene5, FusionGenomicBreakpoint at5, FusionTranscribedStrand strand5) = f.TranscriptStartsInGene1 ? (f.Gene1.Source, at1, f.TranscribedStrand1) : (f.Gene2.Source, at2, f.TranscribedStrand2);
-        (FusionGene? gene3, FusionGenomicBreakpoint at3, FusionTranscribedStrand strand3) = f.TranscriptStartsInGene1 ? (f.Gene2.Source, at2, f.TranscribedStrand2) : (f.Gene1.Source, at1, f.TranscribedStrand1);
+        bool startsInGene1 = row.Event.TranscriptStartsInGene1;
+        (FusionGene? gene5, FusionGene? gene3) = startsInGene1 ? (row.Event.Gene1.Source, row.Event.Gene2.Source) : (row.Event.Gene2.Source, row.Event.Gene1.Source);
+        (FusionGenomicBreakpoint at5, FusionTranscribedStrand strand5) = PartnerOf(row.Breakpoint1, row.Direction1, row.Strand1);
+        (FusionGenomicBreakpoint at3, FusionTranscribedStrand strand3) = PartnerOf(row.Breakpoint2, row.Direction2, row.Strand2);
         if (gene5 is not null && gene3 is not null)
         {
             return (AnnotateRetainedProteinDomains(domains, gene5, at5, strand5, gene3, at3, strand3), AnnotateRetainedProteinDomains(domains, gene5, at5, gene3, at3));
@@ -134,7 +143,15 @@ public class OncologyAnalyzer_ArribaOutput_Tests
             Column(g => GetRetainedProteinDomains(domains, g, at5, isFivePrimePartner: true), g => GetRetainedProteinDomains(domains, g, at3, isFivePrimePartner: false)));
     }
 
-    private static FusionGenomicBreakpoint At(ArribaGene gene, int position, BreakpointDirection direction) => new(gene.Source?.Chromosome ?? "", position + 1L, direction);
+    /// <summary>A breakpoint as it is written in the output (1-based) and the strand behind the slash.</summary>
+    internal static (FusionGenomicBreakpoint Breakpoint, FusionTranscribedStrand Strand) PartnerOf(string breakpoint, BreakpointDirection direction, string strands)
+    {
+        int colon = breakpoint.LastIndexOf(':');
+        return (new FusionGenomicBreakpoint(breakpoint[..colon], long.Parse(breakpoint.AsSpan(colon + 1), CultureInfo.InvariantCulture), direction), strands[^1] switch
+        {
+            '+' => FusionTranscribedStrand.Forward, '-' => FusionTranscribedStrand.Reverse, _ => FusionTranscribedStrand.Unknown
+        });
+    }
 
     /// <summary>
     /// Case 3000000, made by hand (two_isoforms in harness18.cpp; A2-47): the reads join gene A to an intergenic region, where they have one base. Both isoforms of A fit the reads; A1 has the longer coding region and

@@ -23,11 +23,13 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "epigenetic_age_cohort", "eval_chromatin_subset", "find_accessible_regions", "find_cpg_islands",
         "find_cpg_sites", "find_dmrs", "find_methylation_sites", "fisher_exact_test", "get_methylation_context",
         "horvath_anti_transform", "hybrid_impute_clock_matrix", "impute_knn", "learn_chromatin_model",
-        "merge_chromatin_binary", "merge_methylation_strands", "methylation_from_bisulfite",
+        "merge_chromatin_binary", "merge_methylation_strands", "filter_methylation_by_coverage", "normalize_methylation_coverage", "methylation_from_bisulfite",
         "methylation_from_bisulfite_read_pairs", "methylation_from_bisulfite_reads", "methylation_profile",
         "parse_alignment_reads", "phenotypic_age", "predict_chromatin_state", "predict_imprinted_genes",
         "predict_imprinted_genes_from_allele_counts", "predict_roadmap_chromatin_state", "prune_chromatin_states",
-        "refine_peak_summits", "reorder_chromatin_model", "segment_chromatin_states", "simulate_bisulfite_conversion",
+        "refine_peak_summits", "reorder_chromatin_model",
+        "filter_duplicate_reads", "random_sample_reads", "predict_fragment_size", "pileup_reads", "bedgraph_operate",
+        "combine_bedgraph_replicates", "differential_peaks", "call_variants_in_peaks", "deduplicate_bisulfite_alignments", "filter_non_converted_reads", "bismark_bedgraph", "bismark_cytosine_report", "segment_chromatin_states", "simulate_bisulfite_conversion",
     };
 
     protected override string ServerAssemblyName => "Seqeron.Mcp.Annotation";

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.SegmentChromatinStates",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L392",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L486",
   "description": "Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools.",
   "inputSchema": {
     "type": "object",
@@ -45,6 +45,16 @@
       },
       "includePosteriors": {
         "description": "Also return the posterior probability of every state for every bin",
+        "type": "boolean",
+        "default": false
+      },
+      "many": {
+        "description": "-many: numerically stable emission procedure (several hundred marks)",
+        "type": "boolean",
+        "default": false
+      },
+      "scaleBeta": {
+        "description": "-scalebeta: rescale the backward variables by their sum, floor alpha/beta at 1e-300",
         "type": "boolean",
         "default": false
       }

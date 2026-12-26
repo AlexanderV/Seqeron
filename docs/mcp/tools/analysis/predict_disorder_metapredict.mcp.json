@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_disorder_metapredict",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMetapredict",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L233",
+  "description": "metapredict (Emenecker, Griffith & Holehouse 2021; V2 2022; V3 2024) per-residue consensus-disorder score: one-hot bidirectional LSTM (V1 5x1, V2 10x2, V3 52x2 + LayerNorm) with a linear read-out, clipped to [0,1] (higher = more disordered; default thresholds V1 0.42, V2/V3 0.5). Needs the caller's network file from the metapredict PyPI package (metapredict/backend/networks; the weights are not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence of the 20 standard amino acids (case-insensitive).",
+        "type": "string"
+      },
+      "version": {
+        "description": "Network generation: V1, V2 or V3 (default).",
+        "type": "string",
+        "default": "V3"
+      },
+      "networkPath": {
+        "description": "Server-side path to the network file, or to a directory holding it (a metapredict checkout/install root also works); default: environment variable SEQERON_METAPREDICT_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "normalized": {
+        "description": "Clip the scores to [0,1] as metapredict does (default); false returns the raw regression output.",
+        "type": "boolean",
+        "default": true
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "defaultThreshold": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "scores",
+      "defaultThreshold"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown metapredict version: use V1, V2 or V3"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict network is third-party licensed and not bundled: give networkPath or set SEQERON_METAPREDICT_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict network not usable under the path"
+    },
+    {
+      "code": 1001,
+      "message": "Invalid amino acid detected"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four residues (synthetic V2 network of the test suite)",
+      "input": {
+        "sequence": "GSAK",
+        "version": "V2",
+        "networkPath": "/opt/metapredict/networks"
+      },
+      "output": {
+        "scores": [
+          0,
+          0,
+          0.0871515572,
+          0.00294813514
+        ],
+        "defaultThreshold": 0.5
+      }
+    }
+  ]
+}

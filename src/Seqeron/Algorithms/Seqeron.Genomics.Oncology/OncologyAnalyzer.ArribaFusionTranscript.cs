@@ -274,6 +274,9 @@ public static partial class OncologyAnalyzer
 
         private string Clipped { get; } = pileup.Clipped;
 
+        /// <summary>What <see cref="TryAddNonTemplateBases"/> has added.</summary>
+        private string AddedBases { get; set; } = "";
+
         public bool HasNonTemplateBases { get; private set; }
 
         /// <summary>Adds characters without position at the breakpoint.</summary>
@@ -291,7 +294,8 @@ public static partial class OncologyAnalyzer
                 return false;
             }
 
-            AddAtBreakpoint((direction == BreakpointDirection.Upstream ? Clipped[^count..] : Clipped[..count]).ToLowerInvariant());
+            AddedBases = (direction == BreakpointDirection.Upstream ? Clipped[^count..] : Clipped[..count]).ToLowerInvariant();
+            AddAtBreakpoint(AddedBases);
             return true;
         }
 
@@ -324,16 +328,20 @@ public static partial class OncologyAnalyzer
         /// <summary>The sequence in the direction of transcription.</summary>
         public (string Sequence, IEnumerable<int> Positions) Read(bool forward) =>
             forward ? (Sequence, Positions) : (ArribaReverseComplement(Sequence), Enumerable.Reverse(Positions));
+
+        /// <summary>The added bases in the direction of transcription.</summary>
+        public string ReadAddedBases(bool forward) => forward ? AddedBases : ArribaReverseComplement(AddedBases);
     }
 
     /// <summary>
-    /// <c>get_fusion_transcript_sequence</c>: the sequence of the transcript next to the junction, assembled from the supporting reads, and the 0-based genome position of every character (-1: none).
+    /// <c>get_fusion_transcript_sequence</c>: the sequence of the transcript next to the junction, assembled from the supporting reads, the 0-based genome position of every character (-1: none), and the bases in it that
+    /// were added between the two genes because they align nowhere. The bases between two pipes are not the same: bases of a gene next to the breakpoint that differ from the reference count as non-template bases there.
     /// </summary>
-    private static (string Sequence, List<int> Positions) AssembleArribaTranscript(ArribaFusionEvent f, IReadOnlyDictionary<int, string> assembly)
+    private static (string Sequence, List<int> Positions, string AddedBases) AssembleArribaTranscript(ArribaFusionEvent f, IReadOnlyDictionary<int, string> assembly)
     {
         if (f.PredictedStrandsAmbiguous || f.TranscriptStartAmbiguous)
         {
-            return (".", [-1]);
+            return (".", [-1], "");
         }
 
         ArribaPileup pileup1 = new(), pileup2 = new();
@@ -366,10 +374,14 @@ public static partial class OncologyAnalyzer
 
         gene1.SeparateMismatches();
         gene2.SeparateMismatches();
-        (string sequence5, IEnumerable<int> positions5) = f.TranscriptStartsInGene1 ? gene1.Read(f.PredictedStrand1Forward) : gene2.Read(f.PredictedStrand2Forward);
-        (string sequence3, IEnumerable<int> positions3) = f.TranscriptStartsInGene1 ? gene2.Read(f.Direction2 == BreakpointDirection.Upstream) : gene1.Read(f.Direction1 == BreakpointDirection.Upstream);
+        (ArribaMoiety five, bool forward5, ArribaMoiety three, bool forward3) = f.TranscriptStartsInGene1
+            ? (gene1, f.PredictedStrand1Forward, gene2, f.Direction2 == BreakpointDirection.Upstream) : (gene2, f.PredictedStrand2Forward, gene1, f.Direction1 == BreakpointDirection.Upstream);
+        (string sequence5, IEnumerable<int> positions5) = five.Read(forward5);
+        (string sequence3, IEnumerable<int> positions3) = three.Read(forward3);
         bool needsPipe = !gene1.HasNonTemplateBases || !gene2.HasNonTemplateBases; // otherwise there could be three
-        return SimplifyArribaTranscript(new StringBuilder(sequence5).Append(needsPipe ? "|" : "").Append(sequence3), [.. positions5, .. needsPipe ? new[] { -1 } : [], .. positions3]);
+        (string sequence, List<int> positions) =
+            SimplifyArribaTranscript(new StringBuilder(sequence5).Append(needsPipe ? "|" : "").Append(sequence3), [.. positions5, .. needsPipe ? new[] { -1 } : [], .. positions3]);
+        return (sequence, positions, five.ReadAddedBases(forward5) + three.ReadAddedBases(forward3));
     }
 
     /// <summary>The number of bases between the two segments of a split read that aligns nowhere, as most reads have it.</summary>
@@ -486,7 +498,7 @@ public static partial class OncologyAnalyzer
         }
 
         SortedList<int, List<int>> regions = exons.Regions(gene.Contig);
-        int first = ArribaRegionIndex.LowerBound(regions, positions[from]);
+        int first = SortedSearch.LowerBound(regions, positions[from]);
         return BestArribaTranscripts(i => positions[i] + 1L, from, to, breakpoint, Enumerable.Range(first, regions.Count - first).Select(k => (
             regions.Keys[k] + 1L, k > 0 ? regions.Keys[k - 1] + 1L : (long?)null,
             regions.Values[k].Select(e => exons.Exons[e]).Where(e => ReferenceEquals(e.Gene, gene) && e.Source is not null).Select(e => e.Source!.Value))));
@@ -515,25 +527,24 @@ public static partial class OncologyAnalyzer
         return (sequence, positions);
     }
 
-    // 0-based bounds of the exons in the direction of transcription
-    private static (int First, int Last)[] ArribaExonsInSense(FusionTranscript transcript, bool forward)
-    {
-        IEnumerable<(int, int)> exons = transcript.Exons.Select(e => ((int)e.Start - 1, (int)e.End - 1));
-        return forward ? [.. exons] : [.. exons.Reverse().Select(e => (e.Item2, e.Item1))];
-    }
+    /// <summary>0-based bounds of an exon in the direction of transcription.</summary>
+    private static (int First, int Last) ArribaExonInSense(FusionExon exon, bool forward) => forward ? ((int)exon.Start - 1, (int)exon.End - 1) : ((int)exon.End - 1, (int)exon.Start - 1);
 
     private static bool IsBetween(int position, (int First, int Last) bounds) => position >= Math.Min(bounds.First, bounds.Last) && position <= Math.Max(bounds.First, bounds.Last);
 
     private static bool IsStrictlyBetween(int position, (int First, int Last) bounds) => position > Math.Min(bounds.First, bounds.Last) && position < Math.Max(bounds.First, bounds.Last);
 
-    // The first exon in genome coordinates that contains the position; its number in the direction of transcription.
-    private static int FindArribaExon((int First, int Last)[] exons, bool forward, int position) =>
-        forward ? Array.FindIndex(exons, e => IsBetween(position, e)) : Array.FindLastIndex(exons, e => IsBetween(position, e));
+    /// <summary>The first exon that contains the position, on the way from <c>first_exon</c> on, also on the reverse strand; -1: none.</summary>
+    private static int FindArribaExon(FusionTranscript transcript, int position) => transcript.WalkExons(ascending: true).Where(e => transcript.Exons[e].Contains(position + 1L)).DefaultIfEmpty(-1).First();
+
+    /// <summary>The exon where the transcript ends (<c>last_exon</c>, on the reverse strand <c>first_exon</c>).</summary>
+    private static int LastArribaExon(FusionTranscript transcript, bool forward) => forward ? transcript.LastExon : transcript.FirstExon;
+
+    private static (int First, int Last) ArribaBounds(FusionTranscript transcript, bool forward) => forward ? ((int)transcript.Start - 1, (int)transcript.End - 1) : ((int)transcript.End - 1, (int)transcript.Start - 1);
 
     private static string FillArribaGaps5(string sequence, List<int> positions, FusionTranscript transcript, bool forward, bool isInternalTandemDuplication, string contig)
     {
-        (int First, int Last)[] exons = ArribaExonsInSense(transcript, forward);
-        (int First, int Last) whole = (exons[0].First, exons[^1].Last);
+        (int First, int Last) whole = ArribaBounds(transcript, forward);
         char Base(int position) => forward ? char.ToUpperInvariant(contig[position]) : ArribaComplement(char.ToUpperInvariant(contig[position]));
         string MarkStart(string text, int at)
         {
@@ -564,23 +575,23 @@ public static partial class OncologyAnalyzer
         }
 
         int exon = -1;
-        for (; gap != breakpoint && (exon = FindArribaExon(exons, forward, positions[gap])) < 0; gap++)
+        for (; gap != breakpoint && (exon = FindArribaExon(transcript, positions[gap])) < 0; gap++)
         {
             // to the first base of an exon between the gap and the junction
         }
 
-        if (exon < 0 || (impreciseBreakpoint && (exon == exons.Length - 1 || isInternalTandemDuplication)))
+        if (exon < 0 || (impreciseBreakpoint && (exon == LastArribaExon(transcript, forward) || isInternalTandemDuplication)))
         {
             return sequence;
         }
 
         var added = new StringBuilder("(");
         var addedPositions = new List<int> { -1 };
-        int end = impreciseBreakpoint ? exons[exon].Last : positions[gap];
-        for (int e = 0; e < exons.Length; e++)
+        int end = impreciseBreakpoint ? ArribaExonInSense(transcript.Exons[exon], forward).Last : positions[gap];
+        foreach ((int First, int Last) bounds in transcript.WalkExons(forward).Select(e => ArribaExonInSense(transcript.Exons[e], forward)))
         {
-            int position = exons[e].First;
-            for (; position != end && IsBetween(position, exons[e]); position += forward ? 1 : -1)
+            int position = bounds.First;
+            for (; position != end && IsBetween(position, bounds); position += forward ? 1 : -1)
             {
                 added.Append(Base(position));
                 addedPositions.Add(position);
@@ -611,8 +622,7 @@ public static partial class OncologyAnalyzer
 
     private static string FillArribaGaps3(string sequence, List<int> positions, FusionTranscript transcript, bool forward, bool isInternalTandemDuplication, string contig)
     {
-        (int First, int Last)[] exons = ArribaExonsInSense(transcript, forward);
-        (int First, int Last) whole = (exons[0].First, exons[^1].Last);
+        (int First, int Last) whole = ArribaBounds(transcript, forward);
         char Base(int position) => forward ? char.ToUpperInvariant(contig[position]) : ArribaComplement(char.ToUpperInvariant(contig[position]));
         string MarkEnd(string text, int fromEnd)
         {
@@ -654,18 +664,18 @@ public static partial class OncologyAnalyzer
         }
 
         int exon = -1;
-        for (; gap != breakpoint && (exon = FindArribaExon(exons, forward, positions[gap])) < 0; gap--)
+        for (; gap != breakpoint && (exon = FindArribaExon(transcript, positions[gap])) < 0; gap--)
         {
             // to the last base of an exon between the junction and the gap
         }
 
         // The start of the first exon is no splice site, but the original excludes the last exon here, as at the 5' end.
-        if (exon < 0 || (impreciseBreakpoint && (exon == exons.Length - 1 || isInternalTandemDuplication)))
+        if (exon < 0 || (impreciseBreakpoint && (exon == LastArribaExon(transcript, forward) || isInternalTandemDuplication)))
         {
             return sequence;
         }
 
-        int step = forward ? 1 : -1, start = impreciseBreakpoint ? exons[exon].First : positions[gap];
+        int step = forward ? 1 : -1, start = impreciseBreakpoint ? ArribaExonInSense(transcript.Exons[exon], forward).First : positions[gap];
         var result = new StringBuilder(sequence, 0, impreciseBreakpoint ? breakpoint + 1 : gap + 1, sequence.Length * 2);
         positions.RemoveRange(result.Length, positions.Count - result.Length);
         void Add(char c, int position)
@@ -680,15 +690,16 @@ public static partial class OncologyAnalyzer
             Add(Base(start), start);
         }
 
-        for (int e = exon; e < exons.Length; e++)
+        foreach (int e in transcript.WalkExons(exon, forward))
         {
-            int first = forward ? Math.Max(exons[e].First, start + step) : Math.Min(exons[e].First, start + step);
-            for (int position = first; IsBetween(position, exons[e]); position += step)
+            (int First, int Last) bounds = ArribaExonInSense(transcript.Exons[e], forward);
+            int first = forward ? Math.Max(bounds.First, start + step) : Math.Min(bounds.First, start + step);
+            for (int position = first; IsBetween(position, bounds); position += step)
             {
                 Add(Base(position), position);
             }
 
-            if (e < exons.Length - 1)
+            if ((forward ? transcript.ExonRecords[e].Next : transcript.ExonRecords[e].Previous) is not null)
             {
                 Add('_', -1);
                 Add('_', -1);
@@ -754,30 +765,18 @@ public static partial class OncologyAnalyzer
     /// <summary>0-based coding regions in the direction of transcription, from the first coding exon on; <paramref name="adjacent"/>: up to the first exon without one.</summary>
     private static (int First, int Last)[] ArribaCodingRegion(FusionTranscript transcript, bool forward, bool adjacent)
     {
-        IEnumerable<FusionExon> exons = (forward ? transcript.Exons : transcript.Exons.Reverse()).SkipWhile(e => !e.IsCoding);
+        IEnumerable<FusionExon> exons = transcript.WalkExons(forward).Select(e => transcript.Exons[e]).SkipWhile(e => !e.IsCoding);
         exons = adjacent ? exons.TakeWhile(e => e.IsCoding) : exons.Where(e => e.IsCoding);
         return [.. exons.Select(e => forward ? ((int)e.CodingStart - 1, (int)e.CodingEnd - 1) : ((int)e.CodingEnd - 1, (int)e.CodingStart - 1))];
     }
 
-    /// <summary><c>translate_reference_protein</c>: the residues of the wild-type protein by the position of the last base of their codon.</summary>
-    private static Dictionary<int, char> TranslateArribaReference(FusionTranscript transcript, bool forward, string contig)
+    /// <summary>The residues of the wild-type protein by the 0-based position of the last base of their codon.</summary>
+    private static Func<int, char> ArribaWildTypeResidues(FusionTranscript transcript, bool forward, string contig)
     {
-        var protein = new Dictionary<int, char>();
-        var codon = new StringBuilder(CodonLength);
-        foreach ((int First, int Last) exon in ArribaCodingRegion(transcript, forward, adjacent: false))
-        {
-            for (int position = exon.First; IsBetween(position, exon); position += forward ? 1 : -1)
-            {
-                codon.Append(forward ? contig[position] : ArribaComplement(char.ToUpperInvariant(contig[position])));
-                if (codon.Length == CodonLength)
-                {
-                    protein[position] = TranslateArribaCodon(codon.ToString());
-                    codon.Clear();
-                }
-            }
-        }
-
-        return protein;
+        long Sense(int position) => forward ? position + 1L : -(position + 1L);
+        Dictionary<long, char> protein = TranslateArribaReference(ReadTranscribedBases((_, start, end) => contig[(int)(start - 1)..(int)end], "", forward,
+            ArribaCodingRegion(transcript, forward, adjacent: false).Select(e => (Sense(e.First), Sense(e.Last))))!.Value);
+        return position => protein.GetValueOrDefault(Sense(position));
     }
 
     /// <summary>
@@ -810,8 +809,8 @@ public static partial class OncologyAnalyzer
         }
 
         int frame3 = part3.Gene.ForwardStrand == part3.Forward ? GetArribaReadingFrame(positions, start3, end3, part3.Transcript, part3.Gene.ForwardStrand, contig3, out _) : -1;
-        Dictionary<int, char> protein5 = TranslateArribaReference(part5.Transcript, part5.Gene.ForwardStrand, contig5);
-        Dictionary<int, char> protein3 = frame3 == -1 ? new() : TranslateArribaReference(part3.Transcript!, part3.Gene.ForwardStrand, contig3);
+        Func<int, char> protein5 = ArribaWildTypeResidues(part5.Transcript, part5.Gene.ForwardStrand, contig5);
+        Func<int, char> protein3 = frame3 == -1 ? _ => '\0' : ArribaWildTypeResidues(part3.Transcript!, part3.Gene.ForwardStrand, contig3);
 
         int start = start5 + (frame5 == 0 ? 0 : CodonLength - frame5);
         while (start < end3 && (positions[start] == -1 || (part5.Gene.ForwardStrand ? positions[start] < startCodon : positions[start] > startCodon)))
@@ -819,7 +818,7 @@ public static partial class OncologyAnalyzer
             start++;
         }
 
-        return TranslateArribaTranscript(sequence, start, end5, start3, end3, i => (i <= end5 ? protein5 : protein3).GetValueOrDefault(positions[i]));
+        return TranslateArribaTranscript(sequence, start, end5, start3, end3, i => (i <= end5 ? protein5 : protein3)(positions[i]));
     }
 
     #endregion

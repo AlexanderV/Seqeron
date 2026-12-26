@@ -14,12 +14,12 @@ Predict chromatin state from histone-modification signal levels.
 
 ## Description
 
-Each of six histone marks is binarised at a presence threshold of 0.5 (ChromHMM present/absent model, Ernst & Kellis 2012),
+Each of six histone marks is binarised at the caller's `presenceThreshold` (a mark is present when its signal is `>=` it; ChromHMM present/absent model, Ernst & Kellis 2012; ChromHMM's own `-g signalthresh` has the same "met or exceeded" meaning and its default 0 means "not used", so **no default is supplied**; the former unsourced 0.5 was removed, audit R3-A7.2),
 then the state is called by the selected `method`:
 
 - **`Roadmap18` (default)** — Bayesian decoding of the locus with the **published Roadmap Epigenomics 18-state ChromHMM
   model** (`ChromHmmModel.Roadmap18CoreK27ac`, Roadmap Epigenomics Consortium 2015): the state maximising
-  prior(s)·Π P(mark | s) with the model's stationary prior, collapsed to the nine-class summary (TssA/TssFlnk* →
+  prior(s)·Π P(mark | s) with the model's stationary prior, collapsed to the nine-class summary (an API-level grouping, not part of the Roadmap release: its files publish only mnemonic/description/colour; TssA/TssFlnk* →
   ActivePromoter, Tx/TxWk → Transcribed, EnhG*/EnhA* → ActiveEnhancer, EnhWk → WeakEnhancer, ZNF/Rpts → ZnfRepeats,
   Het → Heterochromatin, TssBiv → BivalentPromoter, EnhBiv → BivalentEnhancer, ReprPC/ReprPCWk → Repressed, Quies →
   LowSignal). Verified over all 64 binary patterns against an independent numpy decode of the model file.
@@ -33,7 +33,7 @@ be passed as signals. Whole-chromosome decoding with the transition matrix is `S
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1022PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1022)
+- Source: [EpigeneticsAnalyzer.cs#L1021PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1021)
 
 ## Input Schema
 
@@ -45,6 +45,7 @@ be passed as signals. Whole-chromosome decoding with the transition matrix is `S
 | `h3k36me3` | number | Yes | H3K36me3 signal (0..1) |
 | `h3k27me3` | number | Yes | H3K27me3 signal (0..1) |
 | `h3k9me3` | number | Yes | H3K9me3 signal (0..1) |
+| `presenceThreshold` | number | Yes | Presence call: a mark is present when its signal is `>=` this value (no default) |
 | `method` | string | No | `Roadmap18` (default) or `Roadmap15` |
 
 ## Output Schema

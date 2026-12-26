@@ -15,10 +15,12 @@ public static partial class ComparativeGenomics
     /// <summary>Options of <see cref="SearchProteinsSsearch"/>; the defaults are those of <c>ssearch36</c>.</summary>
     public sealed record SsearchOptions
     {
-        /// <summary>Gap opening cost (<c>-f -10</c>); a gap of k residues costs <c>GapOpen + k * GapExtend</c>.</summary>
+        /// <summary>Gap opening cost (<c>-f -10</c>), 0 .. 32,767; a gap of k residues costs <c>GapOpen + k * GapExtend</c>.
+        /// The upper limit is the range of FASTA's 16-bit Smith-Waterman scores (<c>ssearch36</c> reads any int, but its
+        /// SSE2 kernels truncate gap costs to 8 and 16 bits) and keeps this port's 32-bit arithmetic exact.</summary>
         public int GapOpen { get; init; } = 10;
 
-        /// <summary>Gap extension cost (<c>-g -2</c>).</summary>
+        /// <summary>Gap extension cost (<c>-g -2</c>), 1 .. 32,767.</summary>
         public int GapExtend { get; init; } = 2;
 
         /// <summary>Report library sequences with E() below this (<c>-E</c>, default 10). Further alignments of one
@@ -33,7 +35,8 @@ public static partial class ComparativeGenomics
         public int ShuffleSeed { get; init; } = 1;
     }
 
-    /// <summary>One alignment of <see cref="SearchProteinsSsearch"/>, with the columns of <c>ssearch36 -m 8</c>.</summary>
+    /// <summary>One alignment of <see cref="SearchProteinsSsearch"/> or <see cref="SearchDnaFasta"/>, with the columns of
+    /// FASTA's <c>-m 8</c>.</summary>
     /// <param name="QueryId">Query id.</param>
     /// <param name="SubjectId">Library sequence id.</param>
     /// <param name="PercentIdentity">100 * identical residue pairs / <paramref name="AlignmentLength"/> (single precision,
@@ -45,7 +48,7 @@ public static partial class ComparativeGenomics
     /// <param name="QueryEnd">1-based last query residue.</param>
     /// <param name="SubjectStart">1-based first library residue.</param>
     /// <param name="SubjectEnd">1-based last library residue.</param>
-    /// <param name="Score">Smith-Waterman score.</param>
+    /// <param name="Score">Smith-Waterman score (<see cref="SearchDnaFasta"/>: FASTA's banded <c>opt</c> score).</param>
     /// <param name="EValue">E() for this library.</param>
     /// <param name="BitScore">Bit score.</param>
     public readonly record struct SsearchAlignment(
@@ -65,7 +68,7 @@ public static partial class ComparativeGenomics
     {
         /// <summary>The line <c>ssearch36 -m 8</c> prints for this alignment.</summary>
         public string ToTabularLine() => string.Create(CultureInfo.InvariantCulture,
-            $"{QueryId}\t{SubjectId}\t{PercentIdentity:F2}\t{AlignmentLength}\t{Mismatches}\t{GapResidues}\t{QueryStart}\t{QueryEnd}\t{SubjectStart}\t{SubjectEnd}\t{FormatGeneral2(EValue)}\t{BitScore:F1}");
+            $"{QueryId}\t{SubjectId}\t{PercentIdentity:F2}\t{AlignmentLength}\t{Mismatches}\t{GapResidues}\t{QueryStart}\t{QueryEnd}\t{SubjectStart}\t{SubjectEnd}\t{FormatGeneral2(EValue)}\t{FormatBitScore(BitScore)}");
 
         /// <summary>The same alignment as input of the Tettelin conservation rule, with the printed percent identity
         /// (two decimals), so the rule gives the result it gives on <c>-m 8</c> output.</summary>
@@ -75,6 +78,9 @@ public static partial class ComparativeGenomics
     }
 
     private const int FastaShuffleCount = 500;          // MAX_RSTATS
+    private const int FastaMaxGapCost = short.MaxValue;
+    private const int FastaMaxShuffleSeed = int.MaxValue - 1; // the generator's modulus 2^31 - 1 is a fixed point
+    private const int FastaSsearchMaxQuery = 40000;     // MAXTST
     private const int FastaMaxLibrarySequences = 60000; // MAX_STATS / MAX_BEST
 
     /// <summary>
@@ -87,16 +93,20 @@ public static partial class ComparativeGenomics
     /// As in FASTA 36.3.8i, the shuffles of a small library are all made from its <em>last</em> sequence, so E() and bit
     /// scores then depend on the library order and on <see cref="SsearchOptions.ShuffleSeed"/>. Not offered: other scoring
     /// matrices, low-complexity filtering (<c>-S</c>), and libraries above 60,000 sequences (FASTA then estimates from a
-    /// random sample).
+    /// random sample). The search is the protein search, <c>ssearch36 -p</c>: without <c>-p</c>, <c>ssearch36</c> takes a
+    /// first query of more than 20 residues with over 85 % of the letters A C G T U N (poly-alanine, say) for DNA and also
+    /// reports its reverse strand.
     /// </remarks>
     /// <param name="queries">Query proteins (<see cref="Gene.Sequence"/> = amino acids, FASTA alphabet, any case).</param>
     /// <param name="subjects">Library proteins.</param>
     /// <param name="options">Options; null for the FASTA defaults.</param>
     /// <returns>Alignments query by query, sequences by increasing E(), alignments of one sequence by decreasing score.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
-    /// <exception cref="ArgumentException">A sequence is empty or has a character outside the alphabet, or the library has
-    /// more than 60,000 sequences.</exception>
+    /// <exception cref="ArgumentException">A sequence is empty or has a character outside the alphabet, a query is longer
+    /// than 40,000 residues (where FASTA truncates it), or the library has more than 60,000 sequences.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    /// <exception cref="NotSupportedException">The library scores cannot be fitted (degenerate statistics) and FASTA has no
+    /// tabulated statistical parameters for the chosen gap costs to fall back on.</exception>
     public static IReadOnlyList<SsearchAlignment> SearchProteinsSsearch(
         IReadOnlyList<Gene> queries,
         IReadOnlyList<Gene> subjects,
@@ -106,8 +116,11 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(subjects);
         options ??= new SsearchOptions();
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapOpen);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.GapOpen, FastaMaxGapCost);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.GapExtend);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.GapExtend, FastaMaxGapCost);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.ShuffleSeed);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.ShuffleSeed, FastaMaxShuffleSeed);
         if (!(options.MaxEValue > 0)) throw new ArgumentOutOfRangeException(nameof(options), "MaxEValue must be positive.");
         if (subjects.Count > FastaMaxLibrarySequences)
             throw new ArgumentException($"More than {FastaMaxLibrarySequences} library sequences.", nameof(subjects));
@@ -121,6 +134,12 @@ public static partial class ComparativeGenomics
 
         var library = subjects.Select(s => Encode(s, nameof(subjects))).ToArray();
         var encodedQueries = queries.Select(q => Encode(q, nameof(queries))).ToArray();
+        for (int q = 0; q < queries.Count; q++)
+        {
+            if (encodedQueries[q].Length > FastaSsearchMaxQuery)
+                throw new ArgumentException($"Query '{queries[q].Id}' is longer than {FastaSsearchMaxQuery} residues.", nameof(queries));
+        }
+
         var results = new List<SsearchAlignment>();
         if (library.Length == 0) return results;
 
@@ -264,11 +283,14 @@ public static partial class ComparativeGenomics
             }
         }
 
-        // calc_fpercent_id(): single-precision arithmetic (it decides the second decimal of ties); -100 without pairs.
-        double percent = pairs == 0 ? -100.0 : 100f * ((float)identical / pairs);
+        double percent = FastaPercentIdentity(identical, pairs);
         return new SsearchAlignment(queryId, subjectId, percent, pairs, pairs - identical, gaps,
             a.QueryStart + 1, a.QueryEnd, a.SubjectStart + 1, a.SubjectEnd, score, eValue, bitScore);
     }
+
+    // calc_fpercent_id(): single-precision arithmetic (it decides the second decimal of ties); -100 without aligned pairs.
+    private static double FastaPercentIdentity(int identical, int length) =>
+        length == 0 ? -100.0 : 100f * ((float)identical / length);
 
     // FASTA 36.3.8i also counts U against * as an identity (observed on ssearch36 for every pair of B Z X J O U * and
     // residues; the two are the only unequal letters it does so for).
@@ -279,20 +301,42 @@ public static partial class ComparativeGenomics
     }
 
     // C's "%.2g".
+    // printf("%.1f"): the statistics of degenerate score sets give infinite bit scores (FASTA prints inf / -inf).
+    private static string FormatBitScore(double value)
+    {
+        if (double.IsPositiveInfinity(value)) return "inf";
+        if (double.IsNegativeInfinity(value)) return "-inf";
+        return value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // C's printf rounds the exact binary value, a tie to the even digit (325 -> 3.2e+02, 0.0225 -> 0.022); .NET's custom
+    // and "E" formats do not, so the two significant digits are rounded here from the exact expansion.
     private static string FormatGeneral2(double value)
     {
         if (value == 0) return "0";
-        var inv = CultureInfo.InvariantCulture;
-        string scientific = value.ToString("0.0e+00", inv);
-        int exponent = int.Parse(scientific.AsSpan(scientific.IndexOf('e') + 1), NumberStyles.AllowLeadingSign, inv);
+        if (!double.IsFinite(value)) return value.ToString(CultureInfo.InvariantCulture);
+        string exact = Math.Abs(value).ToString("E40", CultureInfo.InvariantCulture); // d.ddd...E+xxx
+        int e = exact.IndexOf('E');
+        int exponent = int.Parse(exact.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        int digits = (exact[0] - '0') * 10 + (exact[2] - '0');
+        var rest = exact.AsSpan(3, e - 3);
+        if (rest[0] > '5' || (rest[0] == '5' && (rest[1..].ContainsAnyExcept('0') || digits % 2 == 1))) digits++;
+        if (digits == 100) (digits, exponent) = (10, exponent + 1);
+
+        string sign = value < 0 ? "-" : "";
+        string two = digits.ToString(CultureInfo.InvariantCulture);
         if (exponent is < -4 or >= 2)
         {
-            string mantissa = scientific[..scientific.IndexOf('e')];
-            if (mantissa.EndsWith(".0", StringComparison.Ordinal)) mantissa = mantissa[..^2];
-            return mantissa + scientific[scientific.IndexOf('e')..];
+            string mantissa = two[1] == '0' ? two[..1] : $"{two[0]}.{two[1]}";
+            return $"{sign}{mantissa}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture)}";
         }
 
-        string fixedPoint = value.ToString("F" + Math.Max(0, 1 - exponent), inv);
-        return fixedPoint.Contains('.') ? fixedPoint.TrimEnd('0').TrimEnd('.') : fixedPoint;
+        string fixedPoint = exponent switch
+        {
+            1 => two,
+            0 => $"{two[0]}.{two[1]}",
+            _ => "0." + new string('0', -exponent - 1) + two,
+        };
+        return sign + (fixedPoint.Contains('.') ? fixedPoint.TrimEnd('0').TrimEnd('.') : fixedPoint);
     }
 }

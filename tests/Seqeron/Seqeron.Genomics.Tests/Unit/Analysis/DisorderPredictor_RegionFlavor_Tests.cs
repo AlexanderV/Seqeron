@@ -270,7 +270,7 @@ public class DisorderPredictor_RegionFlavor_Tests
     [Test]
     public void PredictFlavorSubregions_AlphaSynuclein_MatchesMobiDbLiteReference()
     {
-        var regions = DisorderPredictor.PredictDisorderRegions(AlphaSynuclein).DisorderedRegions
+        var regions = DisorderPredictor.PredictDisorderRegions(AlphaSynuclein, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions
             .Select(r => (r.Start, r.End)).ToList();
         var got = DisorderPredictor.PredictFlavorSubregionsMobiDbLite(
             AlphaSynuclein, regions, new bool[AlphaSynuclein.Length]);

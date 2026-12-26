@@ -14,11 +14,11 @@ ChromHMM EvalSubset (v1.28).
 
 ## Description
 
-ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text.
+ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text. `many`, `scaleBeta`, `lowMemory` are the jar's `-many`, `-scalebeta`, `-lowmem` switches.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341)
+- Source: [EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md) (section 5.3)
 
 ## Input Schema
@@ -30,6 +30,9 @@ ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated a
 | `includeMarks` | string | Yes | 0/1 per model mark |
 | `binSize` | integer | No | -b, default 200 (segments) |
 | `stateLabel` | string | No | State label letter, default E |
+| `many` | boolean | No | `-many`: emission products rescaled mark by mark (several hundred marks); default false (the jar's default path) |
+| `scaleBeta` | boolean | No | `-scalebeta`: backward variables normalised by their sum, alpha/beta floored at 1e-300; default false |
+| `lowMemory` | boolean | No | `-lowmem`: one sequence's emission table at a time; the numbers are unchanged; default false |
 
 ## Output Schema
 

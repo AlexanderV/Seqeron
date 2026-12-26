@@ -168,13 +168,13 @@
 |---|-----------|---------|
 | 1 | Symbol comparison is case-insensitive (ordinal-ignore-case), order-preserving (Evidence Assumption 2) | INV-4, S1 |
 
-(Known-fusion membership being caller-supplied is a scope decision per the unit mandate, not a correctness-affecting assumption about the algorithm's formal behavior — the format/keying rules are fully source-backed.)
+(Known-fusion membership is an argument of `MatchKnownFusions`; `GetBundledMitelmanFusions` is a ready-made set (F57). This is a scope decision, not a correctness-affecting assumption about the algorithm's formal behavior — the format/keying rules are fully source-backed.)
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. None. The designation format and directional keying are fully defined by Bruford et al. (2021); the known-fusion set is intentionally caller-supplied (Framework algorithm).
+1. None. The designation format and directional keying are fully defined by Bruford et al. (2021); the known-fusion set is an argument (Framework algorithm), for which the library has a bundled Mitelman list.
 
 ## Review 2026-12 (B23, F18)
 - `MatchKnownFusions(..., orientationAmbiguous)`: reciprocal key tried only when the 5'/3' orientation is ambiguous (Arriba `known_fusions` spec + `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`.
@@ -185,3 +185,11 @@
 ## Review 2026-12 (B23 WP16, A2-4)
 - INV-5. Tests: `GetFusionAnnotation_HyphenOnlyForAnEstablishedReadThroughTranscript`, `MatchKnownFusions_FusionGeneEntry_IsFoundWhateverTheReadThroughFlag`, `MatchKnownFusions_ReadThroughTranscriptEntry_IsFoundUnlessTheGeometryExcludesAReadThrough`
   (`OncologyAnalyzer_MatchKnownFusions_Tests`), `MitelmanFusions_WithinReadThroughDistance_AreFoundWithAndWithoutGeometry` (`OncologyAnalyzer_BundledKnownFusions_Tests`: 55 bundled pairs within 400 kb per assembly, 6 of them flagged).
+
+## Review 2026-12 (B23 WP33, A4-5)
+- F179: `MatchKnownFusions` for `ArribaFusionEvent` and `ArribaOutputRow`. The order of the genes, the ambiguity of the strands and the read-through geometry come from the event; an intergenic partner is written `?` (`BCR::?`). Tests in `OncologyAnalyzer_MatchKnownFusions_Tests`:
+  `MatchKnownFusions_ArribaEvent_TakesOrderAndAmbiguityFromTheEvent`, `MatchKnownFusions_ArribaEvent_ReadThroughEntryNeedsAReadThrough` (constructed events), `MatchKnownFusions_ArribaRows_HaveTheGenesOfFusionsTsv` (stored whole runs of Arriba, 62 rows; the genes are those of the columns `#gene1` and `gene2`, and a partner whose gene strand is `.` in the file has no gene).
+
+## Review 2026-12 (B23 WP36, A4-7)
+- Heavy-tier tests that reach the lists of known fusions through `RunArriba`: `OncologyArribaMetamorphicTests.RunArriba_RulesInAnotherOrderAndMoreThanOnce_GiveTheSameRows` (the lines of the lists in another order and repeated) and
+  `OncologyArribaFuzzTests.RunArriba_DamagedLists_GivesACompleteTable` (150 damaged sets of blacklist, known fusions, tags and structural variants). The matching itself (`MatchKnownFusions`) has no new test. The other tests of WP36 are listed in ONCO-FUSION-001 and ONCO-FUSION-003.

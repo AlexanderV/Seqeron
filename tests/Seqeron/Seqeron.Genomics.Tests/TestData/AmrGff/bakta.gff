@@ -1,0 +1,13 @@
+##gff-version 3
+c08	Protein Homology	CDS	101	961	.	+	0	product=beta%2Dlactamase;ID=p06_curated_parent
+ c07	Protein Homology	CDS	101	1060	.	+	0	ID=p09_stx
+ c07	src	CDS	1071	1340	12.5	+	0	product=beta%2Dlactamase;ID=p10_stx
+c06	src	CDS	101	1540	.	+	0	ID=p08_fusion;
+ c01	Protein Homology	CDS	1102	1506	.	-	0	note=a b;ID=p02_exact
+ c02	.	gene	121	981	12.5	-	0	 Note = x;ID=p03_blast;
+c01	.	gene	151	1011	.	+	0	 Note = x;ID=p01_allele
+ c01	src	tRNA	x	y	.	?	.	Name=ignored
+c05	Protein Homology	gene	81	485	.	+	0	ID=p%305_%73%74op
+##FASTA
+>c01
+ACGT

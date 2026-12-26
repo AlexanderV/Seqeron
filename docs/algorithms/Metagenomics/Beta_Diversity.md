@@ -89,7 +89,7 @@ where $s$ is the number of shared taxa, $u_A$ is the number unique to sample $A$
 | `sample1` | `IReadOnlyDictionary<string, double>` | required | Taxon-to-abundance mapping for the first sample | Positive values are treated as present; missing keys default to zero during comparison |
 | `sample2Name` | `string` | required | Label for the second sample | Stored verbatim in the result |
 | `sample2` | `IReadOnlyDictionary<string, double>` | required | Taxon-to-abundance mapping for the second sample | Positive values are treated as present; missing keys default to zero during comparison |
-| `tree` | `PhylogeneticAnalyzer.PhyloNode` | overload only | Rooted tree for UniFrac | At most two root children; unique tip names that include every taxon; finite branch lengths, not all zero |
+| `tree` | `PhylogeneticAnalyzer.PhyloNode` | overload only | Rooted tree for UniFrac | At most two root children; unique tip names that include every taxon; a finite branch length on every non-root node |
 
 ### 3.2 Output / Return Value
 
@@ -159,7 +159,7 @@ With `p_i`, `q_i` the fraction of each sample's abundance found in the subtree b
 - raw weighted (Lozupone et al., 2007): `u = Σ b_i |p_i - q_i|`;
 - normalized weighted (Lozupone et al., 2007): `u / Σ_t d_t (p_t + q_t)` (`0` when both samples are empty).
 
-This is scikit-bio 0.7.4 `unweighted_unifrac` / `weighted_unifrac` (`skbio/diversity/beta/_unifrac.py`), including a root branch length if the tree has one. One difference: scikit-bio accumulates node counts in an integer array, so fractional abundances are truncated there; this implementation keeps them (proportions and presence are scale-invariant, so integer-scaled inputs give identical values). `O(nodes + taxa)`.
+This is scikit-bio 0.7.4 `unweighted_unifrac` / `weighted_unifrac` (`skbio/diversity/beta/_unifrac.py`), including a root branch length if the tree has one (a missing root length reads as `0`). As in scikit-bio, every non-root node needs a length (`PhyloNode.HasBranchLength`); an explicit `:0` counts, and a tree of zeros gives unweighted `0`, raw weighted `0` and normalized `NaN`. One difference: scikit-bio accumulates node counts in an integer array, so fractional abundances are truncated there; this implementation keeps them (proportions and presence are scale-invariant, so integer-scaled inputs give identical values). `O(nodes + taxa)`.
 
 ## 5. Implementation Notes
 
@@ -211,8 +211,7 @@ The repository calculates both metrics in one pass over the union of taxon keys.
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Missing branch lengths read as `0` | Deviation | scikit-bio raises when any non-root node lacks a length; here only a tree with no non-zero length below the root is rejected | accepted | `PhyloNode` does not record whether a length was written |
-| 2 | Fractional abundances in UniFrac | Deviation | Kept, whereas scikit-bio truncates them to integers | accepted | Identical on integer counts |
+| 1 | Fractional abundances in UniFrac | Deviation | Kept, whereas scikit-bio truncates them to integers | accepted | Identical on integer counts |
 
 ## 6. Edge Cases and Limitations
 

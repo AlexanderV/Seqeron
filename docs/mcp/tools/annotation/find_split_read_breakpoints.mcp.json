@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindSplitReadBreakpoints",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391",
-  "description": "Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L399",
+  "description": "Detect two-sided SV breakpoints from split alignments with the DELLY short-read split-read method; with reference sequences, assemble the split reads and re-align the consensus (base-exact breakpoints).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -33,6 +33,13 @@
             },
             "cigar": {
               "type": "string"
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "SEQ of the record; needed on primary records for assembly"
             }
           },
           "required": [
@@ -79,6 +86,21 @@
           "type": "string"
         },
         "description": "Reference chromosome order"
+      },
+      "referenceSequences": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Reference sequence per chromosome name; enables split-read consensus assembly and re-alignment"
+      },
+      "maxReadsPerBreakpoint": {
+        "type": "integer",
+        "description": "Reads assembled per breakpoint (assembly only)",
+        "default": 20
       }
     },
     "required": [
@@ -116,7 +138,7 @@
             },
             "quality": {
               "type": "number",
-              "description": "Mean mapping quality (DELLY SRMAPQ)"
+              "description": "Mean mapping quality of the cluster; with referenceSequences the median MAPQ of the assembled reads (DELLY SRMAPQ)"
             },
             "type": {
               "type": [
@@ -142,6 +164,56 @@
             "quality"
           ]
         }
+      },
+      "assemblies": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "One per breakpoint, same order; only with referenceSequences",
+        "items": {
+          "type": "object",
+          "properties": {
+            "homologyLength": {
+              "type": "integer"
+            },
+            "insertionLength": {
+              "type": "integer"
+            },
+            "confidenceInterval": {
+              "type": "integer"
+            },
+            "alignmentQuality": {
+              "type": "number"
+            },
+            "consensus": {
+              "type": "string"
+            },
+            "consensusBreakpoint": {
+              "type": "integer"
+            },
+            "referenceAllele": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "alternateAllele": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "homologyLength",
+            "insertionLength",
+            "confidenceInterval",
+            "alignmentQuality",
+            "consensus",
+            "consensusBreakpoint"
+          ]
+        }
       }
     },
     "required": [
@@ -156,6 +228,10 @@
     {
       "code": 1001,
       "message": "Invalid CIGAR"
+    },
+    {
+      "code": 1001,
+      "message": "No reference sequence for a chromosome of the records"
     }
   ],
   "examples": [

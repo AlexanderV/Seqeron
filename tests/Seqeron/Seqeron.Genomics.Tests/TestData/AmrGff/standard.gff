@@ -1,0 +1,10 @@
+##gff-version 3
+c05	.	gene	81	485	12.5	+	0	product=beta%2Dlactamase;Name=p05_stop
+c02	src	CDS	121	981	.	-	0	Name=%7003%5Fblas%74;
+c07	src	CDS	101	1060	.	+	0	product=beta%2Dlactamase;Name=p09_stx
+ c08	.	CDS	101	961	12.5	+	0	Name=p06_curated_parent
+ c06	Protein Homology	CDS	101	1540	.	+	0	product=beta%2Dlactamase;Name=p08_fusion;gbkey=CDS
+c06	Protein Homology	gene	101	1540	.	+	0	product=beta%2Dlactamase;Name=p08_fusion;gbkey=CDS
+c01	Protein Homology	CDS	1102	1506	12.5	-	0	Name="p02_exact"
+c07	.	gene	1071	1340	.	+	0	Name=p10_stx
+c01	src	CDS	151	1011	12.5	+	0	gene=abc; Name=p01_allele

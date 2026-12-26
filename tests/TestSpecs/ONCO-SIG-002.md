@@ -142,7 +142,7 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_FitSignatures_Tests.cs` — all cases.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FitSignatures_Tests.cs` — all cases.
 - **Remove:** none (no pre-existing file).
 
 ### 5.4 Final State After Consolidation
@@ -203,9 +203,10 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
    replacing the former normal-equations variant with an absolute 1e-12 dual tolerance, which truncated tiny
    catalogs to zero and failed to terminate on the full COSMIC set at large magnitudes (R3, R7).
 1. Decision: implement the Lawson-Hanson active-set NNLS (Source 3) as the deterministic solver for the
-   MutationalPatterns NNLS objective (Source 1); deconstructSigs' iterative greedy heuristic (Source 2) is NOT
-   reproduced (it is a non-deterministic threshold heuristic), but its reconstruction model R=S·W,
-   non-negativity, and proportion normalisation are adopted as they coincide with the NNLS minimiser.
+   MutationalPatterns NNLS objective (Source 1) in `FitSignatures`. deconstructSigs' greedy forward selection
+   (Source 2) is a deterministic heuristic with its own result and has its own entry point,
+   `FitSignaturesGreedy`: a statement-by-statement port of `whichSignatures` 1.9.0, compared with 249 fits of the
+   executed R code (`OncologyAnalyzer_GreedyFit_Tests.cs`). (Until the B23 review it was not implemented.)
 
 ---
 
@@ -263,22 +264,23 @@ Tests: `OncologyAnalyzer_GreedyFit_Tests`. Oracle: the real deconstructSigs 1.9.
 
 ### A.6 Coverage (extension)
 
-Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ExtractSignatures_Tests.cs` (19 tests). All cases
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExtractSignatures_Tests.cs` (19 tests). All cases
 M1–M6, S1–S3, V1–V10 ✅ Implemented and passing. Work queue remaining = 0.
 
 ### A.7 Assumptions (extension)
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 3 | NMF objective = squared Euclidean (Frobenius), Lee & Seung Theorem 1 (KL/Poisson variant not implemented) | M1–M6 |
+| 3 | NMF objective = squared Euclidean (Frobenius), Lee & Seung Theorem 1, the default of `ExtractSignatures`; `NmfObjective.KullbackLeibler` (Theorem 2) is the default of `SelectRank`, Appendix B | M1–M6 |
 | 4 | Deterministic seeded non-negative random initialisation (seed default 42) | S2 |
 
 ### A.8 Open Questions / Decisions (extension)
 
-1. Decision: implement the **Frobenius** objective (clean monotone-non-increase property; faithful Lee & Seung
-   Theorem 1). KL/Poisson variant documented as a not-implemented refinement.
-2. Out of scope (residual limitation): automatic rank selection / model-stability selection (many NMF restarts
-   choosing k by reproducibility + error, à la SigProfiler). Extraction is at a **caller-specified** k only.
+1. Decision: the **Frobenius** objective is the default (clean monotone-non-increase property; faithful Lee & Seung
+   Theorem 1). The KL/Poisson objective followed with Appendix B.
+2. `ExtractSignatures` works at a **caller-specified** k. The automatic choice by stability and error over many
+   restarts is `SelectRank` (Appendix B; since the B23 review by the rules of SigProfilerExtractor, see the review sections
+   at the end).
 3. Planted-truth recovery (M3) uses **separable** W₀, H₀ (pure-pixel condition) so the nonnegative factorisation
    is unique up to permutation/scaling, making ground truth recoverable; verification runs to tight convergence
    (tolerance 0) since the default relative-change stop halts before full stationarity.
@@ -348,7 +350,7 @@ COSMIC references").
 
 ### B.6 Coverage (enhancement)
 
-Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_SelectRank_Tests.cs` (21 tests). All cases
+Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SelectRank_Tests.cs` (21 tests). All cases
 M-KL1..5, M-RS1..4, S-RS5, M-MT1..2, and validation guards ✅ Implemented and passing. Work queue remaining = 0.
 
 ### B.7 Assumptions (enhancement)
@@ -404,16 +406,136 @@ Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shar
 ## Review 2026-12 (B23, WP21) - the solutions of SelectRank
 
 Class `OncologyAnalyzer_SigProfilerSolutions_Tests`. The oracle is `sigProfilerExtractor()` of SigProfilerExtractor 1.6.1, executed on random matrices by
-`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; what is replaced is listed in the header of the script).
+`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; 57 and 111 since WP27; what is replaced is listed in the header of the script).
 
 | Test | Expected value from |
 |------|---------------------|
-| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (48 cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
-| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (48 cases) | oracle: solution and `P-value`; without a stable rank (5 cases) the smallest rank, a declared deviation |
-| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 16, range lowered 31, both limits lowered 19, manual cutoff 12, no stable rank 5 |
+| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (all stored cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
+| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (all stored cases) | oracle: solution and `P-value`; without a stable rank (6 cases) the smallest rank, a declared deviation |
+| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 20, range lowered 36, both limits lowered 19, manual cutoff 15, no stable rank 6, another rank for exomes 6, another rank with the stability drop 2 |
 | `SelectRank_SampleWithoutMutations_IsLeftOut`, `SelectRank_MinRankAboveTheSamples_EvaluatesTheNumberOfSamples`, `SelectRank_OneReplicate_NeedsAnAnalysisOfRankOneOnly` | `sigpro.py` `check_input_samples`, `startProcess`, `endProcess` |
 | `SelectRank_NoMutationsOrLog2BelowOne_NamesTheMatrix` | contract |
 | `SelectRank_Normalization_IsCheckedAsInSigProfilerExtractor`, `SelectRank_ManualCutoff_IsUsedInsteadOfTheMixtureCutoff` | `check_matrix_normalization`; `100X` = 100 x channels |
 | `SelectRank_ReconstructionErrors_AreTwoQuantities` | by hand: exact two-signature matrix, replicate objectives 1, 2, 6 |
 | `RefitSamples_FewMutationsOnManySignatures_LargestExposureTakesTheDifference_AsInTheReference` | executed `fit_signatures_pool`: -3 and nine times 1 |
 | `GetSelectedSolution_ResultWithoutSolutions_Throws`, `ExtractSignatures_ToleranceNotANumber_Throws`, `ExtractSignatures_LargestIterationLimit_DoesNotReserveMemory` | contract |
+
+## Review 2026-12 (B23, WP27) - exome and stability drop, standard errors, replicate fits, equal costs
+
+The oracle of WP21 now also stores H, the standard errors, the convergence table and the rank choice under the four settings of the two options (57 cases, 111 ranks).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_ExomeAndStabilityDrop_SelectTheRankOfSigProfilerExtractor` (57 cases) | oracle: solution and `P-value` for `exome`, `allow_stability_drop` and both |
+| `SelectRank_ExomeAndStabilityDrop_ArePassedToTheRankChoice` | the public method against `ChooseRank` on a matrix with rank 3 by default, 4 for exomes and 2 with the stability drop |
+| `SelectRank_StandardErrorsAndReplicateFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `reclustering`, `replicate_diagnostics` |
+| `SelectRank_EightSignatures_AverageStabilityIsThatOfNumPy` | oracle, case 10191: `avgStability` 0.29; the plain sum gives 0.30 |
+| `MeasureReplicate_UndefinedAndInfiniteValues_AsInReplicateDiagnostics` | executed `replicate_diagnostics` |
+| `SelectRank_OneReplicate_HasNoStandardErrors` | `scipy.stats.sem` of one value |
+| `SelectRank_ConvergenceIterations_AreZeroWhenTheLimitEndsTheReplicate` | `nmf_cpu.py`: the index is set on convergence only |
+| the matrix given to the NMF is now compared exactly (was 1e-12 percent) | oracle |
+
+| Test (class `OncologyAnalyzer_NmfRankSelectionReference_Tests`) | Expected value from |
+|------|---------------------|
+| `SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy` (8 matrices) | executed `scipy.optimize.linear_sum_assignment` 1.18.1 |
+| `MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference` (7 cases) | executed `cdist(cosine)` and `linear_sum_assignment` |
+| `MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns` | executed `rename_nmf_signatures` |
+
+## Review 2026-12 (B23, WP31) - the fit of the samples
+
+The oracle now also stores the statistics of every sample and their summary per rank (57 cases, 111 ranks: 4 280 and 1 110 values).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_SampleFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `calculate_similarities` of the solution, the columns `Mean Sample L1%` to `Minimum Correlation` of `stabVsRError` |
+| `MeasureSample_NegativeReconstruction_AsInCalculateSimilarities` | executed `calculate_similarities`: divergence 1000 |
+| `SummarizeSampleFits_UndefinedAndInfiniteValues_AsInStabVsRError` | executed `stabVsRError`: undefined values are left out, all undefined gives NaN |
+| `SummarizeSampleFits_EightSamples_MeansAreThoseOfPandas` | executed `stabVsRError`: 0.641 and 0.496; the plain sum gives 0.640 and 0.497 |
+| `SelectRank_SampleWithoutMutations_IsLeftOut` | one `SampleFit` per sample kept |
+
+| Test (other classes) | Expected value from |
+|------|---------------------|
+| `MeasureSolution_RelativeL2Norms_Match_SigProfilerAssignment` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`) | as before under the name `RelativeErrors_Match_SigProfilerAssignment` |
+| `CosineSimilarity_NonFiniteOrOverflowingValues_AreThoseOfSigProfilerExtractor` (`OncologyAnalyzer_FitSignatures_Tests`, 9 cases) | executed `cos_sim`: NaN or 0.0 |
+| `CosineSimilarity_SquaresBelowTheSmallestDouble_CountAsZeroVector` | documented behaviour of the library; the reference gives NaN or infinity |
+
+## Review 2026-12 (B23, WP32) - decomposition, penalised refit, start values, correlation distance
+
+| Test (class `OncologyAnalyzer_SignatureDecomposition_Tests`) | Expected value from |
+|------|---------------------|
+| `DecomposeSignatures_GivesTheMixturesOfSigProfilerAssignment` (44 cases, 92 signatures) | executed `spa_analyze()`: list of signatures, novel ones, shares, L1 %, L2 %, cosine, divergence, correlation |
+| `AssignSignatures_GivesTheActivitiesOfSigProfilerAssignment` (44 cases, 168 refitted samples) | the same: activities and the eight values of `calculate_similarities` for both refits |
+| `DecomposeAndAssignSignatures_IsTheChainOfTheThreeSteps` (the cases without mouse genome) | the two tests above: same results in one call |
+| `DecomposeSignatures_SmallContribution_IsNotWorthTheAddPenalty`, `DecomposeSignatures_HinderedSignature_NeedsMoreEvidence` | by hand: references that are single channels |
+| `DecomposeSignatures_NoCommonChannel_IsNovelWithoutContributions`, `DecomposeSignatures_OnlyBackgroundReferences_GivesTheirFit`, `AssignSignatures_SampleWithoutMutationsOrOverlap_HasNoExposure` | contract; the reference stops |
+| `AssignSignatures_NovelSignatureNamedLikeABackgroundSignature_IsNoBackground` | contract (declared deviation) |
+| `RoundConservingSum_LargestGainsGiveOneBack` (3 cases) | executed `roundConserveSum` |
+| `NameDeNovoSignatures_CountsInLetters` | `make_letter_ids`: A to Z, AA to ZZ |
+| `DecomposeSignatures_InvalidInput_Throws` (18 cases), `AssignSignatures_InvalidInput_Throws` | contract |
+
+| Test (class `OncologyAnalyzer_NmfInitialization_Tests`) | Expected value from |
+|------|---------------------|
+| `NndsvdFactors_AreThoseOfSigProfilerExtractor` (20 matrices, 4 starts) | executed `_initialise_wh` |
+| `NndsvdFactors_ChannelWithoutMutations_KeepsTheFirstComponent` | declared deviation from `nndsvd.py` |
+| `ExtractSignatures_SvdStart_DoesNotDependOnTheSeedUnlessItDrawsNumbers`, `SelectRank_StartWithoutRandomNumbers_GivesIdenticalReplicatesWithoutResampling` | definition of the starts |
+| `ExtractSignatures_SvdStart_ReachesTheOptimum` (5 starts), `ExtractSignatures_ZerosOfTheSvdStart_CanGrow`, `ExtractSignatures_ZerosOfTheSvdStart_AreAwaitedByTheTolerance` | a matrix with a known optimum; exact factorisation |
+| `SelectRank_ConstantSignature_HasNoCorrelationAndCountsAsUnrelated` | declared deviation; the reference stops |
+| `Options_Undefined_Throw` | contract |
+
+| Test (other classes) | Expected value from |
+|------|---------------------|
+| all oracle tests of `OncologyAnalyzer_SigProfilerSolutions_Tests` for 7 more cases (64 in all) | `sigProfilerExtractor(clustering_distance="correlation")` |
+| `SelectRank_CorrelationDistance_IsNotTheCosineDistance` | the same cases with the default distance have other stabilities |
+| `Oracle_CoversTheBranches` | counts of the stored cases, now 64: samples without mutations 25, range lowered 39, both limits 19, manual cutoff 18, no stable rank 6, another rank for exomes 7, with the stability drop 2 |
+| `SingularValueDecomposition_Tests` | by hand (values √45 and √5); orthonormal vectors and U·S·Vᵀ = A for five shapes; zero, empty and rank-deficient matrices |
+
+### Addendum 2026-12-26 (B23 WP33): channel labels and the fits of the samples
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` (M-CH1) | steps 4 to 6 with the labelled overloads (F176); `RankSolution.SampleFits` and `RankStability.SampleFits` of every rank in the chain (A4-8) | executed originals; key `fits` of `signature_chain_oracle.jsonl.gz` = the values that `sigProfilerExtractor()` writes for the samples and the ranks |
+| `Chain_WithChannelLabels_IsThatOfTheVectorsInFileOrder` | `ExtractSignatures`, `SelectRank`, `FitSignaturesGreedy`, `DecomposeAndAssignSignatures` for catalogs with labels, in any order of the entries; `Channels`, `GetLabelledSignatures()` | the overloads for vectors in the order of the COSMIC files |
+| `LabelledOverloads_PassEveryOptionOn` | every optional argument of the overloads with labels, with values that change the result of the overload for vectors | the overloads for vectors |
+| `LabelledOverloads_RefuseOtherChannels` | a missing, an additional and a different label; results without labels | contract |
+
+Sensitivity: 6 single changes (one round) in the overloads with labels. 5 were found at once. The distance that `SelectRank` did not pass on was not; `LabelledOverloads_PassEveryOptionOn` was added for it and finds it.
+
+### Addendum 2026-12-26 (B23 WP34): other classes than SBS-96, `cosmic_fit`, probabilities
+
+`OncologyAnalyzer_SignatureClasses_Tests`; expected values from the executed `spa_analyze()` of SigProfilerAssignment 1.1.6 unless noted (`sigprofiler_assignment_classes_oracle.jsonl.gz`, 45 cases).
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `DecomposeAndAssignSignatures_AllClasses_GivesTheResultOfSigProfilerAssignment` | SBS-96, DBS-78, ID-83, CN-48, SV-32, SBS-1536 and SBS-288 with and without collapsing: decompositions, both refits, fits, probabilities per channel and per mutation, excluded subgroups | `spa_analyze(decompose_fit_option, denovo_refit_option)` |
+| `AssignSignatures_ToTheReferences_IsCosmicFit` | the same samples fitted to the references | `spa_analyze(cosmic_fit_option)` |
+| `DecomposeSignatures_WithLabels_IsTheMiddleStepOfTheChain` | labelled overload, `Channels`, `GetLabelledSignatures()` | the chain |
+| `SignatureSubgroups_AreThoseThatSigProfilerAssignmentLeavesOut` | the 14 groups for SBS, DBS and ID | the signatures that `cosmic_fit` left out of a list of 600 names per class |
+| `DeNovoNames_GoByTheNumberOfChannels` | names for 11 numbers of channels | executed `sigProfilerExtractor()` 1.6.1; `SBS4608A` from its source |
+| `AssignSignatures_ExcludedSignature_GetsNoMutations`, `DecomposeAndAssignSignatures_ExclusionIsForTheReferencesOnly` | `ExcludedSignatures` | by hand (one channel per signature) |
+| `GetMutationTypeProbabilities_IsTheShareOfTheReconstruction`, `GetMutationProbabilities_JoinsByTheChannelsOfTheAssignment` | values, NaN, 96 and 1 536 channels, refused input | by hand |
+| `LabelledOverloads_InvalidInput_Throws`, `Oracle_CoversTheClassesAndOptions` | contract; the stored cases have every class and option | contract |
+
+Sensitivity: 22 single changes (one round) in the new code of WP34. 21 were found at once. The labels of the decomposition in the chain were not compared; `DecomposeSignatures_WithLabels_IsTheMiddleStepOfTheChain` now does it.
+
+### Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+All of them are heavy-tier tests (`Category=Property`, `Fuzzing`, `Metamorphic`). The fuzz tests have fixed seeds; the FsCheck properties draw new seeds in every run and report the one that fails. The invariants were read in the source of the original or in the documentation of the method, and were tried once with ten times the cases given here.
+
+| Test | Invariant | Cases |
+|------|-----------|-------|
+| `OncologySignatureProperties.ExtractSignatures_RandomMixtures_AreDistributionsAndNoUpdateRaisesTheObjective`, `ExtractSignatures_NndsvdStart_SamplesInAnotherOrderHaveTheirExposures` | signatures add up to 1; the objective does not rise; the order of the samples does not matter | 100, 100 |
+| `NndsvdFactors_RandomMatrices_AreNonNegativeAndNeedNoSeed`, `SingularValueDecomposition_RandomMatrices_IsOrthonormalAndGivesTheMatrix` | definition | 200, 300 |
+| `MatchToReferenceSignatures_OneToOne_HasTheLargestSumOfAllAssignments` | the exhaustive search over all assignments | 300 |
+| `DecomposeAndAssignSignatures_RandomMixtures_AssignWholeMutationsSampleBySample`, `OverloadsWithLabels_ShuffledCatalogs_GiveTheResultOfTheMatrix` | whole numbers that miss at most one mutation per signature; percentages and probabilities add up to 100 and 1; the order of the samples and of the labels does not matter | 60, 40 |
+| `SelectRank_OneSeed_GivesOneResultWithTheTotalsOfTheSamples` | the same seed, the same result | 12 |
+| `FitSignaturesGreedy_Counts_DependOnTheFractionsOnly` | a multiple of the catalog has the same weights | 200 |
+| `OncologySignatureGreedyFuzzTests.FitSignaturesGreedy_ExtremeValues_…`, `DecomposeAndAssignSignatures_ExtremeValues_…` | finite weights and whole numbers, or the documented exception | 2 000, 600 |
+| `OncologyAnalyzer_SignatureDecomposition_Tests.AssignSignatures_RoundingLeavesNoOverlap_KeepsTheRoundedExposures` (2 cases) | F193. Executed SigProfilerAssignment 1.1.6, the steps of `process_sample`: [0, 4090] and [0, 4090, 0] | failed before the change |
+
+F193: with a negative weight in a signature the rounding can leave only signatures without overlap with the sample. `AssignSignatures` and `DecomposeAndAssignSignatures` then ended with an undocumented `InvalidOperationException`. The original keeps the rounded exposures. Found with
+ten times the cases of the fuzz test (seed 1331), not with the 600 cases above; the unit test holds it.
+
+F194: `SingularValueDecomposition` (start values of the `Nndsvd` start) had two limits for the rounding error. For a small matrix without full rank a value between them was returned with vectors that were not orthogonal (42 of 200 000 matrices with at most 9 rows and columns, 0 of 1 000 000 after the
+change). For 96 channels the two limits leave no gap. Found by the property test in one of its later runs, not in the run with ten times the cases; `SingularValueDecomposition_Tests.Compute_ValueBelowTheLimitOfTheRotations_IsZeroWithoutVectors` holds it.
+
+The mutation check of WP36 is described in ONCO-FUSION-001.

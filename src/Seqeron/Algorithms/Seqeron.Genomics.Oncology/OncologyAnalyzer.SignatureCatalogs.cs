@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Numerics;
 using Seqeron.Genomics.Annotation;
 
 namespace Seqeron.Genomics.Oncology;
@@ -82,6 +83,23 @@ public static partial class OncologyAnalyzer
         string AlternateAllele,
         Sbs96SkipReason Reason);
 
+    /// <summary>One substitution that was counted, with its context, folded onto the pyrimidine strand.</summary>
+    /// <param name="Contig">Contig as the caller wrote it.</param>
+    /// <param name="Position">1-based position; the second base of a two-base substitution has the position after that of the record.</param>
+    /// <param name="ReferenceAllele">Reference base on the forward strand.</param>
+    /// <param name="AlternateAllele">Alternate base on the forward strand.</param>
+    /// <param name="PentanucleotideChannel">The SBS-1536 channel, e.g. <c>TA[C&gt;A]AG</c>.</param>
+    public readonly record struct ClassifiedSbsVariant(
+        string Contig,
+        int Position,
+        char ReferenceAllele,
+        char AlternateAllele,
+        string PentanucleotideChannel)
+    {
+        /// <summary>The SBS-96 channel, e.g. <c>A[C&gt;A]A</c>.</summary>
+        public string TrinucleotideChannel => PentanucleotideChannel[1..^1];
+    }
+
     /// <summary>
     /// The SBS-96 catalog of one sample together with the report of what was left out, produced by
     /// <c>Build96ContextCatalog</c> (the variant overload).
@@ -102,7 +120,30 @@ public static partial class OncologyAnalyzer
         IReadOnlyDictionary<string, int> Catalog,
         int Substitutions,
         IReadOnlyDictionary<Sbs96SkipReason, int> SkippedByReason,
-        IReadOnlyList<SkippedSbsVariant> Skipped);
+        IReadOnlyList<SkippedSbsVariant> Skipped)
+    {
+        /// <summary>
+        /// Every counted substitution in input order with its channel, for
+        /// <see cref="SignatureAssignment.GetMutationProbabilities"/>.
+        /// </summary>
+        public IReadOnlyList<ClassifiedSbsVariant> Classified { get; init; } = [];
+    }
+
+    /// <summary>
+    /// The SBS-1536 catalog of one sample together with the report of what was left out, produced by
+    /// <c>Build1536ContextCatalog</c>.
+    /// </summary>
+    /// <param name="Catalog">All 1536 channels with their counts; <see cref="CollapseToSbs96"/> gives the SBS-96 catalog.</param>
+    /// <param name="Substitutions">See <see cref="Sbs96CatalogBuild"/>, also for the other values.</param>
+    /// <param name="SkippedByReason">Count per reason.</param>
+    /// <param name="Skipped">Every skipped variant in input order, with its reason.</param>
+    /// <param name="Classified">Every counted substitution in input order with its channel.</param>
+    public readonly record struct Sbs1536CatalogBuild(
+        IReadOnlyDictionary<string, int> Catalog,
+        int Substitutions,
+        IReadOnlyDictionary<Sbs96SkipReason, int> SkippedByReason,
+        IReadOnlyList<SkippedSbsVariant> Skipped,
+        IReadOnlyList<ClassifiedSbsVariant> Classified);
 
     /// <summary>
     /// Builds the SBS-96 catalog from called variants and a reference genome, by the rules of
@@ -141,23 +182,96 @@ public static partial class OncologyAnalyzer
     /// what the reference files of SigProfilerMatrixGenerator contain.
     /// </param>
     /// <returns>The catalog and the report of what was skipped.</returns>
-    /// <exception cref="ArgumentNullException">An argument, a contig or an allele is null.</exception>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
     public static Sbs96CatalogBuild Build96ContextCatalog(
+        IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> variants,
+        Func<string, long, long, string?> referenceSequence)
+    {
+        (List<ClassifiedSbsVariant> counted, List<SkippedSbsVariant> skipped) = ClassifySubstitutions(variants, referenceSequence);
+        return new Sbs96CatalogBuild(
+            CountChannels(EnumerateSbs96Channels(), counted.Select(v => v.TrinucleotideChannel)), counted.Count, CountReasons(skipped), skipped)
+        {
+            Classified = counted,
+        };
+    }
+
+    /// <summary>
+    /// As the canonical <c>Build96ContextCatalog</c> overload for the variant record of <see cref="VariantAnnotator"/>. Only the alleles decide what a record is, as in the
+    /// original, so <see cref="VariantAnnotator.Variant.Type"/> is not read.
+    /// </summary>
+    /// <param name="variants">The variants of one sample in input order.</param>
+    /// <param name="referenceSequence">The reference genome, see the canonical overload.</param>
+    /// <returns>The catalog and the report of what was skipped.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
+    public static Sbs96CatalogBuild Build96ContextCatalog(
+        IEnumerable<VariantAnnotator.Variant> variants,
+        Func<string, long, long, string?> referenceSequence)
+        => Build96ContextCatalog(AsRecords(variants), referenceSequence);
+
+    /// <summary>
+    /// Builds the SBS-1536 catalog, which also distinguishes the second base on either side of the substitution, by the rules of the
+    /// <c>Build96ContextCatalog</c> overload with the same parameters: both read the same five bases, count the same variants, and
+    /// <see cref="CollapseToSbs96"/> turns this catalog into the other one.
+    /// </summary>
+    /// <param name="variants">The variants of one sample in input order (contig, 1-based position, reference allele, alternate allele).</param>
+    /// <param name="referenceSequence">The reference genome, see <c>Build96ContextCatalog</c>.</param>
+    /// <returns>The catalog with the channels of <see cref="EnumerateSbs1536Channels"/>, and the report of what was skipped.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
+    public static Sbs1536CatalogBuild Build1536ContextCatalog(
+        IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> variants,
+        Func<string, long, long, string?> referenceSequence)
+    {
+        (List<ClassifiedSbsVariant> counted, List<SkippedSbsVariant> skipped) = ClassifySubstitutions(variants, referenceSequence);
+        return new Sbs1536CatalogBuild(
+            CountChannels(EnumerateSbs1536Channels(), counted.Select(v => v.PentanucleotideChannel)), counted.Count, CountReasons(skipped),
+            skipped, counted);
+    }
+
+    /// <summary>As the overload with tuples for the variant record of <see cref="VariantAnnotator"/>.</summary>
+    /// <param name="variants">The variants of one sample in input order.</param>
+    /// <param name="referenceSequence">The reference genome, see <c>Build96ContextCatalog</c>.</param>
+    /// <returns>The catalog and the report of what was skipped.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A contig or an allele is null.</exception>
+    public static Sbs1536CatalogBuild Build1536ContextCatalog(
+        IEnumerable<VariantAnnotator.Variant> variants,
+        Func<string, long, long, string?> referenceSequence)
+        => Build1536ContextCatalog(AsRecords(variants), referenceSequence);
+
+    private static IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> AsRecords(
+        IEnumerable<VariantAnnotator.Variant> variants)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        return variants.Select(v => (v.Chromosome, v.Position, v.Reference, v.Alternate));
+    }
+
+    private static Dictionary<string, int> CountChannels(IReadOnlyList<string> channels, IEnumerable<string> counted)
+    {
+        Dictionary<string, int> catalog = channels.ToDictionary(channel => channel, _ => 0, StringComparer.Ordinal);
+        foreach (string channel in counted)
+        {
+            catalog[channel]++;
+        }
+
+        return catalog;
+    }
+
+    private static Dictionary<Sbs96SkipReason, int> CountReasons(List<SkippedSbsVariant> skipped)
+        => skipped.GroupBy(variant => variant.Reason).ToDictionary(group => group.Key, group => group.Count());
+
+    /// <summary>The substitutions that count, with their channels, and the variants that do not.</summary>
+    private static (List<ClassifiedSbsVariant> Counted, List<SkippedSbsVariant> Skipped) ClassifySubstitutions(
         IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> variants,
         Func<string, long, long, string?> referenceSequence)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(referenceSequence);
 
-        var catalog = new Dictionary<string, int>(Sbs96ChannelCount, StringComparer.Ordinal);
-        foreach (string channel in EnumerateSbs96Channels())
-        {
-            catalog[channel] = 0;
-        }
-
+        var counted = new List<ClassifiedSbsVariant>();
         var skipped = new List<SkippedSbsVariant>();
-        var byReason = new Dictionary<Sbs96SkipReason, int>();
-        int substitutions = 0;
         (string Contig, int Position, string ReferenceAllele, string AlternateAllele)? previous = null;
 
         foreach (var variant in variants)
@@ -168,12 +282,7 @@ public static partial class OncologyAnalyzer
                 throw new ArgumentException("A contig or an allele of a variant is null.", nameof(variants));
             }
 
-            void Skip(Sbs96SkipReason reason)
-            {
-                skipped.Add(new SkippedSbsVariant(contig, position, reference, alternate, reason));
-                byReason.TryGetValue(reason, out int count);
-                byReason[reason] = count + 1;
-            }
+            void Skip(Sbs96SkipReason reason) => skipped.Add(new SkippedSbsVariant(contig, position, reference, alternate, reason));
 
             // convertVCF: the contig is looked up in the genome manifest before anything else, and a record on an
             // unknown contig still becomes the "previous line" of the duplicate rule.
@@ -217,7 +326,7 @@ public static partial class OncologyAnalyzer
             previous = variant;
             for (int b = 0; b < bases; b++)
             {
-                string? channel = Sbs96Channel(
+                string? channel = Sbs1536Channel(
                     contig, position + b, reference[b], alternate[b], referenceSequence, out Sbs96SkipReason why);
                 if (channel is null)
                 {
@@ -225,29 +334,11 @@ public static partial class OncologyAnalyzer
                     continue;
                 }
 
-                catalog[channel]++;
-                substitutions++;
+                counted.Add(new ClassifiedSbsVariant(contig, position + b, reference[b], alternate[b], channel));
             }
         }
 
-        return new Sbs96CatalogBuild(catalog, substitutions, byReason, skipped);
-    }
-
-    /// <summary>
-    /// As the canonical <c>Build96ContextCatalog</c> overload for the variant record of <see cref="VariantAnnotator"/>. Only the alleles decide what a record is, as in the
-    /// original, so <see cref="VariantAnnotator.Variant.Type"/> is not read.
-    /// </summary>
-    /// <param name="variants">The variants of one sample in input order.</param>
-    /// <param name="referenceSequence">The reference genome, see the canonical overload.</param>
-    /// <returns>The catalog and the report of what was skipped.</returns>
-    /// <exception cref="ArgumentNullException">An argument, a contig or an allele is null.</exception>
-    public static Sbs96CatalogBuild Build96ContextCatalog(
-        IEnumerable<VariantAnnotator.Variant> variants,
-        Func<string, long, long, string?> referenceSequence)
-    {
-        ArgumentNullException.ThrowIfNull(variants);
-        return Build96ContextCatalog(
-            variants.Select(v => (v.Chromosome, v.Position, v.Reference, v.Alternate)), referenceSequence);
+        return (counted, skipped);
     }
 
     // convertVCF, in its order: ref base recognised, alternate base recognised, ref != alternate.
@@ -269,7 +360,7 @@ public static partial class OncologyAnalyzer
     // catalogue_generator_single: reads chrom_string[start-3 .. start+1], compares the middle base with the
     // reference allele, folds purines, and looks the 6144 key up, which fails when any of the four flanking
     // bases is N.
-    private static string? Sbs96Channel(
+    private static string? Sbs1536Channel(
         string contig,
         int position,
         char reference,
@@ -316,7 +407,10 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        return ClassifySbsContext(context[1], reference, alternate, context[3]);
+        string trinucleotide = ClassifySbsContext(context[1], reference, alternate, context[3]);
+        return reference is 'C' or 'T'
+            ? $"{context[0]}{trinucleotide}{context[4]}"
+            : $"{SequenceExtensions.GetComplementBase(context[4])}{trinucleotide}{SequenceExtensions.GetComplementBase(context[0])}";
     }
 
     #endregion
@@ -331,6 +425,66 @@ public static partial class OncologyAnalyzer
     /// <returns>The 96 labels in file order.</returns>
     public static IReadOnlyList<string> EnumerateSbs96ChannelsInFileOrder()
         => [.. EnumerateSbs96Channels().OrderBy(label => label, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The 1536 channel labels of the <c>.SBS1536</c> matrices of SigProfilerMatrixGenerator in the order of these files, ordinal by
+    /// label: <c>AA[C&gt;A]AA, AA[C&gt;A]AC, …, TT[T&gt;G]TT</c>. The label of an SBS-96 channel is enclosed by the second base on
+    /// either side.
+    /// </summary>
+    /// <returns>The 1536 labels in file order.</returns>
+    public static IReadOnlyList<string> EnumerateSbs1536Channels()
+    {
+        IReadOnlyList<string> trinucleotides = EnumerateSbs96ChannelsInFileOrder();
+        return [.. ContextBases.SelectMany(five => trinucleotides.SelectMany(label => ContextBases.Select(three => $"{five}{label}{three}")))];
+    }
+
+    /// <summary>
+    /// Adds up an SBS-1536 catalog or signature to SBS-96, as SigProfilerMatrixGenerator does for its <c>.SBS96</c> file and
+    /// SigProfilerExtractor for the comparison with the COSMIC signatures (<c>collapse_to_SBS96</c>). The strand-specific SBS-288
+    /// labels (<c>T:A[C&gt;A]A</c>, <c>U:…</c>, <c>N:…</c>) are accepted as well, as there.
+    /// </summary>
+    /// <param name="catalog">The values by channel label: exactly the 1536 or the 288 channels.</param>
+    /// <returns>The 96 channels in the order of <see cref="EnumerateSbs96ChannelsInFileOrder"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/> is null.</exception>
+    /// <exception cref="ArgumentException">The channels are neither those of SBS-1536 nor those of SBS-288.</exception>
+    public static IReadOnlyDictionary<string, TValue> CollapseToSbs96<TValue>(IReadOnlyDictionary<string, TValue> catalog)
+        where TValue : struct, INumber<TValue>
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (!IsCollapsible(catalog.Count))
+        {
+            throw new ArgumentException($"There are {catalog.Count} channels; SBS-1536 or SBS-288 is expected.", nameof(catalog));
+        }
+
+        Func<string, IEnumerable<string>> parts = catalog.Count == Sbs1536ChannelCount
+            ? label => ContextBases.SelectMany(five => ContextBases.Select(three => $"{five}{label}{three}"))
+            : label => TranscriptionClasses.Select(strand => $"{strand}:{label}");
+        var collapsed = new Dictionary<string, TValue>(Sbs96ChannelCount, StringComparer.Ordinal);
+        foreach (string label in EnumerateSbs96ChannelsInFileOrder())
+        {
+            TValue sum = TValue.Zero;
+            foreach (string part in parts(label))
+            {
+                sum += catalog.TryGetValue(part, out TValue value)
+                    ? value
+                    : throw new ArgumentException($"Channel '{part}' is missing.", nameof(catalog));
+            }
+
+            collapsed[label] = sum;
+        }
+
+        return collapsed;
+    }
+
+    /// <summary>Number of channels of <see cref="EnumerateSbs1536Channels"/>.</summary>
+    public const int Sbs1536ChannelCount = 1536;
+
+    /// <summary>Transcribed, untranscribed, not transcribed (or on both strands): the classes of SBS-288.</summary>
+    private const string TranscriptionClasses = "TUN";
+
+    /// <summary>Whether SigProfilerAssignment collapses a matrix with this number of channels to SBS-96.</summary>
+    private static bool IsCollapsible(int channels)
+        => channels == Sbs1536ChannelCount || channels == Sbs96ChannelCount * TranscriptionClasses.Length;
 
     /// <summary>
     /// Turns a catalog or signature keyed by channel label into the positional vector that
@@ -445,7 +599,8 @@ public static partial class OncologyAnalyzer
     /// The lines of the file, header first. Empty lines and lines beginning with <c>#</c> are skipped.
     /// </param>
     /// <returns>One entry per column, in header order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="lines"/> or a line is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentException">A line is null.</exception>
     /// <exception cref="FormatException">
     /// No header, no data row, a row with a different number of fields than the header, a repeated channel label,
     /// or a value that is not a number.
@@ -631,6 +786,435 @@ public static partial class OncologyAnalyzer
 
         return converted;
     }
+
+    #endregion
+
+    #region The whole chain with channel labels (ONCO-SIG-001 to -003)
+
+    /// <summary>
+    /// <see cref="FitSignatures(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}})"/> for a labelled catalog, e.g.
+    /// <see cref="Sbs96CatalogBuild.Catalog"/>, and signatures of <see cref="ReadSignatureMatrix"/> or
+    /// <see cref="RankSelectionResult.GetLabelledSignatures"/>.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <returns>
+    /// The fit; exposures in the order of <paramref name="signatures"/>, <see cref="SignatureFitResult.Reconstruction"/> in ordinal
+    /// order of the labels, for SBS-96 that of <see cref="EnumerateSbs96ChannelsInFileOrder"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">No signatures, one without values, or the channels of catalog and signatures differ.</exception>
+    public static SignatureFitResult FitSignatures<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog, IReadOnlyList<LabelledSignatureColumn> signatures)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return FitSignatures(Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)));
+    }
+
+    /// <summary>
+    /// <see cref="FitSignaturesGreedy(IReadOnlyDictionary{string, double}, IReadOnlyList{IReadOnlyList{double}}, TrinucleotideNormalization, IReadOnlyList{int}?, int?, double)"/>
+    /// with labelled signatures.
+    /// </summary>
+    /// <param name="counts">Counts by SBS-96 channel label.</param>
+    /// <param name="signatures">The signatures with the 96 channels.</param>
+    /// <param name="method">Trinucleotide normalisation (R <c>tri.counts.method</c>).</param>
+    /// <param name="associated">See the vector overload.</param>
+    /// <param name="signaturesLimit">See the vector overload.</param>
+    /// <param name="signatureCutoff">See the vector overload.</param>
+    /// <returns>
+    /// Weights in the order of <paramref name="signatures"/>; the vectors over the channels are in the order of <see cref="EnumerateSbs96Channels"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The channels of the counts or of a signature are not the 96 SBS channels, or as the vector overload.</exception>
+    /// <exception cref="InvalidOperationException">As the vector overload.</exception>
+    public static GreedySignatureFitResult FitSignaturesGreedy<TCount>(
+        IReadOnlyDictionary<string, TCount> counts,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        TrinucleotideNormalization method = TrinucleotideNormalization.Default,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        IReadOnlyList<string> channels = EnumerateSbs96Channels();
+        return FitSignaturesGreedy(
+            ToLabelledCatalog(Align(counts, channels, nameof(counts)), channels), AlignSignatures(signatures, channels, nameof(signatures)),
+            method, associated, signaturesLimit, signatureCutoff);
+    }
+
+    /// <summary>
+    /// <see cref="ExtractSignatures(IReadOnlyList{IReadOnlyList{double}}, int, NmfObjective, int, double, int, NmfInitialization)"/> for the
+    /// labelled catalogs of the samples. The rows of the matrix are the channels in ordinal order of their labels.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="rank">Number of signatures; at least 1 and at most the number of channels.</param>
+    /// <param name="objective">See the matrix overload.</param>
+    /// <param name="maxIterations">See the matrix overload.</param>
+    /// <param name="tolerance">See the matrix overload.</param>
+    /// <param name="seed">See the matrix overload.</param>
+    /// <param name="initialization">See the matrix overload.</param>
+    /// <returns>The result of the matrix overload with <see cref="SignatureExtractionResult.Channels"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalogs"/> is null.</exception>
+    /// <exception cref="ArgumentException">No catalogs, a catalog is null, their channels differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="initialization"/> is undefined.</exception>
+    public static SignatureExtractionResult ExtractSignatures<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        int rank,
+        NmfObjective objective = NmfObjective.Frobenius,
+        int maxIterations = DefaultNmfMaxIterations,
+        double tolerance = DefaultNmfTolerance,
+        int seed = DefaultNmfSeed,
+        NmfInitialization initialization = NmfInitialization.Random)
+        where TCount : struct, INumber<TCount>
+    {
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return ExtractSignatures(matrix, rank, objective, maxIterations, tolerance, seed, initialization) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// The matrix overload of <c>SelectRank</c> for the labelled catalogs of the samples. The rows of the matrix are the channels in
+    /// ordinal order of their labels, as in the files that SigProfilerExtractor reads.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="minRank">See the matrix overload, also for the other parameters.</param>
+    /// <param name="maxRank">Largest candidate rank.</param>
+    /// <param name="objective">NMF objective.</param>
+    /// <param name="runs">NMF replicates per candidate rank.</param>
+    /// <param name="stabilityThreshold">Minimum average signature stability.</param>
+    /// <param name="minStability">Minimum per-signature stability.</param>
+    /// <param name="maxIterations">Maximum iterations per run.</param>
+    /// <param name="tolerance">Convergence tolerance.</param>
+    /// <param name="seed">Base seed.</param>
+    /// <param name="resample">Bootstrap each replicate.</param>
+    /// <param name="combinedStability">Minimum average + minimum stability.</param>
+    /// <param name="normalization">Replicate-matrix normalisation.</param>
+    /// <param name="stream">Random stream.</param>
+    /// <param name="manualCutoff">Number of mutations to which larger samples are scaled down.</param>
+    /// <param name="exome">The samples are exomes.</param>
+    /// <param name="allowStabilityDrop">The walk visits every stable rank below the largest one.</param>
+    /// <param name="initialization">Start values of the factors.</param>
+    /// <param name="clusteringDistance">Distance between signatures in the clustering.</param>
+    /// <returns>
+    /// The result of the matrix overload with <see cref="RankSelectionResult.Channels"/>; <see cref="RankSelectionResult.SampleIndices"/>
+    /// count the <paramref name="catalogs"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalogs"/> is null.</exception>
+    /// <exception cref="ArgumentException">No catalogs, a catalog is null, their channels differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the matrix overload.</exception>
+    public static RankSelectionResult SelectRank<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        int minRank,
+        int maxRank,
+        NmfObjective objective = NmfObjective.KullbackLeibler,
+        int runs = DefaultRankSelectionRuns,
+        double stabilityThreshold = DefaultRankStabilityThreshold,
+        double minStability = DefaultMinSignatureStability,
+        int maxIterations = DefaultNmfMaxIterations,
+        double tolerance = DefaultNmfTolerance,
+        int seed = DefaultNmfSeed,
+        bool resample = true,
+        double combinedStability = DefaultCombinedStabilityThreshold,
+        NmfMatrixNormalization normalization = NmfMatrixNormalization.GaussianMixture,
+        RandomStream stream = RandomStream.DotNet,
+        long? manualCutoff = null,
+        bool exome = false,
+        bool allowStabilityDrop = false,
+        NmfInitialization initialization = NmfInitialization.Random,
+        SignatureDistance clusteringDistance = SignatureDistance.Cosine)
+        where TCount : struct, INumber<TCount>
+    {
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return SelectRank(
+            matrix, minRank, maxRank, objective, runs, stabilityThreshold, minStability, maxIterations, tolerance, seed, resample, combinedStability,
+            normalization, stream, manualCutoff, exome, allowStabilityDrop, initialization, clusteringDistance) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// <see cref="BootstrapExposures(IReadOnlyList{int}, IReadOnlyList{IReadOnlyList{double}}, int, double, int, BootstrapResampling, RandomStream)"/>
+    /// for a labelled catalog and labelled signatures. The resampling goes through the channels in ordinal order of their labels, so that the
+    /// replicates are those of the vector overload for a catalog in the order of <see cref="EnumerateSbs96ChannelsInFileOrder"/>.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <param name="replicates">See the vector overload.</param>
+    /// <param name="confidence">See the vector overload.</param>
+    /// <param name="seed">See the vector overload.</param>
+    /// <param name="resampling">See the vector overload.</param>
+    /// <param name="stream">See the vector overload.</param>
+    /// <returns>One interval per signature, in the order of <paramref name="signatures"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">No signatures, one without values, the channels of catalog and signatures differ, or a count is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the vector overload.</exception>
+    public static IReadOnlyList<ExposureConfidenceInterval> BootstrapExposures<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        int replicates = DefaultBootstrapReplicates,
+        double confidence = DefaultBootstrapConfidence,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return BootstrapExposures(
+            Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)), replicates, confidence, seed, resampling, stream);
+    }
+
+    /// <summary>
+    /// <see cref="MatchToReferenceSignatures(IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{IReadOnlyList{double}}, bool)"/> for
+    /// labelled signatures, whose channels are aligned by label.
+    /// </summary>
+    /// <param name="extractedSignatures">The signatures to label, e.g. of <see cref="RankSelectionResult.GetLabelledSignatures"/>.</param>
+    /// <param name="referenceSignatures">The reference signatures, e.g. of <see cref="ReadSignatureMatrix"/>; the same channels.</param>
+    /// <param name="oneToOne">See the vector overload.</param>
+    /// <returns>One match per extracted signature; the indices are those of the two lists.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A list is empty, a signature has no values or a value that is not finite, or the channels differ.</exception>
+    public static IReadOnlyList<SignatureMatch> MatchToReferenceSignatures(
+        IReadOnlyList<LabelledSignatureColumn> extractedSignatures,
+        IReadOnlyList<LabelledSignatureColumn> referenceSignatures,
+        bool oneToOne = false)
+    {
+        ArgumentNullException.ThrowIfNull(extractedSignatures);
+        string[] channels = extractedSignatures.Count > 0 && extractedSignatures[0].Values is { } first ? ChannelsOf(first) : [];
+        return MatchToReferenceSignatures(
+            AlignSignatures(extractedSignatures, channels, nameof(extractedSignatures)),
+            AlignSignatures(referenceSignatures, channels, nameof(referenceSignatures)), oneToOne);
+    }
+
+    /// <summary>
+    /// <see cref="DecomposeAndAssignSignatures(IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{NamedSignature}, IReadOnlyList{NamedSignature}, SignatureAssignmentOptions?)"/>
+    /// for the labelled catalogs of the samples and labelled signatures. The weights in the result are in ordinal order of the labels.
+    /// With SBS-1536 (or SBS-288) channels the first refit uses all of them, the decomposition and the second refit the SBS-96
+    /// channels to which they add up, unless <see cref="SignatureAssignmentOptions.CollapseToSbs96"/> is false.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="deNovo">The extracted signatures, e.g. of <see cref="RankSelectionResult.GetLabelledSignatures"/>.</param>
+    /// <param name="references">The reference signatures, e.g. of <see cref="ReadSignatureMatrix"/>.</param>
+    /// <param name="options">Penalties and label rules; null uses the defaults.</param>
+    /// <returns>Both refits and the decomposition, with <see cref="SignatureAssignment.Channels"/>.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">The channels of catalogs and signatures differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public static SignatureAttribution DecomposeAndAssignSignatures<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        IReadOnlyList<LabelledSignatureColumn> deNovo,
+        IReadOnlyList<LabelledSignatureColumn> references,
+        SignatureAssignmentOptions? options = null)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(catalogs);
+        ArgumentNullException.ThrowIfNull(references);
+        options ??= SignatureAssignmentOptions.Default;
+        IReadOnlyDictionary<string, TCount>[] samples = [.. catalogs];
+        (double[][] all, string[] channels) = ToCountMatrix(samples);
+        NamedSignature[] extracted = Name(deNovo, channels, nameof(deNovo));
+        if (!options.CollapseToSbs96 || !IsCollapsible(channels.Length))
+        {
+            return WithChannels(DecomposeAndAssignSignatures(all, extracted, Name(references, channels, nameof(references)), options), channels, channels);
+        }
+
+        (double[][] collapsed, string[] trinucleotides) = ToCountMatrix(samples.Select(CollapseToSbs96));
+        return WithChannels(
+            DecomposeAndAssign(
+                all, extracted, collapsed, Name(Collapse(deNovo), trinucleotides, nameof(deNovo)),
+                Name(Collapse(references), trinucleotides, nameof(references)), options),
+            channels, trinucleotides);
+
+        static SignatureAttribution WithChannels(SignatureAttribution result, string[] first, string[] second) => new(
+            result.DeNovo with { Channels = first }, result.Decomposition with { Channels = second }, result.Decomposed with { Channels = second });
+    }
+
+    /// <summary>
+    /// <see cref="DecomposeSignatures(IReadOnlyList{NamedSignature}, IReadOnlyList{NamedSignature}, SignatureAssignmentOptions?)"/> for
+    /// labelled signatures. Signatures with SBS-1536 (or SBS-288) channels are added up to SBS-96 first, unless
+    /// <see cref="SignatureAssignmentOptions.CollapseToSbs96"/> is false.
+    /// </summary>
+    /// <param name="deNovo">The extracted signatures, e.g. of <see cref="RankSelectionResult.GetLabelledSignatures"/>.</param>
+    /// <param name="references">The reference signatures, e.g. of <see cref="ReadSignatureMatrix"/>.</param>
+    /// <param name="options">Penalties and label rules; null uses the defaults.</param>
+    /// <returns>The mixtures and the signatures they need, with <see cref="SignatureDecompositionResult.Channels"/>.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">The channels of the two lists differ, or as the overload without labels.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public static SignatureDecompositionResult DecomposeSignatures(
+        IReadOnlyList<LabelledSignatureColumn> deNovo,
+        IReadOnlyList<LabelledSignatureColumn> references,
+        SignatureAssignmentOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(deNovo);
+        ArgumentNullException.ThrowIfNull(references);
+        options ??= SignatureAssignmentOptions.Default;
+        if (options.CollapseToSbs96)
+        {
+            deNovo = Collapse(deNovo);
+            references = Collapse(references);
+        }
+
+        string[] channels = deNovo.Count > 0 && deNovo[0].Values is { } first ? ChannelsOf(first) : [];
+        return DecomposeSignatures(
+            Name(deNovo, channels, nameof(deNovo)), Name(references, channels, nameof(references)), options) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// <see cref="AssignSignatures(IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{NamedSignature}, SignatureAssignmentOptions?)"/>
+    /// for the labelled catalogs of the samples and labelled signatures: with reference signatures <c>cosmic_fit</c> of
+    /// SigProfilerAssignment. SBS-1536 (or SBS-288) catalogs are added up to SBS-96 when the signatures have 96 channels, unless
+    /// <see cref="SignatureAssignmentOptions.CollapseToSbs96"/> is false; signatures with 1536 channels are fitted as they are.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, e.g. <see cref="Sbs96CatalogBuild.Catalog"/>, all with the same channels.</param>
+    /// <param name="signatures">The signatures, e.g. of <see cref="ReadSignatureMatrix"/>.</param>
+    /// <param name="options">Penalties and label rules; null uses the defaults.</param>
+    /// <returns>Whole numbers of mutations per signature and sample, with <see cref="SignatureAssignment.Channels"/>.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">The channels of catalogs and signatures differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public static SignatureAssignment AssignSignatures<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        SignatureAssignmentOptions? options = null)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(catalogs);
+        ArgumentNullException.ThrowIfNull(signatures);
+        options ??= SignatureAssignmentOptions.Default;
+        if (options.CollapseToSbs96 && signatures.Count > 0 && signatures[0].Values?.Count == Sbs96ChannelCount)
+        {
+            catalogs = catalogs.Select(catalog => catalog is not null && IsCollapsible(catalog.Count) ? CollapseToSbs96(catalog) : catalog!);
+        }
+
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return AssignSignatures(matrix, Name(signatures, channels, nameof(signatures)), options) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// <see cref="RefitExposures(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, BootstrapRefit, SigminerFitOptions?)"/> for a
+    /// labelled catalog and labelled signatures, whose channels are aligned by label.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <param name="refit">See the vector overload.</param>
+    /// <param name="fitOptions">See the vector overload.</param>
+    /// <returns>One exposure per signature, in the order of <paramref name="signatures"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The channels of catalog and signatures differ, or as the vector overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the vector overload.</exception>
+    public static IReadOnlyList<double> RefitExposures<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        BootstrapRefit refit = BootstrapRefit.SumConstrainedLeastSquares,
+        SigminerFitOptions? fitOptions = null)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return RefitExposures(
+            Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)), refit, fitOptions);
+    }
+
+    /// <summary>
+    /// <see cref="BootstrapExposureReplicates(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, int, int, BootstrapResampling, RandomStream, SignatureSelection, BootstrapRefit, SigminerFitOptions)"/>
+    /// for a labelled catalog and labelled signatures. The resampling goes through the channels in ordinal order of their labels, as in
+    /// the <c>BootstrapExposures</c> overload with labels.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <param name="replicates">See the vector overload, also for the other parameters.</param>
+    /// <param name="seed">Seed of the resampling.</param>
+    /// <param name="resampling">Resampling scheme.</param>
+    /// <param name="stream">Random stream.</param>
+    /// <param name="selection">Optimisation of the signature set for every resample.</param>
+    /// <param name="refit">Fitting method.</param>
+    /// <param name="fitOptions">Further options of the fit (sigminer).</param>
+    /// <returns>The point estimate and every replicate, the signatures in the order of <paramref name="signatures"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The channels of catalog and signatures differ, or as the vector overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the vector overload.</exception>
+    public static SignatureExposureBootstrap BootstrapExposureReplicates<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        int replicates = DefaultBootstrapReplicates,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet,
+        SignatureSelection? selection = null,
+        BootstrapRefit refit = BootstrapRefit.NonNegativeLeastSquares,
+        SigminerFitOptions? fitOptions = null)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return BootstrapExposureReplicates(
+            Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)), replicates, seed, resampling, stream,
+            selection, refit, fitOptions);
+    }
+
+    /// <summary>The signatures with their weights in the order of <paramref name="channels"/>.</summary>
+    private static NamedSignature[] Name(IReadOnlyList<LabelledSignatureColumn> signatures, IReadOnlyList<string> channels, string parameter) =>
+        [.. AlignSignatures(signatures, channels, parameter).Select((weights, j) => new NamedSignature(signatures[j].Name, weights))];
+
+    /// <summary>The signatures with SBS-96 channels, if they have those of SBS-1536 or SBS-288.</summary>
+    private static IReadOnlyList<LabelledSignatureColumn> Collapse(IReadOnlyList<LabelledSignatureColumn> signatures) =>
+        [.. signatures.Select(signature => signature.Values is { } values && IsCollapsible(values.Count)
+            ? signature with { Values = CollapseToSbs96(values) }
+            : signature)];
+
+    /// <summary>The labels of a catalog in ordinal order, the order of the COSMIC files.</summary>
+    private static string[] ChannelsOf<TCount>(IReadOnlyDictionary<string, TCount> catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        return [.. catalog.Keys.Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The values in the order of <paramref name="channels"/>, which must be all labels of the catalog.</summary>
+    private static double[] Align<TCount>(IReadOnlyDictionary<string, TCount> catalog, IReadOnlyList<string> channels, string parameter)
+        where TCount : struct, INumber<TCount>
+    {
+        if (catalog.Count != channels.Count)
+        {
+            throw new ArgumentException($"There are {catalog.Count} channels where {channels.Count} are expected.", parameter);
+        }
+
+        return [.. channels.Select(channel => catalog.TryGetValue(channel, out TCount value)
+            ? double.CreateChecked(value)
+            : throw new ArgumentException($"Channel '{channel}' is missing.", parameter))];
+    }
+
+    private static double[][] AlignSignatures(IReadOnlyList<LabelledSignatureColumn> signatures, IReadOnlyList<string> channels, string parameter)
+    {
+        if (signatures is null)
+        {
+            throw new ArgumentNullException(parameter);
+        }
+
+        return [.. signatures.Select(signature =>
+            Align(signature.Values ?? throw new ArgumentException("A signature has no values.", parameter), channels, parameter))];
+    }
+
+    /// <summary>Channels × samples, the channels in ordinal order of their labels.</summary>
+    private static (double[][] Matrix, string[] Channels) ToCountMatrix<TCount>(IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(catalogs);
+        IReadOnlyDictionary<string, TCount>[] samples = [.. catalogs];
+        if (samples.Length == 0 || Array.Exists(samples, sample => sample is null))
+        {
+            throw new ArgumentException("There is no catalog, or a catalog is null.", nameof(catalogs));
+        }
+
+        string[] channels = ChannelsOf(samples[0]);
+        double[][] columns = Array.ConvertAll(samples, sample => Align(sample, channels, nameof(catalogs)));
+        return ([.. channels.Select((_, k) => Array.ConvertAll(columns, column => column[k]))], channels);
+    }
+
+    /// <summary>De-novo signatures with the labels of their channels and the names of <see cref="NameDeNovoSignatures"/>.</summary>
+    private static IReadOnlyList<LabelledSignatureColumn> LabelSignatures(IReadOnlyList<IReadOnlyList<double>> signatures, IReadOnlyList<string> channels) =>
+        WithLabels(channels is { Count: > 0 } ? NameDeNovoSignatures(signatures, DeNovoPrefix(channels.Count)) : [], channels);
+
+    private static IReadOnlyList<LabelledSignatureColumn> WithLabels(IReadOnlyList<NamedSignature> signatures, IReadOnlyList<string> channels) =>
+        channels is { Count: > 0 }
+            ? [.. signatures.Select(s => new LabelledSignatureColumn(s.Name, ToLabelledCatalog(s.Weights, channels)))]
+            : throw new InvalidOperationException("The channels have no labels, because the input was a matrix without labels.");
 
     #endregion
 

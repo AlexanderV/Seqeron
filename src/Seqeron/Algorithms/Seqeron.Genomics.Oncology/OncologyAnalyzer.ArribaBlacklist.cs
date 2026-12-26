@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Oncology;
 /// <summary>
 /// Arriba blacklist / known-fusion machinery ported from <c>suhrig/arriba</c> v2.5.1: <c>parse_range</c>, <c>parse_blacklist_item</c>, <c>matches_blacklist_item</c>,
 /// <c>get_genome_bins_from_range</c>, <c>filter_blacklisted_ranges</c> (<c>filter_blacklisted_ranges.cpp</c>) and <c>recover_known_fusions.cpp</c> (whose list has the
-/// format of the blacklist). The data files (<c>database/blacklist_*.tsv.gz</c>, 47-159 MB; <c>known_fusions_*.tsv.gz</c>) are caller-supplied as lines of text.
+/// format of the blacklist). The files are read as lines of text: the known fusions of Arriba come with the library (<c>GetBundledArribaKnownFusionLines</c>), the blacklist (<c>database/blacklist_*.tsv.gz</c>, 47-159 MB) comes from the caller.
 /// </summary>
 public static partial class OncologyAnalyzer
 {
@@ -282,10 +282,17 @@ public static partial class OncologyAnalyzer
     /// Arriba <c>matches_blacklist_item</c>: does <paramref name="item"/> match breakpoint <paramref name="whichBreakpoint"/> (1 or 2) of the event?
     /// <paramref name="evalueCutoff"/> is used by <c>low_support</c> / <c>filter_spliced</c> only.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> or <paramref name="fusion"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="whichBreakpoint"/> is neither 1 nor 2, or the type of the item is no value of <see cref="ArribaBlacklistItemType"/>.</exception>
     public static bool MatchesArribaBlacklistItem(ArribaBlacklistItem item, ArribaFusionEvent fusion, int whichBreakpoint, int maxMateGap, float evalueCutoff = 0)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(fusion);
+        if (whichBreakpoint is not (1 or 2))
+        {
+            throw new ArgumentOutOfRangeException(nameof(whichBreakpoint), whichBreakpoint, "An event has the breakpoints 1 and 2.");
+        }
+
         switch (item.Type)
         {
             case ArribaBlacklistItemType.Any:
@@ -354,7 +361,7 @@ public static partial class OncologyAnalyzer
                 return false;
             }
             default:
-                return false;
+                throw new ArgumentOutOfRangeException(nameof(item), item.Type, "The item has an unknown type.");
         }
     }
 
@@ -550,8 +557,7 @@ public static partial class OncologyAnalyzer
                     int gene5 = f.TranscriptStartsInGene1 ? 1 : 2;
                     int gene3 = !f.TranscriptStartsInGene1 ? 1 : 2;
                     bool match = MatchesArribaBlacklistItem(first, f, gene5, maxMateGap) && MatchesArribaBlacklistItem(second, f, gene3, maxMateGap);
-                    if (!match && f.TranscriptStartAmbiguous
-                        && !(f.Contig1 == f.Contig2 && Math.Abs(f.Breakpoint2 - f.Breakpoint1) < 1000000))
+                    if (!match && MaySwapKnownFusion(f))
                     {
                         match = MatchesArribaBlacklistItem(first, f, gene3, maxMateGap) && MatchesArribaBlacklistItem(second, f, gene5, maxMateGap);
                     }
@@ -577,6 +583,10 @@ public static partial class OncologyAnalyzer
 
         return events.Count(f => f.Filter == ArribaFilter.None);
     }
+
+    /// <summary><c>recover_known_fusions</c> ignores the order of the genes when the start of the transcript is ambiguous, "unless the breakpoints are close to each other".</summary>
+    private static bool MaySwapKnownFusion(ArribaFusionEvent f) =>
+        f.TranscriptStartAmbiguous && !(f.Contig1 == f.Contig2 && Math.Abs(f.Breakpoint2 - f.Breakpoint1) < 1000000);
 
     #endregion
 }

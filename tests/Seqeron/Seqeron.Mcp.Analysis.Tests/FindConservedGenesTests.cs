@@ -43,6 +43,36 @@ public class FindConservedGenesTests
     }
 
     [Test]
+    public void FindConservedGenes_OtherGenome_RunsFastaNatively()
+    {
+        const string orf = "ATGTTCTGGGATAAAGAATCTCGTTCTCCGCACGAATCTGCTCCGCAGTACGCTCGTAAAATCTGGGAAATGGCTGCTGCTGTTGCTCCG";
+        GeneInput[] genes = { new("kept", "A", 0, orf.Length, '+', orf) };
+        GeneInput[] genome = { new("chr", "B", 0, orf.Length + 20, '+', "GGCCGGCCGG" + orf + "CCGGCCGGCC") };
+
+        var r = AnalysisTools.FindConservedGenes(Array.Empty<GeneInput>(), genes, otherGenome: genome);
+
+        Assert.That(r.ConservedGenes, Is.EqualTo(1));
+        Assert.That(r.Items[0].Searches, Is.EqualTo(new[] { "GeneVsGenome" }));
+    }
+
+    [Test]
+    public void FindConservedGenes_OtherGenome_RunsTfastyNatively()
+    {
+        // The genome writes the protein with one frameshift; no gene DNA is supplied for the DNA search.
+        const string protein = "MFWDKESRSPHESAPQYARKIWEMAAAVAPHQATIRSVINIIRLAQVEGL";
+        const string coding = "ATGTTCTGGGATAAAGAATCTCGTTCTCCGCACGAATCTGCTCCGCAGTACGCTCGTAAAATCTGGGAAATGGCTGCTGCTGTT"
+            + "GCTCCGCACCAGGCTACCATCCGTTCTGTTATCAACATCATCCGTCTGGCTCAGGTTGAAGGTCTG";
+        GeneInput[] proteins = { new("kept", "A", 0, 150, '+', protein) };
+        string dna = "GGCCGGCCGG" + coding[..75] + "A" + coding[75..] + "CCGGCCGGCC";
+        GeneInput[] genome = { new("chr", "B", 0, dna.Length, '+', dna) };
+
+        var r = AnalysisTools.FindConservedGenes(proteins, Array.Empty<GeneInput>(), otherGenome: genome);
+
+        Assert.That(r.ConservedGenes, Is.EqualTo(1));
+        Assert.That(r.Items[0].Searches, Is.EqualTo(new[] { "ProteinVsGenome" }));
+    }
+
+    [Test]
     public void FindConservedGenes_NoQueries_Throws()
     {
         Assert.Throws<ArgumentException>(() => AnalysisTools.FindConservedGenes(

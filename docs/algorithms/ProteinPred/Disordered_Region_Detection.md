@@ -5,7 +5,7 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-REGION-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Implemented (sourced defaults: TOP-IDP 0.542 cut, MobiDB-lite flavor; ESpritz members of the consensus are caller-supplied scores) |
+| Implementation Status | Implemented (sourced defaults: TOP-IDP 0.542 cut, MobiDB-lite flavor; ESpritz members of the consensus are computed from the caller's ESpritz model files, conventions partly unconfirmed) |
 | Last Reviewed | 2026-12-25 (campaign review B15, audit R2-A11) |
 
 ## 1. Overview
@@ -48,7 +48,7 @@ The `0.542` cutoff comes from Campen et al. (2008) ([DisorderPredictor.cs](../..
 | `sequence` | `string` | required | Protein sequence that is first converted into residue-level disorder calls. | `null` or empty input returns no regions because `PredictDisorder(...)` returns an empty result ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
 | `windowSize` | `int` | `21` | Upstream TOP-IDP window width used before region extraction. | Region boundaries depend on the residue-level scores produced with this window size. |
 | `disorderThreshold` | `double` | `0.542` | Upstream residue-level cutoff that determines which positions enter a region run. | The detector consumes `ResiduePrediction.IsDisordered`; default matches the TOP-IDP cutoff from Campen et al. (2008). |
-| `minRegionLength` | `int` | `5` | Minimum contiguous run length required for emission. | Runs shorter than this value are filtered out. |
+| `minRegionLength` | `int` | `1` (`CampenMinRegionLength`) | Minimum contiguous run length required for emission. | Campen 2008 classifies single residues and defines no minimum, so every maximal run is a region (the former default 5 had no source, audit R3-A7.3); MobiDB-lite reports consensus IDRs of at least 20 (`MobiDbLiteMinRegionLength`): pass it explicitly. |
 
 ### 3.2 Output / Return Value
 
@@ -62,7 +62,7 @@ The `0.542` cutoff comes from Campen et al. (2008) ([DisorderPredictor.cs](../..
 
 ### 3.3 Preconditions and Validation
 
-Disordered region detection is not exposed as a standalone public method; it is exercised through `DisorderPredictor.PredictDisorder(...)`, which uppercases the sequence and short-circuits on `null` or empty input ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). Region coordinates are 0-based and inclusive, as shown by the tests that assert exact start and end values for full-span, leading, central, and trailing regions ([DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)). Unknown residues affect region detection only through the upstream residue scorer documented in [Disorder_Prediction.md](Disorder_Prediction.md).
+Disordered region detection is the public `DisorderPredictor.PredictDisorderRegions(...)` (regions of the `PredictDisorder` score; `PredictFlavorSubregionsMobiDbLite` takes regions from the caller or from `PredictMobiDbLiteConsensus`); `PredictDisorder(...)` uppercases the sequence and short-circuits on `null` or empty input ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). Region coordinates are 0-based and inclusive, as shown by the tests that assert exact start and end values for full-span, leading, central, and trailing regions ([DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)). Unknown residues affect region detection only through the upstream residue scorer documented in [Disorder_Prediction.md](Disorder_Prediction.md).
 
 ## 4. Algorithm
 
@@ -119,7 +119,7 @@ The repository computes region boundaries from the `IsDisordered` flag already s
 
 **Not implemented:**
 
-- Learned or probabilistic IDR subtype classifiers; the three ESpritz predictors of the MobiDB-lite consensus (closed-source BRNN binaries, undocumented model files, non-commercial licence: their per-residue scores are supplied to `PredictMobiDbLiteConsensus`). `PredictFlavorSubregionsMobiDbLite` may take the IDRs from the caller (e.g. TOP-IDP) or from `PredictMobiDbLiteConsensus`; its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
+- Learned or probabilistic IDR subtype classifiers; (the three ESpritz predictors of the MobiDB-lite consensus are implemented as `PredictEspritz`: the BRNN 3.01 forward pass of the caller's model files; the files are non-commercial and not bundled; the Atchley scale and the zero vector for non-standard letters follow the published values / are unconfirmed against the closed `disbin` programs, and the first p53 region differs from `mobidb_lite`, 33–97 against 47–95; B15 F118). `PredictFlavorSubregionsMobiDbLite` may take the IDRs from the caller (e.g. TOP-IDP) or from `PredictMobiDbLiteConsensus`; its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
 
 **MobiDB-lite consensus (A22).** `PredictMobiDbLiteConsensus` is `consensus.py:predict` of MobiDB-lite 4.0: state = score ≥ per-predictor threshold (DisEMBL hot loops 0.086, REM465 0.5, ESpritz-D 0.5072, -N 0.3089, -X 0.1434, GlobPlot 0, IUPred long 0.5, short 0.5); agreement ≥ 0.625 (5/8); `dilate(3)`/`erode(3)`; repeated `1{21,}0{1,10}1{21,}` merge; regions ≥ 20 residues; flavor sub-regions (≥ 10). Members implemented from their open algorithms with caller-supplied parameter files (licences forbid bundling): `PredictIupred1` (`iupred_string.c`, files `ss`, `histo`, `ss_casp`, `histo_casp`), `PredictGlobPlot` (Russell/Linding scale, TISEAN `sav_gol -D1 -n10,10`), `PredictDisEmbl` (DisEMBL 1.4 `disembl.c`, weights parsed from `russel.h`/`bfactor.h`/`missing.h`, `sav_gol -n8,8`, clip ≥ 0). On the real files the three members equal the MobiDB-lite programs exactly (difference 0.0 on α-synuclein, p53 and a 40-mer), and with the real ESpritz scores the consensus regions and sub-regions equal `mobidb_lite` (α-synuclein 100–140 + Negative Polyelectrolyte 112–140; p53 47–95, 282–325, 351–393 + Proline-rich 69–90, Polyampholyte 282–299, Positive Polyelectrolyte 365–384).
 
@@ -152,9 +152,10 @@ Region detection depends entirely on the upstream TOP-IDP residue calls produced
 
 The region tests include two compact examples that illustrate both boundary detection and label assignment ([DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)):
 
-- `new string('W', 10) + new string('P', 20)` yields one trailing region `[11, 29]` with the default `windowSize = 21` and `minRegionLength = 5`.
+- `new string('W', 10) + new string('P', 20)` yields one trailing region `[11, 29]` with the default `windowSize = 21` (any `minRegionLength` up to 19 keeps it).
+- Default minimum length (R3-A7.3): `NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN` with `windowSize = 3` yields the three runs `[7, 9]`, `[14, 18]`, `[25, 27]` (mean scores 0.6508, 0.7637, 0.6508; independent Python evaluation of the TOP-IDP scale); `minRegionLength: 5` keeps only `[14, 18]`, `minRegionLength: 20` (MobiDB-lite) none.
 - `string.Concat(Enumerable.Repeat("EKQSP", 8))` yields one region of flavor `WeaklyCharged` (no charge or composition class reaches its threshold).
-- Opt-in flavor (sourced): `ClassifyRegionFlavorMobiDbLite("RKDERKDE")` returns `Polyampholyte` (FCR `1.0 > 0.35`, NCPR `0.0 ≤ 0.35`); `ClassifyRegionFlavorMobiDbLite("PPPPAAAAAA")` returns `ProlineRich` (P fraction `0.4 ≥ 0.32`); both leave the validated region boundaries unchanged. Windowed flavors: α-synuclein TOP-IDP regions (10–43, 47–66, 94–139) → sub-regions PA 94–104 and NPE 111–139, whereas the whole-region label of 94–139 is PA ([DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)).
+- Opt-in flavor (sourced): `ClassifyRegionFlavorMobiDbLite("RKDERKDE")` returns `Polyampholyte` (FCR `1.0 > 0.35`, NCPR `0.0 ≤ 0.35`); `ClassifyRegionFlavorMobiDbLite("PPPPAAAAAA")` returns `ProlineRich` (P fraction `0.4 ≥ 0.32`); both leave the validated region boundaries unchanged. Windowed flavors: α-synuclein TOP-IDP regions of at least 20 residues (10–43, 47–66, 94–139; the default call also returns the 2-residue run 87–88 `IA`, mean 0.5479) → sub-regions PA 94–104 and NPE 111–139, whereas the whole-region label of 94–139 is PA ([DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)).
 
 ## 8. References
 

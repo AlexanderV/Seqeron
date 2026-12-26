@@ -103,6 +103,10 @@
 
 **Opened:** methylKit 1.40.0 `R/backbone.R` (`methRead`: `pipeline = "bismarkCytosineReport"` requires `context` in CpG/CHG/CHH and `.procBismarkCytosineReport` keeps only the rows `df[,6] == context`, i.e. one context per methylRaw object) and `R/processBismarkAln.R` (`read.context` = CpG/CHG/CHH/none); the downstream pipeline sources are those of F38/F39. **Oracle:** `methylkit_dmr_context_simulate.R` runs methylKit's `fast.fisher`, `p.adjusted` (SLIM) with tiling/unite on each single-context subset of a mixed-context profile (3 contexts × 2 samples, overlapping positions across contexts); committed `methylkit_dmr_context_sites.tsv` / `methylkit_dmr_context_expected.tsv`. The 3v3 replicate regime is verified through the existing `r33_default` oracle with CHG/CHH decoy sites.
 
+### B15 review (R3-A6) — filterByCoverage and normalizeCoverage
+
+**Opened:** the Bioconductor release tarball `bioconductor.org/packages/release/bioc/src/contrib/methylKit_1.40.0.tar.gz` (plain R sources): `R/backbone.R` `filterByCoverage,methylRaw` (`if(is.numeric(lo.perc)){lo.count=quantile(data$coverage,lo.perc/100)}`, `hi.perc` likewise; `data[data$coverage>=lo.count,]`, `data[data$coverage<hi.count,]`) and `R/normalizeCoverage.R` (`sc.fac=max(x)/x`; `coverage=round(sc.fac[i]*coverage)`; `numCs=round(coverage*fCs)`; `numTs=round(coverage*fTs)`); raw.githubusercontent `R/normalizeCoverage.R` (same). The methylKit package itself is not installed (Bioconductor dependency tree), so the function bodies were transcribed line for line and run in R 4.3.3. **Oracle:** `methylkit_coverage_simulate.R` -> `methylkit_coverage_{sites,filter_expected,normalize_expected,dmr_median_expected,dmr_mean_expected}.tsv`.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From methylKit (tileMethylCounts / calculateDiffMeth)
@@ -186,3 +190,5 @@ This dataset validates the hypergeometric single-table probability used inside t
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: B15 review — methylKit source/R oracle added (tiling grid, `unite`, pooled `meth.diff`, `fast.fisher`, SLIM q-values).
 - **2026-12-25**: B15 audit R2-A9 — `DmrOptions.Context` (methRead `context`) with R oracle.
+- **2026-12-26**: B15 audit R3-A7.4 — `MinCpGCount` default 0 (= methylKit `cov.bases`). **Opened:** `raw.githubusercontent.com/al2na/methylKit/master/R/regionalize.R` (`regionCounts(object, regions, cov.bases = 0, ...)`, `tileMethylCounts(object, win.size = 1000, step.size = 1000, cov.bases = 0, ...)`, `sum.dt <- sum.dt[sum.dt$covered >= cov.bases, ]`). Oracle: `methylkit_dmr_covbases0_simulate.R` (R 4: methylKit's tile/unite rule + `fisher.test` + `p.adjust(BH)`; methylKit itself is not installable offline), 35 united windows. The repository default 3 ("a region needs adjacent CpGs", Akalin 2012) was unsourced and is now the explicit option value.
+- **2026-12-27**: B15 audit R3-A6 — `FilterByCoverage`, `NormalizeCoverage`, `DmrOptions` coverage options (methylKit 1.40.0 `filterByCoverage` / `normalizeCoverage`) with R oracle.

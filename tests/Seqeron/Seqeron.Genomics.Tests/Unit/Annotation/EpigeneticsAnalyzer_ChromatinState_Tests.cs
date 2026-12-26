@@ -29,7 +29,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Present, h3k4me1: Absent, h3k27ac: Present,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.ActivePromoter),
             "H3K4me3 is the canonical active-promoter (TssA) mark (Roadmap; Liang 2004)");
@@ -41,7 +41,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Present, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.ActivePromoter),
             "TssA signature is H3K4me3; H3K27ac is not required (Roadmap)");
@@ -53,7 +53,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Present, h3k27ac: Present,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.ActiveEnhancer),
             "H3K27ac on an H3K4me1 enhancer marks it active (Creyghton 2010)");
@@ -65,7 +65,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Present, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.WeakEnhancer),
             "H3K4me1 without H3K27ac is a poised/weak enhancer (Roadmap Enh)");
@@ -77,7 +77,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Present, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Present, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.Transcribed),
             "H3K36me3 marks transcribed gene bodies (Roadmap Tx)");
@@ -89,7 +89,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.Repressed),
             "H3K27me3 alone is the Polycomb-repressed state (Roadmap ReprPC)");
@@ -101,7 +101,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Present, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.ZnfRepeats),
             "H3K9me3 alone: Roadmap18 posterior ZNF/Rpts 0.4412 vs Het 0.4156 (numpy) - the near tie resolves to ZNF/Rpts");
@@ -113,7 +113,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Present, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.BivalentPromoter),
             "Co-occurring H3K4me3 and H3K27me3 is the bivalent/poised TSS (Roadmap TssBiv), not pure active/repressed");
@@ -125,7 +125,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Present, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.BivalentEnhancer),
             "Co-occurring H3K4me1 and H3K27me3 is the bivalent enhancer (Roadmap EnhBiv)");
@@ -137,7 +137,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.LowSignal),
             "No mark above the presence call → quiescent/low (Roadmap Quies)");
@@ -150,10 +150,10 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
         // Both have only H3K4me3 present (one just over, one near max) → same state.
         var low = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: 0.6, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
         var high = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: 0.99, h3k4me1: Absent, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.Multiple(() =>
         {
@@ -170,7 +170,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Present, h3k4me1: Present, h3k27ac: Present,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.ActivePromoter),
             "When both promoter (H3K4me3) and enhancer (H3K4me1) marks are present, TSS ranks above Enh (Roadmap)");
@@ -185,7 +185,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Present, h3k4me1: Present, h3k27ac: Absent,
-            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.BivalentPromoter),
             "H3K4me3+H3K27me3 is TssBiv; the promoter-bivalent signature ranks above the enhancer-bivalent one (Roadmap)");
@@ -199,7 +199,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: Present, h3k27ac: Present,
-            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Present, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.BivalentEnhancer),
             "H3K4me1+H3K27me3 is the bivalent enhancer (EnhBiv); H3K27ac does not override the Polycomb co-occurrence (Roadmap)");
@@ -213,10 +213,10 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var low = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: 0.51, h3k27ac: 0.51,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
         var high = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: Absent, h3k4me1: 0.99, h3k27ac: 0.99,
-            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent);
+            h3k36me3: Absent, h3k27me3: Absent, h3k9me3: Absent, presenceThreshold: 0.5);
 
         Assert.Multiple(() =>
         {
@@ -246,7 +246,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var state = EpigeneticsAnalyzer.PredictChromatinState(
             h3k4me3: -1.0, h3k4me1: -0.5, h3k27ac: 0.0,
-            h3k36me3: -2.0, h3k27me3: 0.0, h3k9me3: -0.1);
+            h3k36me3: -2.0, h3k27me3: 0.0, h3k9me3: -0.1, presenceThreshold: 0.5);
 
         Assert.That(state, Is.EqualTo(ChromatinState.LowSignal),
             "Signals below the presence call (incl. negatives) are absent → LowSignal");
@@ -290,7 +290,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
             (6000, 7000, "H3K9me3", 0.9),  // Roadmap18 model: near tie ZNF/Rpts 0.4412 vs Het 0.4156 (numpy) → ZNF/Rpts
         };
 
-        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods).ToList();
+        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods, presenceThreshold: 0.5).ToList();
 
         Assert.Multiple(() =>
         {
@@ -309,7 +309,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     {
         var mods = new List<(int, int, string, double)> { (0, 1000, "H3K4me3", 0.1) };
 
-        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods).ToList();
+        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods, presenceThreshold: 0.5).ToList();
 
         Assert.That(ann[0].PredictedState, Is.EqualTo(ChromatinState.LowSignal),
             "Signal 0.1 below the 0.5 presence call → LowSignal");
@@ -327,7 +327,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
             (300, 400, "FOObar", 0.8),  // unrecognised mark → LowSignal
         };
 
-        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods).ToList();
+        var ann = EpigeneticsAnalyzer.AnnotateHistoneModifications(mods, presenceThreshold: 0.5).ToList();
 
         Assert.Multiple(() =>
         {
@@ -343,7 +343,7 @@ public class EpigeneticsAnalyzer_ChromatinState_Tests
     public void AnnotateHistoneModifications_Empty_ReturnsEmpty()
     {
         var ann = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(new List<(int, int, string, double)>())
+            .AnnotateHistoneModifications(new List<(int, int, string, double)>(), presenceThreshold: 0.5)
             .ToList();
 
         Assert.That(ann, Is.Empty, "no regions in → no annotations out");

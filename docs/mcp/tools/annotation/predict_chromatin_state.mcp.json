@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictChromatinState",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1022",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1021",
   "description": "Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1): default method Roadmap18 decodes the locus with the published Roadmap 18-state ChromHMM model (stationary prior); Roadmap15 uses the 15-state model.",
   "inputSchema": {
     "type": "object",
@@ -16,9 +16,10 @@
       "h3k36me3": { "type": "number", "description": "H3K36me3 signal (transcription)", "minimum": 0, "maximum": 1 },
       "h3k27me3": { "type": "number", "description": "H3K27me3 signal (Polycomb repression)", "minimum": 0, "maximum": 1 },
       "h3k9me3": { "type": "number", "description": "H3K9me3 signal (heterochromatin)", "minimum": 0, "maximum": 1 },
+      "presenceThreshold": { "type": "number", "description": "Presence call: a mark is present when its signal is >= this value (ChromHMM -g signalthresh semantics); required, no default" },
       "method": { "type": "string", "enum": ["Roadmap18", "Roadmap15"], "default": "Roadmap18", "description": "Decoder: Roadmap18 (default) or Roadmap15" }
     },
-    "required": ["h3k4me3", "h3k4me1", "h3k27ac", "h3k36me3", "h3k27me3", "h3k9me3"]
+    "required": ["h3k4me3", "h3k4me1", "h3k27ac", "h3k36me3", "h3k27me3", "h3k9me3", "presenceThreshold"]
   },
   "outputSchema": {
     "type": "object",
@@ -36,12 +37,12 @@
   "examples": [
     {
       "name": "Active promoter (H3K4me3)",
-      "input": { "h3k4me3": 1.0, "h3k4me1": 0.0, "h3k27ac": 0.0, "h3k36me3": 0.0, "h3k27me3": 0.0, "h3k9me3": 0.0 },
+      "input": { "h3k4me3": 1.0, "h3k4me1": 0.0, "h3k27ac": 0.0, "h3k36me3": 0.0, "h3k27me3": 0.0, "h3k9me3": 0.0, "presenceThreshold": 0.5 },
       "output": { "state": "ActivePromoter" }
     },
     {
       "name": "Bivalent promoter (H3K4me3 + H3K27me3)",
-      "input": { "h3k4me3": 1.0, "h3k4me1": 0.0, "h3k27ac": 0.0, "h3k36me3": 0.0, "h3k27me3": 1.0, "h3k9me3": 0.0 },
+      "input": { "h3k4me3": 1.0, "h3k4me1": 0.0, "h3k27ac": 0.0, "h3k36me3": 0.0, "h3k27me3": 1.0, "h3k9me3": 0.0, "presenceThreshold": 0.5 },
       "output": { "state": "BivalentPromoter" }
     }
   ]

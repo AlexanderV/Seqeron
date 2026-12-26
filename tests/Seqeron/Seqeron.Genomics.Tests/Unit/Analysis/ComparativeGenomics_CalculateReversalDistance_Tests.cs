@@ -156,6 +156,12 @@ public class ComparativeGenomics_CalculateReversalDistance_Tests
 
         Assert.Multiple(() =>
         {
+            // The same circle as the identity, read from the other side: no breakpoint (BFS distance 0). A count over
+            // one linear reading from gene 1 gave 1, above the distance.
+            Assert.That(ComparativeGenomics.CalculateReversalDistanceLowerBound([1, 4, 3, 2], Identity(4), true), Is.EqualTo(0));
+            Assert.That(ComparativeGenomics.CalculateReversalDistanceLowerBound([3, 2, 1, 5, 4], Identity(5), true), Is.EqualTo(0));
+            // Circle 1 3 2 4: the adjacencies 1-3 and 2-4 are breakpoints.
+            Assert.That(ComparativeGenomics.CalculateReversalDistanceLowerBound([1, 3, 2, 4], Identity(4), true), Is.EqualTo(1));
             Assert.That(ComparativeGenomics.CalculateReversalDistanceLowerBound(p, Identity(3)), Is.EqualTo(2));
             Assert.That(ComparativeGenomics.CalculateReversalDistanceLowerBound(p, Identity(3), true), Is.EqualTo(0));
         });

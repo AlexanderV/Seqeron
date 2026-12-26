@@ -29,23 +29,34 @@ public static partial class OncologyAnalyzer
     {
         private readonly Dictionary<string, (long[] Boundaries, ILookup<FusionGene, FusionProteinDomain> ByGene)> _index;
 
-        internal FusionProteinDomainAnnotation(IReadOnlyList<FusionProteinDomain> domains, int skippedRecords)
+        private readonly HashSet<FusionGene> _genes;
+
+        /// <param name="domains">Domain segments of genes.</param>
+        /// <param name="genes">All genes of the annotation, also those without domains.</param>
+        /// <param name="skippedRecords"><see cref="SkippedRecords"/>.</param>
+        /// <param name="others">Domain segments of no gene, which cut the segments of genes into intervals like the others.</param>
+        internal FusionProteinDomainAnnotation(IReadOnlyList<FusionProteinDomain> domains, IEnumerable<FusionGene> genes, int skippedRecords, IEnumerable<(string Contig, long Start, long End)> others)
         {
+            ILookup<string, (long, long)> otherSegments = others.ToLookup(o => NormalizeContig(o.Contig), o => (o.Start, o.End), StringComparer.Ordinal);
+            _genes = [.. genes];
             Domains = domains;
             SkippedRecords = skippedRecords;
             _index = domains
                 .GroupBy(d => NormalizeContig(d.Chromosome), StringComparer.Ordinal)
                 .ToDictionary(g => g.Key,
-                    g => (AnnotationIndexKeys(g.Select(d => (d.Start, d.End))), g.ToLookup(d => d.Gene)), StringComparer.Ordinal);
+                    g => (AnnotationIndexKeys(g.Select(d => (d.Start, d.End)).Concat(otherSegments[g.Key])), g.ToLookup(d => d.Gene)), StringComparer.Ordinal);
         }
 
         /// <summary>Loaded domain segments in file order.</summary>
         public IReadOnlyList<FusionProteinDomain> Domains { get; }
 
         /// <summary>
-        /// Records that were not used: <c>gene_name</c>, <c>gene_id</c> or <c>Name</c> missing, contig without annotated gene, unknown gene.
+        /// Records that were not used: malformed line, <c>gene_name</c>, <c>gene_id</c> or <c>Name</c> missing, contig without annotated gene, unknown gene.
         /// </summary>
         public int SkippedRecords { get; }
+
+        /// <summary>Whether the domains were loaded for this gene (<see langword="null"/>: an intergenic region, which has none).</summary>
+        internal bool HasGeneModel(FusionGene? gene) => gene is null || _genes.Contains(gene);
 
         internal (long[] Boundaries, IEnumerable<FusionProteinDomain> Domains) Of(string contig, FusionGene gene) =>
             _index.TryGetValue(NormalizeContig(contig), out var entry) ? (entry.Boundaries, entry.ByGene[gene]) : ([], []);
@@ -76,7 +87,7 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Assigns protein-domain records to genes, a port of Arriba's <c>load_protein_domains</c>. Used attributes: <c>Name</c> (domain),
     /// <c>gene_id</c> (compared without Ensembl version) and, when the identifier is unknown, <c>gene_name</c>. Columns 4/5 are 1-based
-    /// inclusive; the strand column is not evaluated.
+    /// inclusive; the strand column is not evaluated. As in Arriba the first attribute counts whose name ends with one of the three, so that <c>ref_gene_name</c> stands for <c>gene_name</c>.
     /// </summary>
     /// <param name="records">Domain records, e.g. <c>GffParser.ParseGff3(File.ReadLines(path))</c>.</param>
     /// <param name="annotation">Gene models the domains are assigned to.</param>
@@ -87,17 +98,74 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(annotation);
 
-        var domains = new List<FusionProteinDomain>();
-        int skipped = 0;
-        foreach (GffParser.GffRecord record in records)
+        return LoadProteinDomains(annotation, hasIntergenicRegions: false, records: records.Select(record =>
         {
-            if (record.Attributes.TryGetValue("gene_name", out string? geneName)
-                && record.Attributes.TryGetValue("gene_id", out string? geneId)
-                && record.Attributes.TryGetValue("Name", out string? name)
-                && annotation.HasContig(NormalizeContig(record.Seqid))
+            string? Attribute(string name) => record.Attributes.Keys.FirstOrDefault(tag => tag.EndsWith(name, StringComparison.Ordinal)) is { } tag ? record.Attributes[tag] : null;
+            return new ProteinDomainRecord(record.Seqid, record.Start, record.End, Attribute("gene_name"), Attribute("gene_id"), Attribute("Name") is { } name ? ToArribaLabel(name, ",|") : null);
+        }));
+    }
+
+    /// <summary>
+    /// Assigns the protein-domain records of a GFF3 document to genes. The lines are read as Arriba reads them (<c>get_gff3_attribute</c>: the text behind the first <c>name=</c>, up to the next semicolon), so attributes that break the rules of GFF3 do no harm: an
+    /// empty value, a name that occurs twice, a part without <c>=</c>. Lines whose first base is below 1 or behind the last one, which GFF3 does not allow, are not used; Arriba keeps them.
+    /// </summary>
+    /// <param name="gff3Lines">Lines of the domain file.</param>
+    /// <param name="annotation">Gene models the domains are assigned to.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static FusionProteinDomainAnnotation LoadProteinDomains(IEnumerable<string> gff3Lines, FusionGeneAnnotation annotation)
+    {
+        ArgumentNullException.ThrowIfNull(gff3Lines);
+        ArgumentNullException.ThrowIfNull(annotation);
+        return LoadProteinDomains(annotation, ReadArribaProteinDomains(gff3Lines), hasIntergenicRegions: false);
+    }
+
+    /// <summary>A record of the domain file; <see langword="null"/>: the attribute is missing.</summary>
+    private readonly record struct ProteinDomainRecord(string Contig, long Start, long End, string? GeneName, string? GeneId, string? Label);
+
+    private static IEnumerable<ProteinDomainRecord> ReadArribaProteinDomains(IEnumerable<string> gff3Lines) =>
+        gff3Lines.Select(line => line?.TrimEnd('\r')).OfType<string>().Where(line => line.Length > 0 && line[0] != '#').Select(ReadArribaProteinDomain);
+
+    private static ProteinDomainRecord ReadArribaProteinDomain(string line)
+    {
+        string[] columns = line.Split('\t');
+        if (columns.Length < 9 || columns[0].Length == 0 || columns[6].Length == 0
+            || !int.TryParse(columns[3], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int start) || !int.TryParse(columns[4], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int end)
+            || start < 1 || end < start)
+        {
+            return default;
+        }
+
+        string? Attribute(string name)
+        {
+            int at = columns[8].IndexOf(name + "=", StringComparison.Ordinal);
+            return at < 0 ? null : columns[8][(at + name.Length + 1)..].Split(';')[0];
+        }
+
+        return new ProteinDomainRecord(columns[0], start, end, Attribute("gene_name"), Attribute("gene_id"), Attribute("Name") is { } name ? ToArribaLabel(DecodeArribaPercentEncoding(name), ",|") : null);
+    }
+
+    /// <param name="annotation">Gene models.</param>
+    /// <param name="records">Domain records.</param>
+    /// <param name="hasIntergenicRegions">
+    /// The intergenic regions of a sample are among the genes, as at the end of a run of Arriba. They have an empty identifier, so a record with <c>gene_id=;</c> belongs to one of them and not to the gene with its <c>gene_name</c>.
+    /// </param>
+    private static FusionProteinDomainAnnotation LoadProteinDomains(FusionGeneAnnotation annotation, IEnumerable<ProteinDomainRecord> records, bool hasIntergenicRegions)
+    {
+        var domains = new List<FusionProteinDomain>();
+        var intergenic = new List<(string Contig, long Start, long End)>();
+        int skipped = 0;
+        foreach (ProteinDomainRecord record in records)
+        {
+            if (hasIntergenicRegions && record is { GeneName: not null, GeneId: "", Label: not null })
+            {
+                intergenic.Add((record.Contig, record.Start, record.End));
+                skipped++;
+            }
+            else if (record is { GeneName: { } geneName, GeneId: { } geneId, Label: { } label }
+                && annotation.HasContig(NormalizeContig(record.Contig))
                 && annotation.FindGene(geneId, geneName) is { } gene)
             {
-                domains.Add(new FusionProteinDomain(ToArribaLabel(name, ",|"), gene, record.Seqid, record.Start, record.End));
+                domains.Add(new FusionProteinDomain(label, gene, record.Contig, record.Start, record.End));
             }
             else
             {
@@ -105,14 +173,8 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        return new FusionProteinDomainAnnotation(domains, skipped);
+        return new FusionProteinDomainAnnotation(domains, annotation.Genes, skipped, intergenic);
     }
-
-    /// <summary>Assigns the protein-domain records of a GFF3 document to genes.</summary>
-    /// <param name="gff3Lines">Lines of the domain file.</param>
-    /// <param name="annotation">Gene models the domains are assigned to.</param>
-    public static FusionProteinDomainAnnotation LoadProteinDomains(IEnumerable<string> gff3Lines, FusionGeneAnnotation annotation) =>
-        LoadProteinDomains(GffParser.ParseGff3(gff3Lines), annotation);
 
     /// <summary>
     /// The protein domains of one fusion partner that are retained at least partly, sorted by name (ordinal): a port of Arriba's
@@ -219,8 +281,25 @@ public static partial class OncologyAnalyzer
         fivePrime.Count + threePrime.Count == 0 ? "." : $"{string.Join(',', fivePrime)}|{string.Join(',', threePrime)}";
 
     /// <summary>Arriba replaces every byte outside <c>'!'..'~'</c> and the characters that separate values in the output by <c>_</c>.</summary>
-    private static string ToArribaLabel(string text, string separators) =>
-        string.Concat(Encoding.UTF8.GetBytes(text).Select(b => (char)b).Select(c => c is < '!' or > '~' || separators.Contains(c, StringComparison.Ordinal) ? '_' : c));
+    private static string ToArribaLabel(string text, string separators) => ToArribaLabel(Encoding.UTF8.GetBytes(text), separators);
+
+    private static string ToArribaLabel(IEnumerable<byte> text, string separators) =>
+        string.Concat(text.Select(b => (char)b).Select(c => c is < '!' or > '~' || separators.Contains(c, StringComparison.Ordinal) ? '_' : c));
+
+    /// <summary>"decode hex representations of special characters"; a <c>%</c> without two hexadecimal digits stays.</summary>
+    private static List<byte> DecodeArribaPercentEncoding(string text)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(text);
+        var decoded = new List<byte>(bytes.Length);
+        for (int next = 0; next < bytes.Length;)
+        {
+            bool isCode = bytes[next] == '%' && next + 2 < bytes.Length && char.IsAsciiHexDigit((char)bytes[next + 1]) && char.IsAsciiHexDigit((char)bytes[next + 2]);
+            decoded.Add(isCode ? byte.Parse(bytes.AsSpan(next + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) : bytes[next]);
+            next += isCode ? 3 : 1;
+        }
+
+        return decoded;
+    }
 
     #endregion
 }

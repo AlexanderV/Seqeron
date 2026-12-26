@@ -54,6 +54,9 @@
 |--------|-------|------|-------|
 | `DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?, FusionFilterOptions?)` | OncologyAnalyzer | Canonical | The STAR-Fusion filter cascade; returns ordered fusion calls |
 | `ReadStarChimericJunctions(IEnumerable<string>)`, `PredictStarFusionCandidates(IEnumerable<StarChimericJunction>, FusionGeneAnnotation, StarFusionPredictOptions?)`, `GetFusionGeneSpans(FusionGeneAnnotation)` | OncologyAnalyzer | Canonical | STAR-Fusion before its filters; the result is the input of `DetectFusions` |
+| `BuildFusionAnnotationLibrary(FusionGeneAnnotation?, IEnumerable<string>?, IEnumerable<string>?, double)`, `AnnotateFusion(string, FusionAnnotationLibrary, int, bool)` | OncologyAnalyzer | Canonical | FusionAnnotator; `FusionFilterOptions.FusionAnnotator` calls it in the cascade |
+| `PredictStarFusionCodingEffects(FusionCall, FusionGeneAnnotation, Func<string, long, long, string?>, StarFusionCodingEffectOptions?)`, `ReadPfamDomainTable(IEnumerable<string>)` | OncologyAnalyzer | Canonical | STAR-Fusion `--examine_coding_effect` |
+| `WriteStarFusionOutput(TextWriter, IEnumerable<FusionCall>, StarFusionOutputOptions?)` | OncologyAnalyzer | Canonical | The three output tables of STAR-Fusion |
 | `IsInFrame(int fivePrimeCodingBases, int threePrimeStartPhase)` | OncologyAnalyzer | Canonical | Phase condition only, the last step of the frame rule |
 | `ComputeTotalSupport(FusionCandidate)` | OncologyAnalyzer | Internal | split1+split2+discordant; exercised via DetectFusions |
 
@@ -191,7 +194,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Input is candidate-level supporting-read counts (Arriba schema), not raw BAM | Method signature / M1–M7 |
+| 1 | Input of `DetectFusions` is candidate-level supporting-read counts (Arriba schema); `PredictStarFusionCandidates` and `RunArriba` start from the reads | Method signature / M1–M7 |
 | 2 | `IsInFrame` tests the codon phase only; `DetectFusions` applies the full rule (peptide, or sites and coding bases). A stop codon created by the junction itself needs the peptide | IsInFrame / M8–M10, S4 |
 
 ---
@@ -199,7 +202,7 @@
 ## 7. Open Questions / Decisions
 
 1. Class placement: the session prompt mandates class `OncologyAnalyzer` (the Registry names a future `FusionDetector` class; per the prompt's hard requirement the methods are added to `OncologyAnalyzer`, consistent with the area's existing analyzer). Recorded.
-2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are out of the canonical-threshold scope of this unit and are not implemented here; the count-based decision rule is the formally defined, source-backed core.
+2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are not implemented under these names. Reads are extracted by `ReadArribaChimericAlignments` (SAM records; whole pipeline `RunArriba`) and `ReadStarChimericJunctions` with `PredictStarFusionCandidates` (`Chimeric.out.junction`); the filters of both programs validate the events.
 
 
 ## Review 2026-09 (B23) additions
@@ -344,7 +347,7 @@ viral reads counted when only the other mate of a proper pair lies on a viral co
 ## Audit round 2, WP19 additions (F93-F96)
 
 New class `OncologyAnalyzer_ArribaOutput_Tests` (oracle = the output files of the whole program Arriba v2.5.1, unmodified; data `TestData/Oncology/arriba_output_oracle.txt.gz`, made by `run18.sh ... rows`, `harness18.cpp`, `select19.py`, read by `ArribaPipelineOracle`):
-- `OutputFiles_EqualArriba` (F93, F96): 18 generated inputs and one made by hand (F101), 991 comparisons of lines and line counts (84 `fusions.tsv`, 907 `fusions.discarded.tsv`), and the numbers of mapped, viral and remaining reads and events; one input ends with an exception in both programs.
+- `OutputFiles_EqualArriba` (F93, F96): 20 generated inputs (two of them for F128) and one made by hand (F101), 1 143 comparisons of lines and line counts (96 `fusions.tsv`, 1 047 `fusions.discarded.tsv`), and the numbers of mapped, viral and remaining reads and events; one input ends with an exception in both programs.
 - `OutputOracle_CoversTheColumns`: every site, type (without two that need breakpoints 400 kb apart), reading frame, confidence, strand combination, tag and control character of the transcript occurs in the stored lines.
 - `GetArribaFusionType_EveryCombination_EqualsArriba`: 3 072 combinations of contigs, directions, strands, intergenic partner, same gene, distance and splice sites; numbers and checksum printed by `from18 types`.
 - `GetArribaOutputRows_WorkedExample`: the typed row of the example in the algorithm document. `WriteArribaOutput_WritesHeaderAndLines`: line ends, discarded events with `-X`. `WriteArribaOutput_InvalidArguments`, `GetArribaOutputRows_GenesWithoutModel_Throws`.
@@ -372,8 +375,84 @@ equally near exons on both strands (three changes), the last of two places of on
 ## Audit round 2, WP25 additions (F100-F102)
 
 In `OncologyAnalyzer_ArribaOutput_Tests`, with the stored files of WP19 and case 3000000:
-- `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` (F100): for the 557 lines of the stored cases with protein domains (`-p`) the public functions with `ArribaFusionEvent.TranscribedStrand1/2` give the column `retained_protein_domains` of the original. The overload without strand differs in 55: 26 events with unknown strand, 29 read-through events without split reads.
+- `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` (F100): for the 635 lines of the stored cases with protein domains (`-p`) the public functions with `ArribaFusionEvent.TranscribedStrand1/2` give the column `retained_protein_domains` of the original. The overload without strand differs in 73: 37 events with unknown strand, 36 read-through events without split reads.
 - `GetArribaOutputRows_NoThreePrimeIsoform_TriesOneFivePrimeIsoform` (F101): case 3000000, and the same reads with isoform `A2` only; both results are printed by the original program. `OutputFiles_EqualArriba` compares the whole output of the case.
 - Tests of the overloads with `FusionTranscribedStrand` on real Pfam entries and at the limits: ONCO-FUSION-003, case D4.
 
 Sensitivity: 18 single changes (one round) in the rule for the isoforms, the sense of a partner, the strand properties of the event, the overloads and the joining of the column; all are found, each by an assertion on a value.
+
+## Audit round 2, WP26 additions (F128-F131)
+
+- `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` (F128, F129; cases 2000142 and 2000576 are new in `arriba_output_oracle.txt.gz`): the 61 lines of the stored cases with two annotated genes whose strands do not follow from the breakpoints (57 without strand, 4 read-through events with the other strand and an isoform of the 5' gene): senses, `transcript_id1`, `transcript_id2`. The overload without strands
+  differs in 53. The two documented deviations are asserted and counted: 4 lines where non-template bases come first, 2 lines with a frame at the far end of the reads.
+- `ParseCigar_*` (F76) hold for the parser of `Core.Cigar` (F130). `SortedSearchAndDisjointSets_Tests.LowerBound_OfASortedList_IsTheNumberOfSmallerKeys` (F131).
+- The synthetic cases with given strands and the limits: ONCO-FUSION-003, T13 to T15.
+
+Sensitivity: 19 single changes (one round) in the new overload, the shared isoform loop, the shared translation of the reference, `ParseCigar` and the complement. 17 were found at once. Two were not: `ThreePrimeTranscript` taken from the best isoforms instead of the reported pair, and the site of the gene instead of the site of the isoform in a pair without junction.
+Assertions for both were added to `ResolveFusionTranscripts_ReportsIsoformsFrameAndDomainsOfExecutedArriba` and `ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba`.
+
+## Audit round 3, WP28 additions (F139-F145)
+
+- `Mismatches_RandomSequence_IsDiscardedFromTheGenomeSizeOfTheOriginalOn`, `Mismatches_CoefficientOverflows_KeepsTheRead` (F139): executed limits for lengths 63 to 300, both directions of the former difference.
+- `BuildFusionGeneAnnotation_TranscriptOfMoreThan3Mb_IsRemovedLikeInArriba`, `ResolveFusionTranscripts_IsoformWithExonsInTwoGenes_SiteOutsideOfTheGeneIsIntergenic` (F140); `BuildFusionGeneAnnotation_GtfAttribute_IsTheFirstWhoseNameEndsWithTheTag`, `BuildFusionGeneAnnotation_Gff3Attribute_IsMatchedAsAWhole`, `GeneSymbol_IsTheFirstAttributeThatEndsWithGeneName` (F142), `BuildArribaGeneAnnotation_FurtherContigs_HaveTheOrderOfTheirFirstLine` (F141), `GetFusionGeneSpans_IdentifierOnTwoContigs_HasTheContigOfTheLastExonRecord`: executed annotation readers of both programs.
+- `DetectFusions_OptionOutOfRange_Throws`, `DetectFusions_NegativeThreshold_Throws`, `DetectFusions_ValuesOfTheOriginal_AreAccepted`, `DetectFusions_InvalidCandidate_Throws`, `NullElements_Throw`, `MatchesArribaBlacklistItem_InvalidArguments_Throw` (F144). Two fuzz tests expected that `DetectFusions` accepts null symbols; they now expect the exception.
+- `MatchesArribaBlacklistItem_EveryTypeAtBothBreakpoints_EqualsArriba` (F144): `harness18 blacklist`, all types at both breakpoints.
+- `OutputFiles_EqualArriba`: four further whole-program cases (4000060, 4000085, 4001327, 4001587); the code of before differs in each of them. The lines counted by `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` and `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` grow from 635 to 731 and from 61 to 77; both still have no line that differs. Whole-program cases exist for reads that only the old code discarded. The opposite, reads that only the original discards, needs an aligned length of at most 69 bases in genomes below 3.2e9 bases; it is stored as the executed limits of `test_mismatch_probability` for 63 and 64 bases.
+
+Sensitivity: 24 single changes (one round) in the new code, among them the code of before for F139 to F143. 19 were found by the first version of the direct tests and one (a splice site outside of the gene) by the whole-program cases only. The direct tests missed four others, which were not run against the whole-program cases: the size limit for a gene with one exon record, the size of a gene taken after the removal of its transcripts, the order of the contigs, and the contig of the first instead of the last exon record.
+Tests with executed values were added for them. With the library of before, 64 of the 1 230 tests of these classes fail.
+
+## Audit round 3, WP29 additions (F146-F151)
+
+New class `OncologyAnalyzer_StarFusionOutput_Tests` (oracles = the unmodified scripts; `starfusion_annotator_oracle.txt.gz`, `starfusion_coding_effect_oracle.txt.gz`, made by `gen_starfusion_output.py`, read by `StarFusionOutputOracle`), 100 generated cases each:
+- `Oracle_AnnotationsOfFusionAnnotator` (F147), `Oracle_BestCodingEffect`, `Oracle_AllCodingEffects` (F148), `Oracle_FullTable_ReadAndWrittenAgain`, `Oracle_AbridgedTable`, `Oracle_HeaderWithCodingEffect` (F146). `Oracle_CoversTheBranchesOfTheScripts` asserts what the cases contain.
+- `Oracle_Eml4Alk_ExonFusions` (F148): the exon fusions E2;A20 to E20;A20 with the Ensembl 116 models and GRCh38 (`starfusion_eml4_alk_oracle.txt.gz`).
+- Tables (F146): `WriteStarFusionOutput_*`: a line as text, ties of `sprintf` and Perl numbers (printed by perl), missing values, tabs and line breaks, the column FFPM, no calls, several effects per fusion, invalid arguments. The formatters of `OncologyAnalyzer_StarFusionTable_Tests` and `StarFusionPredictOracle` are gone; both classes compare the output of the library with the final tables of the scripts.
+- Annotations (F147): `AnnotateFusion_TwoGenesOfOneContig_DescribesTheirPosition` (nine positions, printed by FusionAnnotator, with the limits of the distance), lists of genes, key and BLAST tables, contig name with a colon (deviation 18), `DetectFusions_FusionAnnotator_GivesTheTagsToTheAnnotationFilter` (default as before, estimates stay, given annotations stay).
+- Coding effect (F148 to F150): `PredictStarFusionCodingEffects_*`: two genes of 15 coding bases, printed by the original scripts; breakpoint without strand (deviation 15), no coding part, incomplete first codon, Pfam domains in bases (as the original) and converted, invalid arguments; `ReadPfamDomainTable_ReadsTheColumnsOfTheOriginal`.
+- `OncologyAnalyzer_StarFusionPredict_Tests.Oracle_ChainWithFusionAnnotator`: from the junction file to the final table with FusionAnnotator and `index_blast_pairs.pl` in the chain (`starfusion_chain_oracle.txt.gz`, 20 cases).
+
+Sensitivity: 30 single changes (one round) in the three new files and in `DetectFusions`. 24 were found at once. Four were not: empty entries at the start of a list of genes, two longest reading frames of the same length, an identifier on two contigs, and the conversion of Pfam positions for a CDS with an incomplete first codon. Tests with the output of the original scripts were added for the first three
+(`AnnotateFusion_ListsOfGenes_AreCombined`, `PredictStarFusionCodingEffects_TwoLongestReadingFrames_TheLaterOneCounts`, `PredictStarFusionCodingEffects_GeneOnTwoContigs_TheIdentifierDecides`) and an assertion with a value derived by hand for the last, which has no counterpart in the original. Two changes make no difference: a start codon never begins at the stop codon that ended the reading frame before it, and the fixed-point format of .NET rounds like the hand-written `sprintf` rounding of F33, which is removed for that reason (F151).
+
+## Audit round 3, WP30 additions (F152-F158)
+
+- `OncologyAnalyzer_ArribaOutput_Tests.OutputFiles_EqualArriba`: seven further whole-program cases. 5000141, 5000259, 5000285, 5000424, 5000430 and 5000457 have exons that occur twice, overlap or touch, versions of transcript identifiers (F152, F153), `-G` (F154) and irregular domain files (F155); 6000238 has a read that only the 80-bit rounding of `filter_mismatches` discards (F139).
+  The lines counted by `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` and `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` grow from 731 to 809 and from 77 to 92, without a line that differs; the first leaves out domain files with `gene_id=;`, which belong to a region of the sample.
+- `GtfFeatureNames_*`, `BuildFusionGeneAnnotation_OtherGtfFeatureNames` (F154): 15 texts and 50 000 random ones (checksum) through the executed `parse_gtf_features`.
+- `BuildFusionGeneAnnotation_GtfAttribute_IsTheFirstWhoseNameEndsWithTheTag` and the same test of `OncologyAnalyzer_StarFusionPredict_Tests`: `gene_name ""; ref_gene_name "REF"` is empty for Arriba and `REF` for STAR-Fusion (F156).
+- `LoadProteinDomains_Line_IsReadAsText`, `LoadProteinDomains_Records_FirstAttributeWithTheEndingCounts` (F155).
+- New class `OncologyAnalyzer_FusionScripts_Tests` (F157, F158; oracles = the unmodified scripts, `fusion_scripts_oracle.jsonl.gz`, made by `fusion_scripts_oracle.py`, 16 cases of each kind): `ExonNumbersAndVcf_EqualTheScripts`, `VirusExpression_EqualsTheScript`, `SupportingAlignments_EqualTheScript`, `StarFusionByCell_EqualsTheScript`; `AnnotateArribaExonNumbers_ComparesPositionsAsNumbers` (deviation 20),
+  `ArribaOutputLines_AreTheLinesOfTheFile`, `FusionsOfCells_FromCalls_EqualThoseOfTheTable`, `InvalidInput_Throws`, `VirusExpression_RelatedStrains_EqualTheScript`, `VirusExpression_DefaultsOfTheScript`.
+
+Sensitivity: 17 single changes (one round), among them the formula of before F139. 14 were found at once. Not found: a percent code at the end of a domain name, the last word of a viral read, and the order of two viruses with the same expression. Tests with the output of the executed originals were added for them
+(`LoadProteinDomains_Line_IsReadAsText`, `VirusExpression_RelatedStrains_EqualTheScript`); they find all three.
+
+## Audit round 4, WP33 additions (F173, F175, F177 to F179)
+
+- `SequenceIO_Sam_Tests.ReadSamAndParseSam_SecondEnumeration_ThrowsInsteadOfLosingRecords` and `OncologyAnalyzer_FusionScripts_Tests.AlignmentsOfAReader_AreRefusedAfterTheCaller_AndServeAllStepsAsAList` (F173): the records of a reader passed to `RunArriba` and then to `QuantifyArribaVirusExpression`
+  or `GetArribaSupportingAlignments`. The first step gives its results, the second throws `InvalidOperationException`; with `ToList()` every step gives the stored results of the executed scripts.
+- `StarFusionByCell_EqualsTheScript`, `FusionsOfCells_FromCalls_EqualThoseOfTheTable` (F177): the abridged table by cell against `starF_partition_final_by_sc.pl` followed by `util/column_exclusions.pl`, 16 cases (key `abridged` of `fusion_scripts_oracle.jsonl.gz`).
+- `VirusExpression_OptionsOutOfRange_AreRefused` (F175): contract; the limits themselves are those of `quantify_virus_expression.sh`.
+- `OncologyAnalyzer_StarFusionOutput_Tests.ReadPfamDomainTable_CountsTheColumnsAsPerlDoes` (F178): lines with empty fields at the end or at the start, read by the executed `parse_pfam`.
+- `OncologyAnalyzer_MatchKnownFusions_Tests.MatchKnownFusions_Arriba*` (F179): see ONCO-FUSION-002.
+
+Sensitivity: 12 single changes (one round) in the code of WP33 on the fusion side, among them the second enumeration that gives no records, the cDNA without the base at the junction and the columns counted with empty fields at the end. All 12 were found.
+
+## Audit round 5, WP35 additions (A5-2)
+
+- `ResolveFusionTranscripts`, `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` for the events and rows of `RunArriba`: see ONCO-FUSION-003. `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` is replaced by `OncologyAnalyzer_ArribaEventTranscripts_Tests.ResolveFusionTranscripts_ArribaEvent_HasTheSitesStrandsAndIsoformsOfArriba`.
+
+## Audit round 5, WP36 additions (A4-7): property, fuzz and metamorphic tests
+
+All of them are heavy-tier tests (`Category=Property`, `Fuzzing`, `Metamorphic`). The fuzz tests have fixed seeds; the FsCheck properties draw new seeds in every run and report the one that fails. The invariants were read in the source of the original or in the documentation of the method, and were tried once with ten times the cases given here.
+
+| Tests | Invariant | Cases |
+|-------|-----------|-------|
+| `OncologyArribaProperties.RunArriba_EveryStage_OnlyDiscardsOrOnlyRecovers`, `RunArriba_AllFiltersDisabled_DiscardsNothing`, `RunArriba_TableAndTranscripts_BelongToTheEvents` | a stage of the chain only discards or only recovers; without filters nothing is discarded (some stages of Arriba count incompletely and are left out of the comparison of the counts); the rows, sites and transcripts of the table are those of the events | the 56 stored inputs of `ArribaPipelineOracle`; 2 796 rows |
+| `ArribaFilters_RandomEvents_OnlyDiscardAndChangeNothingInASecondPass`, `MergeAdjacentFusions_RandomEvents_KeepsOrAddsSplitReads`, `ArribaThresholds_StricterValues_KeepASubset`, `FilterArribaMismappers_LowerFraction_DiscardsAtLeastTheSameEvents`, `SelectMostSupportedBreakpoints_RandomEvents_KeepsTheBestOfEveryPair`, `IsArribaHomolog_CopiesOfAGene_AreFoundInAnyOrderOnBothStrands`, `ParseArribaBlacklistItem_Ranges_AreReadWithAndWithoutChr` | second pass without effect; a structural variant recovers exactly the six filters named in `recover_genomic_support`; stricter threshold, fewer events; best pair of breakpoints | 300 or 400 each; the mismapper test has stored inputs |
+| `OncologyArribaMetamorphicTests`: `RunArriba_ContigsWithAndWithoutChr_…`, `RunArriba_ReadsInAnotherOrder_…`, `RunArriba_FurtherContigWithoutReads_…`, `ArribaFiltersOfSingleEvents_OtherOrderAndCoordinates_…`, `ParseArribaGenomicBreakpoints_SidesExchanged_…`, `MarkArribaGenomicSupport_VariantsInAnotherOrderAndCoordinatesShifted_…`, `PredictStarFusionCandidates_ReadsInAnotherOrder_…` | the same rows, filters, support or candidates | stored inputs; random events |
+| `OncologyStarFusionProperties`: `PredictStarFusionCandidates_PartsOfFiles_AreSortedUniqueAndCounted`, `WriteStarFusionOutput_AbridgedAndByCell_AreThePartsOfTheWholeTable` | order by score and breakpoints (`STAR-Fusion.predict`), uniqueness and read counts of the candidates; the abridged table and the table by cell are parts of the whole one | 300, 200 |
+| `OncologyArribaFuzzTests` (7 tests), `StarFusionChain_DamagedJunctions_…`, `WriteStarFusionOutputByCell_DamagedTable_…` | damaged annotation, alignments, lists, tables and positions give a complete result or the documented exception | 150 to 3 000 each |
+
+Sensitivity: 16 single changes in the library for the units ONCO-SIG-001, ONCO-SIG-002 and ONCO-FUSION-001 to 003, tested with the 172 heavy-tier cases of WP36 alone; 11 were found at once. Three more needed a stronger assertion: the filters that `recover_genomic_support` brings back, the order of candidates with the same score, and a channel that occurs twice in a signature matrix. With them all three are found. The other two undo F190 and F193: such input is too rare for the number of cases here, and only the unit tests find them. It was not checked which of the changes the unit tests find as well.

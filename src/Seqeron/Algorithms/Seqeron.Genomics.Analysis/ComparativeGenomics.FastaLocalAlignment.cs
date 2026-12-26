@@ -418,34 +418,8 @@ public static partial class ComparativeGenomics
             }
 
             if (bestSub <= threshold) return result;
-            result = Merge(result, left);
-            return Merge(result, right);
-        }
-
-        // merge_ares_chains(): merge two score-ordered chains. Among equal scores the chain that supplied the previous
-        // alignment goes on (the current one at the head).
-        private static List<FastaLocalAlignment> Merge(List<FastaLocalAlignment> current, List<FastaLocalAlignment>? other)
-        {
-            if (other is null) return current;
-            var (from, alternative) = current[0].Score >= other[0].Score ? (current, other) : (other, current);
-            var merged = new List<FastaLocalAlignment>(current.Count + other.Count);
-            int i = 0, j = 0;
-            while (i < from.Count && j < alternative.Count)
-            {
-                if (from[i].Score >= alternative[j].Score)
-                {
-                    merged.Add(from[i++]);
-                }
-                else
-                {
-                    (from, alternative) = (alternative, from);
-                    (i, j) = (j, i);
-                }
-            }
-
-            merged.AddRange(from.Skip(i));
-            merged.AddRange(alternative.Skip(j));
-            return merged;
+            result = MergeFastaChains(result, left, a => a.Score);
+            return MergeFastaChains(result, right, a => a.Score);
         }
     }
 }

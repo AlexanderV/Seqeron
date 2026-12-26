@@ -805,9 +805,9 @@ public static partial class MetagenomicsAnalyzer
         return sumXY / (Math.Sqrt(sumXX) * Math.Sqrt(sumYY));
     }
 
-    private enum TieRank { Average, Min, Max }
+    private enum TieRank { Min, Max }
 
-    /// <summary>1-based ranks with the given tie rule (MetaBAT <c>ranker.h</c>).</summary>
+    /// <summary>1-based ranks with the given tie rule (MetaBAT <c>ranker.h</c>); average ties: <see cref="StatisticsHelper.AverageRanks"/>.</summary>
     private static double[] RankValues(double[] values, TieRank ties)
     {
         var order = Enumerable.Range(0, values.Length).OrderBy(i => values[i]).ToArray();
@@ -817,12 +817,7 @@ public static partial class MetagenomicsAnalyzer
             end = start + 1;
             while (end < values.Length && values[order[start]] == values[order[end]])
                 end++;
-            double rank = ties switch
-            {
-                TieRank.Min => start + 1,
-                TieRank.Max => end,
-                _ => (start + 1 + end) / 2.0,
-            };
+            double rank = ties == TieRank.Min ? start + 1 : end;
             for (int k = start; k < end; k++)
                 ranks[order[k]] = rank;
         }
@@ -931,7 +926,7 @@ public static partial class MetagenomicsAnalyzer
             return;
 
         static float[] Ranks(float[] row)
-            => RankValues(Array.ConvertAll(row, v => (double)v), TieRank.Average).Select(r => (float)r).ToArray();
+            => StatisticsHelper.AverageRanks(Array.ConvertAll(row, v => (double)v)).Select(r => (float)r).ToArray();
 
         int n = large.Count;
         var ranked = abd.Select(Ranks).ToArray();

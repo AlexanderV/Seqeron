@@ -447,16 +447,20 @@ public class DisorderPredictor_DisorderedRegion_Tests
     /// <summary>
     /// α-synuclein (UniProt P37840). Region boundaries and mean scores recomputed by an independent
     /// Python implementation of Campen et al. (2008) (Table 2 scale normalised by (x+0.884)/1.871,
-    /// centred window 21 truncated at termini, cutoff ≥ 0.542, runs ≥ 5). RegionType is the MobiDB-lite flavor name
+    /// centred window 21 truncated at termini, cutoff ≥ 0.542; no minimum run length, Campen defines none (R3-A7.3): the 2-residue run 87-88 `IA` is a region of the default call, MobiDB-lite's IDR minimum of 20 removes it). RegionType is the MobiDB-lite flavor name
     /// (MobiDB-lite consensus.py/states.py rule, recomputed independently in Python).
     /// </summary>
     [Test]
     public void PredictDisorder_AlphaSynuclein_BoundariesAndFlavorNames_MatchIndependentReference()
     {
-        var regions = DisorderPredictor.PredictDisorder(AlphaSynuclein).DisorderedRegions;
+        var all = DisorderPredictor.PredictDisorder(AlphaSynuclein).DisorderedRegions;
+        var regions = DisorderPredictor.PredictDisorder(AlphaSynuclein, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions;
 
         Assert.Multiple(() =>
         {
+            Assert.That(all.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (10, 43), (47, 66), (87, 88), (94, 139) }), "default: every maximal run");
+            Assert.That(all[2].MeanScore, Is.EqualTo(0.5479371866330711).Within(1e-12));
+            Assert.That(all[2].RegionType, Is.EqualTo("WeaklyCharged"), "IA: no charge, C, P, G, polar or low-complexity class");
             Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (10, 43), (47, 66), (94, 139) }));
             Assert.That(regions.Select(r => r.RegionType), Is.EqualTo(new[] { "WeaklyCharged", "WeaklyCharged", "Polyampholyte" }));
             Assert.That(regions.Select(r => r.RegionType), Is.EqualTo(regions.Select(r => r.Flavor.ToString())));
@@ -475,6 +479,38 @@ public class DisorderPredictor_DisorderedRegion_Tests
             strict = DisorderPredictor.PredictDisorder(AlphaSynuclein);
         var regionsApi = DisorderPredictor.PredictDisorderRegions(AlphaSynuclein);
         Assert.That(strict.DisorderedRegions, Is.EqualTo(regionsApi.DisorderedRegions));
+    }
+
+    #endregion
+
+    #region DISORDER-REGION-001 — default minimum region length (audit R3-A7.3)
+
+    // Campen 2008 classifies single residues (index I < 0 => disordered) and defines no minimum region length: the default is 1
+    // (every maximal run); MobiDB-lite's 20 is passed explicitly. Oracle: independent Python evaluation of the TOP-IDP scale
+    // (Table 2 values, window 3, normalised (v + 0.884) / 1.871, cut-off 0.542) over the sequence below.
+    private const string ShortRuns = "NNNNNNNNPNNNNNNPPENNNNNNNNPNNNNN";
+
+    [Test]
+    public void PredictDisorder_DefaultMinRegionLength_IsOne_EveryMaximalRunIsARegion()
+    {
+        Assert.That(DisorderPredictor.CampenMinRegionLength, Is.EqualTo(1));
+        var regions = DisorderPredictor.PredictDisorder(ShortRuns, windowSize: 3).DisorderedRegions;
+
+        Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (7, 9), (14, 18), (25, 27) }));
+        Assert.That(regions.Select(r => r.MeanScore), Is.EqualTo(new[] { 0.650810618207732, 0.7636557990379476, 0.650810618207732 }).Within(1e-12));
+    }
+
+    [Test]
+    public void PredictDisorder_ExplicitMinRegionLength_FiltersTheRuns()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(DisorderPredictor.PredictDisorder(ShortRuns, 3, minRegionLength: 5).DisorderedRegions.Select(r => (r.Start, r.End)),
+                Is.EqualTo(new[] { (14, 18) }), "the former default 5");
+            Assert.That(DisorderPredictor.PredictDisorder(ShortRuns, 3, minRegionLength: DisorderPredictor.MobiDbLiteMinRegionLength).DisorderedRegions,
+                Is.Empty, "MobiDB-lite: IDRs of at least 20 residues");
+            Assert.That(DisorderPredictor.PredictDisorderRegions(ShortRuns, 3).DisorderedRegions, Has.Count.EqualTo(3));
+        });
     }
 
     #endregion

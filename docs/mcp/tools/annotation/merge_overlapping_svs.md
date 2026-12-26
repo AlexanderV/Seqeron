@@ -25,7 +25,7 @@ member's.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1146](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1146)
+- Source: [StructuralVariantAnalyzer.cs#L1523](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1523)
 
 ## Input Schema
 

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "filter_methylation_by_coverage",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.FilterByCoverage",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L37",
+  "description": "methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with coverage >= loCount and < hiCount; loPerc / hiPerc (0..100, R quantile type 7 of the sample's coverage) override the count cut-offs. Use hiPerc (e.g. 99.9) to remove PCR-duplicate artefacts and loCount (e.g. 10) for better statistics. Sites of coverage 0 are dropped when any cut-off is given.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string"
+            },
+            "methylationLevel": {
+              "type": "number"
+            },
+            "coverage": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "position",
+            "type",
+            "context",
+            "methylationLevel",
+            "coverage"
+          ]
+        },
+        "description": "The sample's methylation sites"
+      },
+      "loCount": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower coverage cut-off, inclusive (lo.count)",
+        "default": null
+      },
+      "loPerc": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Lower coverage percentile 0..100 (lo.perc; overrides loCount)",
+        "default": null
+      },
+      "hiCount": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Upper coverage cut-off, exclusive (hi.count)",
+        "default": null
+      },
+      "hiPerc": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Upper coverage percentile 0..100 (hi.perc; overrides hiCount)",
+        "default": null
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array"
+      }
+    }
+  },
+  "examples": [
+    {
+      "name": "Keep coverage 3 to 49",
+      "input": {
+        "sites": [
+          {
+            "position": 1,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.5,
+            "coverage": 2,
+            "reverseStrand": false
+          },
+          {
+            "position": 2,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.5,
+            "coverage": 4,
+            "reverseStrand": false
+          },
+          {
+            "position": 3,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.5,
+            "coverage": 100,
+            "reverseStrand": false
+          }
+        ],
+        "loCount": 3,
+        "hiCount": 50
+      },
+      "output": {
+        "sites": [
+          {
+            "position": 2,
+            "type": "CpG",
+            "context": "CG",
+            "methylationLevel": 0.5,
+            "coverage": 4,
+            "reverseStrand": false
+          }
+        ]
+      }
+    }
+  ]
+}

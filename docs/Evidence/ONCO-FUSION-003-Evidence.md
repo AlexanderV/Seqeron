@@ -126,7 +126,7 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 3. **MUST Test:** breakpoint site classification drives the frame call per the Arriba site table (5'UTR/intergenic-without-transcript → not predicted, 3'UTR 5' → stop-codon, 3'UTR/no-codon 3' → out-of-frame, else codon phase) — Evidence: Arriba `annotate_protein_domains.cpp`, executed (`OncologyAnalyzer_ArribaFrameOracle_Tests`, 192 + 16 vectors); NOT "non-CDS → not predicted" as an earlier revision stated.
 4. **MUST Test:** `PredictFusionProtein` concatenates 5' CDS prefix + 3' CDS suffix, translates with the standard genetic code, and truncates at the first stop codon (worked vectors `ATGAAA|GATGGT` → `MKDG`; `ATGAAA|GATTAAGGT` → `MKD`) — Evidence: AGFusion concatenate/translate/truncate.
 5. **MUST Test:** out-of-frame fusion trims the CDS to whole codons before translation and reads the 3' partner in a shifted frame — Evidence: AGFusion out-of-frame branch.
-6. **SHOULD Test:** premature stop codon detection flag (`stop-codon`) when a stop is reached before the end of the chimeric ORF — Rationale: Arriba `stop-codon` reading_frame value.
+6. **SHOULD Test:** flag for a stop codon before the last whole codon of the chimeric CDS (`HasPrematureStop`) — Rationale: AGFusion truncates the protein at the first stop codon. (Corrected by F143: this is not Arriba's reading frame `stop-codon`, which means a stop codon before the junction and is `Effect` = StopCodon here.)
 7. **SHOULD Test:** null / empty inputs and invalid phase (outside {0,1,2}) raise the documented exceptions — Rationale: input-validation contract mirroring sibling fusion methods.
 8. **COULD Test:** stable, deterministic ordering / record-shape of the returned breakpoint analysis — Rationale: API consistency.
 
@@ -160,3 +160,24 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 
 - **Unknown reference bases and shared transcript identifiers (F94, F95):** `harness13.cpp` on four genes with three `N` in the reference and a transcript identifier that two genes use: site, peptide and reading frame of seven fusions (values in `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba`). Details:
   [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP19".
+
+## Executed oracles (B23 WP26, 2026-12)
+
+- **Transcribed strands (F128, F129):** `harness13.cpp` with given strands on 120 600 synthetic fusions (600 stored in `fusion_transcripts_strands_arriba_oracle.tsv.gz`): sites, isoforms, frame and domains identical; lines of the whole program whose strands do not follow from the breakpoints: 16 818 without strand identical; 1 781 with the other strand, isoforms identical in 1 540, the others are the deviation for non-template bases (section 5.3 of the algorithm document). Details:
+  [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP26".
+
+## Executed oracles (B23 WP33, 2026-12)
+
+- **cDNA of the fusion transcript (F174):** `agfusion.model.FusionTranscript` 1.5.0, `cdna`, `transcript_cdna_junction_5prime` and `transcript_cdna_junction_3prime` (`agf13.py`, same run as for A1-14) for the pairs of isoforms of the stored cases: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 240 pairs, 269 of them with a breakpoint
+  outside of a transcript. The two whole runs of the generator, from which these cases are chosen: 186 426 pairs, 20 781 outside, all equal to the library after 8 336 missing bases at the junction are added.
+  AGFusion stops for pairs without any cDNA (`molecular_weight requires a non-empty sequence`); they are left out, as in section `A`.
+- **Deviation:** `_fetch_transcript_cdna` counts the bases of an exon in front of a breakpoint on its first base (5' gene) or behind a breakpoint on its last base (3' gene) without the breakpoint itself, so this base is missing in the cDNA. The library keeps it, as for the CDS (F64).
+
+## Executed oracles (B23 WP35, 2026-12)
+
+- **Events of `RunArriba` (F186):** the lines of the 31 whole-program cases of `arriba_output_oracle.txt.gz` that have input and both output files, 1 370 lines of Arriba v2.5.1. Sites, senses and isoforms: 0 differences. Frames: 1 160 of 1 217 lines equal; 13 name another frame, and in each of them a read differs from the reference (Arriba translates the reads);
+  31 have no frame in Arriba (start codon not covered by the reads, or a contig that is not of interest and so not loaded); 13 have a frame only in Arriba (`-I` takes the ends of the exons for the junction when there are no split reads, or it translates the wrong end of a gene).
+- **AGFusion on these lines:** `agfusion.parsers.Arriba` 1.5.0 reads the table (`breakpoint1`, `breakpoint2`: 1-based, as they are), then `agfusion.model.FusionTranscript` with pyensembl 2.47.0 for every pair of isoforms (`arriba_rows_agfusion_oracle.py`, only the domain database left out; two runs give identical bytes). 28 cases without `-G` with 1 269 lines, 825 with two genes, 5 144 pairs inside and
+  2 265 outside of the transcripts. 205 lines have pairs in AGFusion and none here: AGFusion does not look at the strands. 185 of them have a gene in antisense or unknown direction, in the other 20 the reads show the wrong end of a gene (F128).
+- **0-based or 1-based:** Arriba keeps positions 0-based (`breakpoint + 1` in `output_fusions.cpp`), and `ArribaFusionEvent` has them as they are in Arriba. Given to `FusionGenomicBreakpoint` without the +1, 3 004 of 3 617 cDNAs are others, without an exception.
+- **STAR-Fusion:** `LeftBreakpoint` and `RightBreakpoint` are 1-based. `fusion_to_coding_region_effect.pl` compares them with the coordinates of the GTF file; with the same positions `ResolveFusionTranscripts` gives the `FUSION_CDS` of the original for the 996 comparable pairs of `starfusion_coding_effect_oracle.txt.gz`: 745 as they are, 251 after two differences of the original are taken into account. It leaves out a breakpoint on the edge of a coding segment (36 pairs), and it has no stop codon when the annotation has no `stop_codon` records (216, one of them has both); the library takes the three bases behind the CDS then. Not comparable: 103 pairs with a breakpoint on the strand opposite to the gene (the original does not check it; the library has no pairs) and 15 with a stop codon that lies in the exons only in part.

@@ -5,6 +5,7 @@
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS
 - **End-state:** ✅ CLEAN
+- **Current state:** the section "Rounds 2 to 4 of the B23 review" at the end. The text in between has the verdicts and line numbers of 2026-06-24.
 
 > Re-validation trigger: commit `4b5c1160` added the Senkin (2021) MSA **Poisson** resampling
 > variant behind a `BootstrapResampling` enum that defaults to `Multinomial`. Prior cross-checklist
@@ -58,7 +59,7 @@
 - **Resolved divergence (prior report's PASS-WITH-NOTES note):** the prior report flagged that only
   the sigminer fixed-N multinomial was implemented while Senkin uses an unconditioned Poisson resample.
   Commit `4b5c1160` adds the Poisson scheme behind an opt-in enum (default still multinomial). Both
-  published schemes are now available and externally grounded; the divergence is resolved → **PASS**.
+  published schemes are now available and externally grounded; the divergence is resolved → **PASS**. **[outdated]** Senkin's program draws independent binomials; seven schemes are available, see the sections at the end.
 
 ## Stage B — Implementation
 
@@ -121,3 +122,21 @@
 - Stage B: ❌ fixed. Poisson sampler saturated near 746 for any channel with ≥ 745 mutations; binomial sampler cost grew as N·channels.
   Both replaced by ports of the NumPy samplers (bit-identical on a shared uniform stream).
 - Private `Percentile` / `Mean` replaced by `StatisticsHelper.SampleQuantileType7` / LINQ `Average`.
+
+## Rounds 2 to 4 of the B23 review (2026-12-24 to 2026-12-26)
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the numbers of cases and mutants of every package.
+
+| Added or corrected | Findings | Evidence: executed originals against the library |
+|---|---|---|
+| NumPy streams: with `RandomStream.NumPyRandomState` the replicates are those of MSA for the same seed; `ResampleCatalogs` | F68 (WP14) | NumPy 2.5.3: 22 500 lines equal; MSA `bootstrap_mutation_table`: 303 795 counts equal for binomial and for multinomial |
+| `BootstrapExposureReplicates`, `BootstrapExposurePValues`; sigminer's proportions as option, its own total per replicate as default | F70, F71 (WP14) | sigminer 2.4.1 in R 4.3.3: 3 000 matrices within 1e-9, 1 200 runs of `sig_fit_bootstrap` |
+| MSA selection of the signature set: `OptimiseSignatureSet`, `SignatureRemovalTrajectory`, `SelectFromTrajectory`, `AutomaticWeakThresholds` | F72 (WP14) | `run_NNLS.py`: the 3 252 fits with fewer signatures than channels keep the same signatures |
+| Real-valued catalogs; the binomial scheme divided by the truncated total | F120 (WP22) | Integral input unchanged to the last bit |
+| Four more schemes (Poisson and multinomial weights, channels, residuals); stepwise and likelihood-ratio fits of sigminer; Poisson means above the limit of NumPy refused | F121–F124 (WP23) | MSA with NumPy 2.5.3, 9 240 cases: tables equal to the last bit, exposures within 1.4e-13; sigminer: 36 093 fits and 2 716 bootstrap runs within 3.2e-14, except 2 fits with interchangeable signatures. 31 of 32 mutants fail a test |
+| Interval in the chain from variants to processes; catalogs and signatures with labels | F125 (WP24), F176 (WP33) | 12 stored cases against MSA and `numpy.percentile` |
+| `RefitExposures` and `BootstrapExposureReplicates` for a catalog and signatures with labels | F184 (WP34) | Equal to the overloads for vectors, with every option |
+
+- `Channels` and `MultinomialWeights` presume exchangeable channels, their replicates scatter around a flat catalog; the document advises against them for intervals.
+- For the owner: the schemes, the signature selection and the interval rules follow the code of MSA, which is GPL-3 (F165).
+- **Verdict after round 4:** Stage A ✅, Stage B ✅. All catalogs of the comparisons are random or constructed.

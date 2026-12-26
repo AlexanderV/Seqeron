@@ -18,13 +18,13 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public interface IArribaCoverage
     {
-        /// <summary><c>coverage_t::fragment_starts_here</c>.</summary>
+        /// <summary><c>coverage_t::fragment_starts_here</c>; 0-based positions.</summary>
         bool FragmentStartsHere(int contig, int start, int end);
 
-        /// <summary><c>coverage_t::fragment_ends_here</c>.</summary>
+        /// <summary><c>coverage_t::fragment_ends_here</c>; 0-based positions.</summary>
         bool FragmentEndsHere(int contig, int start, int end);
 
-        /// <summary><c>coverage_t::get_coverage</c>.</summary>
+        /// <summary><c>coverage_t::get_coverage</c>; the position is 0-based.</summary>
         int GetCoverage(int contig, int position, BreakpointDirection direction);
     }
 
@@ -409,7 +409,7 @@ public static partial class OncologyAnalyzer
     // recover_internal_tandem_duplication.cpp
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Arriba <c>-I</c> default (<c>options.min_itd_support</c>).</summary>
+    /// <summary>Arriba <c>-Z</c> default (<c>options.min_itd_support</c>).</summary>
     public const int DefaultArribaMinItdSupport = 10;
 
     /// <summary>Arriba default <c>options.min_itd_allele_fraction</c>.</summary>

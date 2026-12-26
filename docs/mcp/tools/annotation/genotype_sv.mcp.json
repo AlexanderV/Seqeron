@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.GenotypeSV",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1428",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1844",
   "description": "Genotype a structural variant (0/0, 0/1, 1/1, ./.) with the SVTyper Bayesian model.",
   "inputSchema": {
     "type": "object",

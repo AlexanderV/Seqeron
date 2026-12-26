@@ -23,6 +23,24 @@ public class SortedSearchAndDisjointSets_Tests
         });
     }
 
+    [TestCase(0, 0)]
+    [TestCase(1, 0)]
+    [TestCase(2, 1)]
+    [TestCase(3, 1)]
+    [TestCase(4, 2)]
+    [TestCase(8, 2)]
+    [TestCase(9, 3)]
+    public void LowerBound_OfASortedList_IsTheNumberOfSmallerKeys(int key, int expected)
+    {
+        var sorted = new SortedList<int, string> { [8] = "c", [1] = "a", [3] = "b" };
+        Assert.Multiple(() =>
+        {
+            Assert.That(SortedSearch.LowerBound(sorted, key), Is.EqualTo(expected));
+            Assert.That(SortedSearch.LowerBound(new SortedList<int, string>(), key), Is.Zero);
+            Assert.Throws<ArgumentNullException>(() => SortedSearch.LowerBound((SortedList<int, string>)null!, key));
+        });
+    }
+
     [Test]
     public void DisjointSets_JoinTransitively_AndKeepTheFirstRepresentative()
     {
