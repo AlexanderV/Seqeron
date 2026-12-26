@@ -57,9 +57,17 @@ public class AssemblySpadesDriverModesFuzzTests
             Assert.That(auto.All(k => k < estimated && k % 2 == 1), Is.True);
             Assert.That(auto.SequenceEqual(auto.OrderBy(k => k)), Is.True);
             AssemblyResult result;
+            double? bounds = null;
+            var cut = cutoff?.ApplyTo(new SpadesSimplificationOptions()) ?? new SpadesSimplificationOptions();
+            if (SpadesFuzzAbort.Expected(reads, auto, null, null, cut, mode))
+            {
+                Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, null, null, null, careful, 0, null, null, null, mode, cutoff));
+                (bounds, cutoff) = (0.0, null);        // F3900: the other invariants with the coverage model replaced
+            }
+
             try
             {
-                result = SequenceAssembler.AssembleDeBruijnSpades(reads, null, null, null, careful, 0, null, null, null, mode, cutoff);
+                result = SequenceAssembler.AssembleDeBruijnSpades(reads, null, bounds, bounds, careful, 0, null, null, null, mode, cutoff);
             }
             catch (ArgumentOutOfRangeException) when (auto.Count == 0)
             {
@@ -69,9 +77,9 @@ public class AssemblySpadesDriverModesFuzzTests
 
             assembled++;
             CheckContigs(result.Contigs);
-            var again = SequenceAssembler.AssembleDeBruijnSpades(reads, null, null, null, careful, 0, null, null, null, mode, cutoff);
+            var again = SequenceAssembler.AssembleDeBruijnSpades(reads, null, bounds, bounds, careful, 0, null, null, null, mode, cutoff);
             Assert.That(again.Contigs.ToArray(), Is.EqualTo(result.Contigs.ToArray()), "deterministic");
-            var explicitKs = SequenceAssembler.AssembleDeBruijnSpades(reads, auto, null, null, careful, 0, null, null, null, mode, cutoff);
+            var explicitKs = SequenceAssembler.AssembleDeBruijnSpades(reads, auto, bounds, bounds, careful, 0, null, null, null, mode, cutoff);
             Assert.That(explicitKs.Contigs.ToArray(), Is.EqualTo(result.Contigs.ToArray()), "kSizes = null is the auto list");
             if (mode == SpadesAssemblyMode.Isolate)
             {

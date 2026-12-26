@@ -1054,6 +1054,7 @@ Fixture: `SequenceAssembler_SpadesMeta_R34b_Tests` (+ `R34bSpadesMetaToolsTests`
 | ID | Case | Expectation |
 |----|------|-------------|
 | META-07 | rows `fork900`, `fork903` (edge above 8000, 200 bp repeat, two continuations) | meta preset `MaxRepeatLength` = `int.MaxValue` (no `RemoveContradictional`); with 8000 passed explicitly the contigs differ from real (F3630) |
+| META-08 | rows `skipped2031`, `skipped2038`, `skipped2042`, `skipped2038_singles` (`spades_r36_meta_real.jsonl.gz`: first repeat resolution without a usable library) | all four stage outputs equal; the skip is reported; `KeepPreliminarySettings = false` gives other contigs; `fork900` reports no skip (F4051) |
 | META-01 | 18 real-output rows (assembler, `--disable-rr`, `-s`, `--pacbio`, full pipeline with BayesHammer) | `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds` equal as canonical multisets (hammer row: contigs; disable-rr: no first phase) |
 | META-02 | `AssembleDeBruijnSpades(mode: Meta)` | the real `contigs.fasta` |
 | META-03 | reads of 250 bases | k list 21,33,55 |
@@ -1094,3 +1095,16 @@ Tests (`Unit/Alignment/SequenceAssembler_SpadesCorrectedGraph_R35a_Tests`; corpu
 |----|------|-------|
 | COR-01 | `PathExtend_AfterMismatchCorrection_EqualsSpades` | pairs aligned to long edges, `contigs.fasta`, `scaffolds.fasta` equal the binary |
 | COR-02 | `CorrectedGraph_EdgeIds_EqualSpades` | edge ids and sequences equal `assembly_graph_after_simplification.gfa` |
+
+## Audit round 16 addendum (F3900-F3902)
+
+Tests (`Unit/Alignment/SequenceAssembler_SpadesCoverageAbort_F3900_Tests`; MCP `SpadesCoverageAbortToolsTests`; corpus `spades_coverage_abort_real.jsonl.gz`, apt spades 3.15.5).
+
+| ID | Test | Check |
+|----|------|-------|
+| ABT-01 | `RealBinary_AbortsAndContigs_AreReproduced` | throws exactly where the binary aborts, otherwise equal contigs |
+| ABT-02 | `EveryAssemblyEntry_Aborts_AtTenCopies_NotAtEleven` | contigs, pair info, distances, paths; boundary 10 / 11 |
+| ABT-03 | `SuppliedBounds_ReplaceTheModel_UnlessTheCutoffNeedsIt`, `ModelQuery_KeepsReportingNotFitted` | both bounds skip the model; a cut-off or one bound does not; `--sc` has no model |
+| ABT-04 | `ExplicitK_NotSmallerThanTheReadLength_IsDroppedByTheDriver` | `generateK`; `DriverIterationSettings` false keeps the list |
+| ABT-05 | `TwoStepStages_DefaultToTheModeOfThePairInfo` (default, meta, rna, sc) | no-options stages equal the mode presets |
+| ABT-06 | `EverySpadesTool_ReportsTheAbort` | MCP tools fail with the SPAdes message |

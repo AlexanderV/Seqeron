@@ -49,8 +49,15 @@ public class AssemblySpadesEdgeIdOrderFuzzTests
             Assert.That(other.Select(e => Canon(e.Seq)).Order(StringComparer.Ordinal), Is.EqualTo(edges.Select(e => Canon(e.Seq)).Order(StringComparer.Ordinal)), $"iteration {it}: segments change ids only");
 
             var options = new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.KmerIndex, KmerIndexSegments = segments };
-            var a = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, options: options);
-            var b = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, options: options);
+            double? bounds = null;
+            if (SpadesFuzzAbort.Expected(reads, new[] { k }, null, null, options))
+            {
+                Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, options: options), $"iteration {it}");
+                bounds = 0;        // F3900: the other invariants with the coverage model replaced
+            }
+
+            var a = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, bounds, bounds, options: options);
+            var b = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, bounds, bounds, options: options);
             Assert.That(b.Contigs, Is.EqualTo(a.Contigs), $"iteration {it}: deterministic");
             foreach (string c in a.Contigs)
                 Assert.That(c.All(ch => "ACGT".Contains(ch)), Is.True);

@@ -190,7 +190,7 @@ public class SequenceAssembler_DeBruijnSpadesR13_Tests
             reads.Add(R11.Rc(genome.Substring(start + 140, 60)));        // insert 200 (read1 start .. read2 end)
         }
 
-        var info = AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 5) }, null, null, false, new SpadesSimplificationOptions { CorrectMismatches = true });
+        var info = AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 5) }, 0.0, 0.0, false, new SpadesSimplificationOptions { CorrectMismatches = true });        // coverage below the model's limit (F3900)
         var lib = info.Libraries.Single();
         Assert.That(lib.Usable, Is.True);
         Assert.That(lib.RawIndex.All(p => p.First == p.Second), Is.True);

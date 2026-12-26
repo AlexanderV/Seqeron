@@ -15,8 +15,9 @@ public static partial class SequenceAssembler
     #region SPAdes k-mer coverage model (GenomicInfoFiller / KMerCoverageModel::Fit)
 
     /// <summary>Outcome of the SPAdes k-mer coverage model (<c>GenomicInfoFiller::run</c>, <c>GenomicInfo</c>).</summary>
-    /// <param name="Fitted">The model could be evaluated; <c>false</c> = the reference would stop with <c>CHECK_FATAL_ERROR</c>
-    /// ("Invalid kmer coverage histogram", histogram of at most 10 coverage values) or read outside its arrays or could not start the simplex.</param>
+    /// <param name="Fitted">The model could be evaluated; <c>false</c> = the reference stops with <c>CHECK_FATAL_ERROR</c>
+    /// ("Invalid kmer coverage histogram", histogram of at most 10 coverage values) or an NLopt failure (the assembly methods then throw
+    /// <see cref="InvalidOperationException"/>), or the EM did not settle within 1000 iterations (the reference has no cap).</param>
     /// <param name="Converged"><c>KMerCoverageModel::converged()</c> after the threshold search.</param>
     /// <param name="EcBound"><c>ginfo.ec_bound</c> = <c>GetErrorThreshold()</c> (the <c>cb auto</c>/<c>icb auto</c> bound), 0 when not fitted.</param>
     /// <param name="TrustedBound"><c>ginfo.trusted_bound</c> (0 unless <c>kcm.use_coverage_threshold</c>).</param>
@@ -81,9 +82,16 @@ public static partial class SequenceAssembler
         IReadOnlyList<long> histogram, double probabilityThreshold = 0.05, double strongProbabilityThreshold = 0.999,
         bool useCoverageThreshold = false, double coverageThreshold = 10.0, double averageReadLength = 0, int maxReadLength = 0, int k = 0,
         SpadesNloptStopRule stopRule = SpadesNloptStopRule.Bundled)
+        => FitSpadesKmerCoverageModel(histogram, probabilityThreshold, strongProbabilityThreshold, useCoverageThreshold, coverageThreshold,
+            averageReadLength, maxReadLength, k, stopRule, out _);
+
+    /// <summary>The fit with <paramref name="referenceAborts"/>: <c>spades-core</c> terminates with an error on this histogram (see <see cref="SpadesKmerModel.Fit"/>).</summary>
+    private static SpadesCoverageFit FitSpadesKmerCoverageModel(
+        IReadOnlyList<long> histogram, double probabilityThreshold, double strongProbabilityThreshold, bool useCoverageThreshold, double coverageThreshold,
+        double averageReadLength, int maxReadLength, int k, SpadesNloptStopRule stopRule, out bool referenceAborts)
     {
         ArgumentNullException.ThrowIfNull(histogram);
-        var model = SpadesKmerModel.Fit(histogram.Select(h => (ulong)Math.Max(0, h)).ToArray(), probabilityThreshold, strongProbabilityThreshold, stopRule);
+        var model = SpadesKmerModel.Fit(histogram.Select(h => (ulong)Math.Max(0, h)).ToArray(), probabilityThreshold, strongProbabilityThreshold, stopRule, out referenceAborts);
         if (model == null)
             return SpadesCoverageFit.NotFitted;
 
@@ -102,6 +110,7 @@ public static partial class SequenceAssembler
     private sealed class SpadesKmerModel
     {
         private const int MaxCopy = 10;
+        internal const int SpadesMinHistogramSizeExclusive = 10;        // KMerCoverageModel::Fit: CHECK_FATAL_ERROR(cov_.size() > 10, ...)
         private const int MaxEmIterations = 1000;
         public bool Converged;
         public ulong ErrorThreshold, LowThreshold, GenomeSize;
@@ -478,10 +487,13 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ KMerCoverageModel::Fit
-        public static SpadesKmerModel? Fit(ulong[] cov, double probThr, double strongThr, SpadesNloptStopRule stopRule)
+        // null = not fitted; referenceAborts: the reference ends with an error there (CHECK_FATAL_ERROR(cov_.size() > 10), or the exception nlopt::opt::optimize
+        // throws on NLOPT_FAILURE, which Fit does not catch), as opposed to the EM cap below, where the reference would keep running
+        public static SpadesKmerModel? Fit(ulong[] cov, double probThr, double strongThr, SpadesNloptStopRule stopRule, out bool referenceAborts)
         {
             int n = cov.Length;
-            if (n <= 10) return null;
+            referenceAborts = n <= SpadesMinHistogramSizeExclusive;
+            if (referenceAborts) return null;
             ulong[] scov = Smooth3RS3R(cov);
             ulong valleyVal = scov[0];
             int idx = 1;
@@ -574,7 +586,10 @@ public static partial class SequenceAssembler
                 bool lastIter = Math.Abs(prevErrProb - errorProb) <= errProbThr;
                 double[] zz = z;
                 if (!NelderMead(xx => -LogLikeEm(xx, good, zz), x, lastIter ? 0 : 5 * 6 * it, stopRule))
+                {
+                    referenceAborts = true;
                     return null;
+                }
                 it++;
             }
 

@@ -100,13 +100,13 @@ public static partial class SequenceAssembler
     /// order of the <c>PathProcessor</c> paths of equal distance and coverage.</para>
     /// </summary>
     /// <param name="pairInfo">Result of <see cref="AssembleDeBruijnSpadesPairInfo"/>.</param>
-    /// <param name="options">Stage options; <c>null</c> = SPAdes defaults.</param>
+    /// <param name="options">Stage options; <c>null</c> = SPAdes defaults of the mode of <paramref name="pairInfo"/> (<see cref="SpadesPairInfoResult.Mode"/>, <see cref="SpadesDistanceEstimationOptions.ForMode"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="pairInfo"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A <c>VERIFY</c> of the reference fails (a library whose insert size does not exceed k + 2, which SPAdes aborts on).</exception>
     public static SpadesDistanceEstimationResult EstimateSpadesDistances(SpadesPairInfoResult pairInfo, SpadesDistanceEstimationOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(pairInfo);
-        options ??= new SpadesDistanceEstimationOptions();
+        options ??= SpadesDistanceEstimationOptions.ForMode(pairInfo.Mode);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ClusteredFilterThreshold);
         ArgumentOutOfRangeException.ThrowIfNegative(options.AmbiguousHaplomeThreshold);
         ArgumentOutOfRangeException.ThrowIfNegative(options.AmbiguousRelativeLengthThreshold);

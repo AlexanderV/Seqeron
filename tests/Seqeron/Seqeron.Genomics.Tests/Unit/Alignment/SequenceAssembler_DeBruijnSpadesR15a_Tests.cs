@@ -103,6 +103,6 @@ public class SequenceAssembler_DeBruijnSpadesR15a_Tests
         // SPAdes supports k up to 127; the default numbering has that limit, the explicit legacy mode has none
         var reads = new List<string> { new string('A', 10) + string.Concat(Enumerable.Range(0, 150).Select(i => "ACGT"[(i * 7 + i / 3) % 4])) };
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 129 }, disableRepeatResolution: true));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 129 }, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 129 }, 0.0, 0.0, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }, disableRepeatResolution: true));        // one read: no coverage model (F3900)
     }
 }

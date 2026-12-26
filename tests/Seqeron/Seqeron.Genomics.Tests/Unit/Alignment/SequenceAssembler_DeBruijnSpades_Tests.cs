@@ -74,7 +74,7 @@ public class SequenceAssembler_DeBruijnSpades_Tests
         var rng = new Random(11);
         string genome = new(Enumerable.Range(0, 300).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         var reads = new List<string>();
-        for (int i = 0; i + 50 <= genome.Length; i += 5)
+        for (int i = 0; i + 50 <= genome.Length; i += 2)        // every 2 bases: spades.py aborts on a coverage of at most 10 (F3900), which steps of 5 gave
             reads.Add(genome.Substring(i, 50));
         var result = AssembleDeBruijnSpades(reads, [15, 23]);
         Assert.That(result.Contigs, Has.Count.EqualTo(1));

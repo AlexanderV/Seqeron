@@ -40,6 +40,8 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 
 `fitted`, `converged`, `ecBound`, `trustedBound`, `estimatedMean`, `lowThreshold`, `genomeSize`, `meanCoverage`, `sdCoverage`, `histogram`.
 
+`fitted = false` for a histogram of at most 10 values is where `spades-core` aborts (`CHECK_FATAL_ERROR(cov_.size() > 10)`); the SPAdes assembly tools fail there with "Invalid kmer coverage histogram".
+
 ## Errors
 
 | Code | Message |
