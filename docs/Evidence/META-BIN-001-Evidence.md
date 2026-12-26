@@ -256,3 +256,18 @@ Assumptions → Recommendations → References).
 **Created:** 2026-02-04
 **Updated:** 2026-06-24 (added TETRA z-score signature evidence; CheckM marker QC left as honest residual)
 **Test Unit:** META-BIN-001
+
+---
+
+## Addendum (campaign B17, WP24): CONCOCT and MaxBin 2 reference implementations
+
+- CONCOCT 1.1.0 (BinPro/CONCOCT tag 1.1.0: `input.py`, `transform.py`, `vbgmm.pyx`, `c_vbgmm_fit.c`; bioconda build
+  run with scikit-learn 1.1.3 and GSL 2.7). Alneberg et al. (2014) Nat Methods 11:1144.
+- MaxBin 2.2.7 (bioconda `maxbin2-2.2.7`: `run_MaxBin.pl`, `_getmarker.pl`, `src/*.cpp`, prebuilt `src/MaxBin`,
+  `marker.hmm`). Wu, Simmons, Singer (2016) Bioinformatics 32:605. BSD-3-Clause-LBNL.
+- FragGeneScan 1.32 (MaxBin's gene caller): its README licenses it under the GNU General Public License, so it is not
+  ported into this MIT library; the marker hits are an input.
+
+Differential results: `tools/review/oracles/B17/concoct_oracle.py`, `maxbin_oracle.py`; numbers in
+`docs/Validation/review-2026-09/B17.md` (F78, F79).
+

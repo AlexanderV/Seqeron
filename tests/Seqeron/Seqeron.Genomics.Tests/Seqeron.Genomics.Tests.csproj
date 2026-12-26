@@ -15,6 +15,9 @@
     <!-- AMRFinderPlus fixture: a few records of the NCBI database (US government work) and the reports of amrfinder
          4.2.22 on them; built by tools/review/oracles/B17/amrfinder_fixture.py. -->
     <EmbeddedResource Include="TestData\AmrFinder\*" />
+    <EmbeddedResource Include="TestData\AmrFinderOrganism\*" />
+    <!-- amrfinder -g in the ten annotation formats: tools/review/oracles/B17/amrfinder_gff_oracle.py fixtures. -->
+    <EmbeddedResource Include="TestData\AmrGff\*" />
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Orthology\*.jsonl.gz" />
     <!-- PROTMOTIF-PROSITE-001: prosite.dat excerpt (attribution in the file) and the ps_scan.pl hits on it. -->
@@ -654,6 +657,9 @@
     <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
          (tools/review/oracles/B29/data_resources_oracle.py). -->
     <EmbeddedResource Include="TestData\RnaStructure\*.gz" />
+    <EmbeddedResource Include="TestData\Rgi\rgi_contig_cases.json.gz" />
+    <!-- META-RESIST-001 (B17): KMA 1.4.14 and RGI app/BWT.py outputs (tools/review/oracles/B17/kma_sam_fixture.py). -->
+    <EmbeddedResource Include="TestData\RgiBwt\*.json.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->

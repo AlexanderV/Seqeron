@@ -53,6 +53,8 @@ data do not determine α and `Alpha = 1` (not open) is returned.
 
 None. Fewer than 2 genomes yields a degenerate closed fit `(0, 0, false)`.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): With `presenceAbsence` (already clustered) a non-default `identityThreshold`, `sequenceType`, `emulateCdHitWordFilter` or `compareBothStrands`.
+
 ## Example
 
 **User Prompt:**

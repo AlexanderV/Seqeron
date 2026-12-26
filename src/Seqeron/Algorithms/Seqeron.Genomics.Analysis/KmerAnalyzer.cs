@@ -1825,12 +1825,16 @@ public static class KmerAnalyzer
 
         h1 ^= (ulong)len; h2 ^= (ulong)len;
         h1 += h2; h2 += h1;
-        h1 = FMix64(h1); h2 = FMix64(h2);
+        h1 = MurmurHash3Fmix64(h1); h2 = MurmurHash3Fmix64(h2);
         h1 += h2; h2 += h1;
         return (h1, h2);
     }
 
-    private static ulong FMix64(ulong k)
+    /// <summary>
+    /// The 64-bit finaliser <c>fmix64</c> of MurmurHash3 (Appleby, <c>MurmurHash3.cpp</c>; kraken2 <c>kv_store.h</c> applies it
+    /// to a minimizer as its hash).
+    /// </summary>
+    public static ulong MurmurHash3Fmix64(ulong k)
     {
         k ^= k >> 33;
         k *= 0xff51afd7ed558ccdUL;

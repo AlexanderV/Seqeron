@@ -26,7 +26,7 @@ CheckM-style completeness, contamination and strain heterogeneity of a genome bi
 |-----------|------|----------|-------------|
 | `genes` | object[] | No | The bin's predicted proteins (unique gene id + amino-acid sequence). |
 | `markerCounts` | object[] | No | Copy number of each marker found in the bin. |
-| `markerSet` | string | No | Bundled set: "bacteria" (default), "archaea" or "ribosomal". Ignored when hmmProfiles (genes) or markerSets (markerCounts) is given. |
+| `markerSet` | string | No | Bundled set: "bacteria" (default), "archaea" or "ribosomal". Rejected (other than "bacteria") when hmmProfiles (genes) or markerSets / checkmMarkerFile (markerCounts) is given. |
 | `hmmProfiles` | string[] | No | genes only: HMMER3 ASCII profile files (contents; each may hold several profiles), replacing the bundled HMMs. Marker id = accession, else name. |
 | `markerSets` | string[][] | No | Collocated marker sets (lists of marker ids). Default: one set per marker. |
 | `mergeAdjacentGenes` | boolean | No | genes only: merge hits to one marker on consecutive genes (CheckM default true). |
@@ -54,6 +54,8 @@ CheckM-style completeness, contamination and strain heterogeneity of a genome bi
 ## Errors
 
 Both or neither of genes / markerCounts, unknown markerSet, duplicate ids, unparsable profiles, and options of the other input mode are rejected. Rejected under the Strict limitation policy (META-BIN-001).
+
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `markerSet` other than "bacteria" when profiles or marker sets replace the bundled set; `mergeAdjacentGenes` false or a non-default `aaiStrainThreshold` with `markerCounts`; `checkmBinId` / `checkmSelectedMarkerSets` with a taxon (not lineage) marker file.
 
 ## Example
 

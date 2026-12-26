@@ -66,7 +66,7 @@ public class MetagenomicsAnalyzer_PointFinder_Tests
         ["genes_geneA/unknown"] = ("Mutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tNalidixic Acid, Ciprofloxacin\t111\ngeneA p.V17W\tGTG -> TGG\tV -> W\tUnknown\t-", "Chromosomal point mutations - Results\nSpecies: fixture\nGenes: geneA\nMapping methode: blast\n\n\nKnown Mutations\n\ngeneA\nMutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tNalidixic Acid, Ciprofloxacin\t111\n\n\nUnknown Mutations \n\ngeneA\nMutation\tNucleotide change\tAmino acid change\ngeneA p.V17W\tGTG -> TGG\tV -> W\n"),
     };
 
-    private static PointFinderDatabase Database(PointFinderTableFormat format = PointFinderTableFormat.Phenotypes)
+    internal static PointFinderDatabase Database(PointFinderTableFormat format = PointFinderTableFormat.Phenotypes)
         => PointFinderDatabase.Parse(GenesTxt, format == PointFinderTableFormat.Phenotypes ? Phenotypes : LegacyTable,
             Fasta, RnaGenesTxt, Classes, format);
 

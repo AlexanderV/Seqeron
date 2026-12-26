@@ -505,10 +505,11 @@ public static partial class MetagenomicsAnalyzer
         var hits = SearchMarkers(genes, markers, options);
         var quality = EstimateBinQualityFromMarkerCounts(markerSets, CountHits(hits));
 
-        // hmmerAligner.py: every copy of a multi-copy marker of the marker set is aligned to the profile (merged genes
-        // concatenated) and masked to the model columns.
+        // hmmerAligner.py: every copy of a multi-copy marker of the marker set is aligned to the profile with hmmalign
+        // (merged genes concatenated, a final '*' removed from every gene) and masked to the model columns.
         var inSets = markerSets.SelectMany(s => s.MarkerIds ?? []).ToHashSet(StringComparer.Ordinal);
-        var sequences = genes.ToDictionary(g => g.Name, g => g.Sequence, StringComparer.Ordinal);
+        var sequences = genes.ToDictionary(g => g.Name,
+            g => g.Sequence.EndsWith('*') ? g.Sequence[..^1] : g.Sequence, StringComparer.Ordinal);
         var aligned = new List<IReadOnlyList<string>>();
         foreach (var (id, copies) in hits)
         {
@@ -517,34 +518,14 @@ public static partial class MetagenomicsAnalyzer
 
             var hmm = markers.First(m => m.MarkerId == id).Hmm;
             aligned.Add(copies
-                .Select(copy => AlignToModel(hmm, copy.GeneIds.Count == 1
-                    ? sequences[copy.GeneIds[0]]
-                    : string.Concat(copy.GeneIds.Select(g => sequences[g].TrimEnd('*')))))
+                .Select(copy => AlignToModel(hmm, string.Concat(copy.GeneIds.Select(g => sequences[g]))))
                 .ToList());
         }
 
         return (quality with { StrainHeterogeneity = CalculateStrainHeterogeneity(aligned, aaiStrainThreshold) }, hits);
     }
 
-    // The model (match) columns of a sequence's alignment: the optimal-accuracy alignment of its best-scoring domain.
+    // The model (match) columns of a sequence's row in the hmmalign alignment (the columns CheckM keeps: GC RF "x").
     private static string AlignToModel(Plan7ProfileHmm hmm, string sequence)
-    {
-        var columns = new char[hmm.Length];
-        Array.Fill(columns, '-');
-        var domain = hmm.SearchSequence(sequence)?.Domains.MaxBy(d => d.Envelope.BitScore);
-        if (domain is null)
-            return new string(columns);
-
-        int column = domain.HmmFrom - 1, residue = 0;
-        foreach (char state in domain.StatePath)
-        {
-            char symbol = domain.AlignedTarget[residue++];
-            if (state == 'M')
-                columns[column++] = symbol;
-            else if (state == 'D')
-                column++;
-        }
-
-        return new string(columns);
-    }
+        => hmm.AlignSequence(sequence)?.MatchColumns ?? new string('-', hmm.Length);
 }

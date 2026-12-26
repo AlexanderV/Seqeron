@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 using Seqeron.Genomics.Alignment;
+using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.Metagenomics;
 using Seqeron.Genomics.Phylogenetics;
 
@@ -38,19 +39,19 @@ public partial class MetagenomicsTools
         int? minimizerLength = null,
         [Description("Minimizer mode: masked positions of the spaced seed (kraken2 --minimizer-spaces, default 7, at most minimizerLength/4).")]
         int minimizerSpaces = 7,
-        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored); overrides minimizerSpaces.")]
+        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored), instead of minimizerSpaces.")]
         string? spacedSeedTemplate = null,
         [Description("Minimizer mode: kraken2 --minimum-hit-groups (default 2).")]
         int minimumHitGroups = 2)
     {
+        CheckMinimizerParameters(minimizerLength, minimizerSpaces, spacedSeedTemplate);
+        RejectUnused(minimizerLength is null && minimumHitGroups != 2, nameof(minimumHitGroups), "needs minimizerLength");
+
         if (minimizerLength is int l)
             return new ClassifyReadsResult(ClassifyWithMinimizers(reads, kmerDatabase, ToTaxonomyTree(taxonomy),
                 MinimizerOptions(k, l, minimizerSpaces, spacedSeedTemplate), confidenceThreshold, paired, minimumHitGroups));
 
-        var dict = new Dictionary<string, int>(kmerDatabase.Count);
-        foreach (var entry in kmerDatabase)
-            dict[entry.Kmer] = entry.TaxonId;
-
+        var dict = ExactKmerDatabase(kmerDatabase, k ?? 31);
         var tree = ToTaxonomyTree(taxonomy);
         CheckMates(reads, paired);
         var classifications = (paired
@@ -59,6 +60,13 @@ public partial class MetagenomicsTools
             : MetagenomicsAnalyzer.ClassifyReads(
                 reads.Select(r => (r.Id, r.Sequence)), dict, tree, k ?? 31, confidenceThreshold)).ToList();
         return new ClassifyReadsResult(classifications);
+    }
+
+    private static void CheckMinimizerParameters(int? minimizerLength, int minimizerSpaces, string? spacedSeedTemplate)
+    {
+        RejectUnused(minimizerLength is null && minimizerSpaces != 7, nameof(minimizerSpaces), "needs minimizerLength");
+        RejectUnused(minimizerLength is null && spacedSeedTemplate is not null, nameof(spacedSeedTemplate), "needs minimizerLength");
+        RejectUnused(spacedSeedTemplate is not null && minimizerSpaces != 7, nameof(minimizerSpaces), "cannot be given with spacedSeedTemplate");
     }
 
     private static void CheckMates(IReadOnlyList<ReadInput> reads, bool paired)
@@ -86,13 +94,43 @@ public partial class MetagenomicsTools
         int minimumHitGroups)
     {
         CheckMates(reads, paired);
-        var database = new MetagenomicsAnalyzer.KrakenMinimizerDatabase(options, entries.ToDictionary(
-            e => MetagenomicsAnalyzer.KrakenMinimizerDatabase.EncodeLmer(e.Kmer), e => e.TaxonId));
+        var database = MinimizerDatabase(entries, options);
         return (paired
             ? MetagenomicsAnalyzer.ClassifyReadPairs(reads.Select(r => (r.Id, r.Sequence, r.Mate2!)),
                 database, taxonomy, confidenceThreshold, minimumHitGroups)
             : MetagenomicsAnalyzer.ClassifyReads(reads.Select(r => (r.Id, r.Sequence)),
                 database, taxonomy, confidenceThreshold, minimumHitGroups)).ToList();
+    }
+
+    // A database whose keys have another length matches nothing: reject it instead of reporting no hit.
+    private static void CheckKeyLength(IReadOnlyList<KmerDatabaseEntry> entries, int length, string parameter)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.Kmer?.Length != length)
+                throw new ArgumentException(
+                    $"Database key '{entry.Kmer}' does not have the {parameter} of {length} bases (kmerDatabase: a minimizer database needs minimizerLength; give the values it was built with).",
+                    nameof(entries));
+        }
+    }
+
+    private static Dictionary<string, int> ExactKmerDatabase(IReadOnlyList<KmerDatabaseEntry> entries, int k)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(k);
+        CheckKeyLength(entries, k, "k");
+        var database = new Dictionary<string, int>(entries.Count);
+        foreach (var entry in entries)
+            database[entry.Kmer] = entry.TaxonId;
+        return database;
+    }
+
+    private static MetagenomicsAnalyzer.KrakenMinimizerDatabase MinimizerDatabase(
+        IReadOnlyList<KmerDatabaseEntry> entries, MetagenomicsAnalyzer.KrakenMinimizerOptions options)
+    {
+        if (options.L is > 0 and <= 31) // other values are rejected by the database itself
+            CheckKeyLength(entries, options.L, "minimizerLength");
+        return new MetagenomicsAnalyzer.KrakenMinimizerDatabase(options, entries.ToDictionary(
+            e => MetagenomicsAnalyzer.KrakenMinimizerDatabase.EncodeLmer(e.Kmer), e => e.TaxonId));
     }
 
     /// <summary>
@@ -109,9 +147,10 @@ public partial class MetagenomicsTools
         int? minimizerLength = null,
         [Description("Minimizer mode: masked positions of the spaced seed (kraken2 --minimizer-spaces, default 7, at most minimizerLength/4).")]
         int minimizerSpaces = 7,
-        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored); overrides minimizerSpaces.")]
+        [Description("Minimizer mode: explicit seed template of minimizerLength characters 1 (compared) / 0 (ignored), instead of minimizerSpaces.")]
         string? spacedSeedTemplate = null)
     {
+        CheckMinimizerParameters(minimizerLength, minimizerSpaces, spacedSeedTemplate);
         var tree = ToTaxonomyTree(taxonomy);
         var inputs = referenceGenomes.Select(g => (g.TaxonId, g.Sequence));
         if (minimizerLength is int l)
@@ -184,7 +223,7 @@ public partial class MetagenomicsTools
         [Description("Sample 1 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample1,
         [Description("Name/identifier of sample 2.")] string sample2Name,
         [Description("Sample 2 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample2,
-        [Description("Optional rooted Newick tree with branch lengths whose tip names include every species of both samples; enables UniFrac.")]
+        [Description("Optional rooted Newick tree with a branch length on every non-root node, whose tip names include every species of both samples; enables UniFrac.")]
         string? treeNewick = null)
     {
         var first = ToAbundanceDict(sample1);
@@ -201,11 +240,23 @@ public partial class MetagenomicsTools
             Defined(r.WeightedUniFracDistance), Defined(r.NormalizedWeightedUniFracDistance));
     }
 
+    // The depths of a contig; empty (no coverage row) when allowed.
+    private static IReadOnlyList<double> ContigDepths(ContigInput contig, bool required)
+    {
+        if (contig.Depths is { } depths)
+            return depths;
+        if (contig.Coverage is { } coverage)
+            return new[] { coverage };
+        return required
+            ? throw new ArgumentException($"Contig '{contig.ContigId}' has no coverage or depths.")
+            : Array.Empty<double>();
+    }
+
     /// <summary>
     /// Bin contigs into MAGs with MetaBAT 2 and list the contigs left out of every bin.
     /// </summary>
     [McpServerTool(Name = "bin_contigs", Title = "Metagenomics — Bin Contigs (MAG)", ReadOnly = true)]
-    [Description("Cluster contigs into metagenome-assembled genomes with MetaBAT 2 (Kang 2019; metabat2 2.15), which chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Depths come from depthFile (jgi_summarize_bam_contig_depths output) or from each contig's depths / coverage. Also returns the contigs in no bin (unbinned), shorter than 1000 bp (tooShort) and rejected for their depth (lowDepth). completeness and contamination are null: they need marker genes (estimate_bin_quality). With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
+    [Description("Cluster contigs into metagenome-assembled genomes. algorithm metabat2 (default) or concoct (CONCOCT 1.1.0: k-mer composition + coverage, PCA, variational Bayesian Gaussian mixture; returns NoCoverage contigs as unbinned) or maxbin2 (MaxBin 2.2.7: seed contigs from single-copy marker-gene hits given in markerDomtblout, EM on tetranucleotide distance and per-sample abundance, recursive re-binning; per-bin abundance and marker completeness in maxBinBins; instead of markerDomtblout, markerHmm and markerProteins run the hmmsearch step here). MetaBAT 2 (Kang 2019; metabat2 2.15) chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Depths come from depthFile (jgi_summarize_bam_contig_depths output) or from each contig's depths / coverage. Also returns the contigs in no bin (unbinned), shorter than 1000 bp (tooShort) and rejected for their depth (lowDepth). completeness and contamination are null: they need marker genes (estimate_bin_quality). With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs (a database built with minimizerLength needs the same k, minimizerLength and seed here); otherwise it is empty.")]
     public static BinContigsResult BinContigs(
         [Description("Contigs with sequences. Without depthFile each contig needs coverage (one sample) or depths (mean depth per sample; [] = composition only), optionally depthVariances (per sample; omitted = variance equals mean).")] IReadOnlyList<ContigInput> contigs,
         [Description("Minimum total bin length to be reported, in bp (metabat2 -s, default 200000).")] long minBinSize = 200_000,
@@ -215,13 +266,55 @@ public partial class MetagenomicsTools
         [Description("depthFile has only contigName and mean depths, no length/total/variance columns (metabat2 --cvExt).")] bool depthFileMeanOnly = false,
         [Description("Optional canonical-k-mer→taxon-id database (build_kmer_database) for predictedTaxonomy; needs taxonomy.")] IReadOnlyList<KmerDatabaseEntry>? kmerDatabase = null,
         [Description("Taxonomy tree nodes of kmerDatabase (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput>? taxonomy = null,
-        [Description("k-mer length of kmerDatabase (default 31).")] int k = 31,
-        [Description("BAT f: a taxon needs more than this fraction of the bin's vote weight, [0, 1) (default 0.3).")] double taxonomySupport = MetagenomicsAnalyzer.DefaultBinTaxonomySupport)
+        [Description("k-mer length of kmerDatabase (default 31; 35 when minimizerLength is given).")] int? k = null,
+        [Description("BAT f: a taxon needs more than this fraction of the bin's vote weight, [0, 1) (default 0.3).")] double taxonomySupport = MetagenomicsAnalyzer.DefaultBinTaxonomySupport,
+        [Description("Binner: metabat2 (default), concoct or maxbin2.")] string algorithm = "metabat2",
+        [Description("concoct only: its options (defaults are those of the concoct command). The seed parameter sets options.seed (a different non-default options.seed is rejected); minBinSize and minContig are rejected.")] MetagenomicsAnalyzer.ConcoctOptions? concoct = null,
+        [Description("maxbin2 only, required: the table of hmmsearch --domtblout --cut_tc of MaxBin's marker.hmm (or -E 1e-3 of bacar_marker.hmm) against the proteins FragGeneScan predicts, named <contig>_<start>_<end>_<+|->.")] string? markerDomtblout = null,
+        [Description("maxbin2 only: its options (defaults are those of run_MaxBin.pl; markerCount 40 for bacar_marker.hmm). minBinSize, minContig and seed are rejected.")] MetagenomicsAnalyzer.MaxBinOptions? maxbin = null,
+        [Description("maxbin2 only, instead of markerDomtblout: content of MaxBin's marker.hmm (or bacar_marker.hmm), HMMER3 ASCII; with markerProteins.")] string? markerHmm = null,
+        [Description("maxbin2 only, with markerHmm: proteins predicted on the contigs (FragGeneScan in MaxBin), geneId <contig>_<start>_<end>_<+|->.")] IReadOnlyList<ProteinInput>? markerProteins = null,
+        [Description("markerHmm only: true (default) = hmmsearch --cut_tc (marker.hmm, 107 genes); false = -E 1e-3 (bacar_marker.hmm; set maxbin.markerCount 40).")] bool markerTrustedCutoffs = true,
+        [Description("kmerDatabase is a Kraken 2 minimizer database (build_kmer_database with minimizerLength): the minimizer length l.")] int? minimizerLength = null,
+        [Description("Minimizer database: masked positions of the spaced seed (default 7).")] int minimizerSpaces = 7,
+        [Description("Minimizer database: explicit seed template of minimizerLength characters 1 / 0, instead of minimizerSpaces.")] string? spacedSeedTemplate = null,
+        [Description("Minimizer database: kraken2 --minimum-hit-groups (default 2).")] int minimumHitGroups = 2)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         if (kmerDatabase is null != taxonomy is null)
             throw new ArgumentException("Supply kmerDatabase and taxonomy together.", nameof(kmerDatabase));
         ArgumentOutOfRangeException.ThrowIfNegative(seed);
+
+        if (algorithm is not ("metabat2" or "concoct" or "maxbin2"))
+            throw new ArgumentException($"Unknown algorithm '{algorithm}' (metabat2, concoct or maxbin2).", nameof(algorithm));
+        if (concoct is not null && algorithm != "concoct")
+            throw new ArgumentException("concoct options need algorithm concoct.", nameof(concoct));
+        bool search = markerHmm is not null || markerProteins is not null;
+        if ((maxbin is not null || markerDomtblout is not null || search) && algorithm != "maxbin2")
+            throw new ArgumentException("maxbin options, markerDomtblout, markerHmm and markerProteins need algorithm maxbin2.", nameof(maxbin));
+        if (search && (markerHmm is null || markerProteins is null))
+            throw new ArgumentException("markerHmm and markerProteins go together.", nameof(markerHmm));
+        if (algorithm == "maxbin2" && (markerDomtblout is null) != search)
+            throw new ArgumentException("algorithm maxbin2 needs either markerDomtblout or markerHmm with markerProteins.", nameof(markerDomtblout));
+        if (!markerTrustedCutoffs && !search)
+            throw new ArgumentException("markerTrustedCutoffs needs markerHmm.", nameof(markerTrustedCutoffs));
+        if (minimizerLength is null ? spacedSeedTemplate is not null : kmerDatabase is null)
+            throw new ArgumentException("The minimizer parameters need minimizerLength and kmerDatabase.", nameof(minimizerLength));
+        CheckMinimizerParameters(minimizerLength, minimizerSpaces, spacedSeedTemplate);
+        RejectUnused(minimizerLength is null && minimumHitGroups != 2, nameof(minimumHitGroups), "needs minimizerLength");
+        RejectUnused(kmerDatabase is null && k is not null, nameof(k), "needs kmerDatabase");
+        RejectUnused(kmerDatabase is null && taxonomySupport != MetagenomicsAnalyzer.DefaultBinTaxonomySupport,
+            nameof(taxonomySupport), "needs kmerDatabase");
+        RejectUnused(depthFile is null && depthFileMeanOnly, nameof(depthFileMeanOnly), "needs depthFile");
+        RejectUnused(algorithm != "metabat2" && minBinSize != 200_000, nameof(minBinSize), "applies to algorithm metabat2 only");
+        RejectUnused(algorithm != "metabat2" && minContig != 2500, nameof(minContig), "applies to algorithm metabat2 only");
+        RejectUnused(algorithm == "maxbin2" && seed != 1, nameof(seed), "is not used by algorithm maxbin2");
+        RejectUnused(concoct is not null && concoct.Seed != 1 && concoct.Seed != seed, nameof(concoct),
+            "seed contradicts the seed parameter, which sets the seed");
+        RejectUnused(algorithm != "metabat2" && depthFile is null && contigs.Any(c => c.DepthVariances is not null),
+            nameof(contigs), "depthVariances apply to algorithm metabat2 only");
+        RejectUnused(depthFile is null && contigs.Any(c => c.Coverage is not null && c.Depths is not null),
+            nameof(contigs), "must give either coverage or depths for a contig, not both");
 
         IEnumerable<MetagenomicsAnalyzer.MetaBatContig> records;
         if (depthFile is null)
@@ -229,9 +322,7 @@ public partial class MetagenomicsTools
             records = contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(
                 c.ContigId,
                 c.Sequence,
-                c.Depths ?? (c.Coverage is { } coverage
-                    ? new[] { coverage }
-                    : throw new ArgumentException($"Contig '{c.ContigId}' has no coverage or depths.")),
+                ContigDepths(c, required: algorithm != "concoct"),
                 c.DepthVariances));
         }
         else
@@ -242,26 +333,67 @@ public partial class MetagenomicsTools
                 MetagenomicsAnalyzer.ParseMetaBatDepthTable(reader, depthFileMeanOnly));
         }
 
-        var options = new MetagenomicsAnalyzer.MetaBat2Options
+        IReadOnlyList<MetagenomicsAnalyzer.GenomeBin> found;
+        IReadOnlyList<string> unbinned, tooShort, lowDepth = [];
+        IReadOnlyList<MaxBinBinSummary>? maxBinBins = null;
+        if (algorithm == "maxbin2")
         {
-            MinContig = minContig,
-            MinClusterSize = minBinSize,
-            Seed = (uint)seed,
-        };
-        var binning = MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned(records, options);
+            var result = MetagenomicsAnalyzer.BinContigsMaxBin(
+                records.Select(r => new MetagenomicsAnalyzer.MaxBinContig(r.ContigId, r.Sequence, r.MeanDepths)),
+                search
+                    ? FindMarkerHits(markerHmm!, markerProteins!, markerTrustedCutoffs)
+                    : MetagenomicsAnalyzer.ParseHmmsearchDomtblout(markerDomtblout!),
+                maxbin);
+            (found, unbinned, tooShort) = (result.Bins.Select(b => b.Bin).ToList(), result.Unbinned, result.TooShort);
+            maxBinBins = result.Bins
+                .Select(b => new MaxBinBinSummary(b.Bin.BinId, b.Abundance, b.MarkerCompleteness, b.GenomeSize, b.GcPercent))
+                .ToList();
+        }
+        else if (algorithm == "concoct")
+        {
+            var result = MetagenomicsAnalyzer.BinContigsConcoct(
+                records.Select(r => new MetagenomicsAnalyzer.ConcoctContig(
+                    r.ContigId, r.Sequence, r.MeanDepths.Count == 0 ? null : r.MeanDepths)),
+                (concoct ?? new MetagenomicsAnalyzer.ConcoctOptions()) with { Seed = seed });
+            (found, unbinned, tooShort) = (result.Bins, result.NoCoverage, result.TooShort);
+        }
+        else
+        {
+            var result = MetagenomicsAnalyzer.BinContigsMetaBat2WithUnbinned(records, new MetagenomicsAnalyzer.MetaBat2Options
+            {
+                MinContig = minContig,
+                MinClusterSize = minBinSize,
+                Seed = (uint)seed,
+            });
+            (found, unbinned, tooShort, lowDepth) = (result.Bins, result.Unbinned, result.TooShort, result.LowDepth);
+        }
 
-        var bins = binning.Bins;
+        var bins = found;
         if (kmerDatabase is not null)
         {
-            var database = new Dictionary<string, int>(kmerDatabase.Count);
-            foreach (var entry in kmerDatabase)
-                database[entry.Kmer] = entry.TaxonId;
-            bins = MetagenomicsAnalyzer.AssignBinTaxonomy(
-                bins, contigs.Select(c => (c.ContigId, c.Sequence)), database, ToTaxonomyTree(taxonomy!), k, taxonomySupport)
+            var sequences = contigs.Select(c => (c.ContigId, c.Sequence));
+            var tree = ToTaxonomyTree(taxonomy!);
+            bins = (minimizerLength is int l
+                ? MetagenomicsAnalyzer.AssignBinTaxonomy(bins, sequences,
+                    MinimizerDatabase(kmerDatabase, MinimizerOptions(k, l, minimizerSpaces, spacedSeedTemplate)),
+                    tree, taxonomySupport, minimumHitGroups)
+                : MetagenomicsAnalyzer.AssignBinTaxonomy(bins, sequences,
+                    ExactKmerDatabase(kmerDatabase, k ?? 31), tree, k ?? 31, taxonomySupport))
                 .ToList();
         }
 
-        return new BinContigsResult(bins, binning.Unbinned, binning.TooShort, binning.LowDepth);
+        return new BinContigsResult(bins, unbinned, tooShort, lowDepth, maxBinBins);
+    }
+
+    private static IReadOnlyList<MetagenomicsAnalyzer.MaxBinMarkerHit> FindMarkerHits(
+        string markerHmm, IReadOnlyList<ProteinInput> proteins, bool trustedCutoffs)
+    {
+        using var reader = new StringReader(markerHmm);
+        var markers = Plan7ProfileHmm.ParseAll(reader).ToList();
+        if (markers.Count == 0)
+            throw new ArgumentException("markerHmm holds no profile.", nameof(markerHmm));
+        return MetagenomicsAnalyzer.FindMaxBinMarkerHits(
+            proteins.Select(p => (p.GeneId, p.ProteinSequence)).ToList(), markers, trustedCutoffs);
     }
 
     /// <summary>
@@ -280,6 +412,11 @@ public partial class MetagenomicsTools
     {
         if (functionDatabase is null == referenceProteins is null)
             throw new ArgumentException("Supply exactly one of functionDatabase or referenceProteins.", nameof(functionDatabase));
+
+        bool motifs = referenceProteins is null;
+        RejectUnused(motifs && maxEValue != MetagenomicsAnalyzer.DefaultFunctionalMaxEValue, nameof(maxEValue), "needs referenceProteins");
+        RejectUnused(motifs && compositionBasedStatistics != 2, nameof(compositionBasedStatistics), "needs referenceProteins");
+        RejectUnused(motifs && segFilterQuery, nameof(segFilterQuery), "needs referenceProteins");
 
         var inputs = proteins.Select(p => (p.GeneId, p.ProteinSequence));
         if (referenceProteins is not null)
@@ -347,6 +484,14 @@ public partial class MetagenomicsTools
         if (databases != 1)
             throw new ArgumentException("Supply exactly one of resistanceDatabase, referenceGenes, proteinModels or rgiModels.", nameof(resistanceDatabase));
 
+        bool search = referenceGenes is not null;
+        RejectUnused(!search && identityThreshold != MetagenomicsAnalyzer.DefaultResistanceIdentityThreshold, nameof(identityThreshold), "needs referenceGenes");
+        RejectUnused(!search && coverageThreshold != MetagenomicsAnalyzer.DefaultResistanceCoverageThreshold, nameof(coverageThreshold), "needs referenceGenes");
+        RejectUnused(!search && wordSize != MetagenomicsAnalyzer.DefaultResistanceWordSize, nameof(wordSize), "needs referenceGenes");
+        RejectUnused(!search && allowedOverlap != MetagenomicsAnalyzer.DefaultResistanceAllowedOverlap, nameof(allowedOverlap), "needs referenceGenes");
+        RejectUnused(includeLoose && proteinModels is null && rgiModels is null, nameof(includeLoose), "needs proteinModels or rgiModels");
+        RejectUnused(includeNudge && rgiModels is null, nameof(includeNudge), "needs rgiModels");
+
         var inputs = genes.Select(g => (g.GeneId, g.Sequence));
         IEnumerable<ResistanceGeneItem> items;
         if (referenceGenes is not null)
@@ -395,25 +540,34 @@ public partial class MetagenomicsTools
     private static IEnumerable<ResistanceGeneItem> SearchRgiModels(
         IEnumerable<(string, string)> queries, IReadOnlyList<RgiModelEntry> rgiModels, bool includeLoose, bool includeNudge)
     {
-        var models = rgiModels.Select(e => new MetagenomicsAnalyzer.RgiModel(
-            ParseRgiModelType(e.ModelType),
-            e.Id, e.Sequence, e.Name, e.AntibioticClass, e.BitScoreCutoff)
-        {
-            Snps = e.Snps ?? [],
-        }).ToList();
+        var models = ToRgiModels(rgiModels);
 
         var hits = models.Exists(m => m.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant)
             ? MetagenomicsAnalyzer.FindResistanceGenesByRrnaModels(queries, models, includeLoose, includeNudge)
             : MetagenomicsAnalyzer.FindResistanceGenesByProteinModels(queries, models, includeLoose, includeNudge);
 
-        return hits.Select(h => new ResistanceGeneItem(h.QueryId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
+        return hits.Select(h => ToRgiItem(h, rgiModels));
+    }
+
+    private static List<MetagenomicsAnalyzer.RgiModel> ToRgiModels(IReadOnlyList<RgiModelEntry> rgiModels) =>
+        rgiModels.Select(e => new MetagenomicsAnalyzer.RgiModel(
+            ParseRgiModelType(e.ModelType),
+            e.Id, e.Sequence, e.Name, e.AntibioticClass, e.BitScoreCutoff)
+        {
+            Snps = e.Snps ?? [],
+            DnaSequence = e.DnaSequence,
+            IsPartial = e.IsPartial,
+        }).ToList();
+
+    private static ResistanceGeneItem ToRgiItem(
+        MetagenomicsAnalyzer.RgiModelHit h, IReadOnlyList<RgiModelEntry> rgiModels) =>
+        new(h.QueryId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
             h.Coverage, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd,
             ReverseStrand: h.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant ? h.IsReverseStrand : null,
             ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue,
             ModelType: rgiModels.First(e => e.Id == h.ModelId).ModelType,
             Mutation: h.Mutation is { } m ? $"{m.Original}{m.ReferencePosition}{m.Change}" : null,
-            Nudged: h.Nudged));
-    }
+            Nudged: h.Nudged);
 
     /// <summary>
     /// Test for differential taxon abundance between two condition groups using
@@ -449,6 +603,8 @@ public partial class MetagenomicsTools
             UseAdjustedPValue = useAdjustedPValue
         };
 
+        RejectUnused(transform != "clr" && pseudocount != 0.5, nameof(pseudocount), "needs transform clr");
+
         var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, options)
             .Select(t => new DifferentialAbundanceItem(t.Taxon, t.Log2FoldChange, t.PValue, t.Significant, t.AdjustedPValue))
             .ToList();
@@ -466,8 +622,8 @@ public partial class MetagenomicsTools
         [Description("Monte-Carlo Dirichlet instances per sample (default 128).")] int monteCarloSamples = 128,
         [Description("Log-ratio denominator: \"all\" (default, CLR), \"iqlr\", \"zero\", \"lvha\" or \"median\".")] string denominator = "all",
         [Description("Paired design: sample i of condition 1 pairs with sample i of condition 2 (default false).")] bool paired = false,
-        [Description("Scale uncertainty of ALDEx2's default scale model (gamma); omit for none. The denominator is then not used.")] double? gamma = null,
-        [Description("Taxa forming the denominator; overrides denominator.")] IReadOnlyList<string>? denominatorTaxa = null,
+        [Description("Scale uncertainty of ALDEx2's default scale model (gamma); omit for none. No denominator is then used (denominator and denominatorTaxa are rejected).")] double? gamma = null,
+        [Description("Taxa forming the denominator, instead of denominator (a non-default denominator is then rejected).")] IReadOnlyList<string>? denominatorTaxa = null,
         [Description("Seed of the Monte-Carlo draws (default 1).")] int seed = 1)
     {
         var options = new MetagenomicsAnalyzer.Aldex2Options
@@ -487,6 +643,10 @@ public partial class MetagenomicsTools
             Paired = paired,
             Gamma = gamma
         };
+
+        RejectUnused(gamma is not null && denominatorTaxa is { Count: > 0 }, nameof(denominatorTaxa), "cannot be given with gamma");
+        RejectUnused(denominator != "all" && (gamma is not null || denominatorTaxa is { Count: > 0 }), nameof(denominator),
+            "is not used with gamma or denominatorTaxa");
 
         var c1 = condition1Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
         var c2 = condition2Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
@@ -850,6 +1010,13 @@ public partial class MetagenomicsTools
 
     #region Helpers
 
+    // An argument that cannot affect the result is rejected instead of being ignored silently.
+    private static void RejectUnused(bool given, string parameter, string requirement)
+    {
+        if (given)
+            throw new ArgumentException($"{parameter} {requirement}.", parameter);
+    }
+
     private static PanGenomeAnalyzer.GeneSequenceType ParseSequenceType(string? sequenceType)
         => sequenceType?.ToLowerInvariant() switch
         {
@@ -875,6 +1042,12 @@ public partial class MetagenomicsTools
 
         if (presenceAbsence is not null)
         {
+            const string needs = "needs genomes (presenceAbsence rows are already clustered)";
+            RejectUnused(identityThreshold != 0.9, nameof(identityThreshold), needs);
+            RejectUnused(type != PanGenomeAnalyzer.GeneSequenceType.Auto, nameof(sequenceType), needs);
+            RejectUnused(emulateCdHitWordFilter, nameof(emulateCdHitWordFilter), needs);
+            RejectUnused(!compareBothStrands, nameof(compareBothStrands), needs);
+
             if (presenceAbsence.Select(r => r.GenomeId).Distinct(StringComparer.Ordinal).Count() != presenceAbsence.Count)
                 throw new ArgumentException("Genome ids of presenceAbsence must be unique", nameof(presenceAbsence));
             var rows = new List<PanGenomeAnalyzer.GenePresenceRow>(presenceAbsence.Count);

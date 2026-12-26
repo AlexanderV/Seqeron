@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_sift",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "VariantAnnotator.PredictSift",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.Sift.cs",
+  "description": "SIFT / SIFT 4G score of amino-acid substitutions from a caller-supplied alignment of homologous proteins (no homolog search).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Query protein (20 standard amino acids)"
+      },
+      "homologs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Homologs aligned to the query, same length, '-' or 'X' for gaps, closest first"
+      },
+      "substitutions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Substitutions such as K2S"
+      },
+      "maxSequenceIdentity": {
+        "type": "number",
+        "default": 100,
+        "description": "Homologs at least this % identical to the query are dropped"
+      },
+      "medianThreshold": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Add homologs only until the median conservation is at most this; omitted = all"
+      }
+    },
+    "required": [
+      "query",
+      "homologs",
+      "substitutions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "totalSequences": {
+        "type": "integer"
+      },
+      "predictions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "substitution": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            },
+            "prediction": {
+              "type": "string",
+              "enum": [
+                "Tolerated",
+                "Deleterious"
+              ]
+            },
+            "medianSequenceInformation": {
+              "type": "number"
+            },
+            "sequencesAtPosition": {
+              "type": "integer"
+            },
+            "totalSequences": {
+              "type": "integer"
+            },
+            "referenceResidueWarning": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "substitution",
+            "position",
+            "score",
+            "prediction",
+            "medianSequenceInformation",
+            "sequencesAtPosition",
+            "totalSequences",
+            "referenceResidueWarning"
+          ]
+        }
+      }
+    },
+    "required": [
+      "totalSequences",
+      "predictions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "query cannot be empty / contains a non-standard residue"
+    },
+    {
+      "code": 1001,
+      "message": "A homolog is not as long as the query"
+    },
+    {
+      "code": 1001,
+      "message": "A substitution does not match the query residue"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four-sequence alignment",
+      "input": {
+        "query": "GHEEWPEFSCMRKCMW",
+        "homologs": [
+          "GXEEWXXXXXMRKCMW",
+          "GHEEPPEFSCMRKCGW",
+          "XXXXWPEFSCMXXXXX",
+          "GHEEWPEFSCMRKCMX",
+          "GREWWPEFSKMRKCMW",
+          "GHEEWPEFSCMXXXXM",
+          "XXXXXXEFSCMRKCMX",
+          "GHEEWPEFSCMRKCMW",
+          "GHEEWPEFSCMRKCMW"
+        ],
+        "substitutions": [
+          "H2A",
+          "G1A"
+        ],
+        "medianThreshold": 3.0
+      },
+      "output": {
+        "totalSequences": 4,
+        "predictions": [
+          {
+            "substitution": "H2A",
+            "position": 2,
+            "score": 0.1927111549,
+            "prediction": "Tolerated",
+            "medianSequenceInformation": 4.321928,
+            "sequencesAtPosition": 4,
+            "totalSequences": 4,
+            "referenceResidueWarning": false
+          },
+          {
+            "substitution": "G1A",
+            "position": 1,
+            "score": 0.0,
+            "prediction": "Deleterious",
+            "medianSequenceInformation": 4.321928,
+            "sequencesAtPosition": 4,
+            "totalSequences": 4,
+            "referenceResidueWarning": false
+          }
+        ]
+      }
+    }
+  ]
+}

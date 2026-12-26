@@ -65,16 +65,31 @@ For a **per-taxon test across two condition groups** (not a single pairwise dist
 
 ## Binning (`bin_contigs`)
 
-MetaBAT 2 (port of 2.15, Kang 2019); the number of bins comes from the data. Input
+`algorithm` selects `metabat2` (default), `concoct` or `maxbin2`; options of one binner are rejected with another.
+
+**`metabat2`** — MetaBAT 2 (port of 2.15, Kang 2019); the number of bins comes from the data. Input
 `contigs=[{contigId,sequence,coverage?,depths?,depthVariances?}]` or a `depthFile`
 (`jgi_summarize_bam_contig_depths`); `minContig` (default 2500), `minBinSize` (default 200000), `seed` (default 1).
 Output: bins (`contigIds`, `totalLength`, `gcContent`, `coverage`) and the `unbinned` / `tooShort` / `lowDepth`
 contigs. `completeness`/`contamination` are null: estimate them from marker genes. `predictedTaxonomy` is empty
 unless `kmerDatabase` + `taxonomy` are passed (BAT vote over the contigs' Kraken classifications; C#:
-`AssignBinTaxonomy`).
+`AssignBinTaxonomy`; a minimizer database also needs its `k`, `minimizerLength` and seed).
 
-**Marker-gene quality (C# API only) — ⚠ META-BIN-001, min mode `Moderate`.**
-`EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `…FromGenes` apply CheckM's formulas and hit rules to the
+**`concoct`** — CONCOCT 1.1.0: canonical k-mer composition + log coverage, PCA, variational Gaussian mixture. Coverage from
+`coverage` / `depths` or `depthFile` (means). Options `concoct` = `{clusters=400, kmerLength=4, lengthThreshold=1000,
+readLength=100, totalPercentagePca=90, iterations=500, noCoverageNormalization, noTotalCoverage}`; `seed` applies,
+`minContig` / `minBinSize` do not. Short contigs are `tooShort`, long contigs without coverage `unbinned`; `binId` is
+`bin.<cluster id>`. CONCOCT's scripts around it are separate tools: `cut_up_contigs` (then compute coverage for the parts,
+bin them) and `merge_cutup_clustering` (the parts' `{contigId, clusterId}` back to contigs).
+
+**`maxbin2`** — MaxBin 2.2.7: marker-gene seeded EM with recursion. Needs `markerDomtblout` (`hmmsearch --domtblout
+--cut_tc` of MaxBin's `marker.hmm` against proteins named `<contig>_<start>_<end>_<+|->`). Options `maxbin` =
+`{minContigLength=1000, maxIterations=50, probabilityThreshold=0.5, minBinSize=100000, markerCount=107}`. It fails
+when the hits give fewer than two seed contigs. Instead of the table, `markerHmm` + `markerProteins` run the search here. FragGeneScan (GPL) and `marker.hmm` are not shipped. Also returns
+`maxBinBins` (abundance, marker completeness, genome size, GC).
+
+**Marker-gene quality (`estimate_bin_quality` or C#) — ⚠ META-BIN-001, min mode `Moderate`.**
+`EstimateBinQualityFromMarkerCounts` / `…FromMarkers` / `AssessBinFromGenes` apply CheckM's formulas and hit rules to the
 bundled **domain-level** marker sets (or caller-supplied lineage sets) and **throw
 `SeqeronLimitationException` under `Strict`**: stop and report the limitation. `bin_contigs` itself is not guarded.
 Source of truth: [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md);
@@ -91,7 +106,8 @@ algorithm: [`docs/algorithms/Metagenomics/Genome_Binning.md`](../../../../docs/a
 - **`find_resistance_genes`** — supply exactly one of `resistanceDatabase` (exact marker motifs, either
   strand), `referenceGenes` (ResFinder acquired-gene search of nucleotide contigs: identity 0.90 / coverage
   0.60 defaults, genes shorter than `wordSize` 28 cannot be hit) or `proteinModels` (CARD RGI protein homolog
-  model: Perfect / Strict / Loose). Databases are caller-supplied; no mutation models
+  model: Perfect / Strict / Loose) or `rgiModels` (also protein variant, overexpression and rRNA gene variant models).
+  Point mutations: `find_point_mutations`, `find_amr_elements` with `organism`. Databases are caller-supplied
   ([`Antibiotic_Resistance_Detection.md`](../../../../docs/algorithms/Metagenomics/Antibiotic_Resistance_Detection.md)).
 
 ## Pan-genome (PanGenomeAnalyzer) — comparative multi-genome

@@ -79,6 +79,10 @@ public partial class MetagenomicsTools
             PAdjustMethod = ParsePAdjust(pAdjustMethod)
         };
 
+        bool sampling = options.Method == MetagenomicsAnalyzer.LengthBiasMethod.Sampling;
+        RejectUnused(!sampling && replicates != 2000, nameof(replicates), "needs method sampling");
+        RejectUnused(!sampling && seed != 1, nameof(seed), "needs method sampling");
+
         var items = MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased(selectedGenes, ToPathwayDatabase(pathways), lengths, options)
             .Select(r => new LengthBiasedEnrichmentItem(r.Pathway, r.Overlap, r.PathwaySize, r.QuerySize, r.BackgroundSize,
                 r.PValue, r.UnderRepresentedPValue, r.AdjustedPValue))
