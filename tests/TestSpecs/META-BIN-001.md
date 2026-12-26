@@ -315,3 +315,10 @@ BED lines and merged clusters equal to the output of the CONCOCT 1.1.0 scripts; 
 `tools/review/oracles/B17/concoct_cutup_oracle.py`. `AssignBinTaxonomy` with a minimizer database
 (`MetagenomicsAnalyzer_BinTaxonomy_Tests.cs`). MCP: `CutUpContigsTests`,
 `BinContigs_MinimizerDatabase_MatchesLibraryAndIsNotReadAsExactKmers`, `BinContigs_MaxBin2_SearchesMarkerProfiles`.
+
+## Shared libstdc++ ports (B10 F4000-F4005)
+
+`Unit/Alignment/Libstdcxx_SharedPorts_Tests`: `Sort_OrdersTiesAsStdSort`, `Sort_UnderTheQuicksortAdversary_MakesTheComparisonsOfStdSort`,
+`PushHeapAndPopHeap_PopTiesAsStdPriorityQueue`, `StringKeys_HashAndIterationOrderAsLibstdcxx`,
+`IntegerKeys_ResetMapIteratesAsANewStdUnorderedMap`, `BwaRegionFilter_EqualsBothFormerConditions`. Numbers: g++ 13.3
+(`tools/review/oracles/B10/libstdcxx_ports_oracle.py`).

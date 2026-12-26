@@ -1020,12 +1020,12 @@ public static partial class SequenceAssembler
     private static void HammerPush(List<HammerState> h, HammerState x)
     {
         h.Add(x);
-        StlHeap.Push(h, HammerStateLess);
+        LibstdcxxSort.PushHeap(h, HammerStateLess);
     }
 
     private static void HammerPop(List<HammerState> h)
     {
-        StlHeap.Pop(h, HammerStateLess);
+        LibstdcxxSort.PopHeap(h, HammerStateLess);
         h.RemoveAt(h.Count - 1);
     }
 

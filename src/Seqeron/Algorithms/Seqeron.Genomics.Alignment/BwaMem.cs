@@ -1460,13 +1460,21 @@ public sealed partial class BwaMemIndex
         var res = new List<BwaMemRegion>();
         foreach (var p in regions)
         {
-            if (p.Score < opt.MinOutputScore) continue;
-            if (p.Secondary >= 0 && (p.IsAlt || (p.Secondary < int.MaxValue && p.Score < regions[p.Secondary].Score * opt.DropRatio))) continue;
-            res.Add(p);
+            int primaryScore = p.Secondary >= 0 && p.Secondary < int.MaxValue && !p.IsAlt ? regions[p.Secondary].Score : 0;
+            if (IsReportedRegion(opt, p.Score, p.Secondary, p.IsAlt, primaryScore)) res.Add(p);
         }
 
         return res;
     }
+
+    /// <summary>The region filter of <c>mem_reg2sam</c> with <c>-a</c>, shared with the SAM writer (which also drops every secondary region without <c>-a</c>).</summary>
+    /// <param name="opt">Options (<c>T</c>, <c>drop_ratio</c>).</param>
+    /// <param name="score">Score of the region.</param>
+    /// <param name="secondary">Index of its primary region; negative for a primary region, <see cref="int.MaxValue"/> when the primary is not in the list.</param>
+    /// <param name="isAlt">Whether the region is on an ALT contig.</param>
+    /// <param name="primaryScore">Score of the region at <paramref name="secondary"/>; read only for a secondary, non-ALT region whose primary is in the list.</param>
+    internal static bool IsReportedRegion(BwaMemOptions opt, int score, int secondary, bool isAlt, int primaryScore) =>
+        score >= opt.MinOutputScore && (secondary < 0 || (!isAlt && (secondary == int.MaxValue || !(score < primaryScore * opt.DropRatio))));
 }
 
 /// <summary>The introspective sort of <c>ksort.h</c> (<c>ks_introsort</c>: median-of-three quicksort, comb sort when the depth is exhausted, insertion sort of the small runs); it is not stable, so ties are ordered as in the reference.</summary>

@@ -126,7 +126,7 @@ public static partial class SequenceAssembler
                 foreach (var (contig, list) in hits)
                 {
                     var order = Enumerable.Range(0, list.Count).ToArray();
-                    AbyssStdSort(order, (a, b) => list[a].ReadStart < list[b].ReadStart);
+                    LibstdcxxSort.Sort(order, (a, b) => list[a].ReadStart < list[b].ReadStart);
                     var previous = list[order[0]];
                     var current = new KaAlignment(targets[contig].Id, previous.ContigStart, previous.ReadStart, k, query.Length, reverse);
                     for (int n = 1; n < order.Length; n++)
@@ -304,7 +304,11 @@ public static partial class SequenceAssembler
         }
 
         var result = new StringBuilder();
-        foreach (string id in UnorderedMapOrder(ids))
+        // std::unordered_map<std::string, T> iteration order of the contig ids
+        var idOrder = new LibstdcxxUnorderedKeys<string>(id => LibstdcxxHash.Bytes(Encoding.UTF8.GetBytes(id)));
+        foreach (string id in ids)
+            idOrder.Add(id);
+        foreach (string id in idOrder.Keys)
         {
             var (sequence, comment, counts) = contigs[id];
             var called = new char[sequence.Length];
@@ -333,73 +337,5 @@ public static partial class SequenceAssembler
         }
 
         return result.ToString();
-    }
-
-    /// <summary>The iteration order of a libstdc++ <c>std::unordered_map&lt;std::string, T&gt;</c> after inserting the keys in this order.</summary>
-    private static IEnumerable<string> UnorderedMapOrder(IReadOnlyList<string> keys)
-    {
-        // the bucket counts of the default growth policy (max load factor 1, growth 2)
-        ReadOnlySpan<int> sizes = [13, 29, 59, 127, 257, 541, 1109, 2357, 5087, 10273, 20753, 42043, 85229, 172933, 351061, 712697, 1447153, 2938679, 5967347, 12117689, 24607243];
-        int level = 0, buckets = sizes[0];
-        // a bucket that was empty goes to the front of the list; a new node goes to the front of its bucket
-        var order = new LinkedList<List<string>>();
-        var table = new Dictionary<int, List<string>>();
-        var hashes = keys.ToDictionary(k => k, HashString, StringComparer.Ordinal);
-
-        void Put(string key)
-        {
-            int b = (int)(hashes[key] % (ulong)buckets);
-            if (!table.TryGetValue(b, out var bucket))
-            {
-                table[b] = bucket = [];
-                order.AddFirst(bucket);
-            }
-
-            bucket.Insert(0, key);
-        }
-
-        for (int n = 0; n < keys.Count; n++)
-        {
-            if (n + 1 > buckets)
-            {
-                buckets = sizes[++level];
-                var old = order.SelectMany(b => b).ToList();
-                order.Clear();
-                table.Clear();
-                foreach (var key in old) Put(key);
-            }
-
-            Put(keys[n]);
-        }
-
-        return order.SelectMany(b => b);
-    }
-
-    /// <summary>libstdc++ <c>std::hash&lt;std::string&gt;</c> (<c>_Hash_bytes</c>, MurmurHash2 64A with the seed <c>0xc70f6907</c>) of an ASCII string.</summary>
-    private static ulong HashString(string s)
-    {
-        const ulong mul = 0xc6a4a7935bd1e995UL;
-        var bytes = Encoding.UTF8.GetBytes(s);
-        unchecked
-        {
-            ulong hash = 0xc70f6907UL ^ ((ulong)bytes.Length * mul);
-            int aligned = bytes.Length & ~7;
-            for (int i = 0; i < aligned; i += 8)
-            {
-                ulong data = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(i)) * mul;
-                data = (data ^ (data >> 47)) * mul;
-                hash = (hash ^ data) * mul;
-            }
-
-            if (aligned < bytes.Length)
-            {
-                ulong data = 0;
-                for (int i = bytes.Length - 1; i >= aligned; i--) data = (data << 8) + bytes[i];
-                hash = (hash ^ data) * mul;
-            }
-
-            hash = (hash ^ (hash >> 47)) * mul;
-            return hash ^ (hash >> 47);
-        }
     }
 }

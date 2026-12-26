@@ -701,7 +701,7 @@ public static partial class OncologyAnalyzer
 
         var events = new ArribaFusionEvent[fusions.Count];
         int position = 0;
-        foreach (int i in UnorderedMapOrder(fusions.ConvertAll(x => x.Key.Hash)))
+        foreach (int i in LibstdcxxUnorderedKeys.Order(fusions.ConvertAll(x => x.Key.Hash)))
         {
             ArribaFusionReads fusion = fusions[i];
             ArribaFusionKey key = fusion.Key;
@@ -915,89 +915,6 @@ public static partial class OncologyAnalyzer
         }
 
         return !gene2.IsDummy && gene2IsFivePrime ? false : null;
-    }
-
-    // Numbers of buckets that a std::unordered_map of the C++ library of GCC takes one after another when elements are inserted one by one (_Prime_rehash_policy; printed by a compiled program, g++ 13.3).
-    private static ReadOnlySpan<int> UnorderedMapBuckets =>
-    [
-        13, 29, 59, 127, 257, 541, 1109, 2357, 5087, 10273, 20753, 42043, 85229, 172933, 351061, 712697, 1447153, 2938679, 5967347, 12117689, 24607243, 49969847, 101473717, 206062531, 418451333, 849749479,
-        1725587117
-    ];
-
-    /// <summary>
-    /// The iteration order of a <c>std::unordered_map</c> of the C++ library of GCC after inserting elements with these hashes one by one: indices of the elements. All elements are in one list; a new element
-    /// goes to the front of its bucket, or to the front of the list when its bucket is empty; more elements than buckets lead to a larger table that is filled in the order of the list (<c>bits/hashtable.h</c>:
-    /// <c>_M_insert_bucket_begin</c>, <c>_M_rehash_aux</c>).
-    /// </summary>
-    internal static int[] UnorderedMapOrder(IReadOnlyList<ulong> hashes)
-    {
-        const int end = -1, empty = -2, beforeBegin = -1; // links and the element before the first one of a bucket
-        var next = new int[hashes.Count];
-        int first = end, size = 0;
-        int[] before = [];
-        for (int element = 0; element < next.Length; element++)
-        {
-            if (element + 1 > before.Length)
-            {
-                before = new int[UnorderedMapBuckets[size++]];
-                Array.Fill(before, empty);
-                int moved = first, lastBucket = 0;
-                first = end;
-                while (moved != end)
-                {
-                    int following = next[moved], bucket = (int)(hashes[moved] % (ulong)before.Length);
-                    if (before[bucket] == empty)
-                    {
-                        next[moved] = first;
-                        first = moved;
-                        before[bucket] = beforeBegin;
-                        if (next[moved] != end)
-                        {
-                            before[lastBucket] = moved;
-                        }
-
-                        lastBucket = bucket;
-                    }
-                    else
-                    {
-                        InsertAfter(before[bucket], moved);
-                    }
-
-                    moved = following;
-                }
-            }
-
-            int target = (int)(hashes[element] % (ulong)before.Length);
-            if (before[target] != empty)
-            {
-                InsertAfter(before[target], element);
-                continue;
-            }
-
-            next[element] = first;
-            first = element;
-            if (next[element] != end)
-            {
-                before[(int)(hashes[next[element]] % (ulong)before.Length)] = element;
-            }
-
-            before[target] = beforeBegin;
-        }
-
-        var order = new int[next.Length];
-        for (int i = 0, element = first; element != end; element = next[element])
-        {
-            order[i++] = element;
-        }
-
-        return order;
-
-        void InsertAfter(int predecessor, int element)
-        {
-            ref int link = ref predecessor == beforeBegin ? ref first : ref next[predecessor];
-            next[element] = link;
-            link = element;
-        }
     }
 
     #endregion

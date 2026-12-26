@@ -79,7 +79,7 @@ public class OncologyAnalyzer_ArribaFindFusions_Tests
             }
         }
 
-        Assert.That(UnorderedMapOrder(hashes).Aggregate(0UL, (sum, i) => unchecked(sum * 1000003 + (ulong)i)), Is.EqualTo(expected));
+        Assert.That(LibstdcxxUnorderedKeys.Order(hashes).Aggregate(0UL, (sum, i) => unchecked(sum * 1000003 + (ulong)i)), Is.EqualTo(expected));
     }
 
     // ------------------------------------------------------------------------------------------------ annotation

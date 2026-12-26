@@ -15,6 +15,7 @@
 // EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
 
 using System.Globalization;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Metagenomics;
@@ -601,8 +602,13 @@ public static partial class MetagenomicsAnalyzer
                 if (s > cutoff && (heap.Count < options.MaxEdges || s > heap[0].Score))
                 {
                     if (heap.Count == options.MaxEdges)
-                        LibStdCxx.PopHeap(heap, greater);
-                    LibStdCxx.PushHeap(heap, (j, s), greater);
+                    {
+                        LibstdcxxSort.PopHeap(heap, greater);
+                        heap.RemoveAt(heap.Count - 1);
+                    }
+
+                    heap.Add((j, s));
+                    LibstdcxxSort.PushHeap(heap, greater);
                 }
             }
 
@@ -616,7 +622,8 @@ public static partial class MetagenomicsAnalyzer
                     tnfScore.Add(score);
                 }
 
-                LibStdCxx.PopHeap(heap, greater);
+                LibstdcxxSort.PopHeap(heap, greater);
+                heap.RemoveAt(heap.Count - 1);
             }
         }
 
@@ -632,7 +639,7 @@ public static partial class MetagenomicsAnalyzer
         // 4. Add edges from the best one down, running label propagation each time another tenth of maxP of the
         //    nodes has been reached.
         var order = Enumerable.Range(0, nEdges).ToArray();
-        LibStdCxx.Sort(order, (a, b) => score3[a] > score3[b]);
+        LibstdcxxSort.Sort(order, (a, b) => score3[a] > score3[b]);
 
         var membership = Enumerable.Range(0, n).ToArray();
         var nodeOrder = new List<int>();
@@ -835,7 +842,7 @@ public static partial class MetagenomicsAnalyzer
     {
         var visited = new Dictionary<int, HashSet<int>>();
         var blacklist = new HashSet<int>();
-        var labels = new LibStdCxx.UnorderedKeys();
+        var labels = new LibstdcxxUnorderedKeys<int>(label => (ulong)label);
         var sums = new Dictionary<int, (double LogSum, int Count)>();
 
         int leastLeft = int.MaxValue, attempt = 0;
@@ -846,7 +853,7 @@ public static partial class MetagenomicsAnalyzer
             int left = 0;
             foreach (int v in nodeOrder)
             {
-                labels.Clear();
+                labels.Reset(); // a new std::unordered_map per node
                 sums.Clear();
                 foreach (var (other, score) in incidence[v])
                 {
@@ -862,7 +869,7 @@ public static partial class MetagenomicsAnalyzer
                 // First maximum in the iteration order of the reference's std::unordered_map.
                 int best = -1;
                 double bestScore = 0;
-                foreach (int label in labels)
+                foreach (int label in labels.Keys)
                 {
                     var (logSum, count) = sums[label];
                     double x = -logSum;
@@ -990,256 +997,6 @@ public static partial class MetagenomicsAnalyzer
         {
             foreach (var (label, index) in recruitedSmall)
                 clusters[label].Add(index);
-        }
-    }
-
-    /// <summary>
-    /// The orderings of the GNU C++ library on which MetaBAT's results depend when scores tie: <c>std::sort</c>,
-    /// <c>std::priority_queue</c> and the iteration order of <c>std::unordered_map</c> with integer keys.
-    /// </summary>
-    private static class LibStdCxx
-    {
-        public static void PushHeap<T>(List<T> heap, T value, Func<T, T, bool> less)
-        {
-            heap.Add(value);
-            SiftUp(heap.Count - 1, 0, value, i => heap[i], (i, v) => heap[i] = v, less);
-        }
-
-        public static void PopHeap<T>(List<T> heap, Func<T, T, bool> less)
-        {
-            T value = heap[^1];
-            heap.RemoveAt(heap.Count - 1);
-            if (heap.Count > 0)
-                AdjustHeap(0, heap.Count, value, i => heap[i], (i, v) => heap[i] = v, less);
-        }
-
-        private static void SiftUp<T>(int hole, int top, T value, Func<int, T> get, Action<int, T> set, Func<T, T, bool> less)
-        {
-            int parent = (hole - 1) / 2;
-            while (hole > top && less(get(parent), value))
-            {
-                set(hole, get(parent));
-                hole = parent;
-                parent = (hole - 1) / 2;
-            }
-
-            set(hole, value);
-        }
-
-        private static void AdjustHeap<T>(int hole, int length, T value, Func<int, T> get, Action<int, T> set, Func<T, T, bool> less)
-        {
-            int top = hole, child = hole;
-            while (child < (length - 1) / 2)
-            {
-                child = 2 * (child + 1);
-                if (less(get(child), get(child - 1)))
-                    child--;
-                set(hole, get(child));
-                hole = child;
-            }
-
-            if ((length & 1) == 0 && child == (length - 2) / 2)
-            {
-                child = 2 * (child + 1);
-                set(hole, get(child - 1));
-                hole = child - 1;
-            }
-
-            SiftUp(hole, top, value, get, set, less);
-        }
-
-        /// <summary><c>std::sort</c>: introsort (threshold 16) followed by insertion sort.</summary>
-        public static void Sort(int[] a, Func<int, int, bool> less)
-        {
-            int n = a.Length;
-            if (n < 2)
-                return;
-            IntroSort(a, 0, n, 2 * System.Numerics.BitOperations.Log2((uint)n), less);
-
-            int guarded = Math.Min(n, 16);
-            for (int i = 1; i < guarded; i++)
-            {
-                if (less(a[i], a[0]))
-                {
-                    int value = a[i];
-                    Array.Copy(a, 0, a, 1, i);
-                    a[0] = value;
-                }
-                else
-                {
-                    Insert(a, i, less);
-                }
-            }
-
-            for (int i = guarded; i < n; i++)
-                Insert(a, i, less);
-        }
-
-        private static void Insert(int[] a, int last, Func<int, int, bool> less)
-        {
-            int value = a[last];
-            while (less(value, a[last - 1]))
-            {
-                a[last] = a[last - 1];
-                last--;
-            }
-
-            a[last] = value;
-        }
-
-        private static void IntroSort(int[] a, int first, int last, int depth, Func<int, int, bool> less)
-        {
-            while (last - first > 16)
-            {
-                if (depth == 0)
-                {
-                    HeapSort(a, first, last - first, less);
-                    return;
-                }
-
-                depth--;
-                int mid = first + (last - first) / 2;
-                MoveMedianToFirst(a, first, first + 1, mid, last - 1, less);
-
-                int low = first + 1, high = last;
-                while (true)
-                {
-                    while (less(a[low], a[first])) low++;
-                    high--;
-                    while (less(a[first], a[high])) high--;
-                    if (low >= high)
-                        break;
-                    (a[low], a[high]) = (a[high], a[low]);
-                    low++;
-                }
-
-                IntroSort(a, low, last, depth, less);
-                last = low;
-            }
-        }
-
-        private static void MoveMedianToFirst(int[] a, int result, int x, int y, int z, Func<int, int, bool> less)
-        {
-            // The median of a[x], a[y], a[z], with std::__move_median_to_first's comparison order.
-            bool ascending = less(a[x], a[y]);
-            int low = ascending ? x : y, high = ascending ? y : x;
-            int median;
-            if (less(a[high], a[z]))
-                median = high;
-            else if (less(a[low], a[z]))
-                median = z;
-            else
-                median = low;
-            (a[result], a[median]) = (a[median], a[result]);
-        }
-
-        private static void HeapSort(int[] a, int first, int length, Func<int, int, bool> less)
-        {
-            int Get(int i) => a[first + i];
-            void Set(int i, int v) => a[first + i] = v;
-
-            for (int parent = (length - 2) / 2; parent >= 0; parent--)
-                AdjustHeap(parent, length, Get(parent), Get, Set, less);
-
-            while (length > 1)
-            {
-                length--;
-                int value = Get(length);
-                Set(length, Get(0));
-                AdjustHeap(0, length, value, Get, Set, less);
-            }
-        }
-
-        /// <summary>Key iteration order of <c>std::unordered_map&lt;size_t, T&gt;</c> (identity hash, load factor 1).</summary>
-        public sealed class UnorderedKeys : IEnumerable<int>
-        {
-            // Bucket counts the prime rehash policy passes through when elements are inserted one by one.
-            private static readonly int[] BucketCounts =
-            {
-                13, 29, 59, 127, 257, 541, 1109, 2357, 5087, 10273, 20753, 42043, 85229, 172933, 351061, 712697, 1447153,
-            };
-
-            private sealed class Node
-            {
-                public int Key;
-                public Node? Next;
-            }
-
-            private readonly Node _head = new();
-            private Node?[] _buckets = new Node?[1];
-            private int _count, _growth, _nextResize;
-
-            public void Clear()
-            {
-                _head.Next = null;
-                _buckets = new Node?[1];
-                _count = _growth = _nextResize = 0;
-            }
-
-            /// <summary>Inserts a key that is not yet present.</summary>
-            public void Add(int key)
-            {
-                if (_count + 1 > _nextResize)
-                    Rehash(BucketCounts[_growth++]);
-
-                var node = new Node { Key = key };
-                int bucket = key % _buckets.Length;
-                if (_buckets[bucket] is { } previous)
-                {
-                    node.Next = previous.Next;
-                    previous.Next = node;
-                }
-                else
-                {
-                    node.Next = _head.Next;
-                    _head.Next = node;
-                    if (node.Next is not null)
-                        _buckets[node.Next.Key % _buckets.Length] = node;
-                    _buckets[bucket] = _head;
-                }
-
-                _count++;
-            }
-
-            private void Rehash(int size)
-            {
-                var buckets = new Node?[size];
-                var p = _head.Next;
-                _head.Next = null;
-                int firstBucket = 0;
-                while (p is not null)
-                {
-                    var next = p.Next;
-                    int bucket = p.Key % size;
-                    if (buckets[bucket] is { } previous)
-                    {
-                        p.Next = previous.Next;
-                        previous.Next = p;
-                    }
-                    else
-                    {
-                        p.Next = _head.Next;
-                        _head.Next = p;
-                        buckets[bucket] = _head;
-                        if (p.Next is not null)
-                            buckets[firstBucket] = p;
-                        firstBucket = bucket;
-                    }
-
-                    p = next;
-                }
-
-                _buckets = buckets;
-                _nextResize = size;
-            }
-
-            public IEnumerator<int> GetEnumerator()
-            {
-                for (var p = _head.Next; p is not null; p = p.Next)
-                    yield return p.Key;
-            }
-
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
     }
 

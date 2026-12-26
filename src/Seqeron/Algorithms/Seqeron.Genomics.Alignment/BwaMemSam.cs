@@ -491,9 +491,9 @@ public sealed partial class BwaMemIndex
         for (int k = 0; k < a.Count; ++k)
         {
             var p = a[k];
-            if (p.Score < opt.MinOutputScore) continue;
-            if (p.Secondary >= 0 && (p.IsAlt || !sam.AllAlignments)) continue;
-            if (p.Secondary >= 0 && p.Secondary < int.MaxValue && p.Score < a[p.Secondary].Score * opt.DropRatio) continue;
+            if (p.Secondary >= 0 && !sam.AllAlignments) continue;
+            int primaryScore = p.Secondary >= 0 && p.Secondary < int.MaxValue ? a[p.Secondary].Score : 0;
+            if (!BwaMemIndex.IsReportedRegion(opt, p.Score, p.Secondary, p.IsAlt, primaryScore)) continue;
             var q = Reg2Aln(opt, mat, s.Seq, p);
             q.Xa = xa?[k];
             q.Flag |= extraFlag;

@@ -165,45 +165,6 @@ public static partial class SequenceAssembler
         }
     }
 
-    private static readonly int[] LibstdcxxBucketCounts = { 13, 29, 59, 127, 257, 541, 1109, 2357, 5087, 10273, 20753, 42043, 85229, 172933, 351061, 712697, 1447153, 2938679, 5967347, 12117689 };
-
-    /// <summary>The iteration order of the keys of a libstdc++ <c>std::unordered_map</c> into which they are inserted one by one (unique keys, no erase): one list of all elements, a new element
-    /// at the front of its bucket (an empty bucket goes to the front of the list), a rehash re-inserts in list order, bucket counts 13, 29, 59, 127, ... (<c>_Prime_rehash_policy</c>, load factor 1).</summary>
-    private sealed class LibstdcxxUnorderedKeys<TKey>
-    {
-        private readonly Func<TKey, ulong> _hash;
-        private readonly LinkedList<TKey> _keys = new();
-        private LinkedListNode<TKey>?[] _first = Array.Empty<LinkedListNode<TKey>?>();       // bucket -> its first element in the list
-        private int _size;
-
-        public LibstdcxxUnorderedKeys(Func<TKey, ulong> hash) => _hash = hash;
-
-        /// <summary>The keys in iteration order.</summary>
-        public IEnumerable<TKey> Keys => _keys;
-
-        /// <summary>Adds a key that is not yet present.</summary>
-        public void Add(TKey key)
-        {
-            if (_keys.Count + 1 > _first.Length)
-            {
-                _size = Math.Min(_size + 1, LibstdcxxBucketCounts.Length);
-                var old = _keys.ToList();
-                _keys.Clear();
-                _first = new LinkedListNode<TKey>?[LibstdcxxBucketCounts[_size - 1]];
-                foreach (var moved in old) Insert(moved);
-            }
-
-            Insert(key);
-        }
-
-        private void Insert(TKey key)
-        {
-            int bucket = (int)(_hash(key) % (ulong)_first.Length);
-            var head = _first[bucket];
-            _first[bucket] = head == null ? _keys.AddFirst(key) : _keys.AddBefore(head, key);
-        }
-    }
-
     /// <summary><c>position_description::insertions</c>, a <c>std::unordered_map&lt;std::string, int&gt;</c>: among equally frequent insertions the reference takes the first in iteration order
     /// (<c>std::hash</c> = <see cref="LibstdcxxStringHash"/>).</summary>
     internal sealed class CorrectorInsertions

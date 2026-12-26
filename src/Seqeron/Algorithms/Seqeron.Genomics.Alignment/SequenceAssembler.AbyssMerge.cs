@@ -176,7 +176,7 @@ public static partial class SequenceAssembler
 
         var order = new int[nb];
         for (int j = 0; j < nb; j++) order[j] = j + 1;
-        AbyssStdSort(order, (x, y) => h[na, x] > h[na, y]);
+        LibstdcxxSort.Sort(order, (x, y) => h[na, x] > h[na, y]);
 
         for (int j = 0; j < nb; j++)
         {
@@ -188,140 +188,6 @@ public static partial class SequenceAssembler
         }
 
         return null;
-    }
-
-    // ---------------------------------------------------------------- libstdc++ std::sort (introsort + insertion sort, threshold 16)
-
-    private static void AbyssStdSort(int[] a, Func<int, int, bool> comp)
-    {
-        int n = a.Length;
-        if (n < 2) return;
-        AbyssIntroLoop(a, 0, n, 2 * (31 - System.Numerics.BitOperations.LeadingZeroCount((uint)n)), comp);
-        if (n > 16)
-        {
-            AbyssInsertionSort(a, 0, 16, comp);
-            for (int i = 16; i < n; i++) AbyssUnguardedLinearInsert(a, i, comp);
-        }
-        else
-        {
-            AbyssInsertionSort(a, 0, n, comp);
-        }
-    }
-
-    private static void AbyssIntroLoop(int[] a, int first, int last, int depth, Func<int, int, bool> comp)
-    {
-        while (last - first > 16)
-        {
-            if (depth == 0)
-            {
-                AbyssHeapSort(a, first, last, comp);
-                return;
-            }
-
-            depth--;
-            int mid = first + (last - first) / 2;
-            AbyssMoveMedianToFirst(a, first, first + 1, mid, last - 1, comp);
-            int lo = first + 1, hi = last;
-            while (true)
-            {
-                while (comp(a[lo], a[first])) lo++;
-                hi--;
-                while (comp(a[first], a[hi])) hi--;
-                if (lo >= hi) break;
-                (a[lo], a[hi]) = (a[hi], a[lo]);
-                lo++;
-            }
-
-            AbyssIntroLoop(a, lo, last, depth, comp);
-            last = lo;
-        }
-    }
-
-    private static void AbyssMoveMedianToFirst(int[] a, int result, int x, int y, int z, Func<int, int, bool> comp)
-    {
-        if (comp(a[x], a[y]))
-        {
-            if (comp(a[y], a[z])) (a[result], a[y]) = (a[y], a[result]);
-            else if (comp(a[x], a[z])) (a[result], a[z]) = (a[z], a[result]);
-            else (a[result], a[x]) = (a[x], a[result]);
-        }
-        else if (comp(a[x], a[z])) (a[result], a[x]) = (a[x], a[result]);
-        else if (comp(a[y], a[z])) (a[result], a[z]) = (a[z], a[result]);
-        else (a[result], a[y]) = (a[y], a[result]);
-    }
-
-    private static void AbyssInsertionSort(int[] a, int first, int last, Func<int, int, bool> comp)
-    {
-        for (int i = first + 1; i < last; i++)
-        {
-            if (comp(a[i], a[first]))
-            {
-                int val = a[i];
-                Array.Copy(a, first, a, first + 1, i - first);
-                a[first] = val;
-            }
-            else
-            {
-                AbyssUnguardedLinearInsert(a, i, comp);
-            }
-        }
-    }
-
-    private static void AbyssUnguardedLinearInsert(int[] a, int i, Func<int, int, bool> comp)
-    {
-        int val = a[i];
-        int next = i - 1;
-        while (comp(val, a[next]))
-        {
-            a[next + 1] = a[next];
-            next--;
-        }
-
-        a[next + 1] = val;
-    }
-
-    /// <summary>The fallback of libstdc++ <c>std::sort</c> when the depth limit is exhausted: <c>make_heap</c> then <c>sort_heap</c>.</summary>
-    private static void AbyssHeapSort(int[] a, int first, int last, Func<int, int, bool> comp)
-    {
-        int length = last - first;
-        for (int parent = (length - 2) / 2; parent >= 0; parent--) AbyssAdjustHeap(a, first, parent, length, a[first + parent], comp);
-        while (last - first > 1)
-        {
-            last--;
-            int value = a[last];
-            a[last] = a[first];
-            AbyssAdjustHeap(a, first, 0, last - first, value, comp);
-        }
-    }
-
-    /// <summary>libstdc++ <c>__adjust_heap</c> and <c>__push_heap</c>.</summary>
-    private static void AbyssAdjustHeap(int[] a, int first, int hole, int length, int value, Func<int, int, bool> comp)
-    {
-        int top = hole, child = hole;
-        while (child < (length - 1) / 2)
-        {
-            child = 2 * (child + 1);
-            if (comp(a[first + child], a[first + child - 1])) child--;
-            a[first + hole] = a[first + child];
-            hole = child;
-        }
-
-        if ((length & 1) == 0 && child == (length - 2) / 2)
-        {
-            child = 2 * (child + 1);
-            a[first + hole] = a[first + child - 1];
-            hole = child - 1;
-        }
-
-        int up = (hole - 1) / 2;
-        while (hole > top && comp(a[first + up], value))
-        {
-            a[first + hole] = a[first + up];
-            hole = up;
-            up = (hole - 1) / 2;
-        }
-
-        a[first + hole] = value;
     }
 
     // ---------------------------------------------------------------- MergeContigs.cpp mergeContigs

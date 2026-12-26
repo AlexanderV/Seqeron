@@ -282,19 +282,8 @@ public static partial class GenomeAssemblyAnalyzer
         internal void Range(long key, out int lo, out int hi)
         {
             long from = key << 32, to = (key + 1) << 32;
-            lo = LowerBound(from);
-            hi = LowerBound(to);
-        }
-
-        private int LowerBound(long v)
-        {
-            int lo = 0, hi = entries.Length;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >> 1;
-                if (entries[mid] < v) lo = mid + 1; else hi = mid;
-            }
-            return lo;
+            lo = SortedSearch.LowerBound<long>(entries, from);
+            hi = SortedSearch.LowerBound<long>(entries, to);
         }
 
         internal uint BlockAt(int i) => (uint)entries[i];

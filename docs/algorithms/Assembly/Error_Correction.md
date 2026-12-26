@@ -105,7 +105,7 @@ Null `reads`/`options` → `ArgumentNullException`; null read element → `Argum
 
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency)`: two-sided stage to convergence over a canonical spectrum (= `ErrorCorrectionOptions.TwoSided`); `ErrorCorrectionOptions.TwoSidedForwardStrand` is the explicit forward-only opt-out.
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions)`: Musket corrector; `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults (also what the 3-argument overload uses).
-- Private: `BuildKmerSpectrum` (Core `CountKmersSpan`), `MusketCorrector` (`TwoSided` = `paraCorrectCoreTwoSides`, `OneSided` = `paraCorrectCore`, `SelectAllMutations`, `Successor`, `Predecessor`, `VoteAndFix`), `StlHeap` (libstdc++ heap order).
+- Private: `BuildKmerSpectrum` (Core `CountKmersSpan`), `MusketCorrector` (`TwoSided` = `paraCorrectCoreTwoSides`, `OneSided` = `paraCorrectCore`, `SelectAllMutations`, `Successor`, `Predecessor`, `VoteAndFix`), `LibstdcxxSort.PushHeap`/`PopHeap` (shared libstdc++ heap order).
 - `SequenceAssembler.EstimateKmerCutoff(reads, kmerSize, canonical)` / `EstimateKmerCutoff(histogram)` / `BuildKmerMultiplicityHistogram(reads, kmerSize, canonical)`: Musket's automatic cut-off (`main.cpp findWatershed`) and the histogram it scans (`thread.cpp excludeunique` + the stage-4 merge: bins for multiplicity ≥ 2, one worker thread = Musket's default, top multiplicity bin dropped as in `j < maxMulti`, 512-bin table).
 - MCP: `error_correct_reads` (`minKmerFrequency` optional = automatic, `musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`, `musketExact`, `maxTrim`, `multiKmerSizes`).
 

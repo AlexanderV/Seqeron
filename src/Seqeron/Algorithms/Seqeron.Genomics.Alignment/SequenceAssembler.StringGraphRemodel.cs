@@ -552,7 +552,7 @@ public static partial class SequenceAssembler
         public List<KeyValuePair<SgaDesc, SgaOverlap>> Snapshot() => Items.ToList();
     }
 
-    /// <summary><c>std::priority_queue</c> with libstdc++'s <c>push_heap</c>/<c>pop_heap</c> (ties are ordered as in a gcc build); comp(a, b) = a before b = lower priority.</summary>
+    /// <summary><c>std::priority_queue</c> with libstdc++'s <c>push_heap</c>/<c>pop_heap</c> (<see cref="LibstdcxxSort"/>: ties are ordered as in a gcc build); comp(a, b) = a before b = lower priority.</summary>
     private sealed class SgaHeap<T>
     {
         private readonly List<T> _a = new();
@@ -564,60 +564,15 @@ public static partial class SequenceAssembler
         public void Push(T v)
         {
             _a.Add(v);
-            int hole = _a.Count - 1, parent = (hole - 1) / 2;
-            while (hole > 0 && _comp(_a[parent], v))
-            {
-                _a[hole] = _a[parent];
-                hole = parent;
-                parent = (hole - 1) / 2;
-            }
-
-            _a[hole] = v;
+            LibstdcxxSort.PushHeap(_a, _comp);
         }
 
         public T Pop()
         {
             T top = _a[0];
-            int last = _a.Count - 1;
-            T value = _a[last];
-            _a.RemoveAt(last);
-            if (last > 0)
-            {
-                _a[0] = default!;
-                AdjustHeap(0, last, value);
-            }
-
+            LibstdcxxSort.PopHeap(_a, _comp);
+            _a.RemoveAt(_a.Count - 1);
             return top;
-        }
-
-        private void AdjustHeap(int hole, int len, T value)
-        {
-            int top = hole, second = hole;
-            while (second < (len - 1) / 2)
-            {
-                second = 2 * (second + 1);
-                if (_comp(_a[second], _a[second - 1]))
-                    second--;
-                _a[hole] = _a[second];
-                hole = second;
-            }
-
-            if ((len & 1) == 0 && second == (len - 2) / 2)
-            {
-                second = 2 * (second + 1);
-                _a[hole] = _a[second - 1];
-                hole = second - 1;
-            }
-
-            int parent = (hole - 1) / 2;
-            while (hole > top && _comp(_a[parent], value))
-            {
-                _a[hole] = _a[parent];
-                hole = parent;
-                parent = (hole - 1) / 2;
-            }
-
-            _a[hole] = value;
         }
     }
 
