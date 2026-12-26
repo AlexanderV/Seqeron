@@ -107,6 +107,45 @@ public class DisorderMobiDbLiteMcpTests
     }
 
     [Test]
+    public void PredictDisorderMetapredict_MatchesTorchReference_ForEveryGeneration()
+    {
+        // metapredict_synth_oracle.tsv: unmodified metapredict architectures.py (torch) on the synthetic networks; the tool clips to [0,1]
+        var rows = Encoding.UTF8.GetString(Mc2SyntheticFiles.ResourceBytes("metapredict_synth_oracle.tsv"))
+            .Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToArray();
+        Assert.That(rows, Has.Length.EqualTo(18));
+        foreach (var row in rows)
+        {
+            var expected = row[3].Split(',').Select(s => Math.Clamp(double.Parse(s, CultureInfo.InvariantCulture), 0, 1)).ToArray();
+            var result = AnalysisTools.PredictDisorderMetapredict(row[2], row[1].ToLowerInvariant(), _tables!.Metapredict);
+            Assert.That(result.Scores, Has.Length.EqualTo(expected.Length), row[1] + row[0]);
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(result.Scores[i], Is.EqualTo(expected[i]).Within(1e-6), $"{row[1]}:{row[0]}[{i}]");
+            Assert.That(result.DefaultThreshold, Is.EqualTo(row[1] == "V1" ? 0.42 : 0.5));
+        }
+    }
+
+    [Test]
+    public void PredictDisorderMetapredict_RawAndErrors()
+    {
+        var raw = AnalysisTools.PredictDisorderMetapredict("GSAK", "V1", _tables!.Metapredict, normalized: false).Scores;
+        Assert.That(raw[0], Is.EqualTo(-0.0944311619).Within(1e-6));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("", "V1", _tables.Metapredict));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV", "V9", _tables.Metapredict));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV", "V3", Path.Combine(_tables.Metapredict, "absent")));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKX", "V3", _tables.Metapredict));
+        string? previous = Environment.GetEnvironmentVariable("SEQERON_METAPREDICT_DATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", null);
+            var e = Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV"));
+            Assert.That(e!.Message, Does.Contain("SEQERON_METAPREDICT_DATA"));
+            Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", _tables.Metapredict);
+            Assert.That(AnalysisTools.PredictDisorderMetapredict("MKV").Scores, Has.Length.EqualTo(3));
+        }
+        finally { Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", previous); }
+    }
+
+    [Test]
     public void PredictGlobPlot_MatchesReference()
     {
         var scores = AnalysisTools.PredictGlobPlot(AlphaSynuclein).Scores;

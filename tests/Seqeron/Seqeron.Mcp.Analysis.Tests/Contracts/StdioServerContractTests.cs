@@ -20,7 +20,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_anchor2", "predict_disembl", "predict_disorder", "predict_globplot", "predict_iupred1",
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
-        "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2",
+        "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict",
     };
 
     private SyntheticDisorderTables _tables = null!;
@@ -52,6 +52,8 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         var result = arguments.ToDictionary(p => p.Key, p => (object)p.Value);
         if (directory is not null && arguments.ContainsKey("parametersDirectory"))
             result["parametersDirectory"] = directory;
+        if (tool == "predict_disorder_metapredict")
+            result["networkPath"] = _tables.Metapredict;
         return result;
     }
 

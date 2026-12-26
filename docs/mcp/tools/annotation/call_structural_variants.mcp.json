@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_structural_variants",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "StructuralVariantAnalyzer.CallStructuralVariants",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.DellyCall.cs",
+  "description": "Germline structural-variant calls and genotypes of one sample from short paired reads (DELLY 2.8.5 delly sr).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "description": "SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, SEQ, RNEXT, PNEXT, TLEN)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readName": {
+              "type": "string"
+            },
+            "flag": {
+              "type": "integer"
+            },
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "mappingQuality": {
+              "type": "integer"
+            },
+            "cigar": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "mateChromosome": {
+              "type": "string",
+              "default": "*"
+            },
+            "matePosition": {
+              "type": "integer",
+              "default": 0
+            },
+            "templateLength": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          "required": [
+            "readName",
+            "flag",
+            "chromosome",
+            "position",
+            "mappingQuality",
+            "cigar",
+            "sequence"
+          ]
+        }
+      },
+      "referenceSequences": {
+        "description": "Reference sequence per chromosome name",
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "chromosomeOrder": {
+        "description": "Reference chromosome order; unlisted chromosomes follow in ordinal order",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "library": {
+        "description": "Library statistics to use instead of estimating them (median insert size 0: split reads only)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "readLength": {
+            "type": "integer"
+          },
+          "medianInsertSize": {
+            "type": "integer"
+          },
+          "insertSizeMad": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "readLength",
+          "medianInsertSize",
+          "insertSizeMad"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "alignments",
+      "referenceSequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "calls": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "breakpoint": {
+              "type": "object",
+              "description": "chromosome1/2, position1/2, strand1/2, supportingReads, quality (VCF QUAL), type, insertionLength"
+            },
+            "precise": {
+              "type": "boolean"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "filter": {
+              "type": "string",
+              "enum": [
+                "PASS",
+                "LowQual"
+              ]
+            },
+            "pairedEndSupport": {
+              "type": "integer"
+            },
+            "pairedEndMapQuality": {
+              "type": "integer"
+            },
+            "splitReadSupport": {
+              "type": "integer"
+            },
+            "splitReadMapQuality": {
+              "type": "integer"
+            },
+            "ciPosLow": {
+              "type": "integer"
+            },
+            "ciPosHigh": {
+              "type": "integer"
+            },
+            "ciEndLow": {
+              "type": "integer"
+            },
+            "ciEndHigh": {
+              "type": "integer"
+            },
+            "insertionLength": {
+              "type": "integer"
+            },
+            "homologyLength": {
+              "type": "integer"
+            },
+            "alignmentQuality": {
+              "type": "number"
+            },
+            "consensus": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "consensusBreakpoint": {
+              "type": "integer"
+            },
+            "referenceAllele": {
+              "type": "string"
+            },
+            "alternateAllele": {
+              "type": "string"
+            },
+            "genotype": {
+              "type": "string",
+              "enum": [
+                "0/0",
+                "0/1",
+                "1/1",
+                "./."
+              ]
+            },
+            "phredLikelihoods": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer"
+              }
+            },
+            "genotypeQuality": {
+              "type": "integer"
+            },
+            "genotypeFilter": {
+              "type": "string",
+              "enum": [
+                "PASS",
+                "LowQual"
+              ]
+            },
+            "referencePairs": {
+              "type": "integer"
+            },
+            "variantPairs": {
+              "type": "integer"
+            },
+            "referenceJunctionReads": {
+              "type": "integer"
+            },
+            "variantJunctionReads": {
+              "type": "integer"
+            },
+            "leftReadCount": {
+              "type": "integer"
+            },
+            "readCount": {
+              "type": "integer"
+            },
+            "rightReadCount": {
+              "type": "integer"
+            },
+            "copyNumber": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "calls"
+    ]
+  }
+}

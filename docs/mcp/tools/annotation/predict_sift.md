@@ -8,7 +8,7 @@ SIFT / SIFT 4G score of amino-acid substitutions from an alignment of homologous
 |----------|-------|
 | **Server** | Annotation |
 | **Tool Name** | `predict_sift` |
-| **Method ID** | `VariantAnnotator.PredictSift` (profile: `VariantAnnotator.BuildSiftProfile`) |
+| **Method ID** | `VariantAnnotator.PredictSift` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 

@@ -74,6 +74,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `detect_svs` | A | Paired-end SV calling, multi-library (BreakDancerMax) | `StructuralVariantAnalyzer.DetectSVs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `call_structural_variants` | A | Genotyped SV calls from paired reads (DELLY) | `StructuralVariantAnalyzer.CallStructuralVariants` |
 | `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
@@ -255,6 +256,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
 | `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| `deduplicate_bisulfite_alignments` | A | Bismark deduplicate_bismark: duplicate bisulfite alignment removal | `EpigeneticsAnalyzer.DeduplicateBismark` |
+| `filter_non_converted_reads` | A | Bismark filter_non_conversion from XM:Z strings | `EpigeneticsAnalyzer.FilterNonConversion` |
+| `bismark_bedgraph` | A | Bismark bismark2bedGraph from methylation-extractor files | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
+| `bismark_cytosine_report` | A | Bismark coverage2cytosine cytosine report (CX / NOMe-seq / merge CpG / DRACH) | `EpigeneticsAnalyzer.GenerateCytosineReport` |
 | `call_variants_in_peaks` | A | MACS3 callvar (--fermi auto|on|off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |

@@ -1212,6 +1212,9 @@ public record DisorderFlavorSubregionsResult(DisorderSpanItem[] DisorderedRegion
 /// <summary>Per-residue scores (<c>predict_iupred2_long</c>, <c>predict_anchor2</c>).</summary>
 public record ResidueScoresResult(double[] Scores);
 
+/// <summary>Per-residue metapredict scores and the published default disorder threshold of the network generation.</summary>
+public record MetapredictResult(double[] Scores, double DefaultThreshold);
+
 /// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
 public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);
 

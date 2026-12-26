@@ -78,6 +78,7 @@
 | normalize_variant | Annotation | VariantAnnotator.NormalizeVariant | Annotation/VariantAnnotator.cs#L224 | 0/0 | – | – | Build-Ready |
 | annotate_variant_on_transcripts | Annotation | VariantAnnotator.AnnotateVariant | Annotation/VariantAnnotator.cs#L262 | 0/0 | – | – | Build-Ready |
 | impact_level | Annotation | VariantAnnotator.GetImpactLevel | Annotation/VariantAnnotator.cs#L784 | 0/0 | – | – | Build-Ready |
+| call_structural_variants | Annotation | StructuralVariantAnalyzer.CallStructuralVariants | Annotation/StructuralVariantAnalyzer.DellyCall.cs | 0/0 | – | – | Build-Ready |
 | predict_sift | Annotation | VariantAnnotator.BuildSiftProfile / PredictSift | Annotation/VariantAnnotator.Sift.cs | 0/0 | – | – | Build-Ready |
 | predict_pathogenicity | Annotation | VariantAnnotator.PredictPathogenicity | Annotation/VariantAnnotator.cs#L1004 | 0/0 | – | – | Build-Ready |
 | calculate_conservation | Annotation | VariantAnnotator.CalculateConservation | Annotation/VariantAnnotator.cs#L1180 | 0/0 | – | – | Build-Ready |
@@ -214,6 +215,10 @@
 | combine_bedgraph_replicates | Annotation | EpigeneticsAnalyzer.CombineBedGraphReplicates | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507 | 0/0 | – | – | Build-Ready |
 | differential_peaks | Annotation | EpigeneticsAnalyzer.CallDifferentialPeaks | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626 | 0/0 | – | – | Build-Ready |
 | call_variants_in_peaks | Annotation | EpigeneticsAnalyzer.CallVariantsInPeaks | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L120 | 0/0 | – | – | Build-Ready |
+| deduplicate_bisulfite_alignments | Annotation | EpigeneticsAnalyzer.DeduplicateBismark | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170 | 0/0 | – | – | Build-Ready |
+| filter_non_converted_reads | Annotation | EpigeneticsAnalyzer.FilterNonConversion | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477 | 0/0 | – | – | Build-Ready |
+| bismark_bedgraph | Annotation | EpigeneticsAnalyzer.ConvertBismarkToBedGraph | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627 | 0/0 | – | – | Build-Ready |
+| bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |
@@ -455,6 +460,7 @@
 | predict_iupred3_glob | Analysis | DisorderPredictor.PredictIupred3Glob | Analysis/DisorderPredictor.cs#L1787 | 0/0 | – | – | Build-Ready |
 | predict_iupred3_redox | Analysis | DisorderPredictor.PredictIupred3Redox | Analysis/DisorderPredictor.cs#L1806 | 0/0 | – | – | Build-Ready |
 | predict_morfchibi | Analysis | DisorderPredictor.PredictMoRFchibi | Analysis/DisorderPredictor.MoRFchibi.cs#L179 | 0/0 | – | – | Build-Ready |
+| predict_disorder_metapredict | Analysis | DisorderPredictor.PredictMetapredict | Analysis/DisorderPredictor.Metapredict.cs#L233 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |

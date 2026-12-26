@@ -22,6 +22,7 @@ internal sealed class SyntheticDisorderTables : IDisposable
         Directory.CreateDirectory(DisEmbl);
         WriteIupred2a();
         Mc2SyntheticFiles.WriteDirectory(Mc2);
+        WriteMetapredict();
         WriteIupred1();
         WriteDisEmbl();
     }
@@ -30,11 +31,22 @@ internal sealed class SyntheticDisorderTables : IDisposable
 
     public string Mc2 => Path.Combine(_root, "mc2");
 
+    /// <summary>Directory holding the synthetic metapredict V1/V2/V3 networks under their PyPI file names.</summary>
+    public string Metapredict => Path.Combine(_root, "metapredict");
+
     public string Iupred1 => Path.Combine(_root, "iupred1");
 
     public string DisEmbl => Path.Combine(_root, "disembl");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private void WriteMetapredict()
+    {
+        Directory.CreateDirectory(Metapredict);
+        File.WriteAllBytes(Path.Combine(Metapredict, "meta_predict_disorder_100e_v1.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v1.pt"));
+        File.WriteAllBytes(Path.Combine(Metapredict, "metameta_2_7_22_nl2_hs20_b32_V3.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v2.pt"));
+        File.WriteAllBytes(Path.Combine(Metapredict, "epoch099_val_loss1107.08.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v3.ckpt"));
+    }
 
     private static string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 

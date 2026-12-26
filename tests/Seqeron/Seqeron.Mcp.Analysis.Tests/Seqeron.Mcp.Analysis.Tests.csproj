@@ -25,6 +25,7 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\metapredict_synth_*" LinkBase="TestData\Disorder" />
     <!-- synthetic ESpritz ensemble (random-weight BRNN 3.01 networks) and the library driver's scores -->
     <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synA.model" Link="TestData\Disorder\espritz\synA.model" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synB.model" Link="TestData\Disorder\espritz\synB.model" CopyToOutputDirectory="PreserveNewest" />

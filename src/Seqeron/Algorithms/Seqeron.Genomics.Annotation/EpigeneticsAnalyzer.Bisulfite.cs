@@ -301,9 +301,9 @@ public static partial class EpigeneticsAnalyzer
         return e with { MethylationLevel = coverage == 0 ? 0.0 : (double)methylated / coverage, Coverage = coverage };
     }
 
-    // coverage2cytosine: sprintf("%.6f", m / (m + u) * 100), compared as numbers.
+    // coverage2cytosine: sprintf("%.6f", m / (m + u) * 100), compared as numbers (exact binary value, ties to even as in C).
     private static double RoundedPercent(MethylationSite s) =>
-        double.Parse(((double)MethylatedReads(s) / s.Coverage * 100.0).ToString("F6", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        double.Parse(PerlFixed((double)MethylatedReads(s) / s.Coverage * 100.0, 6), CultureInfo.InvariantCulture);
 
     #endregion
 

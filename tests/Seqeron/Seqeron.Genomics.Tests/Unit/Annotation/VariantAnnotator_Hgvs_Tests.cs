@@ -18,15 +18,16 @@ public class VariantAnnotator_Hgvs_Tests
         "TTTTTTTTTT" + "GACGT" + "ATGGCTAAAGACCTG" + "GTAAGTCCCCCCCCCCCCAG" + "CAGCAGCAGTTTGGGTAA" + "CCATTGCGTACG" +
         "GTGTGTGTGT";
 
-    private static (string? Coding, string? Protein) Describe(char strand, int position, string reference, string alternate)
+    private static (string? Coding, string? Protein) Describe(
+        char strand, int position, string reference, string alternate, int transcriptStart = 11, int transcriptEnd = 80)
     {
         int n = Sense.Length;
         (int, int) Map(int start, int end) => strand == '+' ? (start, end) : (n + 1 - end, n + 1 - start);
-        var (s, e) = Map(11, 80);
+        var (s, e) = Map(transcriptStart, transcriptEnd);
         var (cdsLow, cdsHigh) = Map(16, 68);
         var transcript = new Transcript(
             "T", "G", "GENE", "chr1", s, e, strand,
-            new List<(int, int)> { Map(11, 30), Map(51, 80) },
+            new List<(int, int)> { Map(transcriptStart, 30), Map(51, transcriptEnd) },
             new List<(int, int)> { Map(16, 30), Map(51, 68) },
             cdsLow, cdsHigh);
 
@@ -83,6 +84,44 @@ public class VariantAnnotator_Hgvs_Tests
         {
             Assert.That(Describe('+', position, reference, alternate), Is.EqualTo(((string?)coding, protein)), "'+' strand");
             Assert.That(Describe('-', position, reference, alternate), Is.EqualTo(((string?)coding, protein)), "'-' strand");
+        });
+    }
+
+    // Extension takes priority: residues added in front of the stop codon (insertion or duplication of the last
+    // residue) are an extension, numbered from the first added residue.
+    [TestCase(65, "G", "GTGG", "c.29_31dup", "p.*11Wext*1", TestName = "Hgvs_InsertionBeforeStopIsExtension")]
+    [TestCase(65, "G", "GGGG", "c.28_30dup", "p.*11Gext*1", TestName = "Hgvs_DuplicationBeforeStopIsExtension")]
+    // A stop codon inside the inserted bases: insertion ending in *, although the length is not a multiple of 3.
+    [TestCase(53, "G", "GAGCTAGC", "c.18_19insAGCTAGC", "p.Q6_Q7insS*", TestName = "Hgvs_InsertedStopIsInsertion")]
+    // In-frame deletion starting before and including the stop: a frameshift (HGVS frameshift / delins notes).
+    [TestCase(62, "TGGGTAA", "T", "c.28_33del", "p.G10Pfs*?", TestName = "Hgvs_DeletionOverStopIsFrameshift")]
+    // Running over the last CDS base into the 3' UTR: TA + C (c.*2) reads Y and no further stop.
+    [TestCase(67, "AAC", "A", "c.33_*1del", "p.*11Yext*?", TestName = "Hgvs_DeletionIntoThreePrimeUtr")]
+    // Inserted inside the intron, 3'-shifted through the acceptor site into the CAG repeat: p. follows c.
+    [TestCase(48, "C", "CAGC", "c.22_24dup", "p.Q8dup", TestName = "Hgvs_IntronicInsertionShiftedIntoExon")]
+    public void Describes_ExtensionInsertionAndShiftedForms_SameOnBothStrands(
+        int position, string reference, string alternate, string coding, string protein)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Describe('+', position, reference, alternate), Is.EqualTo(((string?)coding, (string?)protein)), "'+' strand");
+            Assert.That(Describe('-', position, reference, alternate), Is.EqualTo(((string?)coding, (string?)protein)), "'-' strand");
+        });
+    }
+
+    // No 3' UTR: after c.28_32del only one base follows F9, so no residue of the new frame can be read (short form).
+    // No 5' UTR: c.2_3dup leaves ATG in place (ATG TGG CTA ...), so the start codon is not lost.
+    [TestCase(62, "TGGGTA", "T", 11, 68, "c.28_32del", "p.G10fs", TestName = "Hgvs_FrameshiftWithoutResidue")]
+    [TestCase(18, "G", "GTG", 16, 80, "c.2_3dup", "p.A2Wfs*?", TestName = "Hgvs_DuplicationInsideStartCodonKeepsStart")]
+    public void Describes_TranscriptWithoutUtr_SameOnBothStrands(
+        int position, string reference, string alternate, int start, int end, string coding, string protein)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Describe('+', position, reference, alternate, start, end),
+                Is.EqualTo(((string?)coding, (string?)protein)), "'+' strand");
+            Assert.That(Describe('-', position, reference, alternate, start, end),
+                Is.EqualTo(((string?)coding, (string?)protein)), "'-' strand");
         });
     }
 
