@@ -567,14 +567,13 @@ public static partial class SequenceAssembler
             graph = SpadesGraph.Build(kSizes[i], counts, trustedContigs is { Count: > 0 } ? contigs.Concat(trustedContigs).ToList() : contigs, earlyBound,
                 options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0, mode == SpadesAssemblyMode.Meta ? SpadesMetaFlankRange : SpadesFlankRange, mode == SpadesAssemblyMode.Rna);
             if (mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Rna && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
-            graph.UniqueKmerIndex = mode == SpadesAssemblyMode.Rna;
             var current = graph;
             Action? preliminaryRepeatResolution = mode == SpadesAssemblyMode.Meta && last && firstPhase != null
                 ? () => firstPhaseContigs = firstPhase(new SpadesRun(Array.Empty<string>(), current, readPairs, readLength, current.KmerLength) { SingleLibraries = singleLibraries })
                 : null;
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK, preliminaryRepeatResolution);
             if (options.CorrectMismatches && (!driver || last))
-                graph.CorrectMismatches(folded, replayEdgeIds: mode == SpadesAssemblyMode.Rna);
+                graph.CorrectMismatches(folded);
             // SSEdgeSplit (strand-specific data, main iteration): the reads of the first graph-constructable library
             if (mode == SpadesAssemblyMode.Rna && last && options.StrandSpecificity != SpadesStrandSpecificity.None)
             {
@@ -1364,6 +1363,8 @@ public static partial class SequenceAssembler
         private void FireDelete(int e)
         {
             int c = Conj(e);
+            _edgeIndex?.HandleDelete(e);
+            if (c != e) _edgeIndex?.HandleDelete(c);
             foreach (var q in _queues)
             {
                 q.HandleDelete(e);
@@ -1376,6 +1377,8 @@ public static partial class SequenceAssembler
         private void FireAdd(int e)
         {
             int c = Conj(e);
+            _edgeIndex?.HandleAdd(e);
+            if (c != e) _edgeIndex?.HandleAdd(c);
             foreach (var q in _queues)
             {
                 q.HandleAdd(e);

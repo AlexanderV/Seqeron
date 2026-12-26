@@ -319,6 +319,7 @@ public static partial class SequenceAssembler
                 if (pos != 0) breaks.Add((e, pos));
             }
 
+            DetachEdgeIndex();        // SSEdgeSplit detaches and clears the index before it splits
             foreach (var (e, pos) in breaks) SplitEdge(e, pos);
         }
 
