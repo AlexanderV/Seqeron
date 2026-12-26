@@ -736,7 +736,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>filter_mismatches</c> is called with 0.01 as the per-base mismatch probability.</summary>
     public const float DefaultArribaMismatchProbability = 0.01f;
 
-    /// <summary>Arriba <c>-z</c> default (<c>options.mismatch_pvalue_cutoff</c>).</summary>
+    /// <summary>Arriba <c>-V</c> default (<c>options.mismatch_pvalue_cutoff</c>).</summary>
     public const float DefaultArribaMismatchPvalueCutoff = 0.01f;
 
     private static string ArribaReverseComplement(string dna)
@@ -840,6 +840,9 @@ public static partial class OncologyAnalyzer
         return result;
     }
 
+    // 2^64: the 80-bit long double has 64 significant bits, hence steps of 2^-64 in [0.5, 1)
+    private const double LongDoubleStepsBelowOne = 18446744073709551616.0;
+
     /// <summary>
     /// <c>test_mismatch_probability</c>: true when the read has significantly more mismatches than expected (binomial probability below
     /// <paramref name="pvalueCutoff"/>), or when a random sequence of its matching length would have &gt; 1 % chance of occurring somewhere in the genome.
@@ -876,8 +879,16 @@ public static partial class OncologyAnalyzer
                 return true; // short sequences are practically guaranteed to have a hit in the genome by random chance
             }
 
-            // 1 - (1 - g/P)^c, evaluated as -expm1(c * log1p(-g/P)): the original uses long double, which this form matches to within double rounding
-            double x = genomeSize / permutations;
+            // 1 - (1 - g/P)^c > 0.01. The original computes this in the 80-bit long double of x86. Two of its steps matter:
+            // 1 - g/P is rounded to 64 significant bits. P is a power of 4, and beyond 2^64 (below it the difference is exact) 1 - g/P is at least 3/4, where the 64-bit numbers are the multiples of 2^-64. So
+            // g/P is in effect rounded to a multiple of 2^-64; up to 2^-65 it is lost, and 1^c is 1 even if c has overflowed to infinity.
+            // The power itself is computed here as expm1(c * log1p(-x)), whose relative error of a few 2^-53 replaces the 2^-64 of the original.
+            double x = Math.Round(genomeSize / permutations * LongDoubleStepsBelowOne) / LongDoubleStepsBelowOne;
+            if (x == 0)
+            {
+                return false;
+            }
+
             double c = ArribaBinomialCoefficient(mismatches, alignmentLength);
             return -StatisticsHelper.ExpM1(c * StatisticsHelper.Log1P(-x)) > 0.01;
         }

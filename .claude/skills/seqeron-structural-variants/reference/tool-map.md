@@ -13,7 +13,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | Flag read pairs inconsistent with the library: interchromosomal (translocation), insert size outside `mean ± 3·sd` (del/ins), non-FR orientation (inv/dup), or above `maxInsertSize`. Concordant FR pairs excluded. O(n). | `find_discordant_pairs.md` |
+| `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | Flag read pairs inconsistent with the library: interchromosomal (translocation), insert size outside `mean ± 3·sd` (del/ins), non-FR orientation (inv/dup), or above the optional `maxInsertSize`. Concordant FR pairs excluded. O(n). | `find_discordant_pairs.md` |
 | `cluster_discordant_pairs` | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | BreakDancerMax region linking over the discordant pairs (window `clusterDistance`, ≥ `minSupport` pairs); SV type = majority signature, `quality` = BreakDancer score. | `cluster_discordant_pairs.md` |
 
 ## Split-read evidence + breakpoint
@@ -30,8 +30,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)`, mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
-| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` → **Deletion** (below) / **Duplication** (above); optional `minLength` (default 0). id `CNV1…`, length `End − Start + 1`, quality = supportingReads = probeCount. | `identify_cnvs.md` |
+| `segment_copy_number` | `StructuralVariantAnalyzer.SegmentCopyNumber` | Circular binary segmentation (DNAcopy `segment()` port, hybrid p-values, seeded; optional weights). Reports span, mean logR, `copyNumber = round(2·2^meanLogR)` by default, or CNVkit `call -m clonal` for `ploidy` / `purity` / `sampleSex` / `maleReference` / `diploidParXGenome` (purity < 1 rescales logR and BAF), mirrored-median BAF, probeCount. No segment is dropped. | `segment_copy_number.md` |
+| `identify_cnvs` | `StructuralVariantAnalyzer.IdentifyCNVs` | Segments with copyNumber ≠ `normalCopyNumber` → **Deletion** (below) / **Duplication** (above); optional `minLength` (default 0); with `ploidy` / `sampleSex` the baseline is the expected copy number per chromosome. id `CNV1…`, length `End − Start + 1`, quality = supportingReads = probeCount. | `identify_cnvs.md` |
 
 ## SV post-processing
 

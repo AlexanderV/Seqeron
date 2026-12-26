@@ -413,16 +413,11 @@ public static partial class OncologyAnalyzer
         /// </summary>
         private static string SiteOf(Partner p)
         {
-            if (p.Gene.IsDummy || p.Breakpoint < p.Gene.Start || p.Breakpoint > p.Gene.End)
+            string site = p.Gene.IsDummy ? "intergenic" : ClassifyArribaSite(p.Gene.Source!, p.Breakpoint + 1L) switch
             {
-                return "intergenic";
-            }
-
-            string site = ClassifyArribaSite(p.Gene.Source!.Transcripts, p.Gene.Source, p.Breakpoint + 1L) switch
-            {
-                BreakpointSite.Cds => "CDS", BreakpointSite.FivePrimeUtr => "5'UTR", BreakpointSite.ThreePrimeUtr => "3'UTR", BreakpointSite.Utr => "UTR", BreakpointSite.Exon => "exon", _ => "intron"
+                BreakpointSite.Cds => "CDS", BreakpointSite.FivePrimeUtr => "5'UTR", BreakpointSite.ThreePrimeUtr => "3'UTR", BreakpointSite.Utr => "UTR", BreakpointSite.Exon => "exon", BreakpointSite.Intergenic => "intergenic", _ => "intron"
             };
-            return p.IsSpliced && site != "intron" ? site + "/splice-site" : site;
+            return p.IsSpliced && site is not ("intron" or "intergenic") ? site + "/splice-site" : site;
         }
 
         /// <summary><c>annotate_retained_protein_domains</c>.</summary>

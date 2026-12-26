@@ -3867,6 +3867,7 @@ public class AnalysisTools
     private const string Mc2DataVariable = "SEQERON_MC2_DATA";
     private const string Iupred1DataVariable = "SEQERON_IUPRED1_DATA";
     private const string DisEmblDataVariable = "SEQERON_DISEMBL_DATA";
+    private const string EspritzDataVariable = "SEQERON_ESPRITZ_DATA";
 
     private static string? ResolveDirectory(string? given, string variable) =>
         string.IsNullOrWhiteSpace(given) ? Environment.GetEnvironmentVariable(variable) : given;
@@ -3947,7 +3948,7 @@ public class AnalysisTools
             : throw new ArgumentException("release must be V3 or V4.", nameof(release));
 
     [McpServerTool(Name = "predict_mobidb_lite_consensus", Title = "Disorder — MobiDB-lite Consensus", ReadOnly = true)]
-    [Description("MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.")]
+    [Description("MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; ESpritz-D/-N/-X when the caller's ESpritz directory (MobiDB-lite bin/ESpritz: model_definition, models, atchley) is given or the server variable is set; every score vector can be supplied. Without all eight, force = true is required.")]
     public static MobiDbLiteConsensusToolResult PredictMobiDbLiteConsensus(
         [Description("Protein sequence.")] string sequence,
         [Description("ESpritz-D per-residue scores (threshold 0.5072).")] double[]? espritzD = null,
@@ -3960,6 +3961,7 @@ public class AnalysisTools
         [Description("Override the GlobPlot scores (threshold 0).")] double[]? globplot = null,
         [Description("Server-side IUPred 1.0 directory; default: environment variable " + Iupred1DataVariable + " (optional).")] string? iupred1Directory = null,
         [Description("Server-side DisEMBL source directory; default: environment variable " + DisEmblDataVariable + " (optional).")] string? disEmblDirectory = null,
+        [Description("Server-side ESpritz directory (MobiDB-lite bin/ESpritz: model_definition/ensembleD|N|X, models, atchley); default: environment variable " + EspritzDataVariable + " (optional).")] string? espritzDirectory = null,
         [Description("Use the available subset of predictors (MobiDB-lite --force).")] bool force = false,
         [Description("Agreement threshold (default 0.625 = 5/8).")] double threshold = DisorderPredictor.MobiDbLiteConsensusThreshold,
         [Description("Round scores to 3 decimals before thresholding (MobiDB-lite --round).")] bool roundScores = false,
@@ -3972,10 +3974,16 @@ public class AnalysisTools
         var scores = new Dictionary<DisorderPredictor.MobiDbLitePredictor, IReadOnlyList<double>?>();
         string? iuDir = ResolveDirectory(iupred1Directory, Iupred1DataVariable);
         string? deDir = ResolveDirectory(disEmblDirectory, DisEmblDataVariable);
+        string? esDir = ResolveDirectory(espritzDirectory, EspritzDataVariable);
+        DisorderPredictor.EspritzEnsemble? Esp(DisorderPredictor.EspritzFlavor f, double[]? given) =>
+            string.IsNullOrWhiteSpace(esDir) || given is not null
+                ? null
+                : LoadWithDirectory(esDir, EspritzDataVariable, "ESpritz files", nameof(espritzDirectory), d => DisorderPredictor.EspritzEnsemble.LoadFromDirectory(d, f));
         var computed = DisorderPredictor.ComputeMobiDbLiteMemberScores(
             sequence,
             string.IsNullOrWhiteSpace(iuDir) ? null : LoadWithDirectory(iuDir, Iupred1DataVariable, "IUPred 1.0 files", nameof(iupred1Directory), DisorderPredictor.Iupred1Parameters.LoadFromDirectory),
-            string.IsNullOrWhiteSpace(deDir) ? null : LoadWithDirectory(deDir, DisEmblDataVariable, "DisEMBL headers", nameof(disEmblDirectory), DisorderPredictor.DisEmblParameters.LoadFromDirectory));
+            string.IsNullOrWhiteSpace(deDir) ? null : LoadWithDirectory(deDir, DisEmblDataVariable, "DisEMBL headers", nameof(disEmblDirectory), DisorderPredictor.DisEmblParameters.LoadFromDirectory),
+            Esp(DisorderPredictor.EspritzFlavor.D, espritzD), Esp(DisorderPredictor.EspritzFlavor.N, espritzN), Esp(DisorderPredictor.EspritzFlavor.X, espritzX));
         foreach (var kv in computed) scores[kv.Key] = kv.Value;
         void Override(DisorderPredictor.MobiDbLitePredictor p, double[]? given) { if (given is not null) scores[p] = given; }
         Override(DisorderPredictor.MobiDbLitePredictor.EspritzD, espritzD);

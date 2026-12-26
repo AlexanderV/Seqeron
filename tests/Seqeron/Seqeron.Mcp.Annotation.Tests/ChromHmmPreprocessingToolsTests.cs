@@ -106,4 +106,63 @@ public class ChromHmmPreprocessingToolsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.EvalChromatinSubset(Model, [states], "1"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.EvalChromatinSubset(Model, [states], "10", stateLabel: "EE"));
     }
+    // Two states over 400 marks that are both nearly absent in the data (P(present) 0.001 / 0.002, all marks observed present): the
+    // emission products of both states underflow to 0, so the jar's default path floors both rows at 1e-300 (a tie that goes to
+    // state 1), while -many rescales mark by mark and keeps the 2^400 ratio in favour of state 2. -lowmem changes no number.
+    private static string UnderflowModel()
+    {
+        var sb = new System.Text.StringBuilder("2\t400\tE\t-1.0\t1\nprobinit\t1\t0.5\nprobinit\t2\t0.5\n");
+        foreach (int a in new[] { 1, 2 })
+            foreach (int b in new[] { 1, 2 })
+                sb.Append("transitionprobs\t").Append(a).Append('\t').Append(b).Append("\t0.5\n");
+        for (int state = 1; state <= 2; state++)
+        {
+            double present = state == 1 ? 0.001 : 0.002;
+            for (int m = 0; m < 400; m++)
+            {
+                sb.Append("emissionprobs\t").Append(state).Append('\t').Append(m).Append("\tm").Append(m).Append("\t0\t")
+                    .Append((1 - present).ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+                sb.Append("emissionprobs\t").Append(state).Append('\t').Append(m).Append("\tm").Append(m).Append("\t1\t")
+                    .Append(present.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    [Test]
+    public void EvalChromatinSubset_NumericalSwitches_SelectTheJarsCodePaths()
+    {
+        int[][] bins = Enumerable.Range(0, 3).Select(_ => Enumerable.Repeat(1, 400).ToArray()).ToArray();
+        var sequence = new ChromatinSubsetSequenceDto(bins, States: [2, 2, 2]);
+        string all = new('1', 400);
+
+        var defaults = AnnotationTools.EvalChromatinSubset(UnderflowModel(), [sequence], all);
+        var many = AnnotationTools.EvalChromatinSubset(UnderflowModel(), [sequence], all, many: true);
+        var lowMemory = AnnotationTools.EvalChromatinSubset(UnderflowModel(), [sequence], all, lowMemory: true);
+        var scaleBeta = AnnotationTools.EvalChromatinSubset(UnderflowModel(), [sequence], all, scaleBeta: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaults.Confusion, Is.EqualTo(new[] { new[] { 0.0, 0.0 }, new[] { 3.0, 0.0 } }));   // both rows floored: tie -> state 1
+            Assert.That(many.Confusion, Is.EqualTo(new[] { new[] { 0.0, 0.0 }, new[] { 0.0, 3.0 } }));       // 2^400 ratio kept: state 2
+            Assert.That(lowMemory.Confusion, Is.EqualTo(defaults.Confusion));
+            Assert.That(scaleBeta.Confusion, Is.EqualTo(defaults.Confusion));
+        });
+    }
+
+    [Test]
+    public void SegmentChromatinStates_NumericalSwitches_AreForwarded()
+    {
+        int[][] bins = Enumerable.Range(0, 3).Select(_ => Enumerable.Repeat(1, 400).ToArray()).ToArray();
+
+        var defaults = AnnotationTools.SegmentChromatinStates(bins, modelText: UnderflowModel(), binSize: 200);
+        var many = AnnotationTools.SegmentChromatinStates(bins, modelText: UnderflowModel(), binSize: 200, many: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaults.Segments.Select(s => s.State), Is.EqualTo(new[] { 1 }));
+            Assert.That(many.Segments.Select(s => s.State), Is.EqualTo(new[] { 2 }));
+        });
+    }
 }

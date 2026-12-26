@@ -281,8 +281,16 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Findings in the oracle (jar behaviour, not replicated): plain-text `MergeBinary -splitrows` keeps only the first row of each split; stale `bpresentcontrol` across cells;
   `-splitcols -t` writes signal to the wrong directory; empty gene-table fields are misparsed by the tokenizer.
 
+## Audit R3-A4 (B15): ChromHMM `EvalSubset -many / -scalebeta / -lowmem` (and `MakeSegmentation -many / -scalebeta`)
+
+- Sources opened: ChromHMM v1.28 Java source (`ChromHMM.java` `makeSegmentationConfusion`, `makeSegmentationConfusionWithLoad`, the `EvalSubset`/`MakeSegmentation` option parsing; `raw.githubusercontent.com/jernst98/ChromHMM`), and the ChromHMM v1.28 manual text (`-many`: "slower, but more numerically stable procedure for evaluating the emission parameters ... only reason to use this if there are many features (at least several hundred)"; `-scalebeta`: "backward variables are rescaled based on the sum of their values ... beta/alpha floored at 10^-300"; `-lowmem`: "reduces the memory usage at the cost of additional run time").
+- Reading of the jar: `-many` -> `bscaleemissions` (emission products rescaled to maximum 1 after every mark; backward emission term divided by its maximum); `-scalebeta` -> `bscalebeta` (normalised backward variables, 1e-300 floors on alpha/beta, `1/numstates` initial beta); `-lowmem` selects `makeSegmentationConfusionWithLoad`, a line-by-line copy of the default routine that loads one chromosome's binary file at a time (a `diff` of the two routines shows only data-loading differences). All three are the same recursions as `LearnModel`'s E-step, so the library shares `EmissionRow` and `ScaledForwardBackward` with it.
+- Oracle: the jar **built from its Java source** with `javac` (image/BAM libraries replaced by empty stubs; `-noimage`, text input) - no downloaded binary was executed. Sanity: it reproduces the earlier unmodified-jar outputs of the 4-mask/3-mode corpus byte for byte (12 files) and gives the same file for all 8 flag combinations there (96 runs). A new stress corpus (`evalsubset_flags_simulate.py`: 5 states x 300 marks, log-uniform emissions down to 1e-12, noisy bins) makes the full-mark emission products underflow, so the default, `-many` and `-scalebeta` paths give three different confusion matrices; `-lowmem` equals its non-lowmem twin in all 96 runs; `MakeSegmentation` default / `-scalebeta` / `-many` give different state paths.
+- Library result: 96 `EvalSubset` runs (3 modes x 4 masks x 8 combinations) and 4 `MakeSegmentation` flag sets (states and segments of two chromosomes) are byte-/state-equal to the oracle.
+
 ## Change History
 
+- **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.
 - **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
 - **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.
 - **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.

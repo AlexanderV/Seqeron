@@ -227,7 +227,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Arriba <c>-A</c> default (<c>options.min_anchor_length = 23</c>).</summary>
     public const int DefaultArribaMinAnchorLength = 23;
 
-    /// <summary>Arriba <c>-m</c> default (<c>options.min_spliced_events = 4</c>).</summary>
+    /// <summary>Arriba <c>-M</c> default (<c>options.min_spliced_events = 4</c>).</summary>
     public const int DefaultArribaMinSplicedEvents = 4;
 
     /// <summary>Arriba <c>-l</c> default (<c>options.max_itd_length = 100</c>).</summary>

@@ -4,7 +4,9 @@
 // Usage: harness18 <first case> <number of cases> <temporary directory> [rows] > cases.txt     (rows: also the lines of the two output files)
 // WP19 (A2-8): with "rows" the program also gets random lists of tags (TAG lines, -t) and protein domains (DOMAIN lines, -p) and the options -X and -I, from a separate random stream. The cases from 2000000 on are made
 // for the output files: genes with UTRs, start codon and open reading frame, differences between sample and reference, non-template bases that belong to a junction; and proper pairs on two contigs, one of them viral.
-// Case 1000000 is the example of docs/algorithms/Oncology/Fusion_Gene_Detection.md, case 3000000 is made by hand (two_isoforms). `harness18 match` prints the cases of is_interesting_contig.
+// WP28 (A3-1, A3-2, A3-4): the cases from 4000000 on have reads of 77 to 300 bases with up to 15 % errors, IUPAC codes in the genome, identifiers of transcripts that occur in two genes, contigs of more than 3 Mb, the transcripts that Arriba
+// removes by name, and attributes such as ref_gene_name.
+// Case 1000000 is the example of docs/algorithms/Oncology/Fusion_Gene_Detection.md, case 3000000 is made by hand (two_isoforms). `harness18 match` prints the cases of is_interesting_contig, `harness18 types` those of get_fusion_type, `harness18 blacklist` those of matches_blacklist_item.
 //   CASE number | ARG argument (the command line without the files) | CONTIG name sequence | GTF line | CHIM line of Chimeric.out.sam | SAM line of the SAM file | REPEAT n (the records of the SAM file are there
 //   n times, the names end in _0 .. _n-1) | BLACK / KNOWN / SV / TAG / DOMAIN line | ABORT text (rows: the original ended with an exception; no other output) | EXIT code | ERR line of stderr
 //   after reading: MAPPED mapped_reads | NAMES original contig names | VIRAL mapped_viral_reads_by_contig | COV contig coverage/starts/ends (value*windows) | FRAG name single_end duplicate (contig start end forward
@@ -35,6 +37,7 @@
 #include "read_stats.hpp"
 #include "read_chimeric_alignments.hpp"
 #include "output_fusions.hpp"
+#include "filter_blacklisted_ranges.hpp"
 using namespace std;
 
 // ascending addresses that are never used twice: see harness17.cpp. With "rows" there is a gap between two blocks, as with malloc: get_fusion_transcript_sequence compares iterators of two lists, and the end of one
@@ -148,11 +151,13 @@ static input two_isoforms() {
 static input generate(const int c) {
 	if (c == 1000000) return example();
 	if (c == 3000000) return two_isoforms();
-	rng.seed(c * 104729 + 18); const bool rich = c >= 2000000; string inserted; map<pair<int,int>,pair<int,string>> variants; // bases that all reads of a junction have between their segments; deletions and insertions of the sample
+	rng.seed(c * 104729 + 18); const bool rich = c >= 2000000, late = c >= 4000000; string inserted; map<pair<int,int>,pair<int,string>> variants; // bases that all reads of a junction have between their segments; deletions and insertions of the sample
 	input in;
 	// ---- contigs: 1, 2, X with genes; two viral ones; GL1 and MT are not interesting; KI1, KI2 only in the GTF file; HLA only in the SAM header
-	const vector<string> names = {"1", "2", "X", "AC_000007.1", "NC_001526.4", "GL1", "MT", "KI2", "KI1", "HLA*A"}; const int nc = names.size(); const bool complete = P(0.35), small = P(rich ? 0.95 : 0.5); const int assembled = 7;
+	vector<string> names = {"1", "2", "X", "AC_000007.1", "NC_001526.4", "GL1", "MT", "KI2", "KI1", "HLA*A"}; const int nc = names.size(); const bool complete = P(0.35), small = P(rich ? 0.95 : 0.5); const int assembled = 7;
 	vector<int> length(nc); vector<string> genome(nc);
+	struct named { string transcript, contig; bool forward; }; named erroneous = {"", "", false}; // removed by read_annotation_gtf
+	if (late && P(0.25)) { erroneous = pick(vector<named>{{"ENST00000507166", "4", true}, {"ENST00000467125", "6", false}, {"ENST00000404796", "9", true}, {"ENST00000577563", "9", true}, {"ENSMUST00000124096", "7", false}}); names[1] = erroneous.contig; }
 	for (int i = 0; i < nc; i++) {
 		length[i] = i == 3 || i == 4 ? R(1200, 2500) : i >= 5 ? (small ? R(1300, 2000) : R(2500, 4000)) : small ? R(3600, 6500) : R(9000, 22000);
 		for (int k = 0; k < length[i];) { // some low-complexity stretches and N
@@ -201,6 +206,28 @@ static input generate(const int c) {
 		model m; m.gene = "g" + to_string(genes); m.contig = R(0, 2); m.forward = P(0.5); m.transcript = "t" + to_string(transcripts++); const int start = R(100, length[m.contig] - 300), end = start + R(50, 250); const string name = "N" + to_string(genes++);
 		m.exons.push_back({start, end}); models.push_back(m); line(m.contig, "exon", start, end, m.forward, m.gene, m.transcript, name); gene_names.push_back(name); bounds.push_back({m.contig, {start, end}}); gene_forward.push_back(m.forward);
 	}
+	if (late) { // identifiers of transcripts that occur in two genes, also more than 3 Mb apart; transcripts that are removed by name; other attributes
+		auto replace_all = [&](const string& from, const string& to, double p) { for (auto& l : in.gtf) { size_t at = l.find(from); if (at != string::npos && P(p)) l.replace(at, from.size(), to); } };
+		auto rename = [&](model& m, const string& id) { replace_all("transcript_id \"" + m.transcript + "\"", "transcript_id \"" + id + "\"", 1); m.transcript = id; };
+		if (P(0.4)) {
+			const vector<model> near = models; genome[1] += string(R(2990000, 3000000), 'N'); const size_t lines = in.gtf.size();
+			for (int k = R(1, 3); k > 0; k--) {
+				int pos = genome[1].size() + R(50, 300); for (int n = 0; n < 1500; n++) genome[1] += "ACGT"[R(0, 3)]; length[1] = genome[1].size(); bool forward = P(0.5); string g = "g" + to_string(genes), name = "N" + to_string(genes); genes++; vector<pair<int,int>> ex;
+				for (int e = R(1, 3); e > 0; e--) { int l = R(60, 200); ex.push_back({pos, pos + l - 1}); pos += l + R(40, 200); }
+				const model& like = pick(near); if (like.contig == 1 && P(0.9)) { forward = like.forward; if (P(0.1)) g = like.gene; } const bool coding = P(0.7);
+				for (int t = R(1, 2); t > 0; t--) {
+					model m; m.gene = g; m.contig = 1; m.forward = forward; m.transcript = t == 1 && like.contig == 1 && P(0.8) ? like.transcript : "t" + to_string(transcripts++); for (auto& x : ex) if (m.exons.empty() || P(0.8)) m.exons.push_back(x); models.push_back(m);
+					for (auto& x : m.exons) { line(1, "exon", x.first, x.second, forward, g, m.transcript, name); if (coding) line(1, "CDS", x.first, x.second, forward, g, m.transcript, name); }
+				}
+				gene_names.push_back(name); bounds.push_back({1, {ex[0].first, ex.back().second}}); gene_forward.push_back(forward);
+			}
+			if (P(0.5)) rotate(in.gtf.begin(), in.gtf.begin() + lines, in.gtf.end());
+		}
+		if (P(0.5)) for (int k = R(1, 4); k > 0; k--) { const model& a = pick(models); model& b = models[R(0, models.size() - 1)]; bool twice = false; for (auto& x : models) if (x.transcript == a.transcript) for (auto& e : x.exons) twice |= find(b.exons.begin(), b.exons.end(), e) != b.exons.end(); if (a.contig == b.contig && a.forward == b.forward && !twice) rename(b, a.transcript); }
+		if (!erroneous.transcript.empty()) for (auto& m : models) if (m.contig == 1 && m.forward == erroneous.forward && P(0.4)) rename(m, erroneous.transcript + (P(0.5) ? ".2" : ""));
+		if (P(0.3)) for (int k = R(1, 5); k > 0; k--) { string l = pick(in.gtf); in.gtf.erase(find(in.gtf.begin(), in.gtf.end(), l)); in.gtf.insert(in.gtf.begin() + R(0, in.gtf.size()), l); }
+		if (P(0.3)) replace_all("gene_name \"", "ref_gene_name \"", P(0.5) ? 1 : 0.7); if (P(0.15)) replace_all("gene_name \"", "gene_name \"Z\"; gene_name \"", 0.5); if (P(0.15)) replace_all("gene_id \"", "ref_gene_id \"r\"; gene_id \"", 0.02);
+	}
 	auto strand_at = [&](int contig, int position) { for (size_t g = 0; g < bounds.size(); g++) if (bounds[g].first == contig && bounds[g].second.first <= position && bounds[g].second.second >= position) return gene_forward[g] ? 1 : 0; return R(0, 1); };
 	if (P(0.2)) { // the genes of the GTF file in any order
 		map<string,vector<string>> by_gene; vector<string> order; for (auto& l : in.gtf) { string g = l.substr(l.find("gene_id \"") + 9); g = g.substr(0, g.find('"')); if (!by_gene.count(g)) order.push_back(g); by_gene[g].push_back(l); }
@@ -214,7 +241,7 @@ static input generate(const int c) {
 	}
 
 	// ---- alignments
-	const bool single = P(0.2), separate = P(0.22), hits = P(0.75), stranded = P(0.5), first_sense = P(0.5), errors = P(0.6), many = P(rich ? 0.05 : 0.2); const int rl = P(0.3) ? R(36, 50) : R(50, 76); const double odd = P(0.3) ? 0 : 0.05;
+	const bool single = P(0.2), separate = P(0.22), hits = P(0.75), stranded = P(0.5), first_sense = P(0.5), errors = P(0.6), many = P(rich ? 0.05 : 0.2); const int rl = late ? P(0.4) ? R(77, 101) : P(0.7) ? R(125, 151) : R(200, 300) : P(0.3) ? R(36, 50) : R(50, 76); const double odd = P(0.3) ? 0 : 0.05, error_rate = late ? pick(vector<double>{0.004, 0.04, 0.15}) : 0.004;
 	in.repeat = 1; vector<record> chimeric, normal; int number = 0;
 	auto cigar_text = [](const vector<uint32_t>& v) { string s; for (auto x : v) s += to_string(bam_cigar_oplen(x)) + "MIDNSHP=X"[bam_cigar_op(x)]; return s; };
 	if (rich) for (int k = R(0, 25); k > 0; k--) { const model& m = pick(models); auto e = pick(m.exons); if (e.second - e.first < 20) continue; string extra; for (int n = R(1, 4); n > 0; n--) extra += "ACGT"[R(0, 3)]; variants[{m.contig, R(e.first + 1, e.second - 8)}] = P(0.5) ? make_pair(R(1, 5), string()) : make_pair(0, extra); }
@@ -252,7 +279,7 @@ static input generate(const int c) {
 		}
 		return true;
 	};
-	auto noisy = [&](string s) { if (errors) for (auto& x : s) if (P(0.004)) x = P(0.1) ? 'N' : "ACGT"[R(0, 3)]; if (P(0.002)) for (auto& x : s) x = tolower(x); if (P(0.002)) s[R(0, s.size() - 1)] = "=RYu"[R(0, 3)]; return s; };
+	auto noisy = [&](string s) { if (errors) for (auto& x : s) if (P(error_rate)) x = P(0.1) ? 'N' : "ACGT"[R(0, 3)]; if (P(0.002)) for (auto& x : s) x = tolower(x); if (P(0.002)) s[R(0, s.size() - 1)] = "=RYu"[R(0, 3)]; return s; };
 	auto make = [&](const piece& a, const string& sequence, int flag) { record r; r.flag = flag; r.contig = a.contig; r.start = a.start; r.end = a.end; r.cigar = cigar_text(a.cigar); r.sequence = sequence; r.hit = 1; return r; };
 	auto pairing = [&](bool forward, bool first) { return PAIRED | PROPER | (forward ? MATE_REVERSED : REVERSED) | (first ? READ1 : READ2); };
 
@@ -418,7 +445,7 @@ static input generate(const int c) {
 	auto sorted = [&](vector<record>& v) { if (P(0.5)) stable_sort(v.begin(), v.end(), [&](const record& a, const record& b) { return make_pair(a.contig < 0 ? 99 : a.contig, a.start) < make_pair(b.contig < 0 ? 99 : b.contig, b.start); }); };
 	sorted(normal); sorted(chimeric); for (auto& r : normal) if (r.contig < 0 || find(order.begin(), order.end(), r.contig) != order.end()) in.sam.push_back(r.name + text(r)); // htslib takes a contig that is not in the header for *
 	if (separate) { in.chimeric = in.header; for (auto& r : chimeric) { if (r.flag & SUPPLEMENTARY_FLAG) r.flag ^= SUPPLEMENTARY_FLAG | SECONDARY; if (!(r.flag & UNMAPPED)) { string t = text(r); if (t.find("\t0\t255\t") == string::npos && find(order.begin(), order.end(), r.contig) != order.end()) in.chimeric.push_back(r.name + t); } } } // unmapped records there: undefined in Arriba (tid -1)
-	for (int i = 0; i < assembled; i++) { string s = genome[i]; if (P(0.5)) for (int k = R(0, 3); k > 0; k--) { int a = R(0, s.size() - 1), b = R(a, s.size() - 1); for (int j = a; j <= b; j++) s[j] = tolower(s[j]); } in.contig_names.push_back(spelled(i) + (P(0.2) ? " description" : "")); in.contig_lines.push_back(s); }
+	for (int i = 0; i < assembled; i++) { string s = genome[i]; if (late && P(0.5)) for (auto& b : s) if (b != 'N' && P(0.002)) b = "RYKMSWBDHVN"[R(0, 10)]; if (P(0.5)) for (int k = R(0, 3); k > 0; k--) { int a = R(0, s.size() - 1), b = R(a, s.size() - 1); for (int j = a; j <= b; j++) s[j] = tolower(s[j]); } in.contig_names.push_back(spelled(i) + (P(0.2) ? " description" : "")); in.contig_lines.push_back(s); }
 	return in;
 }
 
@@ -453,7 +480,7 @@ static const vector<pair<string,string>> STAGES = {{"Reading chimeric alignments
 	{"Filtering fusions with anchors", "short_anchor"}, {"Filtering end-to-end", "end_to_end"}, {"Filtering fusions with no coverage", "no_coverage"}, {"Filtering genes with", "homologs"}, {"Re-aligning", "mismappers"}, {"Searching for fusions with support", "genomic_support"}, {"Searching for additional isoforms", "isoforms"}};
 
 static void run(const int c) {
-	input in = generate(c); if (rows && c < 3000000) add_output_options(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
+	input in = generate(c); if (rows && c != 3000000) add_output_options(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
 	cout << "CASE " << c << "\n"; for (auto& a : in.arguments) cout << "ARG " << a << "\n";
 	{ ofstream o(path("genome.fa")); for (size_t i = 0; i < in.contig_names.size(); i++) { const string& s = in.contig_lines[i]; o << ">" << in.contig_names[i] << "\n"; for (size_t k = 0; k < s.size(); k += 70) o << s.substr(k, 70) << "\n"; cout << "CONTIG " << in.contig_names[i].substr(0, in.contig_names[i].find(' ')) << " " << s << "\n"; } }
 	auto echo = [](const char* tag, const vector<string>& lines) { for (auto& l : lines) cout << tag << " " << l << "\n"; };
@@ -506,9 +533,26 @@ static void types() { // get_fusion_type for every combination of what it reads
 	for (auto& c : counts) cout << "[\"" << c.first << "\"] = " << c.second << ", "; cout << hash_of(all) << "\n";
 }
 
+static void blacklist() { // matches_blacklist_item: matches of every type at breakpoint 1 and 2, and a checksum
+	uint32_t x = 1; auto r = [&](uint32_t n) { x = x * 1103515245 + 12345; return (int) ((x >> 16 & 0x7FFF) % n); }; const int distances[] = {-201, -200, -1, 0, 1, 200, 201}; string results;
+	for (int type = 0; type < 12; type++) for (int which = 1; which <= 2; which++) {
+		int hits = 0;
+		for (int i = 0; i < 2000; i++) {
+			gene_annotation_record_t genes[2]; for (auto& g : genes) { g.start = 1000 - r(200); g.end = g.start + r(300); } blacklist_item_t item; fusion_t f;
+			item.type = (blacklist_item_type_t) type; item.contig = r(2); item.start = 1000; item.end = 1000 + r(300); item.strand_defined = r(2); item.strand = r(2) ? FORWARD : REVERSE; item.gene = &genes[r(2)];
+			f.gene1 = &genes[r(2)]; f.gene2 = &genes[r(2)]; f.contig1 = r(2); f.contig2 = r(2); f.breakpoint1 = 1000 + distances[r(7)]; f.breakpoint2 = 1000 + distances[r(7)]; if (!r(4)) f.breakpoint2 += 400000; f.direction1 = r(2) ? UPSTREAM : DOWNSTREAM; f.direction2 = r(2) ? UPSTREAM : DOWNSTREAM;
+			f.predicted_strand1 = r(2) ? FORWARD : REVERSE; f.predicted_strand2 = r(2) ? FORWARD : REVERSE; f.predicted_strands_ambiguous = !r(4); f.split_reads1 = r(2); f.split_reads2 = r(2); f.discordant_mates = r(2); f.spliced1 = r(2); f.spliced2 = r(2); f.evalue = r(3) * 0.5f;
+			const bool y = matches_blacklist_item(item, f, which, 200, 0.5f); hits += y; results += y ? '1' : '0';
+		}
+		cout << hits << ", ";
+	}
+	cout << hash_of(results) << "\n";
+}
+
 int main(int argc, char** argv) {
 	if (string(argv[1]) == "match") { match(); return 0; }
 	if (string(argv[1]) == "types") { types(); return 0; }
+	if (string(argv[1]) == "blacklist") { blacklist(); return 0; }
 	tmp = argv[3]; rows = argc > 4; gap = rows;
 	for (int c = atoi(argv[1]); c < atoi(argv[1]) + atoi(argv[2]); c++) {
 		cout.flush(); int child = fork(), status = 0;

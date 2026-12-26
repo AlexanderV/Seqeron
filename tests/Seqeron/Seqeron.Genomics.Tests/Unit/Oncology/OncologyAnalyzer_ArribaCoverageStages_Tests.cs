@@ -554,6 +554,74 @@ public class OncologyAnalyzer_ArribaCoverageStages_Tests
         Assert.That(remaining, Is.EqualTo(2));
     }
 
+    // Printed by the original matches_blacklist_item for the same random numbers ("harness18 blacklist"): the matches among 2000 events of every type at breakpoint 1 and 2, and the checksum of all answers.
+    private static readonly int[] BlacklistMatches = [187, 211, 182, 121, 976, 999, 2000, 2000, 482, 510, 527, 498, 1023, 1040, 501, 488, 214, 217, 665, 666, 161, 165, 1486, 1498];
+
+    [Test]
+    public void MatchesArribaBlacklistItem_EveryTypeAtBothBreakpoints_EqualsArriba()
+    {
+        uint x = 1;
+        int R(uint n)
+        {
+            x = unchecked(x * 1103515245 + 12345);
+            return (int)((x >> 16 & 0x7FFF) % n);
+        }
+
+        int[] distances = [-201, -200, -1, 0, 1, 200, 201];
+        Gene RandomGene(int id)
+        {
+            int start = 1000 - R(200);
+            return new Gene { Id = id, Start = start, End = start + R(300) };
+        }
+
+        Dir RandomDirection() => R(2) == 1 ? Dir.Upstream : Dir.Downstream;
+        var matches = new List<int>();
+        ulong hash = 14695981039346656037;
+        foreach (OncologyAnalyzer.ArribaBlacklistItemType type in Enum.GetValues<OncologyAnalyzer.ArribaBlacklistItemType>())
+        {
+            for (int which = 1; which <= 2; which++)
+            {
+                int hits = 0;
+                for (int i = 0; i < 2000; i++)
+                {
+                    Gene[] genes = [RandomGene(0), RandomGene(1)];
+                    var item = new OncologyAnalyzer.ArribaBlacklistItem { Type = type, Contig = R(2), Start = 1000, End = 1000 + R(300), StrandDefined = R(2) == 1, ForwardStrand = R(2) == 1, Gene = genes[R(2)] };
+                    var f = new Fev
+                    {
+                        Gene1 = genes[R(2)], Gene2 = genes[R(2)], Contig1 = R(2), Contig2 = R(2), Breakpoint1 = 1000 + distances[R(7)], Breakpoint2 = 1000 + distances[R(7)] + (R(4) == 0 ? 400000 : 0),
+                        Direction1 = RandomDirection(), Direction2 = RandomDirection(), PredictedStrand1Forward = R(2) == 1, PredictedStrand2Forward = R(2) == 1, PredictedStrandsAmbiguous = R(4) == 0,
+                        SplitReads1 = R(2), SplitReads2 = R(2), DiscordantMates = R(2), Spliced1 = R(2) == 1, Spliced2 = R(2) == 1, EValue = R(3) * 0.5f
+                    };
+                    bool match = OncologyAnalyzer.MatchesArribaBlacklistItem(item, f, which, 200, 0.5f);
+                    hits += match ? 1 : 0;
+                    hash = unchecked((hash ^ (match ? '1' : '0')) * 1099511628211);
+                }
+
+                matches.Add(hits);
+            }
+        }
+
+        Assert.That(matches, Is.EqualTo(BlacklistMatches));
+        Assert.That(hash, Is.EqualTo(18405157729835736374UL));
+    }
+
+    [Test]
+    public void MatchesArribaBlacklistItem_InvalidArguments_Throw()
+    {
+        var gene = new Gene { Id = 0, Start = 1, End = 9 };
+        var item = new OncologyAnalyzer.ArribaBlacklistItem { Type = OncologyAnalyzer.ArribaBlacklistItemType.Any };
+        var fusion = new Fev { Gene1 = gene, Gene2 = gene };
+        Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.MatchesArribaBlacklistItem(null!, fusion, 1, 200));
+        Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.MatchesArribaBlacklistItem(item, null!, 1, 200));
+        foreach (int which in new[] { 0, 3, -1 })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.MatchesArribaBlacklistItem(item, fusion, which, 200));
+        }
+
+        item.Type = (OncologyAnalyzer.ArribaBlacklistItemType)12;
+        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.MatchesArribaBlacklistItem(item, fusion, 1, 200));
+    }
+
     [Test]
     public void ViralContigs_FragmentWithEveryAlignmentOnViralContigsIsDiscarded()
     {

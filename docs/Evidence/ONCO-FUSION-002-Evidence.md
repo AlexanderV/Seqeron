@@ -83,10 +83,10 @@ WebFetch of the PMC text.
 | Canonical designation | `BCR::ABL1` |
 | Reciprocal (different fusion) | `ABL1::BCR` |
 
-### Dataset: Caller-supplied known-fusion list (illustrative; lists are NOT bundled with the library)
+### Dataset: Caller-supplied known-fusion list (illustrative)
 
 **Source:** designations are formatted per Bruford et al. (2021); membership is caller-supplied
-(Mitelman / COSMIC / ChimerDB are NOT fabricated or bundled — see Assumption 1).
+or comes from the bundled Mitelman list (`GetBundledMitelmanFusions`, F57); COSMIC and ChimerDB are not bundled — see Assumption 1.
 
 | Designation | Annotation (caller-supplied label) |
 |-------------|------------------------------------|
@@ -97,9 +97,8 @@ WebFetch of the PMC text.
 
 ## Assumptions
 
-1. **ASSUMPTION: Known-fusion membership is caller-supplied** — The library does not bundle Mitelman, COSMIC,
-   or ChimerDB content (licensing + curation are out of scope; per the unit mandate). `MatchKnownFusions`
-   takes the known-fusion set as a parameter. Only the *designation format* and the *directional 5′/3′ keying*
+1. **ASSUMPTION: Known-fusion membership is caller-supplied** — `MatchKnownFusions`
+   takes the known-fusion set as a parameter. The library has one ready-made set, the Mitelman fusions in the lists of Arriba (`GetBundledMitelmanFusions`, F57); it does not bundle COSMIC or ChimerDB (licences). Only the *designation format* and the *directional 5′/3′ keying*
    are evidence-defined (Bruford et al. 2021); the set contents are the caller's responsibility. This makes
    the unit a Framework algorithm: format/keying are source-backed, data is supplied.
 2. **ASSUMPTION: Symbol case-insensitivity** — HGNC approved symbols are case-defined (uppercase Latin), but

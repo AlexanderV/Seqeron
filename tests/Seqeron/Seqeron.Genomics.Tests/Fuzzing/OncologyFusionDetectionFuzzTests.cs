@@ -23,11 +23,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// (DivideByZero / NullReference / Overflow). Every input must resolve to EITHER
 /// a well-defined, theory-correct value OR a *documented, intentional* outcome
 /// (here, <see cref="ArgumentNullException"/> for a null candidate enumerable,
-/// and <see cref="ArgumentException"/> for a negative supporting-read count).
+/// and <see cref="ArgumentException"/> for a null gene symbol or a negative supporting-read count).
 /// For threshold-driven fusion detection the headline hazards are:
 ///   • a NullReferenceException while reading a malformed candidate record (a
-///     null gene symbol) — the documented contract treats a null/empty 5' or 3'
-///     symbol as data, never a crash;
+///     null gene symbol) — the documented contract refuses a null 5' or 3' symbol
+///     with an ArgumentException and treats an empty one as data;
 ///   • a self-fusion or identical-gene candidate (gene5p == gene3p) being
 ///     FALSELY reported — the documented rule (INV-01) requires two DISTINCT
 ///     partner genes, so such candidates are silently SKIPPED, never called and
@@ -321,37 +321,24 @@ public sealed class OncologyFusionDetectionFuzzTests
 
     #region ONCO-FUSION-001 / MC — malformed read records (null / empty / whitespace symbols)
 
-    // A null partner symbol is malformed CONTENT, not a crash trigger. With
-    // distinct (null vs non-null) symbols and sufficient support, the candidate is
-    // a valid fusion and must be reported; the call must never NullReference.
+    // A null partner symbol has no meaning: the documented ArgumentException, never
+    // a NullReferenceException and never a call without a name.
     [Test]
-    public void DetectFusions_NullPartnerSymbolWithSupport_DoesNotCrash_AndIsTreatedAsDistinct()
+    public void DetectFusions_NullPartnerSymbolWithSupport_IsRefused()
     {
-        Action act = () =>
-        {
-            var calls = DetectFusions(new[] { Cand(null!, "ALK", 3, 2, 4) });
-            // null vs "ALK" are distinct ⇒ a fusion is callable; assert no corruption.
-            foreach (var c in calls)
-            {
-                AssertWellFormedCall(c);
-            }
-        };
+        // WP28 (A3-5): the call "--ALK" came out before, and MatchKnownFusions threw for it.
+        Action act = () => DetectFusions(new[] { Cand(null!, "ALK", 3, 2, 4) });
 
-        act.Should().NotThrow("a null partner symbol is malformed data, not a crash (MC)");
+        act.Should().Throw<ArgumentException>("a null partner symbol is refused with the documented exception (MC)").WithParameterName("candidates");
     }
 
-    // Two null symbols compare equal (string.Equals(null, null) == true), so this
-    // is a self-fusion and must be SKIPPED, not crash.
+    // The same for two null symbols, which were skipped as a self-fusion before (WP28, A3-5).
     [Test]
-    public void DetectFusions_BothPartnersNull_AreEqual_SoSkipped_NoCrash()
+    public void DetectFusions_BothPartnersNull_IsRefused()
     {
-        Action act = () =>
-        {
-            var calls = DetectFusions(new[] { Cand(null!, null!, 10, 10, 10) });
-            calls.Should().BeEmpty("null == null ⇒ self-fusion ⇒ skipped (INV-01)");
-        };
+        Action act = () => DetectFusions(new[] { Cand(null!, null!, 10, 10, 10) });
 
-        act.Should().NotThrow("two null symbols are malformed data, not a crash (MC)");
+        act.Should().Throw<ArgumentException>("two null symbols are refused, too (MC)").WithParameterName("candidates");
     }
 
     // Empty / whitespace symbols are distinct from a real gene and must not crash.

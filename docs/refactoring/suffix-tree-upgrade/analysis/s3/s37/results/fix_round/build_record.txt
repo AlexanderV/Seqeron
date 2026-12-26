@@ -1,0 +1,12 @@
+== src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:00:24.26
+== tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:00:59.60
+== apps/SuffixTree.Esa.Bench/SuffixTree.Esa.Bench.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:00:25.60
