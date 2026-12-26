@@ -238,6 +238,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ArribaGeneSequence">Opt-in Arriba <c>homologs</c> filter (<see cref="FilterArribaHomologs"/>, Arriba <c>-L</c>): gene symbol (<see cref="FusionBreakpointGeometry.Gene1Name"/>/<see cref="FusionBreakpointGeometry.Gene2Name"/>) to the forward-strand sequence of the gene from its start coordinate (gene length + a downstream flank of at least 17 bases); <c>null</c> result = sequence unknown, the candidate is not evaluated. Applied to the candidates that carry <see cref="FusionCandidate.Geometry"/> with both names, right after the Arriba <c>min_support</c>/<c>marginal_read_through</c> stages (Arriba runs it near the end, before <c>mismappers</c>); the candidate order stands for the iteration order of Arriba's fusion map. <c>null</c> (default) = stage off.</param>
     /// <param name="ArribaMaxHomologIdentity">Arriba <c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/> = 0.3).</param>
     /// <param name="MinAltPctJunction">STAR-Fusion <c>--min_alt_pct_junction</c> (default <see cref="DefaultMinAltPctJunction"/> = 10): an isoform of the same fusion name whose <c>est_J</c> is below this percentage of the dominant isoform's <c>est_J</c> is removed.</param>
+    /// <param name="FusionAnnotator">Stands for the step <c>FusionAnnotator</c> of the driver: called with <c>GeneA--GeneB</c> for every fusion that is left after the promiscuity filter and has no <see cref="FusionCandidate.Annotations"/>; the result becomes
+    /// its <c>annots</c> column, which the annotation filter and the RT-artifact filter read. <c>name =&gt; AnnotateFusion(name, library)</c> is the port of the original (<see cref="AnnotateFusion"/>). <c>null</c> (default) = the candidates are used as they are.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -257,7 +259,8 @@ public static partial class OncologyAnalyzer
         bool ApplyReadAssignmentEm = true,
         double MinAltPctJunction = DefaultMinAltPctJunction,
         Func<string, string?>? ArribaGeneSequence = null,
-        float ArribaMaxHomologIdentity = DefaultArribaMaxHomologIdentity)
+        float ArribaMaxHomologIdentity = DefaultArribaMaxHomologIdentity,
+        Func<string, string?>? FusionAnnotator = null)
     {
         /// <summary>Default STAR-Fusion options (the implicit parameterless constructor of a struct would zero every field).</summary>
         public FusionFilterOptions()
@@ -673,6 +676,7 @@ public static partial class OncologyAnalyzer
     /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
     /// and any pair still promiscuous afterwards.</description></item>
     /// <item><description>FFPM column: <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) when a fragment total is given.</description></item>
+    /// <item><description>Annotations of the fusions that have none (<see cref="FusionFilterOptions.FusionAnnotator"/>, default off).</description></item>
     /// <item><description>Annotation filter (<see cref="ExamineFusionPrediction"/>, <see cref="FusionFilterOptions.ApplyAnnotationFilter"/>, default on).</description></item>
     /// <item><description>RT-artifact filter (<see cref="FilterLikelyRtArtifacts"/>, <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>, default on; skipped when no candidate carries dinucleotides). It re-orders by junction reads.</description></item>
     /// <item><description><c>min_FFPM</c>: with a fragment total, FFPM must reach <c>min_FFPM</c>.</description></item>
@@ -689,7 +693,8 @@ public static partial class OncologyAnalyzer
     /// <param name="thresholds">Optional support thresholds; defaults to STAR-Fusion defaults.</param>
     /// <returns>Detected fusions in STAR-Fusion output order (see remarks).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="candidates"/> is null.</exception>
-    /// <exception cref="ArgumentException">A candidate has a negative supporting-read count, or its counts add up to more than <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="ArgumentException">A candidate has a gene symbol or a read name that is null, a negative supporting-read count, or counts that add up to more than <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A threshold is negative, or a site of a candidate is no value of <see cref="BreakpointSite"/>.</exception>
     public static IReadOnlyList<FusionCall> DetectFusions(
         IEnumerable<FusionCandidate> candidates,
         FusionDetectionThresholds? thresholds = null)
@@ -699,8 +704,10 @@ public static partial class OncologyAnalyzer
     /// <param name="candidates">Candidate breakpoints with per-class supporting-read counts.</param>
     /// <param name="thresholds">Optional support thresholds; defaults to STAR-Fusion defaults.</param>
     /// <param name="options">Optional additional filters (FFPM, promiscuity, paralogs, Arriba rules); defaults to a default STAR-Fusion run.</param>
-    /// <exception cref="ArgumentException">A candidate has a negative supporting-read count, its counts add up to more than <see cref="int.MaxValue"/>, or <see cref="FusionFilterOptions.GeneSpanLookup"/> has no span for a gene
-    /// on which a promiscuity or paralog decision depends.</exception>
+    /// <exception cref="ArgumentException">A candidate has a gene symbol or a read name that is null, a negative supporting-read count, or counts that add up to more than <see cref="int.MaxValue"/>, or
+    /// <see cref="FusionFilterOptions.GeneSpanLookup"/> has no span for a gene on which a promiscuity or paralog decision depends.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A site of a candidate is no value of <see cref="BreakpointSite"/>, or a threshold is outside its range: counts, percentages and FFPM must be finite and not negative (STAR-Fusion takes a
+    /// negative number like 0; <see cref="FusionFilterOptions.AggregateNovelJunctionDist"/> may be negative), <see cref="FusionFilterOptions.ArribaMaxHomologIdentity"/> must be between 0 and 1.</exception>
     public static IReadOnlyList<FusionCall> DetectFusions(
         IEnumerable<FusionCandidate> candidates,
         FusionDetectionThresholds? thresholds,
@@ -710,23 +717,12 @@ public static partial class OncologyAnalyzer
 
         FusionDetectionThresholds t = thresholds ?? new FusionDetectionThresholds();
         FusionFilterOptions o = options is { } given && given != default ? given : new FusionFilterOptions(); // the all-zero default(T) means "not given"
+        CheckFusionThresholds(t, o);
         var scored = new List<FusionCandidate>();
 
         foreach (FusionCandidate candidate in candidates)
         {
-            if (candidate.SplitReads5Prime < 0 || candidate.SplitReads3Prime < 0 || candidate.DiscordantMates < 0)
-            {
-                throw new ArgumentException(
-                    "Supporting-read counts cannot be negative.", nameof(candidates));
-            }
-
-            // Every count of a call is an int. The check covers all later sums of one candidate; merged candidates count distinct read names.
-            if (SumSupport(candidate) > int.MaxValue)
-            {
-                throw new ArgumentException(
-                    $"The supporting-read counts of {candidate.Gene5Prime}--{candidate.Gene3Prime} add up to more than {int.MaxValue}.", nameof(candidates));
-            }
-
+            CheckFusionCandidate(candidate, nameof(candidates));
             // INV-1: a gene is not fused with itself (case-insensitive symbol comparison).
             if (string.Equals(candidate.Gene5Prime, candidate.Gene3Prime, StringComparison.OrdinalIgnoreCase))
             {
@@ -808,13 +804,16 @@ public static partial class OncologyAnalyzer
 
         // STAR-Fusion driver: FFPM column, FusionAnnotator, annotation filter, RT-artifact filter, then min_FFPM.
         bool computeFfpm = o.TotalRnaSeqFragments > 0;
-        var rows = new List<(FusionCandidate Candidate, double J, double S, double Ffpm)>(kept.Count);
+        var rows = new List<(FusionCandidate Candidate, double J, double S, double Ffpm, bool IsEstimated)>(kept.Count);
         foreach (var (candidate, j, s) in kept)
         {
             double ffpm = computeFfpm
                 ? ComputeFfpmTerm(j, o.TotalRnaSeqFragments) + ComputeFfpmTerm(s, o.TotalRnaSeqFragments)
                 : double.NaN;
-            rows.Add((candidate, j, s, ffpm));
+            FusionCandidate annotated = candidate.Annotations is null && o.FusionAnnotator is { } annotator
+                ? candidate with { Annotations = annotator(candidate.Gene5Prime + "--" + candidate.Gene3Prime) }
+                : candidate;
+            rows.Add((annotated, j, s, ffpm, emParticipants.Contains(candidate)));
         }
 
         if (o.ApplyAnnotationFilter)
@@ -831,7 +830,7 @@ public static partial class OncologyAnalyzer
         }
 
         var calls = new List<FusionCall>(rows.Count);
-        foreach (var (candidate, j, s, ffpm) in rows)
+        foreach (var (candidate, j, s, ffpm, isEstimated) in rows)
         {
             if (computeFfpm && o.MinFfpm > 0 && ffpm < o.MinFfpm)
             {
@@ -850,8 +849,8 @@ public static partial class OncologyAnalyzer
                 candidate.Geometry is { IsReadThrough: true },
                 candidate.LeftBreakpoint,
                 candidate.RightBreakpoint,
-                emParticipants.Contains(candidate) ? j : double.NaN,
-                emParticipants.Contains(candidate) ? s : double.NaN,
+                isEstimated ? j : double.NaN,
+                isEstimated ? s : double.NaN,
                 candidate));
         }
 
@@ -1485,6 +1484,68 @@ public static partial class OncologyAnalyzer
         return result;
     }
 
+    // The options of STAR-Fusion are read by Getopt::Long, which accepts finite numbers only. It has no lower limit, but a negative minimum does the same as 0. Percentages above 100 are accepted: they remove everything that is compared.
+    private static void CheckFusionThresholds(FusionDetectionThresholds t, FusionFilterOptions o)
+    {
+        foreach ((double value, string name) in new (double, string)[] { (t.MinJunctionReads, nameof(t.MinJunctionReads)), (t.MinSumFrags, nameof(t.MinSumFrags)), (t.MinSpanningFragsOnly, nameof(t.MinSpanningFragsOnly)) })
+        {
+            CheckRange("thresholds", name, value);
+        }
+
+        foreach ((double value, string name) in new (double, string)[]
+        {
+            (o.TotalRnaSeqFragments, nameof(o.TotalRnaSeqFragments)), (o.MinFfpm, nameof(o.MinFfpm)), (o.MaxPromiscuity, nameof(o.MaxPromiscuity)), (o.MinPctDominantPromiscuity, nameof(o.MinPctDominantPromiscuity)),
+            (o.MinNovelJunctionSupport, nameof(o.MinNovelJunctionSupport)), (o.MinAltPctJunction, nameof(o.MinAltPctJunction)), (o.ArribaMinSupport, nameof(o.ArribaMinSupport))
+        })
+        {
+            CheckRange("options", name, value);
+        }
+
+        CheckRange("options", nameof(o.ArribaMaxHomologIdentity), o.ArribaMaxHomologIdentity, 1); // Arriba -L
+
+        static void CheckRange(string parameter, string name, double value, double maximum = double.MaxValue)
+        {
+            if (!(value >= 0 && value <= maximum))
+            {
+                throw new ArgumentOutOfRangeException(parameter, value, maximum < double.MaxValue ? $"{name} must be between 0 and {maximum}." : $"{name} must be a finite number that is not negative.");
+            }
+        }
+    }
+
+    private static void CheckFusionCandidate(FusionCandidate candidate, string parameter)
+    {
+        if (candidate.Gene5Prime is null || candidate.Gene3Prime is null)
+        {
+            throw new ArgumentException("A candidate has a gene symbol that is null.", parameter);
+        }
+
+        if (candidate.SplitReads5Prime < 0 || candidate.SplitReads3Prime < 0 || candidate.DiscordantMates < 0)
+        {
+            throw new ArgumentException("Supporting-read counts cannot be negative.", parameter);
+        }
+
+        // Every count of a call is an int. The check covers all later sums of one candidate; merged candidates count distinct read names.
+        if (SumSupport(candidate) > int.MaxValue)
+        {
+            throw new ArgumentException($"The supporting-read counts of {candidate.Gene5Prime}--{candidate.Gene3Prime} add up to more than {int.MaxValue}.", parameter);
+        }
+
+        if ((candidate.JunctionReadIds ?? []).Concat(candidate.SpanningFragmentIds ?? []).Any(id => id is null))
+        {
+            throw new ArgumentException($"The candidate {candidate.Gene5Prime}--{candidate.Gene3Prime} has a read name that is null.", parameter);
+        }
+
+        CheckBreakpointSites(candidate.Site5Prime ?? BreakpointSite.Cds, candidate.Site3Prime ?? BreakpointSite.Cds, parameter);
+    }
+
+    private static void CheckBreakpointSites(BreakpointSite site5, BreakpointSite site3, string parameter)
+    {
+        if (!Enum.IsDefined(site5) || !Enum.IsDefined(site3))
+        {
+            throw new ArgumentOutOfRangeException(parameter, Enum.IsDefined(site5) ? site3 : site5, $"The site is no value of {nameof(BreakpointSite)}.");
+        }
+    }
+
     // util/STAR-Fusion.filter :: remove_fusions_with_insufficient_support (integer J/S: `$J < 0.5` ⇔ J == 0).
     private static bool PassesStarFusionSupport(
         FusionCandidate candidate, int j, int s, FusionDetectionThresholds t, FusionFilterOptions o)
@@ -1521,37 +1582,9 @@ public static partial class OncologyAnalyzer
     private static double ComputeFfpmTerm(double fragments, long totalFragments)
         => PerlFixed(fragments / totalFragments * 1e6, 4);
 
-    // Perl `sprintf("%.<decimals>f", x)` read back as a number. glibc rounds the exact binary value, ties (exactly representable
-    // x.xx5 values such as 0.125) to even; .NET's "F" format rounds such ties away from zero, so the exact expansion is rounded here.
+    // Perl `sprintf("%.<decimals>f", x)` read back as a number. Both formats round the exact binary value, and ties (exactly representable values such as 0.125) to even.
     private static double PerlFixed(double value, int decimals)
-    {
-        if (!double.IsFinite(value))
-        {
-            return value;
-        }
-
-        string exact = Math.Abs(value).ToString("F" + (decimals + 80), System.Globalization.CultureInfo.InvariantCulture);
-        int dot = exact.IndexOf('.');
-        string kept = exact.Substring(0, dot + 1 + decimals);
-        string rest = exact.Substring(dot + 1 + decimals);
-        bool up = rest[0] > '5' || (rest[0] == '5' && rest.AsSpan(1).IndexOfAnyExcept('0') >= 0);
-        if (rest[0] == '5' && !up)
-        {
-            // exact tie: round half to even on the last kept digit
-            up = (kept[^1] - '0') % 2 == 1;
-        }
-
-        decimal scaled = decimal.Parse(kept.Replace(".", string.Empty), System.Globalization.CultureInfo.InvariantCulture) + (up ? 1m : 0m);
-        decimal divisor = 1m;
-        for (int i = 0; i < decimals; i++)
-        {
-            divisor *= 10m;
-        }
-
-        double result = double.Parse((scaled / divisor).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            System.Globalization.CultureInfo.InvariantCulture);
-        return value < 0 ? -result : result;
-    }
+        => double.Parse(value.ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
 
     // FusionFilter util/promiscuity_filter.pl :: remove_promiscuous_fusions.
     private static List<(FusionCandidate Candidate, double J, double S)> RemovePromiscuousFusions(
@@ -2030,7 +2063,8 @@ public static partial class OncologyAnalyzer
     /// Reading-frame effect of the junction: InFrame / OutOfFrame, or StopCodon when the first stop codon lies before the
     /// junction (Arriba <c>stop-codon</c>).
     /// </param>
-    /// <param name="HasPrematureStop">True iff a stop codon was reached before the end of the chimeric ORF.</param>
+    /// <param name="HasPrematureStop">True iff the peptide ends before the end of the chimeric CDS: the first stop codon is not its last whole codon. The stop codon of the 3' partner at the end of the CDS is the regular end of the
+    /// protein. Not the same as Arriba's <c>stop-codon</c> (<paramref name="Effect"/>), which tells whether a stop codon lies before the junction.</param>
     /// <param name="InFrameWithMutation">
     /// AGFusion <c>in-frame (with mutation)</c>: the junction is in-frame but splits a codon (5' prefix length not a
     /// multiple of 3), so the spanning codon is a new chimeric codon.
@@ -2062,11 +2096,12 @@ public static partial class OncologyAnalyzer
     /// <param name="fusion">The breakpoint to analyze.</param>
     /// <returns>The site categories and reading-frame consequence of the junction.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Both breakpoints are CDS, none of the first four frame rules applies, and <see cref="FusionBreakpoint.FivePrimeCodingBases"/> is negative or
+    /// A site is no value of <see cref="BreakpointSite"/>. Or both breakpoints are CDS, none of the first four frame rules applies, and <see cref="FusionBreakpoint.FivePrimeCodingBases"/> is negative or
     /// <see cref="FusionBreakpoint.ThreePrimeStartPhase"/> is outside {0, 1, 2}.
     /// </exception>
     public static BreakpointAnalysis AnalyzeBreakpoint(FusionBreakpoint fusion)
     {
+        CheckBreakpointSites(fusion.Site5Prime, fusion.Site3Prime, nameof(fusion));
         bool bothCoding = fusion.Site5Prime == BreakpointSite.Cds
                        && fusion.Site3Prime == BreakpointSite.Cds;
 
@@ -2097,10 +2132,10 @@ public static partial class OncologyAnalyzer
     /// (<c>cds[0:3*(len//3)]</c>) so the 3' partner is read in its (shifted) frame.
     /// Deliberate deviation: AGFusion's <c>protein_seq[0:protein_seq.find("*")]</c> evaluates to <c>[0:-1]</c> when no stop
     /// exists, silently dropping the last residue (Biopython: <c>Seq("ATGAAAGATGGT").translate()</c> = "MKDG" but AGFusion
-    /// reports "MKD"); this method keeps the full peptide in that case and reports <c>HasPrematureStop = false</c>.
+    /// reports "MKD"); this method keeps the full peptide in that case.
     /// https://raw.githubusercontent.com/murphycj/AGFusion/master/agfusion/model.py
     /// </summary>
-    /// <param name="fusion">The breakpoint (its site categories and codon-frame quantities drive the effect call).</param>
+    /// <param name="fusion">The breakpoint; only its two offsets are used, see <paramref name="transcripts"/>.</param>
     /// <param name="transcripts">
     /// The two partner CDS sequences as (fivePrimeCds, threePrimeCds): the 5' partner's full coding sequence
     /// and the 3' partner's full coding sequence (DNA, A/C/G/T). The breakpoint offsets are taken from
@@ -2160,7 +2195,7 @@ public static partial class OncologyAnalyzer
         // translated as-is (a trailing partial codon, if any, is not translatable and is dropped).
         int translatableLength = chimericCds.Length - (chimericCds.Length % CodonLength);
         var peptide = new System.Text.StringBuilder(translatableLength / CodonLength);
-        bool hasStop = false;
+        bool prematureStop = false;
 
         for (int i = 0; i < translatableLength; i += CodonLength)
         {
@@ -2169,7 +2204,7 @@ public static partial class OncologyAnalyzer
             if (aminoAcid == StopCodonSymbol)
             {
                 // AGFusion truncates the peptide at the first stop codon (protein_seq[0:find("*")]).
-                hasStop = true;
+                prematureStop = i + CodonLength < translatableLength;
 
                 // Arriba is_in_frame: a stop codon with at least two of its three bases from the 5' partner lies before
                 // the junction → "stop-codon" (the 3' end is not translated).
@@ -2184,7 +2219,7 @@ public static partial class OncologyAnalyzer
             peptide.Append(aminoAcid);
         }
 
-        return new FusionProteinPrediction(chimericCds, peptide.ToString(), effect, hasStop,
+        return new FusionProteinPrediction(chimericCds, peptide.ToString(), effect, prematureStop,
             InFrameWithMutation: inFrame && junction5 % CodonLength != 0);
     }
 

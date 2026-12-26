@@ -6,18 +6,16 @@ using Candidate = Seqeron.Genomics.Oncology.OncologyAnalyzer.FusionCandidate;
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
 /// <summary>
-/// One case of <c>starfusion_predict_oracle.txt.gz</c>: a random genome, GTF and <c>Chimeric.out.junction</c> with the output of the unmodified STAR-Fusion scripts (TestData/Oncology/gen_starfusion_predict.py), and the comparison
+/// One case of <c>starfusion_predict_oracle.txt.gz</c> or <c>starfusion_chain_oracle.txt.gz</c>: a random genome, GTF and <c>Chimeric.out.junction</c> with the output of the unmodified STAR-Fusion scripts (TestData/Oncology/gen_starfusion_predict.py), and the comparison
 /// of the library with it as text.
 /// </summary>
 internal sealed class StarFusionPredictOracle
 {
-    private const string TableHeader = "#FusionName JunctionReadCount SpanningFragCount est_J est_S SpliceType LeftGene LeftBreakpoint RightGene RightBreakpoint JunctionReads SpanningFrags LargeAnchorSupport FFPM "
-        + "LeftBreakDinuc LeftBreakEntropy RightBreakDinuc RightBreakEntropy annots";
-
     private readonly string[] _parameters;
     private readonly HashSet<string> _pairs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, OncologyAnalyzer.StarSimilarRegions> _similar = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _annotations = new(StringComparer.Ordinal);
+    private readonly List<string> _keyPairs = [], _blastPairs = [];
 
     private StarFusionPredictOracle(string[] parameters) => _parameters = parameters;
 
@@ -57,6 +55,8 @@ internal sealed class StarFusionPredictOracle
                 case "GTF": cases[^1].Gtf.Add(content); break;
                 case "SPAN": cases[^1].Spans.Add(content); break;
                 case "PAIR": cases[^1]._pairs.Add(content); break;
+                case "KEY": cases[^1]._keyPairs.Add(content); break;
+                case "BLAST": cases[^1]._blastPairs.Add(content); break;
                 case "SIM": cases[^1]._similar.Add(t[0] + "--" + t[1], new OncologyAnalyzer.StarSimilarRegions(Regions(t[2]), Regions(t[3]))); break;
                 case "JUNC": cases[^1].JunctionLines.Add(content); break;
                 case "HITS": cases[^1].Hits.Add(content); break;
@@ -77,25 +77,29 @@ internal sealed class StarFusionPredictOracle
 
     public OncologyAnalyzer.StarFusionPredictOptions Options => new(
         (contig, start, end) => Contigs.TryGetValue(contig, out string? bases) ? start > bases.Length ? "" : bases[((int)start - 1)..(int)Math.Min(end, bases.Length)] : null,
-        (a, b) => _pairs.Contains(a + "--" + b), (a, b) => _similar.GetValueOrDefault(a + "--" + b), MinPctMultimapping, RemoveDuplicates, Number(8));
+        AreSimilar, (a, b) => _similar.GetValueOrDefault(a + "--" + b), MinPctMultimapping, RemoveDuplicates, Number(8));
 
     private static string Fixed(double value, string format) => value.ToString(format, CultureInfo.InvariantCulture);
 
-    private static string Names(IEnumerable<string>? reads) => string.Join(',', reads!.Order(StringComparer.Ordinal)) is { Length: > 0 } names ? names : ".";
+    /// <summary>The pairs of <c>blast_pairs.idx</c>: names only, or the table that <c>index_blast_pairs.pl</c> reads.</summary>
+    private Func<string, string, bool> AreSimilar => HasAnnotationLibrary ? BuildAnnotationLibrary(null).AreGenesSimilar : (a, b) => _pairs.Contains(a + "--" + b);
 
-    private static string SpliceType(Candidate c) => c.NoJunctionReadsIdentified ? "NO_JUNCTION_READS_IDENTIFIED" : c.NonReferenceSplice ? "INCL_NON_REF_SPLICE" : "ONLY_REF_SPLICE";
+    /// <summary>Whether FusionAnnotator wrote the annotations of this case. Otherwise they are random input.</summary>
+    public bool HasAnnotationLibrary => _blastPairs.Count > 0;
 
-    private static string Entropy(double? value) => value is { } entropy ? Fixed(entropy, "F4") : "NA";
+    private OncologyAnalyzer.FusionAnnotationLibrary BuildAnnotationLibrary(OncologyAnalyzer.FusionGeneAnnotation? annotation) => OncologyAnalyzer.BuildFusionAnnotationLibrary(annotation, _keyPairs, _blastPairs);
 
-    public IReadOnlyList<Candidate> Annotate(IEnumerable<Candidate> candidates) => [.. candidates.Select(c => c with { Annotations = _annotations[c.Gene5Prime + "--" + c.Gene3Prime] })];
+    public IReadOnlyList<Candidate> Annotate(IEnumerable<Candidate> candidates) => HasAnnotationLibrary ? [.. candidates] : [.. candidates.Select(c => c with { Annotations = _annotations[c.Gene5Prime + "--" + c.Gene3Prime] })];
 
     /// <summary>DetectFusions as the driver runs the filters.</summary>
-    public IReadOnlyList<OncologyAnalyzer.FusionCall> Detect(IEnumerable<Candidate> candidates, OncologyAnalyzer.FusionGeneAnnotation annotation, long fragments)
+    public IReadOnlyList<OncologyAnalyzer.FusionCall> Detect(IEnumerable<Candidate> candidates, OncologyAnalyzer.FusionGeneAnnotation annotation, long fragments, bool applyAnnotationFilter = true)
     {
+        OncologyAnalyzer.FusionAnnotationLibrary library = BuildAnnotationLibrary(annotation);
         IReadOnlyDictionary<string, OncologyAnalyzer.GeneSpan> spans = OncologyAnalyzer.GetFusionGeneSpans(annotation);
         return OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: Number(7)), new OncologyAnalyzer.FusionFilterOptions(
             TotalRnaSeqFragments: fragments, MaxPromiscuity: Number(4), AggregateNovelJunctionDist: Number(5),
-            MinFfpm: double.Parse(_parameters[6], CultureInfo.InvariantCulture), ArePartnersParalogs: (a, b) => _pairs.Contains(a + "--" + b), GeneSpanLookup: g => spans[g]));
+            MinFfpm: double.Parse(_parameters[6], CultureInfo.InvariantCulture), ArePartnersParalogs: AreSimilar, GeneSpanLookup: g => spans[g],
+            ApplyAnnotationFilter: applyAnnotationFilter, FusionAnnotator: HasAnnotationLibrary ? name => OncologyAnalyzer.AnnotateFusion(name, library) : null));
     }
 
     /// <summary>The library's lines for every kind of expected line.</summary>
@@ -124,7 +128,7 @@ internal sealed class StarFusionPredictOracle
         yield return ("candidates", Preliminary, CandidateTexts(prediction));
 
         IReadOnlyList<OncologyAnalyzer.FusionCall> calls = Detect(Annotate(prediction.Candidates), annotation, file.TotalFragments ?? 0);
-        yield return ("final table", Table, [string.Join('\t', TableHeader.Split(' ').Where(h => Fragments > 0 || h != "FFPM")), .. calls.Select(CallText)]);
+        yield return ("final table", Table, StarFusionOutputOracle.Write(calls, new OncologyAnalyzer.StarFusionOutputOptions(IncludeFfpm: Fragments > 0)));
         yield return ("scores", Scores, [.. calls.Select(c => Fixed(c.Score, "G15"))]);
     }
 
@@ -134,24 +138,13 @@ internal sealed class StarFusionPredictOracle
 
     public static IReadOnlyList<string> CandidateTexts(OncologyAnalyzer.StarFusionPrediction prediction) => [.. prediction.Candidates.Select(CandidateText)];
 
-    private static string CandidateText(Candidate c) => string.Join('\t', $"{c.Gene5Prime}--{c.Gene3Prime}", $"{c.SplitReads5Prime + c.SplitReads3Prime}", $"{c.DiscordantMates}", SpliceType(c),
-        c.LeftGene, c.LeftBreakpoint, c.RightGene, c.RightBreakpoint, Names(c.JunctionReadIds), Names(c.SpanningFragmentIds), c.LargeAnchorSupport == true ? "YES_LDAS" : "NO_LDAS",
-        c.LeftBreakDinuc, Entropy(c.LeftBreakEntropy), c.RightBreakDinuc, Entropy(c.RightBreakEntropy));
-
-    private string CallText(OncologyAnalyzer.FusionCall call)
+    // The preliminary table has no estimated reads, no FFPM and no annotations.
+    private static string CandidateText(Candidate c)
     {
-        Candidate c = call.Candidate!.Value;
-        List<string?> columns =
-        [
-            $"{call.Gene5Prime}--{call.Gene3Prime}", $"{call.JunctionReads}", $"{call.DiscordantMates}", Fixed(call.EstimatedJunctionReads, "F2"), Fixed(call.EstimatedSpanningFragments, "F2"), SpliceType(c),
-            c.LeftGene, call.LeftBreakpoint, c.RightGene, call.RightBreakpoint, Names(c.JunctionReadIds), Names(c.SpanningFragmentIds), c.LargeAnchorSupport == true ? "YES_LDAS" : "NO_LDAS"
-        ];
-        if (Fragments > 0)
-        {
-            columns.Add(Fixed(call.Ffpm, "G15"));
-        }
-
-        columns.AddRange([c.LeftBreakDinuc, Entropy(c.LeftBreakEntropy), c.RightBreakDinuc, Entropy(c.RightBreakEntropy), c.Annotations]);
-        return string.Join('\t', columns);
+        int junction = c.SplitReads5Prime + c.SplitReads3Prime;
+        var call = new OncologyAnalyzer.FusionCall(c.Gene5Prime, c.Gene3Prime, junction, c.DiscordantMates, junction + c.DiscordantMates, OncologyAnalyzer.FusionReadingFrame.Unknown,
+            LeftBreakpoint: c.LeftBreakpoint, RightBreakpoint: c.RightBreakpoint, Candidate: c);
+        string[] x = StarFusionOutputOracle.Write([call], new OncologyAnalyzer.StarFusionOutputOptions(IncludeFfpm: false))[1].Split('\t');
+        return string.Join('\t', [.. x[..3], .. x[5..^1]]);
     }
 }

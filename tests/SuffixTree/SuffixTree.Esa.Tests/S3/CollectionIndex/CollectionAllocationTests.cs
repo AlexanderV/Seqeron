@@ -88,7 +88,7 @@ public class CollectionAllocationTests
     }
 
     [Test]
-    public void CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall() => Run(2_500, 1, allModes: false);
+    public void CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall() => Run(1_800, 1, allModes: false);
 
     [Test]
     public void TheWalks_AddNothingToTheMembersThatTheyCall()

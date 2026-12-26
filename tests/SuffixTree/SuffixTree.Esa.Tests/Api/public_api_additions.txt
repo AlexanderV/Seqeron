@@ -126,7 +126,7 @@
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionHit.ToString() : System.String virtual
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.CountDocuments(System.ReadOnlySpan`1[System.Char] pattern, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.CountingBytes(System.Int64 textLength, System.Int64 documents) : System.Int64 static
-[SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.CreateSeedFinder(SuffixTree.Esa.SeedOptions options) : SuffixTree.Esa.SeedFinder
+[SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.CreateSeedFinder(SuffixTree.Esa.SeedOptions options) : SuffixTree.Esa.CollectionSeedFinder
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.FindMaximalExactMatches<TSink>(System.ReadOnlySpan`1[System.Char] query, System.Int64 minLength, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, ref TSink sink, SuffixTree.Esa.MatchOrder order = 0) : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.FindMaximalUniqueMatches<TSink>(System.ReadOnlySpan`1[System.Char] query, System.Int64 minLength, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, SuffixTree.MumUniqueness uniqueness, ref TSink sink) : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionIndex.KCommon() : SuffixTree.Esa.KCommonSubstrings
@@ -144,6 +144,8 @@
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionMatch.Equals(System.Object obj) : System.Boolean virtual
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionMatch.GetHashCode() : System.Int32 virtual
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionMatch.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.CollectionSeedFinder.Find<TSink>(System.ReadOnlySpan`1[System.Char] query, SuffixTree.Esa.StrandMode mode, SuffixTree.Esa.StrandAlphabet alphabet, ref TSink sink) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.CollectionSeedFinder.Find<TSink>(System.ReadOnlySpan`1[System.Char] query, ref TSink sink) : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.DocumentOf(System.Int64 position) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.DocumentOf(System.Int64 position, out System.Int64 offset) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.Length(System.Int64 document) : System.Int64
@@ -296,6 +298,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.Offset : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.QueryStart : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.Strand : SuffixTree.Esa.Strand { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.CollectionSeedFinder.Options : SuffixTree.Esa.SeedOptions { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Count : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Separator : System.Nullable`1[System.Char] { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.TextLength : System.Int64 { get }
@@ -399,6 +402,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionHit : struct readonly
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionIndex : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionMatch : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.CollectionSeedFinder : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.DocumentMap : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildPhase : enum

@@ -69,7 +69,12 @@ The overload taking `IReadOnlyList<PairedEndLibrary>` analyses several libraries
 Mapping quality is not an input; filter reads first (BreakDancer -q 35).
 
 `ClusterDiscordantPairs` runs the same algorithm on discordant pairs only; because the background is then
-unknown unless `coveredReferenceLength` is given, its default `minScore` is -1 (no score filter).
+unknown unless `coveredReferenceLength` is given, its default `minScore` is -1 (no score filter). Its
+`clusterDistance` default is null: the window d of 2.2, as in `DetectSVs`.
+
+`FindDiscordantPairs` flags by the signatures of 2.1 (mu +/- c*sigma). The optional `maxInsertSize` (default null)
+additionally returns pairs with a larger span. It is a caller policy with no published value: BreakDancer `-m`
+(maximum SV size, default 1000000000) does the opposite and discards such reads.
 
 ### 3.2 Output
 
@@ -83,7 +88,7 @@ DUP/INV, 0 for translocations. `SupportingReads` = pairs of the reported signatu
 | Method | Rule |
 |--------|------|
 | `MergeOverlappingSVs` | same type and chromosomes; reciprocal overlap >= `overlapFraction` with the group seed on closed intervals [7]; translocations (breakend order ignored) when both breakends are within 1000 bp [8]; `overlapFraction` in (0, 1]; merged `Length` follows the median-start member (SURVIVOR `SVLEN`): coordinate-derived lengths are recomputed over the union, size estimates and inserted lengths are kept [8] |
-| `FilterSVs` | quality, support (both off by default: scales differ between callers), length bounds (default minimum 50 bp); translocations are exempt from length bounds [8] |
+| `FilterSVs` | quality, support (both off by default: scales differ between callers), length bounds (default minimum 50 bp [Alkan et al. 2011], no maximum: SURVIVOR `filter` likewise lets the user disable the maximum size); translocations are exempt from length bounds [8] |
 | `AnnotateSVs` | VEP SV predicates per transcript (strand, exons, CDS): transcript_ablation / amplification, feature_truncation / elongation, frameshift, inframe_deletion, start_lost, stop_lost, coding_sequence, UTR, non_coding_transcript_exon, intron, polypyrimidine tract, upstream / downstream (5 kb), intergenic; no splice donor / acceptor terms (VEP restricts them to sequence variants); VEP's start_retained_variant, printed for every SV over the start codon, is not reported; exon-only gene tuples are non-coding forward-strand transcripts; IMPACT of the most severe term [9]. Pathogenicity and population frequency are not assessed (`false`, 0) |
 | `GenotypeSV` | SVTyper `bayes_gt`: alt-read probability (0.001, 0.5, 0.9), duplications (0.01, 0.2, 1/3); GQ = min(200, floor(10*(best - second log10 likelihood))) [10] |
 

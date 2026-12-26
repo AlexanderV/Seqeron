@@ -208,8 +208,14 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
      Frobenius objective of `ExtractSignatures` (`SelectRank` uses KL, as SigProfiler does).
   7. Reproduced, not deviating: the largest exposure of a sample takes up the rounding difference and can become
      negative with few mutations on many signatures, as in `fit_signatures_pool` (F110).
-- Not implemented (and named as such in the document): standard errors of signatures and activities, the replicate
-  convergence table, `exome=True` and `allow_stability_drop=True` of the rank choice.
+- WP27 added what the document had listed as not implemented: the standard errors of signatures and activities, the
+  fit of every replicate (`*_NMF_Convergence_Information.txt`), and `exome` and `allowStabilityDrop` of the rank
+  choice. Oracle: the same program on 1 200 further cases (2 081 ranks, 232 of them with 8 or more signatures):
+  0 differences in the rank choices of the four settings, standard errors and replicate fits within 1e-15, the matrix
+  given to the NMF equal to the last bit (57 cases stored). The number of iterations of a replicate is that of this
+  library's stopping rule and is not comparable with the reference's.
+- Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:
+  40 000 random matrices, 0 other assignments; the former solver differed in 6 989 of them, always at equal cost.
 - **Chain test (A2-40 c, F125):** `OncologyAnalyzer_SignatureChainOracle_Tests` runs variants → SBS96 catalog →
   trinucleotide normalisation → extraction and rank choice → reference matching → NNLS and sum-constrained refit →
   bootstrap interval → presence rule on 12 stored cases (4 508 variants, 48 sample catalogs, 36 ranks) against

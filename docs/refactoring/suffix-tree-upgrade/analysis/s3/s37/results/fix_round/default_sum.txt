@@ -1,0 +1,40 @@
+S3.7 fix round: the default tests of SuffixTree.Esa.Tests.S3.CollectionQueries on the code of the round (Release build, --no-incremental, one test host)
+filter: FullyQualifiedName~SuffixTree.Esa.Tests.S3.CollectionQueries & Category!=Exhaustive & Category!=Large & FullyQualifiedName!~CollectionCostTests & FullyQualifiedName!~CollectionMemoryTests
+run 1, on the head of the round with the machine shared with other work (load average about 2 to 3): tests 103, passed 103, failed 0, sum of the durations of the passed tests 52.4 s (limit 60 s)
+run 2, the final build (--no-incremental), load average about 2.5 from other work on the machine: tests 103, passed 103, failed 0, sum of the durations of the passed tests 44.4 s (limit 60 s)
+the longest ten of run 2 (seconds, test):
+  10.5	Containers_OfBothKinds_AnswerLikeTheMemoryForm_On200CollectionsEach
+  10.0	RecordedCorpus_OneToThreeReferences_Anchors
+  5.0	Count_EqualsTheListing_OnEverySampledPattern
+  3.9	CountLocateListingAndCounting_Allocate_0_BytesPerCall_AfterTheFirstCall
+  3.9	TheCountingPassAndTheKCommonPass_AreRight_AtTheEdgesOfTheBlocksOf512Ranks
+  2.9	LegacyContainer_CountLocate_EqualTheBorderFilterOracle
+  1.7	APageOfMoreThanOneChunkOfHits_IsEveryHitOnce_ForALocateCallAndForTheOccurrencesOfAnEvent
+  1.1	MsMemMumSmem_PerDocument_EqualTheOracle
+  0.6	Listing_AndCounting_EqualTheOracle
+  0.5	TheFourMembers_EqualTheOracle_ForASeparatorThatIsALetterOfTheComplementTable_InMemoryAndInAContainer_OnAllModes
+the tests of this round in run 2 (seconds, test):
+  0.55	TheFourMembers_EqualTheOracle_ForASeparatorThatIsALetterOfTheComplementTable_InMemoryAndInAContainer_OnAllModes
+  0.39	APatternThatHoldsTheSeparator_IsStillRefusedByName_ForEveryLetterOfTheTable_InTheFourMembers_OnEveryMode
+  0.38	KCommon_TheCountingPass_AndTheDocumentMap_DoNotSeeTheSeparatorLetter_ForEverySeparatorOfTheTable
+  0.27	TheWalks_RefuseAQueryThatHoldsTheSeparator_OnEachStrandThatTheyWalk_ByName_WithTheLetterTheIndexAndTheStrand
+  0.26	TheSeedsOfTheCollection_AreLocated_ByTheCollection_AndEqualTheOracle_ForEverySeparatorOfTheTable
+  0.18	TheWalks_AddNothingToTheMembersThatTheyCall
+  0.14	F1_AComplementLetterThatIsTheSeparator_HasNoReverseHit_ForEveryPairOfTheTable_AndTheForwardHitsStay
+  0.03	F1_AReverseComplementThatIsTheSeparator_HasNoHit_AndIsNotRefused_InTheFourMembers_InMemoryAndInAContainer
+  0.03	ASelfComplementarySeparator_IsRefusedInAPattern_SoItsReverseComplementIsNeverReached
+  0.02	ALegacyCollection_HasNoSeparator_ANoLetterIsRefused_AndTheReverseStrandIsSearchedOverTheWholeText
+  0.01	F1_TheForwardPart_IsKept_WhenTheReverseComplementHoldsTheSeparator
+  0.01	AMatch_OfTheWalks_IsGivenItsDocumentAndOffset_AndAMumIsUniqueInTheWholeCollection
+  0.01	TheWalks_OfAQueryThatHoldsNoLetterOfTheCollection_AndOfTheEmptyQuery_GiveNoMatch
+  0.00	ThePaletteOfTheSeparators_ReachesTheLetterOfTheComplementTable_InTheDefaultAndInTheExhaustiveStreams
+  0.00	TheFourMembers_EqualTheOracle_ForASeparatorThatIsALetterOfTheComplementTable_OnRnaToo
+  0.00	TheChecksOfAWalk_AreInTheOrder_NullAlphabet_Mode_Complement_Separator_ThenTheLegacyRefusal
+  0.00	TheWalks_DoNotRefuse_AQueryThatHoldsTheComplementOfTheSeparator_OnTheForwardStrand_AndEqualTheOracle
+  0.00	TheSeedFinderOfTheCollection_RefusesAQueryThatHoldsTheSeparator_OnTheStrandsItSearches_AndKeepsTheOtherChecks
+  0.00	APatternLongerThanTheLastDocument_IsCountedInALegacyCollection_WhereTheSliceIsLargerThanTheBorderZones
+  0.00	F1_AWalkOfAQueryThatCrossesTheBorder_IsRefusedBeforeAnyMatch_InEveryMember
+  0.00	ALegacyCollection_RefusesTheWalksAsBefore_WhateverTheLettersOfTheQuery
+  0.00	CreateSeedFinder_ReturnsTheFinderOfTheCollection_ASealedPublicClassWithTheOptionsAndTheTwoFinds
+  0.00	TheSeedFinderOfTheCollection_IsGatedLikeTheCollection_ADisposedTreeIsRefusedBeforeAnyArgument
+  0.00	TheSeparatorLetter_OfAnotherCollection_IsAnOrdinaryLetter_AndTheDocumentsAreMapped
