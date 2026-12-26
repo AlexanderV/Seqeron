@@ -249,6 +249,7 @@ public sealed partial class BwaMemIndex
         _pac = new byte[(_lPac + 3) / 4];
         var rng = new BwaLrand48(11);
         var holes = new List<(long Offset, int Length)>();
+        var holeBases = new List<char>();
         long p = 0;
         foreach (string s in sequences)
         {
@@ -259,7 +260,11 @@ public sealed partial class BwaMemIndex
                 if (c >= 4)
                 {
                     if (last == ch) holes[^1] = (holes[^1].Offset, holes[^1].Length + 1);
-                    else holes.Add((p, 1));
+                    else
+                    {
+                        holes.Add((p, 1));
+                        holeBases.Add(ch);
+                    }
                 }
 
                 last = ch;
@@ -270,6 +275,7 @@ public sealed partial class BwaMemIndex
         }
 
         _holes = holes.ToArray();
+        _holeBases = holeBases.ToArray();
         long n = 2 * _lPac;
         var text = new byte[n];
         for (long i = 0; i < _lPac; i++) { text[i] = PacBase(i); text[n - 1 - i] = (byte)(3 - text[i]); }

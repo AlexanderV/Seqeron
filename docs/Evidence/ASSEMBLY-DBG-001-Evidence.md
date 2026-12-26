@@ -1305,3 +1305,84 @@ Sources opened as text: ablab/spades tag v3.15.5 `projects/hammer/{kmer_data,ham
 
 `bayeshammer_oracle.py` uses the same numbering and trimming (XXH3 / `mphf_positions` through the system libxxhash): 112 of its 143 expected results changed, the port agrees with all 143.
 
+
+## R33d (2026-12-25): order of `IncomingEdges` in SPAdes (F3120-F3122)
+
+Source, read as text (never built), `ablab/spades` v3.15.5 `assembler/src/common/`:
+
+- `assembly_graph/core/graph_core.hpp`: `IncomingEdges(v)` = `cvertex(v).out_begin(this, true) .. out_end(this, true)` (also `in_begin`), i.e. the outgoing list of the conjugate vertex, each element mapped through `conjugate()`; `PairedVertex::AddOutgoingEdge` inserts at `std::upper_bound`, so that list is sorted by id. Incoming edges are therefore in ascending **conjugate** id; outgoing edges in ascending id.
+- `assembly_graph/paths/path_processor.hpp`: `Traversal::Go` copies the counted incoming edges and `std::sort`s them by (distance, coverage descending). A vertex has at most a few incoming edges, so libstdc++ uses its final insertion sort and equal keys keep the conjugate order.
+- `modules/simplification/ec_threshold_finder.hpp`: the uneven-depth bulge test reads `v2 = IncomingEdges(EdgeEnd(e))` and compares `v2[0]`, `v2[1]`.
+
+- **F3120 (defect).** Both port graphs (`SpadesDeGraph.Incoming`, the simplification graph's `Ins`) listed incoming edges by edge id. Hand case (k = 3, three edges `AAC`->`GGT` with ids 1, 2, 3 and conjugate ids 13, 11, 12): reference order 2, 3, 1; old order 1, 2, 3. It is visible without the 3000-call limit wherever the first of several equal paths is taken, and in the EC threshold test.
+- **F3121 (defect).** `PathProcessor` (and the one of the relative-coverage EC remover) used `List<T>.Sort`, which is not stable even for 2-3 elements, and the remover broke ties by edge id. Both now use `LibstdcxxSort`.
+- **F3122 (stale text, deviation closed).** "Outgoing edges are visited in edge-id order (reference: adjacency list order)" was not a deviation: the reference list is sorted by id. Removed from the XML comment, `estimate_spades_paths` and the algorithm document.
+
+The transcriptions `spades_oracle.py` and `spades_de_oracle.py` had the same id order and are corrected (frozen corpora not regenerated). No real-binary row that separates the two orders was built; the evidence for the order is the source.
+
+## R33c (2026-12-25): bwa aln / samse / sampe and the files of bwa (F3080-F3084)
+
+Sources, read as text (never built), lh3/bwa tag v0.7.17: `bwtaln.c`, `bwtgap.c`, `bwase.c`, `bwape.c`, `bwaseqio.c`, `bwtindex.c`, `bntseq.c`, `bwa.c`, `main.c`, `utils.c`, `kseq.h`. Oracle: apt `bwa` 0.7.17-r1188, `tools/review/oracles/B10/bwa_aln_real_oracle.py`.
+
+- **F3080 (missing).** `samse` records lacked `XT NM XN X0 X1 XM XO XG MD XA`; only default options of `aln` / `samse` existed; `sampe` and an MCP tool were absent. All ported.
+- **F3081 (missing).** No writer of the index files of `bwa index`. `Save` writes `.amb .ann .bwt .pac .sa` equal byte for byte.
+- **F3082 (missing).** No `@PG` line in the headers of `mem` / `samse` (the binary writes it; `bwasw` writes none).
+- **F3083 (missing).** No FASTA / FASTQ reading; `FromFasta` / `ReadReads` use `FastaParser` / `FastqParser`; `ReadBamReads` for `aln -b`.
+- **F3084 (duplicate).** `samse` had its own copy of the 48-bit generator; it now uses `BwaLrand48`.
+
+Numbers: 15 batches of 200 random cases (seeds 1-15, about 265,000 SAM records, 165 BAM cases, about 10,000 mate-rescued and 18,900 gapped records) are identical for index, `.sai` and SAM; the cases where the binary fails (mates dropped by `-Y` / `-B`: different names or counts) raise in the port too. Frozen corpus: seed 77, 56 cases, 5,423 records. Two defects of the first port version were found by the oracle and fixed: `infer_isize` accumulates the standard deviation from -1; `AM` is 0 for an unmapped mate.
+
+## R34a (2026-12-26): spades.py --plasmid (F3200-F3204)
+
+Source, read as text (never built), `ablab/spades` v3.15.5 `assembler/src`: `common/modules/chromosome_remover.{hpp,cpp}`, `common/assembly_graph/graph_support/coverage_uniformity_analyzer.cpp`, `common/assembly_graph/components/connected_component.cpp`, `common/assembly_graph/core/observable_graph.hpp` (`CompressVertex`), `common/assembly_graph/graph_support/edge_removal.hpp`, `common/modules/simplification/tip_clipper.hpp` (`DeadEndCondition`), `common/modules/path_extend/{path_extender.hpp,pipeline/{launcher,extenders_logic,launch_support}.cpp}`, `projects/spades/{pipeline,contig_output_stage,chromosome_removal}.cpp`, `spades_pipeline/{options_parser.py,options_storage.py,stages/{spades_stage,spades_iteration_stage}.py}`, `configs/debruijn/plasmid_mode.info`.
+
+Oracle: apt `spades` 3.15.5, `spades.py --plasmid --only-assembler -t 1` (`tools/review/oracles/B10/spades_plasmid_real.py`). Compared: every `[header, sequence]` record of `contigs.fasta` and `scaffolds.fasta`, in file order, and the k list.
+
+Numbers (final code): seeds 1-40 (38 rows) and 101-360 (248 rows) of the random families and 24 rows of the loop family (seeds 1000-1023, 20000-base chromosome), 310 rows, all equal in headers, sequences, order and k list. The committed corpus is a subset of 22 rows (1.7 MB), selected by size and by option (careful, cov-cutoff, disable-rr, mate pairs, trusted contigs, single reads, empty results, the rows of F3201-F3203, loop rows).
+
+- **F3200 (missing).** `--plasmid` was not ported (`SpadesDriver.cs`). Added: plasmid k list, `ChromosomeRemoval`, plasmid path-extension rules, component names, C# and MCP surface.
+- **F3201 (defect found while porting).** The first version compressed the graph after chromosome removal with `Compressor` (longest path) instead of `Graph::CompressVertex` (edge pair): 7 of the first 286 rows cut a circular contig at another position or strand. 
+- **F3202 (defect found while porting).** Components of equal total length are numbered in reverse order of discovery over the vertices (`ConstEdgeBegin`), not over edge ids (row 282: the two names were swapped).
+- **F3203 (defect).** `MapTrustedContigs` threw `ArgumentOutOfRangeException` on a graph without edges; reachable when chromosome removal deletes everything and `--trusted-contigs` is given (4 rows).
+- **F3204 (coverage).** The "full loop resolving" rule was not reached by the random families; the targeted family (seeds 1000+) reaches it; with the rule switched off 8 of its first 24 rows (40000-base variant) differ.
+
+
+
+## R34b (2026-12-26): metaSPAdes (`spades.py --meta`) as `SpadesAssemblyMode.Meta` (F3300-F3309; real spades 3.15.5 and the sources read as text)
+
+**Sources opened as text** (ablab/spades tag v3.15.5 `assembler/src`): `projects/spades/{pipeline,second_phase_setup,pair_info_count,repeat_resolving,distance_estimation}.cpp`, `common/pipeline/config_struct.cpp`, `common/stages/{simplification,genomic_info_filler}.cpp`, `common/stages/simplification_pipeline/{graph_simplification,simplification_settings}.hpp`, `common/modules/simplification/{tip_clipper,erroneous_connection_remover,relative_coverage_remover,topological_edge_conditions}.hpp`, `common/modules/alignment/{long_read_mapper.cpp,sequence_mapper.hpp}`, `common/paired_info/{is_counter,insert_size_refiner,smoothing_distance_estimation,pair_info_improver,split_path_constructor}.*`, `common/modules/path_extend/{extension_chooser,weight_counter,ideal_pair_info}.hpp`, `.../pipeline/{launcher,extenders_logic,launch_support}.*`, `common/assembly_graph/graph_support/scaff_supplementary.cpp`, `projects/hammer/kmer_data.cpp`, `common/adt/cqf.hpp`, and the installed `configs/debruijn/{meta_mode,mda_mode,config,pe_params,simplification}.info` and `spades_pipeline`.
+
+**Determinism.** Two runs of `spades.py --meta --only-assembler -t 1` on 6 datasets: identical K55 `before_rr.fasta`, `first_pe_contigs.fasta`, graph, `contigs.fasta` and `scaffolds.fasta`.
+
+**Result** (harness comparing canonical sequence sets of `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds`): 66/66 simulated communities equal on all four (6 development, 40 held-out with read lengths 75-250, 20 small; several were used to locate the defects below, the 20 small ones were generated after most fixes and exposed F3308). `--disable-rr` 12/12, unpaired reads `-s` 12/12, `--pacbio` 10/10. Frozen corpus: `tools/review/oracles/B10/spades_meta_real.py` -> `spades_r34b_meta_real.jsonl.gz` (16 rows).
+
+**Findings.**
+- F3300 (missing): `--meta` was not ported (`SpadesAssemblyMode` docs; `estimate_spades_paths` remaining deviations).
+- F3301: meta graph engine (conditions, `mmm`, low-flank disconnector, thorn and hidden-EC removers, flanking range 30, per-stage two-step simplification).
+- F3302: two-step repeat resolution and the `PathExtendContigs` library.
+- F3303: `max_path_diff = 0` for metagenomic pipelines (first attempt: the preliminary paths lost the strain branches).
+- F3304: the second-phase insert-size distribution keeps the first-phase entries (`std::map::insert`); without it scaffold gaps differ by 1-7 bases (3 of 40 held-out rows).
+- F3305: `pacbio_reads` 1.9 / 20 / 10 / 1000 of `meta_mode.info`, and `FillUniqueEdgesWithLongReads` + `ClearLongEdgesWithPairedLib` for `uneven_depth` (5/10 -> 10/10 PacBio rows).
+- F3306: `count_filter_singletons 1` for BayesHammer in meta mode.
+- F3308: the id distributors restart before the preliminary simplification stage (a 2.08-coverage tie of two strain variants otherwise resolves differently).
+
+**Open (DOABLE), BayesHammer singleton filter (F3307).** The reference filters with a counting quotient filter (`qf::cqf`) sized from an HLL estimate; the port filters exactly. Full runs (`spades.py --meta`, `--phred-offset 33`, random qualities): contigs equal on 14/16; on seed 309 four of 24864 corrected reads differ; on seed 313 the real filter keeps 1510 k-mers (deterministic over two runs; 57 s counting) against about 56000 without the filter, so 1784 pairs survive instead of 2673. Without `--meta` the port's corrected reads equal the real ones on both datasets. Missing: a transcription of the CQF (insert/lookup/overflow) and of the k-mer hash it uses.
+
+**Performance (not meta-specific).** The port's string-based graph engine needs seconds to minutes on a few thousand reads (held-out s110: 323 s; `spades-core` under 2 s); Default mode on s119 takes 95 s for the graph stages, meta 43 s.
+
+## R34d: BayesHammer singleton filter (F3600, closes F3307)
+
+Sources (ablab/spades v3.15.5, read as text): `projects/hammer/kmer_data.cpp` (`KMerCountEstimator`, `KMerMultiplicityCounter`, `HammerFilteringKMerSplitter`), `common/adt/{cqf,hll}.hpp`, `ext/{include,src}/gqf`.
+
+Oracle: apt spades 3.15.5+dfsg-7, `spades.py --large-genome|--meta --only-error-correction --phred-offset 33 -t 1`, script `tools/review/oracles/B10/spades_hammer_filter_real.py`; compared: every record of `corrected/*.cor.fastq` and "There are N kmers in total" of `spades.log`.
+
+| Set | Datasets | Port (CQF) mismatches | Exact filter: reads differ / k-mer count differs |
+|---|---|---|---|
+| seed 2, 2-15 kb, 3-12x | 150 | 0 | 18 / 144 |
+| seed 7 `deep`, 0.8-6 kb, 60-200x (filter over-filled) | 30 | 0 | 1 / 30 |
+| 100-500 kb, 6x | 5 | 0 | 4 / 5 |
+
+Frozen: `TestData/Assembly/spades_r34d_hammer_filter_real.jsonl.gz` (9 rows).
+
+Full `spades.py --meta` with correction, `spades_meta_real.py` `medium(seed)` with random qualities, seeds 300-315: contigs equal on 15/16 (the exact filter: 14/16). Seed 309 still differs although every corrected read and the k-mer count are equal: **open (F3601, DOABLE), not BayesHammer.** On the real corrected reads without correction, `before_rr.fasta` and `first_pe_contigs.fasta` are equal, and the port's final contigs hold one 21,286 bp contig where real SPAdes has 12,184 bp and 8,948 bp (second PathExtend phase of `--meta`); a build of the library made before this change gives the same difference.
+

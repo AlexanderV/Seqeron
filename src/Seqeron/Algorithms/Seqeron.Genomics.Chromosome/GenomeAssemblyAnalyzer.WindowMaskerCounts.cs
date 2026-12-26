@@ -20,7 +20,35 @@ public static partial class GenomeAssemblyAnalyzer
     public enum WindowMaskerCountsFormat { Ascii, Binary, OAscii, OBinary }
 
     /// <summary>Hash-table form of the optimised formats (<c>CSeqMaskerUsetHash</c>).</summary>
-    internal sealed record OptHash(int K, int Roff, int Bc, uint M, uint[] Ht, ushort[] Vt);
+    internal sealed record OptHash(int K, int Roff, int Bc, uint M, HashWords Ht, ushort[] Vt);
+
+    /// <summary>
+    /// The 2^k word hash table of the optimised formats. Segmented, because the toolkit's key length goes up to 31
+    /// bits (unit 16 with a large <c>-smem</c>), more words than one .NET array holds.
+    /// </summary>
+    internal sealed class HashWords
+    {
+        private const int SegmentBits = 27;
+        private const uint Mask = (1u << SegmentBits) - 1;
+        private readonly uint[][] _segments;
+
+        public HashWords(long length)
+        {
+            Length = length;
+            _segments = new uint[(length + Mask) >> SegmentBits][];
+            for (int i = 0; i < _segments.Length; i++)
+                _segments[i] = new uint[Math.Min(length - ((long)i << SegmentBits), 1L << SegmentBits)];
+        }
+
+        public long Length { get; }
+
+        public ref uint this[uint i] => ref _segments[i >> SegmentBits][i & Mask];
+
+        public void Clear()
+        {
+            foreach (var s in _segments) Array.Clear(s);
+        }
+    }
 
     /// <summary>
     /// A WindowMasker unit-counts database: unit size, the four statistics (<c>t_low</c>, <c>t_extend</c>,
@@ -53,7 +81,7 @@ public static partial class GenomeAssemblyAnalyzer
         /// <summary>Cache bit array of an <c>obinary</c> file (bit u set when the stored count of unit u or its reverse complement ≥ t_extend); null when absent.</summary>
         internal uint[]? CacheBits { get; init; }
 
-        /// <summary>Number of stored units (canonical); throws for a table that only exists as a hash.</summary>
+        /// <summary>Number of stored units (canonical); a table that only exists as a hash is enumerated.</summary>
         public int UnitCount => Units?.Length ?? Entries().Count();
 
         /// <summary>The stored (canonical unit, count) pairs in ascending unit order.</summary>
@@ -65,14 +93,64 @@ public static partial class GenomeAssemblyAnalyzer
                 yield break;
             }
 
-            if (UnitSize > 12)
-                throw new NotSupportedException("A hash-table counts file can be enumerated for unit sizes up to 12 only.");
-            ulong total = 1UL << (2 * UnitSize);
-            for (ulong u = 0; u < total; u++)
+            foreach (uint u in HashedUnits())
             {
-                if (u > ReverseComplementCode((uint)u, UnitSize)) continue;
-                int c = Count((uint)u);
-                if (c != 0) yield return ((uint)u, c);
+                int c = Count(u);
+                if (c != 0) yield return (u, c);
+            }
+        }
+
+        /// <summary>
+        /// The canonical units a hash-only table can return a count for, ascending: the same set as the toolkit's
+        /// <c>-convert</c> loop over all 4^unit codes (<c>CWinMaskCountsConverter</c>), read from the table entries
+        /// instead. A key length that leaves more bits than an entry's secondary key can hold (never written by the
+        /// toolkit) is not invertible; all codes are then tried, as the toolkit does.
+        /// </summary>
+        private IEnumerable<uint> HashedUnits()
+        {
+            var h = Hash!;
+            int ub = 2 * UnitSize;
+            if (ub - h.K > 7 || h.Roff > ub - h.K)
+            {
+                ulong total = 1UL << ub;
+                for (ulong u = 0; u < total; u++)
+                    if (u <= ReverseComplementCode((uint)u, UnitSize))
+                        yield return (uint)u;
+                yield break;
+            }
+
+            var found = new List<uint>();
+            uint cmask = (uint)((1UL << h.Bc) - 1);
+            ulong low = (1UL << h.Roff) - 1;
+            for (ulong first = 0; first < 1UL << h.K; first++)
+            {
+                uint hval = h.Ht[(uint)first];
+                uint coll = hval & cmask;
+                if (coll == 0) continue;
+                if (coll == 1)
+                {
+                    Store(hval >> 24, first);
+                    continue;
+                }
+
+                uint start = hval >> h.Bc;
+                if (start + (ulong)coll > h.M) throw new InvalidDataException($"Bad hash index at key {first}: {hval}.");
+                for (uint i = start; i < start + coll; i++) Store((uint)(h.Vt[i] >> 9), first);
+            }
+
+            found.Sort();
+            uint previous = 0;
+            for (int i = 0; i < found.Count; i++)
+            {
+                if (i > 0 && found[i] == previous) continue;
+                previous = found[i];
+                yield return previous;
+            }
+
+            void Store(uint second, ulong first)
+            {
+                ulong unit = ((ulong)(second >> h.Roff) << (h.Roff + h.K)) | (first << h.Roff) | (second & low);
+                if (unit < 1UL << ub && unit <= ReverseComplementCode((uint)unit, UnitSize)) found.Add((uint)unit);
             }
         }
 
@@ -159,57 +237,66 @@ public static partial class GenomeAssemblyAnalyzer
             return sb.ToString();
         }
 
-        private static void Word(List<byte> o, uint w)
+        private static void Word(Stream o, uint w)
         {
             Span<byte> b = stackalloc byte[4];
             BinaryPrimitives.WriteUInt32LittleEndian(b, w);
-            o.AddRange(b.ToArray());
+            o.Write(b);
         }
 
-        private void BinHeader(List<byte> o, string fmt)
+        private void BinHeader(Stream o, string fmt)
         {
             Word(o, 3); // new binary id
             var meta = new List<byte>();
             foreach (var l in MetaLines(fmt)) { meta.AddRange(Encoding.ASCII.GetBytes(l)); meta.Add(0); }
             Word(o, (uint)meta.Count);
-            o.AddRange(meta);
+            o.Write(meta.ToArray());
         }
 
         /// <summary><c>CSeqMaskerOstatBin::doFinalize</c> (<c>-sformat binary</c>), little-endian words.</summary>
-        public byte[] ToBinary()
+        public byte[] ToBinary() => ToBytes(WindowMaskerCountsFormat.Binary);
+
+        private void WriteBinary(Stream o)
         {
             var (units, counts) = RequireEntries();
-            var o = new List<byte>();
             BinHeader(o, "binary");
             Word(o, 0); // format identifier
             Word(o, (uint)UnitSize);
             for (int i = 0; i < units.Length; i++) { Word(o, units[i]); Word(o, (uint)counts[i]); }
             Word(o, (uint)TLow); Word(o, (uint)TExtend); Word(o, (uint)TThreshold); Word(o, (uint)THigh);
-            return o.ToArray();
         }
 
         /// <summary><c>CSeqMaskerOstatOptAscii::write_out</c> (<c>-sformat oascii</c> + <c>-smem</c>).</summary>
-        public string ToOAscii(int smemMb = 512)
+        /// <exception cref="NotSupportedException">The file exceeds one string; use <see cref="WriteTo"/>.</exception>
+        public string ToOAscii(int smemMb = 512) => Encoding.ASCII.GetString(ToBytes(WindowMaskerCountsFormat.OAscii, smemMb));
+
+        private void WriteOAscii(Stream o, OptHash p)
         {
-            var p = BuildOptHash(smemMb);
-            var sb = new StringBuilder();
-            foreach (var l in MetaLines("oascii")) sb.Append(l).Append('\n');
-            sb.Append("AAAA\n").Append(UnitSize).Append('\n');
-            sb.Append(p.M).Append(' ').Append(p.K).Append(' ').Append(p.Roff).Append(' ').Append(p.Bc).Append('\n');
-            sb.Append(TLow).Append('\n').Append(TExtend).Append('\n').Append(TThreshold).Append('\n').Append(THigh).Append('\n');
-            foreach (uint h in p.Ht.AsSpan(0, 1 << p.K)) sb.Append(h).Append('\n');
-            foreach (ushort v in p.Vt) sb.Append((uint)v).Append('\n');
-            return sb.ToString();
+            using var w = new StreamWriter(o, Encoding.ASCII, 1 << 16, leaveOpen: true) { NewLine = "\n" };
+            foreach (var l in MetaLines("oascii")) w.WriteLine(l);
+            w.WriteLine("AAAA");
+            w.WriteLine(UnitSize);
+            w.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{p.M} {p.K} {p.Roff} {p.Bc}"));
+            foreach (int t in (ReadOnlySpan<int>)[TLow, TExtend, TThreshold, THigh]) w.WriteLine(t.ToString(CultureInfo.InvariantCulture));
+            Span<char> number = stackalloc char[16];
+            for (long i = 0; i < p.Ht.Length; i++)
+            {
+                p.Ht[(uint)i].TryFormat(number, out int n, default, CultureInfo.InvariantCulture);
+                w.WriteLine(number[..n]);
+            }
+
+            foreach (ushort v in p.Vt) w.WriteLine((uint)v);
         }
 
         /// <summary>
         /// <c>CSeqMaskerOstatOptBin::write_out</c> (<c>-sformat obinary</c> + <c>-smem</c>). <paramref name="bitArray"/>
         /// = the cache bit array of <c>use_ba</c> (true for <c>-mk_counts</c>, false for <c>-convert</c>).
         /// </summary>
-        public byte[] ToOBinary(int smemMb = 512, bool bitArray = true)
+        /// <exception cref="NotSupportedException">The file exceeds one byte array; use <see cref="WriteTo"/>.</exception>
+        public byte[] ToOBinary(int smemMb = 512, bool bitArray = true) => ToBytes(WindowMaskerCountsFormat.OBinary, smemMb, bitArray);
+
+        private void WriteOBinary(Stream o, OptHash p, bool bitArray)
         {
-            var p = BuildOptHash(smemMb);
-            var o = new List<byte>();
             BinHeader(o, "obinary");
             Word(o, bitArray ? 2u : 1u);
             Word(o, (uint)UnitSize); Word(o, p.M); Word(o, (uint)p.K); Word(o, (uint)p.Roff); Word(o, (uint)p.Bc);
@@ -218,8 +305,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 Word(o, 1);
                 var (units, counts) = RequireEntries();
-                ulong total = 1UL << (2 * UnitSize);
-                var cba = new uint[total / 32];
+                var cba = new uint[(1UL << (2 * UnitSize)) / 32];
                 for (int i = 0; i < units.Length; i++)
                 {
                     if (counts[i] < TExtend) continue;
@@ -231,38 +317,62 @@ public static partial class GenomeAssemblyAnalyzer
                 foreach (uint w in cba) Word(o, w);
             }
 
-            for (int i = 0; i < (1 << p.K); i++) Word(o, p.Ht[i]);
-            foreach (ushort v in p.Vt) { o.Add((byte)v); o.Add((byte)(v >> 8)); }
-            return o.ToArray();
+            for (long i = 0; i < p.Ht.Length; i++) Word(o, p.Ht[(uint)i]);
+            foreach (ushort v in p.Vt) { o.WriteByte((byte)v); o.WriteByte((byte)(v >> 8)); }
         }
 
-        /// <summary>Serialises in <paramref name="format"/> (text formats as UTF-8 bytes).</summary>
-        public byte[] ToBytes(WindowMaskerCountsFormat format, int smemMb = 512, bool bitArray = true) => format switch
+        /// <summary>
+        /// Writes the file in <paramref name="format"/> to <paramref name="output"/> (the route for the optimised
+        /// files of unit 16 with a large <c>-smem</c>, which exceed 2 GB). <paramref name="smemMb"/> and
+        /// <paramref name="bitArray"/> apply to the optimised formats only.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">No hash parameters satisfy <paramref name="smemMb"/> (the toolkit's <c>insufficient memory</c>).</exception>
+        public void WriteTo(Stream output, WindowMaskerCountsFormat format, int smemMb = 512, bool bitArray = true)
         {
-            WindowMaskerCountsFormat.Ascii => Encoding.ASCII.GetBytes(ToAscii()),
-            WindowMaskerCountsFormat.Binary => ToBinary(),
-            WindowMaskerCountsFormat.OAscii => Encoding.ASCII.GetBytes(ToOAscii(smemMb)),
-            _ => ToOBinary(smemMb, bitArray),
-        };
+            ArgumentNullException.ThrowIfNull(output);
+            switch (format)
+            {
+                case WindowMaskerCountsFormat.Ascii: output.Write(Encoding.ASCII.GetBytes(ToAscii())); break;
+                case WindowMaskerCountsFormat.Binary: WriteBinary(output); break;
+                case WindowMaskerCountsFormat.OAscii: WriteOAscii(output, BuildOptHash(smemMb)); break;
+                default: WriteOBinary(output, BuildOptHash(smemMb), bitArray); break;
+            }
+        }
+
+        /// <summary>Serialises in <paramref name="format"/> (text formats as ASCII bytes).</summary>
+        /// <exception cref="NotSupportedException">The file exceeds one byte array; use <see cref="WriteTo"/>.</exception>
+        public byte[] ToBytes(WindowMaskerCountsFormat format, int smemMb = 512, bool bitArray = true)
+        {
+            if (format == WindowMaskerCountsFormat.Ascii) return Encoding.ASCII.GetBytes(ToAscii());
+            using var ms = new MemoryStream();
+            try
+            {
+                WriteTo(ms, format, smemMb, bitArray);
+                return ms.ToArray();
+            }
+            catch (IOException e)
+            {
+                throw new NotSupportedException("The counts file exceeds one byte array; write it with WriteTo(Stream).", e);
+            }
+        }
 
         /// <summary><c>CSeqMaskerOstatOpt::doFinalize</c>: the hash-table layout (key length k, right offset, collision bits).</summary>
         private OptHash BuildOptHash(int smemMb)
         {
             var (units, counts) = RequireEntries();
+            ulong smemBytes = (ulong)(ushort)smemMb * 1048576UL; // the toolkit keeps -smem in a Uint2
             int ub = 2 * UnitSize;
             int k = ub - 1;
             ulong emem = 1UL << (k + 2);
             while (k >= ub - 7)
             {
-                if (emem <= (ulong)smemMb * 1048576UL) break;
+                if (emem <= smemBytes) break;
                 emem /= 2;
                 k--;
             }
 
             if (k < ub - 7) throw new InvalidOperationException("Can not find parameters to satisfy memory requirements.");
-            if (k > 28) throw new NotSupportedException("The optimised formats need a hash key of more than 28 bits (unit size above 14).");
-            int sz = 1 << k;
-            var ht = new uint[sz];
+            var ht = new HashWords(1L << k);
             int roff = 0, bc = 0;
             uint m = 0;
             while (k >= ub - 7)
@@ -274,7 +384,7 @@ public static partial class GenomeAssemblyAnalyzer
                 {
                     int b0 = 0;
                     while ((1UL << b0) <= m) b0++;
-                    if (b0 + bc <= 32 && 2UL * m + (1UL << (k + 2)) <= (ulong)smemMb * 1048576UL)
+                    if (b0 + bc <= 32 && 2UL * m + (1UL << (k + 2)) <= smemBytes)
                         break;
                 }
 
@@ -282,7 +392,8 @@ public static partial class GenomeAssemblyAnalyzer
             }
 
             if (k < ub - 7) throw new InvalidOperationException("Can not find parameters to satisfy memory requirements.");
-            Array.Clear(ht);
+            if (ht.Length != 1L << k) ht = new HashWords(1L << k);
+            ht.Clear();
             foreach (uint u in units) ht[UnitHash(u, k, roff).First]++;
             var vt = new ushort[m];
             uint vend = 0;
@@ -323,21 +434,26 @@ public static partial class GenomeAssemblyAnalyzer
             return (first, second);
         }
 
-        private static int FindBestRoff(uint[] units, int ub, int k, out int maxColl, out uint m, uint[] ht)
+        private static int FindBestRoff(uint[] units, int ub, int k, out int maxColl, out uint m, HashWords ht)
         {
-            int sz = 1 << k;
+            ulong sz = 1UL << k;
             int n = ub - k + 1;
             var mxcoll = new byte[n];
             var ncoll = new uint[n];
             var avcoll = new double[n];
             for (int i = 0; i < n; i++)
             {
-                Array.Clear(ht, 0, sz);
+                ht.Clear();
                 foreach (uint u in units) ht[UnitHash(u, k, i).First]++;
-                mxcoll[i] = (byte)ht.AsSpan(0, sz).ToArray().Max();
-                uint t = 0, tc = 0;
-                for (int l = 0; l < sz; l++)
-                    if (ht[l] > 1) { tc++; t += ht[l]; }
+                uint max = 0, t = 0, tc = 0;
+                for (ulong l = 0; l < sz; l++)
+                {
+                    uint v = ht[(uint)l];
+                    if (v > max) max = v;
+                    if (v > 1) { tc++; t += v; }
+                }
+
+                mxcoll[i] = (byte)max; // Uint1 in the toolkit
                 avcoll[i] = tc > 0 ? (double)t / tc : 0;
                 ncoll[i] = t;
             }
@@ -552,35 +668,70 @@ public static partial class GenomeAssemblyAnalyzer
     /// <exception cref="InvalidDataException">Malformed or truncated file.</exception>
     public static WindowMaskerCounts ParseWindowMaskerCounts(byte[] data)
     {
+        ArgumentNullException.ThrowIfNull(data);
+        return ReadWindowMaskerCounts(new MemoryStream(data, writable: false));
+    }
+
+    /// <summary>
+    /// <see cref="ParseWindowMaskerCounts(byte[])"/> for a seekable stream (a file): the optimised formats are read
+    /// entry by entry, so files above 2 GB (unit 16 with a large <c>-smem</c>) can be used.
+    /// </summary>
+    /// <exception cref="ArgumentException">The stream cannot seek.</exception>
+    /// <exception cref="InvalidDataException">Malformed or truncated file.</exception>
+    public static WindowMaskerCounts ReadWindowMaskerCounts(Stream input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (!input.CanSeek) throw new ArgumentException("A seekable stream is required.", nameof(input));
+        long origin = input.Position;
         var md = new List<string>();
-        int pos = 0;
-        uint W(int p) => p + 4 <= data.Length ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p..)) : throw new InvalidDataException("File too short.");
-        if (data.Length < 4) throw new InvalidDataException("File too short.");
-        uint w0 = W(0);
+        uint w0 = PeekWord(input) ?? throw new InvalidDataException("File too short.");
         if (w0 == 3)
         {
-            uint sz = W(4);
-            pos = 8 + (int)sz;
-            if (pos > data.Length) throw new InvalidDataException("File too short.");
-            foreach (var part in Encoding.ASCII.GetString(data.AsSpan(8..pos)).Split('\0', StringSplitOptions.RemoveEmptyEntries)) md.Add(part);
+            input.Position += 4;
+            uint sz = ReadWord(input);
+            if (sz > input.Length - input.Position) throw new InvalidDataException("File too short.");
+            var meta = new byte[sz];
+            input.ReadExactly(meta);
+            foreach (var part in Encoding.ASCII.GetString(meta).Split('\0', StringSplitOptions.RemoveEmptyEntries)) md.Add(part);
         }
         else if (w0 >= 3)
         {
-            while (pos < data.Length && data[pos] == '#' && pos + 1 < data.Length && data[pos + 1] == '#')
+            while (true)
             {
-                int nl = data.AsSpan(pos..).IndexOf((byte)'\n');
-                int end = nl < 0 ? data.Length : pos + nl;
-                md.Add(Encoding.ASCII.GetString(data.AsSpan(pos..end)));
-                pos = nl < 0 ? data.Length : end + 1;
+                long at = input.Position;
+                int first = input.ReadByte(), second = input.ReadByte();
+                if (first != '#' || second != '#') { input.Position = at; break; }
+                var line = new StringBuilder("##");
+                for (int b = input.ReadByte(); b >= 0 && b != '\n'; b = input.ReadByte()) line.Append((char)b);
+                md.Add(line.ToString());
             }
         }
 
         string? note = md.Select(l => (l, p: l.IndexOf(':', 2))).Where(x => x.p > 0 && x.l[2..x.p] == "note").Select(x => x.l[(x.p + 1)..]).FirstOrDefault();
-        uint fw = pos + 4 <= data.Length ? W(pos) : 1;
-        if (w0 != 3 && w0 >= 3 && fw == 0x41414141) return ParseOAscii(data, pos, note);
-        if (fw == 0) return ParseBinary(data, pos, note);
-        if (fw is 1 or 2) return ParseOBinary(data, pos, note);
-        return ParseAscii(data, pos, note);
+        uint fw = PeekWord(input) ?? 1;
+        if (w0 != 3 && w0 >= 3 && fw == 0x41414141) return ParseOAscii(input, note);
+        if (fw is 1 or 2) return ParseOBinary(input, note);
+
+        // ascii and binary hold one record per stored unit: read whole (the binary header offset is relative).
+        if (input.Length - input.Position > Array.MaxLength) throw new InvalidDataException($"Counts file too large from offset {input.Position - origin}.");
+        var rest = new byte[input.Length - input.Position];
+        input.ReadExactly(rest);
+        return fw == 0 ? ParseBinary(rest, 0, note) : ParseAscii(rest, 0, note);
+    }
+
+    private static uint? PeekWord(Stream s)
+    {
+        if (s.Length - s.Position < 4) return null;
+        uint v = ReadWord(s);
+        s.Position -= 4;
+        return v;
+    }
+
+    private static uint ReadWord(Stream s)
+    {
+        Span<byte> b = stackalloc byte[4];
+        if (s.ReadAtLeast(b, 4, throwOnEndOfStream: false) < 4) throw new InvalidDataException("File too short.");
+        return BinaryPrimitives.ReadUInt32LittleEndian(b);
     }
 
     private static WindowMaskerCounts ParseAscii(byte[] data, int pos, string? note)
@@ -686,10 +837,10 @@ public static partial class GenomeAssemblyAnalyzer
         if (bc == 0 || bc > 32 - k) throw new InvalidDataException("Shift must be in [1, 32 - hash_key_size].");
     }
 
-    private static WindowMaskerCounts ParseOBinary(byte[] data, int pos, string? note)
+    private static WindowMaskerCounts ParseOBinary(Stream input, string? note)
     {
-        int p = pos;
-        uint R() { uint v = p + 4 <= data.Length ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p..)) : throw new InvalidDataException("File too short."); p += 4; return v; }
+        var s = new BufferedStream(input, 1 << 16);
+        uint R() => ReadWord(s);
         bool useOpt = R() != 1;
         int us = (int)R();
         CheckUnitSize(us);
@@ -700,41 +851,48 @@ public static partial class GenomeAssemblyAnalyzer
         uint[]? cba = null;
         if (useOpt && R() > 0)
         {
-            cba = new uint[(1UL << (2 * us)) / 32];
-            if (p + 4 * cba.Length > data.Length) throw new InvalidDataException("Not enough data to fill the cache bit array.");
-            for (int i = 0; i < cba.Length; i++, p += 4) cba[i] = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p..));
+            long words = (long)((1UL << (2 * us)) / 32);
+            if (4 * words > s.Length - s.Position) throw new InvalidDataException("Not enough data to fill the cache bit array.");
+            cba = new uint[words];
+            for (int i = 0; i < cba.Length; i++) cba[i] = R();
         }
 
-        if (k > 28) throw new NotSupportedException("Hash key above 28 bits.");
-        var ht = new uint[1 << k];
-        if (p + 4 * ht.Length > data.Length) throw new InvalidDataException("Not enough data to fill the hash table.");
-        for (int i = 0; i < ht.Length; i++, p += 4) ht[i] = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(p..));
+        if (4L << k > s.Length - s.Position) throw new InvalidDataException("Not enough data to fill the hash table.");
+        var ht = new HashWords(1L << k);
+        for (long i = 0; i < ht.Length; i++) ht[(uint)i] = R();
+        if (2L * m > s.Length - s.Position) throw new InvalidDataException("Not enough data to fill the values table.");
         var vt = new ushort[m];
-        if (p + 2 * vt.Length > data.Length) throw new InvalidDataException("Not enough data to fill the values table.");
-        for (int i = 0; i < vt.Length; i++, p += 2) vt[i] = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(p..));
+        Span<byte> two = stackalloc byte[2];
+        for (int i = 0; i < vt.Length; i++)
+        {
+            s.ReadExactly(two);
+            vt[i] = BinaryPrimitives.ReadUInt16LittleEndian(two);
+        }
+
         var res = Build(us, tLow, tExt, tThr, tHigh, note, Array.Empty<string>(), WindowMaskerCountsFormat.OBinary, null, null, new OptHash(k, roff, bc, m, ht, vt));
         return cba is null ? res : res.WithCacheBits(cba);
     }
 
-    private static WindowMaskerCounts ParseOAscii(byte[] data, int pos, string? note)
+    private static WindowMaskerCounts ParseOAscii(Stream input, string? note)
     {
-        var lines = Encoding.ASCII.GetString(data.AsSpan(pos..)).Split('\n');
-        if (lines.Length < 8) throw new InvalidDataException("File too short.");
-        int us = int.Parse(lines[1].Trim(), CultureInfo.InvariantCulture);
+        using var r = new StreamReader(input, Encoding.ASCII, detectEncodingFromByteOrderMarks: false, 1 << 16, leaveOpen: true);
+        string Line() => r.ReadLine()?.Trim() ?? throw new InvalidDataException("File too short.");
+        uint Number() => uint.TryParse(Line(), NumberStyles.Integer, CultureInfo.InvariantCulture, out uint v)
+            ? v : throw new InvalidDataException("Bad number in an oascii counts file.");
+        Line(); // AAAA
+        int us = (int)Number();
         CheckUnitSize(us);
-        var h = lines[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var h = Line().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (h.Length < 4) throw new InvalidDataException("Bad hash parameter line.");
         uint m = uint.Parse(h[0], CultureInfo.InvariantCulture);
         int k = int.Parse(h[1], CultureInfo.InvariantCulture), roff = int.Parse(h[2], CultureInfo.InvariantCulture), bc = int.Parse(h[3], CultureInfo.InvariantCulture);
         CheckHash(k, roff, bc, us);
-        if (k > 28) throw new NotSupportedException("Hash key above 28 bits.");
-        int P(int i) => int.Parse(lines[i].Trim(), CultureInfo.InvariantCulture);
-        int tLow = P(3), tExt = P(4), tThr = P(5), tHigh = P(6);
-        var ht = new uint[1 << k];
-        int need = 7 + ht.Length + (int)m;
-        if (lines.Length < need) throw new InvalidDataException("Not enough lines to fill the hash and values tables.");
-        for (int i = 0; i < ht.Length; i++) ht[i] = uint.Parse(lines[7 + i].Trim(), CultureInfo.InvariantCulture);
+        int tLow = (int)Number(), tExt = (int)Number(), tThr = (int)Number(), tHigh = (int)Number();
+        if (2L * ((1L << k) + m) - 1 > input.Length) throw new InvalidDataException("Not enough lines to fill the hash and values tables.");
+        var ht = new HashWords(1L << k);
+        for (long i = 0; i < ht.Length; i++) ht[(uint)i] = Number();
         var vt = new ushort[m];
-        for (int i = 0; i < vt.Length; i++) vt[i] = (ushort)int.Parse(lines[7 + ht.Length + i].Trim(), CultureInfo.InvariantCulture);
+        for (int i = 0; i < vt.Length; i++) vt[i] = (ushort)Number();
         return Build(us, tLow, tExt, tThr, tHigh, note, Array.Empty<string>(), WindowMaskerCountsFormat.OAscii, null, null, new OptHash(k, roff, bc, m, ht, vt));
     }
 
@@ -797,7 +955,7 @@ public static partial class GenomeAssemblyAnalyzer
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
         int[] Scores(string seq) => TableUnitScores(seq, span, shape?.Kept, us, Lookup);
         int ambigCount = counts.SourceFormat is WindowMaskerCountsFormat.Ascii ? counts.MinStoredCount() : Lookup(0);
-        var model = new UnitModel(span, shape is not null && shape.Kept.Length != shape.Span, counts.UnitCount > 0 || counts.Hash is not null,
+        var model = new UnitModel(span, shape is not null && shape.Kept.Length != shape.Span, counts.Hash is not null || counts.UnitCount > 0,
             Scores, () => throw new NotSupportedException(), () => ambigCount,
             counts.CacheBits is { } cba ? seq => TableUnitBits(seq, span, shape?.Kept, us, cba) : null);
         if (options is { MergePass: true } && model.HasUnits)

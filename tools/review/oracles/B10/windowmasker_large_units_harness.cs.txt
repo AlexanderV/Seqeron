@@ -1,0 +1,47 @@
+// Harness for windowmasker_large_units.py (copy to Program.cs; reference Seqeron.Genomics.Chromosome).
+using System.Security.Cryptography;
+using Seqeron.Genomics.Chromosome;
+using G = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
+
+var seqs = File.ReadAllText(args[1]).Split('>', StringSplitOptions.RemoveEmptyEntries)
+    .Select(r => { var l = r.Split('\n'); return (l[0], string.Concat(l.Skip(1))); }).ToList();
+var fmts = new Dictionary<string, G.WindowMaskerCountsFormat>
+{
+    ["ascii"] = G.WindowMaskerCountsFormat.Ascii, ["binary"] = G.WindowMaskerCountsFormat.Binary,
+    ["oascii"] = G.WindowMaskerCountsFormat.OAscii, ["obinary"] = G.WindowMaskerCountsFormat.OBinary,
+};
+
+string Sha(G.WindowMaskerCounts c, G.WindowMaskerCountsFormat f, int smem, bool bitArray)
+{
+    using var sha = SHA256.Create();
+    using (var cs = new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write))
+    using (var bs = new BufferedStream(cs, 1 << 20))
+        c.WriteTo(bs, f, smem, bitArray);
+    return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+}
+
+switch (args[0])
+{
+    case "mk": // unit smem format -> sha256 of our -mk_counts file
+        Console.WriteLine(Sha(G.GenerateWindowMaskerCounts(seqs, int.Parse(args[2])), fmts[args[4]], int.Parse(args[3]), true));
+        break;
+    case "convert": // input-file smem format -> sha256 of our -convert file
+    {
+        using var f = File.OpenRead(args[2]);
+        var c = G.ConvertWindowMaskerCounts(G.ReadWindowMaskerCounts(f));
+        Console.WriteLine(Sha(c, fmts[args[4]], int.Parse(args[3]), true));
+        break;
+    }
+    case "mask": // input-file -> masked intervals as windowmasker -ustat prints them
+    {
+        using var f = File.OpenRead(args[2]);
+        var c = G.ReadWindowMaskerCounts(f);
+        var hits = G.FindRepetitiveRegions(seqs, counts: c).ToLookup(h => h.SequenceId);
+        foreach (var (id, _) in seqs)
+        {
+            Console.WriteLine(">" + id);
+            foreach (var h in hits[id]) Console.WriteLine($"{h.Start} - {h.End}");
+        }
+        break;
+    }
+}

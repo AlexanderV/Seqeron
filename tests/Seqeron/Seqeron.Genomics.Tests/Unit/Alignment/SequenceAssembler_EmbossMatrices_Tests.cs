@@ -50,7 +50,7 @@ public class SequenceAssembler_EmbossMatrices_Tests
         Assert.That(EmbossSubstitutionMatrices.Get("EdnaSimple")('A', '*'), Is.EqualTo(-1));
         Assert.That(EmbossSubstitutionMatrices.Get("EDNAFULL")('A', '*'), Is.EqualTo(-4));
         Assert.That(EmbossSubstitutionMatrices.Names, Is.EqualTo(Matrices));
-        Assert.Throws<ArgumentException>(() => EmbossSubstitutionMatrices.Get("EBLOSUM62"));
+        Assert.Throws<ArgumentException>(() => EmbossSubstitutionMatrices.Get("EBLOSUM99"));
     }
 
     [Test]

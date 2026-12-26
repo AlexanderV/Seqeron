@@ -15,6 +15,8 @@ Ported (logic only, no QUAST import / no execution of downloaded code) from:
   quast_libs/aligned_stats.py + N50.py         NA50 / NGA50 / LA50 / LGA50
 Usage:  python quast_misassembly_oracle.py selftest      -> hand-derivable checks
         python quast_misassembly_oracle.py gen SEED N    -> JSON cases with expected results on stdout
+        python quast_misassembly_oracle.py genmeta SEED N -> metaQUAST -R cases (metaquast.py / metautils.py /
+                                                             save_results.py, combined-reference mode), JSON lines
 """
 import heapq, json, os, random, re, sys
 from collections import OrderedDict
@@ -24,7 +26,8 @@ from show_snps_oracle import cmp_iupac, norm_seq, rev_comp   # B10 R4-WP6: show-
 DEFAULTS = dict(ext=1000, local=200, scaffold=10000, min_alignment=65, min_idy=95.0, ambiguity_score=0.99,
                 unaligned_part=500, unaligned_mis_threshold=0.5, ns_break=10, cyclic=True, strict_na=False,
                 bss_max_sets=10, bss_ext_pen=250, bss_loc_pen=25, bss_critical=100, ambiguity_usage='one',
-                large=False, fragmented=False, frag_indent=200, min_contig=0, svs=None, features=None, min_gene_overlap=100)
+                large=False, fragmented=False, frag_indent=200, min_contig=0, svs=None, features=None, min_gene_overlap=100,
+                labels=None)   # labels = ref_labels_by_chromosomes: not None = combined-reference (metaQUAST) mode
 
 class M:
     __slots__ = ("s1", "e1", "s2", "e2", "len1", "len2", "idy", "ref", "contig", "cigar")
@@ -145,6 +148,7 @@ def border_gaps(a1, a2, ref_lens):
 
 def frag_fake(a1, a2, ref_lens, P):
     if a1.ref == a2.ref: return False
+    if P['labels'] and P['labels'][a1.ref] != P['labels'][a2.ref]: return False
     if P['fragmented'] and all(d <= P['frag_indent'] for d in border_gaps(a1, a2, ref_lens)): return True
     return False
 
@@ -203,7 +207,7 @@ def get_score(score, aligns, ref_lens, unc, seq, pen, P):
         ext, aux = is_mis(a1, a2, seq, ref_lens, P, fake=fake)
         if ext:
             mp = pen['extensive']
-            if a1.ref != a2.ref: mis = 3
+            if a1.ref != a2.ref: mis = 4 if P['labels'] and P['labels'][a1.ref] != P['labels'][a2.ref] else 3
             elif abs(aux['inconsistency']) > P['ext']:
                 mis = 2; score -= float(abs(aux['inconsistency'])) / ref_lens[a1.ref]
             else: mis = 1
@@ -388,6 +392,28 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
              mis_contigs=0, mis_bases=0, mio=0, unaligned=0, part=0, part_bases=0, full_bases=0, amb=0, amb_len=0, amb_extra=0,
              half=0, matched_sv=0, mge=0, fragmented=0)
     local_mism = 0; local_ins = 0; local_del = 0; local_indels = []; events = []
+    # combined-reference mode (analyze_contigs.py / analyze_misassemblies.py, is_combined_ref)
+    labels = P['labels']
+    by_ref = {l: [] for l in (labels.values() if labels else [])}
+    pairs = {}; combined = dict(istrans=0, scf_istrans=0, potential=0, possible=0)
+    def tally(ref, what):
+        if labels: by_ref[labels[ref]].append(what)
+    def check_potential(seq, sorted_aligns):          # check_for_potential_translocation
+        if not labels: return
+        prev_end = 0; total = 0; refs = set(); L = len(seq)
+        def process(part, align, second=None):
+            nonlocal total
+            if len(part) - part.count('N') >= P['unaligned_part']:
+                for al in [align] + ([second] if second else []):
+                    total += 1; tally(al.ref, 'possible'); refs.add(labels[al.ref])
+        for i, al in enumerate(sorted_aligns):
+            if al.start() > prev_end + 1:
+                process(seq[prev_end: al.start()], al, sorted_aligns[i - 1] if i > 0 else None)
+            prev_end = al.end()
+        if L > prev_end: process(seq[prev_end: L], sorted_aligns[-1])
+        if not total: return
+        combined['potential'] += 1; combined['possible'] += total
+        for r in refs: by_ref[r].append('potential')
     ref_aligns = []; aligned_lengths = []; ctg_aligned = 0
     for name, seq in contigs:
         L = len(seq); filt = [a for a in by.get(name, []) if a.len2 >= P['min_alignment'] and a.idy >= P['min_idy']]
@@ -432,14 +458,17 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
         if len(real) == 1:
             a = real[0]; aligned_lengths.append(a.len2); ctg_aligned += a.len2
             b, e = a.start(), a.end(); ub = (b - 1) + (L - e); nn = seq[:b - 1].count('N') + seq[e:].count('N')
-            if part_unal(real): R['part'] += 1; R['part_bases'] += ub - nn
+            if part_unal(real):
+                R['part'] += 1; R['part_bases'] += ub - nn
+                check_potential(seq, real)
             ref_aligns.append(a); continue
         srt2 = sorted(real, key=lambda x: (x.end(), x.start()))
         ub = unc; nn = 0; pp = 0
         for a in srt2: nn += seq[pp:a.start() - 1].count('N'); pp = a.end()
         nn += seq[pp:].count('N')
         abc = L - ub; acgt = L - seq.count('N')
-        if part_unal(srt2): R['part'] += 1; R['part_bases'] += ub - nn
+        is_part = part_unal(srt2)
+        if is_part: R['part'] += 1; R['part_bases'] += ub - nn
         if abc < P['unaligned_mis_threshold'] * acgt:
             ctg_aligned += sum(a.len2 for a in srt2)
             for a in srt2: aligned_lengths.append(a.len2); ref_aligns.append(a)
@@ -452,7 +481,7 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
             io = excl_overlap(prev, nxt)
             ext, aux = is_mis(prev, nxt, seq, ref_lens, P, fake=fake)
             if ext:
-                if prev.ref != nxt.ref: t = 'trans'
+                if prev.ref != nxt.ref: t = 'istrans' if labels and labels[prev.ref] != labels[nxt.ref] else 'trans'
                 elif abs(aux['inconsistency']) > P['ext']: t = 'reloc'
                 else: t = 'inv'
             else: t = ''
@@ -480,27 +509,34 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
             if aux['is_sv']:
                 R['matched_sv'] += 1
             elif aux['is_scaffold_gap']:
-                if abs(inc) > P['ext']: R['scf_ext'] += 1
-                else: R['scf_loc'] += 1
+                if abs(inc) > P['ext']: R['scf_ext'] += 1; tally(prev.ref, 'scf_ext')
+                else: R['scf_loc'] += 1; tally(prev.ref, 'scf_loc')
             elif ext and mge[i]:
                 R['mge'] += 1
             elif ext:
                 is_mis_c = True; cnt += 1; cal.append(cur_len); cur_len = 0
-                R[{'trans': 'trans', 'reloc': 'reloc', 'inv': 'inv'}[t]] += 1
                 gapns = is_gap_ns(seq, prev, nxt, P)
-                if gapns: R['scf_' + t] += 1
+                if t == 'istrans':
+                    combined['istrans'] += 1
+                    if gapns: combined['scf_istrans'] += 1
+                    a_, b_ = labels[prev.ref], labels[nxt.ref]
+                    pairs[(a_, b_)] = pairs.get((a_, b_), 0) + 1; pairs[(b_, a_)] = pairs.get((b_, a_), 0) + 1
+                    tally(prev.ref, 'istrans'); tally(nxt.ref, 'istrans')
+                else:
+                    R[t] += 1; tally(prev.ref, t)
+                    if gapns: R['scf_' + t] += 1
                 msg = ''
                 if t == 'reloc': msg = ', inconsistency = ' + str(inc) + (' [linear representation of circular genome]' if aux['cyclic_moment'] else '')
                 if gapns: msg += ', scaffold gap is present'
                 note = ','.join(map(lambda x: x.strip().replace('=', 'is'), msg[1:].split(','))) if msg else ''
-                events.append(dict(contig=prev.contig, type={'trans': 'translocation', 'reloc': 'relocation', 'inv': 'inversion'}[t],
+                events.append(dict(contig=prev.contig, type={'istrans': 'interspecies translocation', 'trans': 'translocation', 'reloc': 'relocation', 'inv': 'inversion'}[t],
                                    start=prev.end(), end=nxt.start(), note=note))
             else:
                 cm = aux['cyclic_moment']
                 gap_seq = seq[prev.end(): nxt.start() - 1]
                 ns_n = gap_seq.count('N'); not_ns = len(gap_seq) - ns_n
                 if inc == 0 and cm: pass
-                elif inc == 0 and prev.ref != nxt.ref: R['fragmented'] += 1
+                elif inc == 0 and prev.ref != nxt.ref: R['fragmented'] += 1; tally(prev.ref, 'fragmented')
                 elif abs(inc) < P['local'] and not_ns <= max(P['min_alignment'], P['local'] - 1):
                     if inc == 0: local_mism += not_ns
                     else:
@@ -510,7 +546,7 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
                         local_mism += max(0, not_ns - il)
                 else:
                     if P['strict_na']: cal.append(cur_len); cur_len = 0
-                    R['local'] += 1
+                    R['local'] += 1; tally(prev.ref, 'local')
             prev = nxt
             cur_len += prev.len2 - (-dc if dc < 0 else 0)
         ref_aligns.append(nxt); cal.append(cur_len)
@@ -522,6 +558,7 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
                     cal[0] += cal[-1]; cal = cal[:-1]
         aligned_lengths.extend(cal); ctg_aligned += cl
         if is_mis_c: R['mis_contigs'] += 1; R['mis_bases'] += L
+        if is_part: check_potential(seq, srt2)
     # coverage
     cov = 0
     gm = {n: [0] * (l + 1) for n, l in ref_lens.items()}
@@ -538,7 +575,10 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
     ref_total = sum(ref_lens.values()); asm_total = sum(len(s) for _, s in contigs)
     sl = sorted(aligned_lengths, reverse=True)
     na50, la50 = nx(sl, asm_total); nga50, lga50 = nx(sl, ref_total)
-    out = dict(R); out.update(aligned_ref_bases=cov, aligned_assembly_bases=ctg_aligned, genome_size=genome_size,
+    out = dict(R); out.update(combined)
+    out.update(by_ref={l: {k: v.count(k) for k in ('reloc', 'trans', 'inv', 'istrans', 'local', 'possible', 'potential', 'scf_ext', 'scf_loc', 'fragmented')} for l, v in by_ref.items()},
+               pairs=pairs, used=[[a.ref, a.contig] for a in ref_aligns])
+    out.update(aligned_ref_bases=cov, aligned_assembly_bases=ctg_aligned, genome_size=genome_size,
                               na50=na50, la50=la50, nga50=nga50, lga50=lga50,
                               aligned_lengths=sorted(aligned_lengths, reverse=True))
     # analyze_coverage (contigs_analyzer.py master): per-base counts from the cs strings of the used alignments
@@ -903,6 +943,99 @@ def gen_wp6(seed, n, kind):
         out.append(dict(kind=kind, refs=refs, contigs=contigs, aligns=aligns, opts=o2, extra=extra, expected=exp))
     return out
 
+# ---------------------------------------------------------------------------- R33a: metaQUAST with -R (metaquast.py)
+def meta(refs, contigs, aligns, unique_mapping=False, **kw):
+    """refs: {ref name: {sequence id: length}}; aligns use combined names <ref>_<seq> (correct_meta_references).
+    Combined run (--combined-ref, --ambiguity-usage all), partition_contigs, per-reference runs that reuse the combined
+    alignments (--reuse-combined-alignments), the summary of save_combined_ref_stats."""
+    opts = dict(min_idy=90.0, min_contig=500); opts.update(kw)
+    lens = {r + '_' + s: l for r, m in refs.items() for s, l in m.items()}
+    labels = {r + '_' + s: r for r, m in refs.items() for s in m}
+    copts = dict(opts)
+    if not unique_mapping: copts['ambiguity_usage'] = 'all'
+    comb = analyze(lens, {}, contigs, aligns, labels=labels, **copts)
+    names = sorted(refs)
+    aligned = {r: set() for r in names}
+    for ref, contig in comb['used']: aligned[labels[ref]].add(contig)
+    per = []
+    for r in names:
+        sub = [(n, q) for n, q in contigs if n in aligned[r]]
+        rl = {r + '_' + s: l for s, l in refs[r].items()}
+        ids = {n for n, _ in sub}
+        single = analyze(rl, {}, sub, [a for a in aligns if a['ref'] in rl and a['contig'] in ids], **opts) if sub else None
+        per.append(dict(name=r, contigs=[n for n, _ in sub], report=single,
+                        combined=comb['by_ref'][r]))
+    matrix = [[comb['pairs'].get((a, b), 0) if a != b else 0 for b in names] for a in names]
+    inter = [sum(matrix[i]) + comb['by_ref'][r]['possible'] for i, r in enumerate(names)]
+    used = set().union(*aligned.values()) if aligned else set()
+    return dict(references=names, combined=comb, per_reference=per, matrix=matrix, intergenomic=inter,
+                not_aligned=[n for n, _ in contigs if n not in used])
+
+def gen_meta(seed, n):
+    rnd = random.Random(seed); cases = []
+    pool = ['ecoli', 'bsub', 'yeast-1', 'Acid.b']
+    while len(cases) < n:
+        names = rnd.sample(pool, rnd.choice([2, 2, 3]))
+        refs = {r: {'s%d' % i: rnd.randint(4000, 12000) for i in range(rnd.choice([1, 1, 2]))} for r in names}
+        chroms = [(r + '_' + s, l) for r, m in refs.items() for s, l in m.items()]
+        kw = dict(cyclic=rnd.random() < 0.5, strict_na=rnd.random() < 0.15, fragmented=rnd.random() < 0.25,
+                  ext=rnd.choice([1000, 1000, 500]), local=rnd.choice([200, 200, 100]), scaffold=rnd.choice([10000, 1000]),
+                  min_alignment=rnd.choice([65, 65, 100]), unaligned_part=rnd.choice([500, 500, 200]))
+        unique = rnd.random() < 0.2
+        contigs = []; aligns = []; cruns = []
+        for c in range(rnd.randint(2, 6)):
+            L = rnd.choice([rnd.randint(200, 499), rnd.randint(800, 6000), rnd.randint(1500, 6000)])
+            seq = ['A'] * L; nruns = []
+            for _ in range(rnd.choice([0, 0, 1, 2])):
+                if L > 250:
+                    st = rnd.randint(0, L - 220); ln = min(rnd.choice([5, 10, 40, 200]), L - st)
+                    for p in range(st, st + ln): seq[p] = 'N'
+                    nruns.append([st, ln])
+            nm = 'c%d' % c; contigs.append((nm, ''.join(seq))); cruns.append(nruns)
+            def add(ch, cs, ln, idy, at_end=False):
+                name, rl = ch; ln = min(ln, L - cs + 1, rl - 1)
+                if ln < 40: return
+                rp = rnd.randint(1, rl - ln)
+                strand = rnd.random() < 0.8
+                if at_end:
+                    off = rnd.choice([0, 0, rnd.randint(0, 150), rnd.randint(150, 400)])
+                    rp = max(1, (rl - ln + 1 - off) if at_end == 'tail' else 1 + off); strand = True
+                s2, e2 = (cs, cs + ln - 1) if strand else (cs + ln - 1, cs)
+                aligns.append(dict(contig=nm, ref=name, s1=rp, e1=rp + ln - 1, s2=s2, e2=e2, idy=idy))
+            mode = rnd.choice(['chain', 'chain', 'chain', 'repeat', 'full', 'none', 'frag'])
+            if mode == 'none': continue
+            if mode == 'full':
+                ln = L - rnd.choice([0, 0, 3, 8])
+                for _ in range(rnd.randint(1, 3)): add(rnd.choice(chroms), 1, ln, rnd.choice([100.0, 100.0, 99.5, 91.0]))
+            elif mode == 'frag':
+                half = L // 2
+                first = rnd.choice(chroms)
+                same = [c_ for c_ in chroms if c_[0] != first[0] and c_[0].split('_')[0] == first[0].split('_')[0]]
+                add(first, 1, half, 100.0, 'tail')
+                add(rnd.choice(same) if same and rnd.random() < 0.7 else rnd.choice(chroms), half + 1, L - half, 100.0, 'head')
+            else:
+                pos = rnd.choice([1, 1, 300, 700])
+                prev = rnd.choice(chroms)
+                for _ in range(rnd.choice([1, 2, 2, 3, 4])):
+                    if pos > L - 70: break
+                    ln = rnd.randint(65, max(66, min(2500, L - pos + 1)))
+                    ch = prev if rnd.random() < 0.45 else rnd.choice(chroms); prev = ch
+                    idy = rnd.choice([100.0, 99.5, 96.0, 92.0, 89.0])
+                    add(ch, pos, ln, idy)
+                    if mode == 'repeat' and rnd.random() < 0.6: add(rnd.choice(chroms), pos, ln, idy)
+                    pos = max(1, pos + ln + rnd.choice([0, 0, -30, 3, 150, 300, 700]))
+        exp = meta(refs, contigs, aligns, unique_mapping=unique, **kw)
+        reports = [exp['combined']] + [p['report'] for p in exp['per_reference'] if p['report']]
+        if any(x < 0 for r in reports for x in r['aligned_lengths']): continue
+        keys = ('reloc', 'inv', 'trans', 'istrans', 'scf_istrans', 'potential', 'possible', 'local', 'scf_ext', 'scf_loc', 'scf_reloc', 'scf_inv', 'scf_trans',
+                'mis_contigs', 'mis_bases', 'mio', 'unaligned', 'part', 'full_bases', 'part_bases', 'amb', 'amb_extra', 'fragmented',
+                'aligned_assembly_bases', 'aligned_ref_bases', 'genome_size', 'na50', 'nga50', 'la50', 'lga50', 'aligned_lengths', 'genome_fraction', 'duplication_ratio')
+        slim = lambda r: {k: r[k] for k in keys} if r else None
+        exp['combined'] = dict(slim(exp['combined']), events=[[e['contig'], e['type'], e['start'], e['end']] for e in exp['combined']['events']])
+        for p in exp['per_reference']: p['report'] = slim(p['report'])
+        cases.append(dict(refs=refs, contigs=[[nm_, len(q), r] for (nm_, q), r in zip(contigs, cruns)], aligns=aligns, opts=kw, unique=unique, expected=exp))
+    return cases
+
 if __name__ == '__main__' and sys.argv[1] == 'genwp6':
     for c in gen_wp6(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]):
         print(json.dumps(c, separators=(',', ':')))
@@ -910,5 +1043,7 @@ if __name__ == '__main__' and sys.argv[1] == 'genwp6':
 
 if __name__ == '__main__':
     if sys.argv[1] == 'selftest': selftest()
+    elif sys.argv[1] == 'genmeta':           # R33a: metaQUAST -R (combined reference), one JSON case per line
+        for c in gen_meta(int(sys.argv[2]), int(sys.argv[3])): print(json.dumps(c, separators=(',', ':')))
     elif sys.argv[1] == 'genamb': json.dump(gen_amb(int(sys.argv[2]), int(sys.argv[3])), sys.stdout, separators=(',', ':'))
     else: json.dump(gen(int(sys.argv[2]), int(sys.argv[3])), sys.stdout)
