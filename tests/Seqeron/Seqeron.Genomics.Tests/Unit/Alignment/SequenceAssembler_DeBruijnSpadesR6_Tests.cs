@@ -48,6 +48,7 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
     private static SpadesSimplificationOptions Options(JsonElement o, bool? mismatch = null, bool topology = true, bool red = true, bool ctc = true) => new()
     {
         DriverIterationSettings = false,
+        AbortOnUnfittableCoverage = false,        // oracle rows computed with "not fitted" = bounds 0 where spades-core aborts (F3900)
         CorrectMismatches = mismatch ?? (o.TryGetProperty("correctMismatches", out var cm) && cm.GetBoolean()),
         Topology = topology ? Topology(o) : null,
         FinalTipClipperCondition = topology && o.TryGetProperty("finalTc", out var ft) && ft.ValueKind == JsonValueKind.String ? ft.GetString()! : "",
@@ -150,8 +151,8 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         var rng = new Random(11);
         string genome = new(Enumerable.Range(0, 300).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         var reads = Enumerable.Range(0, 63).Select(i => genome.Substring(i * 4, 50)).Append(genome.Substring(250, 50)).ToList();
-        var on = AssembleDeBruijnSpades(reads, [15, 23], disableRepeatResolution: true);
-        var off = AssembleDeBruijnSpades(reads, [15, 23], null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
+        var on = AssembleDeBruijnSpades(reads, [15, 23], 0.0, 0.0, disableRepeatResolution: true);        // coverage below the model's limit (F3900)
+        var off = AssembleDeBruijnSpades(reads, [15, 23], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
         Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
         Assert.That(on.Contigs, Is.EqualTo(new[] { genome }));
     }
@@ -290,7 +291,7 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { IsecSpanDistance = -1 } }, disableRepeatResolution: true));
         Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = null! }, disableRepeatResolution: true));
         Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { DeadEndCondition = null! }, disableRepeatResolution: true));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions() }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions(), AbortOnUnfittableCoverage = false }, disableRepeatResolution: true));        // one 10-base read (F3900)
     }
 
     [Test]

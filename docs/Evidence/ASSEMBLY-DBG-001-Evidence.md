@@ -1459,3 +1459,7 @@ Real `spades.py` 3.15.5 (apt, `-t 1`), `tools/review/oracles/B10/spades_r36_swee
 | BayesHammer before `--plasmid` (seeds 2301-2340, paired-end cases; contigs) | 28 | 28 |
 
 **F4051 (defect, meta default changes).** Seeds 2031, 2038, 2042: `before_rr` and `first_pe_contigs` equal, `contigs` / `scaffolds` fragmented in the port (seed 2031: real 1699 / 1699 / 950, port 1262 / 950 / 376 / 376 / 171). The same three differ with the tree before F3700. Cause, read in `projects/spades/repeat_resolving.cpp`: for the preliminary stage `pe_params = *prelim_pe_params`, then `if (no_valid_libs && !use_single_reads) return;` before the restoring assignment. The real log of the second phase shows "Will not use new long read scaffolding algorithm in this mode" and "Overlaps will not be removed". The insert size itself is equal (299.314 / 25.191, 229 pairs). The older `meta` corpus had no row with a skipped first phase. Rows frozen in `spades_r36_meta_real.jsonl.gz`.
+
+**F3120 against the binary (round 16).** A search with the port under either incoming-edge order found seed 100806 (`--sc -k 25`, 47 unpaired reads): real `contigs.fasta` 165 / 30 / 50 bases equals the conjugate-id order; edge-id order gives 158 / 30 / 64 (`spades_incoming_order_real.py`, frozen).
+
+**Originally reported pair counts (F3456 text), rerun.** The R34c read sets and real logs survive: `--sc -k 33,49` `big_2` real 6812 = port 6812, `big_9` 7441 = 7441; default `err_1` 3330 = 3330 (the former port values 7482 and 3335 are gone with F3700-F3703).

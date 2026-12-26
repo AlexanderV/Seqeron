@@ -64,6 +64,12 @@ public sealed record SpadesSimplificationOptions
     /// <summary>The x-tolerance test of the NLopt Nelder-Mead that fits the k-mer coverage model; see <see cref="SpadesNloptStopRule"/>.</summary>
     public SpadesNloptStopRule CoverageModelStopRule { get; init; }
 
+    /// <summary>
+    /// True (default, reference): a k iteration whose k-mer coverage model cannot be fitted where <c>spades-core</c> aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times)
+    /// throws <see cref="InvalidOperationException"/>. False (earlier behaviour, no SPAdes counterpart): that iteration goes on with erroneous-connection bound, mean coverage and trusted bound 0.
+    /// </summary>
+    public bool AbortOnUnfittableCoverage { get; init; } = true;
+
     /// <summary><c>simp.br.min_identity</c> (0 = off): a bulge is glued only when <c>max(0, 1 − editDistance(bulge, path) / min(length))</c> ≥ this
     /// (<c>AlternativesAnalyzer::IdentityCondition</c>, <c>bulge_utils.hpp</c>; the <c>sequence/levenshtein.hpp</c> distance with its transposition step).</summary>
     public double BulgeMinIdentity { get; init; }
@@ -572,11 +578,11 @@ public static partial class SequenceAssembler
                 var fit = FitSpadesKmerCoverageModel(histogram, 0.05, 0.999, options.UseCoverageThreshold,
                     options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule, out bool aborts);
                 // GenomicInfoFiller ends spades-core (and spades.py) here; a run that goes on with zero bounds is not a SPAdes result
-                if (aborts)
+                if (aborts && options.AbortOnUnfittableCoverage)
                     throw new InvalidOperationException(
                         "SPAdes: Invalid kmer coverage histogram, make sure that the coverage is indeed uniform " +
                         $"(k = {kSizes[i]}, maximal (k+1)-mer coverage {histogram.Count}; the k-mer coverage model needs more than 10). " +
-                        "Supply both coverageBound and meanCoverage to run without the model.");
+                        "Supply both coverageBound and meanCoverage (or SpadesSimplificationOptions.AbortOnUnfittableCoverage = false) to run without the model.");
                 if (!coverageBound.HasValue) ecBound = fit.EcBound;
                 if (!meanCoverage.HasValue) mean = fit.EstimatedMean;
                 trusted = fit.TrustedBound;

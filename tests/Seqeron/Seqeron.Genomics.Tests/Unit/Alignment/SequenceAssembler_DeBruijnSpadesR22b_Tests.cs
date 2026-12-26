@@ -161,13 +161,14 @@ public class SequenceAssembler_DeBruijnSpadesR22b_Tests
         var ex = Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { mate }))!;
         Assert.That(ex.Message, Does.Contain("you should specify at least one unpaired, paired-end, or high-quality mate-pairs library"));
         Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, mate));
+        // (random reads of coverage 1: bounds supplied, the coverage model would abort, F3900)
         // reads outside the --mp library are unpaired reads of the dataset: accepted by spades.py, so not rejected here
         var half = new SpadesPairedLibrary(2000, 100, SpadesLibraryOrientation.ReverseForward, Enumerable.Range(0, 10).Select(i => (2 * i, 2 * i + 1)).ToList(), SpadesLibraryType.MatePairs);
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, half));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, 0.0, 0.0, false, 0, null, half));
         var pe = new SpadesPairedLibrary(300, 20);
         var hq = new SpadesPairedLibrary(2000, 100, SpadesLibraryOrientation.ReverseForward, Enumerable.Range(10, 5).Select(i => (2 * i, 2 * i + 1)).ToList(), SpadesLibraryType.HighQualityMatePairs);
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, hq));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, pe));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, 0.0, 0.0, false, 0, null, hq));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 21 }, 0.0, 0.0, false, 0, null, pe));
     }
 
     // ------------------------------------------------------------------ F1843: --sc with hq-mate-pair libraries (scaffolding_mode old)

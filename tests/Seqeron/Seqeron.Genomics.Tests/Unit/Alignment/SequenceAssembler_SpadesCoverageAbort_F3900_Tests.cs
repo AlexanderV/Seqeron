@@ -87,6 +87,9 @@ public class SequenceAssembler_SpadesCoverageAbort_F3900_Tests
             Assert.Throws<InvalidOperationException>(() => AssembleDeBruijnSpades(Copies(3), [21], meanCoverage: 0));
             Assert.Throws<InvalidOperationException>(() => AssembleDeBruijnSpades(Copies(3), [21], coverageBound: 0, meanCoverage: 0, coverageCutoff: SpadesCoverageCutoff.Auto));
             Assert.DoesNotThrow(() => AssembleDeBruijnSpades(Copies(3), [21], mode: SpadesAssemblyMode.SingleCell), "uneven_depth: no coverage model");
+            var earlier = new SpadesSimplificationOptions { AbortOnUnfittableCoverage = false };
+            Assert.That(AssembleDeBruijnSpades(Copies(3), [21], options: earlier).Contigs,
+                Is.EqualTo(AssembleDeBruijnSpades(Copies(3), [21], coverageBound: 0, meanCoverage: 0).Contigs), "earlier behaviour: bounds 0");
         });
     }
 

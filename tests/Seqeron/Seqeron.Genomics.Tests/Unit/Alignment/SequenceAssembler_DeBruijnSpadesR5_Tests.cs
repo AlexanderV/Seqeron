@@ -22,6 +22,7 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
 
     private static SpadesSimplificationOptions Options(JsonElement o) => new()
     {
+        AbortOnUnfittableCoverage = false,        // oracle rows computed with "not fitted" = bounds 0 where spades-core aborts (F3900)
         // rows generated before F680 (SPAdes MismatchCorrection) carry no key: their oracle ran with the stage off
         CorrectMismatches = o.TryGetProperty("correctMismatches", out var cmm) && cmm.GetBoolean(),
         ParallelBulgeRemover = o.GetProperty("parallel").GetBoolean(),
@@ -319,6 +320,6 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcMaxLength = -1 }, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcRatio = -1 }, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { EarlyTipLengthBound = -1 }, disableRepeatResolution: true));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { UseCoverageThreshold = true, CoverageThreshold = 0 }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { UseCoverageThreshold = true, CoverageThreshold = 0, AbortOnUnfittableCoverage = false }, disableRepeatResolution: true));
     }
 }

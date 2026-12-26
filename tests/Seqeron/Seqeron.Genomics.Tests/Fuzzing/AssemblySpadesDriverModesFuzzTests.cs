@@ -83,7 +83,7 @@ public class AssemblySpadesDriverModesFuzzTests
             Assert.That(explicitKs.Contigs.ToArray(), Is.EqualTo(result.Contigs.ToArray()), "kSizes = null is the auto list");
             if (mode == SpadesAssemblyMode.Isolate)
             {
-                var carefulRun = SequenceAssembler.AssembleDeBruijnSpades(reads, auto, null, null, true, 0, null, null, null, SpadesAssemblyMode.Default, cutoff);
+                var carefulRun = SequenceAssembler.AssembleDeBruijnSpades(reads, auto, bounds, bounds, true, 0, null, null, null, SpadesAssemblyMode.Default, cutoff);
                 Assert.That(result.Contigs.ToArray(), Is.EqualTo(carefulRun.Contigs.ToArray()), "isolate_mode.info is careful_mode.info");
             }
         }
