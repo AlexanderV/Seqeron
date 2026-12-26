@@ -10,8 +10,8 @@ dijkstra/*}, configs/debruijn/{distance_estimation.info, config.info (max_repeat
 
 The input of the stage is a plain graph (edge sequences: vertex = k-mer, conjugate edge = reverse complement, coverage), the library (insert size mean / deviation, read length, cropped distribution) and the raw paired index
 (both orientations, as listed by spades_pairinfo_oracle).  DEDistance / DEWeight / DEVariance are 32-bit floats (struct round trips), math::eq is the 4-ULP comparison of xmath.h.
-Declared deviations: edge ids are indices of the sorted edge sequences (SPAdes: pointers), the 16 thread chunks of FillMissing are one chunk, the order of equal-distance / equal-coverage incoming edges of the
-path traversal is the id order (only visible when the 3000-call limit triggers), amb_de (AmbiguousPairInfoChecker, off in the isolate config) is not transcribed.
+Incoming edges are listed by conjugate id as graph_core.hpp IncomingEdges does (F3120).
+Declared deviations: edge ids are indices of the sorted edge sequences (SPAdes: pointers), the 16 thread chunks of FillMissing are one chunk, amb_de (AmbiguousPairInfoChecker, off in the isolate config) is not transcribed.
 """
 import heapq, json, math, os, struct, sys
 
@@ -101,6 +101,8 @@ class Graph:
         for e in range(len(self.seq)):
             self.outs.setdefault(self.st[e], []).append(e)
             self.ins.setdefault(self.en[e], []).append(e)
+        for l in self.ins.values():          # graph_core.hpp IncomingEdges: by conjugate id (F3120)
+            l.sort(key=lambda e: self.cj[e])
         verts = sorted(set(self.st) | set(self.en))
         self.vid = {v: i for i, v in enumerate(verts)}
 

@@ -179,7 +179,7 @@ public static partial class SequenceAssembler
         /// (consensus of the gap sequences: <c>TrivialConsenus</c> for contigs) and the paths of the earlier libraries follow the changed edges.
         /// </summary>
         /// <returns>The path storage of every aligned library, by the index of the library.</returns>
-        public SortedDictionary<int, SpadesPathStorage> AlignHybridLibraries(IReadOnlyList<SpadesContigLibrary> libraries, BwaLrand48 random)
+        public SortedDictionary<int, SpadesPathStorage> AlignHybridLibraries(IReadOnlyList<SpadesContigLibrary> libraries, BwaLrand48 random, bool rna = false)
         {
             var storages = new SortedDictionary<int, SpadesPathStorage>();
             if (libraries.Any(l => l.Type != SpadesContigLibraryType.Trusted)) ClearIdState();       // a new pipeline stage
@@ -193,7 +193,7 @@ public static partial class SequenceAssembler
                     : library.Contigs.Select(FixLongRead).ToList();
 
                 var deGraph = new SpadesDeGraph(PairInfoEdges());
-                var aligner = new SpadesGAligner(deGraph, random);
+                var aligner = new SpadesGAligner(deGraph, random, rna);
                 var storage = storages[li] = new SpadesPathStorage();
                 var gaps = new SpadesGapStorage(Conj);
                 foreach (string sequence in sequences)
@@ -203,6 +203,8 @@ public static partial class SequenceAssembler
                     foreach (var path in paths) storage.AddWithConjugate(path, deGraph.Conj);
                 }
 
+                // rna_mode.info: enable_gap_closing false, enable_fl_gap_closing true
+                if (rna && library.Type != SpadesContigLibraryType.FlRna) continue;
                 int minQuantity = contigs ? 1 : 2;          // contigs_min_gap_quantity / pacbio_min_gap_quantity
                 gaps.Prepare(minQuantity);
                 var replacement = CloseHybridGaps(gaps, minQuantity, contigs);

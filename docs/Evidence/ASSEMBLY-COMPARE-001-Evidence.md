@@ -249,3 +249,10 @@ Sources opened as text (raw.githubusercontent.com, mummer4 tag v4.0.1, `User-Age
 ### R16-WP19 (C3): oracle numbers for the MCP value tests
 
 Sources opened: none new (existing oracles re-run). Script `tools/review/oracles/B10/mcp_value_oracle_r22a.py`: multik contigs from `multik_oracle.multik`; MinHash Jaccard / distance from `minhash_assembly_oracle.py` (k = 15, s = 100: 47/100, 0.47, 0.029809186967248835; k = 11, s = 50: 24/50, 0.48, 0.039351280208752615); GenomeScope alpha_j from `genomescope_models.py`; cutadapt 5.2 `nextseq_trim_index`. Pasted into `McpValueTestsR22a` of both MCP test projects.
+
+## R33a (2026-12-25): metaQUAST with supplied references (F3004-F3005), nucmer anchors over MCP (F3006)
+
+Sources read as text (ablab/quast master): `metaquast.py`, `quast.py`, `quast_libs/metautils.py`, `options_parser.py`, `qconfig.py`, `qutils.py`, `ca_utils/misc.py`, `analyze_contigs.py`, `analyze_misassemblies.py`, `best_set_selection.py`, `save_results.py`, `contigs_analyzer.py`. With `-R` no network is used: combined reference, `quast.py --combined-ref --ambiguity-usage all`, contig partition, one run per reference, one for the unaligned contigs. QUAST has no apt candidate and was not executed.
+
+- Oracle `tools/review/oracles/B10/quast_misassembly_oracle.py genmeta SEED N` (combined-reference rules added to the existing Python port). `genmeta 33 3000`: 1091 interspecies translocations, 421 translocations, 3051 potentially misassembled contigs, 4693 possible misassemblies, 24 fragmented fake translocations. `genmeta 7 160` is frozen as `quast_meta_oracle.jsonl.gz` (58 interspecies translocations, 161 potentially misassembled contigs). The C# differential test was also run on the 3000-case file.
+- FindNucmerAnchors had no MCP route (`find_syntenic_blocks_assemblies` returns clusters, `nucmer_align_assemblies` returned alignments only); `FormatMisassembliesGff` already reaches MCP as `misassembliesGff` of `evaluate_assembly_reference` / `analyze_reference_alignments` (locked by a serialization test).

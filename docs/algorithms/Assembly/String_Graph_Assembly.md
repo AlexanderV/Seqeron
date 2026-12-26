@@ -166,11 +166,14 @@ Repeats longer than the reads end unitigs (no read-pair resolution). The edge ca
 
 ## `sga preprocess` switches (R32d)
 
-`SgaPreprocess(reads, SgaPreprocessOptions)` follows `SGA/preprocess.cpp` `processRead` in its order: ambiguity discard, `-h` hard clip, `-q` quality trim, `-f` quality filter, `--dust`, primer check, `-m` minimum length.
+`SgaPreprocess(reads, SgaPreprocessOptions)` follows `SGA/preprocess.cpp` `processRead` in its order: `-r`/`-c` adapter cut, `--permute-ambiguous` / ambiguity discard, `--phred64` conversion and quality check, `-h` hard clip, `-q` quality trim, `-f` quality filter, `--dust`, `--min-gc`/`--max-gc`, primer check, `--discard-quality`, `-m` minimum length, then `-s` sampling and `--suffix`.
 
 - **Primer check (on by default, `--no-primer-check` = `PrimerCheck = false`).** `Util/PrimerScreen.cpp`: the read is discarded when its first 14 bases (the whole read if shorter) occur in `AATGATACGGCGACCACCGAGATCTACA` or `GATCGGAAGAGCGGTTCAGCAGGAATGC`; forward strand only.
 - **Dust (`--dust`, `--dust-threshold` 4.0).** `calculateDustScore`: Σ c(c−1)/2 over the trimers at positions 0 … L−4 (the last is not counted), divided by L−2; the read passes when the score is below the threshold.
 - **Quality trim (`-q`).** BWA's argmax of Σ(q − Phred) from the 3' end, applied only when the last base is below q, without BWA's minimum read length.
-- Not ported: `--permute-ambiguous` and `--sample` (C library random generator), adapter removal, GC filter, `--phred64`, `--suffix`, paired modes.
+- **Adapter (`-r`, `-c`, both or neither).** The first exact occurrence of the forward string, else of the second one (used as given, not reverse complemented), is cut out of sequence and qualities before every other step.
+- **Random steps (`--permute-ambiguous`, `-s`, `--seed`).** `GlibcRandom` (glibc `rand()`): one draw per IUPAC code (`.` read as N) of every read, then one sampling draw per passing read (per pair in the paired modes), `rand()/(RAND_MAX+1.0f)` in float. `Seed` 0 = current time, as the program does, so only a given seed is reproducible.
+- **Paired modes.** `SgaPreprocessPaired` (`-p 1`) and `SgaPreprocessInterleaved` (`-p 2`) return the interleaved pairs, the `--pe-orphans` reads and the number of reads with unrecognised mate identifiers. Program behaviour kept: `--suffix` is applied only to pairs whose two identifiers are equal (which also get `/1`, `/2`); an unpaired surplus read is ignored.
+- **`sga overlap` ASQG from reads** is exposed as the MCP tool `sga_overlap_asqg` (`SgaOverlapAsqg`); its output feeds `assemble_sga_asqg` / `process_sga_asqg`.
 
-`assemble_string_graph` takes `primerCheck` / `dustFilter` / `dustThreshold` (`StringGraphOptions.Preprocess`); `sga_preprocess` exposes the quality switches.
+`assemble_string_graph` takes `primerCheck` / `dustFilter` / `dustThreshold` (`StringGraphOptions.Preprocess`); `sga_preprocess` exposes all switches and the paired modes.

@@ -97,14 +97,7 @@ public static partial class SequenceAssembler
             if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --n-ceil, got {tokens.Count}.", nameof(text));
             if (tokens.Count == 0 || tokens[0].Length == 0) throw new ArgumentException("--n-ceil: expected at least one argument.", nameof(text));
             if (tokens.Count < 3) tokens.Insert(0, "L");
-            char type = tokens[0].Trim() switch
-            {
-                "C" or "Constant" => 'C',
-                "L" or "Linear" => 'L',
-                "S" or "Sqrt" => 'S',
-                "G" or "Log" => 'G',
-                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
-            };
+            char type = ParseType(tokens[0], text);
             double c = 0.0, k = (double)0.15f;
             if (tokens.Count >= 2) c = ReadStreamDouble(tokens[1]);
             if (tokens.Count >= 3) k = ReadStreamDouble(tokens[2]);
@@ -118,6 +111,45 @@ public static partial class SequenceAssembler
             return m.Success && double.TryParse(m.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : 0.0;
         }
 
+        /// <summary>
+        /// The <c>--score-min</c> argument as <c>bowtie2-align</c> reads it (2.5.2, <c>bt2_search.cpp</c> <c>ARG_SCORE_MIN</c> and <c>PARSE_FUNC(costMin)</c>): one to three
+        /// comma-separated tokens in the order type (C, L, S, G), constant, coefficient; repeated and trailing commas count as one separator (<c>L,,-0.2</c> = <c>L,-0.2</c>).
+        /// A part that is not given keeps the mode default (<c>L,-0.6,-0.6</c> end-to-end, <c>G,20,8</c> local), so <c>C</c> is the constant −0.6 end-to-end and <c>C,-20</c> the
+        /// constant −20; a token that is not a number reads as 0. Unlike <see cref="ParseNCeil"/> no type is implied: <c>-0.6</c> alone is an error.
+        /// With a match bonus (<c>--local</c>) the binary also refuses a function that is not always positive (value at length 1 ≤ 0 or negative coefficient).
+        /// This is a rule of the argument: a <see cref="ReadPlacementOptions"/> object built directly may carry any function.
+        /// </summary>
+        /// <param name="text">The argument.</param>
+        /// <param name="local">Take the defaults of <c>--local</c>.</param>
+        /// <param name="matchBonus"><c>--ma</c> of local mode (null = 2; ignored end-to-end).</param>
+        /// <exception cref="ArgumentException">No token, more than three, an empty first token (leading comma), an unknown type, or a not always positive function with a match bonus.</exception>
+        public static BowtieFunction ParseScoreMin(string text, bool local = false, int? matchBonus = null)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            var tokens = text.Split(',').ToList();
+            for (int i = tokens.Count - 1; i > 0; i--)
+                if (tokens[i].Length == 0) tokens.RemoveAt(i);
+            if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --score-min, got {tokens.Count}.", nameof(text));
+            if (tokens[0].Length == 0) throw new ArgumentException($"'{text}': --score-min needs a function type first.", nameof(text));
+            var defaults = local ? LocalScoreMin : EndToEndScoreMin;
+            char type = ParseType(tokens[0], text);
+            double c = tokens.Count >= 2 ? ReadStreamDouble(tokens[1]) : defaults.Constant;
+            double k = tokens.Count >= 3 ? ReadStreamDouble(tokens[2]) : defaults.Coefficient;
+            var function = new BowtieFunction(type, c, k);
+            if (local && (matchBonus ?? 2) > 0 && !(function.Evaluate(1) > 0 && function.Coefficient >= 0)) // bt2_search.cpp, SimpleFunc::alwaysPositive
+                throw new ArgumentException($"'{text}': with a match bonus the --score-min function must always be positive.", nameof(text));
+            return function;
+        }
+
+        private static char ParseType(string token, string text) => token.Trim() switch
+        {
+            "C" or "Constant" => 'C',
+            "L" or "Linear" => 'L',
+            "S" or "Sqrt" => 'S',
+            "G" or "Log" => 'G',
+            _ => throw new ArgumentException($"Function type '{token}' must be C, L, S or G.", nameof(text)),
+        };
+
         /// <summary>Parses a Bowtie 2 function string <c>T,constant,coefficient</c> (T = C/L/S/G or Constant/Linear/Sqrt/Log).</summary>
         public static BowtieFunction Parse(string text)
         {
@@ -125,14 +157,7 @@ public static partial class SequenceAssembler
             string[] tokens = text.Split(',');
             if (tokens.Length != 3)
                 throw new ArgumentException($"'{text}' is not of the form T,constant,coefficient (e.g. L,-0.6,-0.6).", nameof(text));
-            char type = tokens[0].Trim() switch
-            {
-                "C" or "Constant" => 'C',
-                "L" or "Linear" => 'L',
-                "S" or "Sqrt" => 'S',
-                "G" or "Log" => 'G',
-                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
-            };
+            char type = ParseType(tokens[0], text);
             if (!double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double c)
                 || !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double k))
                 throw new ArgumentException($"'{text}' has a non-numeric constant or coefficient.", nameof(text));

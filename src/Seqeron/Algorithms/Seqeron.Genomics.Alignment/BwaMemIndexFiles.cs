@@ -14,9 +14,12 @@ public sealed partial class BwaMemIndex
     private readonly bool[] _isAlt;             // bntann1_t::is_alt
     private readonly (long Offset, int Length)[] _holes;   // bntamb1_t (.amb): the runs of ambiguous bases
 
-    private BwaMemIndex(string[] names, int[] lengths, string[] annotations, bool[] isAlt, byte[] pac, long lPac, uint[] bwtData, long[] sa, long saInterval, long primary, long[] l2, (long Offset, int Length)[] holes)
+    private readonly char[] _holeBases;                    // bntamb1_t.amb: the ambiguous letter of each run
+
+    private BwaMemIndex(string[] names, int[] lengths, string[] annotations, bool[] isAlt, byte[] pac, long lPac, uint[] bwtData, long[] sa, long saInterval, long primary, long[] l2, (long Offset, int Length)[] holes, char[] holeBases)
     {
         _holes = holes;
+        _holeBases = holeBases;
         _names = names;
         _lengths = lengths;
         _offsets = Offsets(lengths);
@@ -121,10 +124,11 @@ public sealed partial class BwaMemIndex
         var amb = new FieldReader(Encoding.UTF8.GetString(File.ReadAllBytes(prefix + ".amb")), prefix + ".amb");
         if (amb.Number() != lPac || amb.Number() != count) throw new InvalidDataException($"{prefix}: inconsistent .ann and .amb files.");
         var holes = new (long Offset, int Length)[checked((int)amb.Number())];
+        var holeBases = new char[holes.Length];
         for (int i = 0; i < holes.Length; i++)
         {
             holes[i] = (amb.Number(), checked((int)amb.Number()));
-            amb.Word();
+            holeBases[i] = amb.Word()[0];
         }
 
         // .pac: the forward sequence, 4 bases per byte
@@ -170,7 +174,65 @@ public sealed partial class BwaMemIndex
         }
 
         IReadOnlyList<string>? alt = !ignoreAlt && File.Exists(prefix + ".alt") ? ParseAltFile(Encoding.UTF8.GetString(File.ReadAllBytes(prefix + ".alt"))) : null;
-        return new BwaMemIndex(names, lengths, annotations, AltFlags(names, alt), pac, lPac, bwtData, sa, interval, primary, l2, holes);
+        return new BwaMemIndex(names, lengths, annotations, AltFlags(names, alt), pac, lPac, bwtData, sa, interval, primary, l2, holes, holeBases);
+    }
+
+    /// <summary>
+    /// Writes the files of <c>bwa index</c> 0.7.17, byte for byte: <c>PREFIX.amb .ann .bwt .pac .sa</c> (the program writes no <c>.alt</c> file).
+    /// </summary>
+    /// <param name="prefix">The index prefix (<c>bwa index -p</c>; by default the program uses the FASTA path).</param>
+    /// <exception cref="InvalidOperationException">A sequence name is empty or contains white space, or a comment contains a line break (no FASTA file can give them).</exception>
+    public void Save(string prefix)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(prefix);
+        for (int i = 0; i < _names.Length; i++)
+            if (_names[i].Length == 0 || _names[i].Any(char.IsWhiteSpace) || _annotations[i].AsSpan().IndexOfAny('\n', '\r') >= 0)
+                throw new InvalidOperationException($"Sequence {i}: the name must be a non-empty word and the comment a single line.");
+
+        var ann = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{_lPac} {_names.Length} 11\n");
+        for (int i = 0, h = 0; i < _names.Length; i++)
+        {
+            int ambiguous = 0;
+            for (; h < _holes.Length && _holes[h].Offset < _offsets[i] + _lengths[i]; h++) ambiguous++;
+            ann.Append("0 ").Append(_names[i]).Append(' ').Append(_annotations[i].Length != 0 ? _annotations[i] : "(null)").Append('\n')
+                .Append(CultureInfo.InvariantCulture, $"{_offsets[i]} {_lengths[i]} {ambiguous}\n");
+        }
+
+        File.WriteAllBytes(prefix + ".ann", Encoding.UTF8.GetBytes(ann.ToString()));
+        var amb = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{_lPac} {_names.Length} {_holes.Length}\n");
+        for (int i = 0; i < _holes.Length; i++) amb.Append(CultureInfo.InvariantCulture, $"{_holes[i].Offset} {_holes[i].Length} {_holeBases[i]}\n");
+        File.WriteAllBytes(prefix + ".amb", Encoding.UTF8.GetBytes(amb.ToString()));
+
+        using (var file = File.Create(prefix + ".pac"))
+        {
+            file.Write(_pac, 0, (int)((_lPac + 3) / 4));
+            if (_lPac % 4 == 0) file.WriteByte(0);
+            file.WriteByte((byte)(_lPac % 4));
+        }
+
+        long n = 2 * _lPac;
+        using (var file = File.Create(prefix + ".bwt"))
+        {
+            WriteValues<long>(file, [_primary, _l2[1], _l2[2], _l2[3], _l2[4]]);
+            WriteValues<uint>(file, _bwtData);
+        }
+
+        using (var file = File.Create(prefix + ".sa"))
+        {
+            long interval = _saInterval == 1 ? 32 : _saInterval; // bwt_cal_sa(bwt, 32)
+            WriteValues<long>(file, [_primary, _l2[1], _l2[2], _l2[3], _l2[4], interval, n]);
+            var sampled = new long[n / interval];
+            for (long i = 1; i <= sampled.Length; i++) sampled[i - 1] = _sa[i * interval / _saInterval];
+            WriteValues<long>(file, sampled);
+        }
+    }
+
+    /// <summary>Writes little-endian values (in pieces, as <see cref="ReadValues{T}"/>).</summary>
+    private static void WriteValues<T>(Stream stream, T[] values) where T : unmanaged
+    {
+        const int chunk = 1 << 24;
+        for (long done = 0; done < values.LongLength; done += chunk)
+            stream.Write(MemoryMarshal.AsBytes(values.AsSpan((int)done, (int)Math.Min(chunk, values.LongLength - done))));
     }
 
     /// <summary>Reads <paramref name="count"/> little-endian values (in pieces: a <c>.bwt</c> can exceed 2 GB).</summary>

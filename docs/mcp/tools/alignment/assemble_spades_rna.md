@@ -1,0 +1,60 @@
+# assemble_spades_rna
+
+De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`spades.py --rna`): returns transcripts.fasta, soft_filtered_transcripts.fasta and hard_filtered_transcripts.fasta with the SPAdes record names NODE_i_length_L_cov_C_gG_iI (gene G: transcripts sharing an edge longer than 300 bases; isoform I). Stages: k from the read length (about one third and one half of it, e.g. 33 and 49 for 100 bp), poly-A/T removers, the RNA graph simplification, gap closing, mismatch correction, pair info and isoform-resolving multi-path repeat resolution; BayesHammer does not run. Verified record for record (names, sequences, strand, order) against the real program run with one thread. In memory and single-threaded: meant for small to medium datasets.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `assemble_spades_rna` |
+| **Method ID** | `SequenceAssembler.AssembleDeBruijnSpadesRna` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs)
+- Algorithm: [De Bruijn graph assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array | Yes | Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T. |
+| `libraries` | array | No | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna. |
+| `kSizes` | array | No | Strictly increasing odd k sizes (each >= 3); omitted = the rnaSPAdes choice from the read length. |
+| `strandSpecificity` | string | No | spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript. |
+| `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value. |
+| `contigLibraries` | array | No | Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output). |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `transcripts` | array | `transcripts.fasta`: name, sequence, gene, isoform, average (k+1)-mer coverage. |
+| `softFilteredTranscripts` | array | `soft_filtered_transcripts.fasta` (milder path cleaning). |
+| `hardFilteredTranscripts` | array | `hard_filtered_transcripts.fasta` (stricter path cleaning). |
+| `kSizes` | array | The k values that were used. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 4001 | --careful-like input that rnaSPAdes refuses (mate-pair library), an unknown strandSpecificity or contig library type, invalid k sizes or libraries |
+
+## Examples
+
+### Paired-end reads of one gene
+
+**Input**
+
+```json
+{"reads": ["ACGT... (mate 1)", "... (mate 2)"], "libraries": [{"insertSize": 250}], "strandSpecificity": "none"}
+```
+
+**Output**
+
+```json
+{"transcripts": [{"name": "NODE_1_length_1099_cov_26.183810_g0_i0", "sequence": "...", "gene": 0, "isoform": 0, "coverage": 26.18381}], "softFilteredTranscripts": ["..."], "hardFilteredTranscripts": ["..."], "kSizes": [33, 49]}
+```

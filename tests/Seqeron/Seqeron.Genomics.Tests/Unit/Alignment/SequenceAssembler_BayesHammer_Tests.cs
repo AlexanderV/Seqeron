@@ -38,6 +38,8 @@ public class SequenceAssembler_BayesHammer_Tests
             QualityOffset = o.TryGetProperty("qvoffset", out var v) ? v.GetInt32() : null,
             TrimQuality = o.TryGetProperty("trim_quality", out v) ? v.GetInt32() : d.TrimQuality,
             FilterSingletons = o.TryGetProperty("filter_singletons", out v) ? v.GetBoolean() : d.FilterSingletons,
+            // the transcription counts singletons exactly; the reference filter is checked against the real binary (R34d)
+            SingletonFilter = BayesHammerSingletonFilter.Exact,
             SingletonThreshold = o.TryGetProperty("singleton_threshold", out v) ? v.GetDouble() : d.SingletonThreshold,
             NonSingletonThreshold = o.TryGetProperty("nonsingleton_threshold", out v) ? v.GetDouble() : d.NonSingletonThreshold,
             UseHammingDistance = o.TryGetProperty("use_hamming_dist", out v) ? v.GetBoolean() : d.UseHammingDistance,
