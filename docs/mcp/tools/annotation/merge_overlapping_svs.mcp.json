@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.MergeOverlappingSVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1146",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1523",
   "description": "Merge structural variants of the same type by reciprocal overlap (translocations by breakend distance).",
   "inputSchema": {
     "type": "object",

@@ -75,9 +75,16 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | Accessible (ATAC-seq-like) chromatin peaks | `find_accessible_regions` / `EpigeneticsAnalyzer.FindAccessibleRegions` |
 | Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak; summits, broad, cutoff analysis, down-sample) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
-| Read BED / BEDPE / SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
+| Read BED / BEDPE / SAM / ELAND / ELANDMULTI / ELANDEXPORT / BOWTIE / BAMPE-SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
 | Compare two bedGraphs (MACS3 bdgcmp) | `compare_bedgraphs` / `EpigeneticsAnalyzer.CompareBedGraphs` |
 | Refine peak summits (MACS3 refinepeak) | `refine_peak_summits` / `EpigeneticsAnalyzer.RefinePeakSummits` |
+| Remove duplicate reads (MACS3 filterdup) | `filter_duplicate_reads` / `EpigeneticsAnalyzer.FilterDuplicateReads` |
+| Random-sample reads (MACS3 randsample, numpy-seeded) | `random_sample_reads` / `EpigeneticsAnalyzer.RandomSampleReads` |
+| Predict the fragment size of a library (MACS3 predictd) | `predict_fragment_size` / `EpigeneticsAnalyzer.PredictFragmentSize` |
+| Pile up reads into a bedGraph (MACS3 pileup) | `pileup_reads` / `EpigeneticsAnalyzer.PileupReads` |
+| Multiply/add/max/min or p2q a bedGraph (MACS3 bdgopt) | `bedgraph_operate` / `EpigeneticsAnalyzer.OperateBedGraph` |
+| Combine replicate bedGraphs, Fisher/max/mean (MACS3 cmbreps) | `combine_bedgraph_replicates` / `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
+| Differential regions between two conditions (MACS3 bdgdiff) | `differential_peaks` / `EpigeneticsAnalyzer.CallDifferentialPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
 | Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
 | Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |

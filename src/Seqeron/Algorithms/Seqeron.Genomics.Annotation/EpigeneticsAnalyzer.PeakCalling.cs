@@ -240,9 +240,9 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Matches <c>macs3 callpeak</c> 3.1.0 with BED / BEDPE input, including <c>--call-summits</c> (sub-peak summits by Savitzky–Golay
     /// smoothing), <c>--broad</c> (strong regions linked through weak ones), <c>--cutoff-analysis</c> and <c>--down-sample --seed</c>
-    /// (<see cref="PeakCallingOptions"/>). Alignment files are parsed by <see cref="ParseBedReads"/>, <see cref="ParseBedpeFragments"/> and
-    /// <see cref="ParseSamReads"/>. <c>--ratio</c> (<see cref="PeakCallingOptions.ScalingRatio"/>) and <c>--SPMR</c> (<see cref="PeakCallingOptions.Spmr"/>)
-    /// are covered. Not covered: ELAND/Bowtie/FRAG formats; BAM is parsed elsewhere.
+    /// (<see cref="PeakCallingOptions"/>). Alignment text is parsed by the <c>Parse*</c> methods (BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE,
+    /// <see cref="ParseSamFragments(IEnumerable{string})"/> = the BAMPE rule on SAM text). <c>--ratio</c> (<see cref="PeakCallingOptions.ScalingRatio"/>) and <c>--SPMR</c> (<see cref="PeakCallingOptions.Spmr"/>)
+    /// are covered. Not covered: the FRAG format; binary BAM/BAMPE is parsed by the BAM reader of the IO library.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="treatment"/> is null.</exception>
     /// <exception cref="ArgumentException">No treatment or control reads, an invalid interval, or windows inconsistent with d.</exception>
@@ -455,7 +455,7 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentOutOfRangeException(nameof(o), "ScalingRatio must be a positive finite number (or null).");
     }
 
-    private static Dictionary<string, TagSet> BuildTags(List<ReadInterval> reads, bool pairedEnd, string parameterName)
+    private static Dictionary<string, TagSet> BuildTags(List<ReadInterval> reads, bool pairedEnd, string parameterName, bool validate = true)
     {
         if (reads.Count == 0)
             throw new ArgumentException("No reads.", parameterName);
@@ -463,7 +463,7 @@ public static partial class EpigeneticsAnalyzer
         var lists = new Dictionary<string, (List<(int Start, int End)> Pairs, List<int> Plus, List<int> Minus)>(StringComparer.Ordinal);
         foreach (var r in reads)
         {
-            if (string.IsNullOrEmpty(r.Chromosome) || r.Start < 0 || r.End <= r.Start)
+            if (validate && (string.IsNullOrEmpty(r.Chromosome) || r.Start < 0 || r.End <= r.Start))
                 throw new ArgumentException($"Invalid interval {r.Chromosome}:{r.Start}-{r.End}.", parameterName);
             if (!lists.TryGetValue(r.Chromosome, out var l))
                 lists[r.Chromosome] = l = (new(), new(), new());
@@ -502,40 +502,48 @@ public static partial class EpigeneticsAnalyzer
         else
             return;
 
+        LimitDuplicates(tags, options.PairedEnd, maximum);
+    }
+
+    // FWTrack.filter_dup / PETrackI.filter_dup: at most `maximum` tags (fragments) per strand and 5' position (per left/right pair).
+    private static void LimitDuplicates(Dictionary<string, TagSet> tags, bool pairedEnd, long maximum)
+    {
         foreach (var chromosome in tags.Keys.ToList())
         {
             var t = tags[chromosome];
-            if (options.PairedEnd)
+            if (pairedEnd)
             {
-                var kept = KeepRuns(t.Plus.Zip(t.Minus).ToArray(), maximum);
+                var kept = KeepRuns(t.Plus.Zip(t.Minus).ToArray(), maximum, firstOfEveryRun: true);
                 tags[chromosome] = new TagSet(kept.Select(p => p.First).ToArray(), kept.Select(p => p.Second).ToArray());
             }
             else
             {
-                tags[chromosome] = new TagSet(KeepRuns(t.Plus, maximum), KeepRuns(t.Minus, maximum));
+                tags[chromosome] = new TagSet(KeepRuns(t.Plus, maximum, false), KeepRuns(t.Minus, maximum, false));
             }
         }
     }
 
-    // At most `maximum` copies of every run of equal (sorted) values; the first is always kept.
-    private static T[] KeepRuns<T>(T[] sorted, long maximum)
+    // At most `maximum` copies of every run of equal (sorted) values. Fragments (PETrackI.filter_dup / filter_dup_lr) always keep the first of every run;
+    // single-end tags (FWTrack.filter_dup_i4) keep only the first element of the array unconditionally, so with maximum 0 one tag survives per strand array
+    // (the two differ only for `filterdup --keep-dup 0`).
+    private static T[] KeepRuns<T>(T[] sorted, long maximum, bool firstOfEveryRun)
     {
         var kept = new List<T>(sorted.Length);
         long run = 0;
         for (int i = 0; i < sorted.Length; i++)
         {
             run = i > 0 && EqualityComparer<T>.Default.Equals(sorted[i], sorted[i - 1]) ? run + 1 : 1;
-            if (run == 1 || run <= maximum)
+            if (i == 0 || (firstOfEveryRun && run == 1) || run <= maximum)
                 kept.Add(sorted[i]);
         }
         return kept.ToArray();
     }
 
-    // cal_max_dup_tags: the smallest x with P(X <= x) > 1 - 1e-5, X ~ Binomial(n, 1 / genome size).
-    private static long MaxDuplicateTags(double genomeSize, long tags)
+    // cal_max_dup_tags: the smallest x with P(X <= x) > 1 - p (p = 1e-5 in callpeak, --pvalue in filterdup), X ~ Binomial(n, 1 / genome size).
+    private static long MaxDuplicateTags(double genomeSize, long tags, double pValue = 1e-5)
     {
         long x = 0;
-        while (x < tags && StatisticsHelper.BinomialUpperTail(x + 1, tags, 1.0 / genomeSize) >= 1e-5)
+        while (x < tags && StatisticsHelper.BinomialUpperTail(x + 1, tags, 1.0 / genomeSize) >= pValue)
             x++;
         return x;
     }

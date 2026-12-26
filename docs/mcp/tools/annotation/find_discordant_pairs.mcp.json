@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindDiscordantPairs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L236",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L323",
   "description": "Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation).",
   "inputSchema": {
     "type": "object",

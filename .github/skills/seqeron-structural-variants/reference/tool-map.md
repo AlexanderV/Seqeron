@@ -20,9 +20,10 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
+| `detect_svs` | `StructuralVariantAnalyzer.DetectSVs` | BreakDancerMax on ALL read pairs of one or several libraries: score against the concordant background, per-library (or per-BAM) support and copy number, allele frequency; optional MAPQ filter and translocation-only mode. | `detect_svs.md` |
 | `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | Parse CIGAR soft-clips (`S`) ≥ `minClipLength`; emit alignment start, junction coordinate, clip side, clip length, clipped sequence. | `find_split_reads.md` |
 | `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | Group split reads by chromosome, clip side and junction (gap ≤ `clusterDistance`); breakpoint per cluster ≥ `minSupport`; position = mean junction, quality = supporting reads. | `cluster_split_reads.md` |
-| `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | DELLY split-read method: typed two-sided breakpoints (DEL/DUP/INV/INS/TRA) from primary + supplementary alignment records; quality = mean MAPQ. | `find_split_read_breakpoints.md` |
+| `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | DELLY split-read method: typed two-sided breakpoints (DEL/DUP/INV/INS/TRA) from primary + supplementary alignment records; quality = mean MAPQ. With `referenceSequences` (and record `sequence`): DELLY consensus assembly, base-exact calls + `assemblies[]`, quality = median MAPQ. | `find_split_read_breakpoints.md` |
 | `assemble_breakpoint_sequence` | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | Overlap-layout-consensus of the clipped sequences (`minOverlap`); longest contig, `null` without sequences. | `assemble_breakpoint_sequence.md` |
 | `find_microhomology` | `StructuralVariantAnalyzer.FindMicrohomology` | Longest (≤ `maxLength`) sequence that is both a suffix of `leftFlank` and a prefix of `rightFlank`; case-insensitive, upper-cased result. MMBIR/MMEJ signature. | `find_microhomology.md` |
 
@@ -46,8 +47,9 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 - **No guarded unit.** `docs/Validation/LIMITATIONS.md` has **no** SV/CNV row; Test-Unit IDs
   `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do not appear there. Nothing throws a
-  `SeqeronLimitationException` — do not fabricate a STOP rule. Model floors: split-read calls are not
-  re-aligned against the reference (junction assembly is overlap-layout-consensus of the clipped sequences);
+  `SeqeronLimitationException` — do not fabricate a STOP rule. Model floors: split-read calls are
+  re-aligned against the reference only when `find_split_read_breakpoints` gets `referenceSequences`
+  (`assemble_breakpoint_sequence` is overlap-layout-consensus of the clipped sequences);
   CNV calling is CBS with no purity model. See
   [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md) and the envelope
   note in [`../SKILL.md`](../SKILL.md).

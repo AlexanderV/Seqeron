@@ -24,12 +24,12 @@ files, field by field). `--ratio` (`ratio`: a custom treatment-to-control scalin
 control) and `--SPMR` (`spmr`: the returned `track` values divided by the depth in millions of the library both tracks were
 scaled to; peaks and scores unchanged; needs `includeTrack`) are checked against 32 further `macs3 callpeak -B` runs (narrowPeak,
 `treat_pileup.bdg`, `control_lambda.bdg`). MACS3 3.1.0 lists `--ratio` as "obsolete, no effect" in `--help` but applies it; this
-tool follows the code and the output. BED, BEDPE and SAM text is parsed by `parse_alignment_reads`. Not provided: ELAND/Bowtie/FRAG
-input and binary BAM.
+tool follows the code and the output. BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT and Bowtie text and the BAMPE rule on SAM text are parsed by
+`parse_alignment_reads`. Not provided: FRAG input and binary BAM.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L250](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229)
+- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L250](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250)
 
 ## Input Schema
 

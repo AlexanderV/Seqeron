@@ -25,7 +25,7 @@ term. `isPathogenic` is always `false` and `populationFrequency` 0: neither is a
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1262](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262)
+- Source: [StructuralVariantAnalyzer.cs#L1706](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1706)
 
 ## Input Schema
 

@@ -5,8 +5,8 @@
 | Algorithm Group | StructuralVar |
 | Test Unit ID | SV-BREAKPOINT-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Implemented (DELLY split-read stage; no consensus re-alignment) |
-| Last Reviewed | 2026-12-23 |
+| Implementation Status | Implemented (DELLY split-read stage, consensus assembly and re-alignment) |
+| Last Reviewed | 2026-12-26 |
 
 ## 1. Overview
 
@@ -14,6 +14,7 @@ A *split read* crosses a structural-variant breakpoint, so only part of it align
 
 - **One-sided junctions** from soft clips (`FindSplitReads` -> `FindBreakpoints` / `ClusterSplitReads` / `RefineBreakpoint`): where clipped reads accumulate [3][4].
 - **Two-sided typed breakpoints** from all alignment records of the reads (`FindSplitReadBreakpoints`): the split-read stage of DELLY 2.8.5 [5].
+- **Assembled, base-exact breakpoints** (`AssembleSplitReadBreakpoints`): the same stage followed by DELLY's consensus assembly and re-alignment to the reference [5].
 
 `AssembleBreakpointSequence` assembles the clipped sequences of one junction [6]; `FindMicrohomology` reports the bases both junction flanks can claim.
 
@@ -41,7 +42,21 @@ A *split read* crosses a structural-variant breakpoint, so only part of it align
 
 Coordinates are DELLY/VCF: a breakend is the base to its left (POS = last base before a deletion, END = last deleted base). One deliberate difference: a leading `H` followed by `S` is treated as leading (DELLY classifies that `S` as trailing).
 
-### 2.4 Invariants
+### 2.4 Consensus assembly and re-alignment (DELLY 2.8.5) [5]
+
+For every cluster of 2.3 (`shortpe.h` `assembleSplitReads`, `msa.h`, `split.h`):
+
+1. The primary records of the cluster's reads give their full `SEQ`; reads on the second breakend of an inversion or translocation are reverse-complemented. Distinct sequences only, at most 20; fewer than 2 drops the call.
+2. Similarity of two sequences is `LCS x 100 / shorter length`; a UPGMA tree of these similarities guides a progressive profile alignment (Gotoh, match 5, mismatch -4, gap open -10, extension -1, end gaps free in both profiles). The consensus is the majority base of the columns covered by at least 2 sequences.
+3. The consensus must be at least `26 + insert length` long. The reference around both breakends (window = consensus length; a third of the non-inserted length, at least 13, for insertions) is joined according to the class (reverse-complemented for inversions and 3to3 / 5to5 translocations).
+4. Split alignment: match 1, mismatch and gap -1, reference overhangs free, best join of a forward and a reverse-complement matrix (`needle.h` `longNeedle`); insertions use the infix / prefix edit-distance construction of `splitAlign`.
+5. The longest internal gap must exceed 15 bases with fewer than 5 unaligned bases on the other side, the flanks need identity >= 0.95 and at least 13 bases beyond the homology on both sides.
+6. The gap gives `Position1` / `Position2` (DELLY `svStart` / `svEnd`; for a deletion `Position2` is the first base after the deleted segment), INSLEN, SRQ, CIPOS (the longer one-sided homology) and, for deletions and insertions of at most 1000 bp, exact REF / ALT. HOMLEN of intrachromosomal calls is the reference homology of the two breakends (identity >= 0.9, `svanno.h`) when positive, else that of the split alignment.
+7. Calls of one type within 10 bp and inside each other's confidence interval are reduced to the best supported one (`mergeSort`).
+
+SR is the number of assembled sequences and `Quality` the median MAPQ. Differences from DELLY: sequences are assembled in input order (DELLY iterates a hash set); reverse complementing follows IUPAC codes; DELLY prunes the split matrices, this code fills them (same result). Not ported: merging with paired-end calls and the genotyping step (`coverage.h`), which also drops discovery calls with fewer than 2 reads re-aligning to the alleles.
+
+### 2.5 Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
@@ -52,7 +67,7 @@ Coordinates are DELLY/VCF: a breakend is the base to its left (POS = last base b
 | INV-05 | Number of one-sided breakpoints <= number of split reads. | Clusters partition the reads. |
 | INV-06 | Two-sided calls are invariant to record order and shift with the alignments. | Records are sorted before pairing and clustering. |
 
-### 2.5 Assumptions
+### 2.6 Assumptions
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
@@ -69,6 +84,7 @@ Coordinates are DELLY/VCF: a breakend is the base to its left (POS = last base b
 | `ClusterSplitReads` | split reads, `clusterDistance` 5, `minSupport` 2 (delegates to `FindBreakpoints`) |
 | `RefineBreakpoint` | chromosome, inclusive region, split reads, `clusterTolerance` 5 |
 | `FindSplitReadBreakpoints` | `SequenceIO.SamRecord`s; `minClipLength` 25, `minReferenceSeparation` 25, `maxReadSeparation` 40, `minSupport` 2 (floor), `minMappingQuality` 1, `chromosomeOrder` |
+| `AssembleSplitReadBreakpoints` | records with `SEQ`, reference per chromosome, the thresholds above, `maxReadsPerBreakpoint` 20 |
 | `AssembleBreakpointSequence` | split reads of one junction, `minOverlap` 10 |
 | `FindMicrohomology` | left flank, right flank, `maxLength` unbounded |
 
@@ -99,16 +115,19 @@ Null collections throw `ArgumentNullException`. A malformed CIGAR (unknown opera
 | `FindBreakpoints`, `RefineBreakpoint` | O(n log n) | O(n) |
 | `FindSplitReadBreakpoints` | O(n log n) plus candidate-pair comparisons inside each cluster (edges capped at 1000 per component) | O(n) |
 | `AssembleBreakpointSequence` | O(n^2 L^2) worst case | O(n L) |
+| `AssembleSplitReadBreakpoints` (per breakpoint, `r` <= 20 reads of length L, window W about 2 to 4 L) | O(r^2 L^2 + L W) | O(r L + L W) |
 
 ## 5. Implementation Notes
 
-**Location:** [StructuralVariantAnalyzer.SplitReads.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs). Assembly calls `SequenceAssembler.AssembleOLC`; microhomology calls `SequenceAssembler.FindOverlap` with identity 1.0.
+**Location:** [StructuralVariantAnalyzer.SplitReads.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs). Consensus assembly: [StructuralVariantAnalyzer.SplitReadAssembly.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReadAssembly.cs) with the alignment kernels in [SplitReadConsensusAlignment.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SplitReadConsensusAlignment.cs) (LCS via `SequenceAligner.GlobalAlign`). `AssembleBreakpointSequence` calls `SequenceAssembler.AssembleOLC`; microhomology calls `SequenceAssembler.FindOverlap` with identity 1.0.
 
 **Verification (2026-12-25):** `ClusterSplitReads` and ClipCrop 0.1.7 `cluster_breaks.js` (difference 5, cluster size 2) gave the same 1516 clusters from 6000 random junctions.
 
 **Verification (2026-12-23):** the DELLY junction-selection and clustering C++ functions, compiled unchanged from 2.8.5 headers, and `FindSplitReadBreakpoints` agreed on 9000 random scenarios (12,679 calls, all 9 classes; leading `5H`+`S` excluded, see 2.3). `FindSplitReads` agreed with pysam 0.24.1 on 20,000 random CIGARs; `FindMicrohomology` with a brute-force search on 20,000 random cases.
 
-**Not implemented:** DELLY's later consensus assembly of the split reads and re-alignment against the reference (base-exact breakpoints, homology length, filtering), and its paired-end integration (paired-end calling: [SV_Detection](SV_Detection.md)).
+**Verification (2026-12-26):** DELLY 2.8.5 built from the v2.8.5 sources (`delly sr`) and `AssembleSplitReadBreakpoints` gave identical results on 4095 precise calls from 300 simulated data sets (deletions, duplications, both inversions, insertions, four translocation types, microhomology, sequencing errors): positions, orientation, SR, SRMAPQ, INSLEN, HOMLEN, CIPOS, CONSBP, REF / ALT and consensus exactly, SRQ within printed precision. The compared binary had one change: the genotyping-support filter of `vcfOutput` disabled.
+
+**Not implemented:** DELLY's paired-end integration (paired-end calling: [SV_Detection](SV_Detection.md)) and genotyping; the long-read assembly of `assemble.h`.
 
 ## 6. Edge Cases and Limitations
 
@@ -145,5 +164,5 @@ var breakpoints = StructuralVariantAnalyzer.FindBreakpoints(reads, clusterTolera
 2. Tattini L, D'Aurizio R, Magi A. 2015. Front Bioeng Biotechnol 3:92. https://doi.org/10.3389/fbioe.2015.00092
 3. Suzuki S et al. 2011. ClipCrop. BMC Bioinformatics 12(Suppl 14):S7. https://doi.org/10.1186/1471-2105-12-S14-S7
 4. Hart SN et al. 2013. SoftSearch. PLoS ONE 8(12):e83356. https://doi.org/10.1371/journal.pone.0083356
-5. Rausch T et al. 2012. DELLY. Bioinformatics 28(18):i333-i339. Source: https://github.com/dellytools/delly (2.8.5: `src/shortpe.h`, `junction.h`, `cluster.h`)
+5. Rausch T et al. 2012. DELLY. Bioinformatics 28(18):i333-i339. Source: https://github.com/dellytools/delly (2.8.5, BSD-3-Clause: `src/shortpe.h`, `junction.h`, `cluster.h`, `msa.h`, `gotoh.h`, `needle.h`, `split.h`, `svanno.h`)
 6. Wang J et al. 2011. CREST. Nat Methods 8:652-654. https://doi.org/10.1038/nmeth.1628
