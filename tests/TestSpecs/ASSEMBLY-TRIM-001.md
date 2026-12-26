@@ -304,6 +304,10 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | `TrimAdapters_Cutadapt44Mode_MatchesRealCutadapt44` | 1,500 real cutadapt 4.4 option sets, refusals included (F2843) |
 | `PhredToErrorProbability_EqualsCutadaptsTable` | expected-errors constants |
 
+## Round 16 (p4): pattern dialect (F4053), paired `--revcomp` info files (F2556, F4054)
+
+`SequenceAssembler_CutadaptLengthTag_R33b_Tests`: `LengthTag_PythonPatternDialect_EqualsCPythonRe` (3436 rows from CPython `re`), `LengthTag_ReadsTheTagAsPython` (3 cases), `LengthTag_WhatPythonRejects_IsRejected` (5 cases). `SequenceAssembler_CutadaptPairedRevcompInfo_Tests`: `RecordsAndBothInfoFiles_EqualCutadapt52` (400 rows), `Lowercase_MateWithoutAdaptersOfItsOwn_IsUpperCased`.
+
 ## R33b: `--length-tag` group references
 
 `SequenceAssembler_CutadaptLengthTag_R33b_Tests`: `LengthTag_GroupsAndTemplateEscapes_EqualRealCutadapt` (1800 real cutadapt 4.4 runs, 31 tags; new names and failures equal), `LengthTag_BackreferenceBeforeTheLength_TakesItsFirstDigit_AsInPython`.

@@ -47,6 +47,46 @@ public class SequenceAssembler_CutadaptLengthTag_R33b_Tests
         Assert.That(failed, Is.GreaterThan(100));
     }
 
+    /// <summary>F4053: the tag over the whole Python pattern syntax against CPython 3.12 <c>re</c>, called as cutadapt calls it
+    /// (tools/review/oracles/B10/python_regex_length_tag_oracle.py, a subset of 139,450 equal rows); null = cutadapt fails.</summary>
+    [Test]
+    public void LengthTag_PythonPatternDialect_EqualsCPythonRe()
+    {
+        var rows = OracleData.ReadRows("python_regex_length_tag_oracle.jsonl");
+        var differences = new List<string>();
+        foreach (var row in rows)
+        {
+            string tag = row.GetProperty("tag").GetString()!, name = row.GetProperty("name").GetString()!;
+            string? got;
+            try
+            {
+                got = Tagged(tag, name, row.GetProperty("length").GetInt32());
+            }
+            catch (ArgumentException)
+            {
+                got = null;
+            }
+
+            if (got != row.GetProperty("newName").GetString()) differences.Add($"{tag} | {name}: {got ?? "<error>"}");
+        }
+
+        Assert.That(rows, Has.Count.EqualTo(3436));
+        Assert.That(differences, Is.Empty, string.Join("\n", differences.Take(15)));
+    }
+
+    // one case per dialect difference; expected values from CPython 3.12
+    [TestCase("x{,2}y", "r x{,2}y xy", "r x{,2}x{,2}y7 x{,2}y7")]
+    [TestCase("[a-z-[b]]", "r [a-z-[b]] b]", "r [a-z-[b]] b]")]
+    [TestCase("a++", "r a++ aaa", "r a++7++ a++7")]
+    public void LengthTag_ReadsTheTagAsPython(string tag, string name, string expected) => Assert.That(Tagged(tag, name, 7), Is.EqualTo(expected));
+
+    [TestCase(@"\p{L}")]
+    [TestCase("(?<n>a)")]
+    [TestCase(@"a\z")]
+    [TestCase("(?i)len=")]
+    [TestCase(@"\N{DIGIT ONE}")]
+    public void LengthTag_WhatPythonRejects_IsRejected(string tag) => Assert.Throws<ArgumentException>(() => Tagged(tag, "r " + tag, 7));
+
     [Test]
     public void LengthTag_BackreferenceBeforeTheLength_TakesItsFirstDigit_AsInPython()
     {

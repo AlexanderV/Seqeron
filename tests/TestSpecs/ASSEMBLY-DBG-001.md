@@ -1055,6 +1055,7 @@ Fixture: `SequenceAssembler_SpadesMeta_R34b_Tests` (+ `R34bSpadesMetaToolsTests`
 |----|------|-------------|
 | META-07 | rows `fork900`, `fork903` (edge above 8000, 200 bp repeat, two continuations) | meta preset `MaxRepeatLength` = `int.MaxValue` (no `RemoveContradictional`); with 8000 passed explicitly the contigs differ from real (F3630) |
 | META-08 | rows `skipped2031`, `skipped2038`, `skipped2042`, `skipped2038_singles` (`spades_r36_meta_real.jsonl.gz`: first repeat resolution without a usable library) | all four stage outputs equal; the skip is reported; `KeepPreliminarySettings = false` gives other contigs; `fork900` reports no skip (F4051) |
+| META-09 | `spades_r36_incoming_order_real.jsonl.gz` (`--sc`, a graph where incoming-edge order decides) | contigs equal to the real ones (F3120) |
 | META-01 | 18 real-output rows (assembler, `--disable-rr`, `-s`, `--pacbio`, full pipeline with BayesHammer) | `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds` equal as canonical multisets (hammer row: contigs; disable-rr: no first phase) |
 | META-02 | `AssembleDeBruijnSpades(mode: Meta)` | the real `contigs.fasta` |
 | META-03 | reads of 250 bases | k list 21,33,55 |

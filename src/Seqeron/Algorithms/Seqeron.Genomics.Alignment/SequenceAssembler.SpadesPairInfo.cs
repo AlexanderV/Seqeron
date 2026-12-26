@@ -206,7 +206,14 @@ public static partial class SequenceAssembler
         Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
-            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>()) { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity };
+        {
+            // no graph (no reads, or every k >= the read length): one unusable entry per paired library of a dataset with reads, as for a graph without edges
+            var unusable = (reads?.Count ?? 0) == 0
+                ? new List<SpadesLibraryPairInfo>()
+                : libraries.Where(l => l.Type != SpadesLibraryType.SingleReads)
+                    .Select((l, i) => new SpadesLibraryPairInfo(i, false, null, 0, 0, 0, 0, Array.Empty<SpadesRawPairedPoint>()) { Type = l.Type }).ToList();
+            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, unusable) { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity };
+        }
 
         // RepeatResolution::HasValidLibs of the first resolution (F4051): the distributions are null for the libraries without an insert size estimate
         bool preliminarySkipped = firstDistributions.Count > 0 && firstDistributions.TrueForAll(d => d == null) && contigLibraries is not { Count: > 0 };

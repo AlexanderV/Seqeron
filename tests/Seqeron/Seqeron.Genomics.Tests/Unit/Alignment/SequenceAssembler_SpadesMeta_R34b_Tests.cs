@@ -111,6 +111,15 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
         });
     }
 
+    // F3120 against the binary (--sc): incoming edges in ascending conjugate-edge id; with ascending edge id the contigs are 158 / 30 / 64 instead of 165 / 30 / 50
+    [Test]
+    public void SingleCell_IncomingEdgeOrder_SeparatingCase_EqualsRealSpades()
+    {
+        var row = OracleData.ReadRows("spades_r36_incoming_order_real.jsonl").Single();
+        var result = AssembleDeBruijnSpades(Strings(row, "reads"), new[] { row.GetProperty("k").GetInt32() }, mode: SpadesAssemblyMode.SingleCell);
+        Assert.That(Canon(result.Contigs), Is.EqualTo(Canon(Strings(row, "contigs"))));
+    }
+
     [Test]
     public void Meta_WithAUsableFirstResolution_DoesNotReportASkip()
     {
