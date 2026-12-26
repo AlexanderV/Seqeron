@@ -1,0 +1,36 @@
+# S3.8 R1: the red suite. Build of tests/SuffixTree/SuffixTree.Esa.Tests (Release) at the commit before the code: it FAILS, every error names a type that does not exist yet.
+# command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release --no-restore -p:NuGetAudit=false
+# base head: 504362c4e (the rows commit); date -u: 2026-12-26T15:22:48Z
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(135,100): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(142,91): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(19,105): error CS0103: The name 'CollectionSections' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(19,20): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(19,45): error CS0103: The name 'CollectionSections' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(19,75): error CS0103: The name 'CollectionSections' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(22,30): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(228,87): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(24,32): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/DerivedSections/DerivedSectionSupport.cs(34,33): error CS0246: The type or namespace name 'CollectionSections' could not be found (are you missing a using directive or an assembly reference?) [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+    0 Warning(s)
+    10 Error(s)
+Time Elapsed 00:00:41.13
+
+# second pass (a scratch worktree with the type CollectionSections only, so that the compiler gets past the first phase): the errors that remain, each naming a member or type of the package that does not exist yet (the counts are by message):
+     66 CS0103: The name 'EsaDerivedSections' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+     19 CS1061: 'CollectionIndex' does not contain a definition for 'Sections'
+      8 CS0103: The name 'DerivedLayout' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      5 CS1061: 'DocumentMap' does not contain a definition for 'HasDocBits'
+      5 CS0103: The name 'DerivedProbes' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      3 CS0117: 'EsaBuildOptions' does not contain a definition for 'IncludeDocCount' [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      3 CS0117: 'EsaBuildOptions' does not contain a definition for 'IncludeDocBits' [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      3 CS0103: The name 'DerivedPasses' does not exist in the current context [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      2 CS0246: The type or namespace name 'DocCountView' could not be found
+      2 CS0246: The type or namespace name 'DocBitsView' could not be found
+      2 CS0246: The type or namespace name 'DocArrayView' could not be found
+      2 CS0117: 'EsaBuildOptions' does not contain a definition for 'IncludeDocArray' [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      1 CS8183: Cannot infer the type of implicitly-typed discard. [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      1 CS8130: Cannot infer the type of implicitly-typed deconstruction variable '_'. [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      1 CS1729: 'DocumentMap' does not contain a constructor that takes 4 arguments [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      1 CS1729: 'CollectionIndex' does not contain a constructor that takes 4 arguments [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
+      1 CS0246: The type or namespace name 'DerivedViews' could not be found
+      1 CS0117: 'SesaBuildOptions' does not contain a definition for 'DerivedSections' [tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj]
