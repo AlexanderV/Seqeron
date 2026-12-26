@@ -26,7 +26,7 @@ Bowtie 2 mapping quality of an unpaired end-to-end alignment (BowtieMapq2, uniqu
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `bestScore` | integer | Yes | Score of the reported (best) alignment (<= 0 in end-to-end mode). |
-| `secondBestScore` | integer | No | Score of the best other alignment of the read; omit when none was found. |
+| `secondBestScore` | integer | Yes | Score of the best other alignment of the read; omit when none was found. |
 | `readLength` | integer | Yes | Read length (>= 0). |
 
 ## Output Schema

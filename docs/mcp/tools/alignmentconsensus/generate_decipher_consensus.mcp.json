@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "generate_decipher_consensus",
+  "serverName": "AlignmentConsensus",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.AlignmentConsensus.DecipherConsensus.GenerateDecipherConsensus",
+  "docRef": "Seqeron.Genomics.AlignmentConsensus/DecipherConsensus.cs#L110",
+  "description": "Consensus with Bioconductor DECIPHER ConsensusSequence semantics (DNA, RNA or protein): at each position the least frequent characters are dropped while they represent less than 'threshold' of the sequences and the rest are encoded with an IUPAC degeneracy code (DNA/RNA) or B/Z/J/X (protein); noConsensusChar where the consensus carries less than minInformation. Gaps '-'/'.', masks '+'.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "description": "Aligned sequences (unequal lengths allowed, as in DECIPHER).",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "sequenceType": {
+        "type": "string",
+        "description": "Sequence type: 'dna' (default), 'rna' or 'protein'.",
+        "enum": [
+          "dna",
+          "rna",
+          "protein"
+        ],
+        "default": "dna"
+      },
+      "threshold": {
+        "type": "number",
+        "description": "Fraction of sequence information that may be lost at a position, in [0, 1) (default 0.05).",
+        "minimum": 0,
+        "exclusiveMaximum": 1,
+        "default": 0.05
+      },
+      "ambiguity": {
+        "type": "boolean",
+        "description": "Split IUPAC degeneracy codes between their residues (default true).",
+        "default": true
+      },
+      "noConsensusChar": {
+        "type": "string",
+        "description": "Single character from the alphabet for positions without consensus (default '+').",
+        "minLength": 1,
+        "maxLength": 1,
+        "default": "+"
+      },
+      "minInformation": {
+        "type": "number",
+        "description": "Minimum fraction of information in (0, 1]; default 1 - threshold.",
+        "exclusiveMinimum": 0,
+        "maximum": 1
+      },
+      "includeNonLetters": {
+        "type": "boolean",
+        "description": "DECIPHER includeNonLetters (default false: gaps/masks are counted; true: they are left out, as DECIPHER's own examples show).",
+        "default": false
+      },
+      "includeTerminalGaps": {
+        "type": "boolean",
+        "description": "Count leading/trailing gaps (default false).",
+        "default": false
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "consensus": {
+        "type": "string",
+        "description": "DECIPHER consensus (length of the longest sequence)"
+      }
+    },
+    "required": [
+      "consensus"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "At least one sequence is required"
+    },
+    {
+      "code": 1002,
+      "message": "noConsensusChar must be exactly one character"
+    },
+    {
+      "code": 1003,
+      "message": "sequenceType must be 'dna', 'rna' or 'protein'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Default threshold",
+      "input": {
+        "sequences": [
+          "A",
+          "A",
+          "A",
+          "T"
+        ]
+      },
+      "output": {
+        "consensus": "W"
+      }
+    },
+    {
+      "name": "Majority-based consensus (threshold 0.5)",
+      "input": {
+        "sequences": [
+          "GTT",
+          "GAA",
+          "CTG"
+        ],
+        "threshold": 0.5
+      },
+      "output": {
+        "consensus": "GTD"
+      }
+    },
+    {
+      "name": "Protein",
+      "input": {
+        "sequences": [
+          "ANQIH-",
+          "ADELW."
+        ],
+        "sequenceType": "protein"
+      },
+      "output": {
+        "consensus": "ABZJX-"
+      }
+    }
+  ]
+}

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaIvtTemplate.FindLinearizationSites",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L287",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L346",
   "description": "Eligible enzymes (unique site, run-off at or after the poly(A) end), ordered: extra bases = 0 first, then blunt or 5' overhang before 3' overhang, then extra bases, then name. Default panel = all 754 REBASE enzymes. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

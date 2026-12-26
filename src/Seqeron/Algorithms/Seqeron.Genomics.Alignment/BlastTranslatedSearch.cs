@@ -66,7 +66,7 @@ public static class BlastTranslatedSearch
             for (int j = 0; j + BlastCompressedWords.WordSize <= query.Length; j++)
             {
                 (int, int) entry = (i, j);
-                BlastCompressedWords.ForEachWord(query, codes, j, options.Threshold, word =>
+                BlastCompressedWords.Fast.ForEachWord(query, codes, j, options.Threshold, word =>
                 {
                     if (!lookup.TryGetValue(word, out var list))
                         lookup[word] = list = [];
@@ -117,7 +117,7 @@ public static class BlastTranslatedSearch
         var wordHits = new SortedDictionary<int, List<(int S, int Q)>[]>();
         for (int f = 0; f < frames.Length; f++)
         {
-            foreach (var (s, word) in BlastCompressedWords.SubjectWords(frames[f].Protein))
+            foreach (var (s, word) in BlastCompressedWords.Fast.SubjectWords(frames[f].Protein))
             {
                 if (!lookup.TryGetValue(word, out var entries))
                     continue;
@@ -141,8 +141,8 @@ public static class BlastTranslatedSearch
             int m = query.Length;
             var block = karlin[queryIndex] ??= BlastUngappedKarlin.Compute(query);
             // BLAST_OneSubjectUpdateParameters: the cut-offs of this subject (nucleotide length), sum statistics on
-            var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(m, length, databaseLength, options.MaxEValue,
-                sumStatistics: false, block);
+            var parameters = BlastProteinExtension.ComputeParameters(m, 0, databaseLength, options.MaxEValue,
+                sumStatistics: false, block, cutoffSubjectLength: length, wordSize: BlastCompressedWords.WordSize);
             double linkSpace = (double)Math.Min(averageQueryLength, length) * length;
             int linkCutoff = (int)Math.Ceiling(Math.Log(gapped.K * linkSpace / decay) / gapped.Lambda);
             parameters = parameters with { GappedCutoff = Math.Min(Math.Max(linkCutoff, 1), parameters.GappedCutoff) };
@@ -153,7 +153,7 @@ public static class BlastTranslatedSearch
                 if (perFrame[f] is { } hits)
                 {
                     preliminary.AddRange(BlastProteinExtension.PreliminaryFrame(query, frames[f].Protein, frames[f].Frame, hits,
-                        options.TwoHitWindow, parameters, BlastCompressedWords.WordSize));
+                        options.TwoHitWindow, parameters));
                 }
             }
 

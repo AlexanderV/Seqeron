@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "contrafold_predict",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors",
+  "docRef": "Seqeron.Genomics.Alignment/ContrafoldProgram.cs",
+  "description": "The program contrafold of CONTRAfold 2.02 (Do, Woods & Batzoglou 2006, Bioinformatics 22:e90-e98; BSD licence) for ONE sequence with the default parameters of the program (contrafold.params.complementary), exactly as ContrafoldProgram runs it (single-precision inside / outside algorithm of the conditional log-linear model with the polynomial Fast_Exp / Fast_LogExpPlusOne of LogSpace.hpp; the output equals the real program character for character on the 111 probe sequences of B09 F377 / F380). It is the program that mafft --contrafold runs for every sequence. mode 'mea' (the default) = 'contrafold predict in.fa [--gamma G]': the maximum expected accuracy structure (posterior decoding with the sensitivity / specificity trade-off gamma, default 6) as the standard output of the program writes it: '>name', the filtered sequence, '>structure' and the structure in parentheses ('(' ')' '.'), every line ended by a line feed; the result has the sequence and the structure line, no pairs. mode 'posteriors' = 'contrafold predict in.fa --posteriors CUTOFF out': the sparse BPSEQ file of the posterior base-pairing probabilities, one line per nucleotide 'i letter j:p j:p ...' (i, j 1-based, j > i; only the pairs whose posterior probability is at least cutoff, default 0.01, written with six significant digits as the program does); the result has the pairs parsed from that text, no structure. The sequence is read as the data lines of the FASTA file (SStruct::FilterSequence): A, C, G, U are the alphabet, T is read as U and printed as U, every other letter is the unknown symbol that pairs with nothing (printed as n in the case it has), '.' is a gap '-', white space is dropped, the case of the letters is kept. Refusals are those of the program: an empty sequence (after white space is dropped) is 'Zero-length sequence read.', a character that is not a letter, '.' or '-' is 'Unexpected character', a sequence without a single letter is refused (the program would read it as a consensus structure line and then read a sequence that does not exist, undefined behaviour); mode 'mea' needs gamma > 0 (the program asserts it; the program's negative gamma meaning the sweep over 2^-5 ... 2^10 is not offered). Parameters of the other mode are refused instead of being ignored silently (gamma / name with mode 'posteriors', cutoff with mode 'mea'), and so is a cutoff that is not a finite number. The running time grows with the cube of the sequence length in the worst case: the tool has no size cap of its own, as the program has none.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "The RNA sequence (the data lines of the FASTA file; white space is dropped). A, C, G, U / T pair; every other letter is the unknown symbol; '.' / '-' is a gap."
+      },
+      "mode": {
+        "type": "string",
+        "description": "'mea' (default): the maximum expected accuracy structure ('contrafold predict in.fa [--gamma G]'); 'posteriors': the base-pairing posteriors ('contrafold predict in.fa --posteriors CUTOFF out').",
+        "default": "mea"
+      },
+      "gamma": {
+        "type": "number",
+        "description": "Mode 'mea' only: the sensitivity / specificity trade-off --gamma of the program (default 6, must be positive; larger values predict more base pairs). Omit for the default."
+      },
+      "cutoff": {
+        "type": "number",
+        "description": "Mode 'posteriors' only: the cutoff of the pair probabilities (--posteriors CUTOFF, default 0.01): only the pairs with a posterior probability at least this value are written. Omit for the default."
+      },
+      "name": {
+        "type": "string",
+        "description": "Mode 'mea' only: the text after '>' of the first line of the standard output (the header of the FASTA file; default 'in')."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "type": "string",
+        "description": "The mode that ran: mea or posteriors."
+      },
+      "output": {
+        "type": "string",
+        "description": "The exact text of the program: its standard output (mode mea: '>name', the sequence, '>structure', the structure) or the output file (mode posteriors: one line 'i letter j:p j:p ...' per nucleotide)."
+      },
+      "sequence": {
+        "type": "string",
+        "description": "The sequence after the filter of the program (T read as U, white space dropped, '.' as '-', other letters as the unknown symbol n)."
+      },
+      "structure": {
+        "type": "string",
+        "description": "Mode mea: the structure in parentheses, one character per nucleotide; null in mode posteriors."
+      },
+      "pairs": {
+        "type": "array",
+        "description": "Mode posteriors: the pairs of the file as {left, right, probability} (1-based, left < right, probability as printed with six significant digits); null in mode mea."
+      }
+    },
+    "required": [
+      "mode",
+      "output",
+      "sequence",
+      "structure",
+      "pairs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "sequence is empty after white space is dropped (Zero-length sequence read.)"
+    },
+    {
+      "code": 1002,
+      "message": "the sequence has a character that is not a letter, '.' or '-' (Unexpected character)"
+    },
+    {
+      "code": 1003,
+      "message": "the sequence has no letter (the program would read it as a consensus structure line)"
+    },
+    {
+      "code": 1004,
+      "message": "gamma is not positive (mode mea; the program asserts it)"
+    },
+    {
+      "code": 1005,
+      "message": "mode is not 'mea' or 'posteriors', a parameter of the other mode is given (gamma / name with posteriors, cutoff with mea), name has a line break, or cutoff is not finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "A hairpin, the maximum expected accuracy structure",
+      "input": {
+        "sequence": "GGGGAAAACCCC"
+      },
+      "output": {
+        "mode": "mea",
+        "output": ">in\nGGGGAAAACCCC\n>structure\n((((....))))\n",
+        "sequence": "GGGGAAAACCCC",
+        "structure": "((((....))))",
+        "pairs": null
+      }
+    }
+  ]
+}

@@ -120,7 +120,7 @@ public class MsStreamTests
 
     /// <summary>
     /// R17 (i): what one stream retains, measured and not declared: the bytes that <c>Create</c> allocates (the object graph of the stream: everything it keeps is allocated there) and the bytes that every <c>Feed</c> of a match in flight of 10^3, 10^6 and 10^7
-    /// symbols allocates (none), for chunks of 1, 4,096 and 2^20 symbols; the same figure whatever the chunk and the match; the managed heap delta of 40 streams is printed beside (it carries the noise of the collector).
+    /// symbols allocates (none), for chunks of 1, 4,096 and 2^20 symbols; the same figure whatever the chunk and the match; the managed heap delta of 400 streams is printed beside (it carries the noise of the collector).
     /// </summary>
     [Test]
     public void StreamRetainedState_IsMeasured()
@@ -154,16 +154,17 @@ public class MsStreamTests
 
         Assert.That(created.Max(), Is.EqualTo(created.Min()), "the object graph of a stream is the same whatever the chunk size and the match in flight");
         Assert.That(created.Max(), Is.LessThan(1024), "and it is a few hundred bytes, not a window of the query");
-        const int count = 40;
+        // The heap delta is the whole test host's: whatever else it keeps between the two readings (48 KB seen on CI) is divided by the number of streams.
+        const int count = 400;
         var streams = new MatchingStatisticsStream[count];
-        long heapBefore = GC.GetTotalMemory(true);
+        long heapBefore = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
         for (int i = 0; i < count; i++)
         {
             streams[i] = MatchingStatisticsStream.Create(tree);
             streams[i].Feed(new string('a', 100_000), ref warm);
         }
 
-        double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+        double perStream = (global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - heapBefore) / (double)count;
         TestContext.Out.WriteLine($"S34-REPORT definition=stream-retained-heap streams={count} matchInFlight=100000 bytesPerStream={perStream:F0}");
         GC.KeepAlive(streams);
         Assert.That(perStream, Is.LessThan(1024));

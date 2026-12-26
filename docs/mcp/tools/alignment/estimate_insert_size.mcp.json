@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateInsertSize",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BesstEstimators.cs#L115",
-  "description": "Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 estimates them (libmetrics.get_metrics / getdistr): iterative tail trimming, contig-length bias weights, adjusted mean / sd / skewness / median / mode and the log-normal decision.",
+  "description": "Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= maxContigs longest, BESST 1000) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,11 +20,13 @@
       },
       "minObservations": {
         "type": "integer",
-        "description": "Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000)."
+        "description": "Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).",
+        "default": 1000
       },
       "maxContigs": {
         "type": "integer",
-        "description": "Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000)."
+        "description": "Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000).",
+        "default": 1000
       }
     },
     "required": [

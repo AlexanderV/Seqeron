@@ -35,7 +35,7 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads1` | array | Yes | Read 1 of every pair (FASTA sequences). |
+| `reads1` | array | Yes | Read 1 of every pair of the first paired-end library. |
 | `reads2` | array | Yes | Read 2 of every pair, same order. |
 | `k` | integer | Yes | k: the k-mer size (5-192). |
 | `singleReads` | array | No | se: unpaired reads, used by the k-mer assembly only. |
@@ -50,32 +50,32 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 | `a` | integer | No | a: maximum branches of a bubble (default: the binaries' 2 / 4). |
 | `b` | integer | No | b: bubble length of ABYSS and PopBubbles (default 3k / 10000). |
 | `d` | integer | No | d: SimpleGraph distance error (default 6). |
-| `genomeSize` | integer | No | G: expected genome size for statistics and scaffolding (0 = not given). |
-| `strandSpecific` | boolean | No | ss=1: strand-specific library. |
+| `genomeSize` | integer | No | G: expected genome size for statistics and scaffolding (0 = not given). (default: 0) |
+| `strandSpecific` | boolean | No | ss=1: strand-specific library. (default: false) |
 | `erode` | integer | No | e: ABYSS erosion coverage (default from the k-mer histogram). |
 | `erodeStrand` | integer | No | E: ABYSS per-strand erosion coverage. |
 | `trimLength` | integer | No | t: ABYSS tip length (default k). |
 | `coverage` | integer | No | c: ABYSS minimum contig k-mer coverage. |
-| `kmerCoverage` | integer | No | kc: ABYSS minimum k-mer multiplicity. |
+| `kmerCoverage` | integer | No | kc: ABYSS minimum k-mer multiplicity. (default: 0) |
 | `name` | string | No | name: prefix of the output files (default abyss). |
-| `allFiles` | boolean | No | Also return every file the pipeline writes. |
+| `allFiles` | boolean | No | Also return every file the pipeline writes. (default: false) |
 | `quality1` | array | No | FASTQ quality strings of reads1 (omit for FASTA). |
 | `quality2` | array | No | FASTQ quality strings of reads2. |
 | `trimQuality` | integer | No | q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3). |
-| `maskQuality` | integer | No | Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off). |
-| `illuminaQuality` | boolean | No | The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality). |
+| `maskQuality` | integer | No | Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off). (default: 0) |
+| `illuminaQuality` | boolean | No | The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality). (default: false) |
 | `libraries` | array | No | Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l. A mate-pair library needs a single number scaffoldN. |
 | `longLibraries` | array | No | long= libraries (name, sequences): long reads or transcripts used to join the scaffolds. |
 | `matePairL` | integer | No | L: minimum alignment length of mate-pair-only libraries (default l). |
-| `np1` | boolean | No | np=1: assemble unitigs as mpirun -np 1 ABYSS-P does. |
+| `np1` | boolean | No | np=1: assemble unitigs as mpirun -np 1 ABYSS-P does. (default: false) |
 | `bloomSize` | string | No | B: Bloom filter size such as 100M (k, M, G = powers of 1024). Switches to abyss-bloom-dbg and abyss-rresolver-short; e, E and c are then not accepted. |
 | `bloomHashes` | integer | No | H: hash functions of abyss-bloom-dbg (with bloomSize, default 4). |
 | `spacedSeed` | string | No | x: spaced seed of abyss-bloom-dbg (with bloomSize), a symmetric 0/1 string of length k. |
-| `singleKmer` | integer | No | K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases. |
+| `singleKmer` | integer | No | K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases. (default: 0) |
 | `aligner` | string | No | aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (bwa bwasw; the wrapper normally drops every second read, so the run fails as the real one does); ss=1 always uses map. |
-| `cs` | boolean | No | cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus. |
-| `contigsOnly` | boolean | No | Stop after the goals contigs contigs-graph (no scaffolds and statistics). |
-| `db` | boolean | No | db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig. |
+| `cs` | boolean | No | cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus. (default: false) |
+| `contigsOnly` | boolean | No | Stop after the goals contigs contigs-graph (no scaffolds and statistics). (default: false) |
+| `db` | boolean | No | db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig. (default: false) |
 
 ## Output Schema
 

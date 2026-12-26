@@ -24,59 +24,73 @@
       },
       "doubleStranded": {
         "type": "boolean",
-        "description": "Two oriented nodes per read (bidirected graph). (default: true)"
+        "description": "Two oriented nodes per read (bidirected graph).",
+        "default": true
       },
       "minTipLength": {
         "type": "integer",
-        "description": "Remove dead-end unitigs shorter than this many bases (SGA -l; default 300); 0 = no tip removal. (default: 300)"
+        "description": "Remove dead-end unitigs shorter than this many bases (SGA -l; default 300); 0 = no tip removal.",
+        "default": 300
       },
       "tipRounds": {
         "type": "integer",
-        "description": "Maximum tip-removal rounds (SGA -x, default 10). (default: 10)"
+        "description": "Maximum tip-removal rounds (SGA -x, default 10).",
+        "default": 10
       },
       "bubbleRounds": {
         "type": "integer",
-        "description": "Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble. (default: 3)"
+        "description": "Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.",
+        "default": 3
       },
       "maxBubbleDivergence": {
         "type": "number",
-        "description": "Maximum divergence of a removed bubble branch (SGA -d, default 0.05). (default: 0.05)"
+        "description": "Maximum divergence of a removed bubble branch (SGA -d, default 0.05).",
+        "default": 0.05
       },
       "maxBubbleGapDivergence": {
         "type": "number",
-        "description": "Maximum gap divergence (SGA -g, default 0.01). (default: 0.01)"
+        "description": "Maximum gap divergence (SGA -g, default 0.01).",
+        "default": 0.01
       },
       "maxBubbleIndelLength": {
         "type": "integer",
-        "description": "Maximum indel length (SGA --max-indel, default 20). (default: 20)"
+        "description": "Maximum indel length (SGA --max-indel, default 20).",
+        "default": 20
       },
       "cumulativeIndelLength": {
         "type": "boolean",
-        "description": "true (default, SGA): cumulative indel length; false = longest single indel run. (default: true)"
+        "description": "true (default, SGA): cumulative indel length; false = longest single indel run.",
+        "default": true
       },
       "maxBubbleWalks": {
         "type": "integer",
-        "description": "Most branches of a bubble (SGA MAX_WALKS, default 10). (default: 10)"
+        "description": "Most branches of a bubble (SGA MAX_WALKS, default 10).",
+        "default": 10
       },
       "maxBubbleDistance": {
         "type": "integer",
-        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000). (default: 5000)"
+        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).",
+        "default": 5000
       },
       "smallRepeatResolveLength": {
         "type": "integer",
-        "description": "Small-repeat resolution length (SGA -r); 0 (default) = off. (default: 0)"
+        "description": "Small-repeat resolution length (SGA -r); 0 (default) = off.",
+        "default": 0
       },
       "maxEdges": {
         "type": "integer",
-        "description": "Edge cap per read (SGA --max-edges, default 128). (default: 128)"
+        "description": "Edge cap per read (SGA --max-edges, default 128).",
+        "default": 128
       },
       "fuzz": {
         "type": "integer",
-        "description": "Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges). (default: 10)"
+        "description": "Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).",
+        "default": 10
       },
       "removeDuplicateEdges": {
         "type": "boolean",
-        "description": "SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true)"
+        "description": "SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.",
+        "default": true
       },
       "containedReads": {
         "type": "array",

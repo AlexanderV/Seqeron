@@ -468,7 +468,7 @@ public static class ThermoConstants
         var sb = new System.Text.StringBuilder(sequence.Length);
         foreach (char ch in sequence)
         {
-            char b = char.ToUpperInvariant(ch);
+            char b = SequenceCase.ToUpperAscii(ch);
             if (b == 'U') b = 'T';
             if (b is 'A' or 'C' or 'G' or 'T' or 'I')
                 sb.Append(b);
@@ -484,7 +484,7 @@ public static class ThermoConstants
             for (int i = 0; i < src.Length; i++)
             {
                 char ch = src[i];
-                char up = char.ToUpperInvariant(ch);
+                char up = SequenceCase.ToUpperAscii(ch);
                 char co = up switch
                 {
                     'A' => 'T', 'T' => 'A', 'U' => 'A', 'C' => 'G', 'G' => 'C',
@@ -492,7 +492,7 @@ public static class ThermoConstants
                     'V' => 'B', 'B' => 'V', 'H' => 'D', 'D' => 'H',
                     _ => up
                 };
-                dest[i] = char.IsLower(ch) ? char.ToLowerInvariant(co) : co;
+                dest[i] = char.IsLower(ch) ? SequenceCase.ToLowerAscii(co) : co;
             }
         });
 

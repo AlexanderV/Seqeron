@@ -200,3 +200,19 @@ In-scope cases: 10. ✅ Covered: 10.
 | E-A2 | per-sequence typing probes (`an`, `a*`, `E-`, `ANGT`, `anGT`) and first-sequence type (`V,x,~` → `n` vs explicit Protein `x`) | ajSeqType / ajSeqSetNuc / ajSeqsetIsNuc |
 | E-A3 | `?` under `-snucleotide` is an unscored X written as N (`USC?TK` → `n`, `???` → `n`; `AWASGdNU` → `w`) | ajSeqTypeCheckIn order, binary |
 | E-A4 | padding = explicit `-` padding (`ACGnnn`); original overload still rejects ragged rows; guards | ajSeqsetFill |
+| A3-13d | `GenerateEmbossAmbiguousConsensus_EqualsConsambig_AllRows`, `WorkedValues_RunOnTheBinary`, `Validation_AndGapOnlyDifferenceFromTheVotingConsensus` | 1 400 consambig 6.6.0 rows (`consambig_oracle.tsv`): per-column union of the residue codes as one IUPAC / amino-acid letter, lower case at a gap, NUL for a protein column without a scored residue, padding, set type of the first row | as specified | A3-13d |
+
+## Audit A4-3 (B09 F153): EMBOSS reader - gap characters and other non-letters
+
+`EmbossGapCharacters_Oracle_Tests` (`emboss_gap_oracle.tsv`, `generate_emboss_gap_oracle.py`): consambig (240 alignments) - the installed EMBOSS 6.6.0 `consambig` on inputs that contain `- . ~ ? # + _`, digits, blanks, punctuation, `*` and non-ASCII letters equal `MotifFinder.GenerateEmbossAmbiguousConsensus` / `GenerateEmbossConsensus` (alignment reader: `. ~ -` gaps, `? # +` unknown residue, other non-letters dropped, rows padded after cleaning) on every row, and the result of the cleaned input equals the result of the input. The reader rule (one shared `EmbossSequenceReader.Clean` / `CleanGapped`, Infrastructure): only `A-Z a-z *` survive in a plain sequence (`ajseqread.c seqAppend` + `ajseqtype.c ajSeqTypeCheckIn` + `ajstr.c ajStrRemoveGap`); coordinates and lengths count the cleaned sequence. Also `Clean_KeepsLettersAndStar_AndDropsEveryOtherCharacter` (all 256 code points) and `IsNucleotide_IsTheAjSeqIsNucRule_OfEveryPort`.
+
+## Audit A4-1 (B09 F157): cancellation
+
+`SequenceAligner_Cancellation_Tests` (`PreCancelled_A4_1_...`, one `CancelledWhileRunning_...` test per class) and the MCP `CancellationTokenTests` / `EmbossProgramToolsTests`: `GenerateEmbossAmbiguousConsensus` poll the ambient token (a mid-run cancel stops with `OperationCanceledException` inside the named poll) and the MCP tool takes the request token.
+
+## Audit A4-9 (B09 F164): consambig -sbegin / -send
+
+| ID | Test | Locks |
+|---|---|---|
+| A4-9 | `MotifFinder_AmbiguousConsensus_Tests.GenerateEmbossAmbiguousConsensus_EqualsConsambig_WithSbeginAndSendWhichTheProgramIgnores` | 300 rows (`consambig_range_oracle.tsv`): the program ignores `-sbegin` / `-send`; the port's plain call equals it |
+

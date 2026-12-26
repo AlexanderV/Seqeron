@@ -16,7 +16,7 @@
       },
       "scoreMin": {
         "type": "string",
-        "description": "--score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6. (default: null)"
+        "description": "--score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6."
       }
     },
     "required": [

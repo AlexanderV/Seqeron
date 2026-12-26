@@ -1,6 +1,6 @@
 # abyss_filter_graph
 
-ABySS 2.3.7 abyss-filtergraph (x-1-rr -> x-2): removes listed contigs, shims, islands, tips, short / long / low- / high-coverage contigs and sequence-inconsistent edges from a contig adjacency graph; graph and standard output equal the real binary on 700 generated graphs and 80 abyss-pe libraries.
+ABySS 2.3.7 abyss-filtergraph (the x-1-rr -> x-2 step of abyss-pe): removes contigs from a contig adjacency graph (ADJ). Order: the contigs listed in removeList; shims (shim = true, default): contigs with in and out edges (smaller degree at most shimMaxDegree, default 1) that add no sequence because the longest in overlap + length + longest out overlap is at most -minOverlap (default 10), each replaced by the edges (u, w) of distance d(u,v) + length + d(v,w) (iterated, lowest degree product / length first); islands shorter than islandLength; tips shorter than tipLength (repeated); contigs shorter than minLength or longer than maxLength; contigs with mean k-mer coverage below minCoverage or at least maxCoverage (the binary also clears already removed or ignored vertices for -C); contigs named in a path of ignorePaths are never removed (except by -C). With fasta, edges whose overlapping sequences disagree are removed. graph = the filtered ADJ graph (written before assembling); with assemble the unambiguous paths (strandSpecific = --SS) are returned in stdout. Compared with the real abyss-filtergraph 2.3.7 on 700 generated graphs (546 change the graph; 311 with FASTA; 281 with --shim-max-degree; 166 with -i; 132 with -r; 274 with paths) and on 80 abyss-pe libraries: graph and standard output byte for byte (R23a, F2146). The 4 of 36 libraries of the R19e corpus whose final unitigs differ from the ABYSS output are explained by this tool.
 
 ## Overview
 
@@ -28,21 +28,21 @@ Verified against apt abyss 2.3.7 on 700 generated graphs (sequence-consistent an
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `adj` | string | Yes | Contig adjacency graph in ADJ format. |
-| `k` | integer | Yes | `-k` k-mer size. |
-| `minCoverage` | number | No | `-c`. (default 0). |
-| `maxCoverage` | number | No | `-C`. (default 0). |
-| `minLength` | integer | No | `-l`. (default 0). |
-| `maxLength` | integer | No | `-L`. (default 0). |
-| `minOverlap` | integer | No | `-m` minimum overlap allowed after a shim is removed. (default 10). |
-| `islandLength` | integer | No | `-T`. (default 0). |
-| `tipLength` | integer | No | `-t`. (default 0). |
-| `shim` | boolean | No | `--shim` / `--no-shim`. (default true). |
-| `shimMaxDegree` | integer | No | `--shim-max-degree`. (default 1). |
-| `assemble` | boolean | No | `--assemble`. (default false). |
-| `strandSpecific` | boolean | No | `--SS`. (default false). |
-| `ignorePaths` | string | No | `-i`: path file text; its contigs are kept. |
-| `removeList` | string | No | `-r`: contig names to remove first. |
-| `fasta` | string | No | Contigs in FASTA format: remove inconsistent edges. |
+| `k` | integer | Yes | -k k-mer size. |
+| `minCoverage` | number | No | -c remove contigs with a mean k-mer coverage below this (default 0). |
+| `maxCoverage` | number | No | -C remove contigs with a mean k-mer coverage of at least this (default 0). |
+| `minLength` | integer | No | -l remove contigs shorter than this (default 0). |
+| `maxLength` | integer | No | -L remove contigs longer than this (default 0). |
+| `minOverlap` | integer | No | -m minimum overlap allowed after a shim is removed (default 10). |
+| `islandLength` | integer | No | -T remove islands shorter than this (default 0). |
+| `tipLength` | integer | No | -t remove tips shorter than this (default 0). |
+| `shim` | boolean | No | --shim / --no-shim (default true). |
+| `shimMaxDegree` | integer | No | --shim-max-degree (default 1). |
+| `assemble` | boolean | No | --assemble: assemble the unambiguous paths. (default: false) |
+| `strandSpecific` | boolean | No | --SS: assemble only forward vertices. (default: false) |
+| `ignorePaths` | string | No | -i: path file text; the contigs of its paths are not removed. |
+| `removeList` | string | No | -r: names (whitespace separated) of contigs to remove first. |
+| `fasta` | string | No | Contigs in FASTA format: remove the edges whose overlap disagrees with the sequences. |
 
 ## Output Schema
 

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "vectorstrip",
+  "serverName": "EmbossMotifs",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run(\"vectorstrip\")",
+  "docRef": "Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Vectorstrip.cs",
+  "description": "EMBOSS 6.6.0 vectorstrip: the cloning vectors removed from the ends of nucleotide sequences. Every sequence is searched for the 5' and the 3' sequence of every vector (the lines 'name five three' of the vectors text, or the one vector of alinker and blinker) with the pattern library (the notations of fuzznuc: IUPAC codes, [..], {..}, ?, (n,m), < and >); the mismatches allowed are mismatch percent of the length of the vector sequence, with bestHits the smallest number that gives a hit. The report out.txt lists the matches and the parts of the sequence that are kept, those are the sequences name_from_N_to_M of the file vs.out (sequence format outputFormat; allSequences: the sequences without a match too). Equals the installed program on 420 runs (vectors files with comments, lines that end in .., blanks and tabs, patterns of every type of the library, the options and the messages of the library; standard output, error stream, exit status and written files byte for byte). B09 WP112, F443.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "The text of the sequence file (any input format of seqret), or a sequence as letters."
+      },
+      "vectors": {
+        "type": "string",
+        "description": "The text of the vectors file: one vector per line, name and the 5' and the 3' sequence separated by blanks or tabs (lines that start with # or end in .. are comments). Without it the vector is alinker and blinker."
+      },
+      "alinker": {
+        "type": "string",
+        "description": "The 5' sequence of the vector when there is no vectors text (-alinker)."
+      },
+      "blinker": {
+        "type": "string",
+        "description": "The 3' sequence of the vector when there is no vectors text (-blinker)."
+      },
+      "mismatch": {
+        "type": "integer",
+        "description": "The maximum percent of mismatches (-mismatch, default 10)."
+      },
+      "bestHits": {
+        "type": "boolean",
+        "description": "Show only the best hits, the ones with the fewest mismatches (-besthits, default true).",
+        "default": true
+      },
+      "allSequences": {
+        "type": "boolean",
+        "description": "Write the sequences without a match to the output too (-allsequences).",
+        "default": false
+      },
+      "outputFormat": {
+        "type": "string",
+        "description": "The sequence output format (-osformat, default fasta)."
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format (-sformat1); default: the program finds the format."
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1 -sreverse1, -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes."
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that the program may read (a file named by a USA)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text of the main output of the program."
+      },
+      "files": {
+        "type": "object",
+        "description": "The other files the program wrote, by name."
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the library printed on the error stream (warnings and errors)."
+      }
+    },
+    "required": [
+      "text",
+      "files",
+      "messages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequence cannot be empty"
+    },
+    {
+      "code": 1002,
+      "message": "The program died: the messages of the library, or an input on which the reference program ends in a signal (refused)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Sequences with a vectors file",
+      "input": {
+        "sequence": ">s1 demo clone\nACGTACGTTTCCCCAAAAGGGGTTTTGATCGATCGG\n>s2 no vector\nCCCCCCCCCCCCCCCCCCCCCC\n",
+        "vectors": "vec1 ACGTACGTTT GATCGATCGG\n# a comment\nvec2 TTTGAC\nbad ..\n"
+      },
+      "output": {
+        "text": "\n\nSequence: s1 \t Vector: vec1\n5' sequence matches:\n\tFrom 1 to 10 with 0 mismatches\n3' sequence matches:\n\tFrom 27 to 36 with 0 mismatches\nSequences output to file:\n\tfrom 11 to 26\n\t\tCCCCAAAAGGGGTTTT\n\tsequence trimmed from 5' end:\n\t\tACGTACGTTT\n\tsequence trimmed from 3' end:\n\t\tGATCGATCGG\n\n\nSequence: s1 \t Vector: vec2\tNo match\n\nSequence: s2 \t Vector: vec1\tNo match\n\nSequence: s2 \t Vector: vec2\tNo match\n",
+        "files": {
+          "vs.out": ">s1_from_11_to_26 demo clone\nCCCCAAAAGGGGTTTT\n"
+        },
+        "messages": []
+      }
+    }
+  ]
+}

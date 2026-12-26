@@ -27,13 +27,7 @@ public class MolToolsToolsRequireNotEmptyGuardTests
     /// </summary>
     private static IEnumerable<TestCaseData> GuardSites()
     {
-        // ---- PrimerDesigner (11 sites) ----
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_primers(v!, 100, 150)),
-            "Template cannot be null or empty.", "template").SetName("design_primers/template");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.evaluate_primer(v!, 0, true)),
-            "Sequence cannot be null or empty.", "sequence").SetName("evaluate_primer/sequence");
+        // ---- PrimerDesigner (7 sites; design_primers / evaluate_primer / primer_dimer / generate_primer_candidates moved to Seqeron.Mcp.OligoThermodynamics, WP80, and are tested there) ----
         yield return new TestCaseData(
             (System.Action<string?>)(v => MolToolsTools.primer_melting_temperature(v!)),
             "Primer cannot be null or empty.", "primer").SetName("primer_melting_temperature/primer");
@@ -50,17 +44,8 @@ public class MolToolsToolsRequireNotEmptyGuardTests
             (System.Action<string?>)(v => MolToolsTools.hairpin_potential(v!)),
             "Sequence cannot be null or empty.", "sequence").SetName("hairpin_potential/sequence");
         yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.primer_dimer(v!, "AAAA")),
-            "First primer cannot be null or empty.", "primer1").SetName("primer_dimer/primer1");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.primer_dimer("AAAA", v!)),
-            "Second primer cannot be null or empty.", "primer2").SetName("primer_dimer/primer2");
-        yield return new TestCaseData(
             (System.Action<string?>)(v => MolToolsTools.three_prime_stability(v!)),
             "Sequence cannot be null or empty.", "sequence").SetName("three_prime_stability/sequence");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.generate_primer_candidates(v!, 0, 60)),
-            "Template cannot be null or empty.", "template").SetName("generate_primer_candidates/template");
 
         // ---- CodonUsageAnalyzer (5 sites) ----
         yield return new TestCaseData(
@@ -105,25 +90,7 @@ public class MolToolsToolsRequireNotEmptyGuardTests
             (System.Action<string?>)(v => MolToolsTools.build_codon_table(v!, "MyOrg")),
             "Reference sequence cannot be null or empty.", "reference_sequence").SetName("build_codon_table/reference_sequence");
 
-        // ---- ProbeDesigner (7 sites) ----
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_probes(v!)),
-            "Target sequence cannot be null or empty.", "target_sequence").SetName("design_probes/target_sequence");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_tiling_probes(v!, 50, 10)),
-            "Target sequence cannot be null or empty.", "target_sequence").SetName("design_tiling_probes/target_sequence");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_antisense_probes(v!)),
-            "mRNA sequence cannot be null or empty.", "mrna_sequence").SetName("design_antisense_probes/mrna_sequence");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_molecular_beacon(v!, 20, 5)),
-            "Target sequence cannot be null or empty.", "target_sequence").SetName("design_molecular_beacon/target_sequence");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.design_probes_primer3(v!)),
-            "Template sequence cannot be null or empty.", "template").SetName("design_probes_primer3/template");
-        yield return new TestCaseData(
-            (System.Action<string?>)(v => MolToolsTools.analyze_oligo(v!)),
-            "Sequence cannot be null or empty.", "sequence").SetName("analyze_oligo/sequence");
+        // ---- ProbeDesigner (1 site; the other six moved to Seqeron.Mcp.OligoThermodynamics, WP80) ----
         yield return new TestCaseData(
             (System.Action<string?>)(v => MolToolsTools.oligo_extinction_coefficient(v!)),
             "Sequence cannot be null or empty.", "sequence").SetName("oligo_extinction_coefficient/sequence");

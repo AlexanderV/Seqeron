@@ -28,19 +28,23 @@
       },
       "minLinks": {
         "type": "integer",
-        "description": "SSPACE -k: minimum number of links (>= 1, default 5)."
+        "description": "SSPACE -k: minimum number of links (>= 1, default 5).",
+        "default": 5
       },
       "maxLinkRatio": {
         "type": "number",
-        "description": "SSPACE -a: maximum link ratio in [0, 1] (default 0.7)."
+        "description": "SSPACE -a: maximum link ratio in [0, 1] (default 0.7).",
+        "default": 0.7
       },
       "orientation": {
         "type": "string",
-        "description": "Library orientation FR (default), RF, FF or RR (mate 1 then mate 2)."
+        "description": "Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).",
+        "default": "FR"
       },
       "minContigLength": {
         "type": "integer",
-        "description": "SSPACE -z: contigs shorter than this are not scaffolded (default 0)."
+        "description": "SSPACE -z: contigs shorter than this are not scaffolded (default 0).",
+        "default": 0
       },
       "insertSizeError": {
         "type": "number",
@@ -48,23 +52,28 @@
       },
       "maximumLikelihoodGaps": {
         "type": "boolean",
-        "description": "Use the GapEst maximum-likelihood gap instead of the truncated mean distance (default false)."
+        "description": "Use the GapEst maximum-likelihood gap instead of the truncated mean distance (default false).",
+        "default": false
       },
       "reportStdDev": {
         "type": "boolean",
-        "description": "Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0)."
+        "description": "Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).",
+        "default": false
       },
       "uniqueOnly": {
         "type": "boolean",
-        "description": "Bowtie -m 1: use only uniquely placed mates (default true); false needs one of the generic placement models."
+        "description": "Bowtie -m 1: use only uniquely placed mates (default true); false needs one of the generic placement models.",
+        "default": true
       },
       "placement": {
         "type": "string",
-        "description": "Read mapping: 'sspace' (default, the SSPACE-Basic mapping step: bowtie -v maxMismatches -m 1 on contig edges; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics), 'bowtie2' (Bowtie 2 end-to-end heuristic search on whole contigs, reads with mismatches and indels are placed; the former default), 'bowtie2-exhaustive' (exhaustive end-to-end placement) or 'bowtie1-exact' (whole-read exact matches on whole contigs)."
+        "description": "Read mapping: 'sspace' (default, the SSPACE-Basic mapping step: bowtie -v maxMismatches -m 1 on contig edges; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics), 'bowtie2' (Bowtie 2 end-to-end heuristic search on whole contigs, reads with mismatches and indels are placed; the former default), 'bowtie2-exhaustive' (exhaustive end-to-end placement) or 'bowtie1-exact' (whole-read exact matches on whole contigs).",
+        "default": "sspace"
       },
       "maxMismatches": {
         "type": "integer",
-        "description": "SSPACE -g (0-3): mismatches allowed per read, only with placement 'sspace' (default 0)."
+        "description": "SSPACE -g (0-3): mismatches allowed per read, only with placement 'sspace' (default 0).",
+        "default": 0
       }
     },
     "required": [

@@ -2,7 +2,7 @@
 
 MCP server — **FASTA/FASTQ/GenBank/EMBL/GFF/BED/VCF parsing, conversion and quality utilities.**
 
-Exposes **60 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **62 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/parsers/`](../../../../docs/mcp/tools/parsers). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Parsers
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Parsers"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (60)
+## Tools (62)
 
 | Tool | Description |
 |------|-------------|

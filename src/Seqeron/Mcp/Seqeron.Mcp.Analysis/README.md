@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **167 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **197 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (167)
+## Tools (197)
 
 | Tool | Description |
 |------|-------------|
@@ -47,13 +47,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `discover_motifs` | Overrepresented k-mers (de novo motif discovery) in a DNA sequence. |
 | `disorder_propensity` | Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues. |
 | `dust_score` | DUST low-complexity score (BLAST-style, triplet-based) for a DNA sequence. |
-| `dyad_analysis` | RSAT dyad-analysis: over-represented spaced dyads M1 n{s} M2 (any / dr / ir / rep) with monad-based expected frequencies, z-scores and binomial occ_P / occ_E / occ_sig… |
 | `entropy_profile` | Shannon entropy in sliding windows along the sequence; optional k-mer (block) entropy (`k`) and trailing partial windows (`includePartialWindow`). |
+| `find_all_longest_repeats` | Every longest repeated substring of a DNA sequence (all length ties) with all positions; `bothStrands` gives the longest repeat classes over both strands (MUMmer repeat-match); IUPAC input accepted (B09 A2-36 / A2-33). |
+| `find_longest_common_region_multi` | Longest substring shared by at least minSupport of N >= 2 sequences (k-common substring, Rosalind LCSM) with its first occurrence in each. |
+| `find_repeat_pairs` | Maximal exact repeated pairs (MUMmer repeat-match list) on the forward strand and as reverse complements. |
 | `find_approximate_direct_repeats` | Finds **all maximal k-mismatch (Hamming) direct repeats** (Kurtz et al. 2000 REPuter; Vmatch -h k): two copies of equal length length at 0-… |
 | `find_approximate_tandem_repeats` | Finds approximate (imperfect / interrupted) tandem repeats with the **Tandem Repeats Finder** model (Benson 1999; TRF 4.10.0 trf File Match… |
 | `find_clump_windows` | (L, t)-clump k-mers with the maximal runs of window starts in which they form clumps (same k-mer set as `find_clumps`). |
 | `find_clumps` | Finds k-mers that occur at least minOccurrences times within any sliding window of size windowSize. |
-| `find_common_regions` | All common regions between two DNA sequences with length >= minLength. |
+| `find_common_regions` | Right-maximal common regions of two DNA sequences: for each start in sequence2 the single longest substring (length >= minLength) that also occurs in sequence1, distinct strings once, with the first occurrence in sequence1. Not every common substring. `mode` (RightMaximal / MaximalExactMatches / MaximalUniqueReference / MaximalUnique = mummer -maxmatch / -mumreference / -mum) and `strands` (mummer -r / -b) (B09 A2-30); IUPAC input accepted. |
 | `find_conserved_clusters` | Gene clusters conserved in all genomes: common intervals, or gene teams when maxGap > 0. |
 | `find_conserved_genes` | Tettelin et al. (2005) gene conservation of one strain in another from ssearch / fasta / tfasty `-m 8` results (>= 50% identity over >= 50% of the gene); ssearch can also be run natively. |
 | `find_degenerate_motif` | Motif search with IUPAC ambiguity codes (N, R, Y, S, W, K, M, B, D, H, V). |
@@ -62,20 +64,50 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_exact_motif` | Exact-match motif positions in a DNA sequence via suffix tree. |
 | `find_inverted_repeats` | Sequences whose two arms are reverse-complement of each other (hairpin candidates). |
 | `find_inverted_repeats_scored` | Finds inverted repeats with EMBOSS einverted (Durbin & Thierry-Mieg 1993; EMBOSS 6.6.0): a local alignment of the sequence against its reve… |
-| `find_known_motifs` | Search for a user-provided set of motifs simultaneously. |
+| `mash_bounds` | Mash error-bounds table (`mash bounds`): error of the Mash / screen distance for sketch sizes 100 - 1 000 000 and distances 0.05 - 0.4. |
+| `mash_dist` | Mash distances of query files to reference files (`mash dist`: -t, -v, -d, -i, -n). |
+| `mash_triangle` | Mash lower-triangular distance matrix or edge list (`mash triangle`: -E, -v, -d, -i, -n). |
+| `mash_screen` | Mash containment of query sketches in a mixture of reads / contigs (`mash screen`: identity, shared-hashes, median-multiplicity, p-value, query-ID, comment; -w, -i, -v). |
+| `mash_taxscreen` | Mash taxscreen: Kraken-style taxonomic report (LCA of the references that share a hash, clade / taxon counts) of a pool of sequences, with names.dmp / nodes.dmp. |
+| `mash_sketch` | Mash sketch file (`mash sketch -o x.msh`: Cap'n Proto `MinHash.capnp`, byte for byte; genomes and read sets, -k -s -S -n -i -r -m -c -g -I -C -l): `msh:` + base64, accepted by the other Mash tools. |
+| `mash_info` | `mash info` of a sketch file: header and table, -H, -t, -c (count histogram), -d (JSON). |
+| `mash_paste` | `mash paste`: one sketch file of several (first file's parameters; incompatible files skipped, larger sketches reduced). |
+| `nucmer_clusters` | MUMmer nucmer anchor clustering (`mummer -mum|-mumreference|-maxmatch | mgaps`: unique / maximal matches joined by diagonal difference and separation, cut into maximum-score chains); 700 related pairs equal the installed nucmer 3.23 pipeline (B09 A3-9a). |
+| `nucmer` | MUMmer 3.23 nucmer: the whole pipeline (anchors, mgaps clusters, postnuc banded Smith-Waterman extension), the .delta file byte for byte (434 runs, all option families). |
+| `delta_filter` | MUMmer 3.23 delta-filter: keeps the alignments of a delta file that survive -i -l -u -q -r -g -m -1 (rand() seeded with 1, as the program). |
+| `show_coords` | MUMmer 3.23 show-coords: the alignment coordinates of a delta file (table, tab-delimited, btab; -b -c -d -H -I -k -l -L -o -q -r -T -B -g -G -w). |
+| `show_aligns` | MUMmer 3.23 show-aligns: the alignments of one reference / query pair drawn as three rows (^ under a difference, . for an indel). |
+| `show_snps` | MUMmer 3.23 show-snps: substitutions and indels of a nucmer delta file with buffer, distance, conflict counts and context. |
+| `show_diff` | MUMmer 3.23 show-diff: breaks, gaps, jumps, inversions, duplications and sequence jumps read off the many-to-many mapping of a delta file. |
+| `show_tiling` | MUMmer 3.23 show-tiling: tiles the aligned query contigs on the reference (path, alignments, XML, contig list, unusable contigs, pseudo molecule). |
+| `dnadiff` | MUMmer 3.23 dnadiff: nucmer --maxmatch + delta-filter + show-coords / show-snps / show-diff and the report of two sequence sets. |
+| `mummer` | MUMmer mummer: maximal exact matches (-mum / -mumreference / -maxmatch, -n -l -b -r -s -c -F -L), byte for byte. |
+| `promer` | MUMmer promer: six-frame amino-acid alignments (BLOSUM 45 / 62 / 80) of two DNA files, delta file byte for byte. |
+| `mummer_gaps` | MUMmer gaps: longest consistent set of matches and the others (mgaps format), byte for byte. |
+| `delta2blocks` | MUMmer delta2blocks: alignments of a nucmer delta file as CIGAR lines (M / X / I / D). |
+| `mummer_annotate` | MUMmer mummer-annotate: edit-distance alignment of the gaps of a gaps file with the error counts. |
+| `run_mummer1` | MUMmer run-mummer1: mummer -mum -l 20 -r | gaps | mummer-annotate script, files .out .gaps .align .errorsgaps. |
+| `run_mummer3` | MUMmer run-mummer3: mummer -mumreference -b -l 20 | mgaps | combineMUMs script, files .out .gaps .align .errorsgaps. |
+| `repeat_match` | MUMmer repeat-match: maximal exact repeats (-n -f -t -E -V) in the order of the program's suffix tree, byte for byte. |
+| `exact_tandems` | MUMmer exact-tandems: exact tandem repeats (repeat-match -t | sort | awk), the intended pipeline and the script as installed. |
+| `mapview` | MUMmer mapview: FIG maps of show-coords -rl / mgaps alignments with genes (-d -f -m -n -p -v -x1 -x2 -g -I -Ir), byte for byte. |
+| `mummerplot` | MUMmer mummerplot: gnuplot script and data files of delta / cluster / mummer / tiling alignments (every option), byte for byte. |
+| `delta2maf` | MUMmer delta2maf: nucmer alignments as MAF (a score / s lines), byte for byte. |
+| `nucmer2xfig` | MUMmer nucmer2xfig: xfig plot of a show-coords -c -l file, byte for byte. |
+| `combine_mums` | MUMmer combineMUMs: extension and alignment of the mgaps clusters (-D -e -n -N -q -r -S -t -v -x -W), byte for byte. |
 | `find_longdust_regions` | Finds low-complexity regions with **longdust** (Li & Li 2025; port of lh3/longdust 1.4-r97 ld_dust1/ld_dust2, MIT) — the k-mer generalisati… |
+| `find_longest_common_region_mismatches` | Longest common substring with at most k mismatches (k-mismatch LCS) of two DNA sequences, optionally against the reverse complement (B09 A2-30). |
 | `find_low_complexity_intervals` | Returns the **SDUST** low-complexity intervals (Morgulis et al. 2006; symmetric DUST) as 0-based half-open [start, end) pairs in ascending… |
 | `find_low_complexity_regions` | Entropy-thresholded contiguous low-complexity DNA regions. |
 | `find_microsatellites` | Short Tandem Repeats (STRs): 1-6 bp motif units repeated consecutively. |
-| `find_motif` | All exact occurrences of a motif (case-insensitive) in a DNA sequence via suffix tree. |
 | `find_motif_by_pattern` | Find all (overlapping) regex pattern matches in a protein sequence. |
 | `find_motif_by_prosite` | Convert a PROSITE pattern to regex internally, then scan a protein sequence. |
-| `find_open_reading_frames` | ORFs in all 6 frames (3 forward + 3 reverse-complement) starting ATG and ending TAA/TAG/TGA. |
+| `find_open_reading_frames` | ORFs in all 6 frames (3 forward + 3 reverse-complement) from a start codon (default ATG) to the first in-frame stop of the chosen genetic code (default Standard TAA/TAG/TGA); nested ORFs, optional alternative starts / partial ORFs / NCBI ORFfinder 0.4.3 options measured on the binary (`ignoreNested` -n, `regionStart/End` -b/-e, `strand`, `orfFinderMinLength` -ml, tables 27/28/31) and length convention; coordinates in the scanned strand and on the input; IUPAC input (N runs) accepted — an ambiguous codon is a stop only when every concrete codon is, never a start. |
 | `find_orthologs` | Reciprocal-best-hit ortholog pairs between two genomes by k-mer similarity. |
 | `find_paralogs` | Within-genome paralog pairs (mutual best 5-mer hits). |
 | `search_homology_hits` | All-hit protein (BLASTP-like) or nucleotide (BLASTN-like) search of genes against genes. |
 | `find_inparanoid_groups` | InParanoid ortholog groups with in-paralogs and confidence values (built-in search or precomputed hits). |
-| `find_palindromes` | Sequences identical to their reverse complement (restriction-site candidates). |
+| `find_palindromes` | Sequences identical to their reverse complement (restriction-site candidates); only A/C/G/T pair, windows with N / IUPAC codes are never reported. |
 | `find_promoter_elements_by_matrix` | Scan a DNA sequence with the four Bucher (1990) promoter weight matrices (TATA box, cap/Inr, CCAAT box, GC box). cutoff "fpr" (default): JAS… |
 | `find_protein_domains` | Detect common protein domains with EXACT PROSITE patterns: zinc finger C2H2 (PS00028), WD-repeats (PS00678), protein kinase ATP-bindin… |
 | `find_protein_domains_hmm` | SH3, PDZ and WD40 domains by the bundled Pfam profile HMMs (hmmsearch --cut_ga), with E-values. |
@@ -84,7 +116,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_reciprocal_best_hits` | Reciprocal best hits (RBH) by 5-mer similarity, or by protein or nucleotide (BLASTN) alignment bit score. |
 | `find_regulatory_elements` | Scan for built-in regulatory motifs (TATA, CAAT, GC-box, Kozak, Shine-Dalgarno, poly(A), E-box, AP-1, NF-κB, CREB). |
 | `find_regulatory_elements_both_strands` | Strand-annotated scan of the built-in regulatory library: every element on the given strand, plus the orientation-independent elements (CAA… |
-| `find_repeats` | All repeated substrings of length >= minLength in a DNA sequence, with their positions. |
+| `find_repeats` | Repeated substrings of a DNA sequence with all 0-based positions (overlaps counted): every distinct substring of length >= minLength occurring at least twice (default), or only Gusfield maximal repeats (`maximalOnly`). `bothStrands` reports repeat classes over both strands (B09 A2-33); IUPAC input accepted (B09 A2-35). |
 | `find_reverse_complement_repeats` | Finds **maximal exact reverse-complement repeat pairs**: copy 1 at firstPosition and copy 2 at secondPosition (both 0-based, firstPosition… |
 | `find_rna_inverted_repeats` | Finds antiparallel complementary regions (potential RNA hairpin stems). |
 | `find_shared_motifs` | k-mers present in at least minSequences of the input DNA sequences. |
@@ -93,18 +125,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_stem_loops` | Enumerates hairpin stem-loop candidates with stem, loop, and Turner 2004 free energy. |
 | `find_supermaximal_repeats` | Finds **supermaximal repeats** (Gusfield 1997 §7.12.1; Vmatch -supermax): maximal repeats that never occur as a substring of another maxima… |
 | `find_syntenic_blocks` | Collinear runs of orthologous genes between two genomes. |
-| `find_tandem_repeats` | Consecutive repeating units (e.g., ATGATGATG) of unit-length >= minUnitLength repeated >= minRepetitions times. |
+| `find_tandem_repeats` | Exact tandem repeats (e.g., ATGATGATG): maximal runs of a primitive unit (minUnitLength..maxUnitLength) repeated >= minRepetitions times; IUPAC input accepted (units must be A/C/G/T only); approximate repeats: `find_approximate_tandem_repeats`. `canonicalRotation` reports the least rotation of each unit (B09 A2-34). |
 | `flush_coaxial_stacking` | Coaxial stacking energy for two RNA helices with no intervening unpaired bases. |
 | `gc_content_profile` | GC content in sliding windows along the sequence (`fraction=true` for [0,1]; `ambiguityMode=remove\|ignore\|weighted` for Biopython gc_fraction; `includePartialWindow`). |
 | `gc_skew` | Whole-sequence GC skew = (G - C) / (G + C). |
 | `generate_all_kmers` | Enumerate the entire k-mer space for an alphabet (default "ACGT"); result size alphabet.Length^k, at most 1,048,576 (4^10) k-mers per call. |
 | `generate_cavener_consensus` | Degenerate IUPAC consensus of aligned equal-length DNA sequences by the Cavener (1987) rules (TRANSFAC / Biopython degenerate_consensus): s… |
 | `generate_consensus` | IUPAC consensus sequence from aligned equal-length DNA sequences: bases above the per-position inclusion threshold (default >25%) form the NC-IUB symbol; if none passes, the tied most frequent bases. |
-| `generate_decipher_consensus` | Consensus with Bioconductor DECIPHER ConsensusSequence semantics (DNA, RNA or protein): at each position the least frequent characters are dropped while they represent less than 'threshold'… |
 | `generate_dot_plot` | Dot plot of two sequences: matching words (dottup) or windowed substitution scores (dotmatcher). |
 | `generate_dumb_consensus` | Majority-threshold consensus with Biopython SummaryInfo.dumb_consensus semantics: per column the most frequent non-gap residue is emitted i… |
-| `generate_emboss_consensus` | Scoring-matrix plurality consensus of an alignment, identical to EMBOSS 6.6.0 'cons' (EDNAFULL for nucleotides, EBLOSUM62 for proteins; N/X where no residue reaches the plurality; residueType 'auto', padRaggedRows)… |
-| `generate_random_rna` | Random RNA sequence with a target GC content. |
 | `hairpin_loop_energy` | Free energy of an RNA hairpin loop (Turner 2004 with special tri/tetra/hexaloops, terminal mismatch, all-C and special-GU adjustments). |
 | `hmmalign` | Align protein sequences to one HMMER3 profile HMM (hmmalign 3.4). |
 | `hmmsearch` | Search protein sequences with one or more HMMER3 profile HMMs (hmmsearch 3.4 options and defaults). |
@@ -126,7 +155,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `mismatch_coaxial_stacking` | Mismatch-mediated coaxial stacking energy: terminal mismatch + base + WC/GU bonus. |
 | `most_frequent_kmers` | Returns all k-mers tied for the maximum occurrence count; optional `canonical` (jellyfish count -C) / `acgtOnly`. |
 | `multibranch_loop_energy` | Free energy of an RNA multibranch loop (Turner 2004 affine model: offset + asymmetry + helix term + stacking + strain). |
-| `oligo_analysis` | RSAT oligo-analysis over-representation of the k-mers of one DNA sequence (or a set with extraSequences): occurrences, expected frequency under a background model (equipr… |
+| `alignment_summary_info` | Bio.Align.AlignInfo.SummaryInfo of Biopython 1.79: consensus, replacement dictionary, PSSM, information content; equal to the Biopython test values. |
+| `msa_conservation` | Capra and Singh (2007) column conservation: Jensen-Shannon divergence (default), Shannon entropy, property / relative entropy, sum of pairs; window, gap penalty, Henikoff weights. |
 | `parse_dot_bracket` | Parses dot-bracket notation into a list of base-pair coordinates. |
 | `predict_chou_fasman` | Propensity profile: per-window mean Chou-Fasman helix/sheet/turn parameters (window 1 = per residue); not an assignment (see `chou_fasman_assign`). |
 | `predict_coiled_coils` | Coiled-coil regions by the COILS method (probability per region). |
@@ -140,27 +170,17 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_transmembrane_helices` | Transmembrane segments from the Kyte-Doolittle profile, or TopPred (`method="toppred"`) with ranked membrane topologies. |
 | `prosite_expected_matches` | Expected number of random matches of a PROSITE pattern in a given number of residues (ScanProsite statistic). |
 | `prosite_to_regex` | Translate a PROSITE pattern string to a .NET regex string. |
-| `pseudoknot_orders` | Assign pseudoknot orders to RNA base pairs and render dot-bracket-letter notation. |
 | `pwm_score_pvalue` | Exact p-value of a PWM score, P(S >= score) for a random background word (i.i.d. or order-m Markov table; TFM-Pvalue search options, exhaustive mode), or the exact score threshold of a p-value (smallest word score t with P(S >= t) <= pValue) — Touzet & Varré 2007 TFM-Pvalue… |
 | `pwm_score_thresholds` | Score thresholds of a PWM from its discretised score distribution (Biopython Bio.motifs.thresholds.ScoreDistribution): background false-pos… |
 | `reversal_distance` | Exact reversal distance between two gene orders: unsigned (branch and bound) or, with `signed`, Hannenhalli-Pevzner; linear or circular; optional sorting scenario. |
 | `rna_complement_base` | Returns the RNA complement of a single base (Biopython `complement_rna`): A↔U, G↔C, T→A, IUPAC ambiguity codes complemented. |
 | `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
-| `rna_mfe_structure` | Minimum-free-energy RNA secondary structure (RNAfold counterpart). |
-| `rna_partition_function` | McCaskill equilibrium partition function of an RNA on the Turner 2004 model (ViennaRNA `RNAfold -p` counterpart). |
-| `rna_pseudoknot_structure` | MFE RNA structure that may contain canonical H-type pseudoknots (pknotsRG class). |
-| `rna_region_accessibility` | Probability that a contiguous RNA region is entirely unpaired in the equilibrium ensemble (structural accessibility), with its opening energy. |
-| `rna_structure_energy` | Turner 2004 free energy of a given RNA secondary structure (RNAeval counterpart). |
-| `rna_structure_probability` | Boltzmann probability of one RNA structure within its equilibrium ensemble. |
-| `rna_to_dot_bracket` | Render a base-pair set as dot-bracket(-letter) notation. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
-| `rna_windowed_accessibility` | RNAplfold local partition function: window-averaged probability that a u-nucleotide region ending at each position is unpaired, plus window-averaged base-pair probabilities. |
 | `scan_prosite_database` | Scan a protein against the patterns and profiles of a prosite.dat file you supply (ps_scan -d, with -s, -p and -l). |
 | `scan_prosite_profile` | Search a sequence with one PROSITE generalized profile you supply as text (pfsearch / pfscan). |
 | `scan_with_alphabet_pwm` | Build a PWM over an arbitrary alphabet from aligned instances (as create_alphabet_pwm) and score every window of a sequence (Biopython pssm.calculate rule)… |
 | `scan_with_pwm` | Scan a DNA sequence with a 4×L Position Weight Matrix; |
 | `scan_with_pwm_both_strands` | Scan both strands of a DNA sequence with a 4×L PWM (rows A,C,G,T), as Biopython pssm.search(both=True): minus strand scored with the revers… |
-| `shared_motifs_significance` | RSAT oligo-analysis matching-sequence statistics: k-mers (or reverse-complement pairs) present in at least minSequences of the input DNA se… |
 | `spaced_word_distance` | Multiple-pattern spaced-word distance (Leimeister et al. 2014): mean over equal-weight patterns of the per-pattern word-vector distance (euclidean, jensen_shannon, euclidean_counts, …), or `ev` = spaced -d EV evolutionary distance (Morgenstern et al. 2015). Optional `acgtOnly` (spaced's reader and N-word rule; non-letters deleted) and `bothStrands` (spaced default reverse-complement mode). |
 | `standardize_repeat_motif` | Standardizes a repeat unit two ways. canonicalClass — the MISA repeat-type class "considering sequence complementary" (misa.pl .statistics,… |
 | `stem_energy` | Free energy of an RNA stem (Turner 2004 nearest-neighbor stacking + AU/GU terminal penalties). |
@@ -171,6 +191,16 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `validate_dot_bracket` | Validates that all bracket symbols in a dot-bracket string are balanced. |
 | `windowed_complexity` | Sliding-window Shannon entropy + linguistic complexity for a DNA sequence. |
 | `windowed_gc_skew` | Sliding-window GC skew along a sequence; |
+| `generate_random_rna` | Random RNA sequence (A, C, G, U) of a given length and GC fraction; deterministic with a seed. |
+| `pseudoknot_orders` | Pseudoknot order of every base pair (biotite structure.pseudoknots / Smit et al. 2008: iterated maximum nested subset; Antczak et al. 2018 orders), t… |
+| `rna_mfe_structure` | Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE… |
+| `rna_partition_function` | McCaskill partition function on the Turner 2004 model (ViennaRNA RNAfold -p counterpart): Z, ensemble free energy, base-pair and unpaired probabiliti… |
+| `rna_pseudoknot_structure` | MFE structure that may contain canonical H-type pseudoknots (pknotsRG-mfe class csr-PK over the Turner 2004 d2 model, minimum-energy knot helices, op… |
+| `rna_region_accessibility` | Probability that a contiguous RNA region is entirely unpaired in the McCaskill ensemble (Turner 2004), Z_open/Z (RNAplfold -u with W, L >= n), and it… |
+| `rna_structure_energy` | Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d… |
+| `rna_structure_probability` | Boltzmann probability exp((G_ensemble - E_structure)/RT) of one structure in the McCaskill ensemble (ViennaRNA pr_structure). |
+| `rna_to_dot_bracket` | Dot-bracket(-letter) rendering of a base-pair set, ViennaRNA vrna_db_from_ptable family assignment; inverse of parse_dot_bracket. |
+| `rna_windowed_accessibility` | RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -… |
 | `classify_disorder_flavor` | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. |
 | `disorder_flavor_subregions` | MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. Without disorderedRegions the TOP-IDP regions of predict_disorder are used (the MobiDB-lite consensus itself is predict_mobidb_lite_consensus); wholeSequence annotates every residue. The low-complexity track defaults to SEG (12, 2.2, 2.5). |
 | `predict_iupred2_long` | IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables. |

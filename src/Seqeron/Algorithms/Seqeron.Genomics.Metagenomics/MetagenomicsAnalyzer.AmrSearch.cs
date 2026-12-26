@@ -81,6 +81,7 @@ public static partial class MetagenomicsAnalyzer
         {
             CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None,
             WordSize = 5,
+            CompressedAlphabet = true,
             EffectiveDatabaseLength = AmrBlastDatabaseSize,
             MaxEValue = AmrBlastEValue,
             MaxTargetSequences = AmrBlastMaxTargets,

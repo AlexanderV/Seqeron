@@ -25,18 +25,18 @@ The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text fro
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `asqg` | string | No | ASQG file text (sga overlap output, tab-separated records). (default: ) |
-| `minOverlap` | integer | No | sga assemble -m: overlaps with a smaller match are not loaded (default 0). (default: 0) |
-| `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. (default: 128) |
+| `asqg` | string | Yes | ASQG file text (sga overlap output, tab-separated records). |
+| `minOverlap` | integer | No | sga assemble -m: overlaps with a smaller match are not loaded (default 0). |
+| `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. |
 | `exactMode` | boolean | No | --exact (0.10.15 default true): containment removal without remodelling. (default: true) |
-| `trimRounds` | integer | No | -x number of SGTrimVisitor rounds (default 10). (default: 10) |
-| `trimLength` | integer | No | -l minimum branch length of the trim visitor (default 300). (default: 300) |
-| `smoothingRounds` | integer | No | -b SGSmoothingVisitor rounds (default 3). (default: 3) |
-| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns of a removed bubble branch (default 0.05f). (default: 0.05) |
-| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). (default: 0.01) |
-| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). (default: 20) |
-| `resolveSmallRepeatLength` | integer | No | -r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor). (default: -1) |
-| `hashOrder` | boolean | No | Model the vertex hash order of the real program (default true); false = ascending id order. (default: true) |
+| `trimRounds` | integer | No | -x number of SGTrimVisitor rounds (default 10). |
+| `trimLength` | integer | No | -l minimum branch length of the trim visitor (default 300). |
+| `smoothingRounds` | integer | No | -b SGSmoothingVisitor rounds (default 3). |
+| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns of a removed bubble branch (default 0.05f). |
+| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). |
+| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). |
+| `resolveSmallRepeatLength` | integer | No | -r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor). |
+| `hashOrder` | boolean | No | Model the vertex hash order of the real program (default true); false = ascending id order. |
 
 ## Output Schema
 

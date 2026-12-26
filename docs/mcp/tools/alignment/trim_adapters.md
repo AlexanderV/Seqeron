@@ -26,21 +26,21 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | string[] | Yes | Read sequences. |
-| `adapters` | object[] | Yes | Adapters `{sequence, type?, errorRate?, minOverlap?, rightmost?, name?, indels?, anywhere?}` (may be empty when `cutadaptAdapters` is given); type = back (default) / front / anywhere / noninternal_back / noninternal_front / anchored_back / anchored_front. Only the best match per round is removed. |
-| `errorRate` | number | No | Maximum error rate (cutadapt -e); a value >= 1 is a number of errors converted per adapter to a rate. (default: 0.1) |
-| `minOverlap` | integer | No | Minimum overlap (cutadapt -O, >= 1); ignored for anchored adapters. (default: 3) |
-| `times` | integer | No | Maximum removal rounds per read (cutadapt --times). (default: 1) |
-| `indels` | boolean | No | Allow insertions/deletions (false = --no-indels). (default: true) |
-| `adapterWildcards` | boolean | No | IUPAC codes in the adapters (false = cutadapt -N). (default: true) |
-| `readWildcards` | boolean | No | IUPAC codes in the reads (--match-read-wildcards). (default: false) |
-| `action` | string | No | cutadapt `--action`: `trim` (default), `retain`, `mask`, `lowercase`, `crop` or `none` (report only). `retain`/`crop` need `times` = 1; `crop` is rejected when a linked adapter matches. |
-| `cutadaptAdapters` | string[] | No | cutadapt option strings `-a SPEC` / `-g SPEC` / `-b SPEC`; SPEC = `[name=]ADAPTER[;e=..;o=..;indels\|noindels;anywhere;rightmost;required\|optional]`, linked `ADAPTER1...ADAPTER2` (`-a`: only anchored/non-internal parts required, `-g`: both), `...ADAPTER`, `ADAPTER...`, `X{n}`, `file:NAME`, `^file:NAME`, `file$:NAME`. |
-| `adapterFiles` | object[] | No | `{path, content}` FASTA texts for the `file:` notation (`path` = the NAME after `file:`; no file-system access). |
-| `revcomp` | boolean | No | cutadapt `--revcomp`: search the read and its reverse complement; the higher total score wins (ties: original). (default: false) |
-| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (`kmer_heuristic.py`; default true = the real tool, verified against cutadapt 4.4). It skips an adapter when none of its required k-mers occurs at the required read position, which also rejects a few alignable reads (a read lying completely inside a `-b` adapter; a 5' insertion shifting the second chunk out of its window). false = plain aligner. (default: true) |
+| `adapters` | object[] | Yes | Adapters {sequence, type (back\|front\|anywhere\|noninternal_back\|noninternal_front\|anchored_back\|anchored_front, default back), errorRate?, minOverlap?, rightmost?}; only the best match per round is removed. |
+| `errorRate` | number | No | Maximum error rate (cutadapt -e, default 0.1); a value >= 1 is a number of errors converted per adapter to a rate. (default: 0.1) |
+| `minOverlap` | integer | No | Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1); ignored for anchored adapters. (default: 3) |
+| `times` | integer | No | Maximum adapter removal rounds per read (cutadapt --times, default 1). (default: 1) |
+| `indels` | boolean | No | Allow insertions and deletions (default true; false = --no-indels). |
+| `adapterWildcards` | boolean | No | Interpret IUPAC codes in the adapters (default true; false = cutadapt -N: plain upper-case ASCII comparison). |
+| `readWildcards` | boolean | No | Interpret IUPAC codes in the reads (cutadapt --match-read-wildcards, default false). (default: false) |
+| `action` | string | No | cutadapt --action: 'trim' (default, remove the adapter), 'retain' (trim but keep the adapter), 'mask' (replace the part that would be removed by N), 'lowercase', 'crop' (keep only the adapter-aligned read part) or 'none' (only report matches). retain/crop need times = 1; crop does not work with linked adapters. |
+| `cutadaptAdapters` | string[] | No | cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels\|noindels;anywhere;rightmost;required\|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'. |
+| `adapterFiles` | object[] | No | FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access). |
+| `revcomp` | boolean | No | cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true). (default: false) |
+| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner. |
 | `adapterIndex` | boolean | No | cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last. |
-| `cutadapt44Index` | boolean | No | Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. |
-| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x). |
+| `cutadapt44Index` | boolean | No | Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. (default: false) |
+| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does: leading adapter deletions cost an error but no score, and with errorRate >= 1 the k-mer pre-filter lets through reads that 5.x skips. Default false (cutadapt 5.x). (default: false) |
 
 ## Output Schema
 

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijn",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L363",
-  "description": "Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model. Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs.",
+  "description": "Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs. Arcs are Velvet's read-consecutive arcs by default (arcsFromReadAdjacencyOnly = true: a (k-1)-overlap that no read spans is not an arc); arcsFromReadAdjacencyOnly = false gives the textbook k-mer-composition graph with all (k-1)-overlaps (Rosalind BA3K/BA3M; reads of exactly k bases).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,12 +16,12 @@
       },
       "kmerSize": {
         "type": "integer",
-        "description": "K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement).",
+        "description": "K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). Default 31: a Seqeron convenience, velveth has no default.",
         "default": 31
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Minimum contig length to keep (bp). Default (omitted) 2k - 1 = Velvet velvetg -min_contig_lgth default (run2.c:580-583; contigs of at least k k-mers)."
+        "description": "Minimum contig length to keep (bp). Default null = 2k - 1, Velvet velvetg -min_contig_lgth default (run2.c:580-583: nodes of at least k k-mers; the help text says 2k)."
       },
       "includeReverseComplement": {
         "type": "boolean",
@@ -90,11 +90,12 @@
       },
       "velvethHashLength": {
         "type": "boolean",
-        "description": "Use the hash length velveth really uses (run.c): kmerSize above 31 -> 31, even -> k-1; the default minimum contig length 2k-1 follows the used k. Default true since R21a (velveth always does this); false = kmerSize exactly as given (an even k then uses the k-mer route, k above 31 stays)."
+        "description": "Use the hash length velveth really uses (run.c): a kmerSize above 31 is reduced to 31 and an even one is decremented (\"Velvet can't work with even length k-mers ... We'll use k-1\"), the default minimum contig length 2k-1 follows the used k. Default true since R21a (as velveth always does); false = kmerSize exactly as given (an even k then uses the k-mer route, k above 31 stays).",
+        "default": true
       },
       "engine": {
         "type": "string",
-        "description": "Assembler: \"velvet\" (default; the Velvet-model options apply) or \"abyss\" = the ABySS 2.3.7 ABYSS k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting). Only kmerSize and the abyss* options are used then; contigs are reported once per strand pair, sorted. Verified against the real binary (apt abyss 2.3.7) on 150 generated read sets and 36 abyss-pe libraries.",
+        "description": "Assembler: \"velvet\" (default; the Velvet-model options above apply) or \"abyss\" = the ABySS 2.3.7 `ABYSS` k-mer assembler (distinct k-mers, adjacency of every (k-1)-overlap, erosion of blunt ends, tip trimming, low-coverage contig removal, bubble popping, branch-point splitting); only kmerSize and the abyss* options are used then, contigs are reported once per strand pair in sorted order. Verified against the real binary (apt abyss 2.3.7).",
         "default": "velvet"
       },
       "abyssErode": {
@@ -115,7 +116,7 @@
       },
       "abyssKmerCoverage": {
         "type": "integer",
-        "description": "engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times.",
+        "description": "engine=abyss, ABYSS --kc: remove k-mers seen fewer than this many times (default 0).",
         "default": 0
       },
       "abyssBubbleLength": {
@@ -129,7 +130,8 @@
       },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
-        "description": "Velvet engine: the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text."
+        "description": "Velvet engine: the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190; differs only for reads with an A^k stretch). Default true (the real binary); false = the published guarded text.",
+        "default": true
       }
     },
     "required": [

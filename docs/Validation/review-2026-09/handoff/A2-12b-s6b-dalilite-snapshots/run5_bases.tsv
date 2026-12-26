@@ -1,0 +1,24 @@
+# run5_bases.tsv: hosts / directories that the pages of runs 3 and 4 LINK TO but that no earlier run asked (`dali` links of the 637 saved pages, resolved against the page URL; made by scripts/alignment/analyse_dalilite_snapshots_run4.py facts, B09 WP92).
+# Columns: kind (cdx | matrix), URL, [regex on the original URL for the CDX page query: Java regex, applied with filter=original:<regex>].
+#  cdx    = CDX query with matchType=prefix: (1) archive extensions, (2) HTTP 200 text pages (optionally filtered); the pages are read at their exact capture, their links followed one level.
+#  matrix = HEAD probe at web/2008id_/<base><name> for the 91 release names (DaliLite_<v>.tar.gz ... DaliLite.v5.tar.gz): a 404 there means NO capture of that exact URL at any date.
+# The 2004 home of DaliLite 2.1 (Feb 2004; "Click here to download the files after signing the license agreement", link DaliLite.tar.gz, probed 404 in run 4) was on www.bioinfo.biocenter.helsinki.fi:8080.
+cdx	http://www.bioinfo.biocenter.helsinki.fi:8080/
+cdx	http://www.bioinfo.biocenter.helsinki.fi/dali/
+cdx	http://bioinfo.biocenter.helsinki.fi:8080/
+cdx	http://www2.ebi.ac.uk/DaliLite/
+cdx	http://www2.ebi.ac.uk/dali/	.*([Dd]ali[Ll]ite|[Dd]ownload|[Ll]icen[cs]e|README|INSTALL|[Ss]oftware|dali_lite|index\.html).*
+cdx	http://www2.embl-ebi.ac.uk/dali/	.*([Dd]ali[Ll]ite|[Dd]ownload|[Ll]icen[cs]e|README|INSTALL|[Ss]oftware|dali_lite|index\.html).*
+cdx	http://www.embl-ebi.ac.uk/dali/
+cdx	http://ekhidna.biocenter.helsinki.fi:9801/
+cdx	http://jura.ebi.ac.uk:8181/holm/
+matrix	http://www.bioinfo.biocenter.helsinki.fi:8080/dali/DaliLite/
+matrix	http://www.bioinfo.biocenter.helsinki.fi:8080/dali/
+matrix	http://www.bioinfo.biocenter.helsinki.fi:8080/dali/downloads/
+matrix	http://www.bioinfo.biocenter.helsinki.fi/dali/DaliLite/
+matrix	http://www2.ebi.ac.uk/dali/DaliLite/
+matrix	http://www2.ebi.ac.uk/DaliLite/
+matrix	http://www2.embl-ebi.ac.uk/dali/DaliLite/
+matrix	http://www.embl-ebi.ac.uk/dali/DaliLite/
+matrix	http://ekhidna.biocenter.helsinki.fi:9801/dali_lite/downloads/
+matrix	http://ekhidna.biocenter.helsinki.fi:9801/dali/

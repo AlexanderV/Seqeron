@@ -132,13 +132,25 @@ public record ChouFasmanAssignResult(string Assignment);
 // ================================
 
 /// <summary>A repeated region with all its occurrence positions.</summary>
-public record RepeatItem(string Sequence, int[] Positions, int Length, int Count);
+public record RepeatItem(
+    string Sequence,
+    int[] Positions,
+    int Length,
+    int Count,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int[]? ReversePositions = null);
 
 /// <summary>Result of <c>find_repeats</c>.</summary>
 public record FindRepeatsResult(RepeatItem[] Items);
 
 /// <summary>A consecutive tandem repeat.</summary>
-public record TandemRepeatItem(string Unit, int Position, int Repetitions, int TotalLength);
+public record TandemRepeatItem(
+    string Unit,
+    int Position,
+    int Repetitions,
+    int TotalLength,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? OriginalUnit = null);
 
 /// <summary>Result of <c>find_tandem_repeats</c>.</summary>
 public record FindTandemRepeatsResult(TandemRepeatItem[] Items);
@@ -146,23 +158,78 @@ public record FindTandemRepeatsResult(TandemRepeatItem[] Items);
 /// <summary>Positions of motif occurrences.</summary>
 public record MotifPositionsResult(int[] Positions);
 
-/// <summary>Map of motif → matching positions for hits with at least one match.</summary>
-public record FindKnownMotifsResult(Dictionary<string, int[]> Matches);
+/// <summary>
+/// Map of motif → forward-strand hit positions (<c>Matches</c>) and, with <c>bothStrands</c>, motif → forward-strand
+/// window starts matching the motif's reverse complement (<c>ReverseMatches</c>, empty otherwise); only motifs with a hit.
+/// With <c>mismatches</c> &gt; 0, <c>MatchMismatches</c> / <c>ReverseMismatches</c> hold, parallel to <c>Matches</c> /
+/// <c>ReverseMatches</c>, the Hamming distance of each hit (absent for the exact search).
+/// </summary>
+public record FindKnownMotifsResult(
+    Dictionary<string, int[]> Matches,
+    Dictionary<string, int[]>? ReverseMatches = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Dictionary<string, int[]>? MatchMismatches = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Dictionary<string, int[]>? ReverseMismatches = null);
 
 /// <summary>A common region between two sequences.</summary>
-public record CommonRegionItem(string Sequence, int PositionInFirst, int PositionInSecond, int Length);
+public record CommonRegionItem(
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Sequence,
+    int PositionInFirst,
+    int PositionInSecond,
+    int Length,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsReverseComplement = false);
 
 /// <summary>Result of <c>find_common_regions</c>.</summary>
 public record FindCommonRegionsResult(CommonRegionItem[] Items);
 
-/// <summary>An open reading frame.</summary>
+/// <summary>A longest common substring of several sequences (<c>find_longest_common_region_multi</c>): the string, its first 0-based occurrence in every sequence (-1 = absent) and the number of sequences that contain it.</summary>
+public record MultiCommonRegionItem(string Sequence, int[] Positions, int Length, int Support);
+
+/// <summary>Result of <c>find_longest_common_region_multi</c>: every distinct longest common string and their common length.</summary>
+public record FindLongestCommonRegionMultiResult(MultiCommonRegionItem[] Items, int Length);
+
+/// <summary>A maximal repeated pair (<c>find_repeat_pairs</c>): forward-strand starts of both copies, length, spacing and whether the second copy is the reverse complement of the first.</summary>
+public record RepeatPairItem(
+    int FirstPosition,
+    int SecondPosition,
+    int Length,
+    int Spacing,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsReverseComplement = false);
+
+/// <summary>Result of <c>find_repeat_pairs</c>.</summary>
+public record FindRepeatPairsResult(RepeatPairItem[] Items);
+
+/// <summary>Result of <c>find_all_longest_repeats</c>: every longest repeat with all its positions.</summary>
+public record FindAllLongestRepeatsResult(RepeatItem[] Items, int Length);
+
+/// <summary>A hit of <c>find_pattern_hits</c>: the pattern that matched (its name), the 0-based forward-strand start, the length, the strand and the mismatch count.</summary>
+public record PatternHitItem(string Pattern, int Position, int Length, string Strand, int Mismatches);
+
+/// <summary>Result of <c>find_pattern_hits</c>: the parsed patterns (normalised text per name) and every hit.</summary>
+public record FindPatternHitsResult(Dictionary<string, string> Patterns, PatternHitItem[] Hits, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Report = null);
+
+/// <summary>Result of <c>find_longest_common_region_mismatches</c>: the longest pair of equal-length windows with at most k mismatches (empty strings and length 0 when none).</summary>
+public record LongestCommonRegionMismatchesResult(
+    string Sequence1, string Sequence2, int PositionInFirst, int PositionInSecond, int Length, int Mismatches, bool IsReverseComplement);
+
+/// <summary>An open reading frame. <c>Position</c> is the 0-based start in the scanned strand (input or its reverse complement);
+/// <c>Start</c>/<c>End</c> are the 0-based inclusive input-strand coordinates of the same span (stop codon included). <c>IsStartPartial</c>:
+/// the ORF begins within the first 3 nt of the scanned strand / searched region (NCBI ORFfinder "5'-partial"); <c>!IsTerminated</c> is 3'-partial.</summary>
 public record OrfItem(
     string Sequence,
     int Position,
     int Frame,
     bool IsReverseComplement,
     int Length,
-    int CodonCount);
+    int CodonCount,
+    int Start,
+    int End,
+    bool IsTerminated,
+    bool IsStartPartial = false);
 
 /// <summary>Result of <c>find_open_reading_frames</c>.</summary>
 public record FindOpenReadingFramesResult(OrfItem[] Items);
@@ -449,6 +516,27 @@ public record ScanWithPwmResult(MotifMatchItem[] Items);
 /// <summary>Result of <c>generate_consensus</c>.</summary>
 public record ConsensusResult(string Consensus);
 
+/// <summary>One column of <c>multiple_alignment_statistics</c>.</summary>
+public record MsaColumnItem(int Index, Dictionary<string, int> Counts, int GapCount, double GapFraction, string MostCommonResidue, int MostCommonCount, string Conservation, double ShannonEntropy = 0, double InformationContent = 0);
+
+/// <summary>One sequence of <c>multiple_alignment_statistics</c> (EMBOSS infoalign columns).</summary>
+public record MsaSequenceItem(int Index, int SequenceLength, int AlignmentLength, int GapRuns, int GapLength, int Identities, int Similarities, int Differences, double PercentChange);
+
+/// <summary>Result of <c>multiple_alignment_statistics</c>; NaN matrix entries are null.</summary>
+public record MultipleAlignmentStatisticsResult(
+    int SequenceCount, int AlignmentLength, int FullyConservedColumns, int GapFreeColumns, double GapPercent,
+    double? MeanPairwiseIdentity, string ConservationLine, double?[][] PairwiseIdentity,
+    MsaSequenceItem[] Sequences, MsaColumnItem[] Columns);
+
+/// <summary>The result of <c>alignment_summary_info</c> (Bio.Align.AlignInfo.SummaryInfo of Biopython 1.79): the operation, its value as JSON and, for the operations that print, the text.</summary>
+public record AlignmentSummaryInfoResult(string Operation, string ResultJson, string? Text = null);
+
+/// <summary>The result of <c>msa_conservation</c> (Capra and Singh 2007): the score of every column (windowed when asked), the sequence weights used and the columns as text.</summary>
+public record MsaConservationResult(string Method, int WindowSize, double[] Scores, double[] SequenceWeights, string[] Columns);
+
+/// <summary>Result of <c>alignment_distance_matrix</c>; NaN entries are null.</summary>
+public record AlignmentDistanceMatrixResult(string Method, double?[][] Matrix);
+
 /// <summary>A discovered (overrepresented) k-mer motif.</summary>
 public record DiscoveredMotifItem(string Sequence, int Count, int[] Positions, double Enrichment);
 
@@ -579,135 +667,6 @@ public record StrandedRegulatoryElementItem(string Name, int Position, string Se
 
 /// <summary>Result of <c>find_regulatory_elements_both_strands</c>.</summary>
 public record FindRegulatoryElementsBothStrandsResult(StrandedRegulatoryElementItem[] Items);
-
-/// <summary>A k-mer (or reverse-complement pair) scored by RSAT oligo-analysis occurrence statistics.</summary>
-public record OligoMotifItem(
-    string Sequence,
-    string? ReverseComplement,
-    int Count,
-    int[] Positions,
-    double ExpectedFrequency,
-    double ExpectedOccurrences,
-    double? Ratio,
-    double OccurrenceProbability,
-    double OccurrenceEValue,
-    double OccurrenceSignificance)
-{
-    /// <summary>Sequence index of each position (0 = <c>sequence</c>); RSAT-option runs only.</summary>
-    public int[]? SequenceIndices { get; init; }
-
-    /// <summary>Discarded overlapping windows (<c>-noov</c>, RSAT <c>ovl_occ</c>); RSAT-option runs only.</summary>
-    public int? Overlaps { get; init; }
-
-    /// <summary>occ / total occurrences (RSAT <c>obs_freq</c>); RSAT-option runs only.</summary>
-    public double? ObservedFrequency { get; init; }
-
-    /// <summary>RSAT <c>exp_var</c> (with zscore or a calibration).</summary>
-    public double? ExpectedVariance { get; init; }
-
-    /// <summary>RSAT <c>ovlp</c> overlap coefficient (with zscore).</summary>
-    public double? OverlapCoefficient { get; init; }
-
-    /// <summary>RSAT z-score (occ − exp_occ)/√exp_var (with zscore; null when the variance is ≤ 0).</summary>
-    public double? ZScore { get; init; }
-
-    /// <summary>Distribution behind occ_P: Binomial, Poisson or NegativeBinomial; RSAT-option runs only.</summary>
-    public string? FittedDistribution { get; init; }
-
-    /// <summary>Best lexicon segmentation "prefix|suffix" (background 'lexicon').</summary>
-    public string? LexiconSegmentation { get; init; }
-}
-
-/// <summary>Result of <c>oligo_analysis</c>.</summary>
-public record OligoAnalysisResultDto(
-    OligoMotifItem[] Motifs,
-    int OligoLength,
-    string Strands,
-    bool CountOverlapping,
-    long TotalOccurrences,
-    int TestedPatterns,
-    double? PossibleOligos)
-{
-    /// <summary>Number of analysed sequences; RSAT-option runs only.</summary>
-    public int? SequenceCount { get; init; }
-
-    /// <summary>Degenerate-word mode ('none', 'oneN', 'onedeg'); RSAT-option runs only.</summary>
-    public string? Degenerate { get; init; }
-
-    /// <summary>Sequence type ('protein' or 'other', RSAT -seqtype); null for DNA.</summary>
-    public string? SequenceType { get; init; }
-
-    /// <summary>RSAT alphabet_size (20 for protein, number of distinct residues for other); null for DNA.</summary>
-    public int? AlphabetSize { get; init; }
-}
-
-/// <summary>A spaced dyad (or reverse-complement pair) scored by RSAT dyad-analysis.</summary>
-public record DyadItem(
-    string Pattern,
-    string FirstMonad,
-    int Spacing,
-    string SecondMonad,
-    string? ReverseComplement,
-    int Occurrences,
-    int Overlaps,
-    int[] SequenceIndices,
-    int[] Positions,
-    double ObservedFrequency,
-    double? ExpectedFrequency,
-    double? ExpectedOccurrences,
-    double? ExpectedVariance,
-    double OverlapCoefficient,
-    double? ZScore,
-    double Ratio,
-    double? OccurrenceProbability,
-    double? OccurrenceEValue,
-    double? OccurrenceSignificance,
-    bool IsDirectRepeat,
-    bool IsReversePalindrome,
-    bool ExpectedFromMonads);
-
-/// <summary>Per-spacing positions and counts of <c>dyad_analysis</c>.</summary>
-public record DyadSpacingItem(int Spacing, long PossiblePositions, long Occurrences, long Overlaps);
-
-/// <summary>Result of <c>dyad_analysis</c>.</summary>
-public record DyadAnalysisResultDto(
-    DyadItem[] Dyads,
-    int MonadLength,
-    int MinSpacing,
-    int MaxSpacing,
-    string DyadType,
-    string Strands,
-    bool CountOverlapping,
-    int SequenceCount,
-    long MonadOccurrences,
-    DyadSpacingItem[] Spacings,
-    int TestedPatterns,
-    double? PossibleDyads);
-
-/// <summary>A k-mer (or pair) scored by RSAT oligo-analysis matching-sequence statistics.</summary>
-public record SharedMotifSignificanceItem(
-    string Sequence,
-    string? ReverseComplement,
-    int[] SequenceIndices,
-    double Prevalence,
-    double ExpectedFrequency,
-    double ExpectedMatchingSequences,
-    double MatchingSequenceProbability,
-    double? MatchingSequenceEValue,
-    double? MatchingSequenceSignificance);
-
-/// <summary>Result of <c>shared_motifs_significance</c>.</summary>
-public record SharedMotifSignificanceResult(
-    SharedMotifSignificanceItem[] Motifs,
-    int OligoLength,
-    string Strands,
-    int SequenceCount,
-    long PossiblePositions,
-    double? PossibleOligos)
-{
-    /// <summary>Degenerate-word mode ('oneN' or 'onedeg', RSAT -oneN / -onedeg); null for plain words.</summary>
-    public string? Degenerate { get; init; }
-}
 
 // ================================
 // ProteinMotifFinder Results

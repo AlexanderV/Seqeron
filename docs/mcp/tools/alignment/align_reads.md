@@ -28,11 +28,11 @@ Indexes the reference once (the role of bowtie2-build) and aligns every read wit
 | `reads` | array | Yes | Read sequences. |
 | `qualities` | array | No | FASTQ quality strings, one per read (optional). |
 | `readNames` | array | No | Read names, one per read (optional; part of the per-read random seed). |
-| `includeReverseComplement` | boolean | No | Also align the reverse complements (default true; false = --norc). (default: true) |
-| `phredOffset` | integer | No | ASCII offset of the qualities (default 33). (default: 33) |
-| `placementMode` | string | No | 'end-to-end' (default) or 'local' (--local). (default: end-to-end) |
+| `includeReverseComplement` | boolean | No | Also align the reverse complements (default true; false = --norc). |
+| `phredOffset` | integer | No | ASCII offset of the qualities (default 33). |
+| `placementMode` | string | No | 'end-to-end' (default) or 'local' (--local). |
 | `preset` | string | No | Preset: very-fast, fast, sensitive (default), very-sensitive, optionally with -local. |
-| `globalSeed` | integer | No | --seed global random seed (default 0). (default: 0) |
+| `globalSeed` | integer | No | --seed global random seed (default 0). |
 | `noForward` | boolean | No | --nofw: do not align the forward strand. (default: false) |
 
 ## Output Schema

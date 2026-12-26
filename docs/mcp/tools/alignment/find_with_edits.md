@@ -1,6 +1,6 @@
 # find_with_edits
 
-Find all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions), scanning variable-length windows of length pattern.Length +/- maxEdits.
+Finds all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions) with variable-length sliding windows of length pattern.Length ± maxEdits.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Find all approximate matches of pattern in sequence allowing up to maxEdits Leve
 
 ## Description
 
-Find all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions), scanning variable-length windows of length pattern.Length +/- maxEdits.
+Finds all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions) with variable-length sliding windows of length pattern.Length ± maxEdits.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
 
 ## Input Schema
 
@@ -129,5 +129,5 @@ Windows of length 2..4 are scored against `AGT`; three windows have edit distanc
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L137)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

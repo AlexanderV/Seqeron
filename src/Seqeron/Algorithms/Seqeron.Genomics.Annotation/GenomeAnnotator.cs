@@ -98,9 +98,8 @@ public static partial class GenomeAnnotator
     /// <c>is_start()</c> in Prodigal <c>sequence.c</c> accepts exactly ATG/GTG/TTG for
     /// translation table 11). This is a start-selection policy, not a genetic-code table:
     /// stop recognition and codon translation come from the canonical
-    /// <see cref="GeneticCode.Standard"/>, and the scan itself is the canonical getorf engine
-    /// <see cref="Translator.FindOrfs(string, OrfFindMode, GeneticCode?, int, int, int, bool, bool, bool)"/>
-    /// / <see cref="Translator.FindStartToStopOrfs"/>.
+    /// <see cref="GeneticCode.Standard"/>, and the scan itself is the shared single-pass ORF scanner
+    /// <see cref="OrfScanner.FindRegions"/>.
     /// </summary>
     private static readonly string[] StartCodons = { "ATG", "GTG", "TTG" };
 
@@ -122,10 +121,10 @@ public static partial class GenomeAnnotator
     /// </param>
     /// <returns>All found ORFs.</returns>
     /// <remarks>
-    /// Delegates to the canonical getorf port in <see cref="Translator"/>: stop-to-stop is
-    /// <see cref="OrfFindMode.TranslationStopToStop"/>; start-to-stop is
-    /// <see cref="Translator.FindStartToStopOrfs"/> with the ATG/GTG/TTG start set and nested starts
-    /// reported. Input must be IUPAC nucleotides (case-insensitive, U read as T); any other
+    /// Delegates to the shared MIT scanner <see cref="OrfScanner.FindRegions"/> (the EMBOSS getorf port itself lives in
+    /// the separately licensed <c>Seqeron.Genomics.Emboss.OpenReadingFrames</c> assembly, which an MIT assembly must not
+    /// reference): start-to-stop is a scan with the ATG/GTG/TTG start set and nested starts reported; stop-to-stop treats every
+    /// sense codon as a possible region start and reports the region still open at the strand end. Input must be IUPAC nucleotides (case-insensitive, U read as T); any other
     /// character raises <see cref="ArgumentException"/>. Only stop-terminated ORFs are returned in
     /// start-to-stop mode. Results are ordered strand, frame, then start.
     /// </remarks>
@@ -200,44 +199,86 @@ public static partial class GenomeAnnotator
         if (string.IsNullOrEmpty(dnaSequence))
             return Enumerable.Empty<OpenReadingFrame>();
 
-        // minLength is in amino acids; an empty region is not an ORF, so stop-to-stop needs >= 1 residue.
-        int minAa = Math.Max(minLength, requireStartCodon ? 0 : 1);
-        int minSize = (int)Math.Min((long)minAa * 3, int.MaxValue);
+        string forward = SequenceExtensions.NormalizeIupacDna(dnaSequence);
+        var scanCode = Translator.RequireOrfGeneticCode(code);
 
-        var features = requireStartCodon
-            ? Translator.FindStartToStopOrfs(dnaSequence, starts, reportNestedStarts: true, geneticCode: code,
-                minSize: minSize, maxSize: int.MaxValue, searchBothStrands: searchBothStrands)
-            : Translator.FindOrfs(dnaSequence, OrfFindMode.TranslationStopToStop, code,
-                minSize: minSize, maxSize: int.MaxValue, searchBothStrands: searchBothStrands);
+        // Start-to-stop: the START codons of the caller's set (or of the genetic code itself); every START opens an ORF
+        // (nested in-frame STARTs share the STOP) and an ORF without a STOP is not reported. Stop-to-stop: every sense
+        // codon may begin a region (isStartCodon = null), a region without a sense codon is not an ORF, and the region
+        // still open at the strand end is reported up to the last complete codon (EMBOSS getorf -find 0, linear sequence).
+        Func<string, bool>? isStart = null;
+        if (requireStartCodon)
+        {
+            if (starts is null)
+            {
+                isStart = codon => Translator.IsOrfStartCodon(scanCode, codon);
+            }
+            else
+            {
+                var set = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string codon in starts)
+                {
+                    string c = SequenceExtensions.NormalizeIupacDna(codon, nameof(starts));
+                    if (c.Length != 3 || c.Any(ch => ch is not ('A' or 'C' or 'G' or 'T')))
+                        throw new ArgumentException(
+                            $"Start codon '{codon}' must be three unambiguous nucleotides (A, C, G, T/U).", nameof(starts));
+                    set.Add(c);
+                }
+                isStart = set.Contains;
+            }
+        }
 
-        string revComp = searchBothStrands ? DnaSequence.GetReverseComplementString(dnaSequence) : string.Empty;
-        int length = dnaSequence.Length;
+        // minLength is in amino acids (STOP excluded); an empty region is not an ORF, so stop-to-stop needs >= 1 residue.
+        int minResidues = Math.Max(minLength, requireStartCodon ? 0 : 1);
+        int length = forward.Length;
+        var found = new List<(bool Reverse, OpenReadingFrame Orf, int StrandStart)>();
 
-        return features
-            .Where(f => !requireStartCodon || f.IsTerminated)
-            .Select(f => ToOpenReadingFrame(f, dnaSequence, revComp, length))
-            .Select(o => prodigalTranslation is not null ? o with { ProteinSequence = prodigalTranslation.TranslateOrf(o.ProteinSequence, o.Sequence) } : o)
-            .OrderBy(o => o.IsReverseComplement)
-            .ThenBy(o => o.Frame)
-            .ThenBy(o => o.IsReverseComplement ? length - o.End : o.Start)
+        void Scan(string strand, bool reverse)
+        {
+            foreach (var region in OrfScanner.FindRegions(strand, scanCode, isStart, nestedStarts: requireStartCodon,
+                         includeOpenEnded: !requireStartCodon))
+            {
+                int residues = region.Length / 3 - (region.IsTerminated ? 1 : 0);
+                if (residues < minResidues)
+                    continue;
+                string orfSeq = strand.Substring(region.Start, region.Length);
+                string protein = TranslateOrf(orfSeq, scanCode, initiatorMet: requireStartCodon);
+                if (prodigalTranslation is not null)
+                    protein = prodigalTranslation.TranslateOrf(protein, orfSeq);
+                found.Add((reverse, new OpenReadingFrame(
+                    Start: reverse ? length - region.End : region.Start,
+                    End: reverse ? length - region.Start : region.End,
+                    Frame: region.FrameOffset + 1,
+                    IsReverseComplement: reverse,
+                    Sequence: orfSeq,
+                    ProteinSequence: protein), region.Start));
+            }
+        }
+
+        Scan(forward, reverse: false);
+        if (searchBothStrands)
+            Scan(DnaSequence.GetReverseComplementString(forward), reverse: true);
+
+        return found
+            .OrderBy(f => f.Reverse)
+            .ThenBy(f => f.Orf.Frame)
+            .ThenBy(f => f.StrandStart)
+            .Select(f => f.Orf)
             .ToList();
     }
 
-    // Maps a getorf record (0-based inclusive end, scanned-strand coordinates) to the half-open
-    // forward-strand OpenReadingFrame; the protein carries the terminating '*' as translated.
-    private static OpenReadingFrame ToOpenReadingFrame(OrfFeature f, string forward, string revComp, int length)
+    // Protein of an ORF on the scanned strand, codon by codon under the genetic code (an IUPAC-ambiguous codon is resolved
+    // by GeneticCode.Translate); a START-initiated ORF renders its initiating codon as Met - an alternative initiator
+    // (GTG/TTG) is decoded by initiator tRNA-fMet, so EMBOSS getorf (-methionine, default Y) and Biopython
+    // translate(cds=True) emit M for it (GTGAAAAAAAAATAA -> MKKK). The terminating STOP stays '*'.
+    private static string TranslateOrf(string orf, GeneticCode code, bool initiatorMet)
     {
-        int start = f.StartPosition;
-        int end = f.EndPosition + 1;
-        string strandSeq = f.IsReverseStrand ? revComp : forward;
-        string protein = f.IsTerminated ? f.Sequence + "*" : f.Sequence;
-        return new OpenReadingFrame(
-            Start: f.IsReverseStrand ? length - end : start,
-            End: f.IsReverseStrand ? length - start : end,
-            Frame: Math.Abs(f.Frame),
-            IsReverseComplement: f.IsReverseStrand,
-            Sequence: strandSeq.Substring(start, end - start),
-            ProteinSequence: protein);
+        var protein = new StringBuilder(orf.Length / 3);
+        for (int i = 0; i + 3 <= orf.Length; i += 3)
+            protein.Append(code.Translate(orf.Substring(i, 3)));
+        if (initiatorMet && protein.Length > 0 && protein[0] != '*')
+            protein[0] = 'M';
+        return protein.ToString();
     }
 
     /// <summary>

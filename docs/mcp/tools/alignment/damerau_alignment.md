@@ -20,8 +20,8 @@ Runs the Lowrance & Wagner (1975) dynamic program and traces back an optimal edi
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L163)
-- Source (GetOptimalStringAlignment): [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L193](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L193)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L143](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L143)
+- Source (GetOptimalStringAlignment): [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L181](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L181)
 - Algorithm doc: [Edit_Distance.md](../../../algorithms/Pattern_Matching/Edit_Distance.md)
 
 ## Input Schema
@@ -30,11 +30,11 @@ Runs the Lowrance & Wagner (1975) dynamic program and traces back an optimal edi
 |-----------|------|----------|-------------|
 | `sequence1` | string | Yes | Source sequence (s1). |
 | `sequence2` | string | Yes | Target sequence (s2). |
-| `variant` | string | No | 'unrestricted' (true Damerau–Levenshtein, default) or 'osa' (optimal string alignment). |
-| `insertionCost` | integer | No | Cost of inserting a sequence2 character (>= 0; default 1). |
-| `deletionCost` | integer | No | Cost of deleting a sequence1 character (>= 0; default 1). |
-| `substitutionCost` | integer | No | Cost of a substitution (>= 0; default 1). |
-| `transpositionCost` | integer | No | Cost of swapping two adjacent characters (>= 0; default 1; 'unrestricted' needs 2·transpositionCost >= insertionCost + deletionCost). |
+| `variant` | string | No | 'unrestricted' (true Damerau–Levenshtein, default) or 'osa' (optimal string alignment). (default: unrestricted) |
+| `insertionCost` | integer | No | Cost of inserting a sequence2 character (>= 0; default 1). (default: 1) |
+| `deletionCost` | integer | No | Cost of deleting a sequence1 character (>= 0; default 1). (default: 1) |
+| `substitutionCost` | integer | No | Cost of a substitution (>= 0; default 1). (default: 1) |
+| `transpositionCost` | integer | No | Cost of swapping two adjacent characters (>= 0; default 1; 'unrestricted' needs 2*transpositionCost >= insertionCost + deletionCost). (default: 1) |
 
 ## Output Schema
 
@@ -126,5 +126,5 @@ CA → ABC: the block a_1 a_2 = "CA" with a_1 = b_3 = C and a_2 = b_1 = A is swa
 ## References
 
 - Lowrance R., Wagner R.A. (1975). An extension of the string-to-string correction problem. J. ACM 22(2):177–183.
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L163)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L143](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.Damerau.cs#L143)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -1,6 +1,6 @@
 # abyss_contiguity_stats
 
-ABySS 2.3.7 abyss-fac contiguity statistics (n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum, optional LG50 / NG50), byte-for-byte equal to the real binary.
+ABySS 2.3.7 abyss-fac assembly contiguity statistics: n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum (and LG50 / NG50 with a genome size). Differs from assembly_stats (QUAST): lengths count only ACGT (either case) unless countAmbiguous, sequences shorter than minLength (default 500) are ignored, N50 is the smallest length whose ascending cumulative length reaches ceil(50 % of the sum) in single precision (so {10,5,5} gives N50 5, QUAST 10), L50 counts the sequences with length >= N50, FASTA comments of the form 1:Y:... (Illumina filtered) are dropped. Verified against the real binary (R16-WP7).
 
 ## Overview
 
@@ -14,11 +14,7 @@ ABySS 2.3.7 abyss-fac contiguity statistics (n, n:minLength, L50, min, N75, N50,
 
 ## Description
 
-ABySS 2.3.7 abyss-fac contiguity statistics (n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum, optional LG50 / NG50), byte-for-byte equal to the real binary.
-
-Differs from `assembly_stats` (QUAST): lengths count only ACGT (either case) unless `countAmbiguous`; sequences shorter than `minLength` (default 500) are ignored for every statistic but `n`; N50 is the smallest length whose ascending cumulative length reaches ceil(50% of the sum), evaluated in single precision as the original does ({10, 5, 5} gives N50 5 and L50 3, QUAST 10); L50 counts the sequences with length >= N50; E-size = floor(sum l^2 / sum l); NG50 / LG50 use the expected genome size (`argMin(sum - G/2)`). `trimMasked` trims lower-case residues from both ends first; records whose comment is `N:Y:...` (Illumina filtered) are dropped unless `chastity` is false.
-
-Verified against apt abyss 2.3.7 on 60 random sets x 10 option sets, including ties at exactly half, sums above 2^24 (single-precision ceil), N / IUPAC / masked residues and chastity comments (R16-WP7).
+ABySS 2.3.7 abyss-fac assembly contiguity statistics: n, n:minLength, L50, min, N75, N50, N25, E-size, max, sum (and LG50 / NG50 with a genome size). Differs from assembly_stats (QUAST): lengths count only ACGT (either case) unless countAmbiguous, sequences shorter than minLength (default 500) are ignored, N50 is the smallest length whose ascending cumulative length reaches ceil(50 % of the sum) in single precision (so {10,5,5} gives N50 5, QUAST 10), L50 counts the sequences with length >= N50, FASTA comments of the form 1:Y:... (Illumina filtered) are dropped. Verified against the real binary (R16-WP7).
 
 ## Core Documentation Reference
 
@@ -30,12 +26,12 @@ Verified against apt abyss 2.3.7 on 60 random sets x 10 option sets, including t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequences` | array<string> | Yes | Sequences (FASTA records without headers). |
-| `minLength` | integer | No | Ignore sequences shorter than this (-s, default 500). |
-| `genomeSize` | integer | No | Expected genome size for NG50 / LG50 (-G, 0 = disabled). |
-| `countAmbiguous` | boolean | No | Count every residue, not only ACGT (--count-ambig). |
-| `trimMasked` | boolean | No | Trim lower-case residues from both ends first (--trim-masked). |
-| `comments` | array<string> | No | FASTA header comments parallel to `sequences` (chastity filter). |
-| `chastity` | boolean | No | Discard records whose comment is N:Y:... (default true). |
+| `minLength` | integer | No | Ignore sequences shorter than this (-s, default 500). (default: 500) |
+| `genomeSize` | integer | No | Expected genome size for NG50 / LG50 (-G, 0 = disabled). (default: 0) |
+| `countAmbiguous` | boolean | No | Count every residue, not only ACGT (--count-ambig). (default: false) |
+| `trimMasked` | boolean | No | Trim lower-case (masked) residues from both ends first (--trim-masked). (default: false) |
+| `comments` | array<string> | No | FASTA header comments parallel to sequences (optional), used by the chastity filter. |
+| `chastity` | boolean | No | Discard records whose comment is N:Y:... (--chastity, default true). (default: true) |
 
 ## Output Schema
 

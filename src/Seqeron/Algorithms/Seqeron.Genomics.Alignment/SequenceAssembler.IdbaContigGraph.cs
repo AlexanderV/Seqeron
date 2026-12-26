@@ -157,6 +157,9 @@ public static partial class SequenceAssembler
         }
     }
 
+    /// <summary>libstdc++ <c>std::sort</c> (introsort, ties ordered as in a gcc build): the one port, <see cref="LibstdcxxSort"/> (WP112h: the second copy of B10 was removed; <c>idba_std_sort_gcc.jsonl</c> pins it against g++).</summary>
+    internal static void IdbaStdSort<T>(List<T> a, Func<T, T, bool> comp) => LibstdcxxSort.Sort(a, comp);
+
     /// <summary>The edit-similarity of <c>ContigGraph::GetSimilarity</c>: 1 − Levenshtein / max length; 0 when a ≥ 1024 or b &gt; 1024 (<c>kMaxCheckSimilarity</c>).</summary>
     internal static double IdbaSimilarity(string a, string b)
     {

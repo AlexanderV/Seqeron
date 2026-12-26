@@ -1,159 +1,209 @@
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// The single shared port of libstdc++ <c>std::sort</c> (<c>bits/stl_algo.h</c>). C++ programs whose output depends on the order of equal keys
-/// (IDBA, SGA, BayesHammer, MUMmer <c>postnuc</c>/<c>postpro</c>/<c>delta-filter</c>/<c>show-diff</c>/<c>show-coords</c>, SPAdes) get that order from this
-/// deterministic introsort; LINQ <c>OrderBy</c> and <see cref="List{T}.Sort(Comparison{T})"/> give a different one.
+/// <c>std::sort</c> of libstdc++ (GCC 4.x - 14, <c>bits/stl_algo.h</c>): introsort (median of three pivot, recursion depth limit 2 floor(log2 n), heap sort fallback) down to partitions of 16 elements and a final
+/// insertion sort. The sort is not stable, so the order of elements that compare equal is whatever this exact algorithm produces; programs that print the result (MUMmer <c>postnuc</c> sorts clusters by their
+/// first start) are reproduced only by running the same permutation.
 /// </summary>
 internal static class LibstdcxxSort
 {
-    /// <summary>libstdc++ <c>std::sort</c> (<c>bits/stl_algo.h</c>: introsort with median-of-three pivot, heap-sort fallback at depth 2·⌊lg n⌋, final insertion sort), so that ties order as in a gcc build.</summary>
-    internal static void Sort<T>(List<T> a, Func<T, T, bool> comp)
+    private const int Threshold = 16;
+
+    /// <summary>Sorts <paramref name="a"/> in place exactly as <c>std::sort (a.begin (), a.end (), comp)</c> does; <paramref name="less"/> is the strict-weak-order comparator.</summary>
+    public static void Sort<T>(IList<T> a, Func<T, T, bool> less)
     {
         int n = a.Count;
-        if (n < 2)
+        if (n == 0)
             return;
-        int lg = 0;
-        for (int m = n; m > 1; m >>= 1)
-            lg++;
-        IntroSortLoop(a, 0, n, 2 * lg, comp);
-        FinalInsertionSort(a, 0, n, comp);
+        IntroSortLoop(a, 0, n, 2 * Lg(n), less);
+        FinalInsertionSort(a, 0, n, less);
     }
 
-    private static void IntroSortLoop<T>(List<T> a, int first, int last, int depth, Func<T, T, bool> comp)
+    private static int Lg(int n)
     {
-        while (last - first > 16)
+        int k = 0;
+        for (; n > 1; n >>= 1)
+            k++;
+        return k;
+    }
+
+    private static void Swap<T>(IList<T> a, int i, int j) => (a[i], a[j]) = (a[j], a[i]);
+
+    private static void IntroSortLoop<T>(IList<T> a, int first, int last, int depthLimit, Func<T, T, bool> less)
+    {
+        while (last - first > Threshold)
         {
-            if (depth == 0)
+            if (depthLimit == 0)
             {
-                HeapSort(a, first, last, comp);
+                PartialSort(a, first, last, last, less);
                 return;
             }
 
-            depth--;
-            int mid = first + (last - first) / 2;
-            MedianToFirst(a, first, first + 1, mid, last - 1, comp);
-            int lo = first + 1, hi = last;
-            int cut;
-            while (true)
-            {
-                while (comp(a[lo], a[first])) lo++;
-                hi--;
-                while (comp(a[first], a[hi])) hi--;
-                if (lo >= hi) { cut = lo; break; }
-                (a[lo], a[hi]) = (a[hi], a[lo]);
-                lo++;
-            }
-
-            IntroSortLoop(a, cut, last, depth, comp);
+            depthLimit--;
+            int cut = UnguardedPartitionPivot(a, first, last, less);
+            IntroSortLoop(a, cut, last, depthLimit, less);
             last = cut;
         }
     }
 
-    private static void MedianToFirst<T>(List<T> a, int result, int x, int y, int z, Func<T, T, bool> comp)
+    private static int UnguardedPartitionPivot<T>(IList<T> a, int first, int last, Func<T, T, bool> less)
     {
-        if (comp(a[x], a[y]))
-        {
-            if (comp(a[y], a[z])) (a[result], a[y]) = (a[y], a[result]);
-            else if (comp(a[x], a[z])) (a[result], a[z]) = (a[z], a[result]);
-            else (a[result], a[x]) = (a[x], a[result]);
-        }
-        else if (comp(a[x], a[z])) (a[result], a[x]) = (a[x], a[result]);
-        else if (comp(a[y], a[z])) (a[result], a[z]) = (a[z], a[result]);
-        else (a[result], a[y]) = (a[y], a[result]);
+        int mid = first + (last - first) / 2;
+        MoveMedianToFirst(a, first, first + 1, mid, last - 1, less);
+        return UnguardedPartition(a, first + 1, last, first, less);
     }
 
-    private static void FinalInsertionSort<T>(List<T> a, int first, int last, Func<T, T, bool> comp)
+    private static void MoveMedianToFirst<T>(IList<T> a, int result, int x, int y, int z, Func<T, T, bool> less)
     {
-        if (last - first > 16)
+        if (less(a[x], a[y]))
         {
-            InsertionSort(a, first, first + 16, comp);
-            for (int i = first + 16; i < last; i++)
-                UnguardedLinearInsert(a, i, comp);
+            if (less(a[y], a[z]))
+                Swap(a, result, y);
+            else if (less(a[x], a[z]))
+                Swap(a, result, z);
+            else
+                Swap(a, result, x);
+        }
+        else if (less(a[x], a[z]))
+            Swap(a, result, x);
+        else if (less(a[y], a[z]))
+            Swap(a, result, z);
+        else
+            Swap(a, result, y);
+    }
+
+    private static int UnguardedPartition<T>(IList<T> a, int first, int last, int pivot, Func<T, T, bool> less)
+    {
+        while (true)
+        {
+            while (less(a[first], a[pivot]))
+                first++;
+            last--;
+            while (less(a[pivot], a[last]))
+                last--;
+            if (first >= last)
+                return first;
+            Swap(a, first, last);
+            first++;
+        }
+    }
+
+    private static void FinalInsertionSort<T>(IList<T> a, int first, int last, Func<T, T, bool> less)
+    {
+        if (last - first > Threshold)
+        {
+            InsertionSort(a, first, first + Threshold, less);
+            for (int i = first + Threshold; i != last; i++)
+                UnguardedLinearInsert(a, i, less);
         }
         else
-            InsertionSort(a, first, last, comp);
-    }
-
-    private static void InsertionSort<T>(List<T> a, int first, int last, Func<T, T, bool> comp)
-    {
-        for (int i = first + 1; i < last; i++)
         {
-            if (comp(a[i], a[first]))
-            {
-                T v = a[i];
-                for (int j = i; j > first; j--)
-                    a[j] = a[j - 1];
-                a[first] = v;
-            }
-            else
-                UnguardedLinearInsert(a, i, comp);
+            InsertionSort(a, first, last, less);
         }
     }
 
-    private static void UnguardedLinearInsert<T>(List<T> a, int last, Func<T, T, bool> comp)
+    private static void InsertionSort<T>(IList<T> a, int first, int last, Func<T, T, bool> less)
     {
-        T v = a[last];
+        if (first == last)
+            return;
+        for (int i = first + 1; i != last; i++)
+        {
+            if (less(a[i], a[first]))
+            {
+                T val = a[i];
+                for (int k = i; k > first; k--)
+                    a[k] = a[k - 1];
+                a[first] = val;
+            }
+            else
+            {
+                UnguardedLinearInsert(a, i, less);
+            }
+        }
+    }
+
+    private static void UnguardedLinearInsert<T>(IList<T> a, int last, Func<T, T, bool> less)
+    {
+        T val = a[last];
         int next = last - 1;
-        while (comp(v, a[next]))
+        while (less(val, a[next]))
         {
             a[last] = a[next];
             last = next;
             next--;
         }
 
-        a[last] = v;
+        a[last] = val;
     }
 
-    private static void HeapSort<T>(List<T> a, int first, int last, Func<T, T, bool> comp)
+    // std::partial_sort (first, middle, last) with middle == last: heap_select then sort_heap
+    private static void PartialSort<T>(IList<T> a, int first, int middle, int last, Func<T, T, bool> less)
     {
-        int n = last - first;
-        if (n >= 2)
+        // __heap_select
+        MakeHeap(a, first, middle, less);
+        for (int i = middle; i < last; i++)
+            if (less(a[i], a[first]))
+                PopHeap(a, first, middle, i, less);
+        // __sort_heap
+        while (middle - first > 1)
         {
-            int parent = (n - 2) / 2;
-            while (true)
-            {
-                AdjustHeap(a, first, parent, n, a[first + parent], comp);
-                if (parent == 0) break;
-                parent--;
-            }
-        }
-
-        while (last - first > 1)
-        {
-            last--;
-            T v = a[last];
-            a[last] = a[first];
-            AdjustHeap(a, first, 0, last - first, v, comp);
+            middle--;
+            PopHeap(a, first, middle, middle, less);
         }
     }
 
-    private static void AdjustHeap<T>(List<T> a, int first, int hole, int n, T value, Func<T, T, bool> comp)
+    private static void MakeHeap<T>(IList<T> a, int first, int last, Func<T, T, bool> less)
     {
-        int top = hole, second = hole;
-        while (second < (n - 1) / 2)
+        int len = last - first;
+        if (len < 2)
+            return;
+        int parent = (len - 2) / 2;
+        while (true)
         {
-            second = 2 * (second + 1);
-            if (comp(a[first + second], a[first + second - 1])) second--;
-            a[first + hole] = a[first + second];
-            hole = second;
+            T value = a[first + parent];
+            AdjustHeap(a, first, parent, len, value, less);
+            if (parent == 0)
+                return;
+            parent--;
+        }
+    }
+
+    private static void PopHeap<T>(IList<T> a, int first, int last, int result, Func<T, T, bool> less)
+    {
+        T value = a[result];
+        a[result] = a[first];
+        AdjustHeap(a, first, 0, last - first, value, less);
+    }
+
+    private static void AdjustHeap<T>(IList<T> a, int first, int holeIndex, int len, T value, Func<T, T, bool> less)
+    {
+        int topIndex = holeIndex;
+        int secondChild = holeIndex;
+        while (secondChild < (len - 1) / 2)
+        {
+            secondChild = 2 * (secondChild + 1);
+            if (less(a[first + secondChild], a[first + secondChild - 1]))
+                secondChild--;
+            a[first + holeIndex] = a[first + secondChild];
+            holeIndex = secondChild;
         }
 
-        if ((n & 1) == 0 && second == (n - 2) / 2)
+        if ((len & 1) == 0 && secondChild == (len - 2) / 2)
         {
-            second = 2 * (second + 1);
-            a[first + hole] = a[first + second - 1];
-            hole = second - 1;
+            secondChild = 2 * (secondChild + 1);
+            a[first + holeIndex] = a[first + secondChild - 1];
+            holeIndex = secondChild - 1;
         }
 
-        int parent = (hole - 1) / 2;
-        while (hole > top && comp(a[first + parent], value))
+        // __push_heap
+        int parent = (holeIndex - 1) / 2;
+        while (holeIndex > topIndex && less(a[first + parent], value))
         {
-            a[first + hole] = a[first + parent];
-            hole = parent;
-            parent = (hole - 1) / 2;
+            a[first + holeIndex] = a[first + parent];
+            holeIndex = parent;
+            parent = (holeIndex - 1) / 2;
         }
 
-        a[first + hole] = value;
+        a[first + holeIndex] = value;
     }
 }

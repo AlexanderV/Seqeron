@@ -27,19 +27,19 @@ Places both mates of every read pair on the contigs with the Bowtie 2 placement 
 |-----------|------|----------|-------------|
 | `contigs` | array | Yes | Contig sequences (non-empty). |
 | `pairs` | array | Yes | Read pairs {read1, read2} in the library's sequenced orientation. |
-| `uniqueOnly` | boolean | No | Bowtie -m 1: use only uniquely placed mates (default true). (default: true) |
-| `placementMode` | string | No | Placement model: 'end-to-end' (default, Bowtie 2 heuristic search) or 'local'; 'exhaustive' / 'exhaustive-local' = the exhaustive model that was the default before R21b. (default: "end-to-end") |
-| `readGapOpen` | integer | No | --rdg constant (default 5). (default: 5) |
-| `readGapExtend` | integer | No | --rdg linear term (default 3). (default: 3) |
-| `refGapOpen` | integer | No | --rfg constant (default 5). (default: 5) |
-| `refGapExtend` | integer | No | --rfg linear term (default 3). (default: 3) |
-| `maxMismatchPenalty` | integer | No | --mp maximum mismatch penalty (default 6). (default: 6) |
-| `minMismatchPenalty` | integer | No | --mp minimum mismatch penalty (default 2). (default: 2) |
-| `nPenalty` | integer | No | --np (default 1). (default: 1) |
-| `gapBarrier` | integer | No | --gbar (default 4, >= 1). (default: 4) |
-| `matchBonus` | integer | No | --ma match bonus (local only). Omit for the mode default. (default: null) |
-| `scoreMin` | string | No | --score-min function 'T,constant,coefficient'; omit for the mode default. (default: null) |
-| `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). (default: null) |
+| `uniqueOnly` | boolean | No | Bowtie -m 1: use only uniquely placed mates (default true). |
+| `placementMode` | string | No | Placement model: 'end-to-end' (default, Bowtie 2 heuristic search) or 'local'; 'exhaustive' / 'exhaustive-local' = the exhaustive model that was the default before R21b. |
+| `readGapOpen` | integer | No | --rdg constant (default 5). |
+| `readGapExtend` | integer | No | --rdg linear term (default 3). |
+| `refGapOpen` | integer | No | --rfg constant (default 5). |
+| `refGapExtend` | integer | No | --rfg linear term (default 3). |
+| `maxMismatchPenalty` | integer | No | --mp maximum mismatch penalty (default 6). |
+| `minMismatchPenalty` | integer | No | --mp minimum mismatch penalty (default 2). |
+| `nPenalty` | integer | No | --np (default 1). |
+| `gapBarrier` | integer | No | --gbar (default 4, >= 1). |
+| `matchBonus` | integer | No | --ma match bonus (local only). Omit for the mode default. |
+| `scoreMin` | string | No | --score-min function 'T,constant,coefficient'; omit for the mode default. |
+| `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). |
 
 ## Output Schema
 

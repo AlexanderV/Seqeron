@@ -28,7 +28,7 @@ Merges two overlapping sequences like EMBOSS merger: the overlap is found by an 
 | `sequence2` | string | Yes | Second sequence. |
 | `gapOpen` | number | No | Gap-opening penalty (positive, EMBOSS -gapopen). (default: 50) |
 | `gapExtend` | number | No | Gap-extension penalty (positive, EMBOSS -gapextend). (default: 5) |
-| `matrix` | string | No | Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all. (default: "EDNAFULL") |
+| `matrix` | string | No | Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all. |
 
 ## Output Schema
 

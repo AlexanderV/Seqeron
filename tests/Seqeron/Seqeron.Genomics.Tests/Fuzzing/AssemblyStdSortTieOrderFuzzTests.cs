@@ -54,7 +54,7 @@ public class AssemblyStdSortTieOrderFuzzTests
             }));
             var refs = new[] { ("r0", reference) };
             var qrys = new[] { ("q0", query) };
-            var o = new NucmerOptions { MinMatch = rng.Next(10, 21), MinCluster = rng.Next(20, 41), MaxGap = 90, BreakLength = new[] { 50, 100, 200 }[rng.Next(3)], MaxMatch = rng.Next(3) == 0 };
+            var o = new GenomeAssemblyAnalyzer.NucmerOptions { MinMatch = rng.Next(10, 21), MinCluster = rng.Next(20, 41), MaxGap = 90, BreakLength = new[] { 50, 100, 200 }[rng.Next(3)], MaxMatch = rng.Next(3) == 0 };
             IReadOnlyList<NucmerAlignment> raw = null!;
             Assert.DoesNotThrow(() => raw = NucmerAlign(refs, qrys, o), $"trial {trial}");
             Assert.That(FormatDelta(NucmerAlign(refs, qrys, o)), Is.EqualTo(FormatDelta(raw)), "deterministic");

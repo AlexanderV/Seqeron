@@ -28,23 +28,28 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "-m minimum overlap (default 5)."
+        "description": "-m minimum overlap (default 5).",
+        "default": 5
       },
       "scaffold": {
         "type": "boolean",
-        "description": "--scaffold (default true)."
+        "description": "--scaffold (default true).",
+        "default": true
       },
       "maskRepeat": {
         "type": "boolean",
-        "description": "--mask-repeat (default true)."
+        "description": "--mask-repeat (default true).",
+        "default": true
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "--SS."
+        "description": "--SS.",
+        "default": false
       },
       "graphFormat": {
         "type": "string",
-        "description": "Format of the returned graph (default adj)."
+        "description": "Format of the returned graph (default adj).",
+        "default": "adj"
       }
     },
     "required": [

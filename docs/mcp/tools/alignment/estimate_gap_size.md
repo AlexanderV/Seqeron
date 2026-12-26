@@ -1,6 +1,6 @@
 # estimate_gap_size
 
-Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012, Bioinformatics 28:2215), corrected for the truncation of the observed distances by the contig ends.
+Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean; stdDevGivenGap is BESST's stddev_given_d at the estimate (the standard deviation of the observed distances expected under the model, closed-form truncated-normal moments; absent when the naive gap is returned). Log-normal libraries (estimate_insert_size reports logNormal = true): give logNormalMu and logNormalSigma to use BESST's log-normal gap estimator (mathstats log_normal_param_est.GapEstimator: crossing of n*g'(d)/g(d) and the log-normal observation term, Newton-Raphson with linear-search fallback or method 'linear'); insertMean/insertStdDev are then ignored (pass any positive numbers), naiveGap = exp(mu + sigma^2/2) - mean(o) and stdDevGivenGap is absent (BESST defines none for the log-normal case); the source's numerics are kept, including its raises (division by zero, log of a non-positive number) which are errors here.
 
 ## Overview
 
@@ -34,11 +34,11 @@ Model: a spanning pair has outer insert X = o1 + o2 + d ~ N(mu, sigma^2); the ob
 | `readLength` | integer | Yes | Read length (>= 1). |
 | `contig1Length` | integer | Yes | Length of the first contig (>= readLength). |
 | `contig2Length` | integer | Yes | Length of the second contig (>= readLength). |
-| `observedDistances` | array<number> | Yes | Observed o = o1 + o2 of each spanning pair: distance from the outer end of each read to the end of its contig that faces the gap (read included). At least one. |
-| `logNormalMu` | number | No | Log-normal library mu = ln(median) (`estimate_insert_size.logNormalMu`); with `logNormalSigma` selects BESST's log-normal estimator (`insertMean` / `insertStdDev` are then ignored). |
-| `logNormalSigma` | number | No | Log-normal library sigma > 0. |
-| `logNormalMethod` | string | No | `NR` (default; Newton-Raphson with linear fallback) or `linear`. |
-| `logNormalStepSize` | number | No | Linear-search step in bp; 0 = BESST default min(sd/10, 300). |
+| `observedDistances` | array<number> | Yes | Observed distances o = o1 + o2 of the spanning pairs (at least one). |
+| `logNormalMu` | number | No | Log-normal library mu = ln(median) (estimate_insert_size.logNormalMu); with logNormalSigma selects the BESST log-normal estimator. |
+| `logNormalSigma` | number | No | Log-normal library sigma > 0 (estimate_insert_size.logNormalSigma). |
+| `logNormalMethod` | string | No | Log-normal root finder: 'NR' (default, Newton-Raphson with linear fallback) or 'linear'. |
+| `logNormalStepSize` | number | No | Log-normal linear-search step in bp; 0 = BESST default min(sd/10, 300). (default: 0) |
 
 ## Output Schema
 

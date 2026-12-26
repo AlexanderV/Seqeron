@@ -27,37 +27,34 @@ By default the whole of sga assemble 0.10.15 on an SGA string graph given as rec
 |-----------|------|----------|-------------|
 | `vertices` | array | Yes | Vertices {id, sequence, substringContained} (unique ids). |
 | `overlaps` | array | Yes | Overlaps {id1, id2, start1, end1, length1, start2, end2, length2, isReverse, numDiffs} in file order (match intervals inclusive, 0-based). |
-| `errorRate` | number | No | ASQG header ER: error rate (single-precision rounded). |
-| `minOverlap` | integer | No | ASQG header OL: minimum overlap used when remodelling. |
-| `hasTransitive` | boolean | No | ASQG header HT: the overlap set still holds transitive edges (no remodelling). |
-| `exactMode` | boolean | No | No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). (default: true) |
-| `loadMinOverlap` | integer | No | loadASQG -m: overlaps with a smaller match are not loaded. |
+| `errorRate` | number | No | ASQG header ER: error rate (single-precision rounded). (default: 0) |
+| `minOverlap` | integer | No | ASQG header OL: minimum overlap used when remodelling. (default: 0) |
+| `hasTransitive` | boolean | No | ASQG header HT: the overlap set still holds transitive edges (no remodelling). (default: false) |
+| `exactMode` | boolean | No | No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). |
+| `loadMinOverlap` | integer | No | loadASQG -m: overlaps with a smaller match are not loaded. (default: 0) |
 | `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. |
 | `removeIdentical` | boolean | No | Run SGIdenticalRemoveVisitor first (default false). |
 | `removeContained` | boolean | No | Run the SGContainRemoveVisitor rounds (default true). |
-| `simplify` | boolean | No | sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble). (default: true) |
+| `simplify` | boolean | No | sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble). |
 | `smoothingRounds` | integer | No | sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 3 as sga assemble, 0 = off). (default: 3) |
-| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f). (default: 0.05) |
-| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). (default: 0.01) |
-| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). (default: 20) |
-| `hashOrder` | boolean | No | Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention). (default: true) |
-| `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. (default: true) |
-| `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). (default: 10) |
-| `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300) |
+| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f). |
+| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). |
+| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). |
+| `hashOrder` | boolean | No | Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention). |
+| `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. |
+| `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). |
+| `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `vertices` | array | Remaining vertices {id, contained, edges[{to, antisense, reverseComplement, matchStart, matchEnd, seqLength}]} in SGA hash-table order (`hashOrder = false`: ascending id order), edges in SGA adjacency order. |
+| `vertices` | array | Remaining vertices {id, contained, edges[{to, antisense, reverseComplement, matchStart, matchEnd, seqLength}]} in ascending id order, edges in SGA adjacency order. |
 | `hasContainment` | boolean | The graph's containment flag at the end. |
 | `containRounds` | integer | Rounds of SGContainRemoveVisitor. |
 | `identicalRemoved` | integer | Vertices removed by SGIdenticalRemoveVisitor. |
 | `containedRemoved` | integer | Vertices removed by SGContainRemoveVisitor. |
 | `duplicateEdgesRemoved` | integer | Edges removed by SGDuplicateVisitor at load. |
-| `simpleBubblesRemoved` | integer | SGSmoothingVisitor: bubbles of two walks removed over all rounds. |
-| `complexBubblesRemoved` | integer | SGSmoothingVisitor: bubbles of 3-10 walks removed. |
-| `variantsFasta` | string | Text of the `-variants.fa` file of `sga assemble --bubble` (`variant-N/0` kept walk, `variant-N/i IGD:.. ITD:.. MID: .. InternalCigar:..` removed walks); empty when nothing was removed. |
 
 ## Errors
 

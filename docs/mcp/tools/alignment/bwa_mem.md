@@ -28,36 +28,36 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 | `referenceNames` | array | Yes | Reference names (SN), one per sequence; [] with indexPrefix. |
 | `referenceSequences` | array | Yes | Reference sequences; [] with indexPrefix. |
 | `reads` | array | Yes | Reads (mate 1 when reads2 is given). |
-| `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. (default: null) |
-| `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... (default: null) |
-| `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null) |
-| `qualities2` | array | No | Phred+33 qualities of reads2. (default: null) |
-| `readType` | string | No | -x read type: omit, 'pacbio', 'ont2d' or 'intractg'. (default: null) |
+| `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. |
+| `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... |
+| `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). |
+| `qualities2` | array | No | Phred+33 qualities of reads2. |
+| `readType` | string | No | -x read type: omit, 'pacbio', 'ont2d' or 'intractg'. |
 | `matchScore` | integer | No | -A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1. (default: 1) |
 | `allAlignments` | boolean | No | -a: also output secondary alignments as records. (default: false) |
-| `softClipSupplementary` | boolean | No | -Y: soft clipping for supplementary alignments (default hard clipping). (default: false) |
+| `softClipSupplementary` | boolean | No | -Y: soft clipping for supplementary alignments (default hard clipping). |
 | `markSplitAsSecondary` | boolean | No | -M: mark shorter split hits as secondary. (default: false) |
 | `primaryIsLeftmost` | boolean | No | -5: the split alignment with the smallest read coordinate is primary. (default: false) |
 | `noRescue` | boolean | No | -S: skip mate rescue. (default: false) |
 | `noPairing` | boolean | No | -P: skip pairing. (default: false) |
-| `minScore` | integer | No | -T minimum score to output (omit for 30 times the match score). (default: null) |
-| `insertMean` | number | No | -I mean insert size (FR); omit to estimate it from the reads. (default: null) |
-| `insertStandardDeviation` | number | No | -I standard deviation (10 % of the mean if omitted). (default: null) |
-| `batchBases` | integer | No | -K bases per batch for the insert-size estimate (default 10000000). (default: 10000000) |
-| `readGroupLine` | string | No | -R read group header line, e.g. '@RG\tID:x'. (default: null) |
-| `indexPrefix` | string | No | Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences. (default: null) |
-| `altContigs` | array | No | Names of the ALT contigs (in-memory index only). (default: null) |
-| `altFile` | string | No | Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only). (default: null) |
+| `minScore` | integer | No | -T minimum score to output (omit for 30 times the match score). |
+| `insertMean` | number | No | -I mean insert size (FR); omit to estimate it from the reads. |
+| `insertStandardDeviation` | number | No | -I standard deviation (10 % of the mean if omitted). |
+| `batchBases` | integer | No | -K bases per batch for the insert-size estimate (default 10000000). |
+| `readGroupLine` | string | No | -R read group header line, e.g. '@RG\tID:x'. |
+| `indexPrefix` | string | No | Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences. |
+| `altContigs` | array<string> | No | Names of the ALT contigs (in-memory index only). |
+| `altFile` | string | No | Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only). |
 | `ignoreAlt` | boolean | No | -j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs). (default: false) |
 | `smartPairing` | boolean | No | -p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames. (default: false) |
-| `headerLines` | array | No | -H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index. (default: null) |
+| `headerLines` | array<string> | No | -H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index. |
 | `referenceCommentTag` | boolean | No | -V: the reference FASTA header comment in the XR tag. (default: false) |
-| `referenceComments` | array | No | FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own). (default: null) |
+| `referenceComments` | array<string> | No | FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own). |
 | `appendComment` | boolean | No | -C: append the read comment to every record. (default: false) |
-| `comments` | array | No | Read comments (text after the read name), for appendComment. (default: null) |
-| `comments2` | array | No | Comments of reads2. (default: null) |
-| `maxXaHits` | integer | No | -h INT: output all near-best hits in XA when there are at most this many (default 5). (default: null) |
-| `maxXaHitsAlt` | integer | No | -h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). (default: null) |
+| `comments` | array<string> | No | Read comments (text after the read name), for appendComment. |
+| `comments2` | array<string> | No | Comments of reads2. |
+| `maxXaHits` | integer | No | -h INT: output all near-best hits in XA when there are at most this many (default 5). |
+| `maxXaHitsAlt` | integer | No | -h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). |
 
 ## Output Schema
 

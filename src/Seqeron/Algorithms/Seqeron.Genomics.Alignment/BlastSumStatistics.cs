@@ -47,6 +47,9 @@ public static class BlastSumStatistics
         return -Log1p(-p);
     }
 
+    /// <summary><c>BLAST_KarlinEtoP</c>: p = 1 - e^(-E) (<c>-BLAST_Expm1(-E)</c>).</summary>
+    public static double KarlinEtoP(double e) => -Expm1(-e);
+
     /// <summary><c>BLAST_UnevenGapSumE</c>: E-value of <paramref name="num"/> HSPs with asymmetric gaps.</summary>
     /// <param name="queryStartPoints">Query window (overlap + gap size + 1).</param>
     /// <param name="subjectStartPoints">Subject window (overlap + longest intron + 1).</param>

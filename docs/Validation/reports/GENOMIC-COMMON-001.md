@@ -6,6 +6,15 @@
 - **Stage B verdict:** PASS-WITH-NOTES
 - **End-state:** CLEAN (defect found and completely fixed this session)
 
+## B09 current state (2026-11-19) - supersedes the original verdict lines above and below
+
+- **Stage A:** PASS-WITH-NOTES. **Stage B:** PASS-WITH-NOTES. **State:** FIXED.
+- **Fixes (B09.md, F-numbers):** F15 `PositionInFirst` = first (lowest) occurrence, F16 `FindCommonRegions` quadratic -> matching statistics (Chang & Lawler; 1 Mbp pair ~ 4 s), F17 MCP / doc claims.
+- **Audit round 2 (A2-30 / A2-35, F94 / F99):** `CommonRegionMode` (right-maximal, MEM, MUM-reference, MUM), strands (`mummer -r` / `-b`), `FindLongestCommonRegionWithMismatches` (k-mismatch LCS), N-sequence LCS, string / IUPAC overloads; oracles: `mummer` 3.23 on 4 716 (reference, query, L, mode) rows, 1 680 k-mismatch and 694 N-sequence brute-force rows (`scripts/analysis/generate_common_region_strand_oracle.py`); MCP `find_common_regions` (mode / strands), `find_longest_common_region_mismatches`.
+- **Oracle numbers:** 283-pair independent oracle (O(nm) DP + suffix automaton + brute-force matching statistics): every LCS and region equal after F15.
+- **Open items:** registered, not doable here: a public per-position matching-statistics API on `ISuffixTreeAnalysis` (B05, QUEUE R17) would replace `GenomicAnalyzer.MatchingStatistics`; the present implementation is exact and non-quadratic.
+- The unit's TestSpec (`tests/TestSpecs/GENOMIC-COMMON-001.md`), Evidence (`docs/Evidence/GENOMIC-COMMON-001-Evidence.md`) and algorithm document carry the same state; where the original text below says CLEAN / no defects / no code changes, that was the state of the first pass only.
+
 ## Stage A — Description
 
 ### Sources opened & what they confirm (retrieved 2026-06-15)
@@ -83,3 +92,32 @@ Other tests (M1–M4, S1–S4, C1, C2) assert exact sourced values and cover the
 - **Stage B:** PASS-WITH-NOTES (code correct; mis-documented/code-echoing `FindCommonRegions` tests corrected, contract-lock + edge-case tests added).
 - **End-state:** CLEAN — defects A1/B1 completely fixed this session; build 0 errors, full suite Failed: 0.
 - Logged in FINDINGS_REGISTER as a description+test-quality defect (no behavioral bug).
+
+---
+
+## B09 re-review (2026-11-18, campaign 2026-09)
+
+- **Stage A:** PASS-WITH-NOTES — definitions unchanged (Wikipedia/Gusfield/GeeksforGeeks as above; Rosalind/Wikipedia re-fetch blocked in this campaign, earlier fetches stand). Added the matching-statistics basis (Chang & Lawler 1994, search snippets) for `FindCommonRegions`: the per-start longest right-maximal match is ms(i). Tie-break and "first occurrence" positions are now explicit.
+- **Stage B:** PASS-WITH-NOTES → FIXED. Independent Python oracle (DP + suffix automaton + brute-force ms, 283 pairs, `scripts/analysis/generate_common_region_oracle.py`) and a 150-pair in-test brute force:
+  - **F15** `PositionInFirst` was an arbitrary suffix-tree-order occurrence (`FindAllOccurrences(...)[0]`, `LongestCommonSubstringInfo`), e.g. `FindCommonRegions(AGGAAGAAGGAGGCCGATTACT, CGTGGAAGGAGGCCGA, 2)` last region `GA` at 15 (first occurrence 2); `FindLongestCommonRegion(CACAGATAAAGGACTGAGGCTCTACG, GA)` 15 (first 4). Now the lowest occurrence (`FindAllLongestCommonSubstrings` ascending lists / minimum of the occurrence list).
+  - **F16** `FindCommonRegions` was O(m²) time and memory (binary search with `Substring(i, mid)` probes up to m characters; 100 kbp pair 2.6 s, 1 Mbp ≈ 4 min and GBs of garbage). Now matching statistics: short matches by `Contains` extension from ms(i−1)−1, long matches from the canonical `FindMaximalExactMatches` stream; 1 Mbp pair ≈ 4 s.
+  - `null` arguments → `ArgumentNullException` (was `NullReferenceException`); MCP `find_common_regions` description said "All common regions" (it is the right-maximal per-start set) — corrected; `find_longest_common_region` doc example (`ATGCATGC`/`CATGCAT` → `ATGC`) was wrong (LCS is `ATGCAT`, 0/1, length 6).
+- **End-state:** CLEAN. Build 0 errors; unit/combinatorial/property/metamorphic/fuzz tests of the unit green (247).
+- **Audit r3 (A3-13, F139):** `GenomicAnalyzer.SeqMatchAll` (EMBOSS seqmatchall, MCP `seqmatchall`), 330 / 330 oracle sets equal.
+- **Audit r3 (A3-13b, F149):** EMBOSS `megamerger` ported (`GenomicAnalyzer.MegaMerge`, MCP `megamerger`): 600 / 600 oracle pairs (merged sequence and report); shared `PairWordMatcher` with `seqmatchall`.
+
+- **Audit A4-3 (F153):** the EMBOSS reader drops gap characters and every other non-letter (except `*`) from plain input sequences; one shared `EmbossSequenceReader` (Infrastructure) serves megamerger, seqmatchall: 240 oracle rows each equal (`emboss_gap_oracle.tsv`).
+
+- **Audit A4-1 (F157):** `MegaMerge` (`MinimalMatchSet`) poll the ambient cancellation token (mid-run cancel tests); MCP tools take the request token.
+
+- **Audit A4-2 (F158):** resource guards: `SeqMatchAll` / `MegaMerge` (`WordMatchMaxMatches`).
+
+- **Audit r5 / r6 (A5-7, A6-2, A6-4, A6-5; F172, F177, F179, F180):** `megamerger` merges the trimmed sequences, `seqmatchall` ignores `-sbegin` / `-send` and numbers a `-sreverse` set from the end (180 oracle rows each); the qualifier text resolves like the ACD library; `MegaMerge` / `SeqMatchAll` refuse null members with the parameter name and index; `wordSize = int.MaxValue` finishes at once (the program's `No match found` refusal / no match).
+
+- **Audit R14-4a (F291):** `FindCommonRegions` computes ms(i) with the suffix automaton of the reverse of the first sequence (O(n + m), no suffix tree; poly-A 20 000 99.6 s -> 5 ms coordinates / 231 ms strings); `FindCommonRegionSpans` (coordinates only) + MCP `includeSequence`; the duplicate tree-based `MatchingStatistics` of the facade is deleted.
+
+- **Audit R14-22 (F295):** one argument contract for the genomic-analysis methods (minimum LENGTH <= 0 = 1 in the library, refused by the MCP tools; structural parameters throw); `find_common_regions` now refuses `minLength < 1`.
+
+- **Audit R14-17 (F298):** MCP `find_longest_common_region_multi` (minSupport) and `find_repeat_pairs`; `find_longest_repeat` / `find_longest_common_region` / `calculate_similarity` accept N / IUPAC / lower case, both strands, strands, maxMismatches and a cancellation token.
+
+- **R14-19 (F361, WP78):** `CommonRegion.Sequence` of `FindCommonRegions` is cut out of the query on first access (`SequenceMemory`); `GenomicAnalyzer_LazyResults_Tests`.

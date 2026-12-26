@@ -18,7 +18,7 @@ Global GC and the minimum / maximum GC of every sliding window of a coding seque
 
 ## Core Documentation Reference
 
-- Source: [MrnaConstructAssembler.cs#L608](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L608)
+- Source: [MrnaConstructAssembler.cs#L617](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L617)
 - Algorithm doc: [Mrna_Construct_Assembly](../../../algorithms/MolTools/Mrna_Construct_Assembly.md)
 
 ## Input Schema

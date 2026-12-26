@@ -28,15 +28,18 @@
       },
       "onlyMerged": {
         "type": "boolean",
-        "description": "--merged: only the merged contigs."
+        "description": "--merged: only the merged contigs.",
+        "default": false
       },
       "writeGraph": {
         "type": "boolean",
-        "description": "-g: also return the updated graph."
+        "description": "-g: also return the updated graph.",
+        "default": false
       },
       "graphFormat": {
         "type": "string",
-        "description": "Format of the returned graph (default dot)."
+        "description": "Format of the returned graph (default dot).",
+        "default": "dot"
       }
     },
     "required": [

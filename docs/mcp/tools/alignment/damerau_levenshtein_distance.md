@@ -20,8 +20,8 @@ Optional `insertionCost` / `deletionCost` / `substitutionCost` / `transpositionC
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L984](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L984)
-- Source (OptimalStringAlignmentDistance): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L950](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L950)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1057](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1057)
+- Source (OptimalStringAlignmentDistance): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L961](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L961)
 
 ## Input Schema
 
@@ -29,11 +29,11 @@ Optional `insertionCost` / `deletionCost` / `substitutionCost` / `transpositionC
 |-----------|------|----------|-------------|
 | `sequence1` | string | Yes | First sequence. |
 | `sequence2` | string | Yes | Second sequence. |
-| `variant` | string | No | 'unrestricted' (true Damerau–Levenshtein, default) or 'osa' (optimal string alignment). |
-| `insertionCost` | integer | No | Cost of inserting a sequence2 character (>= 0; default 1). |
-| `deletionCost` | integer | No | Cost of deleting a sequence1 character (>= 0; default 1). |
-| `substitutionCost` | integer | No | Cost of a substitution (>= 0; default 1). |
-| `transpositionCost` | integer | No | Cost of swapping two adjacent characters (>= 0; default 1; 'unrestricted' needs 2·transpositionCost >= insertionCost + deletionCost). |
+| `variant` | string | No | 'unrestricted' (true Damerau–Levenshtein, default) or 'osa' (optimal string alignment). (default: unrestricted) |
+| `insertionCost` | integer | No | Cost of inserting a sequence2 character (>= 0; default 1). (default: 1) |
+| `deletionCost` | integer | No | Cost of deleting a sequence1 character (>= 0; default 1). (default: 1) |
+| `substitutionCost` | integer | No | Cost of a substitution (>= 0; default 1). (default: 1) |
+| `transpositionCost` | integer | No | Cost of swapping two adjacent characters (>= 0; default 1; 'unrestricted' needs 2*transpositionCost >= insertionCost + deletionCost). (default: 1) |
 
 ## Output Schema
 
@@ -137,5 +137,5 @@ CA → AC (transposition) → ABC (insertion) costs 2, but edits the transposed 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L984](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L984)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1057](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1057)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -25,6 +25,7 @@
     },
     "required": [
       "bestScore",
+      "secondBestScore",
       "readLength"
     ]
   },

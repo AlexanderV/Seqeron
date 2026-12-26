@@ -24,23 +24,28 @@
       },
       "minPairs": {
         "type": "integer",
-        "description": "-n minimum pairs (default 0)."
+        "description": "-n minimum pairs (default 0).",
+        "default": 0
       },
       "seedLength": {
         "type": "integer",
-        "description": "-s minimum seed length (default 0)."
+        "description": "-s minimum seed length (default 0).",
+        "default": 0
       },
       "distanceError": {
         "type": "integer",
-        "description": "-d distance error (default 6)."
+        "description": "-d distance error (default 6).",
+        "default": 6
       },
       "scaffold": {
         "type": "boolean",
-        "description": "--scaffold (default true)."
+        "description": "--scaffold (default true).",
+        "default": true
       },
       "extend": {
         "type": "boolean",
-        "description": "--extend (default false)."
+        "description": "--extend (default false).",
+        "default": false
       }
     },
     "required": [

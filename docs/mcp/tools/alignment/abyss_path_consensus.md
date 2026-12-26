@@ -27,14 +27,14 @@ Verified against apt abyss 2.3.7 on 700 generated sequence-consistent graphs (fl
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `fasta` | string | Yes | Contigs in FASTA format, in the order of the vertex lines of `adj` (for `abyss-pe`: `cat x-3.fa x-4.fa`). |
+| `fasta` | string | Yes | Contigs in FASTA format, in the order of the vertex lines of adj. |
 | `adj` | string | Yes | Contig adjacency graph in ADJ format. |
-| `paths` | string | Yes | Path file text; a gap is an `nN` node between two contigs. |
-| `k` | integer | Yes | `-k` k-mer size. |
-| `distanceError` | integer | No | `-d` acceptable error of a distance estimate. (default 6). |
-| `branches` | integer | No | `-a` maximum number of sequences to align. (default 4). |
-| `identity` | number | No | `-p` minimum identity. (default 0.9). |
-| `writeGraph` | boolean | No | `-g`: also return the ADJ graph with the consensus contigs. (default false). |
+| `paths` | string | Yes | Path file text: 'id TAB node node ...' per path; a gap is an nN node between two contigs. |
+| `k` | integer | Yes | -k k-mer size. |
+| `distanceError` | integer | No | -d acceptable error of a distance estimate (default 6). |
+| `branches` | integer | No | -a maximum number of sequences to align (default 4). |
+| `identity` | number | No | -p minimum identity (default 0.9). |
+| `writeGraph` | boolean | No | -g: also return the graph with the consensus contigs added (ADJ). (default: false) |
 
 ## Output Schema
 

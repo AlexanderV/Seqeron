@@ -3,6 +3,7 @@ using System.Text;
 using FsCheck;
 using FsCheck.Fluent;
 using Seqeron.Genomics.IO;
+using BigBedWriteOptions = Seqeron.Genomics.IO.BigBedWriteOptions; // the bedToBigBed options; Seqeron.Genomics.Infrastructure has the Biopython alignment writer ones
 
 namespace Seqeron.Genomics.Tests.Properties;
 

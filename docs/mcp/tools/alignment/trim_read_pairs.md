@@ -27,26 +27,26 @@ The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for
 |-----------|------|----------|-------------|
 | `reads1` | array | Yes | Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee. |
 | `reads2` | array | No | Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input. |
-| `interleaved` | boolean | No | cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records; the output is interleaved too. (default: false) |
+| `interleaved` | boolean | No | cutadapt --interleaved: reads1 holds alternating read 1 / read 2 records. (default: false) |
 | `adapters1` | array | No | Read 1 adapters as cutadapt options, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC notation as in trim_adapters). |
 | `adapters2` | array | No | Read 2 adapters as cutadapt options, each '-A SPEC', '-G SPEC' or '-B SPEC'. |
 | `adapterFiles` | array | No | FASTA texts for the 'file:' notation: {path, content}. |
-| `errorRate` | number | No | Maximum error rate (cutadapt -e). (default: 0.1) |
-| `minOverlap` | integer | No | Minimum overlap (cutadapt -O). (default: 3) |
-| `times` | integer | No | Adapter removal rounds per read (--times); must be 1 with pairAdapters. (default: 1) |
-| `indels` | boolean | No | Allow indels (false = --no-indels). (default: true) |
-| `adapterWildcards` | boolean | No | IUPAC codes in adapters (false = -N). (default: true) |
-| `readWildcards` | boolean | No | IUPAC codes in reads (--match-read-wildcards). (default: false) |
+| `errorRate` | number | No | Maximum error rate (cutadapt -e, default 0.1). (default: 0.1) |
+| `minOverlap` | integer | No | Minimum overlap (cutadapt -O, default 3). (default: 3) |
+| `times` | integer | No | Adapter removal rounds per read (--times, default 1). (default: 1) |
+| `indels` | boolean | No | Allow indels (default true; false = --no-indels). |
+| `adapterWildcards` | boolean | No | Interpret IUPAC codes in adapters (default true; false = -N). |
+| `readWildcards` | boolean | No | Interpret IUPAC codes in reads (--match-read-wildcards). (default: false) |
 | `action` | string | No | cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase', 'crop' (not with pairAdapters) or 'none'. |
-| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true = the real tool). (default: true) |
-| `pairAdapters` | boolean | No | cutadapt --pair-adapters: equal numbers of read 1 and read 2 adapters, the i-th pair must match together (best pair by summed score, then fewest summed errors). (default: false) |
+| `kmerHeuristic` | boolean | No | cutadapt's k-mer pre-filter (default true). |
+| `pairAdapters` | boolean | No | cutadapt --pair-adapters (paired input, equal numbers of read 1 and read 2 adapters, times = 1). (default: false) |
 | `cut1` | array | No | cutadapt -u values for read 1 (at most two, not both on the same end): positive = from the start, negative = from the end. |
 | `cut2` | array | No | cutadapt -U values for read 2. |
 | `nextSeqTrim` | integer | No | cutadapt --nextseq-trim cutoff (both reads). |
 | `qualityCutoff1` | string | No | cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'. |
 | `qualityCutoff2` | string | No | cutadapt -Q for read 2 (default: the same as -q). |
-| `qualityBase` | integer | No | cutadapt --quality-base. (default: 33) |
-| `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last |N|). |
+| `qualityBase` | integer | No | cutadapt --quality-base (default 33). |
+| `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last \|N\|). |
 | `trimN` | boolean | No | cutadapt --trim-n: remove flanking N. (default: false) |
 | `minLength` | string | No | cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty). |
 | `maxLength` | string | No | cutadapt -M: maximum length, same notation as minLength. |
@@ -64,14 +64,14 @@ The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for
 | `tooShortPairedOutput` | string | No | cutadapt --too-short-paired-output. |
 | `tooLongOutput` | string | No | cutadapt --too-long-output (needs maxLength). |
 | `tooLongPairedOutput` | string | No | cutadapt --too-long-paired-output. |
-| `infoFile` | boolean | No | cutadapt --info-file: return its text (read 1 of pairs). |
-| `restFile` | boolean | No | cutadapt --rest-file: return its text. |
-| `wildcardFile` | boolean | No | cutadapt --wildcard-file: return its text. |
-| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false. |
-| `cutadapt44Index` | boolean | No | Build the adapter index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. |
-| `revcomp` | boolean | No | cutadapt --revcomp (not with pairAdapters): keep the orientation with the higher total adapter score; renamed reads get ' rc' unless rename is used. |
-| `polyA` | boolean | No | cutadapt --poly-a. |
-| `cutadapt44PolyA` | boolean | No | --poly-a as cutadapt 4.4: no minimum tail length of 3 and read 2 trimmed like read 1. Default false. |
+| `infoFile` | boolean | No | cutadapt --info-file: return its text (read 1 of pairs). (default: false) |
+| `restFile` | boolean | No | cutadapt --rest-file: return its text. (default: false) |
+| `wildcardFile` | boolean | No | cutadapt --wildcard-file: return its text. (default: false) |
+| `cutadapt44Scoring` | boolean | No | Match as cutadapt 4.4 does (leading adapter deletions cost an error but no score; with errorRate >= 1 its k-mer pre-filter lets through reads that 5.x skips); 5.x otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false. (default: false) |
+| `cutadapt44Index` | boolean | No | Build the adapter index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false. (default: false) |
+| `revcomp` | boolean | No | cutadapt --revcomp (not with pairAdapters): keep the orientation with the higher total adapter score; renamed reads get ' rc' unless rename is used. (default: false) |
+| `polyA` | boolean | No | cutadapt --poly-a. (default: false) |
+| `cutadapt44PolyA` | boolean | No | --poly-a as cutadapt 4.4: no minimum tail length of 3 and read 2 trimmed like read 1. Default false. (default: false) |
 | `prefix` | string | No | cutadapt -x: read name prefix; {name} = adapter name or no_adapter. |
 | `suffix` | string | No | cutadapt -y: read name suffix; {name} as for prefix. |
 | `rename` | string | No | cutadapt --rename template (not with prefix/suffix): {header} {id} {comment} {cut_prefix} {cut_suffix} {adapter_name} {match_sequence} {rc}; paired input: {rn} and {r1.X}/{r2.X}, no {rc}. \t = tab. |

@@ -12,54 +12,67 @@
     "properties": {
       "asqg": {
         "type": "string",
-        "description": "ASQG file text (sga overlap output, tab-separated records). (default: )"
+        "description": "ASQG file text (sga overlap output, tab-separated records)."
       },
       "minOverlap": {
         "type": "integer",
-        "description": "sga assemble -m: overlaps with a smaller match are not loaded (default 0). (default: 0)"
+        "description": "sga assemble -m: overlaps with a smaller match are not loaded (default 0).",
+        "default": 0
       },
       "maxEdges": {
         "type": "integer",
-        "description": "--max-edges (default 128): super-repeat threshold. (default: 128)"
+        "description": "--max-edges (default 128): super-repeat threshold.",
+        "default": 128
       },
       "exactMode": {
         "type": "boolean",
-        "description": "--exact (0.10.15 default true): containment removal without remodelling. (default: true)"
+        "description": "--exact (0.10.15 default true): containment removal without remodelling.",
+        "default": true
       },
       "trimRounds": {
         "type": "integer",
-        "description": "-x number of SGTrimVisitor rounds (default 10). (default: 10)"
+        "description": "-x number of SGTrimVisitor rounds (default 10).",
+        "default": 10
       },
       "trimLength": {
         "type": "integer",
-        "description": "-l minimum branch length of the trim visitor (default 300). (default: 300)"
+        "description": "-l minimum branch length of the trim visitor (default 300).",
+        "default": 300
       },
       "smoothingRounds": {
         "type": "integer",
-        "description": "-b SGSmoothingVisitor rounds (default 3). (default: 3)"
+        "description": "-b SGSmoothingVisitor rounds (default 3).",
+        "default": 3
       },
       "maxBubbleDivergence": {
         "type": "number",
-        "description": "-d maximum fraction of differing alignment columns of a removed bubble branch (default 0.05f). (default: 0.05)"
+        "description": "-d maximum fraction of differing alignment columns of a removed bubble branch (default 0.05f).",
+        "default": 0.05000000074505806
       },
       "maxBubbleGapDivergence": {
         "type": "number",
-        "description": "-g maximum fraction of gap columns (default 0.01f). (default: 0.01)"
+        "description": "-g maximum fraction of gap columns (default 0.01f).",
+        "default": 0.009999999776482582
       },
       "maxBubbleIndelLength": {
         "type": "integer",
-        "description": "--max-indel maximum cumulative gap length (default 20). (default: 20)"
+        "description": "--max-indel maximum cumulative gap length (default 20).",
+        "default": 20
       },
       "resolveSmallRepeatLength": {
         "type": "integer",
-        "description": "-r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor). (default: -1)"
+        "description": "-r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor).",
+        "default": -1
       },
       "hashOrder": {
         "type": "boolean",
-        "description": "Model the vertex hash order of the real program (default true); false = ascending id order. (default: true)"
+        "description": "Model the vertex hash order of the real program (default true); false = ascending id order.",
+        "default": true
       }
     },
-    "required": []
+    "required": [
+      "asqg"
+    ]
   },
   "outputSchema": {
     "type": "object",

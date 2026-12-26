@@ -1,6 +1,6 @@
 # abyss_distance_est
 
-ABySS 2.3.7 DistanceEst: distances (gaps) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram, byte-for-byte equal to the real binary (`--mle` default, `--median`, `--mean`).
+ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram (abyss-fixmate -h). The histogram is cleaned as DistanceEst does (negated for reverse-forward libraries, negative sizes / noise / outliers / outer 0.01% removed) and turned into a probability mass function; per seed contig (length >= seedLength) and neighbour the provisional fragments are de-duplicated and the distance is the maximum-likelihood theta (empirical PMF, triangle-with-flat-top window of the contig lengths, Hann-smoothed log-likelihood; method 'mle', default) or the population-minus-sample mean / median. Pairs = samples that fit the distribution; standard deviation = sigma/sqrt(pairs). Output reproduces the .dist lines byte for byte. Verified against the real binary (R16-WP7). Not GapEst/BESST: see estimate_gap_size for that model.
 
 ## Overview
 
@@ -14,13 +14,7 @@ ABySS 2.3.7 DistanceEst: distances (gaps) between contigs from fixmate'd paired-
 
 ## Description
 
-ABySS 2.3.7 DistanceEst: distances (gaps) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram, byte-for-byte equal to the real binary (`--mle` default, `--median`, `--mean`).
-
-The histogram (`abyss-fixmate -h`) is negated for a reverse-forward library (orientation detected from the sign, or forced with `orientation`), then negative sizes, noise (`h[x-1] = h[x+1] = 0`), outliers (outside Q1 - 20 IQR ... Q3 + 20 IQR) and the outer 0.01% are removed and turned into a probability mass function (count / n; floor 1 / n for absent sizes).
-
-Alignments are kept when paired, both ends mapped, on different contigs, with `mapQ >= minMapQuality`. For every seed contig (length >= `seedLength`) and neighbour the provisional fragments (query starts extrapolated to the contig ends, contigs taken as adjacent; duplicates removed) give a distance by maximum likelihood (empirical PMF, window function of the two contig lengths, integer theta search, Hann-smoothed log-likelihood; `minAlign` l shortens the contigs by l - 1 and forward-reverse fragments by 2 (l - 1)) or by the difference of the population and sample mean / median. `pairs` is the number of samples that fit the distribution (at least `minPairs`), `stdDev` = sigma / sqrt(pairs).
-
-This is the ABySS estimator, not the GapEst / BESST model of `estimate_gap_size`. The output `dist` text is the `.dist` file: `contig neighbour+/-,distance,pairs,sd ... ; ...` (forward-strand estimates, then after the semicolon the reverse-strand ones; a neighbour sign is relative to the seed strand). Verified against apt abyss 2.3.7 on 11 bwa / bowtie2 mapped libraries x 8 option sets (R16-WP7).
+ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram (abyss-fixmate -h). The histogram is cleaned as DistanceEst does (negated for reverse-forward libraries, negative sizes / noise / outliers / outer 0.01% removed) and turned into a probability mass function; per seed contig (length >= seedLength) and neighbour the provisional fragments are de-duplicated and the distance is the maximum-likelihood theta (empirical PMF, triangle-with-flat-top window of the contig lengths, Hann-smoothed log-likelihood; method 'mle', default) or the population-minus-sample mean / median. Pairs = samples that fit the distribution; standard deviation = sigma/sqrt(pairs). Output reproduces the .dist lines byte for byte. Verified against the real binary (R16-WP7). Not GapEst/BESST: see estimate_gap_size for that model.
 
 ## Core Documentation Reference
 
@@ -31,19 +25,19 @@ This is the ABySS estimator, not the GapEst / BESST model of `estimate_gap_size`
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `contigLengths` | array<integer> | Yes | Contig lengths in the order of the contig indices used by the alignments. |
-| `histogram` | array<object> | Yes | Fragment-size histogram bins `{size, count}` (abyss-fixmate -h output). |
-| `alignments` | array<object> | Yes | Fixmate'd alignments `{contig, position (0-based), flag, mapQ, cigar, mateContig, insertSize}`; `insertSize` is the SAM TLEN abyss-fixmate writes (extrapolated mate query start minus this query start). |
-| `kmer` | integer | Yes | k-mer size (-k); the default minimum distance is -(k-1). |
+| `contigLengths` | array<integer> | Yes | Contig lengths in the order of the contig indices of the alignments. |
+| `histogram` | array<object> | Yes | Fragment-size histogram bins {size, count} (abyss-fixmate -h output). |
+| `alignments` | array<object> | Yes | Fixmate'd alignments {contig, position (0-based), flag, mapQ, cigar, mateContig, insertSize (TLEN)}. |
+| `kmer` | integer | Yes | k-mer size (-k); default minimum distance is -(k-1). |
 | `seedLength` | integer | Yes | Minimum seed contig length (-s). |
 | `minPairs` | integer | Yes | Minimum number of pairs (-n). |
-| `minMapQuality` | integer | No | Ignore alignments below this mapping quality (-q, default 10). |
-| `minAlign` | integer | No | Minimal alignment size (-l, default 1). |
-| `method` | string | No | `mle` (default), `median` or `mean`. |
-| `orientation` | string | No | `auto` (default; from the histogram sign), `fr` or `rf` (forcing the opposite of the library leaves no estimates, as in the original). |
+| `minMapQuality` | integer | No | Ignore alignments below this mapping quality (-q, default 10). (default: 10) |
+| `minAlign` | integer | No | Minimal alignment size (-l, default 1). (default: 1) |
+| `method` | string | No | Estimator: 'mle' (default), 'median' or 'mean'. |
+| `orientation` | string | No | Orientation: 'auto' (default, from the histogram sign), 'fr' or 'rf'. |
 | `minDistance` | integer | No | Minimum distance between contigs (--mind); default -(k-1). |
-| `maxDistance` | integer | No | Maximum distance (--maxd); default the largest cleaned fragment size. |
-| `contigNames` | array<string> | No | Names for the `dist` text (default: indices). |
+| `maxDistance` | integer | No | Maximum distance between contigs (--maxd); default the largest cleaned fragment size. |
+| `contigNames` | array<string> | No | Contig names for the text output (default: indices). |
 
 ## Output Schema
 

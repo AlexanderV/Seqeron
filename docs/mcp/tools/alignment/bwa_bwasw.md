@@ -28,11 +28,11 @@ Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (
 | `referenceNames` | array | Yes | Reference names (SN), one per sequence; [] with indexPrefix. |
 | `referenceSequences` | array | Yes | Reference sequences; [] with indexPrefix. |
 | `reads` | array | Yes | Reads (mate 1 when reads2 is given). |
-| `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. (default: null) |
-| `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... (default: null) |
-| `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null) |
-| `qualities2` | array | No | Phred+33 qualities of reads2. (default: null) |
-| `indexPrefix` | string | No | Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb on the server); replaces referenceNames / referenceSequences. (default: null) |
+| `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. |
+| `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... |
+| `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). |
+| `qualities2` | array | No | Phred+33 qualities of reads2. |
+| `indexPrefix` | string | No | Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb on the server); replaces referenceNames / referenceSequences. |
 | `matchScore` | integer | No | -a score of a match. (default: 1) |
 | `mismatchPenalty` | integer | No | -b mismatch penalty. (default: 3) |
 | `gapOpen` | integer | No | -q gap open penalty. (default: 5) |
@@ -50,8 +50,8 @@ Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (
 | `hardClip` | boolean | No | -H: hard clipping instead of soft clipping. (default: false) |
 | `skipMateRescue` | boolean | No | -S: no Smith-Waterman mate rescue (paired-end). (default: false) |
 | `appendComment` | boolean | No | -C: append a read comment of the form XX:t:value to the record. (default: false) |
-| `comments` | array | No | Read comments (text after the read name), for appendComment. (default: null) |
-| `comments2` | array | No | Comments of reads2. (default: null) |
+| `comments` | array | No | Read comments (text after the read name), for appendComment. |
+| `comments2` | array | No | Comments of reads2. |
 
 ## Output Schema
 

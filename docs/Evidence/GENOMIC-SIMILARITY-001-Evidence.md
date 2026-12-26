@@ -115,3 +115,44 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-11-18** (B09 re-validation): see "B09 re-validation oracles" below.
+
+---
+
+## B09 re-validation oracles (2026-11-18)
+
+Sources actually opened this session (en.wikipedia.org / ncbi are blocked; the Jaccard 1901 definition and the Ondov et al.
+text above were taken from the earlier fetch):
+
+- Mash `doc/sphinx/sketches.rst` and `src/mash/Sketch.cpp` (raw.githubusercontent.com/marbl/Mash/master, neutral User-Agent):
+  "will ignore strandedness by using canonical k-mers ... Strandedness can be preserved with -n (non-canonical)"; `Sketch.cpp`
+  `kmer = (noncanonical || memcmp(kmer_fwd, kmer_rev, k) <= 0) ? kmer_fwd : kmer_rev`. Canonical k-mers are therefore the Mash default.
+- scipy 1.18.1 `scipy.spatial.distance.jaccard` (installed package) and sourmash 4.9.4 `MinHash.jaccard` (PyPI, installed).
+
+Oracle `scripts/analysis/generate_similarity_oracle.py` -> `TestData/Analysis/similarity_oracle.tsv` (2086 rows = 164 pairs
+x 7 k). Per row it asserts (a) Python set J == scipy `1 - jaccard(presence vectors)` and (b) Python set over canonical
+k-mers (Biopython `Seq.reverse_complement`) == sourmash exact Jaccard (`scaled=1`); the TSV stores literal and canonical percent.
+924 of 2086 rows differ between literal and canonical, so the file discriminates the two modes.
+
+Spot values (k = 5): ATGCATGC vs ATGCATTT -> 100*2/6 = 33.333333333333336 (the MCP doc's former "0.75" was wrong); AACCCGGG vs reverse
+complement CCCGGGTT, k = 3: literal 50.0, canonical 100.0.
+
+Empty-union conventions of the references: scipy `jaccard([], [])` = 0.0 (distance, i.e. J = 1), sourmash `jaccard` of two empty
+sketches = 0.0, Mash `shared == union` -> distance 0 (J = 1). No source fixes J for an empty union; the library keeps 0 (ASM-1).
+
+## 2026-11-19 audit round 2 (A2-31 / A2-35, B09 F95): sketch estimators, containment, Jaccard distance, ANI
+
+- **Source definitions.** Ondov et al. 2016 (Mash, Genome Biol 17:132): bottom-s MinHash, J estimate x/s, `D = -ln(2J/(1+J))/k`; Irber et al. 2022 / Pierce et al. 2019 (sourmash FracMinHash `scaled`) and Koslicki & Zabeti 2019 (containment index); Hera, Pierce, Koslicki et al. 2023 (Genome Res, "Debiasing FracMinHash and deriving confidence intervals for mutation rates...") for the containment / Jaccard ANI point estimates `C^(1/k)` and `(2J/(1+J))^(1/k)` as implemented by sourmash 4.9.4 `distance_utils.containment_to_distance` / `jaccard_to_distance` (the installed source was read: `point_estimate = 1 - containment ** (1/ksize)`; 0 -> distance 1, 1 -> distance 0).
+- **Oracle numbers.** `scripts/analysis/generate_similarity_sketch_oracle.py`: 4290 rows — 990 exact (Python sets of canonical k-mers, asserted equal to sourmash `MinHash(scaled=1)` Jaccard and both containments; `containment_to_distance` ANI both directions; Jaccard ANI formula asserted against `jaccard_to_distance`), 1980 FracMinHash (scaled 2/3/5/10, sourmash's own jaccard / contained_by / max_containment, k = 3 … 31), 1320 bottom-s (`MinHash(n=5..500)`, k = 17 … 31; Mash hashes 64 bits there, 32 bits for k <= 16 where only the Mash definition applies and the canonical `KmerAnalyzer` sketch is the reference). All equal within 1e-12.
+- **Implementation.** `GenomicAnalyzer.Similarity.cs` selects the estimator and converts; sketches and distances are `KmerAnalyzer` (B06) calls (no copy of the hash, sketch or Mash formula); only the two one-line ANI conversions are new.
+- **Tests.** `GenomicAnalyzer_SimilaritySketch_Oracle_Tests` (6), MCP `calculate_similarity` (`sketchSize`, `scaled`, the added fields; SuffixTree.Mcp.Core tests).
+
+## 2026-11 audit round 3 (A3-11, B09 F138): ANI confidence intervals and the `mash dist` comparison
+
+Source: sourmash 4.9.4 `sourmash/distance_utils.py` (installed Python package, read in full: `containment_to_distance`, `jaccard_to_distance`, `var_n_mutated`, `exp_n_mutated`, `get_exp_probability_nothing_common`, `set_size_exact_prob`) and `minhash.py` (`containment_ani`, `max_containment_ani`, `jaccard_ani`, `size_is_accurate`: n_unique_kmers = len(sketch) x scaled; jaccard: round((len A + len B) / 2 x scaled)); equations from github.com/KoslickiLab/mutation-rate-ci-calculator, Hera et al. 2023 (Genome Res). Ported with scipy's own algorithms: `brentq` (scipy/optimize/Zeros/brentq.c, bracket [1e-7, 1 - 1e-7], xtol 2e-12, rtol 4 eps), `norm.ppf` (Wichura AS 241), `binom.cdf` (regularized incomplete beta, existing `StatisticsHelper.RegularizedIncompleteBeta`). Oracle `generate_ani_ci_oracle.py`: 280 random pairs (400-4000 nt, 0.5-25 % mutation, reverse complements, unrelated, N) x k in 5..31 x scaled in 1..20 x confidence 0.90 / 0.95 / 0.99 x {containment A in B, B in A, max containment, Jaccard} = **1120 rows**: distance, interval, probability of nothing in common (and its flag), size-inaccuracy flag, Jaccard error (and its flag) equal sourmash on all rows (interval 560+ rows with a CI; 252 size-inaccurate; probability-threshold flags on both values). scipy values of probit / brentq / binom.cdf locked in the unit tests.
+
+`mash dist` 2.3 (Debian mash 2.3+dfsg-6, installed): `generate_mash_dist_oracle.py` -> **400 rows** (200-6000 nt pairs, k in {3, 5, ..., 31}, s in {10, ..., 1000}, canonical and `-n`, N runs, related at 0-30 % and unrelated): shared hashes and denominator equal exactly, distance and p-value equal to the 6 printed significant digits (p-values down to 1e-300). The earlier "Not provided: mash p-value" note was a missing oracle, not a missing formula: `MashPValue` = Mash `pValue` already agreed.
+
+## 2026-11 audit rounds 5 / 6 (A5-10, A6-1, A6-6; B09 F174, F182): the Mash text commands and the streaming sketches
+
+Source: marbl/Mash v2.3 `CommandBounds.cpp`, `CommandDistance.cpp`, `CommandTriangle.cpp`, `Sketch.cpp` (`sketchFile`: the refusal text, `MinHashHeap`) read at raw.githubusercontent.com (`Seqeron-review/1.0`); installed mash 2.3. `generate_mash_commands_oracle.py` -> 660 rows (bounds 220, dist 220, triangle 220: k 4 - 32, s 5 - 2000, `-n -i -t -E -v -d`) + 80 `error` rows (the program's non-zero statuses 1 and -8 with the WARNING / ERROR line; the words are "input files", not the file name): all equal. Streaming sketches: the previous implementation (`CountKmers` -> `HashSet<string>` -> hash) is the test oracle (`KmerAnalyzer_SketchStreaming_Tests`: 1 200 random record sets, 1 200 random FracMinHash inputs, 65 536 code units); measured (Release, random genome, `s = 1000` / `scaled = 1000`): 1 Mbp 0.11 s / 0.4 MB, 5 Mbp 0.26 s / 0.4 MB, 20 Mbp 0.83 s / 0.5 MB (before: 1.8 s / 285 MB, 9.3 s / 1.2 GB, 40 s / 4.1 GB).

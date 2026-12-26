@@ -25,20 +25,20 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `longReads` | array<string> | Yes | Long reads tracked along the graph (`velveth -long`). |
+| `longReads` | array<string> | Yes | Long reads that are tracked along the graph (Velvet velveth -long). |
 | `k` | integer | Yes | k-mer size (>= 2, odd recommended). |
-| `expectedCoverage` | number | No | Expected k-mer coverage of unique regions > 0 (`-exp_cov`); omitted = `-exp_cov auto` (`estimated_cov`). |
-| `shortReads` | array<string> | No | Short reads contributing to the graph and its coverage (`velveth -short`). |
-| `longMultCutoff` | integer | No | `-long_mult_cutoff` (default 2). |
-| `minPairCount` | integer | No | `-min_pair_count` (default 5): threshold for the single-read connections of the Pebble round that follows Rock Band. |
+| `expectedCoverage` | number | No | Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov). |
+| `shortReads` | array<string> | No | Optional short reads that contribute to the graph and its coverage (velveth -short). |
+| `longMultCutoff` | integer | No | Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes. |
 | `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
-| `longCoverageCutoff` | number | No | `-long_cov_cutoff`: nodes with long-read coverage / length (integer division) below it are removed first; negative = off (default). |
-| `coverageCutoff` | number | No | `-cov_cutoff`. Omitted = not given (no removal, except that `-exp_cov auto` implies `-cov_cutoff auto`); 0 = no removal. |
-| `cleanGraph` | boolean | No | Velvet's graph cleaning before Rock Band (tip clipping, Tour Bus, `clipTipsHard`). Default true as `velvetg`; false = the raw graph. |
-| `autoCoverageCutoff` | boolean | No | `-cov_cutoff auto` when `coverageCutoff` is omitted. Omitted = as `velvetg`: on exactly when `expectedCoverage` is omitted; false = never. |
-| `coverageMask` | integer | No | `-coverage_mask` (default 1 as `velvetg`; 0 = off): regions covered by fewer read positions are lower case; long-read markers count. |
-| `velvethHashLength` | boolean | No | The hash length `velveth` uses (`run.c`): k above 31 -> 31, even k -> k-1 (default true since R21a, as `velveth` always does; false = k as given, an even k is then an error). |
-| `emulatePackagedVelvetgUnguardedRead` | boolean | No | The packaged velvetg 1.2.10 binary's `cleanUpRedundancy` read (F1190). Default true (the real binary); false = the published guarded text. |
+| `longCoverageCutoff` | number | No | Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default). (default: -1) |
+| `coverageCutoff` | number | No | Velvet -cov_cutoff: omitted = option not given (-exp_cov auto then implies auto); 0 = no removal. |
+| `cleanGraph` | boolean | No | Velvet's graph cleaning (tip clipping, Tour Bus, clipTipsHard). Default true as velvetg; false = the raw graph. (default: true) |
+| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto (cut-off = estimated coverage / 2) when coverageCutoff is omitted. Omitted = on exactly when expectedCoverage is omitted (-exp_cov auto); false = never. |
+| `coverageMask` | integer | No | Velvet -coverage_mask (default 1 as velvetg; 0 = off): regions of a contig covered by fewer read positions are returned in lower case; long-read markers count. |
+| `velvethHashLength` | boolean | No | Use the hash length velveth really uses (run.c: k above 31 -> 31, even k -> k-1); default true since R21a (velveth always does this); false = k as given (an even k then throws). (default: true) |
+| `emulatePackagedVelvetgUnguardedRead` | boolean | No | Reproduce the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text. (default: true) |
+| `minPairCount` | integer | No | Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round that follows Rock Band. |
 
 ## Output Schema
 

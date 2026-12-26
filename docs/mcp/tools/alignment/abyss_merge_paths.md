@@ -27,13 +27,13 @@ Verified against apt abyss 2.3.7 on 1000 generated LEN / PATH sets (genome walks
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `lengths` | string | Yes | LEN file text: `name length ...` per line (the `.fai` of the contigs). |
-| `paths` | string | Yes | PATH file text: one `seed TAB node node ...` line per path. |
-| `k` | integer | Yes | `-k` k-mer size. |
-| `seedLength` | integer | No | `-s` minimum length of a seed contig in bp. (default 0). |
-| `genomeSize` | integer | No | `-G` expected genome size (NG50 / LG50 columns). (default 0). |
-| `greedy` | boolean | No | `--greedy` (default `--no-greedy`). (default false). |
-| `writeGraph` | boolean | No | `-g`: also return the path overlap graph in dot format (forces `--no-greedy`). (default false). |
+| `lengths` | string | Yes | LEN file text: 'name length ...' per line (the .fai of the contigs). |
+| `paths` | string | Yes | PATH file text: one 'seed TAB node node ...' line per path (nodes name+, name-, nN). |
+| `k` | integer | Yes | -k k-mer size. |
+| `seedLength` | integer | No | -s minimum length of a seed contig in bp (default 0). |
+| `genomeSize` | integer | No | -G expected genome size for the NG50 statistics (default 0). |
+| `greedy` | boolean | No | --greedy (default false: --no-greedy). |
+| `writeGraph` | boolean | No | -g: also return the path overlap graph in dot format (forces --no-greedy). (default: false) |
 
 ## Output Schema
 

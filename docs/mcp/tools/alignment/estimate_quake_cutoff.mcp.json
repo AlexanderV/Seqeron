@@ -16,12 +16,12 @@
       },
       "ratio": {
         "type": "integer",
-        "description": "Likelihood ratio goal of the cut-off (quake.py --ratio).",
+        "description": "Likelihood ratio goal of the cut-off (quake.py --ratio, default 200).",
         "default": 200
       },
       "sampleSize": {
         "type": "integer",
-        "description": "Maximum number of counts used (cov_model.py samples 30000).",
+        "description": "Maximum number of counts used (cov_model.py samples 30000; 15000 per AT bin with kmers).",
         "default": 30000
       },
       "integerCounts": {
@@ -34,7 +34,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Quake --gc: the canonical k-mer of every count (same length as counts, all of length k >= 3); fits one cut-off per AT count."
+        "description": "Quake --gc: the canonical k-mer of every count (same length as counts, all of the same length k >= 3); fits one cut-off per AT count."
       }
     },
     "required": [

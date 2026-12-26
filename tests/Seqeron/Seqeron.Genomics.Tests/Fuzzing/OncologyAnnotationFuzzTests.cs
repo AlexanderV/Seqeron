@@ -272,6 +272,9 @@ public class OncologyAnnotationFuzzTests
         PredictFunctionalImpact(Snv("chr1", 107, "N", "T"), CodingTranscript(), RefWindow, RefStart,
                 checkReference: false)
             .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
+        // The same with a REF the default mode accepts: position 115 is the 'N' of the genome.
+        PredictFunctionalImpact(Snv("chr1", 115, "N", "T"), CodingTranscript(), RefWindow, RefStart)
+            .Consequence.Should().Be(ConsequenceType.CodingSequenceVariant);
     }
 
     // Default mode (VEP --check_ref, bcftools norm -c e): a REF that is not the genome's is rejected with the

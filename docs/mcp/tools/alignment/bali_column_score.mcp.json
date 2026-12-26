@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bali_column_score",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BaliScore.ColumnScore",
+  "docRef": "Seqeron.Genomics.Alignment/BaliScore.cs",
+  "description": "The programs of BAliBASE bali_score 4.0 (rv100): the column score CS of the core blocks, which a BAliBASE XML reference gives as BLOCK features of its sequences; the test alignment is MSF or FASTA. mode 'overall' = bali_score, 'reliable' = bali_score_reliable (sequences with a SEQERR feature take no part), 'blocks' = bali_score_block (one line per core block: block, first sequence, start, end, length, percentage of sequences, conservation from Gonnet PAM250 distances, percentage of predicted disorder, block column score). The result carries the program's standard output. VERIFICATION: written after the programs' behaviour, checked on hand-computed cases; the byte comparison with the programs is pending (hand-off R15-16-msa-scorers).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "string",
+        "description": "Text of the BAliBASE XML reference alignment."
+      },
+      "test": {
+        "type": "string",
+        "description": "Text of the alignment to score (MSF or FASTA)."
+      },
+      "mode": {
+        "type": "string",
+        "description": "overall, reliable or blocks.",
+        "default": "overall"
+      },
+      "referenceName": {
+        "type": "string",
+        "description": "The reference file name the output names.",
+        "default": "ref_aln"
+      },
+      "testName": {
+        "type": "string",
+        "description": "The test file name the output names.",
+        "default": "test_aln"
+      }
+    },
+    "required": [
+      "reference",
+      "test"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "columnScore": {
+        "type": "number",
+        "description": "CS over the scored blocks."
+      },
+      "blocks": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "The scored core blocks (index, firstSequence, startColumn, endColumn, length, percentSequences, meanDistance, percentDisorder, columnScore)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "The program's standard output."
+      }
+    },
+    "required": [
+      "columnScore",
+      "blocks",
+      "stdout"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Bad format in reference aln file [<file>]"
+    },
+    {
+      "code": 1002,
+      "message": "Error: no sequences in <file>"
+    },
+    {
+      "code": 1003,
+      "message": "Error: sequence <name> not found in test aln <file>"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown mode"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One core block, one of its four columns broken",
+      "input": {
+        "reference": "<?xml version=\"1.0\"?>\n<macsim>\n<alignment>\n<sequence>\n<seq-name>a</seq-name>\n<feature-table>\n<feature>\n<ftype>BLOCK</ftype>\n<fstart>1</fstart>\n<fstop>4</fstop>\n<fcolor>0</fcolor>\n</feature>\n</feature-table>\n<seq-data>ACGT</seq-data>\n</sequence>\n<sequence>\n<seq-name>b</seq-name>\n<feature-table>\n<feature>\n<ftype>BLOCK</ftype>\n<fstart>1</fstart>\n<fstop>4</fstop>\n<fcolor>0</fcolor>\n</feature>\n</feature-table>\n<seq-data>ACGT</seq-data>\n</sequence>\n</alignment>\n</macsim>\n",
+        "test": ">a\nACG-T\n>b\nAC-GT\n"
+      },
+      "output": {
+        "columnScore": 0.75,
+        "blocks": [
+          {
+            "index": 0,
+            "firstSequence": "a",
+            "startColumn": 0,
+            "endColumn": 3,
+            "length": 4,
+            "percentSequences": 100,
+            "meanDistance": 1,
+            "percentDisorder": 0,
+            "columnScore": 0.75
+          }
+        ],
+        "stdout": "\nComparing test alignment in test_aln\nwith reference alignment in ref_aln\n\n\tCS score= 0.750\n"
+      }
+    }
+  ]
+}

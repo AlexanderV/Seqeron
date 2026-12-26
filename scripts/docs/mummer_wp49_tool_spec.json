@@ -1,0 +1,363 @@
+[
+ {
+  "name": "mummer",
+  "summary": "MUMmer 3.23 mummer (maxmat3): the maximal exact matches between a reference and query files, in the program's order.",
+  "methodId": "MummerProgram.Run",
+  "sourceFile": "MummerProgram.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerProgram.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummer_cli_oracle.py",
+  "short": "MUMmer mummer: maximal exact matches (-mum / -mumreference / -maxmatch, -n -l -b -r -s -c -F -L), byte for byte.",
+  "after": "dnadiff",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 mummer (Kurtz' maxmat3): the maximal exact matches between a reference file and one or more query files. matchMode 'mumreference' (default) reports matches unique in the reference, 'mum' matches unique in both, 'maxmatch' every maximal match; minLength = -l (default 20); nucleotidesOnly (-n) matches only a, c, g, t (any case); both (-b) adds the reverse-complement strand of the query, reverseOnly (-r) only that strand. Output per query record: a '> id' line and one line per match: reference position, query position, length (with several reference records or fourColumn = -F the reference id is the first column), followed by the matching text with showString (-s). Byte for byte equal to the installed mummer on 3 200 random runs (every mode, every option, multi-record files, N / IUPAC / odd characters, CR LF).",
+  "output": {
+   "text": [
+    "string",
+    "What mummer writes to standard output."
+   ],
+   "messages": [
+    "string",
+    "The deterministic lines of standard error ('# reading input file ...'; the timing lines are left out)."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "At least one query file is required",
+   "matchMode must be 'mumreference', 'mum' or 'maxmatch'",
+   "mummer: empty sequence in multiple fasta file",
+   "mummer: option -b and option -r exclude each other"
+  ],
+  "example": {
+   "title": "Maximal unique matches on both strands",
+   "prompt": "Find the maximal unique matches of length >= 8 on both strands.",
+   "input": {
+    "reference": ">r\nacgtacgtacgtaaccggtt\n",
+    "queries": [
+     ">q\nacgtacgtaacctacgtacgtacgtaaccggtta\n"
+    ],
+    "matchMode": "mum",
+    "minLength": 8,
+    "both": true,
+    "showString": true
+   },
+   "output": {
+    "text": "> q\n       1        14        20\nacgtacgtacgtaaccggtt\n> q Reverse\n       1        10        13\nacgtacgtacgta\n      12         1         9\ntaaccggtt\n",
+    "messages": "# reading input file \"reference.fa\" of length 20\n# construct suffix tree for sequence of length 20\n# (maximum reference length is 536870908)\n# (maximum query length is 4294967295)\n# reading input file \"query.fa\" of length 34\n# matching query-file \"query.fa\"\n# against subject-file \"reference.fa\"\n"
+   },
+   "note": "mummer -mum -l 8 -b -s r.fa q.fa: the whole reference matches the query at 14; the reverse-complement strand matches twice (the positions are in the reverse-complemented query)."
+  }
+ },
+ {
+  "name": "promer",
+  "summary": "MUMmer 3.23 promer: amino-acid alignments between two DNA files (six-frame translation, mummer, mgaps, postpro), the .delta file byte for byte.",
+  "methodId": "PromerProgram.Run",
+  "sourceFile": "PromerProgram.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/PromerProgram.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_promer_oracle.py",
+  "short": "MUMmer promer: six-frame amino-acid alignments (BLOSUM 45 / 62 / 80) of two DNA files, delta file byte for byte.",
+  "after": "mummer",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 promer (PROtein MUMmer 3.07): amino-acid alignments between two multi-FASTA DNA files, the whole pipeline: prepro (six-frame translation, masking of short stop-to-stop stretches) | mummer on the translations | mgaps | postpro (the affine Smith-Waterman extension in amino-acid space with the BLOSUM matrix of matrix, give-up distance breakLength). Returns the .delta file (PROMER): coordinates of the original DNA, delta values in amino acids (one delta = three nucleotides); with delta = false the .cluster text; coords adds the PROmer 1.1 coords file; the temporary files of the script (.aaref, .aaqry, .mgaps) and the messages are returned too. Byte for byte equal to the installed promer on 320 recorded and 1 920 further random runs (every option).",
+  "output": {
+   "delta": [
+    "string",
+    "Text of the .delta file (null with delta = false)."
+   ],
+   "cluster": [
+    "string",
+    "Text of the .cluster file (only with delta = false)."
+   ],
+   "messages": [
+    "string",
+    "The progress lines of the script, the warnings of the programs and mummer's reading lines."
+   ],
+   "coords": [
+    "string",
+    "Text of the coords file (only with coords = true)."
+   ],
+   "aminoReference": [
+    "string",
+    "The temporary .aaref file (the reference in six frames)."
+   ],
+   "aminoQuery": [
+    "string",
+    "The temporary .aaqry file (the query in six frames)."
+   ],
+   "mgaps": [
+    "string",
+    "The temporary .mgaps file (the clusters)."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "matchMode must be 'mumreference', 'mum' or 'maxmatch'",
+   "ERROR: mummer and/or mgaps returned non-zero",
+   "ERROR: Could not parse input from 'stdin'."
+  ],
+  "example": {
+   "title": "A gene with substitutions and an insertion",
+   "prompt": "Align the two genes at the protein level.",
+   "input": {
+    "reference": ">ref gene\nACGTTGCATATAAAAACACTGCACGGATTTGCGGAGAGAATTCGATTCCCGTCGAATGGATCGCACACCAGAAGGGTCCAGGAGATTTCTATTATCGATTCTTTGCAGCACATCACGGAGGATTGATGCATGTACACGGCCATCCTCTAGCGAATCAAGGATTCAAGGACATGTTATATTGGGCATATATGGATCTGAACTTATCCATGGGATCCTCTGGATC\n",
+    "query": ">qry\nTTTACAAGAATACGGCCAGAATCTGCGGAGAGTGGTCAATCCCGGTCGAATGGATAGCCCACCAGAAAGGTCCGGGAGACTTTTACTATCGATTCTTCGCGGGACACCACGGCGGTCTCATGCACGTACACGGACACCCACTTGCAAACCAGAAAAAGGGATTCAAAGATATGCTTTACTGGGCTTACATGGACCTTAACCTGTCTATGGGCAGTTCGACGTA\n",
+    "minMatch": 5,
+    "minCluster": 10,
+    "referenceName": "ref.fa",
+    "queryName": "qry.fa"
+   },
+   "output": {
+    "delta": "ref.fa qry.fa\nPROMER\n>ref qry 223 223\n9 218 3 218 4 4 0\n-51\n-1\n0\n217 11 217 5 22 15 8\n-21\n-1\n0\n"
+   },
+   "note": "promer -l 5 -c 10 ref.fa qry.fa: two alignments, forward in frame +3 (an insertion of two residues in the query: delta -51, -1) and on the reverse strand; the delta values count amino acids."
+  }
+ },
+ {
+  "name": "mummer_gaps",
+  "summary": "MUMmer 3.23 gaps: the longest consistent set of matches, then the other matches, in mgaps format.",
+  "methodId": "MummerGaps.Run",
+  "sourceFile": "MummerGaps.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerGaps.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummer_gaps_oracle.py",
+  "short": "MUMmer gaps: longest consistent set of matches and the others (mgaps format), byte for byte.",
+  "after": "promer",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 gaps: reads a list of matches between two strings (start1 start2 length, as mummer prints them without the header lines; text that is not a number is refused - the program loops forever on it - and an empty list too - the program crashes) and prints first the longest consistent set of matches (ordered along both strings; overlaps are cut off: the overlap column shows the cut) after '> fileName [reverse] Consistent matches', then all the other matches after '> fileName [reverse] Other matches', in the format of mgaps: start1 start2 length overlap gap1 gap2 (the first line of a block has none - -; the other matches show a gap only after a match they chain to). Ties in the second start keep their input order. reverseComplement (-r) writes 'reverse' into the header lines, which mummer-annotate reads. Byte for byte equal to the installed gaps on 259 random match lists (+ the empty-list crash).",
+  "output": {
+   "text": [
+    "string",
+    "What gaps writes to standard output."
+   ]
+  },
+  "errors": [
+   "Matches cannot be null or empty",
+   "gaps: the input contains '...': the program loops forever on text that is not a number.",
+   "gaps: no matches (the program dereferences a null array and crashes)."
+  ],
+  "example": {
+   "title": "Consistent and other matches",
+   "prompt": "Order these matches.",
+   "input": {
+    "matches": "       3         9        20\n      40        50        15\n      70        80        30\n      30        20         5\n",
+    "fileName": "g1.fa",
+    "reverseComplement": true
+   },
+   "output": {
+    "text": "> g1.fa reverse Consistent matches\n       3        9     20    none      -      -\n      40       50     15    none     17     21\n      70       80     30    none     15     15\n> g1.fa reverse Other matches\n      30       20      5    none      -      -\n"
+   },
+   "note": "gaps g1.fa -r: three matches chain along both strings (gaps 17 / 21 and 15 / 15), the fourth is a match on its own."
+  }
+ },
+ {
+  "name": "delta2blocks",
+  "summary": "MUMmer delta2blocks (Debian package): the alignments of a nucmer delta as lines with a CIGAR of M / X / I / D.",
+  "methodId": "MummerDelta2Blocks.Run",
+  "sourceFile": "MummerGaps.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerGaps.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummer_gaps_oracle.py",
+  "short": "MUMmer delta2blocks: alignments of a nucmer delta file as CIGAR lines (M / X / I / D).",
+  "after": "mummer_gaps",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "delta2blocks of the Debian MUMmer 3.23 package: the alignments of a nucmer delta file between one reference record and one query record as one line each, 'refId qryId sR eR sQ eQ CIGAR', the CIGAR written with M (matches), X (mismatches), I (an extra base in the reference, a positive delta) and D (an extra base in the query, a negative delta); the coordinates are those of the delta file (a reverse-strand alignment has sR > eR / sQ > eQ and is compared on the reverse complement). sortByReference (-r) / sortByQuery (-q) order the alignments. The sequences are read from the FASTA texts named in the delta header. A promer delta file is refused (the program reads the sequences through a null pointer and crashes). Byte for byte equal to the installed delta2blocks on 226 + runs.",
+  "output": {
+   "text": [
+    "string",
+    "What delta2blocks writes to standard output."
+   ],
+   "messages": [
+    "string",
+    "What it writes to standard error."
+   ]
+  },
+  "errors": [
+   "Delta file text cannot be null or empty",
+   "ERROR: Could not find any alignments for refId and qryId",
+   "delta2blocks: the program reads the sequences of a promer alignment through a null pointer and crashes (SIGSEGV)."
+  ],
+  "example": {
+   "title": "Three substitutions",
+   "prompt": "Give the CIGAR of the alignment.",
+   "input": {
+    "delta": "ref.fa qry.fa\nNUCMER\n>ref qry 140 135\n6 140 1 135 3 3 0\n0\n",
+    "referenceFasta": ">ref\nGCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTAAGTAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n",
+    "queryFasta": ">qry\nAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTGGGGAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n",
+    "referenceId": "ref",
+    "queryId": "qry"
+   },
+   "output": {
+    "text": "ref qry 6 140 1 135 65M2X1M1X66M\n",
+    "messages": ""
+   },
+   "note": "delta2blocks d.delta ref qry: 65 matches, 2 mismatches, 1 match, 1 mismatch, 66 matches."
+  }
+ },
+ {
+  "name": "mummer_annotate",
+  "summary": "MUMmer mummer-annotate: the edit-distance alignment of every gap of a gaps file, and witherrors.gaps.",
+  "methodId": "MummerAnnotate.Run",
+  "sourceFile": "MummerAnnotate.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerAnnotate.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummer_gaps_oracle.py",
+  "short": "MUMmer mummer-annotate: edit-distance alignment of the gaps of a gaps file with the error counts.",
+  "after": "delta2blocks",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 mummer-annotate (annotate): reads the output of gaps (the first sequence is named on its '>' lines - supply it in files by that name - and the word 'reverse' there reverse-complements the query), repeats the gap file and, under every gap line, prints the edit-distance alignment of the stretch between the two matches (10 bases of each flanking match included): '    Errors = n' and the rows 'T:' (first sequence) / 'S:' (query) / mismatch marks, 60 columns per block; a gap longer than 10 000 prints '*** Too long ***'. withErrors is the file witherrors.gaps the program writes: the gap lines with the number of errors appended. A window that reaches before the first base of a sequence reads memory in front of the program's buffer (valgrind: invalid read) and is refused with an error; beyond the end the buffer holds zeros. Byte for byte equal to the installed program on 230 + runs.",
+  "output": {
+   "text": [
+    "string",
+    "What mummer-annotate writes to standard output."
+   ],
+   "withErrors": [
+    "string",
+    "The file witherrors.gaps."
+   ]
+  },
+  "errors": [
+   "Gap file text cannot be null or empty",
+   "Sequence cannot be null or empty",
+   "mummer-annotate: a gap window reaches before the first base of a sequence; ... (undefined behaviour)."
+  ],
+  "example": {
+   "title": "Align the gap between two matches",
+   "prompt": "Align the gap of this gaps file.",
+   "input": {
+    "gaps": "> ref.fa  Consistent matches\n       6        1     65    none      -      -\n      75       70     66    none      4      4\n> ref.fa  Other matches\n",
+    "dataFasta": ">qry\nAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTGGGGAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n",
+    "files": {
+     "ref.fa": ">ref\nGCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTAAGTAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n"
+    }
+   },
+   "output": {
+    "text": "> ref.fa  Consistent matches\n       6        1     65    none      -      -\n      75       70     66    none      4      4\n    Errors = 3\nT:  cttaagggttaagtaagtgtgatg\nS:  cttaagggttggggaagtgtgatg\n              ^^ ^          \n> ref.fa  Other matches\n",
+    "withErrors": "> ref.fa  Consistent matches\n       6        1     65    none      -      -\n      75       70     66    none      4      4       3\n> ref.fa  Other matches\n"
+   },
+   "note": "mummer-annotate g.gaps qry.fa: the gap between the two matches holds three substitutions."
+  }
+ },
+ {
+  "name": "run_mummer1",
+  "summary": "MUMmer run-mummer1 script: mummer -mum -l 20 -r | gaps | mummer-annotate; returns .out, .gaps, .align, .errorsgaps.",
+  "methodId": "MummerRunPrograms.RunMummer1",
+  "sourceFile": "MummerRunPrograms.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerRunPrograms.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummer_gaps_oracle.py",
+  "short": "MUMmer run-mummer1: mummer -mum -l 20 -r | gaps | mummer-annotate script, files .out .gaps .align .errorsgaps.",
+  "after": "mummer_annotate",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 run-mummer1, the 'severely antiquated' script that runs the mummer 1 suite: mummer -mum -l 20 -r (reverse-complement matches only; the first output line is dropped) | gaps | mummer-annotate. reference and query are single-sequence FASTA texts; referenceName is the file name printed in the gaps file. Returns the files of the script: out (matches), gaps, align (the gaps with their alignments) and errorsGaps (the gaps with the number of errors). Without reverse (the script's fourth argument -r) the script passes an empty argument to mummer, which fails, and the tool refuses; a query with a second record makes gaps loop forever (refused), no match makes gaps crash (refused). Byte for byte equal to the installed script on 55 + runs.",
+  "output": {
+   "out": [
+    "string",
+    "The matches (prefix.out)."
+   ],
+   "gaps": [
+    "string",
+    "The gaps file (prefix.gaps)."
+   ],
+   "align": [
+    "string",
+    "The alignments of the gaps (prefix.align)."
+   ],
+   "errorsGaps": [
+    "string",
+    "The gaps file with error counts (prefix.errorsgaps)."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "/usr/bin/mummer: cannot open file \"\" or file \"\" is empty (without -r ...)",
+   "gaps: no matches (the program dereferences a null array and crashes)."
+  ],
+  "example": {
+   "title": "Reverse matches of a query",
+   "prompt": "Run the mummer 1 suite.",
+   "input": {
+    "reference": ">r\nacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt\n",
+    "query": ">q\nacgt\n",
+    "reverse": false
+   },
+   "output": {},
+   "note": "Without -r the script passes an empty argument to mummer, which fails; the tool refuses (an error)."
+  }
+ },
+ {
+  "name": "delta2maf",
+  "summary": "MUMmer delta2maf (Debian package): the alignments of a nucmer delta file as MAF.",
+  "methodId": "MummerDelta2Maf.Run",
+  "sourceFile": "MummerDelta2Maf.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerDelta2Maf.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_delta2maf_oracle.py",
+  "short": "MUMmer delta2maf: nucmer alignments as MAF (a score / s lines), byte for byte.",
+  "after": "run_mummer1",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "delta2maf of the Debian MUMmer 3.23 package: the alignments of a nucmer delta file as a MAF file: '##maf version=1 scoring=single_cov2', per alignment 'a score=n' (n = |end - start| in the reference) and two 's' lines (source id, 0-based start, aligned length, strand, source length, the gapped sequence text in lower case; a reverse-strand alignment is written on the reverse complement with strand '-'), and '##eof maf' (no final newline). referenceId / queryId select the alignments of one reference record, one query record or one pair (a query id alone needs an empty referenceId); all alignments when both are empty. sortByReference (-r) / sortByQuery (-q) order the alignments. The reference and query files named in the delta header are read into one map by id (the first record of an id wins). An id without alignments is an error (the program prints the maf header and exits with 1); a promer delta file is refused (the program reads its amino-acid deltas as nucleotide deltas and runs past the sequences). Byte for byte equal to the installed delta2maf on 315 + runs.",
+  "output": {
+   "text": [
+    "string",
+    "What delta2maf writes to standard output."
+   ],
+   "messages": [
+    "string",
+    "What it writes to standard error."
+   ]
+  },
+  "errors": [
+   "Delta file text cannot be null or empty",
+   "ERROR: Could not find any alignments for refId and qryId",
+   "delta2maf of a promer delta file: ..."
+  ],
+  "example": {
+   "title": "One alignment as MAF",
+   "prompt": "Write the alignment as MAF.",
+   "input": {
+    "delta": "ref.fa qry.fa\nNUCMER\n>ref qry 140 135\n6 140 1 135 3 3 0\n0\n",
+    "referenceFasta": ">ref\nGCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTAAGTAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n",
+    "queryFasta": ">qry\nAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTGGGGAAGTGTGATGCATACGCCTTTACTTGCTGTGTCCACCCCATCGGACTGGCATTTTTATTACACTCA\n"
+   },
+   "output": {
+    "text": "##maf version=1 scoring=single_cov2\na score=134\ns ref 5 135 + 140 agacaattacataacatacacgtcagcacgaaacttgttggcccagtgtgaatcgcttaagggttaagtaagtgtgatgcatacgcctttacttgctgtgtccaccccatcggactggcatttttattacactca\ns qry 0 135 + 135 agacaattacataacatacacgtcagcacgaaacttgttggcccagtgtgaatcgcttaagggttggggaagtgtgatgcatacgcctttacttgctgtgtccaccccatcggactggcatttttattacactca\n\n##eof maf",
+    "messages": ""
+   },
+   "note": "delta2maf d.delta: one block, the reference starts at 0-based 5 (the alignment covers 6 - 140), three differences are visible in the aligned text."
+  }
+ },
+ {
+  "name": "nucmer2xfig",
+  "summary": "MUMmer nucmer2xfig: an xfig plot of a show-coords -c -l file (contigs against a reference chromosome).",
+  "methodId": "MummerNucmer2Xfig.Run",
+  "sourceFile": "MummerNucmer2Xfig.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerNucmer2Xfig.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_nucmer2xfig_oracle.py",
+  "short": "MUMmer nucmer2xfig: xfig plot of a show-coords -c -l file, byte for byte.",
+  "after": "delta2maf",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "nucmer2xfig of MUMmer 3.23 (perl script, Steven Salzberg 2001): an xfig file (FIG 3.2) plotting a coords file of 'show-coords -c -l' (19 white-space separated fields per alignment: s1 e1 | s2 e2 | len1 len2 | %idy | lenR lenQ | covR covQ | idR idQ; no header lines, sorted by query id and start) of the contigs of one genome against a reference chromosome: the reference as a red line (colour 4) with its id, x-axis tick marks every 250 000 bases and y-axis tick marks for 50 - 100 percent identity, every alignment as a green line (colour 2, x scaled by 0.005, y = 20 x (identity - 50)), every contig - the stretch its alignments span, split where they are more than twice the query length apart - as a blue line (colour 1) at 100 percent with a vertical label (4.7124 rad) when the line is wider than the label. Perl's numeric conversion of the fields is reproduced (text is 0) and printf %.0f rounds half to even. Byte for byte equal to the installed script on 260 + runs including malformed input (the output of an empty file is just the reference line with empty fields).",
+  "output": {
+   "text": [
+    "string",
+    "The xfig file nucmer2xfig writes to standard output."
+   ]
+  },
+  "errors": [
+   "Coords text cannot be null"
+  ],
+  "example": {
+   "title": "Two alignments of one contig",
+   "prompt": "Plot this coords file as xfig.",
+   "input": {
+    "coords": "  2551   2577 | 240 266 | 27 27 | 96.30 | 30000 1424 | 0.09 1.90 | 2R ctg1\n  2600   9000 | 300 6700 | 6401 6401 | 99.00 | 30000 1424 | 21.33 99.00 | 2R ctg1\n"
+   },
+   "output": {
+    "text": "#FIG 3.2\nLandscape\nCenter\nInches\nLetter  \n100.00\nSingle\n-2\n1200 2\n2 1 0 2 2 7 100 0 -1 0.000 0 0 -1 0 0 2\n\t 12 926 13 926\n2 1 0 2 2 7 100 0 -1 0.000 0 0 -1 0 0 2\n\t 13 980 45 980\n2 1 0 2 1 7 100 0 -1 0.000 0 0 -1 0 0 2\n\t 13 1000 45 1000\n4 0 0 100 0 0 12 0.0000 4 135 405 150 0 2R\\001\n2 1 0 2 4 7 100 0 -1 0.000 0 0 -1 0 0 2\n\t 0 0 150 0\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 10 50\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 0 0 0\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 210 60\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 200 0 200\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 410 70\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 400 0 400\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 610 80\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 600 0 600\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 810 90\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 800 0 800\n4 0 0 100 0 0 5 0.0000 4 135 405 -150 1010 100\\001\n2 1 0 1 0 7 50 0 -1 0.000 0 0 -1 0 0 2\n-50 1000 0 1000\n"
+   },
+   "note": "nucmer2xfig c.coords: the two alignments are green lines (identity 96.30 and 99.00), the contig a blue line at 100 percent, the reference a red line with percent identity tick marks."
+  }
+ }
+]

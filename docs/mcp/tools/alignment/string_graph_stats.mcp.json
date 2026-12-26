@@ -20,7 +20,8 @@
       },
       "doubleStranded": {
         "type": "boolean",
-        "description": "Two oriented nodes per read (default true). (default: true)"
+        "description": "Two oriented nodes per read (default true).",
+        "default": true
       }
     },
     "required": [

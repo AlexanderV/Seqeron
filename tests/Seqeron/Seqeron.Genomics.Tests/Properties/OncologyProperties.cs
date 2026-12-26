@@ -8901,102 +8901,6 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// <c>ClusterCcfValues</c> produces min(k, distinct) ascending centroids, every cluster non-empty, one valid
-    /// assignment per input value, and reports the highest-centroid cluster (last index) as clonal.
-    /// (Tarabichi 2021 highest-CP-clonal; Ckmeans.1d.dp Kmax = min(k, unique))
-    /// </summary>
-    [FsCheck.NUnit.Property]
-    public Property ClusterCcfValues_AscendingCentroids_ValidAssignments_HighestIsClonal()
-    {
-        var arb = (from n in Gen.Choose(1, 12)
-                   from values in Gen.Choose(0, 1000).Select(v => v / 1000.0).ArrayOf(n)
-                   from k in Gen.Choose(1, n)
-                   select (values, k)).ToArbitrary();
-
-        return Prop.ForAll(arb, t =>
-        {
-            var clustering = OncologyAnalyzer.ClusterCcfValues(t.values, t.k);
-
-            // Ckmeans.1d.dp (Wang & Song 2011): Kmax = min(k, number of distinct values); no empty clusters.
-            int expectedCount = Math.Min(t.k, t.values.Distinct().Count());
-            bool centroidCount = clustering.Centroids.Count == expectedCount;
-            bool ascending = true;
-            for (int i = 1; i < clustering.Centroids.Count; i++)
-            {
-                ascending &= clustering.Centroids[i] >= clustering.Centroids[i - 1] - CcfTolerance;
-            }
-
-            bool assignmentsOk = clustering.Assignments.Count == t.values.Length
-                && clustering.Assignments.All(a => a >= 0 && a < expectedCount)
-                && clustering.Assignments.Distinct().Count() == expectedCount;
-            bool clonalIsHighest = clustering.ClonalClusterIndex == expectedCount - 1;
-
-            return (centroidCount && ascending && assignmentsOk && clonalIsHighest)
-                .Label($"k={t.k}, centroids=[{string.Join(",", clustering.Centroids)}], clonalIndex={clustering.ClonalClusterIndex}");
-        });
-    }
-
-    /// <summary>
-    /// O (optimality, Wang &amp; Song 2011): <c>ClusterCcfValues</c> attains the minimum within-cluster sum of
-    /// squares over <i>all</i> partitions of the sorted values into min(k, distinct) contiguous non-empty blocks
-    /// (an optimal 1-D k-means partition is contiguous). The oracle enumerates every partition by brute force,
-    /// independently of production.
-    /// </summary>
-    [FsCheck.NUnit.Property]
-    public Property ClusterCcfValues_AttainsBruteForceMinimumWcss()
-    {
-        var arb = (from n in Gen.Choose(1, 9)
-                   from values in Gen.Choose(0, 1000).Select(v => v / 1000.0).ArrayOf(n)
-                   from k in Gen.Choose(1, n)
-                   select (values, k)).ToArbitrary();
-
-        return Prop.ForAll(arb, t =>
-        {
-            var clustering = OncologyAnalyzer.ClusterCcfValues(t.values, t.k);
-            double wcss = t.values.Select((v, i) => Math.Pow(v - clustering.Centroids[clustering.Assignments[i]], 2)).Sum();
-
-            double[] sorted = t.values.OrderBy(v => v).ToArray();
-            int kEff = Math.Min(t.k, sorted.Distinct().Count());
-            double best = BruteForceMinWcss(sorted, 0, kEff);
-            return (wcss <= best + 1e-12).Label($"WCSS {wcss} > brute-force optimum {best} (k={kEff})");
-        });
-    }
-
-    private static double BruteForceMinWcss(double[] sorted, int start, int blocks)
-    {
-        if (blocks == 1)
-        {
-            return BlockSsq(sorted, start, sorted.Length - 1);
-        }
-
-        double best = double.PositiveInfinity;
-        for (int end = start; end <= sorted.Length - blocks; end++)
-        {
-            best = Math.Min(best, BlockSsq(sorted, start, end) + BruteForceMinWcss(sorted, end + 1, blocks - 1));
-        }
-
-        return best;
-    }
-
-    private static double BlockSsq(double[] sorted, int from, int to)
-    {
-        double mean = 0.0;
-        for (int i = from; i <= to; i++)
-        {
-            mean += sorted[i];
-        }
-
-        mean /= to - from + 1;
-        double ssq = 0.0;
-        for (int i = from; i <= to; i++)
-        {
-            ssq += (sorted[i] - mean) * (sorted[i] - mean);
-        }
-
-        return ssq;
-    }
-
-    /// <summary>
     /// Anchors: the McGranahan worked case (VAF 0.25, ρ 1.0, N_T 2, m 1 ⇒ CCF 0.5); a high-VAF case caps at 1
     /// while RawCcf exceeds 1; guards on VAF, purity and multiplicity. (McGranahan 2016)
     /// </summary>
@@ -9106,21 +9010,22 @@ public class OncologyProperties
 
     /// <summary>
     /// <c>InferSubclones</c> equals the number of distinct cluster labels actually occupied by the assigned
-    /// CCF values (clonal richness). (Liu 2017 richness; via ClusterCcfValues)
+    /// CCF values (clonal richness). (Liu 2017 richness)
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property InferSubclones_CountsOccupiedClusters()
     {
         var arb = (from n in Gen.Choose(1, 12)
-                   from values in Gen.Choose(0, 1000).Select(v => v / 1000.0).ArrayOf(n)
                    from k in Gen.Choose(1, n)
-                   select (values, k)).ToArbitrary();
+                   from labels in Gen.Choose(0, k - 1).ArrayOf(n)
+                   select (labels, k)).ToArbitrary();
 
         return Prop.ForAll(arb, t =>
         {
-            var clustering = OncologyAnalyzer.ClusterCcfValues(t.values, t.k);
+            var centroids = Enumerable.Range(0, t.k).Select(i => (i + 1.0) / (t.k + 1)).ToArray();
+            var clustering = new OncologyAnalyzer.CcfClustering(centroids, t.labels, t.k - 1);
             int subclones = OncologyAnalyzer.InferSubclones(clustering);
-            int oracle = clustering.Assignments.Distinct().Count();
+            int oracle = t.labels.Distinct().Count();
             return (subclones == oracle && subclones >= 1)
                 .Label($"subclones {subclones} ≠ distinct assignments {oracle}");
         });
@@ -9933,86 +9838,6 @@ public class OncologyProperties
             Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.IdentifyOutlierGenes(sample, refs, 0.0),
                 "Threshold must be positive.");
         });
-    }
-
-    #endregion
-
-    #region ONCO-ASCAT-001 — Joint Purity/Ploidy Fit (ASCAT grid search)
-
-    // -------------------------------------------------------------------------
-    // Theory (Van Loo et al. 2010, PNAS 107:16910 — ASCAT; ascat.runAscat.R):
-    //   • FitPurityPloidy builds the ASCAT distance matrix, takes strict 7×7 local minima passing the runASCAT
-    //     filter cascade, and maps each segment to integer allele-specific copy numbers (seg_raw rounding) ≥ 0.
-    //   • The recovered purity ρ lies on the purity grid (values > 1 reported as 1); ψ lies on the ploidy grid.
-    // The grid search is a deterministic pure function of its inputs.
-    // -------------------------------------------------------------------------
-
-    /// <summary>A non-empty set of allele-specific segment summaries with folded BAF ∈ [0.5,1] and finite logR.</summary>
-    private static Arbitrary<IReadOnlyList<OncologyAnalyzer.AlleleSpecificSegmentSummary>> AscatSegmentsArbitrary() =>
-        (from n in Gen.Choose(1, 5)
-         from segs in (from logRcenti in Gen.Choose(-200, 200)
-                       from bafCenti in Gen.Choose(0, 50)
-                       from len in Gen.Choose(1, 100)
-                       select new OncologyAnalyzer.AlleleSpecificSegmentSummary(
-                           "1", 0, len, logRcenti / 100.0, 0.5 + bafCenti / 100.0, len)).ArrayOf(n)
-         select (IReadOnlyList<OncologyAnalyzer.AlleleSpecificSegmentSummary>)segs).ToArbitrary();
-
-    /// <summary>
-    /// R + P: whenever ASCAT finds an optimum (TryFitPurityPloidy = true) it returns a purity ρ ∈ (0,1] (grid points
-    /// above 1 reported as 1), a ψ on the grid seq(min_ploidy − 0.5, max_ploidy + 0.5, 0.05), GoF ∈ (80, 100] and
-    /// integer allele-specific segments with major ≥ minor ≥ 0 (ascat.runAscat.R); otherwise (rho = NA) the throwing
-    /// FitPurityPloidy reports InvalidOperationException.
-    /// </summary>
-    [FsCheck.NUnit.Property]
-    public Property FitPurityPloidy_PurityPloidyAndCopyNumbers_AreInValidRanges()
-    {
-        return Prop.ForAll(AscatSegmentsArbitrary(), segs =>
-        {
-            if (!OncologyAnalyzer.TryFitPurityPloidy(segs, out var fit))
-            {
-                bool throws;
-                try { OncologyAnalyzer.FitPurityPloidy(segs); throws = false; }
-                catch (InvalidOperationException) { throws = true; }
-                return throws.Label("no ASCAT optimum ⇒ FitPurityPloidy throws InvalidOperationException");
-            }
-
-            bool purityOk = fit.Purity > 0.0 && fit.Purity <= 1.0;
-            bool psiOk = fit.Psi >= 1.0 - 1e-9 && fit.Psi <= 6.0 + 1e-9;
-            bool gofOk = fit.GoodnessOfFit > 80.0 && fit.GoodnessOfFit <= 100.0 + 1e-9;
-            bool cnOk = fit.Segments.All(s => s.MinorCopyNumber >= 0 && s.MajorCopyNumber >= s.MinorCopyNumber);
-            return (purityOk && psiOk && gofOk && cnOk)
-                .Label($"ρ={fit.Purity}, ψ={fit.Psi}, GoF={fit.GoodnessOfFit}, segments={fit.Segments.Count}");
-        });
-    }
-
-    /// <summary>
-    /// D (determinism): the ASCAT search is a pure function — identical segments yield an identical outcome
-    /// (found / not found, purity, ψ, ploidy, goodness of fit, and every implied copy-number segment).
-    /// </summary>
-    [FsCheck.NUnit.Property]
-    public Property FitPurityPloidy_IsDeterministic()
-    {
-        return Prop.ForAll(AscatSegmentsArbitrary(), segs =>
-        {
-            bool okA = OncologyAnalyzer.TryFitPurityPloidy(segs, out var a);
-            bool okB = OncologyAnalyzer.TryFitPurityPloidy(segs, out var b);
-            bool same = okA == okB && (!okA || (a.Purity == b.Purity && a.Ploidy == b.Ploidy && a.Psi == b.Psi
-                        && a.GoodnessOfFit == b.GoodnessOfFit
-                        && a.Segments.SequenceEqual(b.Segments)));
-            return same.Label("FitPurityPloidy must be deterministic for identical input");
-        });
-    }
-
-    /// <summary>
-    /// Guards: a null or empty segment list is rejected (purity/ploidy is undefined with no data).
-    /// </summary>
-    [Test]
-    [Category("Property")]
-    public void FitPurityPloidy_NullOrEmpty_Throws()
-    {
-        Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.FitPurityPloidy(null!));
-        Assert.Throws<ArgumentException>(() =>
-            OncologyAnalyzer.FitPurityPloidy(Array.Empty<OncologyAnalyzer.AlleleSpecificSegmentSummary>()));
     }
 
     #endregion

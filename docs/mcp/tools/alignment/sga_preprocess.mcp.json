@@ -24,31 +24,38 @@
       },
       "minLength": {
         "type": "integer",
-        "description": "-m/--min-length (default 40). (default: 40)"
+        "description": "-m/--min-length (default 40).",
+        "default": 40
       },
       "primerCheck": {
         "type": "boolean",
-        "description": "Primer check (default true); false = --no-primer-check. (default: true)"
+        "description": "Primer check (default true); false = --no-primer-check.",
+        "default": true
       },
       "dustFilter": {
         "type": "boolean",
-        "description": "--dust (default off). (default: false)"
+        "description": "--dust (default off).",
+        "default": false
       },
       "dustThreshold": {
         "type": "number",
-        "description": "--dust-threshold (default 4.0): a dust score at or above it drops the read. (default: 4.0)"
+        "description": "--dust-threshold (default 4.0): a dust score at or above it drops the read.",
+        "default": 4
       },
       "qualityTrim": {
         "type": "integer",
-        "description": "-q/--quality-trim (default 0 = off). (default: 0)"
+        "description": "-q/--quality-trim (default 0 = off).",
+        "default": 0
       },
       "qualityFilter": {
         "type": "integer",
-        "description": "-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off). (default: -1)"
+        "description": "-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off).",
+        "default": -1
       },
       "hardClip": {
         "type": "integer",
-        "description": "-h/--hard-clip (default 0 = off). (default: 0)"
+        "description": "-h/--hard-clip (default 0 = off).",
+        "default": 0
       }
     },
     "required": [

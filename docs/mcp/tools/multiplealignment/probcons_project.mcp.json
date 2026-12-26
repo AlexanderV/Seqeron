@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "probcons_project",
+  "serverName": "MultipleAlignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProbConsProgram.RunProject",
+  "docRef": "Seqeron.Genomics.TCoffee/ProbConsProgram.Extras.cs",
+  "description": "ProbCons 1.12's project program (probcons-extra pc-project): ALIGNMENT [-nocompressgaps]. Returns every pair of the multiple alignment as a FASTA file 'name1-name2.fasta' (60 residues per line), without the columns in which both sequences have a gap (kept with -nocompressgaps). A name that would not be a file name gives no file, as in the program. VERIFICATION: equal to the installed pc-project on the committed command lines (scripts/alignment/generate_msa_accuracy_oracle.py).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "arguments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The command-line arguments, one per element, e.g. [\"aln.fa\"]."
+      },
+      "files": {
+        "type": "object",
+        "description": "The text of the files the arguments name: file name -> text."
+      }
+    },
+    "required": [
+      "arguments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "exitCode": {
+        "type": "integer",
+        "description": "The program's exit status (1 = error)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Standard output."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "Standard error."
+      },
+      "files": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Written files: name -> text."
+      }
+    },
+    "required": [
+      "exitCode",
+      "stdout",
+      "stderr",
+      "files"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "arguments is null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Every pair as a FASTA file",
+      "input": {
+        "arguments": [
+          "test.fa"
+        ],
+        "files": {
+          "test.fa": ">a\nACDEFG-\n>b\nACD-EFG\n"
+        }
+      },
+      "output": {
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "files": {
+          "a-b.fasta": ">a\nACDEFG-\n>b\nACD-EFG\n"
+        }
+      }
+    }
+  ]
+}

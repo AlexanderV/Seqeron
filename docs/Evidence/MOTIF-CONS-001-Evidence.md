@@ -180,3 +180,25 @@ Opened: `Bio/Align/AlignInfo.py` at tags biopython-181 and biopython-185 (raw.gi
 - **2026-06-13**: Initial documentation.
 - **2026-09-29**: Review 2026-09 — Biopython `.consensus` and EMBOSS `embcons.c` source added; null-element contract.
 - **2026-09-30**: B05 follow-up — EMBOSS `cons` (`GenerateEmbossConsensus`, 780/780 vs binary) and Biopython `dumb_consensus` (`GenerateDumbConsensus`, 708/708) implemented.
+
+## 2026-11 audit round 3 (A3-13d, B09 F147): consambig
+
+Sources actually opened: EMBOSS 6.6.0 `emboss/consambig.c`, `ajax/core/ajalign.c` (`ajAlignConsAmbig`, `ajAlignConsAmbigNuc`, `ajAlignConsAmbigProt`), `ajax/core/ajbase.c` (`ajBaseAlphaToBin`, `ajBaseBinToAlpha` with `iubbases = "XACMGRSVTWYHKDBN"`, `ajResidueAlphaToBin`, `ajResidueBinToAlpha`, `baseInit` / `residueInit`), the installed data files `Ebases.iub` / `Eresidues.iub` (`/usr/share/EMBOSS/data`), `consambig.acd` (type gapany, aligned), installed `consambig` 6.6.0 (raw.githubusercontent.com/kimrutherford/EMBOSS, User-Agent `Seqeron-review/1.0`).
+
+`consambig` is not `cons`: no matrix, no plurality, no vote. Per column the binary code of every residue is OR-ed (nucleotides A=1 C=2 G=4 T=8, U = T, X = N = 15; amino acids one bit each, B = D|N, Z = E|Q, J = I|L, X = the twenty) and written with `iubbases[union]` (nucleotide) or the first table letter with exactly that code (protein; no letter -> `X`; code 0 -> the NUL character, since entry 0 of the residue table is the empty string); a column with a gap (`-`, space) is lower-cased; the output is written as nucleotide when the set is nucleotide, which turns `x` into `n`. Measured on the binary: rows are padded with trailing gaps (`ACGT` / `AC` / `ACGT` -> `ACgt`); `-snucleotide` forces a nucleotide set but `-sprotein` does NOT make a nucleotide-looking set protein (the type is that of the first row: `A,N,E,Q` with `-sprotein` -> `N`); with `-sprotein` rows are not retyped per row (`X` of a nucleotide-looking row stays X); `.` and `~` are gaps, `?` is X, `*` and `-` score 0.
+
+`MotifFinder.GenerateEmbossAmbiguousConsensus` reuses the input normalisation of `GenerateEmbossConsensus` (extracted to `NormalizedAlignmentChars`; the 780 / 780 cons rows and the autopad rows still pass). Oracle `consambig_oracle.tsv` (`generate_consambig_oracle.py`): 1 400 random alignments (nucleotide with all IUPAC letters, U, X, ?, gaps, lower case; protein with B Z J X U O * and gaps; ragged rows; auto / `-snucleotide` / `-sprotein`): **1 400 / 1 400 equal** (an earlier version that honoured `-sprotein` failed 2 rows, both explained above). Tests: `MotifFinder_AmbiguousConsensus_Tests` (3), MCP `consambig`.
+
+## Audit A4-3 (B09 F153): EMBOSS reader - gap characters and other non-letters
+
+Sources actually opened: EMBOSS `ajax/core/ajseqread.c` (`seqAppend`: `ajStrKeepSetAlphaC(.., "*.~?#+-")`), `ajseqtype.c` (`ajSeqTypeCheckIn`, `seqTypeFix`: an ungapped type calls `ajStrRemoveGap`; `seqType[]` table: every ACD type of the programs is ungapped, `gapany` for consambig / showalign), `ajstr.c` (`ajStrRemoveGap` keeps `A-Za-z*`), `ajseq.c` (`ajSeqIsNuc`, `ajSeqGapStandard`) from raw.githubusercontent.com/kimrutherford/EMBOSS (User-Agent `Seqeron-review/1.0`), the installed ACD files (`/usr/share/EMBOSS/acd`: `type:` of every sequence input) and the installed programs. Measured with `scripts/alignment/measure_emboss_reader_chars.py` (each of the characters 1..255 except newline / carriage return / `>` inserted into the middle of a sequence, both sequences, nucleotide and protein): for consambig the output equals the output without the character for exactly 199 characters (all except the 52 ASCII letters and `*`); `*` is kept (a protein stop; an error in a nucleotide-typed input).
+
+Oracle `emboss_gap_oracle.tsv` (`generate_emboss_gap_oracle.py`, seed 20261126): 18 programs x 240 rows, consambig (240 alignments): **equal on every row**. Audit example: `needle AC-GTTAGC.TT* ACGTTAGCTT` prints `# Length: 11`, `# Score: 58.0` (the port scored 43 on the uncleaned text).
+
+## Audit A4-1 (B09 F157): cancellation
+
+Mechanism: `AlignmentCancellation` (SequenceAligner.Cancellation.cs, A2-40); tests `SequenceAligner_Cancellation_Tests` (`PreCancelled_A4_1_...`, one `CancelledWhileRunning_...` test per class) and the MCP `CancellationTokenTests` / `EmbossProgramToolsTests`: `GenerateEmbossAmbiguousConsensus` poll the ambient token (a mid-run cancel stops with `OperationCanceledException` inside the named poll) and the MCP tool takes the request token.
+
+## Audit A4-9 (B09 F164): consambig -sbegin / -send
+
+Measured on the installed consambig 6.6.0: **`-sbegin` and `-send` are ignored** (the consensus covers every column of the alignment whatever the range). `scripts/analysis/generate_consambig_range_oracle.py` -> `consambig_range_oracle.tsv`, **300 rows** run with random positive / negative / beyond-the-alignment ranges: the port's plain call equals the program on 300 / 300, so `GenerateEmbossAmbiguousConsensus` needs no range option (documented, not a missing option).

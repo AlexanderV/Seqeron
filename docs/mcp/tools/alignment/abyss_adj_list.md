@@ -30,7 +30,7 @@ Verification against apt abyss 2.3.7: 181 generated runs equal in all six format
 | `fasta` | string | Yes | Contigs in FASTA format (comment: length coverage). |
 | `k` | integer | Yes | -k k-mer size. |
 | `minOverlap` | integer | No | -m minimum overlap (default 50, 0 = k-1). |
-| `strandSpecific` | boolean | No | --SS strand-specific. |
+| `strandSpecific` | boolean | No | --SS strand-specific. (default: false) |
 | `format` | string | No | Output format: adj (default), dot, gfa1, gfa2, asqg or sam. |
 
 ## Output Schema

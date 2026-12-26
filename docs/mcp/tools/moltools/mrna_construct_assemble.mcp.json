@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaConstructAssembler.Assemble",
-  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L153",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L163",
   "description": "Assembles the complete mRNA of a polyepitope (string-of-beads) construct: cap analogue + leader + 5'UTR + [signal peptide] + epitope string joined by linkers [+ MITD] + stop codon(s) + 3'UTR + poly(A) tail (rules R1-R13 of MRNA-ASSEMBLE-001; BNT162b2 element table of WHO INN 11889 reproduced exactly, Nature 2026 Methods architecture, Schubert & Kohlbacher 2016 junctions). The assembler only composes the validated units: linker/signal/MITD protein, codons (CodonOptimizer with the forbidden sites designed away, joint codon/structure design, or a supplied CDS validated against the plan and never repaired), the leader nucleotide required by the cap initiator, the T7 IVT template with a unique scarless type IIS linearisation site, round-trip translation check (ATG start, no stop before the terminal stop run, protein equal to the plan), restriction-site screen of the transcript (a site in a fixed element or supplied CDS is an Error issue naming element and 0-based position), uORF/Kozak analysis, GC window report (Warning only), junction neo-epitope windows (report only), cap/tail/linearisation reports and the innate-immune-sensing profile with the modified-nucleoside fraction. The epitope order is an input (never reordered). No immunogenicity, cleavage or expression prediction. Large outputs: the full transcript, template and CDS are returned inline. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

@@ -1144,6 +1144,34 @@ public static partial class OncologyAnalyzer
 
     private readonly record struct HlaCopyNumberPair(double Allele1, double Allele2);
 
+    // The copy-number formulas of the Van Loo et al. (2010, PNAS 107:16910) logR / BAF model, which LOHHLA applies to its binned
+    // depth. Written here from the model equations, not from the code of any ASCAT implementation: the allele-specific ASCAT
+    // implementation is the separately licensed Seqeron.Genomics.AlleleSpecificCopyNumber assembly, which this MIT assembly
+    // must not reference (B09 merge note: these helpers duplicate that assembly's private ones until the duplication sweep).
+    /// <summary>R <c>.Machine$double.eps</c> = 2⁻⁵² (R's t.test "essentially constant data" guard).</summary>
+    private const double RMachineEpsilon = 2.220446049250313e-16;
+
+    /// <summary>
+    /// Raw (real-valued) allele-specific copy numbers (nA, nB) of one segment from its logR <paramref name="r"/> and BAF <paramref name="b"/>
+    /// at purity ρ, average tumour ploidy ψ and scale γ. With the mixture M = 2^(r/γ)·(2(1 − ρ) + ρψ) = 2(1 − ρ) + ρ(nA + nB) of the model
+    /// logR = γ·log2(M / (2(1 − ρ) + ρψ)) and BAF = (1 − ρ + ρ·nB)/M, solving for the two alleles gives
+    /// nB = (ρ − 1 + b·M)/ρ and nA = (ρ − 1 − (b − 1)·M)/ρ.
+    /// </summary>
+    private static (double NA, double NB) AscatRawCopyNumbers(double r, double b, double rho, double psi, double gamma)
+    {
+        double scaledTotal = Math.Pow(2.0, r / gamma) * MixtureCopiesPerCell(rho, psi);
+        double nA = (rho - 1.0 - (b - 1.0) * scaledTotal) / rho;
+        double nB = (rho - 1.0 + b * scaledTotal) / rho;
+        return (nA, nB);
+    }
+
+    /// <summary>
+    /// Raw copy number of a haploid segment (the normal cells contribute one copy): M = 2^(r/γ)·(2(1 − ρ) + ρψ) = (1 − ρ) + ρ·n, so
+    /// n = (ρ − 1 + M)/ρ.
+    /// </summary>
+    private static double AscatRawHaploidCopyNumber(double r, double rho, double psi, double gamma) =>
+        (rho - 1.0 + Math.Pow(2.0, r / gamma) * MixtureCopiesPerCell(rho, psi)) / rho;
+
     // The BAF is allele 1's share of the reads, so allele 1 is ASCAT's "B" allele. γ = 1 for sequencing data.
     private static HlaCopyNumberPair HlaCopiesFromBaf(double logR, double baf, double purity, double ploidy)
     {

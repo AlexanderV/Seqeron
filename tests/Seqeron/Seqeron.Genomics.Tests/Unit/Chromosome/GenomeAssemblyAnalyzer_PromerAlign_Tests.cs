@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using NUnit.Framework;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
+using PromerOptions = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerOptions;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
@@ -14,7 +15,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 [TestFixture]
 public class GenomeAssemblyAnalyzer_PromerAlign_Tests
 {
-    private static List<JsonElement> Rows() => OracleData.ReadRows("promer_oracle.jsonl");
+    private static List<JsonElement> Rows() => OracleData.ReadRows("Assembly.promer_oracle.jsonl");
 
     private static List<(string, string)> Recs(JsonElement e) => e.EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!)).ToList();
 

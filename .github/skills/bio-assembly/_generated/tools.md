@@ -6,6 +6,7 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `alignment_summary_info` | Analysis | `SummaryInfo` | [doc](../../../../docs/mcp/tools/analysis/alignment_summary_info.md) |
 | `alphabet_pwm_score_pvalue` | Analysis | `MotifFinder.AlphabetPwmScorePValue` | [doc](../../../../docs/mcp/tools/analysis/alphabet_pwm_score_pvalue.md) |
 | `alphabet_pwm_score_thresholds` | Analysis | `AlphabetPositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/alphabet_pwm_score_thresholds.md) |
 | `analyze_gc_content` | Analysis | `GcSkewCalculator.AnalyzeGcContent` | [doc](../../../../docs/mcp/tools/analysis/analyze_gc_content.md) |
@@ -19,6 +20,7 @@
 | `classify_disorder_flavor` | Analysis | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | [doc](../../../../docs/mcp/tools/analysis/classify_disorder_flavor.md) |
 | `codon_frequencies` | Analysis | `SequenceStatistics.CalculateCodonFrequencies` | [doc](../../../../docs/mcp/tools/analysis/codon_frequencies.md) |
 | `coiled_coil_profile` | Analysis | `ProteinMotifFinder.PredictCoiledCoilProfile` | [doc](../../../../docs/mcp/tools/analysis/coiled_coil_profile.md) |
+| `combine_mums` | Analysis | `MummerCombineMums.Run` | [doc](../../../../docs/mcp/tools/analysis/combine_mums.md) |
 | `compare_genomes` | Analysis | `ComparativeGenomics.CompareGenomes` | [doc](../../../../docs/mcp/tools/analysis/compare_genomes.md) |
 | `compression_ratio` | Analysis | `SequenceComplexity.EstimateCompressionRatio` | [doc](../../../../docs/mcp/tools/analysis/compression_ratio.md) |
 | `count_kmers` | Analysis | `KmerAnalyzer.CountKmers` | [doc](../../../../docs/mcp/tools/analysis/count_kmers.md) |
@@ -28,6 +30,9 @@
 | `cumulative_gc_skew` | Analysis | `GcSkewCalculator.CalculateCumulativeGcSkew` | [doc](../../../../docs/mcp/tools/analysis/cumulative_gc_skew.md) |
 | `dangling_end_energy` | Analysis | `RnaSecondaryStructure.GetDanglingEndEnergy` | [doc](../../../../docs/mcp/tools/analysis/dangling_end_energy.md) |
 | `dcj_distance` | Analysis | `ComparativeGenomics.CalculateDcjDistance` | [doc](../../../../docs/mcp/tools/analysis/dcj_distance.md) |
+| `delta2blocks` | Analysis | `MummerDelta2Blocks.Run` | [doc](../../../../docs/mcp/tools/analysis/delta2blocks.md) |
+| `delta2maf` | Analysis | `MummerDelta2Maf.Run` | [doc](../../../../docs/mcp/tools/analysis/delta2maf.md) |
+| `delta_filter` | Analysis | `MummerDeltaFilter.Run` | [doc](../../../../docs/mcp/tools/analysis/delta_filter.md) |
 | `detect_pseudoknots` | Analysis | `RnaSecondaryStructure.DetectPseudoknots` | [doc](../../../../docs/mcp/tools/analysis/detect_pseudoknots.md) |
 | `detect_rearrangements` | Analysis | `ComparativeGenomics.DetectRearrangements` | [doc](../../../../docs/mcp/tools/analysis/detect_rearrangements.md) |
 | `dinucleotide_frequencies` | Analysis | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../../../docs/mcp/tools/analysis/dinucleotide_frequencies.md) |
@@ -35,9 +40,11 @@
 | `discover_motifs` | Analysis | `MotifFinder.DiscoverMotifs` | [doc](../../../../docs/mcp/tools/analysis/discover_motifs.md) |
 | `disorder_flavor_subregions` | Analysis | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | [doc](../../../../docs/mcp/tools/analysis/disorder_flavor_subregions.md) |
 | `disorder_propensity` | Analysis | `DisorderPredictor.GetDisorderPropensity` | [doc](../../../../docs/mcp/tools/analysis/disorder_propensity.md) |
+| `dnadiff` | Analysis | `GenomicAnalyzer.Dnadiff` | [doc](../../../../docs/mcp/tools/analysis/dnadiff.md) |
 | `dust_score` | Analysis | `SequenceComplexity.CalculateDustScore` | [doc](../../../../docs/mcp/tools/analysis/dust_score.md) |
-| `dyad_analysis` | Analysis | `MotifFinder.AnalyzeDyads` | [doc](../../../../docs/mcp/tools/analysis/dyad_analysis.md) |
 | `entropy_profile` | Analysis | `SequenceStatistics.CalculateEntropyProfile` | [doc](../../../../docs/mcp/tools/analysis/entropy_profile.md) |
+| `exact_tandems` | Analysis | `MummerExactTandems.Run` | [doc](../../../../docs/mcp/tools/analysis/exact_tandems.md) |
+| `find_all_longest_repeats` | Analysis | `GenomicAnalyzer.FindAllLongestRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_all_longest_repeats.md) |
 | `find_approximate_direct_repeats` | Analysis | `RepeatFinder.FindApproximateDirectRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_approximate_direct_repeats.md) |
 | `find_approximate_tandem_repeats` | Analysis | `RepeatFinder.FindApproximateTandemRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_approximate_tandem_repeats.md) |
 | `find_clump_windows` | Analysis | `KmerAnalyzer.FindClumpWindows` | [doc](../../../../docs/mcp/tools/analysis/find_clump_windows.md) |
@@ -52,12 +59,12 @@
 | `find_inparanoid_groups` | Analysis | `ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits` | [doc](../../../../docs/mcp/tools/analysis/find_inparanoid_groups.md) |
 | `find_inverted_repeats` | Analysis | `RepeatFinder.FindInvertedRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_inverted_repeats.md) |
 | `find_inverted_repeats_scored` | Analysis | `RepeatFinder.FindInvertedRepeatsScored` | [doc](../../../../docs/mcp/tools/analysis/find_inverted_repeats_scored.md) |
-| `find_known_motifs` | Analysis | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../../../docs/mcp/tools/analysis/find_known_motifs.md) |
 | `find_longdust_regions` | Analysis | `SequenceComplexity.FindLongdustRegions` | [doc](../../../../docs/mcp/tools/analysis/find_longdust_regions.md) |
+| `find_longest_common_region_mismatches` | Analysis | `GenomicAnalyzer.FindLongestCommonRegionWithMismatches` | [doc](../../../../docs/mcp/tools/analysis/find_longest_common_region_mismatches.md) |
+| `find_longest_common_region_multi` | Analysis | `GenomicAnalyzer.FindLongestCommonRegion` | [doc](../../../../docs/mcp/tools/analysis/find_longest_common_region_multi.md) |
 | `find_low_complexity_intervals` | Analysis | `SequenceComplexity.FindLowComplexityIntervals` | [doc](../../../../docs/mcp/tools/analysis/find_low_complexity_intervals.md) |
 | `find_low_complexity_regions` | Analysis | `SequenceComplexity.FindLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/find_low_complexity_regions.md) |
 | `find_microsatellites` | Analysis | `RepeatFinder.FindMicrosatellites` | [doc](../../../../docs/mcp/tools/analysis/find_microsatellites.md) |
-| `find_motif` | Analysis | `GenomicAnalyzer.FindMotif` | [doc](../../../../docs/mcp/tools/analysis/find_motif.md) |
 | `find_motif_by_pattern` | Analysis | `ProteinMotifFinder.FindMotifByPattern` | [doc](../../../../docs/mcp/tools/analysis/find_motif_by_pattern.md) |
 | `find_motif_by_prosite` | Analysis | `ProteinMotifFinder.FindMotifByProsite` | [doc](../../../../docs/mcp/tools/analysis/find_motif_by_prosite.md) |
 | `find_open_reading_frames` | Analysis | `GenomicAnalyzer.FindOpenReadingFrames` | [doc](../../../../docs/mcp/tools/analysis/find_open_reading_frames.md) |
@@ -72,6 +79,7 @@
 | `find_reciprocal_best_hits` | Analysis | `ComparativeGenomics.FindReciprocalBestHits` | [doc](../../../../docs/mcp/tools/analysis/find_reciprocal_best_hits.md) |
 | `find_regulatory_elements` | Analysis | `MotifFinder.FindRegulatoryElements` | [doc](../../../../docs/mcp/tools/analysis/find_regulatory_elements.md) |
 | `find_regulatory_elements_both_strands` | Analysis | `MotifFinder.FindRegulatoryElements` | [doc](../../../../docs/mcp/tools/analysis/find_regulatory_elements_both_strands.md) |
+| `find_repeat_pairs` | Analysis | `GenomicAnalyzer.FindRepeatPairs` | [doc](../../../../docs/mcp/tools/analysis/find_repeat_pairs.md) |
 | `find_repeats` | Analysis | `GenomicAnalyzer.FindRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_repeats.md) |
 | `find_reverse_complement_repeats` | Analysis | `RepeatFinder.FindReverseComplementRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_reverse_complement_repeats.md) |
 | `find_rna_inverted_repeats` | Analysis | `RnaSecondaryStructure.FindInvertedRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_rna_inverted_repeats.md) |
@@ -88,10 +96,8 @@
 | `generate_all_kmers` | Analysis | `KmerAnalyzer.GenerateAllKmers` | [doc](../../../../docs/mcp/tools/analysis/generate_all_kmers.md) |
 | `generate_cavener_consensus` | Analysis | `MotifFinder.GenerateCavenerConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_cavener_consensus.md) |
 | `generate_consensus` | Analysis | `MotifFinder.GenerateConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_consensus.md) |
-| `generate_decipher_consensus` | Analysis | `MotifFinder.GenerateDecipherConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_decipher_consensus.md) |
 | `generate_dot_plot` | Analysis | `ComparativeGenomics.GenerateDotPlot` | [doc](../../../../docs/mcp/tools/analysis/generate_dot_plot.md) |
 | `generate_dumb_consensus` | Analysis | `MotifFinder.GenerateDumbConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_dumb_consensus.md) |
-| `generate_emboss_consensus` | Analysis | `MotifFinder.GenerateEmbossConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_emboss_consensus.md) |
 | `generate_random_rna` | Analysis | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../../../docs/mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/hairpin_loop_energy.md) |
 | `hmmalign` | Analysis | `Plan7ProfileHmm.AlignSequence` | [doc](../../../../docs/mcp/tools/analysis/hmmalign.md) |
@@ -108,13 +114,29 @@
 | `kmers_with_min_count` | Analysis | `KmerAnalyzer.FindKmersWithMinCount` | [doc](../../../../docs/mcp/tools/analysis/kmers_with_min_count.md) |
 | `lempel_ziv_complexity` | Analysis | `SequenceComplexity.CalculateLempelZivComplexity` | [doc](../../../../docs/mcp/tools/analysis/lempel_ziv_complexity.md) |
 | `longdust_score` | Analysis | `SequenceComplexity.CalculateLongdustScore` | [doc](../../../../docs/mcp/tools/analysis/longdust_score.md) |
+| `mapview` | Analysis | `MummerMapview.Run` | [doc](../../../../docs/mcp/tools/analysis/mapview.md) |
+| `mash_bounds` | Analysis | `MashCommands.Bounds` | [doc](../../../../docs/mcp/tools/analysis/mash_bounds.md) |
+| `mash_dist` | Analysis | `MashCommands.Dist` | [doc](../../../../docs/mcp/tools/analysis/mash_dist.md) |
+| `mash_info` | Analysis | `MashCommands.Info` | [doc](../../../../docs/mcp/tools/analysis/mash_info.md) |
+| `mash_paste` | Analysis | `MashCommands.Paste` | [doc](../../../../docs/mcp/tools/analysis/mash_paste.md) |
+| `mash_screen` | Analysis | `MashCommands.Screen` | [doc](../../../../docs/mcp/tools/analysis/mash_screen.md) |
+| `mash_sketch` | Analysis | `MashCommands.Sketch` | [doc](../../../../docs/mcp/tools/analysis/mash_sketch.md) |
+| `mash_taxscreen` | Analysis | `MashTaxScreen.Run` | [doc](../../../../docs/mcp/tools/analysis/mash_taxscreen.md) |
+| `mash_triangle` | Analysis | `MashCommands.Triangle` | [doc](../../../../docs/mcp/tools/analysis/mash_triangle.md) |
 | `mask_approximate_tandem_repeats` | Analysis | `RepeatFinder.MaskApproximateTandemRepeats` | [doc](../../../../docs/mcp/tools/analysis/mask_approximate_tandem_repeats.md) |
 | `mask_low_complexity` | Analysis | `SequenceComplexity.MaskLowComplexity` | [doc](../../../../docs/mcp/tools/analysis/mask_low_complexity.md) |
 | `minimum_free_energy` | Analysis | `RnaSecondaryStructure.CalculateMinimumFreeEnergy` | [doc](../../../../docs/mcp/tools/analysis/minimum_free_energy.md) |
 | `mismatch_coaxial_stacking` | Analysis | `RnaSecondaryStructure.CalculateMismatchCoaxialStacking` | [doc](../../../../docs/mcp/tools/analysis/mismatch_coaxial_stacking.md) |
 | `most_frequent_kmers` | Analysis | `KmerAnalyzer.FindMostFrequentKmers` | [doc](../../../../docs/mcp/tools/analysis/most_frequent_kmers.md) |
+| `msa_conservation` | Analysis | `ConservationScores` | [doc](../../../../docs/mcp/tools/analysis/msa_conservation.md) |
 | `multibranch_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateMultibranchLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/multibranch_loop_energy.md) |
-| `oligo_analysis` | Analysis | `MotifFinder.DiscoverMotifs` | [doc](../../../../docs/mcp/tools/analysis/oligo_analysis.md) |
+| `mummer` | Analysis | `MummerProgram.Run` | [doc](../../../../docs/mcp/tools/analysis/mummer.md) |
+| `mummer_annotate` | Analysis | `MummerAnnotate.Run` | [doc](../../../../docs/mcp/tools/analysis/mummer_annotate.md) |
+| `mummer_gaps` | Analysis | `MummerGaps.Run` | [doc](../../../../docs/mcp/tools/analysis/mummer_gaps.md) |
+| `mummerplot` | Analysis | `MummerPlot.Run` | [doc](../../../../docs/mcp/tools/analysis/mummerplot.md) |
+| `nucmer` | Analysis | `GenomicAnalyzer.Nucmer` | [doc](../../../../docs/mcp/tools/analysis/nucmer.md) |
+| `nucmer2xfig` | Analysis | `MummerNucmer2Xfig.Run` | [doc](../../../../docs/mcp/tools/analysis/nucmer2xfig.md) |
+| `nucmer_clusters` | Analysis | `GenomicAnalyzer.FindNucmerClusters` | [doc](../../../../docs/mcp/tools/analysis/nucmer_clusters.md) |
 | `parse_dot_bracket` | Analysis | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../../../docs/mcp/tools/analysis/parse_dot_bracket.md) |
 | `predict_anchor2` | Analysis | `DisorderPredictor.PredictAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
@@ -139,11 +161,13 @@
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |
 | `predict_signal_peptide` | Analysis | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../../../docs/mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | Analysis | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../../../docs/mcp/tools/analysis/predict_transmembrane_helices.md) |
+| `promer` | Analysis | `PromerProgram.Run` | [doc](../../../../docs/mcp/tools/analysis/promer.md) |
 | `prosite_expected_matches` | Analysis | `ProteinMotifFinder.ExpectedRandomMatches` | [doc](../../../../docs/mcp/tools/analysis/prosite_expected_matches.md) |
 | `prosite_to_regex` | Analysis | `ProteinMotifFinder.ConvertPrositeToRegex` | [doc](../../../../docs/mcp/tools/analysis/prosite_to_regex.md) |
 | `pseudoknot_orders` | Analysis | `RnaSecondaryStructure.AssignPseudoknotOrders` | [doc](../../../../docs/mcp/tools/analysis/pseudoknot_orders.md) |
 | `pwm_score_pvalue` | Analysis | `MotifFinder.PwmScorePValue` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_pvalue.md) |
 | `pwm_score_thresholds` | Analysis | `PositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_thresholds.md) |
+| `repeat_match` | Analysis | `MummerRepeatMatch.Run` | [doc](../../../../docs/mcp/tools/analysis/repeat_match.md) |
 | `reversal_distance` | Analysis | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../../../docs/mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | Analysis | `RnaSecondaryStructure.GetComplement` | [doc](../../../../docs/mcp/tools/analysis/rna_complement_base.md) |
 | `rna_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_loop_energy.md) |
@@ -156,13 +180,19 @@
 | `rna_to_dot_bracket` | Analysis | `RnaSecondaryStructure.ToDotBracket` | [doc](../../../../docs/mcp/tools/analysis/rna_to_dot_bracket.md) |
 | `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
+| `run_mummer1` | Analysis | `MummerRunPrograms.RunMummer1` | [doc](../../../../docs/mcp/tools/analysis/run_mummer1.md) |
+| `run_mummer3` | Analysis | `MummerRunPrograms.RunMummer3` | [doc](../../../../docs/mcp/tools/analysis/run_mummer3.md) |
 | `scan_prosite_database` | Analysis | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_database.md) |
 | `scan_prosite_profile` | Analysis | `ProteinMotifFinder.ReadPrositeProfile` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_profile.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
 | `search_homology_hits` | Analysis | `ComparativeGenomics.SearchProteinHits / SearchNucleotideHits` | [doc](../../../../docs/mcp/tools/analysis/search_homology_hits.md) |
-| `shared_motifs_significance` | Analysis | `MotifFinder.FindSharedMotifs` | [doc](../../../../docs/mcp/tools/analysis/shared_motifs_significance.md) |
+| `show_aligns` | Analysis | `MummerShowAligns.Run` | [doc](../../../../docs/mcp/tools/analysis/show_aligns.md) |
+| `show_coords` | Analysis | `MummerShowCoords.Run` | [doc](../../../../docs/mcp/tools/analysis/show_coords.md) |
+| `show_diff` | Analysis | `MummerShowDiff.Run` | [doc](../../../../docs/mcp/tools/analysis/show_diff.md) |
+| `show_snps` | Analysis | `MummerShowSnps.Run` | [doc](../../../../docs/mcp/tools/analysis/show_snps.md) |
+| `show_tiling` | Analysis | `MummerShowTiling.Run` | [doc](../../../../docs/mcp/tools/analysis/show_tiling.md) |
 | `spaced_word_distance` | Analysis | `KmerAnalyzer.SpacedWordDistance` | [doc](../../../../docs/mcp/tools/analysis/spaced_word_distance.md) |
 | `standardize_repeat_motif` | Analysis | `RepeatFinder.GetStandardMotif` | [doc](../../../../docs/mcp/tools/analysis/standardize_repeat_motif.md) |
 | `stem_energy` | Analysis | `RnaSecondaryStructure.CalculateStemEnergy` | [doc](../../../../docs/mcp/tools/analysis/stem_energy.md) |

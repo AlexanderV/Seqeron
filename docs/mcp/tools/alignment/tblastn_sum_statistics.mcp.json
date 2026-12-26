@@ -1,0 +1,105 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "toolName": "tblastn_sum_statistics",
+ "serverName": "Alignment",
+ "version": "1.0.0",
+ "stability": "stable",
+ "methodId": "AlignmentSignificance.SumStatistics",
+ "docRef": "Seqeron.Genomics.Alignment/AlignmentSignificance.Blast.cs",
+ "description": "The sum statistics of several HSPs of one subject nucleotide sequence as `tblastn -sum_stats true` (the tblastn default) computes them: individual BLOSUM62 Spouge E-values with the subject length divided by 3 a second time and by the gap decay divisor, then the greedy linking of consistent HSPs into sets whose combined E-value is lower (BlastSumStatistics.LinkUnevenGap). blastp has no sum statistics. Each HSP is `queryStart,queryEnd,subjectStart,subjectEnd,score,frame` (0-based, end exclusive, protein coordinates of the translated frame; frame +1..+3 / -1..-3). HSPs whose individual E-value exceeds preLinkEValue come back with setSize 0 and eValue -1.",
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "hsps": {
+    "type": "array",
+    "description": "HSPs as `queryStart,queryEnd,subjectStart,subjectEnd,score,frame` strings (0-based, end exclusive).",
+    "items": {
+     "type": "string"
+    }
+   },
+   "queryLength": {
+    "type": "integer",
+    "description": "Query length in residues."
+   },
+   "subjectNucleotides": {
+    "type": "integer",
+    "description": "Length of the subject nucleotide sequence."
+   },
+   "databaseNucleotides": {
+    "type": "integer",
+    "description": "Total nucleotides of the database (default: the subject length)."
+   },
+   "databaseSequences": {
+    "type": "integer",
+    "description": "Number of subject sequences of the database (default 1).",
+    "default": 1
+   },
+   "gapOpen": {
+    "type": "integer",
+    "description": "-gapopen (positive BLAST convention, default 11).",
+    "default": 11
+   },
+   "gapExtend": {
+    "type": "integer",
+    "description": "-gapextend (positive BLAST convention, default 1).",
+    "default": 1
+   },
+   "preLinkEValue": {
+    "type": "number",
+    "description": "Pre-link E-value filter (default 10).",
+    "default": 10
+   }
+  },
+  "required": [
+   "hsps",
+   "queryLength",
+   "subjectNucleotides"
+  ]
+ },
+ "outputSchema": {
+  "type": "object",
+  "properties": {
+   "hsps": {
+    "type": "array"
+   },
+   "linkedSets": {
+    "type": "integer"
+   },
+   "gapOpen": {
+    "type": "integer"
+   },
+   "gapExtend": {
+    "type": "integer"
+   }
+  },
+  "required": [
+   "hsps",
+   "linkedSets",
+   "gapOpen",
+   "gapExtend"
+  ]
+ },
+ "errors": [
+  {
+   "code": 1001,
+   "message": "An HSP is not queryStart,queryEnd,subjectStart,subjectEnd,score,frame / frame outside +-1..3"
+  },
+  {
+   "code": 1002,
+   "message": "queryLength / subjectNucleotides / databaseSequences below 1 / gap costs without a BLOSUM62 row"
+  }
+ ],
+ "examples": [
+  {
+   "name": "Single HSP",
+   "input": {
+    "hsps": [
+     "0,100,0,100,548,1"
+    ],
+    "queryLength": 200,
+    "subjectNucleotides": 684
+   },
+   "output": "setSize 1, E-value = Spouge E-value / 0.9"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # merge_contigs
 
-Merge two contigs over a known suffix(contig1)/prefix(contig2) overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length], else an error). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, otherwise the base from the contig with the higher local base-quality window wins; ties keep contig1).
+Merges two contigs over a known suffix/prefix overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length]). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, else the base from the locally higher-quality contig).
 
 ## Overview
 
@@ -14,7 +14,7 @@ Merge two contigs over a known suffix(contig1)/prefix(contig2) overlap: contig1 
 
 ## Description
 
-Merge two contigs over a known suffix(contig1)/prefix(contig2) overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length], else an error). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, otherwise the base from the contig with the higher local base-quality window wins; ties keep contig1).
+Merges two contigs over a known suffix/prefix overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length]). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, else the base from the locally higher-quality contig).
 
 ## Core Documentation Reference
 
@@ -27,7 +27,7 @@ Merge two contigs over a known suffix(contig1)/prefix(contig2) overlap: contig1 
 | `contig1` | string | Yes | First contig (suffix donor). |
 | `contig2` | string | Yes | Second contig (prefix donor). |
 | `overlapLength` | integer | Yes | Length of the suffix/prefix overlap to collapse, in [0, min(\|contig1\|, \|contig2\|)]. |
-| `resolveOverlapConflicts` | boolean | No | Resolve mismatches / N in the overlap by the EMBOSS merger rule instead of keeping contig1's bases (default `false`). |
+| `resolveOverlapConflicts` | boolean | No | Resolve mismatches / N in the overlap by the EMBOSS merger rule instead of keeping contig1's bases (default false). |
 
 ## Output Schema
 

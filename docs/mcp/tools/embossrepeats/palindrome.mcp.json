@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "palindrome",
+  "serverName": "EmbossRepeats",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"palindrome\")",
+  "docRef": "Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Palindrome.cs",
+  "description": "EMBOSS 6.6.0 palindrome: looks for inverted repeats (stems of at least minPalindromeLength pairs, a gap of at most gapLimit between the arms, mismatches allowed inside the stem) in every nucleotide sequence of the input, from every start position and every end position of the window, keeping the stems that are not a subset of one found before (overlap) or merging the stems that overlap on both arms (noOverlap); the stems are listed with the arms and the pairing bars unless longer than maxPalindromeLength. Returns the text of the report file out.txt (and any other file the program wrote). The ported program is refused (ArgumentException) with the message the program prints when it dies. VERIFICATION: standard output, error stream, exit status and files equal to the installed palindrome 6.6.0 on 360 recorded runs of every option (every input format of seqret, ranges, ambiguity codes, all four numeric options with clamped and refused values, overlap and nooverlap). The GenomicAnalyzer.FindPalindromes / RepeatFinder.FindInvertedRepeats parity is stated in B09 F425. B09 WP110c, F425.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "string",
+        "description": "The nucleotide sequence(s) as text (any input format of seqret, e.g. FASTA)."
+      },
+      "minPalindromeLength": {
+        "type": "integer",
+        "description": "Minimum length of the palindrome stem (-minpallen, default 10; clamped to 1 .. half the sequence)."
+      },
+      "maxPalindromeLength": {
+        "type": "integer",
+        "description": "Maximum length of the palindrome stem (-maxpallen, default 100; clamped to minPalindromeLength .. half the sequence)."
+      },
+      "gapLimit": {
+        "type": "integer",
+        "description": "Maximum gap between the arms (-gaplimit, default 100; clamped to 0 .. the sequence length)."
+      },
+      "mismatches": {
+        "type": "integer",
+        "description": "Number of mismatches allowed in the stem (-nummismatches, default 0)."
+      },
+      "overlap": {
+        "type": "boolean",
+        "description": "Report the stems that overlap (-overlap, default true); false merges the stems that overlap on both arms (-nooverlap).",
+        "default": true
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format (-sformat); default: the program finds the format."
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper -snucleotide -sprotein -scircular, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes."
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that the program may read (a file named by a USA, @file)."
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text of the main output of the program."
+      },
+      "files": {
+        "type": "object",
+        "description": "The other files the program wrote, by name."
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the library printed on the error stream (warnings and errors)."
+      }
+    },
+    "required": [
+      "text",
+      "files",
+      "messages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequences cannot be empty"
+    },
+    {
+      "code": 1002,
+      "message": "The program died: the messages of the library, or an input on which the reference program ends in a signal (refused)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two sequences with a hairpin each",
+      "input": {
+        "sequences": ">hp1 hairpin\nGGATCATGCGCTAGCTAGGTTTTCCCCTAGCTAGCGCATACGTTAGC\n>hp2 second\nTTGACCATGATGCGCTAGCTAGGAAAACCTAGCTAGCGCATGGATCCATTGA\n",
+        "minPalindromeLength": 8
+      },
+      "output": {
+        "text": "Palindromes of:  hp1 \nSequence length is: 47 \nStart at position: 1\nEnd at position: 47\nMinimum length of Palindromes is: 8 \nMaximum length of Palindromes is: 23 \nMaximum gap between elements is: 47 \nNumber of mismatches allowed in Palindrome: 0\n\n\n\nPalindromes:\n6        atgcgctagctagg       19\n         ||||||||||||||\n39       tacgcgatcgatcc       26\n\n\n\n\nPalindromes of:  hp2 \nSequence length is: 52 \nStart at position: 1\nEnd at position: 52\nMinimum length of Palindromes is: 8 \nMaximum length of Palindromes is: 23 \nMaximum gap between elements is: 47 \nNumber of mismatches allowed in Palindrome: 0\n\n\n\nPalindromes:\n10       atgcgctagctagg       23\n         ||||||||||||||\n41       tacgcgatcgatcc       28\n\n\n\n\n",
+        "files": {},
+        "messages": []
+      }
+    }
+  ]
+}

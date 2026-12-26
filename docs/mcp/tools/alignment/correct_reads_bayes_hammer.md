@@ -29,28 +29,28 @@ The result lists the trimmed corrected reads (the real files pad the trimmed end
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<string> | No | Single reads (a library of unpaired reads); with `leftReads`/`rightReads` they are the library's single reads. |
-| `qualities` | array<string|null> | No | Phred quality strings of `reads` (one per read; omitted or a null element = constant quality 40). |
-| `leftReads` | array<string> | No | Left mates of a paired library (same order as `rightReads`). |
-| `leftQualities` | array<string|null> | No | Quality strings of `leftReads`. |
+| `reads` | array<string> | No | Single reads (library of unpaired reads); may be combined with leftReads/rightReads (then they are the single reads of the library). |
+| `qualities` | array<string | No | Phred quality strings of reads (one per read, omitted or a null element = constant quality 40). |
+| `leftReads` | array<string> | No | Left mates of a paired library (same order as rightReads). |
+| `leftQualities` | array<string | No | Quality strings of leftReads. |
 | `rightReads` | array<string> | No | Right mates of a paired library. |
-| `rightQualities` | array<string|null> | No | Quality strings of `rightReads`. |
-| `qualityOffset` | integer | No | `input_qvoffset` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; this tool is `--only-error-correction`); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
-| `trimQuality` | integer | No | `input_trim_quality` (default 4). |
-| `filterSingletons` | boolean | No | `count_filter_singletons` (default false; `spades.py` sets it for `--meta`/`--large-genome`). |
-| `singletonThreshold` | number | No | `bayes_singleton_threshold` (default 0.995). |
-| `nonSingletonThreshold` | number | No | `bayes_nonsingleton_threshold` (default 0.9). |
-| `useHammingDistance` | boolean | No | `bayes_use_hamming_dist` (default false). |
-| `hammerMode` | boolean | No | `bayes_hammer_mode` (default false): one cluster per Hamming component, every centre solid. |
-| `initialRefine` | boolean | No | `bayes_initial_refine` (default true). |
-| `useCorrectThreshold` | boolean | No | `correct_use_threshold` (default true). |
-| `correctThreshold` | number | No | `correct_threshold` (default 0.98). |
-| `expandMaxIterations` | integer | No | `expand_max_iterations` (default 25). |
-| `maxIterations` | integer | No | `general_max_iterations` (default 1, as `spades.py`). |
+| `rightQualities` | array<string | No | Quality strings of rightReads. |
+| `qualityOffset` | integer | No | input_qvoffset (spades.py --phred-offset: 33 and 64 are the documented values, any 0..255 is accepted; 40 verified on 100 real rows); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
+| `trimQuality` | integer | No | input_trim_quality (default 4). |
+| `filterSingletons` | boolean | No | count_filter_singletons (default false; spades.py sets it for --meta/--large-genome). |
+| `singletonThreshold` | number | No | bayes_singleton_threshold (default 0.995). |
+| `nonSingletonThreshold` | number | No | bayes_nonsingleton_threshold (default 0.9). |
+| `useHammingDistance` | boolean | No | bayes_use_hamming_dist (default false). |
+| `hammerMode` | boolean | No | bayes_hammer_mode (default false): one cluster per Hamming component, every centre solid. |
+| `initialRefine` | boolean | No | bayes_initial_refine (default true). |
+| `useCorrectThreshold` | boolean | No | correct_use_threshold (default true). |
+| `correctThreshold` | number | No | correct_threshold (default 0.98). |
+| `expandMaxIterations` | integer | No | expand_max_iterations (default 25). |
+| `maxIterations` | integer | No | general_max_iterations (default 1, as spades.py). |
 | `defaultQuality` | integer | No | Phred value for reads given without quality (default 40; extension, hammer requires FASTQ). |
 | `libraries` | array<object> | No | Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads). |
-| `kmerOrder` | string | No | `spades` (default): k-mer numbering of the `spades-hammer` perfect-hash index; `ascending`: the earlier 2-bit order. |
-| `includeFastq` | boolean | No | Default false. True adds the FASTQ records that `spades.py --only-error-correction` writes: N-padded corrected reads and their quality lines (input offset, `offset+2` at trimmed positions). |
+| `kmerOrder` | string | No | k-mer numbering: spades (default; the minimal perfect hash index of spades-hammer, so corrected reads equal the real ones) or ascending (the earlier 2-bit order). |
+| `includeFastq` | boolean | No | corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries). (default: false) |
 
 ## Output Schema
 

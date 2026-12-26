@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssFixMate",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs#L129",
-  "description": "ABySS 2.3.7 abyss-fixmate: mate fields, fragment sizes and the fragment-size histogram from a SAM stream, equal to the real binary.",
+  "description": "ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 flags), sets the mate fields (proper-pair, mate-unmapped, mate-reverse flags, mate contig and position, fragment size isize extrapolated through the CIGAR clipping), gives both reads of a pair on different contigs the smaller mapping quality, counts mateless / unaligned / singleton / FR / RF / FF / different-contig pairs and builds the fragment-size histogram (isize of the forward read of every same-contig opposite-strand pair) that abyss_distance_est reads. Output = stdout of the binary (header and different-contig pairs, or every pair plus the mateless alignments with all); same = the -s file (properly paired records); coverage = the -c wiggle file. Verified against the real binary on 240 runs of 60 generated SAM files (R19f). Sequence and quality are written as *. error is set where the binary exits with status 1 (all reads mateless; forward-forward majority).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,15 +16,18 @@
       },
       "minAlign": {
         "type": "integer",
-        "description": "-l (default 1): a shorter alignment counts as unmapped."
+        "description": "Minimal alignment size (-l, default 1): a shorter alignment counts as unmapped.",
+        "default": 1
       },
       "keepQname": {
         "type": "boolean",
-        "description": "--qname: keep the read names (default *)."
+        "description": "Keep the read names (--qname); default writes *.",
+        "default": false
       },
       "printAll": {
         "type": "boolean",
-        "description": "--all: print every pair and the mateless alignments (default only pairs on different contigs)."
+        "description": "Print every pair and the mateless alignments (--all); default prints only pairs on different contigs.",
+        "default": false
       }
     },
     "required": [

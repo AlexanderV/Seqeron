@@ -3267,6 +3267,120 @@ namespace Seqeron.Genomics.Infrastructure
 
         private static bool? Not(bool? a) => a.HasValue ? !a.Value : null;
 
+        /// <summary>
+        /// Root of <paramref name="f"/> in [<paramref name="a"/>, <paramref name="b"/>] by Brent's method, statement for statement the C routine of
+        /// <c>scipy.optimize.brentq</c> (scipy/optimize/Zeros/brentq.c; Brent 1973, <i>Algorithms for Minimization without Derivatives</i>, ch. 4), so that the same bracket gives the
+        /// same root to the last digit: interpolation / extrapolation steps accepted only when short, bisection otherwise; converged when
+        /// |bisection step| &lt; (xtol + rtol·|x|)/2.
+        /// </summary>
+        /// <param name="f">The function; f(a) and f(b) must have different signs.</param>
+        /// <param name="a">Lower bracket end.</param>
+        /// <param name="b">Upper bracket end.</param>
+        /// <param name="xtol">Absolute tolerance (scipy default 2e-12, must be positive).</param>
+        /// <param name="rtol">Relative tolerance (scipy default 4·ε = 8.881784197001252e-16, at least 4·ε).</param>
+        /// <param name="maxIterations">Iteration limit (scipy default 100).</param>
+        /// <returns>The root.</returns>
+        /// <exception cref="ArgumentException">f(a) and f(b) have the same sign (scipy: "f(a) and f(b) must have different signs"), or a tolerance is invalid.</exception>
+        /// <exception cref="InvalidOperationException">No convergence within <paramref name="maxIterations"/> iterations.</exception>
+        public static double BrentRoot(Func<double, double> f, double a, double b, double xtol = 2e-12, double rtol = 8.881784197001252e-16, int maxIterations = 100)
+        {
+            ArgumentNullException.ThrowIfNull(f);
+            if (!(xtol > 0.0)) throw new ArgumentException("xtol must be positive.", nameof(xtol));
+            if (!(rtol >= 8.881784197001252e-16)) throw new ArgumentException("rtol too small (4 * machine epsilon).", nameof(rtol));
+            double xpre = a, xcur = b, xblk = 0.0, fpre = f(xpre), fcur = f(xcur), fblk = 0.0, spre = 0.0, scur = 0.0;
+            if (fpre == 0.0) return xpre;
+            if (fcur == 0.0) return xcur;
+            if (double.IsNegative(fpre) == double.IsNegative(fcur))
+                throw new ArgumentException("f(a) and f(b) must have different signs.");
+            for (int i = 0; i < maxIterations; i++)
+            {
+                if (fpre != 0.0 && fcur != 0.0 && double.IsNegative(fpre) != double.IsNegative(fcur))
+                {
+                    xblk = xpre;
+                    fblk = fpre;
+                    spre = scur = xcur - xpre;
+                }
+
+                if (Math.Abs(fblk) < Math.Abs(fcur))
+                {
+                    xpre = xcur;
+                    xcur = xblk;
+                    xblk = xpre;
+                    fpre = fcur;
+                    fcur = fblk;
+                    fblk = fpre;
+                }
+
+                double delta = (xtol + rtol * Math.Abs(xcur)) / 2.0;
+                double sbis = (xblk - xcur) / 2.0;
+                if (fcur == 0.0 || Math.Abs(sbis) < delta)
+                    return xcur;
+
+                if (Math.Abs(spre) > delta && Math.Abs(fcur) < Math.Abs(fpre))
+                {
+                    double stry;
+                    if (xpre == xblk)
+                    {
+                        stry = -fcur * (xcur - xpre) / (fcur - fpre); // interpolate
+                    }
+                    else
+                    {
+                        double dpre = (fpre - fcur) / (xpre - xcur); // extrapolate
+                        double dblk = (fblk - fcur) / (xblk - xcur);
+                        stry = -fcur * (fblk * dblk - fpre * dpre) / (dblk * dpre * (fblk - fpre));
+                    }
+
+                    if (2.0 * Math.Abs(stry) < Math.Min(Math.Abs(spre), 3.0 * Math.Abs(sbis) - delta))
+                    {
+                        spre = scur; // good short step
+                        scur = stry;
+                    }
+                    else
+                    {
+                        spre = sbis; // bisect
+                        scur = sbis;
+                    }
+                }
+                else
+                {
+                    spre = sbis; // bisect
+                    scur = sbis;
+                }
+
+                xpre = xcur;
+                fpre = fcur;
+                if (Math.Abs(scur) > delta)
+                    xcur += scur;
+                else
+                    xcur += sbis > 0.0 ? delta : -delta;
+                fcur = f(xcur);
+            }
+
+            throw new InvalidOperationException($"Brent's method did not converge in {maxIterations} iterations.");
+        }
+
+        /// <summary>
+        /// Cumulative distribution function P(X ≤ k) of the binomial distribution (<c>scipy.stats.binom.cdf(k, n, p)</c>; a non-integer k is floored), through
+        /// P(X ≤ k) = I_{1−p}(n − k, k + 1) (<see cref="RegularizedIncompleteBeta"/>).
+        /// </summary>
+        /// <param name="k">Number of successes (any real number).</param>
+        /// <param name="trials">Number of trials n ≥ 0.</param>
+        /// <param name="p">Success probability in [0, 1].</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="trials"/> &lt; 0 or <paramref name="p"/> outside [0, 1] / NaN.</exception>
+        public static double BinomialCdf(double k, long trials, double p)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(trials);
+            if (!(p >= 0.0 && p <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(p), p, "Probability must be in [0, 1].");
+            double kf = Math.Floor(k);
+            if (double.IsNaN(kf)) return double.NaN;
+            if (kf < 0.0) return 0.0;
+            if (kf >= trials) return 1.0;
+            if (p == 0.0) return 1.0;
+            if (p == 1.0) return 0.0;
+            return RegularizedIncompleteBeta(1.0 - p, trials - kf, kf + 1.0);
+        }
+
         private const double Fd_erx = 8.45062911510467529297e-01;
         private const double Fd_efx = 1.28379167095512586316e-01;
         private const double Fd_efx8 = 1.02703333676410069053e+00;

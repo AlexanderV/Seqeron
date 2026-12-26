@@ -20,15 +20,18 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "-m minimum overlap (default 50, 0 = k-1)."
+        "description": "-m minimum overlap (default 50, 0 = k-1).",
+        "default": 50
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "--SS strand-specific."
+        "description": "--SS strand-specific.",
+        "default": false
       },
       "format": {
         "type": "string",
-        "description": "Output format: adj (default), dot, gfa1, gfa2, asqg or sam."
+        "description": "Output format: adj (default), dot, gfa1, gfa2, asqg or sam.",
+        "default": "adj"
       }
     },
     "required": [

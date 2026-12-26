@@ -34,36 +34,36 @@ Points and weights are 32-bit floats compared with the 4-ULP `math::eq` of SPAde
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired. As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
-| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
-| `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`\|`mate-pairs`)}`. |
-| `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
+| `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
+| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]). |
+| `libraries` | array<object> | Yes | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)}. |
+| `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
-| `careful` | boolean | No | SPAdes `--careful` configuration (default false). |
-| `correctMismatches` | boolean | No | `correct_mismatches` (default true): MismatchCorrection after the last k. |
-| `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
-| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
-| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
-| `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true). |
-| `minEdgeLengthForInsertSize` | integer | No | `min_edge_length_for_is_count` (default 0; 900 for `--meta`). |
-| `rawFilterThreshold` | integer | No | `de.raw_filter_threshold` (default 2; 0 = no filtering). |
-| `maxDistanceCoefficient` | number | No | `de.max_distance_coeff` (default 2.0). |
-| `roundingCoefficient` | number | No | `de.rounding_coeff` (default 0.5). |
-| `roundingThreshold` | number | No | `de.rounding_threshold` (default 0 = no rounding). |
-| `clusteredFilterThreshold` | number | No | `de.clustered_filter_threshold` (default 2.0): lighter clustered points are removed. |
-| `linkageDistanceCoefficient` | number | No | `de.linkage_distance_coeff` (default 0.0): distances closer than `size_t(coeff x deviation)` form one cluster. |
-| `maxRepeatLength` | integer | No | `max_repeat_length` (default 8000): edges at least that long take part in `RemoveContradictional`. |
-| `scaffoldingIndex` | boolean | No | `pe_params cluster_info` (default true): also fill the scaffolding index. |
-| `improvePairedInfo` | boolean | No | Run the `PairInfoImprover` (default true). |
-| `smoothingThreshold` | integer | No | `ade.threshold` (default 80): maximal distance between two points of a scaffolding cluster. |
-| `smoothingDeltaCoefficient` | number | No | `ade.delta_coeff` (default 0.4). |
-| `smoothingPercentage` | number | No | `ade.percentage` (default 0.01). |
-| `smoothingCutoff` | integer | No | `ade.cutoff` (default 3): lowest Fourier frequencies kept. |
-| `smoothingMinPeakPoints` | integer | No | `ade.min_peak_points` (default 3). |
-| `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
-| `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
+| `careful` | boolean | No | SPAdes --careful configuration (default false). |
+| `correctMismatches` | boolean | No | correct_mismatches (default true): MismatchCorrection after the last k. |
+| `driverIterationSettings` | boolean | No | driver_iteration_settings (default true = spades.py): gap closer only for the last k and k >= 55, mismatch correction only for the last k. |
+| `kmerIndexEdgeOrder` | boolean | No | kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder. |
+| `gapCloserEnabled` | boolean | No | gap_closer_enable (default true): the gap closer stages run with the libraries. |
+| `minEdgeLengthForInsertSize` | integer | No | min_edge_length_for_is_count (default 0; 900 for --meta). |
+| `rawFilterThreshold` | integer | No | de.raw_filter_threshold (default 2). |
+| `maxDistanceCoefficient` | number | No | de.max_distance_coeff (default 2.0): the distance between a raw point and a path length is bounded by size_t(coeff * deviation). |
+| `roundingCoefficient` | number | No | de.rounding_coeff (default 0.5). |
+| `roundingThreshold` | number | No | de.rounding_threshold (default 0 = no rounding). |
+| `clusteredFilterThreshold` | number | No | de.clustered_filter_threshold (default 2.0): lighter clustered points are removed. |
+| `linkageDistanceCoefficient` | number | No | de.linkage_distance_coeff (default 0.0): estimated distances closer than size_t(coeff * deviation) form one cluster. |
+| `maxRepeatLength` | integer | No | max_repeat_length (default 8000): edges at least that long take part in RemoveContradictional. |
+| `scaffoldingIndex` | boolean | No | pe_params cluster_info (default true): also fill the scaffolding index. |
+| `improvePairedInfo` | boolean | No | Run the PairInfoImprover (default true). |
+| `smoothingThreshold` | integer | No | ade.threshold (default 80): maximal distance between two points of a scaffolding cluster. |
+| `smoothingDeltaCoefficient` | number | No | ade.delta_coeff (default 0.4). |
+| `smoothingPercentage` | number | No | ade.percentage (default 0.01): fraction of the data used for the baseline subtraction. |
+| `smoothingCutoff` | integer | No | ade.cutoff (default 3): lowest Fourier frequencies kept. |
+| `smoothingMinPeakPoints` | integer | No | ade.min_peak_points (default 3): a scaffolding cluster needs more points than this. |
+| `mode` | string | No | spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
+| `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold. |
 | `contigLibraries` | array<object> | No | Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them. |
-| `ambiguousPairInfoFilter` | boolean | No | amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight. |
+| `ambiguousPairInfoFilter` | boolean | No | amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight. (default: false) |
 | `ambiguousHaplomeThreshold` | number | No | amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter. |
 
 ## Output Schema

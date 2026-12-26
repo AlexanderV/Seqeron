@@ -1,4 +1,5 @@
 using System.Text;
+using Seqeron.Genomics.Infrastructure;
 using Seqeron.Genomics.Phylogenetics;
 
 using Seqeron.Genomics.Alignment;
@@ -1535,7 +1536,7 @@ public static partial class MetagenomicsAnalyzer
             {
                 MaxEValue = maxEValue,
                 CompositionBasedStatistics = compositionBasedStatistics,
-                SegFilterQuery = segFilterQuery,
+                Seg = segFilterQuery ? new SegOptions() : null,
             };
 
             foreach (var (geneId, sequence) in proteins)

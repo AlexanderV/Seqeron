@@ -37,27 +37,33 @@
       },
       "s": {
         "type": "integer",
-        "description": "s: minimum seed contig length (default 1000)."
+        "description": "s: minimum seed contig length (default 1000).",
+        "default": 1000
       },
       "n": {
         "type": "integer",
-        "description": "n: minimum number of pairs (default 10)."
+        "description": "n: minimum number of pairs (default 10).",
+        "default": 10
       },
       "l": {
         "type": "integer",
-        "description": "l: minimum alignment length (default 40)."
+        "description": "l: minimum alignment length (default 40).",
+        "default": 40
       },
       "scaffoldS": {
         "type": "string",
-        "description": "S: scaffolding seed length or range min-max (default 100-5000)."
+        "description": "S: scaffolding seed length or range min-max (default 100-5000).",
+        "default": "100-5000"
       },
       "scaffoldN": {
         "type": "string",
-        "description": "N: scaffolding number of pairs or range (default 15-20)."
+        "description": "N: scaffolding number of pairs or range (default 15-20).",
+        "default": "15-20"
       },
       "graph": {
         "type": "string",
-        "description": "graph: adj, dot (default), gfa1 or gfa2."
+        "description": "graph: adj, dot (default), gfa1 or gfa2.",
+        "default": "dot"
       },
       "m": {
         "type": "integer",
@@ -65,7 +71,8 @@
       },
       "p": {
         "type": "number",
-        "description": "p: minimum identity of bubble branches (default 0.9)."
+        "description": "p: minimum identity of bubble branches (default 0.9).",
+        "default": 0.9
       },
       "a": {
         "type": "integer",
@@ -77,15 +84,18 @@
       },
       "d": {
         "type": "integer",
-        "description": "d: SimpleGraph distance error (default 6)."
+        "description": "d: SimpleGraph distance error (default 6).",
+        "default": 6
       },
       "genomeSize": {
         "type": "integer",
-        "description": "G: expected genome size for statistics and scaffolding (0 = not given)."
+        "description": "G: expected genome size for statistics and scaffolding (0 = not given).",
+        "default": 0
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "ss=1: strand-specific library."
+        "description": "ss=1: strand-specific library.",
+        "default": false
       },
       "erode": {
         "type": "integer",
@@ -105,15 +115,18 @@
       },
       "kmerCoverage": {
         "type": "integer",
-        "description": "kc: ABYSS minimum k-mer multiplicity."
+        "description": "kc: ABYSS minimum k-mer multiplicity.",
+        "default": 0
       },
       "name": {
         "type": "string",
-        "description": "name: prefix of the output files (default abyss)."
+        "description": "name: prefix of the output files (default abyss).",
+        "default": "abyss"
       },
       "allFiles": {
         "type": "boolean",
-        "description": "Also return every file the pipeline writes."
+        "description": "Also return every file the pipeline writes.",
+        "default": false
       },
       "quality1": {
         "type": "array",
@@ -131,15 +144,18 @@
       },
       "trimQuality": {
         "type": "integer",
-        "description": "q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3)."
+        "description": "q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3).",
+        "default": 3
       },
       "maskQuality": {
         "type": "integer",
-        "description": "Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off)."
+        "description": "Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off).",
+        "default": 0
       },
       "illuminaQuality": {
         "type": "boolean",
-        "description": "The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality)."
+        "description": "The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality).",
+        "default": false
       },
       "libraries": {
         "type": "array",
@@ -161,7 +177,8 @@
       },
       "np1": {
         "type": "boolean",
-        "description": "np=1: assemble unitigs as mpirun -np 1 ABYSS-P does."
+        "description": "np=1: assemble unitigs as mpirun -np 1 ABYSS-P does.",
+        "default": false
       },
       "bloomSize": {
         "type": "string",
@@ -177,23 +194,28 @@
       },
       "singleKmer": {
         "type": "integer",
-        "description": "K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases."
+        "description": "K: with bloomSize the half length of a paired spaced seed of abyss-bloom-dbg; without it the paired de Bruijn assembler abyss-paired-dbg (np1: abyss-paired-dbg-mpi and AdjList -K) with pairs of K-mers spanning k >= 2K bases.",
+        "default": 0
       },
       "aligner": {
         "type": "string",
-        "description": "aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (bwa bwasw; the wrapper normally drops every second read, so the run fails as the real one does); ss=1 always uses map."
+        "description": "aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (bwa bwasw; the wrapper normally drops every second read, so the run fails as the real one does); ss=1 always uses map.",
+        "default": "map"
       },
       "cs": {
         "type": "boolean",
-        "description": "cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus."
+        "description": "cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus.",
+        "default": false
       },
       "contigsOnly": {
         "type": "boolean",
-        "description": "Stop after the goals contigs contigs-graph (no scaffolds and statistics)."
+        "description": "Stop after the goals contigs contigs-graph (no scaffolds and statistics).",
+        "default": false
       },
       "db": {
         "type": "boolean",
-        "description": "db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig."
+        "description": "db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig.",
+        "default": false
       }
     },
     "required": [

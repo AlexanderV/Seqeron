@@ -1,0 +1,57 @@
+[
+ {
+  "name": "contrafold_predict",
+  "short": "CONTRAfold 2.02 `contrafold predict` for one RNA sequence: the maximum expected accuracy structure (mode mea, --gamma) or the base-pairing posteriors (mode posteriors, --posteriors CUTOFF); equal to the real program on 111 probe sequences.",
+  "methodId": "Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure",
+  "sourceFile": "ContrafoldProgram.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/ContrafoldProgram.cs",
+  "algorithmDoc": "Alignment/Multiple_Sequence_Alignment.md",
+  "oracleScript": "generate_mafft_contrafold_real_oracle.py",
+  "description": "The program contrafold of CONTRAfold 2.02 (ContrafoldProgram.PredictStructure / PredictPosteriors) for one sequence with the default parameters of the program: mode 'mea' = contrafold predict in.fa [--gamma G] (the maximum expected accuracy structure), mode 'posteriors' = contrafold predict in.fa --posteriors CUTOFF out (the sparse posterior base-pairing file). See the tool description in the code for the sequence filter, the refusals and the parameters of each mode.",
+  "output": {
+   "mode": [
+    "string",
+    "The mode that ran: mea or posteriors."
+   ],
+   "output": [
+    "string",
+    "The exact text of the program: its standard output (mode mea: '>name', the sequence, '>structure', the structure) or the output file (mode posteriors: one line 'i letter j:p j:p ...' per nucleotide)."
+   ],
+   "sequence": [
+    "string",
+    "The sequence after the filter of the program (T read as U, white space dropped, '.' as '-', other letters as the unknown symbol n)."
+   ],
+   "structure": [
+    "string",
+    "Mode mea: the structure in parentheses, one character per nucleotide; null in mode posteriors."
+   ],
+   "pairs": [
+    "array",
+    "Mode posteriors: the pairs of the file as {left, right, probability} (1-based, left < right, probability as printed with six significant digits); null in mode mea."
+   ]
+  },
+  "errors": [
+   "sequence is empty after white space is dropped (Zero-length sequence read.)",
+   "the sequence has a character that is not a letter, '.' or '-' (Unexpected character)",
+   "the sequence has no letter (the program would read it as a consensus structure line)",
+   "gamma is not positive (mode mea; the program asserts it)",
+   "mode is not 'mea' or 'posteriors', a parameter of the other mode is given (gamma / name with posteriors, cutoff with mea), name has a line break, or cutoff is not finite"
+  ],
+  "example": {
+   "title": "A hairpin, the maximum expected accuracy structure",
+   "prompt": "Predict the secondary structure of GGGGAAAACCCC with CONTRAfold.",
+   "input": {
+    "sequence": "GGGGAAAACCCC"
+   },
+   "output": {
+    "mode": "mea",
+    "output": ">in\nGGGGAAAACCCC\n>structure\n((((....))))\n",
+    "sequence": "GGGGAAAACCCC",
+    "structure": "((((....))))",
+    "pairs": null
+   },
+   "note": "The tool returns the text of `contrafold predict` (mode mea, gamma 6) and the structure line; mode `posteriors` returns the posterior file and the parsed pairs."
+  },
+  "after": "mafft_command"
+ }
+]

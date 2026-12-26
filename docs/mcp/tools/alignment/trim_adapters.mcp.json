@@ -112,20 +112,14 @@
         "default": "trim"
       },
       "cutadaptAdapters": {
-        "type": [
-          "array",
-          "null"
-        ],
+        "type": "array",
         "items": {
           "type": "string"
         },
         "description": "cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels|noindels;anywhere;rightmost;required|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'."
       },
       "adapterFiles": {
-        "type": [
-          "array",
-          "null"
-        ],
+        "type": "array",
         "items": {
           "type": "object",
           "properties": {

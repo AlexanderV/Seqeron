@@ -24,8 +24,8 @@ Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.c
 | `reads` | array | Yes | Reads (ACGTN, any case). |
 | `qualities` | array | Yes | FASTQ quality strings, one per read, same length as the read. |
 | `kmerSize` | integer | Yes | q-mer length (>= 1). |
-| `phredOffset` | integer | No | ASCII offset of the qualities: 33 or 64; any value in [33, 126]. (default: 33) |
-| `integerCounts` | boolean | No | Quake `--int` (`count-kmers.cpp`): every occurrence counts 1, the qualities are ignored. (default: false) |
+| `phredOffset` | integer | No | ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126]. (default: 33) |
+| `integerCounts` | boolean | No | Quake --int: integer counts (weight 1 per occurrence, qualities ignored). (default: false) |
 
 ## Output Schema
 

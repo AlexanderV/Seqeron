@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.ComputeConsensus",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3791",
-  "description": "Build a consensus from pre-aligned reads ('-'/'.' skipped; 'N' is a residue and is counted) by column-wise plurality (Biopython dumb_consensus rule; default threshold 0.7 (Biopython), ambiguous 'N', case-insensitive). Ties and sub-threshold columns emit the ambiguous symbol.",
+  "description": "Builds a consensus from pre-aligned reads of equal length with Biopython SummaryInfo.dumb_consensus semantics: per column the gaps '-' and '.' are skipped (every other character, N included, is a residue); the most frequent residue is emitted if it is unique and its fraction of the non-gap residues is >= threshold, otherwise the ambiguous symbol (ties, sub-threshold and all-gap columns). Case-insensitive by default (upper-case output).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,22 +16,22 @@
       },
       "threshold": {
         "type": "number",
-        "description": "Fraction of non-gap residues the most common residue must exceed or equal (Biopython dumb_consensus threshold). Default 0.7 (Biopython dumb_consensus default); 0.5 = simple majority; NaN rejected.",
+        "description": "Required fraction of the column's non-gap residues (default 0.7 = Biopython dumb_consensus default; 0.5 = simple majority).",
         "default": 0.7
       },
       "ambiguous": {
         "type": "string",
-        "description": "Single character emitted for ties / sub-threshold columns. Default 'N'.",
+        "description": "Single-character symbol for columns without consensus (default 'N'; Biopython default 'X').",
         "default": "N"
       },
       "requireMultiple": {
         "type": "boolean",
-        "description": "Biopython require_multiple: a column with a single residue emits the ambiguous symbol. Default false.",
+        "description": "Biopython require_multiple: a column with a single non-gap residue gives the ambiguous symbol (default false).",
         "default": false
       },
       "ignoreCase": {
         "type": "boolean",
-        "description": "Fold case before voting (EMBOSS reader). false = exact comparison as Biopython. Default true.",
+        "description": "Upper-case residues before counting (default true); false compares characters exactly as Biopython does.",
         "default": true
       }
     },

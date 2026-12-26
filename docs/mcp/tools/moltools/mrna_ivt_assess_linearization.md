@@ -20,7 +20,7 @@ Research-grade, alpha, not for clinical or diagnostic use.
 
 ## Core Documentation Reference
 
-- Source: [MrnaIvtTemplate.cs#L266](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L266)
+- Source: [MrnaIvtTemplate.cs#L325](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L325)
 - Algorithm doc: [Mrna_IVT_Template_Design](../../../algorithms/MolTools/Mrna_IVT_Template_Design.md)
 
 ## Input Schema

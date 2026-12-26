@@ -27,14 +27,14 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `histogram` | array<integer> | No | (k+1)-mer coverage histogram; omitted = computed from `reads` and `k`. |
-| `reads` | array<string> | No | Reads for the histogram (when `histogram` is omitted). |
-| `k` | integer | No | Graph k for the histogram of the reads (odd >= 3, default 21). |
-| `probabilityThreshold` | number | No | `kmer_coverage_model.probability_threshold` (default 0.05). |
-| `strongProbabilityThreshold` | number | No | `kmer_coverage_model.strong_probability_threshold` (default 0.999). |
-| `useCoverageThreshold` | boolean | No | `kmer_coverage_model.use_coverage_threshold` (default false). |
-| `coverageThreshold` | number | No | `kmer_coverage_model.coverage_threshold` (default 10). |
-| `averageReadLength` | number | No | Average read length (only with `useCoverageThreshold`; default the mean length of `reads`). |
+| `histogram` | array<integer> | No | (k+1)-mer coverage histogram; omitted = computed from reads and k. |
+| `reads` | array<string> | No | Reads for the histogram (used when histogram is omitted). |
+| `k` | integer | No | Graph k for the histogram of the reads (odd >= 3). (default: 21) |
+| `probabilityThreshold` | number | No | kmer_coverage_model.probability_threshold (default 0.05). |
+| `strongProbabilityThreshold` | number | No | kmer_coverage_model.strong_probability_threshold (default 0.999). |
+| `useCoverageThreshold` | boolean | No | kmer_coverage_model.use_coverage_threshold (default false). |
+| `coverageThreshold` | number | No | kmer_coverage_model.coverage_threshold (default 10). |
+| `averageReadLength` | number | No | Average read length (only with useCoverageThreshold; default: mean length of reads). |
 
 ## Output Schema
 

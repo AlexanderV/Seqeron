@@ -20,7 +20,8 @@
       },
       "minContigLength": {
         "type": "integer",
-        "description": "IDBA --min_contig: shorter contigs are not indexed (default 200). (default: IdbaDefaultMinContigLength)"
+        "description": "IDBA --min_contig: shorter contigs are not indexed (default 200).",
+        "default": 200
       }
     },
     "required": [

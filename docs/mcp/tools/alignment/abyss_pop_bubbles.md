@@ -1,6 +1,6 @@
 # abyss_pop_bubbles
 
-ABySS 2.3.7 PopBubbles: finds the simple bubbles of a contig adjacency graph and pops those whose branches are similar (global alignment identity), optionally scaffolding over the others; stdout, graph and counters equal the real binary on 800 generated graphs and 80 abyss-pe libraries.
+ABySS 2.3.7 PopBubbles (the x-2.path / x-3.adj step of abyss-pe): finds the simple bubbles of a contig adjacency graph (ADJ; a vertex whose out edges lead through single-contig, single-in / out branches to one tail) and pops them: a bubble with at most maxBranches branches, every branch shorter than bubbleLength bp and a global alignment identity of the trimmed branch sequences of at least identity (0 = pop without aligning) keeps the branch of highest coverage and lists the others as popped. minCoverage removes contigs with a lower mean k-mer coverage first; scaffold adds an edge over each bubble that is not popped (distance = the longest branch) and lists its branches as popped; bubbleGraph writes the bubbles as a dot graph. Output stdout = the popped contig names (sorted by contig index) or the bubble graph; with writeGraph the popped contigs are removed from the graph, the unambiguous paths are assembled (strandSpecific = assemble_stranded; with scaffold the paths carry the gap sizes) and listed after the names, and graph is the updated ADJ graph. Counters as the verbose line prints them. Verified against the real PopBubbles 2.3.7 on 800 generated graphs (stdout, -g graph and the summary line equal) and on 80 abyss-pe libraries (R23a, F2144); the 4 of 36 libraries of the R19e corpus whose unitigs differ from the ABYSS output differ because of abyss-filtergraph shim removal (abyss_filter_graph), not because of PopBubbles (x-2.path is empty in all 80 libraries).
 
 ## Overview
 
@@ -27,17 +27,17 @@ Verified against apt abyss 2.3.7 on 800 generated graphs (sequence-consistent fl
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `fasta` | string | Yes | Contigs in FASTA format (read only when `identity` > 0). |
+| `fasta` | string | Yes | Contigs in FASTA format (only read when identity > 0). |
 | `adj` | string | Yes | Contig adjacency graph in ADJ format. |
-| `k` | integer | Yes | `-k` k-mer size. |
-| `maxBranches` | integer | No | `-a` maximum number of branches. (default 2). |
-| `bubbleLength` | integer | No | `-b` pop bubbles whose branches are shorter than this. (default 10000). |
-| `identity` | number | No | `-p` minimum identity (0 pops without aligning). (default 0.9). |
-| `minCoverage` | number | No | `-c` remove contigs with a lower mean k-mer coverage. (default 0). |
-| `scaffold` | boolean | No | `--scaffold`. (default false). |
-| `strandSpecific` | boolean | No | `--SS`. (default false). |
-| `writeGraph` | boolean | No | `-g`: remove the popped contigs, assemble paths, return the graph. (default false). |
-| `bubbleGraph` | boolean | No | `--bubble-graph`. (default false). |
+| `k` | integer | Yes | -k k-mer size. |
+| `maxBranches` | integer | No | -a maximum number of branches of a popped bubble (default 2). |
+| `bubbleLength` | integer | No | -b pop bubbles whose branches are shorter than this many bp (default 10000). |
+| `identity` | number | No | -p minimum identity (default 0.9; 0 pops without aligning). |
+| `minCoverage` | number | No | -c remove contigs with a mean k-mer coverage below this (default 0). |
+| `scaffold` | boolean | No | --scaffold: scaffold over the bubbles that are not popped. (default: false) |
+| `strandSpecific` | boolean | No | --SS: assemble only forward vertices when writing the graph. (default: false) |
+| `writeGraph` | boolean | No | -g: remove the popped contigs, assemble paths and return the updated graph. (default: false) |
+| `bubbleGraph` | boolean | No | --bubble-graph: output a dot graph of the bubbles instead of the popped names. (default: false) |
 
 ## Output Schema
 

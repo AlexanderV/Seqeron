@@ -22,18 +22,18 @@ Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array | Yes | Input reads (ACGTN, any case). |
-| `qualities` | array | Yes | FASTQ quality strings, one per read. |
+| `qualities` | array | Yes | FASTQ quality strings, one per read, same length as the read. |
 | `kmerSize` | integer | Yes | k-mer size (>= 3; Quake requires -k explicitly). |
-| `phredOffset` | integer | No | ASCII offset of the qualities (33 or 64; any value in [33, 126]). (default: 33) |
-| `cutoff` | number | No | Optional explicit trusted cut-off (Quake -c, >= 0). Omit to fit the Quake coverage model. |
-| `ratio` | integer | No | Likelihood ratio of the model cut-off (quake.py --ratio). (default: 200) |
-| `trimQuality` | integer | No | BWA trim parameter (Quake -t). (default: 3) |
-| `minReadLength` | integer | No | Minimum returned read length (Quake -l). (default: 30) |
+| `phredOffset` | integer | No | ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7); any value in [33, 126]. (default: 33) |
+| `cutoff` | number | No | Optional explicit trusted cut-off (Quake -c, >= 0): q-mers with weighted count >= this are trusted. Omit to fit the Quake coverage model. |
+| `ratio` | integer | No | Likelihood ratio of the model cut-off (quake.py --ratio, default 200). (default: 200) |
+| `trimQuality` | integer | No | BWA trim parameter (Quake -t, default 3). (default: 3) |
+| `minReadLength` | integer | No | Minimum length of a returned read (Quake -l, default 30). (default: 30) |
 | `keepUncorrected` | boolean | No | Also return removed reads unchanged (Quake -u). (default: false) |
-| `learnErrorModel` | boolean | No | Learn the quality-dependent error model; false = uniform 1/3 (Quake TESTING mode). (default: true) |
-| `perAtCutoffs` | boolean | No | Quake `--gc`: fit one cut-off per AT count of the k-mer (cov_model.py model_q_gc_cutoffs, 15000 counts per bin). (default: false) |
-| `integerCounts` | boolean | No | Quake `--int`: integer k-mer counts without quality weights and the cov_model.r histogram model; not combinable with the per-AT mode. (default: false) |
-| `atCutoffs` | array | No | Explicit per-AT cut-offs, k+1 values indexed by the number of A/T in the k-mer (the `correct -a` file); implies the per-AT mode. |
+| `learnErrorModel` | boolean | No | Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode). |
+| `perAtCutoffs` | boolean | No | Quake --gc: fit one cut-off per AT count of the k-mer (default false). |
+| `integerCounts` | boolean | No | Quake --int: integer k-mer counts without quality weights and the cov_model.r model (default false). |
+| `atCutoffs` | array | No | Explicit per-AT cut-offs, k+1 values indexed by the number of A/T in the k-mer (the correct -a file); implies the per-AT mode. |
 | `gcModelSampleSize` | integer | No | Counts per AT bin given to the per-AT model (quake.py uses 15000). (default: 15000) |
 
 ## Output Schema

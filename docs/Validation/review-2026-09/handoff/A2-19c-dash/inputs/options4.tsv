@@ -1,0 +1,20 @@
+dash-originalseqonly-clustal	--dash --originalseqonly --clustalout
+dash-originalseqonly-phylip	--dash --originalseqonly --phylipout
+dash-originalseqonly-reorder	--dash --originalseqonly --reorder
+dash-originalseqonly-anysymbol	--dash --originalseqonly --anysymbol
+dash-originalseqonly-namelength	--dash --originalseqonly --clustalout --namelength 30
+dash-originalseqonly-outnum	--dash --originalseqonly --outnum
+dash-originalseqonly-text	--dash --originalseqonly --text
+dash-genafpair	--dash --genafpair
+dash-retree0	--dash --retree 0
+dash-memsavetree	--dash --memsavetree
+dash-large	--dash --large
+dash-6merpair	--dash --6merpair
+dash-sp	--dash --sp
+dash-unalignlevel	--dash --unalignlevel 0.3
+dash-weighti0	--dash --weighti 0
+dash-excludehomologs-merge	--dash --excludehomologs --merge @MERGE@
+dash-anysymbol-excludehomologs	--dash --anysymbol --excludehomologs
+dash-clustalout	--dash --clustalout
+dash-inputorder	--dash --inputorder
+dash-namelength	--dash --clustalout --namelength 12

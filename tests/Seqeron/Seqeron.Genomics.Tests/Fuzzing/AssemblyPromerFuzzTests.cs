@@ -1,4 +1,5 @@
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
+using PromerOptions = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerOptions;
 
 namespace Seqeron.Genomics.Tests.Fuzzing;
 

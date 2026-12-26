@@ -151,7 +151,7 @@ public static partial class StrandSearch
     }
 
     /// <summary>Widens <paramref name="positions"/> (the first longs of the memory of <paramref name="hits"/>) to hits, from the last to the first (the argument is the one of <see cref="LocateStrand"/>: a hit is 24 bytes, a position still to be read lies below it).</summary>
-    private static void Widen(Span<long> positions, Span<StrandHit> hits, Strand strand, long textLength, int length)
+    private static void Widen(ReadOnlySpan<long> positions, Span<StrandHit> hits, Strand strand, long textLength, int length)
     {
         if (strand == Strand.Forward)
         {

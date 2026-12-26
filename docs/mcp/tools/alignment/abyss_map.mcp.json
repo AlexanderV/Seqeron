@@ -30,11 +30,13 @@
       },
       "minAlign": {
         "type": "integer",
-        "description": "-l minimum match length (default 1)."
+        "description": "-l minimum match length (default 1).",
+        "default": 1
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "--SS: strand from the read name (/1 reverse)."
+        "description": "--SS: strand from the read name (/1 reverse).",
+        "default": false
       }
     },
     "required": [

@@ -31,8 +31,8 @@ Verification against apt abyss 2.3.7: 204 generated runs equal (FASTA and -g gra
 | `paths` | string | Yes | Paths: id TAB node node ... (name+, name-, nN). |
 | `k` | integer | Yes | -k k-mer size. |
 | `graph` | string | No | Contig overlap graph (any ABySS format); omit for overlaps of k-1. |
-| `onlyMerged` | boolean | No | --merged: only the merged contigs. |
-| `writeGraph` | boolean | No | -g: also return the updated graph. |
+| `onlyMerged` | boolean | No | --merged: only the merged contigs. (default: false) |
+| `writeGraph` | boolean | No | -g: also return the updated graph. (default: false) |
 | `graphFormat` | string | No | Format of the returned graph (default dot). |
 
 ## Output Schema

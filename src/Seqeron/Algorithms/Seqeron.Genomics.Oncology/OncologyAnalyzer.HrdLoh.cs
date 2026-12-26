@@ -644,7 +644,7 @@ public static partial class OncologyAnalyzer
 
                     long start = Math.Max(segment.Start, armStart);
                     long end = Math.Min(segment.End, armEnd);
-                    double fraction = RRound((double)(end - start + 1) / armSize, 2);
+                    double fraction = RoundTwoDecimalsAsR((double)(end - start + 1) / armSize);
                     rows.Add((number, new LohSegmentCall(
                         name,
                         start,
@@ -764,6 +764,22 @@ public static partial class OncologyAnalyzer
         {
             yield return (ChromosomeArm.Q, centromere.End, max);
         }
+    }
+
+    /// <summary>R (≥ 4.0) <c>round(x, 2)</c>: the two-decimal neighbour closest to x, ties to the even one.</summary>
+    private static double RoundTwoDecimalsAsR(double value)
+    {
+        double scaled = value * 100.0;
+        double down = Math.Floor(scaled) / 100.0;
+        double up = Math.Ceiling(scaled) / 100.0;
+        double below = value - down;
+        double above = up - value;
+        if (below != above)
+        {
+            return below < above ? down : up;
+        }
+
+        return Math.Floor(scaled) % 2.0 == 0.0 ? down : up;
     }
 
     #endregion

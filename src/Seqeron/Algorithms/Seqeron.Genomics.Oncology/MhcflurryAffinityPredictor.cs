@@ -1,6 +1,6 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Buffers.Binary;
 using System.Collections.ObjectModel;
-using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Genomics.Oncology;
 
@@ -121,35 +121,31 @@ public static class MhcflurryAffinityPredictor
 
     #region BLOSUM62 (amino_acid.py, order ACDEFGHIKLMNPQRSTVWYX)
 
-    // BLOSUM62_MATRIX of mhcflurry/amino_acid.py re-indexed to AminoAcidOrder (row i = encoding vector of residue
-    // AminoAcidOrder[i]). Its 20x20 standard block is the standard BLOSUM62 and is cell-by-cell identical to the
-    // canonical NCBI matrix of ProteinAligner (400/400 cells, tools/review/oracles/B26/mhc_nn_oracle.py blosum), so
-    // it is read from there instead of being a second literal copy. Only the X (unknown) row/column is MHCflurry's own:
-    // all zero except X,X = 1 (the NCBI X row is -1, so it cannot be delegated).
+    // BLOSUM62_MATRIX from mhcflurry/amino_acid.py, re-indexed to AminoAcidOrder. Row i = encoding vector for
+    // residue AminoAcidOrder[i]. The X row is all-zero except the X column (=1), and all other rows have 0 in
+    // the X column (per the source matrix).
     private static readonly sbyte[][] Blosum62 = BuildBlosum62();
 
+    // The 20 x 20 block is the canonical SubstitutionMatrix.Blosum62 (cell-for-cell pinned by Blosum62_CopiesInventory_WP97_Tests; 400/400 cells also
+    // against tools/review/oracles/B26/mhc_nn_oracle.py blosum); the X row / column is mhcflurry's own one-hot padding, not the NCBI X scores.
     private static sbyte[][] BuildBlosum62()
     {
-        int n = AminoAcidOrder.Length;
-        int x = AminoAcidOrder.IndexOf(UnknownAminoAcid);
-        var matrix = new sbyte[n][];
-        for (int i = 0; i < n; i++)
+        var table = new sbyte[AminoAcidOrder.Length][];
+        for (int i = 0; i < table.Length; i++)
         {
-            matrix[i] = new sbyte[n];
-            if (i == x)
+            table[i] = new sbyte[AminoAcidOrder.Length];
+            for (int j = 0; j < table.Length; j++)
             {
-                matrix[i][x] = 1;
-                continue;
-            }
-            for (int j = 0; j < n; j++)
-            {
-                if (j != x)
-                {
-                    matrix[i][j] = (sbyte)ProteinAligner.Score(AminoAcidOrder[i], AminoAcidOrder[j]);
-                }
+                int cell;
+                if (i == table.Length - 1 || j == table.Length - 1)
+                    cell = i == j ? 1 : 0;
+                else
+                    cell = SubstitutionMatrix.Blosum62.GetScore(AminoAcidOrder[i], AminoAcidOrder[j]);
+                table[i][j] = (sbyte)cell;
             }
         }
-        return matrix;
+
+        return table;
     }
 
     private static readonly int[] AminoAcidIndex = BuildAminoAcidIndex();

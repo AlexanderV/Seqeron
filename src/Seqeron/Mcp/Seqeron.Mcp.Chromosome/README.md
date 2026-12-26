@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (85)
+## Tools (87)
 
 | Tool | Description |
 |------|-------------|
@@ -70,7 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `windowmasker_counts` | NCBI WindowMasker unit-counts database of a genome (`windowmasker -mk_counts`; ascii / oascii text, binary / obinary base64), byte-identical to BLAST+ 2.12.0. |
 | `convert_windowmasker_counts` | `windowmasker -convert`: rewrite a counts file in another format (ascii, binary, oascii, obinary). |
 | `assess_busco_genome_completeness` | BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: |
-| `assess_busco_proteins_completeness` | BUSCO protein-mode completeness (busco -m proteins): every lineage profile HMM is searched against the given proteins with the hmmsearch-parity pipeline (filter cascade, null2, degenerate residues X/B/Z/J/U/O, Z = number of proteins) and the domain tables are classified by a port of BUSCO hmmer.py. |
+| `assess_busco_proteins_completeness` | BUSCO protein-mode completeness (`busco -m proteins`): every lineage profile HMM is searched against the given proteins with the hmmsearch-parity pipeline and the domain tables are classified by a port of BUSCO `hmmer.py` (Single / Duplicated / Fragmented / Missing). |
 | `assess_profile_completeness` | Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; |
 | `assess_protein_completeness` | Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: |
 | `assess_spliced_protein_completeness` | Assess assembly completeness with protein marker genes aligned with splicing (see find_spliced_protein_hits): |
@@ -90,7 +90,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `show_aligns` | MUMmer 4.0.1 show-aligns: |
 | `show_coords` | MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemblies / promer_align_assemblies through format_delta / the delta field): |
 | `show_snps_assemblies` | MUMmer 4 show-snps of the nucmer alignments of a query assembly to a reference: |
-| `show_tiling` | MUMmer 4.0.1 show-tiling of nucmer alignments: tiling path of the query contigs along each reference. |
+| `show_tiling` | MUMmer show-tiling: predicts the tiling path of the query contigs of a delta file on the reference sequences. The alignments of a contig are clustere… |
 | `estimate_ploidy_from_segmented_depth` | Estimate ploidy and integer copy numbers from a read-depth profile without a diploid reference depth. |
 | `calculate_bin_gc_content` | GC fraction of consecutive bins of a chromosome. |
 | `find_interstitial_telomeric_repeats` | Find telomeric repeat arrays away from the chromosome ends. |

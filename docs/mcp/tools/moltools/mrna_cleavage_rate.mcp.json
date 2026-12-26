@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs#L418",
   "description": "First-order hydrolysis rate of an RNA, k = k_unpaired x N x AUP, half-life ln2 / k (Wayment-Steele 2021, eq. 7): longer RNAs degrade faster in proportion to length and structure (smaller AUP) slows hydrolysis. Give k_unpaired (per nucleotide per minute) or the name of one of the six published in-solution conditions of Table 1 (cold chain, cold chain SAM RNA, cold chain pKa shifted, temperature excursion, manufacturing IVT, physiological), whose k_unpaired is derived from the printed rows; the list is returned. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

@@ -1,6 +1,6 @@
 # find_with_mismatches
 
-Find all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). Reports position, matched substring, mismatch count, and 0-based mismatch positions.
+Finds all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). Reports each match position, matched substring, mismatch count, and 0-based mismatch positions.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Find all occurrences of pattern inside sequence allowing up to maxMismatches sub
 
 ## Description
 
-Find all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). Reports position, matched substring, mismatch count, and 0-based mismatch positions.
+Finds all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). Reports each match position, matched substring, mismatch count, and 0-based mismatch positions.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L28](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L28)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29)
 
 ## Input Schema
 
@@ -129,5 +129,5 @@ Find all occurrences of pattern inside sequence allowing up to maxMismatches sub
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L28](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L28)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

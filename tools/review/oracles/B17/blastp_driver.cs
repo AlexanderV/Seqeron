@@ -13,7 +13,7 @@ var output = cases.EnumerateArray().Select(c =>
     var options = new BlastProteinSearch.Options
     {
         CompositionBasedStatistics = (BlastCompositionAdjustment.Mode)c.GetProperty("cbs").GetInt32(),
-        SegFilterQuery = c.GetProperty("seg").GetBoolean(),
+        Seg = c.GetProperty("seg").GetBoolean() ? new SegOptions() : null,
         MaxEValue = c.GetProperty("evalue").GetDouble(),
     };
     return c.GetProperty("queries").EnumerateArray().Select(q => database.Search(q.GetString()!, options)

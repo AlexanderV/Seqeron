@@ -6,7 +6,7 @@ namespace Seqeron.Genomics.Analysis;
 /// <summary>
 /// Analyzes k-mers (substrings of length k) in DNA/RNA sequences.
 /// </summary>
-public static class KmerAnalyzer
+public static partial class KmerAnalyzer
 {
     /// <summary>
     /// Counts all overlapping k-mers in a sequence (sliding window of length k, step 1).
@@ -1061,6 +1061,10 @@ public static class KmerAnalyzer
     public static double[] MarkovOrderBics(string sequence, int maxOrder)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxOrder);
+        ArgumentNullException.ThrowIfNull(sequence);
+        // an order r needs an (r + 1)-mer window: beyond the sequence length no order can be fitted (the loop below would throw this after allocating maxOrder + 1 values; int.MaxValue overflowed)
+        if (maxOrder >= sequence.Length)
+            throw new ArgumentException("Sequence has no (order+1)-mer window over A/C/G/T.", nameof(sequence));
         var bics = new double[maxOrder + 1];
         for (int r = 0; r <= maxOrder; r++)
             bics[r] = MarkovOrderBic(sequence, r);
@@ -1468,6 +1472,9 @@ public static class KmerAnalyzer
     {
         ThrowIfKNotPositive(k);
 
+        if (TryPackedSetSizes(a ?? string.Empty, b ?? string.Empty, k, options, out var packed))
+            return packed;
+
         var setA = DistinctKmers(a ?? string.Empty, k, options);
         var setB = DistinctKmers(b ?? string.Empty, k, options);
         var (small, large) = setA.Count <= setB.Count ? (setA, setB) : (setB, setA);
@@ -1533,11 +1540,13 @@ public static class KmerAnalyzer
     /// <param name="sketchSize">Sketch size s ≥ 1 (Mash default 1000).</param>
     /// <param name="canonical">True (default): canonical k-mers min(w, RC(w)); false: forward k-mers (<c>mash sketch -n</c>).</param>
     /// <param name="seed">MurmurHash3 seed (Mash default 42).</param>
+    /// <param name="cancellationToken">Polled every few thousand windows.</param>
     /// <returns>The sketch.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> outside 1..32 or <paramref name="sketchSize"/> &lt; 1.</exception>
     public static MinHashSketch CreateMinHashSketch(
-        string sequence, int k, int sketchSize = DefaultMashSketchSize, bool canonical = true, uint seed = DefaultMashSeed)
-        => CreateMinHashSketch([sequence ?? string.Empty], k, sketchSize, canonical, seed);
+        string sequence, int k, int sketchSize = DefaultMashSketchSize, bool canonical = true, uint seed = DefaultMashSeed,
+        CancellationToken cancellationToken = default)
+        => CreateMinHashSketch([sequence ?? string.Empty], k, sketchSize, canonical, seed, cancellationToken);
 
     /// <summary>
     /// Builds a bottom-s MinHash sketch of a set of records (e.g. the contigs of one FASTA file) exactly as
@@ -1566,47 +1575,296 @@ public static class KmerAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="records"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> outside 1..32 or <paramref name="sketchSize"/> &lt; 1.</exception>
     public static MinHashSketch CreateMinHashSketch(
-        IEnumerable<string> records, int k, int sketchSize = DefaultMashSketchSize, bool canonical = true, uint seed = DefaultMashSeed)
+        IEnumerable<string> records, int k, int sketchSize = DefaultMashSketchSize, bool canonical = true, uint seed = DefaultMashSeed,
+        CancellationToken cancellationToken = default)
+        => CreateMinHashSketch(records, null, k, sketchSize, canonical, seed, cancellationToken);
+
+    /// <summary>
+    /// <see cref="CreateMinHashSketch(IEnumerable{string}, int, int, bool, uint, CancellationToken)"/> for any alphabet of <c>mash sketch -a | -z | -Z</c> (<see cref="MashAlphabet"/>): a window holding a character outside the alphabet is skipped,
+    /// the case is folded unless the alphabet preserves it, the hash is 64-bit when <c>alphabetSize^k &gt; 2^32</c>; <c>-a</c> and <c>-z</c> imply forward k-mers (<paramref name="canonical"/> false: <see cref="MashAlphabet.ImpliesNoncanonical"/>).
+    /// </summary>
+    /// <param name="records">The records; null entries are treated as empty.</param>
+    /// <param name="alphabet">The alphabet; null = the nucleotides <c>ACGT</c>.</param>
+    /// <param name="k">K-mer size, 1..32.</param>
+    /// <param name="sketchSize">Sketch size s ≥ 1.</param>
+    /// <param name="canonical">Canonical k-mers (only meaningful for nucleotide alphabets).</param>
+    /// <param name="seed">MurmurHash3 seed.</param>
+    /// <param name="cancellationToken">Polled every few thousand windows.</param>
+    /// <returns>The sketch (<see cref="MinHashSketch.AlphabetSize"/> set).</returns>
+    public static MinHashSketch CreateMinHashSketch(
+        IEnumerable<string> records, MashAlphabet? alphabet, int k, int sketchSize = DefaultMashSketchSize, bool canonical = true, uint seed = DefaultMashSeed,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(records);
         if (!IsMashKmerSize(k))
             throw new ArgumentOutOfRangeException(nameof(k), k, $"K must be in 1..{MaxMashKmerSize} (mash sketch -k).");
         ArgumentOutOfRangeException.ThrowIfLessThan(sketchSize, 1);
+        alphabet ??= MashAlphabet.Nucleotide();
 
-        bool use64 = MashUses64BitHash(k);
-        var options = SketchCountingOptions(canonical);
-        var kmers = new HashSet<string>(StringComparer.Ordinal);
+        // Mash's MinHashHeap: only the s smallest distinct hashes are ever held (B09 A6-1: no k-mer string, no table of all k-mers)
+        bool use64 = alphabet.Uses64BitHash(k);
+        var bottom = new BottomHashes(sketchSize);
         long length = 0;
         foreach (var record in records)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var seq = record ?? string.Empty;
             if (seq.Length < k)
                 continue;
             length += seq.Length;
-            kmers.UnionWith(CountKmers(seq, k, options).Keys);
+            if (use64)
+                StreamKmerHashes(seq, k, canonical, seed, bottom.Add64, cancellationToken, alphabet);
+            else
+                StreamKmerHashes(seq, k, canonical, seed, bottom.Add32, cancellationToken, alphabet);
         }
 
-        var hashes = new ulong[kmers.Count];
-        Span<byte> buffer = stackalloc byte[MaxMashKmerSize];
-        int n = 0;
-        foreach (var kmer in kmers)
-        {
-            ulong h1 = KmerHashH1(kmer, buffer, seed);
-            hashes[n++] = use64 ? h1 : (uint)h1;
-        }
-
-        Array.Sort(hashes);
-        var bottom = new List<ulong>(Math.Min(sketchSize, hashes.Length));
-        foreach (var h in hashes)
-        {
-            if (bottom.Count == sketchSize)
-                break;
-            if (bottom.Count == 0 || bottom[^1] != h)
-                bottom.Add(h);
-        }
-
-        return new MinHashSketch(k, sketchSize, canonical, seed, use64, length, bottom.ToArray());
+        return new MinHashSketch(k, sketchSize, canonical, seed, use64, length, bottom.ToArray()) { AlphabetSize = alphabet.Size };
     }
+
+    /// <summary>
+    /// The pass of <c>mash screen</c> over a mixture (<c>CommandScreen.cpp</c> <c>hashSequence</c>; B09 A5-10b, F185): every window of every record is hashed as <c>mash sketch</c> hashes it (canonical or forward, the low 32 bits below k = 17), the
+    /// hash is passed to <paramref name="onHash"/> (the screen counts the hashes of its queries) and enters a bottom-<paramref name="sketchSize"/> heap of the mixture whose smallest-hash set is returned (its largest value gives the
+    /// estimated number of distinct k-mers, <c>MinHashHeap::estimateSetSize</c>). Records shorter than k contribute no window.
+    /// </summary>
+    internal static ulong[] ScanMashMixture(IEnumerable<string> records, int k, int sketchSize, bool canonical, uint seed, Action<ulong> onHash, CancellationToken cancellationToken = default)
+    {
+        var bottom = new BottomHashes(sketchSize);
+        bool use64 = MashUses64BitHash(k);
+        void Sink(ulong h)
+        {
+            ulong hash = use64 ? h : (uint)h;
+            onHash(hash);
+            bottom.AddRaw(hash);
+        }
+
+        foreach (var record in records)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (record is null || record.Length < k)
+                continue;
+            StreamKmerHashes(record, k, canonical, seed, Sink, cancellationToken);
+        }
+
+        return bottom.ToArray();
+    }
+
+    /// <summary>
+    /// The sketch of a read set (<c>mash sketch -r [-m N] [-c X] [-g SIZE]</c>; <c>MinHashHeap::tryInsert</c> with a minimum multiplicity, <c>Sketch.cpp</c> <c>sketchFile</c>; B09 A5-10b, F185): a hash enters the bottom-<paramref name="sketchSize"/>
+    /// set only after it was seen <paramref name="minCopies"/> times (the noise filter; the hashes pending below the set's largest are counted, those above it are dropped when a hash is evicted), the reads are taken in order until the
+    /// mean multiplicity of the kept hashes reaches <paramref name="targetCoverage"/> (0 = all reads), and the length of the sketch is <paramref name="genomeSize"/> or, when 0, the estimated number of distinct k-mers
+    /// (<c>MinHashHeap::estimateSetSize</c>). The multiplicities are returned in the iteration order of Mash's <c>robin_hood::unordered_map</c> (<see cref="RobinHoodMap"/>: <c>HashSet::toCounts</c>), NOT parallel to the sorted hashes.
+    /// </summary>
+    /// <param name="reads">The reads of at least k symbols, in input order.</param>
+    /// <param name="readsUsed">The number of reads taken before the coverage target was reached.</param>
+    internal static MinHashSketch CreateReadsMinHashSketch(IReadOnlyList<string> reads, int k, int sketchSize, bool canonical, uint seed, int minCopies, double targetCoverage, long genomeSize, out int readsUsed,
+        CancellationToken cancellationToken = default, long bloomFilterBytes = 0, MashAlphabet? alphabet = null)
+    {
+        alphabet ??= MashAlphabet.Nucleotide();
+        ArgumentOutOfRangeException.ThrowIfNegative(bloomFilterBytes);
+        if (bloomFilterBytes > 0 && minCopies != 1)
+            throw new ArgumentException("The option -m cannot be used with -b.", nameof(minCopies));
+        var bloom = bloomFilterBytes > 0 ? new MashBloomFilter(bloomFilterBytes) : null;
+        bool use64 = alphabet.Uses64BitHash(k);
+        var hashes = new SortedSet<ulong>();
+        var counts = new RobinHoodMap();            // HashSet of MinHashHeap: the multiplicities stay in the iteration order of Mash's robin_hood::unordered_map (A5-10b3)
+        var pending = new Dictionary<ulong, uint>();
+        var pendingSorted = new SortedSet<ulong>();
+        double multiplicitySum = 0;
+        void Insert(ulong h)
+        {
+            if (hashes.Count >= sketchSize && h >= hashes.Max)
+                return;
+            if (!counts.Contains(h))
+            {
+                if (bloom is not null)
+                {
+                    // MinHashHeap::tryInsert with a Bloom filter: the second sighting (or a false positive) enters the set with the count 2
+                    if (bloom.Contains(h, use64))
+                    {
+                        counts.Insert(h, 2);
+                        hashes.Add(h);
+                        multiplicitySum += 2;
+                    }
+                    else
+                    {
+                        bloom.Insert(h, use64);
+                    }
+                }
+                else if (minCopies <= 1 || (pending.TryGetValue(h, out uint seenBefore) ? seenBefore : 0u) == (uint)(minCopies - 1))
+                {
+                    counts.Insert(h, (uint)Math.Max(minCopies, 1));
+                    hashes.Add(h);
+                    multiplicitySum += Math.Max(minCopies, 1);
+                    if (minCopies > 1)
+                    {
+                        pending.Remove(h);
+                        pendingSorted.Remove(h);
+                    }
+                }
+                else
+                {
+                    pending.TryGetValue(h, out uint seen);
+                    if (seen == 0)
+                        pendingSorted.Add(h);
+                    pending[h] = seen + 1;
+                }
+            }
+            else
+            {
+                counts.Insert(h, 1);
+                multiplicitySum++;
+            }
+
+            if (hashes.Count > sketchSize)
+            {
+                ulong top = hashes.Max;
+                multiplicitySum -= counts.Get(top);
+                counts.Erase(top);
+                hashes.Remove(top);
+                while (pendingSorted.Count > 0 && pendingSorted.Max > top)          // a pending hash above the evicted one can never enter
+                {
+                    ulong drop = pendingSorted.Max;
+                    pendingSorted.Remove(drop);
+                    pending.Remove(drop);
+                }
+            }
+        }
+
+        readsUsed = 0;
+        foreach (var read in reads)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            readsUsed++;
+            StreamKmerHashes(read, k, canonical, seed, h => Insert(use64 ? h : (uint)h), cancellationToken, alphabet);
+            if (targetCoverage > 0 && hashes.Count > 0 && multiplicitySum / hashes.Count >= targetCoverage)
+                break;
+        }
+
+        long length = genomeSize;
+        if (length == 0 && hashes.Count > 0)
+            length = (long)(ulong)(Math.Pow(2.0, use64 ? 64.0 : 32.0) * hashes.Count / (double)hashes.Max);
+        return new MinHashSketch(k, sketchSize, canonical, seed, use64, length, [.. hashes], counts.ValuesInIterationOrder()) { AlphabetSize = alphabet.Size };
+    }
+
+    /// <summary>The s smallest distinct hash values seen so far (a bounded sorted set; the threshold rejects almost every hash of a long sequence in O(1)).</summary>
+    private sealed class BottomHashes(int capacity)
+    {
+        private readonly SortedSet<ulong> _set = [];
+        private ulong _threshold = ulong.MaxValue;     // valid once the set is full: the largest kept hash
+
+        public void AddRaw(ulong h) => Add(h);
+
+        public void Add64(ulong h) => Add(h);
+
+        public void Add32(ulong h) => Add((uint)h);
+
+        private void Add(ulong h)
+        {
+            if (_set.Count >= capacity && h >= _threshold)
+                return;
+            if (!_set.Add(h))
+                return;
+            if (_set.Count > capacity)
+                _set.Remove(_set.Max);
+            if (_set.Count >= capacity)
+                _threshold = _set.Max;
+        }
+
+        public ulong[] ToArray() => [.. _set];
+    }
+
+    /// <summary>
+    /// Streams the k-mer hash (the first 64-bit word h1 of <see cref="MurmurHash3X64_128"/> over the k-mer's ASCII bytes) of every window of <paramref name="seq"/> that holds only A/C/G/T (case-insensitive) — the (canonical) k-mer
+    /// windows of <see cref="CountKmers(string, int, KmerCountingOptions, CancellationToken, IProgress{double}?)"/> — without building a string: for k ≤ 32 a rolling 2-bit
+    /// forward / reverse-complement pair (A, C, G, T = 0 .. 3, so the numeric minimum is the ordinal minimum of the two k-mers), for a larger k two byte buffers.
+    /// A k-mer occurring several times is passed several times (the sinks are set-like or counting).
+    /// </summary>
+    private static void StreamKmerHashes(string seq, int k, bool canonical, uint seed, Action<ulong> sink, CancellationToken cancellationToken, MashAlphabet? alphabet = null)
+    {
+        if (alphabet is not null && !alphabet.IsDefaultNucleotide)
+        {
+            MashAlphabet.StreamHashes(seq, k, canonical, seed, alphabet, sink, cancellationToken);
+            return;
+        }
+
+        const int PollEvery = 4096;
+        int n = seq.Length;
+        if (k > n)
+            return;
+
+        if (k <= MaxMashKmerSize)
+        {
+            ulong mask = k == 32 ? ulong.MaxValue : (1UL << (2 * k)) - 1;
+            int rcShift = 2 * (k - 1);
+            ulong fwd = 0, rc = 0;
+            int run = 0;
+            Span<byte> bytes = stackalloc byte[MaxMashKmerSize];
+            for (int i = 0; i < n; i++)
+            {
+                if ((i & (PollEvery - 1)) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+                int code = AcgtCode(seq[i]);
+                if (code < 0)
+                {
+                    run = 0;
+                    continue;
+                }
+
+                fwd = ((fwd << 2) | (uint)code) & mask;
+                rc = (rc >> 2) | ((ulong)(3 - code) << rcShift);
+                if (++run < k)
+                    continue;
+                run = k;
+                ulong key = canonical && rc < fwd ? rc : fwd;
+                for (int j = k - 1; j >= 0; j--, key >>= 2)
+                    bytes[j] = (byte)"ACGT"[(int)(key & 3)];
+                sink(MurmurHash3X64_128(bytes[..k], seed).H1);
+            }
+
+            return;
+        }
+
+        var forward = new byte[k];
+        var reverse = new byte[k];
+        int valid = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if ((i & (PollEvery - 1)) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            if (AcgtCode(seq[i]) < 0)
+            {
+                valid = 0;
+                continue;
+            }
+
+            if (++valid < k)
+                continue;
+            valid = k;
+            int start = i - k + 1;
+            for (int j = 0; j < k; j++)
+            {
+                int code = AcgtCode(seq[start + j]);
+                forward[j] = (byte)"ACGT"[code];
+                reverse[k - 1 - j] = (byte)"TGCA"[code];
+            }
+
+            sink(MurmurHash3X64_128(canonical && reverse.AsSpan().SequenceCompareTo(forward) < 0 ? reverse : forward, seed).H1);
+        }
+    }
+
+    /// <summary><see cref="StreamKmerHashes"/> for the screen pass (B09 F214).</summary>
+    internal static void StreamHashesInternal(string seq, int k, bool canonical, uint seed, Action<ulong> sink, CancellationToken cancellationToken, MashAlphabet? alphabet)
+        => StreamKmerHashes(seq, k, canonical, seed, sink, cancellationToken, alphabet);
+
+    /// <summary>2-bit code of A / C / G / T in either case (what <c>ToUpperInvariant</c> leaves as A / C / G / T), -1 for every other symbol.</summary>
+    private static int AcgtCode(char c) => c switch
+    {
+        'A' or 'a' => 0,
+        'C' or 'c' => 1,
+        'G' or 'g' => 2,
+        'T' or 't' => 3,
+        _ => -1,
+    };
 
     /// <summary>
     /// Compares two MinHash sketches as <c>mash dist</c> 2.3 does (Mash <c>CommandDistance.cpp</c>
@@ -1637,7 +1895,7 @@ public static class KmerAnalyzer
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(query);
         ThrowIfSketchParametersDiffer(
-            reference.K != query.K || reference.Seed != query.Seed || reference.Canonical != query.Canonical, nameof(query));
+            reference.K != query.K || reference.Seed != query.Seed || reference.Canonical != query.Canonical || reference.AlphabetSize != query.AlphabetSize, nameof(query));
         ValidateMinHashSketch(reference, nameof(reference));
         ValidateMinHashSketch(query, nameof(query));
 
@@ -1668,7 +1926,7 @@ public static class KmerAnalyzer
 
         double jaccard = denom == 0 ? 0.0 : (double)common / denom;
         double distance = common == denom ? 0.0 : MashDistanceFromJaccard(jaccard, reference.K);
-        double pValue = MashPValue(common, reference.Length, query.Length, reference.K, denom);
+        double pValue = MashPValue(common, reference.Length, query.Length, reference.K, denom, Math.Pow(reference.AlphabetSize, reference.K));
         return new MashComparison(common, denom, jaccard, distance, pValue);
     }
 
@@ -1678,8 +1936,10 @@ public static class KmerAnalyzer
         // i.e. k > 16 for DNA, and a 32-bit sketch stores only 32-bit hash values.
         if (!IsMashKmerSize(sketch.K))
             throw new ArgumentException($"K must be in 1..{MaxMashKmerSize} (mash sketch -k).", paramName);
-        if (sketch.Use64 != MashUses64BitHash(sketch.K))
-            throw new ArgumentException("Use64 must equal K > 16 (Mash: use64 = 4^k > 2^32).", paramName);
+        if (sketch.AlphabetSize < 0)
+            throw new ArgumentException("AlphabetSize must not be negative.", paramName);
+        if (sketch.Use64 != (Math.Pow(sketch.AlphabetSize, sketch.K) > 4294967296.0))
+            throw new ArgumentException("Use64 must equal AlphabetSize^K > 2^32 (Mash: use64 = alphabetSize^k > 2^32; K > 16 for the 4-letter alphabet).", paramName);
         if (sketch.SketchSize < 1 || sketch.Length < 0)
             throw new ArgumentException("SketchSize must be >= 1 and Length >= 0.", paramName);
         if (sketch.Hashes is null)
@@ -1697,24 +1957,7 @@ public static class KmerAnalyzer
     /// <summary>Mash <c>Sketch.cpp</c> <c>use64 = 4^k &gt; 2^32</c>, i.e. k &gt; 16: the 64-bit hash h1 is kept, else its low 32 bits.</summary>
     internal static bool MashUses64BitHash(int k) => k > 16;
 
-    /// <summary>
-    /// The k-mer set a sketch hashes: canonical k-mers min(w, RC(w)) (Mash default, sourmash DNA) or forward ACGT k-mers
-    /// (Mash <c>-n</c>); non-ACGT windows are skipped in both modes.
-    /// </summary>
-    private static KmerCountingOptions SketchCountingOptions(bool canonical)
-        => canonical ? new KmerCountingOptions(Canonical: true) : new KmerCountingOptions(AcgtOnly: true);
-
-    /// <summary>
-    /// The single k-mer hash of the Mash and FracMinHash sketches: the first 64-bit word h1 of
-    /// <see cref="MurmurHash3X64_128"/> over the k-mer's ASCII bytes (written into <paramref name="buffer"/>, length ≥ k).
-    /// </summary>
-    private static ulong KmerHashH1(string kmer, Span<byte> buffer, uint seed)
-    {
-        var bytes = buffer[..kmer.Length];
-        for (int i = 0; i < bytes.Length; i++)
-            bytes[i] = (byte)kmer[i];
-        return MurmurHash3X64_128(bytes, seed).H1;
-    }
+    // The k-mer hash of the Mash and FracMinHash sketches is the first 64-bit word h1 of MurmurHash3X64_128 over the k-mer's ASCII bytes (StreamKmerHashes).
 
     /// <summary>Both sketch comparisons refuse sketches of different k, seed or canonical mode (Mash, sourmash).</summary>
     private static void ThrowIfSketchParametersDiffer(bool differ, string paramName)
@@ -1757,6 +2000,12 @@ public static class KmerAnalyzer
     /// <exception cref="ArgumentException"><paramref name="sharedHashes"/> exceeds <paramref name="sketchSize"/>, or is
     /// positive while a length is 0.</exception>
     public static double MashPValue(long sharedHashes, long length1, long length2, int k, long sketchSize)
+        => MashPValue(sharedHashes, length1, length2, k, sketchSize, Math.Pow(4.0, k));
+
+    /// <summary>
+    /// <see cref="MashPValue(long, long, long, int, long)"/> for a sketch of any alphabet: the k-mer space is <paramref name="kmerSpace"/> = <c>alphabetSize^k</c> (<c>Sketch::kmerSpace</c>, <see cref="MashAlphabet.KmerSpace"/>).
+    /// </summary>
+    public static double MashPValue(long sharedHashes, long length1, long length2, int k, long sketchSize, double kmerSpace)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sharedHashes);
         ArgumentOutOfRangeException.ThrowIfNegative(length1);
@@ -1773,7 +2022,6 @@ public static class KmerAnalyzer
                 "Shared hashes require two non-empty sequence sets (length >= 1); an empty set has no hashes.",
                 length1 == 0 ? nameof(length1) : nameof(length2));
 
-        double kmerSpace = Math.Pow(4.0, k);
         double pX = 1.0 / (1.0 + kmerSpace / length1);
         double pY = 1.0 / (1.0 + kmerSpace / length2);
         double r = pX * pY / (pX + pY - pX * pY);
@@ -1906,24 +2154,24 @@ public static class KmerAnalyzer
     /// <param name="canonical">True (default, sourmash): canonical k-mers; false: forward k-mers.</param>
     /// <param name="seed">MurmurHash3 seed (sourmash default 42).</param>
     /// <param name="trackAbundance">True: also record the abundance of each kept hash (sourmash <c>track_abundance</c>).</param>
+    /// <param name="cancellationToken">Polled every few thousand windows.</param>
     /// <returns>The sketch.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> is less than 1, or <paramref name="scaled"/> is outside
     /// 1..4294967295.</exception>
     public static FracMinHashSketch CreateFracMinHashSketch(
-        string sequence, int k, long scaled, bool canonical = true, uint seed = DefaultSourmashSeed, bool trackAbundance = false)
+        string sequence, int k, long scaled, bool canonical = true, uint seed = DefaultSourmashSeed, bool trackAbundance = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(k, 1);
         ulong maxHash = FracMinHashMaxHash(scaled);
-        var counts = CountKmers(sequence ?? string.Empty, k, SketchCountingOptions(canonical));
 
+        // only the retained hashes are stored (B09 A6-1: no k-mer string, no table of all k-mers); a k above the sequence length streams nothing and allocates no buffer
         var kept = new Dictionary<ulong, long>();
-        var buffer = new byte[k];
-        foreach (var (kmer, count) in counts)
+        StreamKmerHashes(sequence ?? string.Empty, k, canonical, seed, h =>
         {
-            ulong h = KmerHashH1(kmer, buffer, seed);
-            if (h <= maxHash && !kept.TryAdd(h, count))
-                kept[h] += count;
-        }
+            if (h <= maxHash && !kept.TryAdd(h, 1))
+                kept[h]++;
+        }, cancellationToken);
 
         var hashes = kept.Keys.ToArray();
         Array.Sort(hashes);
@@ -2681,11 +2929,13 @@ public static class KmerAnalyzer
     /// <param name="k">The k-mer length. Must be positive.</param>
     /// <param name="alphabet">The ordered alphabet to use (default: DNA = "ACGT"). Must be non-empty.</param>
     /// <returns>All <c>alphabet.Length^k</c> k-mers (distinct when the alphabet symbols are distinct).</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="k"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="k"/> is not positive or exceeds the maximum string length (0x3FFFFFDF).</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="alphabet"/> is null or empty.</exception>
     public static IEnumerable<string> GenerateAllKmers(int k, string alphabet = "ACGT")
     {
         ThrowIfKNotPositive(k);
+        if (k > MaxKmerStringLength)
+            throw new ArgumentOutOfRangeException(nameof(k), k, $"A k-mer is a string: k cannot exceed the maximum string length {MaxKmerStringLength}.");
 
         if (string.IsNullOrEmpty(alphabet))
             throw new ArgumentException("Alphabet cannot be empty.", nameof(alphabet));
@@ -2698,6 +2948,8 @@ public static class KmerAnalyzer
     /// indices[i] is the alphabet position at k-mer position i; the rightmost index is
     /// advanced on every step and carries leftwards on wrap-around.
     /// </summary>
+    private const int MaxKmerStringLength = 0x3FFFFFDF;      // string.MaxLength of .NET
+
     private static IEnumerable<string> EnumerateCartesianProduct(int k, string alphabet)
     {
         int n = alphabet.Length;
@@ -3294,8 +3546,12 @@ public readonly record struct D2StarStatistics(double D2Star, double D2Shepherd,
 /// <param name="Use64">True when the 64-bit hash h1 is used (k ≥ 17); false for its low 32 bits.</param>
 /// <param name="Length">Total length of the sketched records of length ≥ k (Mash reference length).</param>
 /// <param name="Hashes">The smallest distinct hash values, ascending.</param>
-public sealed record MinHashSketch(int K, int SketchSize, bool Canonical, uint Seed, bool Use64, long Length, IReadOnlyList<ulong> Hashes)
+/// <param name="Counts">With a read-set sketch (<c>mash sketch -r</c>): the multiplicity of each hash, parallel to <paramref name="Hashes"/> (the <c>counts32</c> of the <c>.msh</c> file holds the same multiset, but Mash writes it in the iteration order of its <c>robin_hood::unordered_map</c>, not parallel to the sorted hashes: registered A5-10b3), else null.</param>
+public sealed record MinHashSketch(int K, int SketchSize, bool Canonical, uint Seed, bool Use64, long Length, IReadOnlyList<ulong> Hashes, IReadOnlyList<uint>? Counts = null)
 {
+    /// <summary>The number of characters of the alphabet the k-mers were taken from (4 for nucleotides, 20 for <c>-a</c>; <see cref="MashAlphabet.Size"/>): the k-mer space of the p-value is <c>AlphabetSize^K</c> and <see cref="Use64"/> is <c>AlphabetSize^K &gt; 2^32</c>.</summary>
+    public int AlphabetSize { get; init; } = 4;
+
     /// <summary>
     /// Builds a well-formed sketch from arbitrary hash values (e.g. read from a Mash <c>.msh</c> file): the values are sorted,
     /// duplicates removed and the <paramref name="sketchSize"/> smallest kept, which is the form

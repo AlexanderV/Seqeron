@@ -16,115 +16,115 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum overlap length to accept (bp). Default (omitted) 45 = SGA overlap -m (DEFAULT_MIN_OVERLAP)."
+        "description": "Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP)."
       },
       "minIdentity": {
         "type": "number",
-        "description": "Minimum identity ratio for an overlap (and containment) (0.0-1.0). Default (omitted) 1.0 = SGA overlap -e 0 (exact); lower it for approximate overlaps."
+        "description": "Minimum identity ratio for an overlap (and for containment) (0.0-1.0). Default null = 1.0 (exact), SGA overlap -e 0; lower it (e.g. 0.95 = -e 0.05) for approximate overlaps."
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Minimum contig length to keep (bp). Default (omitted) 0: sga assemble exports every unitig."
+        "description": "Minimum contig length to keep (bp). Default null = 0: sga assemble exports every unitig."
       },
       "includeReverseComplement": {
         "type": "boolean",
-        "description": "Double-stranded reads: both orientations of every read are nodes of the bidirected graph; each contig/reverse-complement pair is reported once. False = single-strand graph.",
+        "description": "Treat reads as double-stranded DNA (default true): both orientations of every read are nodes. False = single-strand graph.",
         "default": true
       },
       "allowIndels": {
         "type": "boolean",
-        "description": "Gapped overlaps (affine-gap overlap alignment, ABySS alignOverlap scoring 5/-4/-12/-4) and gapped layout consensus. False = ungapped Hamming overlaps.",
+        "description": "Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped layout consensus). Default false = ungapped Hamming overlaps.",
         "default": false
       },
       "matchScore": {
         "type": "number",
-        "description": "allowIndels only: score of a compatible column (default 5)."
+        "description": "allowIndels only: score of a compatible column (default 5, ABySS)."
       },
       "mismatchScore": {
         "type": "number",
-        "description": "allowIndels only: score of an incompatible column (default -4)."
+        "description": "allowIndels only: score of an incompatible column (default -4, ABySS)."
       },
       "gapOpen": {
         "type": "number",
-        "description": "allowIndels only: score of the first gap column, <= 0 (default -12)."
+        "description": "allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS)."
       },
       "gapExtend": {
         "type": "number",
-        "description": "allowIndels only: score of each further gap column, <= 0 (default -4)."
+        "description": "allowIndels only: score of each further gap column, <= 0 (default -4, ABySS)."
       },
       "fuzz": {
         "type": "integer",
-        "description": "Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0. (compact-unitig layout only: no sga assemble switch.)",
+        "description": "Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0.",
         "default": 10
       },
       "minTipLength": {
         "type": "integer",
-        "description": "Remove dead-end unitigs shorter than this many bases (SGA assemble -l, SGA default 300); 0 = no tip removal.",
+        "description": "Remove dead-end unitigs shorter than this many bases (SGA assemble -l; SGA default 300); 0 = no tip removal.",
         "default": 300
       },
       "tipRounds": {
         "type": "integer",
-        "description": "Maximum tip-removal rounds (SGA -x).",
+        "description": "Maximum tip-removal rounds (SGA -x, default 10).",
         "default": 10
       },
       "bubbleRounds": {
         "type": "integer",
-        "description": "Bubble-removal rounds (SGA -b); 0 = keep every bubble.",
+        "description": "Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.",
         "default": 3
       },
       "maxBubbleDivergence": {
         "type": "number",
-        "description": "Maximum fraction of differing alignment columns between a removed bubble branch and the kept one (SGA -d).",
+        "description": "Remove a bubble only if every other branch differs from the kept one by at most this fraction of alignment columns (SGA -d, default 0.05).",
         "default": 0.05
       },
       "maxBubbleGapDivergence": {
         "type": "number",
-        "description": "Maximum fraction of gap columns (SGA -g).",
+        "description": "... and by at most this fraction of gap columns (SGA -g, default 0.01).",
         "default": 0.01
       },
       "maxBubbleIndelLength": {
         "type": "integer",
-        "description": "Longest indel of a removable bubble branch (SGA --max-indel); cumulative gap length unless cumulativeIndelLength = false.",
+        "description": "... and with no indel longer than this (SGA --max-indel, default 20); see cumulativeIndelLength.",
         "default": 20
       },
       "cumulativeIndelLength": {
         "type": "boolean",
-        "description": "true (default, SGA): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength); false = longest single indel run. (compact-unitig layout only: no sga assemble switch.)",
+        "description": "true (default, SGA behaviour): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength over the CIGAR operations); false = longest single indel run.",
         "default": true
       },
       "maxBubbleWalks": {
         "type": "integer",
-        "description": "Most branches of a bubble (SGA MAX_WALKS). (compact-unitig layout only: no sga assemble switch.)",
+        "description": "Most branches of a bubble (SGA MAX_WALKS, default 10).",
         "default": 10
       },
       "maxBubbleDistance": {
         "type": "integer",
-        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE). (compact-unitig layout only: no sga assemble switch.)",
+        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).",
         "default": 5000
       },
       "smallRepeatResolveLength": {
         "type": "integer",
-        "description": "Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN; 0 = off (SGA default).",
+        "description": "Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN. 0 (default) = off, as SGA.",
         "default": 0
       },
       "maxEdges": {
         "type": "integer",
-        "description": "Edge cap per read (SGA assemble --max-edges): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.",
+        "description": "Edge cap per read (SGA assemble --max-edges, default 128): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.",
         "default": 128
       },
       "overlapMethod": {
         "type": "string",
-        "description": "Overlap detection: 'suffix-array' (default) or 'fm-index' (SGA's FM-index search over A/C/G/T reads; same edges with identity 1.0; not with allowIndels). (compact-unitig layout only; fixed with sga.)",
+        "description": "Overlap detection: 'suffix-array' (default; generalized suffix array) or 'fm-index' (SGA's own bidirectional FM-index search over A/C/G/T reads; with identity 1.0 the same edges, a performance choice; not with allowIndels).",
         "default": "suffix-array"
       },
       "fmIrreducibleOnly": {
         "type": "boolean",
-        "description": "overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap. (compact-unitig layout only; fixed with sga.)",
+        "description": "overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap (default false: all overlaps, then Myers reduction).",
         "default": false
       },
       "fmSeedLength": {
         "type": "integer",
-        "description": "overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed).",
+        "description": "overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed so that every overlap within the error rate is found).",
         "default": 0
       },
       "fmSeedStride": {
@@ -134,17 +134,17 @@
       },
       "fmMaxSeeds": {
         "type": "integer",
-        "description": "overlapMethod = fm-index and minIdentity < 1: abort a read with more live seeds than this (-1 = never).",
+        "description": "overlapMethod = fm-index and minIdentity < 1: abort the search of a read with more live seeds than this (-1 = never).",
         "default": -1
       },
       "removeDuplicateEdges": {
         "type": "boolean",
-        "description": "SGA SGDuplicateVisitor: keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (compact-unitig layout only: no sga assemble switch.)",
+        "description": "SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins. compact-unitig layout only.",
         "default": true
       },
       "layout": {
         "type": "string",
-        "description": "'sga' (default for double-stranded ungapped graphs): the real SGA pipeline; 'compact-unitig': the earlier compact-graph unitig route (default when includeReverseComplement is false or allowIndels is true). With sga, fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance and removeDuplicateEdges have no sga assemble switch and must keep their defaults; overlapMethod / fmIrreducibleOnly are fixed (sga overlap, irreducible overlaps)."
+        "description": "Contig layout: 'sga' (the real program: sga preprocess -p 0, sga overlap, sga assemble with its vertex hash order, step order, contig-N naming and strand; double-stranded and ungapped only) or 'compact-unitig' (the earlier compact-graph unitig route; single-strand and gapped graphs). Default null = sga, except compact-unitig when includeReverseComplement is false or allowIndels is true. With sga, fuzz, cumulativeIndelLength, maxBubbleWalks, maxBubbleDistance and removeDuplicateEdges have no sga assemble switch and must keep their defaults, and overlapMethod / fmIrreducibleOnly are fixed (sga overlap, irreducible overlaps)."
       },
       "readIds": {
         "type": "array",
@@ -152,15 +152,18 @@
       },
       "primerCheck": {
         "type": "boolean",
-        "description": "layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check. (default: true)"
+        "description": "layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check.",
+        "default": true
       },
       "dustFilter": {
         "type": "boolean",
-        "description": "layout = sga only: sga preprocess --dust (default off): drop low-complexity reads. (default: false)"
+        "description": "layout = sga only: sga preprocess --dust (default off): drop low-complexity reads.",
+        "default": false
       },
       "dustThreshold": {
         "type": "number",
-        "description": "dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0)"
+        "description": "dustFilter only: sga preprocess --dust-threshold (default 4.0).",
+        "default": 4
       }
     },
     "required": [

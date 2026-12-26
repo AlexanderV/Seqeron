@@ -2,7 +2,7 @@
 
 MCP server — **Distance matrices, tree building, Newick I/O, tree statistics, rooted and unrooted comparison, bootstrap support, consensus trees, node depths.**
 
-Exposes **15 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **18 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/phylogenetics/`](../../../../docs/mcp/tools/phylogenetics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).

@@ -27,20 +27,20 @@ Verified against apt abyss 2.3.7 on 700 generated branching graphs (forks, repea
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `inputs` | array<string> | Yes | Graph files in command-line order (`.fai` or ADJ, then `.dist` / dot files). |
-| `k` | integer | Yes | `-k` k-mer size. |
-| `minPairs` | integer | No | `-n` minimum number of pairs (start of `-n A-B:S`). (default 0). |
-| `minPairsEnd` | integer | No | `-n A-B:S`: B. |
-| `minPairsStep` | integer | No | `-n A-B:S`: S. (default 1). |
-| `seedLength` | integer | No | `-s` minimum contig length (start of `-s A-B`). (default 1000). |
-| `seedLengthEnd` | integer | No | `-s A-B`: B. |
-| `lineSearch` | boolean | No | `--line` (default `--grid`). (default false). |
-| `genomeSize` | integer | No | `-G`. (default 0). |
-| `minGap` | integer | No | `--min-gap`. (default 50). |
-| `maxGap` | integer | No | `--max-gap` (-1: none). (default -1). |
-| `complex` | boolean | No | `--complex`. (default false). |
-| `strandSpecific` | boolean | No | `--SS`. (default false). |
-| `writeGraph` | boolean | No | `-g`: also return the dot graph. (default false). |
+| `inputs` | array<string> | Yes | Graph files in command-line order: the contigs (.fai or ADJ), then distance-estimate files (.dist or dot). |
+| `k` | integer | Yes | -k k-mer size. |
+| `minPairs` | integer | No | -n minimum number of pairs (or the start of -n A-B:S; default 0). (default: 0) |
+| `minPairsEnd` | integer | No | -n A-B:S: the end B (default: no range). |
+| `minPairsStep` | integer | No | -n A-B:S: the step S (default 1). |
+| `seedLength` | integer | No | -s minimum contig length (or the start of -s A-B; default 1000). (default: 1000) |
+| `seedLengthEnd` | integer | No | -s A-B: the end B (default: no range). |
+| `lineSearch` | boolean | No | --line: line search instead of the default grid search. (default: false) |
+| `genomeSize` | integer | No | -G expected genome size for NG50 / LG50 (default 0). |
+| `minGap` | integer | No | --min-gap minimum scaffold gap length to output (default 50). |
+| `maxGap` | integer | No | --max-gap maximum scaffold gap length (default -1: none). |
+| `complex` | boolean | No | --complex: remove complex transitive edges. (default: false) |
+| `strandSpecific` | boolean | No | --SS: expect contigs to be oriented correctly. (default: false) |
+| `writeGraph` | boolean | No | -g: also return the final graph in dot format. (default: false) |
 
 ## Output Schema
 

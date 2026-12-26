@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests (and oracle data) of the copyleft assembly Seqeron.Genomics.Emboss.ProgressiveAlignment. The tests ship under the licence of that assembly (see its LICENSE). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- same root namespace as Seqeron.Genomics.Tests: the embedded resource names (Seqeron.Genomics.Tests.TestData.*) and the test namespaces stay unchanged -->
+    <RootNamespace>Seqeron.Genomics.Tests</RootNamespace>
+    <AssemblyName>Seqeron.Genomics.Emboss.ProgressiveAlignment.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="FluentAssertions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Seqeron.Genomics.Tests\_LimitationPolicyTestBootstrap.cs" Link="_LimitationPolicyTestBootstrap.cs" />
+    <!-- B09 WP112x: the installed ACD files at test time (owner decision O-15), shared with the tests of Seqeron.Genomics.Emboss.SequenceFormats -->
+    <Compile Include="..\Seqeron.Genomics.Emboss.SequenceFormats.Tests\Unit\Alignment\EmbossInstalledAcd.cs" Link="Unit\Alignment\EmbossInstalledAcd.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+    <Using Include="Seqeron.Genomics.Core" />
+    <Using Include="Seqeron.Genomics.Infrastructure" />
+    <Using Include="Seqeron.Genomics.Emboss.SequenceFormats" />
+    <Using Include="Seqeron.Genomics.Emboss.ProgressiveAlignment" />
+    <Using Include="FluentAssertions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ALIGN-MULTI-001 (B09 WP110, F417): the EMBOSS 6.6.0 program emma (the wrapper of clustalw) on real runs, stdout / stderr / exit status / files, every run twice and byte-compared;
+         scripts/alignment/generate_emboss_prog_wp110_oracle.py (faked clock and process id: scripts/alignment/faketime.c). -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112l (F458): the command-line (ACD) errors of emma -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112n (F460, F461): -squick and the variable references of emma -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdsquick_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdvar_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112w (R15-12n2): -help of ACD files whose printed attributes are expressions -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdhelpexpr_emma_oracle.jsonl.gz" />
+    <!-- B09 WP112x (R15-12n3): -help, the prompts, the attribute values, the installed ACD file and the names of the output files of emma (generate_emboss_prog_wp112x_oracle.py) -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdhelp_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdprompt_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdattr_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdreal_emma_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.outname_oracle.jsonl.gz" />
+    <!-- B09 WP112m (F459): the sequence output file of emma -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.outseq_oracle.jsonl.gz" />
+    <!-- B09 WP110b (F423): the same program with the environment variable EMBOSS_CLUSTALW set (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_env_oracle.jsonl.gz" />
+    <!-- B09 WP110d (F434): the command of clustalw in the configuration files (.embossrc of the home directory and of EMBOSSRC; EMMA_CLUSTALW_RC=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_rc_oracle.jsonl.gz" />
+    <!-- B09 WP112z2: inputs named as a user writes them (R15-12u) and ACD files without an item the program reads (R15-12v); generate_emboss_prog_wp112z2_oracle.py emma / missingemma. -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2acd_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma.z2regexp_oracle.jsonl.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Core\Seqeron.Genomics.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.SequenceFormats\Seqeron.Genomics.Emboss.SequenceFormats.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.ClustalW\Seqeron.Genomics.ClustalW.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.ProgressiveAlignment\Seqeron.Genomics.Emboss.ProgressiveAlignment.csproj" />
+  </ItemGroup>
+
+</Project>

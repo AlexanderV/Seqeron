@@ -50,33 +50,33 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input sequence reads. As SPAdes, every read is cut to its longest stretch of A/C/G/T (N and every other symbol end a stretch). |
-| `kSizes` | array<integer> | No | Strictly increasing odd k sizes, each >= 3. Omitted or null = `-k auto`, the default of `spades.py`: 21,33,55; 21,33,55,77 for reads of at least 150 bases; 21,33,55,77,99,127 for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; `mode: sc` keeps 21,33,55), without the k that are not smaller than the read length. |
-| `coverageBound` | number | No | Detected erroneous-connection coverage bound (`cb auto`/`icb auto`); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge). |
-| `meanCoverage` | number | No | Detected mean coverage; init cleaning runs only when >= 10; omitted = the model's mean when it converged, otherwise 0. |
-| `careful` | boolean | No | `spades.py --careful` (default false): the careful graph configuration (bulge `max_relative_coverage` 0.5) and then the mismatch corrector. |
-| `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
-| `parallelBulgeRemover` | boolean | No | `br.parallel` (default true): buffered `ParallelBulgeRemover`; false = sequential `BulgeRemover`. |
-| `bulgeBufferSize` | integer | No | `br.buff_size` (default 10000). |
-| `bulgeBufferCoverageDifference` | number | No | `br.buff_cov_diff` (default 2.0). |
-| `bulgeBufferRelativeCoverageDifference` | number | No | `br.buff_cov_rel_diff` (default 0.2). |
-| `disruptSelfConjugateEdges` | boolean | No | `SelfConjugateDisruptor` of the post simplification (default true). |
-| `maxRepeatLength` | integer | No | `max_repeat_length` (default 8000): induced repeat length above which a self-conjugate edge is cut. |
-| `useCoverageThreshold` | boolean | No | `kmer_coverage_model.use_coverage_threshold` (default false): remove edges of coverage <= `trusted_bound` at the end. |
-| `coverageThreshold` | number | No | `kmer_coverage_model.coverage_threshold` (default 10; 0 = the model's low threshold when converged). |
-| `relativeCoverageEcRemover` | boolean | No | `simp.rcec.enabled` (default false). |
-| `relativeCoverageEcMaxLength` | integer | No | `simp.rcec.rcec_lb` (default 30). |
-| `relativeCoverageEcRatio` | number | No | `simp.rcec.rcec_cb` (default 0.5). |
-| `earlyTipClipper` | boolean | No | `EarlyTipClipperProcessor` before condensing (default true: built for every k with `gap_closer_enable` false, i.e. all but the last k and k < 55, with or without a paired library). |
-| `earlyTipLengthBound` | integer | No | `early_tip_clipper.length_bound`; omitted = longest read length - k. |
-| `bulgeMinIdentity` | number | No | `simp.br.min_identity` (default 0 = off): a bulge is glued only when `1 - editDistance(bulge, path) / min(length)` >= this. |
-| `hiddenEcRemover` | boolean | No | `simp.her.enabled` (default false): `HiddenECRemover` (flanking coverage) in the post simplification. |
-| `hiddenEcUniquenessLength` | integer | No | `simp.her.uniqueness_length` (default 1500). |
-| `hiddenEcUnreliabilityThreshold` | number | No | `simp.her.unreliability_threshold` (default 4): times the coverage bound. |
-| `hiddenEcRelativeThreshold` | number | No | `simp.her.relative_threshold` (default 5). |
-| `finalBulgeRemover` | boolean | No | `simp.final_br.enabled` (default false): second bulge remover instance (default `br` parameters) in the post simplification. |
-| `subspeciesBulgeRemover` | boolean | No | `simp.subspecies_br.enabled` (default false): third bulge remover instance in the post simplification. |
-| `lowCoverageEdgeRemover` | boolean | No | `simp.lcer.lcer_enabled` (default false): remove edges of coverage <= `lowCoverageEdgeThreshold * (RL - k) / RL` in the post simplification loop. |
-| `lowCoverageEdgeThreshold` | number | No | `simp.lcer.lcer_coverage_threshold` (default 0). |
+| `kSizes` | array<integer> | No | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k). Omitted or null = -k auto, the default of spades.py: [21, 33, 55], [21, 33, 55, 77] for reads of at least 150 bases and [21, 33, 55, 77, 99, 127] for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; mode sc keeps [21, 33, 55]), without the k that are not smaller than the read length. |
+| `coverageBound` | number | No | Detected erroneous-connection coverage bound (SPAdes 'cb auto' / 'icb auto'); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge). |
+| `meanCoverage` | number | No | Detected mean coverage; the SPAdes init cleaning runs only when >= 10 (init_clean.activation_cov); omitted = the model's mean when it converged, otherwise 0. |
+| `careful` | boolean | No | spades.py --careful; default false: the careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration) and then the mismatch corrector of spades.py (spades-corrector-core on a bwa mem alignment of all reads to the contigs: substitutions, insertions and deletions are repaired by majority and read-linked votes). After BayesHammer the corrector aligns the input reads, not the corrected ones, as spades.py does. (default: false) |
+| `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0 = all graph edges, SPAdes simplified_contigs). |
+| `parallelBulgeRemover` | boolean | No | br.parallel (default true): buffered ParallelBulgeRemover; false = the sequential BulgeRemover. |
+| `bulgeBufferSize` | integer | No | br.buff_size (default 10000): candidate edges per buffer. |
+| `bulgeBufferCoverageDifference` | number | No | br.buff_cov_diff (default 2.0): absolute coverage window of a buffer. |
+| `bulgeBufferRelativeCoverageDifference` | number | No | br.buff_cov_rel_diff (default 0.2): relative coverage window of a buffer. |
+| `disruptSelfConjugateEdges` | boolean | No | SelfConjugateDisruptor of the post simplification (default true = SPAdes). |
+| `maxRepeatLength` | integer | No | max_repeat_length (default 8000): induced repeat length above which a self-conjugate edge is cut. |
+| `useCoverageThreshold` | boolean | No | kmer_coverage_model.use_coverage_threshold (default false): finally remove the edges of coverage <= trusted_bound. |
+| `coverageThreshold` | number | No | kmer_coverage_model.coverage_threshold (default 10; 0 = the model's low threshold when it converged). |
+| `relativeCoverageEcRemover` | boolean | No | simp.rcec.enabled (default false): relative-coverage erroneous-connection remover in the post simplification. |
+| `relativeCoverageEcMaxLength` | integer | No | simp.rcec.rcec_lb (default 30): maximal edge length of the relative-coverage EC remover. |
+| `relativeCoverageEcRatio` | number | No | simp.rcec.rcec_cb (default 0.5): coverage ratio of the relative-coverage EC remover. |
+| `earlyTipClipper` | boolean | No | EarlyTipClipperProcessor on the (k+1)-mer extension index before condensing (default true: spades.py builds it for every k with gap_closer_enable false, i.e. all but the last k and k < 55; construction.cpp early_tc.enable && !gap_closer_enable, with or without a paired library). |
+| `earlyTipLengthBound` | integer | No | early_tip_clipper.length_bound; omitted = longest read length - k. |
+| `bulgeMinIdentity` | number | No | simp.br.min_identity (default 0 = off): a bulge is glued only when 1 - editDistance(bulge, path) / min(length) >= this. |
+| `hiddenEcRemover` | boolean | No | simp.her.enabled (default false): HiddenECRemover (flanking coverage) in the post simplification. |
+| `hiddenEcUniquenessLength` | integer | No | simp.her.uniqueness_length (default 1500). |
+| `hiddenEcUnreliabilityThreshold` | number | No | simp.her.unreliability_threshold (default 4): times the coverage bound. |
+| `hiddenEcRelativeThreshold` | number | No | simp.her.relative_threshold (default 5). |
+| `finalBulgeRemover` | boolean | No | simp.final_br.enabled (default false): second bulge remover instance in the post simplification. |
+| `subspeciesBulgeRemover` | boolean | No | simp.subspecies_br.enabled (default false): third bulge remover instance in the post simplification. |
+| `lowCoverageEdgeRemover` | boolean | No | simp.lcer.lcer_enabled (default false): remove edges of coverage <= lowCoverageEdgeThreshold * (RL - k) / RL in the post simplification loop. |
+| `lowCoverageEdgeThreshold` | number | No | simp.lcer.lcer_coverage_threshold (default 0). |
 | `correctMismatches` | boolean | No | correct_mismatches (default true = SPAdes config.info): the MismatchCorrection stage after every k iteration; false = off. |
 | `topologySimplification` | boolean | No | topology_simplif_enabled (default false): tec / trec / thorn / multiplicity-counting removers and the topology tip clipper in the post simplification of the last k. |
 | `tecMaxEcLengthCoefficient` | integer | No | tec.max_ec_length_coefficient (default 55; max EC length = k + value). |
@@ -93,52 +93,52 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `ttcUniquenessLength` | integer | No | ttc.uniqueness_length (default 1500). |
 | `finalTipClipperCondition` | string | No | final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N'). |
 | `deadEndCondition` | string | No | dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle. |
-| `relativeEdgeDisconnector` | boolean | No | `red.enabled` (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides). |
-| `redDiffMultiplier` | number | No | `red.diff_mult` (default 20; must be > 1). |
-| `redEdgeSum` | integer | No | `red.edge_sum` (default 10000): minimal total length of the highly covered neighbourhood. |
-| `redUnconditionalDiffMultiplier` | number | No | `red.unconditional_diff_mult` (default 0 = off; otherwise > 1). |
-| `complexTipClipper` | boolean | No | `complex_tc.enabled` (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification. |
-| `complexTipMaxRelativeCoverage` | number | No | `complex_tc.max_relative_coverage` (default -1 = no relative coverage test). |
-| `complexTipMaxEdgeLength` | integer | No | `complex_tc.max_edge_len` (default 100). |
-| `complexTipCondition` | string | No | `complex_tc.condition` (default `{ tc_lb 3.5 }`): only the largest length bound of the parsed condition (longest tip path) is used. |
-| `maxFlowEcRemover` | boolean | No | `mfec.enabled` (default false; needs `topologySimplification`): MaxFlowECRemover in the topology block of the last k. |
-| `mfecMaxEcLengthCoefficient` | integer | No | `mfec.max_ec_length_coefficient` (default 30; max EC length = k + value). |
-| `mfecUniquenessLength` | integer | No | `mfec.uniqueness_length` (default 1500; must be >= plausibility length). |
-| `mfecPlausibilityLength` | integer | No | `mfec.plausibility_length` (default 200; must exceed k + max_ec_length_coefficient of the last k). |
-| `relativeCoverageComponentRemover` | boolean | No | `rcc.enabled` (default false): RelativeCoverageComponentRemover in the post simplification (after rcec, before red). |
-| `rccCoverageGap` | number | No | `rcc.coverage_gap` (default 5; must be > 1). |
-| `rccMaxLengthCoefficient` | number | No | `rcc.max_length_coeff` (default 2.0): component length bound = read length x value. |
-| `rccMaxLengthWithTipsCoefficient` | number | No | `rcc.max_length_with_tips_coeff` (default 3.0; not below max_length_coeff). |
-| `rccMaxVertexCount` | integer | No | `rcc.max_vertex_cnt` (default 30). |
-| `rccMaxEcLengthCoefficient` | integer | No | `rcc.max_ec_length_coefficient` (default 30): the longest connecting path must be shorter than k + value. |
-| `rccMaxCoverageCoefficient` | number | No | `rcc.max_coverage_coeff` (default 2.0; negative = unbounded): no edge may be covered more than the coverage bound times this. |
-| `complexBulgeRemover` | boolean | No | `cbr.enabled` (default false): ComplexBulgeRemover in the post simplification (after the complex tip clipper, before the tip clipper). |
-| `cbrMaxRelativeLength` | number | No | `cbr.max_relative_length` (default 5): the component is searched up to k x value. |
-| `cbrMaxLengthDifference` | integer | No | `cbr.max_length_difference` (default 5): maximal spread of the path lengths to an exit. |
-| `bayesHammer` | boolean | No | Run BayesHammer (`correct_reads_bayes_hammer`) before the assembly. Omitted = as `spades.py`: on when `qualities` are given (FASTQ input; `spades.py` runs hammer unless `--only-assembler` and accepts only FASTQ then), off without qualities (FASTA input = `--only-assembler`); `false` = `--only-assembler`. All libraries are corrected jointly (one k-mer index over every library). |
-| `qualities` | array<string\|null> | No | Phred quality strings, one per read (`bayesHammer` only; omitted = constant 40). |
-| `qualityOffset` | integer | No | Phred offset of `qualities` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; omitted = determined as hammer does). |
-| `pairedInsertSize` | number | No | Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. With `bayesHammer` the corrected pairs are assembled (see Description). |
-| `pairedInsertSizeDeviation` | number | No | Library insert size deviation (>= 0, default 0); not used by the gap closer. |
-| `pairedOrientation` | string | No | Library orientation `fr` (default, second mate reverse-complemented), `rf`, `ff` or `rr` (io::LibraryOrientation). |
-| `pairedReadIndices` | array<integer> | No | Explicit mate indices into `reads`, flat [mate1, mate2, ...] (even length); omitted = consecutive mates. |
-| `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true): with a paired library the early/late gap closer runs; with the per-k driver settings it is true for the last k and k >= 55 only, and where it is true `earlyTipClipper` does not run (construction.cpp). |
-| `gapCloserMinimalIntersection` | integer | No | `gap_closer.minimal_intersection` (default 10; must be below every k). |
-| `gapCloserWeightThreshold` | number | No | `gap_closer.weight_threshold` (default 2.0): minimal number of read pairs between two tips. |
-| `gapCloserMaxDistToTip` | integer | No | `gap_closer.max_dist_to_tip` (default 5000): depth of the tip neighbourhood. |
-| `avoidRcConnections` | boolean | No | `avoid_rc_connections` (default true): a tip is not joined to itself or its own conjugate. |
-| `gapCloserBeforeRawSimplify` | boolean | No | `gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; exclusive with `gapCloserBeforeSimplify`. |
-| `gapCloserBeforeSimplify` | boolean | No | `gap_closer.before_simplify` (default false): early_gapcloser between the initial cleaning and the simplification cycle. |
-| `gapCloserAfterSimplify` | boolean | No | `gap_closer.after_simplify` (default true): late_gapcloser after the simplification cycle. |
-| `additionalLibraries` | array<object> | No | Further libraries `{insertSize, insertSizeDeviation?, orientation? (fr\|rf\|ff\|rr), readIndices?, type? (paired-end\|hq-mate-pairs\|mate-pairs\|single), separateSingleReads?}` (`--pe2`, ..., `single` = `--s1`, `--s2`, ...). Needs `pairedInsertSize` unless every entry is `single`. With BayesHammer on, the libraries are corrected jointly and must not share a read (give `readIndices`). |
-| `driverIterationSettings` | boolean | No | `spades.py` per-k configuration (default true): `gap_closer_enable` only for the last k and k >= 55, `correct_mismatches` only for the last k; false = every k alike. |
-| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
-| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
-| `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
-| `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
-| `disableRepeatResolution` | boolean | No | spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta. |
-| `pairedSeparateSingleReads` | boolean | No | The reads of no library are a library of their own (`--s1` next to `--pe1`) instead of the single reads of the first paired-end library (`-s`, default false). |
+| `relativeEdgeDisconnector` | boolean | No | red.enabled (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides). |
+| `redDiffMultiplier` | number | No | red.diff_mult (default 20; must be > 1). |
+| `redEdgeSum` | integer | No | red.edge_sum (default 10000): minimal total length of the highly covered neighbourhood. |
+| `redUnconditionalDiffMultiplier` | number | No | red.unconditional_diff_mult (default 0 = off; otherwise > 1). |
+| `complexTipClipper` | boolean | No | complex_tc.enabled (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification. |
+| `complexTipMaxRelativeCoverage` | number | No | complex_tc.max_relative_coverage (default -1 = no relative coverage test). |
+| `complexTipMaxEdgeLength` | integer | No | complex_tc.max_edge_len (default 100). |
+| `complexTipCondition` | string | No | complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used. |
+| `maxFlowEcRemover` | boolean | No | mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k. |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
+| `mfecMaxEcLengthCoefficient` | integer | No | mfec.max_ec_length_coefficient (default 30; max EC length = k + value). |
+| `mfecUniquenessLength` | integer | No | mfec.uniqueness_length (default 1500; must be >= plausibility length). |
+| `mfecPlausibilityLength` | integer | No | mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k). |
+| `relativeCoverageComponentRemover` | boolean | No | rcc.enabled (default false): RelativeCoverageComponentRemover in the post simplification (after rcec, before red). |
+| `rccCoverageGap` | number | No | rcc.coverage_gap (default 5; must be > 1). |
+| `rccMaxLengthCoefficient` | number | No | rcc.max_length_coeff (default 2.0): component length bound = read length * value. |
+| `rccMaxLengthWithTipsCoefficient` | number | No | rcc.max_length_with_tips_coeff (default 3.0; not below max_length_coeff). |
+| `rccMaxVertexCount` | integer | No | rcc.max_vertex_cnt (default 30). |
+| `rccMaxEcLengthCoefficient` | integer | No | rcc.max_ec_length_coefficient (default 30): the longest connecting path must be shorter than k + value. |
+| `rccMaxCoverageCoefficient` | number | No | rcc.max_coverage_coeff (default 2.0; negative = unbounded): no edge may be covered more than the coverage bound times this. |
+| `complexBulgeRemover` | boolean | No | cbr.enabled (default false): ComplexBulgeRemover in the post simplification (after the complex tip clipper, before the tip clipper). |
+| `cbrMaxRelativeLength` | number | No | cbr.max_relative_length (default 5): the component is searched up to k * value. |
+| `cbrMaxLengthDifference` | integer | No | cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit. |
+| `bayesHammer` | boolean | No | Run BayesHammer read error correction (SPAdes spades-hammer, correct_reads_bayes_hammer) before the assembly. Default null = as spades.py: on when qualities are given (FASTQ input; spades.py runs hammer unless --only-assembler and only accepts FASTQ then), off without qualities (FASTA input = the spades-core stage, spades.py --only-assembler). false = --only-assembler. In real spades.py runs (3.15.5, 52 rows, 2-3 libraries) hammer changes the assembly graph in 40 rows. Reads without a solid k-mer or shorter than 21 are dropped. |
+| `qualities` | array<string\|null> | No | Phred quality strings, one per read (bayesHammer only; omitted = constant quality 40). |
+| `qualityOffset` | integer | No | Phred offset of the quality strings (bayesHammer only; spades.py --phred-offset, any value 0..255 as hammer's input_qvoffset - 33 and 64 are the documented ones, 40 was verified on 100 real rows; omitted = determined from the first reads as hammer does). |
+| `pairedInsertSize` | number | No | Paired-end library over the reads (SPAdes --pe1-1/--pe1-2, library insert size): the reads are consecutive mates (read 2i, read 2i + 1) unless pairedReadIndices is given. Omitted = no paired library: the SPAdes GapClosing stage skips itself. Must be > 0. With bayesHammer the mates are corrected by BayesHammer and the corrected pairs (mates whose partner was dropped become single reads) are assembled; pairedReadIndices must then not use a read twice. |
+| `pairedInsertSizeDeviation` | number | No | Library insert size deviation (>= 0, default 0); not used by the gap closer. (default: 0.0) |
+| `pairedOrientation` | string | No | Library orientation: fr (default, second mate reverse-complemented), rf, ff or rr (io::LibraryOrientation). |
+| `pairedReadIndices` | array<integer> | No | Explicit mate indices into reads, flat [mate1, mate2, mate1, mate2, ...] (even length); omitted = consecutive mates. |
+| `gapCloserEnabled` | boolean | No | gap_closer_enable (default true): with a paired library the early_gapcloser / late_gapcloser stages run; with the per-k driver settings it is true for the last k and k >= 55 only, and where it is true earlyTipClipper does not run (construction.cpp). |
+| `gapCloserMinimalIntersection` | integer | No | gap_closer.minimal_intersection (default 10; must be below every k). |
+| `gapCloserWeightThreshold` | number | No | gap_closer.weight_threshold (default 2.0): minimal number of read pairs between two tips. |
+| `gapCloserMaxDistToTip` | integer | No | gap_closer.max_dist_to_tip (default 5000): depth of the tip neighbourhood. |
+| `avoidRcConnections` | boolean | No | avoid_rc_connections (default true): a tip is not joined to itself or its own conjugate. |
+| `gapCloserBeforeRawSimplify` | boolean | No | gap_closer.before_raw_simplify (default true): early_gapcloser before the initial cleaning; exclusive with gapCloserBeforeSimplify. |
+| `gapCloserBeforeSimplify` | boolean | No | gap_closer.before_simplify (default false): early_gapcloser between the initial cleaning and the simplification cycle. |
+| `gapCloserAfterSimplify` | boolean | No | gap_closer.after_simplify (default true): late_gapcloser after the simplification cycle. |
+| `additionalLibraries` | array<object> | No | Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list)} after the first (--pe2, --pe3, ...; type hq-mate-pairs, mate-pairs, or single for --s1, --s2, ... with readIndices = the reads of that library; a dataset of single libraries only needs no pairedInsertSize): GapClosing::run loops over the libraries in order, clearing the tip paired index per library. With bayesHammer every library is corrected jointly (one global k-mer index, as spades-hammer over all --pe/-s files) and the libraries must not share a read (give readIndices). |
+| `driverIterationSettings` | boolean | No | driver_iteration_settings (default true = spades.py): gap_closer_enable only for the last k and k >= 55, correct_mismatches only for the last k (spades_iteration_stage.py); false = every k alike. |
+| `kmerIndexEdgeOrder` | boolean | No | kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder. |
+| `mode` | string | No | spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
+| `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold. |
+| `disableRepeatResolution` | boolean | No | spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta. |
+| `pairedSeparateSingleReads` | boolean | No | The reads of no library are a single-read library of their own (spades.py --s1 next to --pe1) instead of the single reads of the first paired-end library (-s, the default). (default: false) |
 
 ## Output Schema
 

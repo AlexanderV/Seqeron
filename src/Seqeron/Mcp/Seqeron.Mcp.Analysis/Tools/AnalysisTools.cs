@@ -7,12 +7,12 @@ namespace Seqeron.Mcp.Analysis.Tools;
 /// MCP tools wrapping <c>Seqeron.Genomics.Analysis</c>.
 /// </summary>
 [McpServerToolType]
-public class AnalysisTools
+public partial class AnalysisTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private AnalysisTools() { }
 
-    private static DnaSequence RequireDna(string sequence, string paramName)
+    public static DnaSequence RequireDna(string sequence, string paramName)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", paramName);
@@ -648,94 +648,222 @@ public class AnalysisTools
     #region GenomicAnalyzer
 
     [McpServerTool(Name = "find_repeats", Title = "Genome — Repeated Substrings", ReadOnly = true)]
-    [Description("All repeated substrings of length >= minLength in a DNA sequence, with their positions.")]
+    [Description("Repeated substrings of a DNA sequence with all 0-based positions (overlapping occurrences counted, ascending). Default: every distinct substring of length >= minLength occurring at least twice, including all prefixes/suffixes of longer repeats, ordered by the smallest suffix starting with the repeat then by length. maximalOnly=true: only Gusfield maximal repeats (left- and right-diverse: cannot be extended on either side without losing an occurrence; text ends count as distinct), the strings behind REPuter/MUMmer self matches. bothStrands=true: repeat CLASSES over both strands as MUMmer repeat-match / Vmatch -p (a string and its reverse complement are one class, reported as the smaller of the two; positions = forward starts, reversePositions = forward-strand starts of the windows that spell its reverse complement; a palindrome such as GAATTC is a repeat at a single site); the classes are ordered by string. IUPAC input (e.g. N runs of an assembly) is accepted: only A/C/G/T can repeat, a window containing N or another ambiguity code never repeats and an N next to a repeat makes it non-extendable.")]
     public static FindRepeatsResult FindRepeats(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Minimum repeat length.")] int minLength)
+        [Description("Nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive); non-A/C/G/T symbols never repeat.")] string sequence,
+        [Description("Minimum repeat length (>= 1).")] int minLength,
+        [Description("Report only maximal repeats (Gusfield 1997 sec. 7.12; default false = every repeated substring).")] bool maximalOnly = false,
+        [Description("Search both strands: classes of a string and its reverse complement (MUMmer repeat-match default). Default false = forward strand only.")] bool bothStrands = false,
+        CancellationToken cancellationToken = default,
+        [Description("Limit of the output in megabytes (default 512; 0 = no limit): the size of the result (label characters, occurrences, repeats) is computed from the suffix tree before anything is built, and a larger one is REFUSED with the sizes in the message (every repeated substring of a low-complexity sequence is quadratic: poly-A of length 20 000 is 19 998 repeats, 200 M occurrences, 1.9 GB; 50 000 about 12 GB). Raise minLength, set maximalOnly or raise this limit.")] long maxOutputMegabytes = 512)
     {
-        var dna = RequireDna(sequence, nameof(sequence));
+        var nucleotides = RequireIupacDna(sequence, nameof(sequence));
         if (minLength < 1)
             throw new ArgumentOutOfRangeException(nameof(minLength), "Minimum repeat length must be at least 1");
+        if (maxOutputMegabytes < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxOutputMegabytes), "The output limit must be at least 0 (0 = no limit).");
+        var limits = maxOutputMegabytes == 0 ? RepeatOutputLimits.Unlimited : new RepeatOutputLimits(Math.Min(maxOutputMegabytes, long.MaxValue / 1048576) * 1048576);
 
-        var items = GenomicAnalyzer.FindRepeats(dna, minLength)
+        if (bothStrands)
+        {
+            var classes = GenomicAnalyzer.FindRepeatsBothStrands(nucleotides, minLength, maximalOnly, cancellationToken, limits)
+                .Select(r => new RepeatItem(r.Sequence, r.Positions.ToArray(), r.Length, r.Count, r.ReversePositions.ToArray()))
+                .ToArray();
+            return new FindRepeatsResult(classes);
+        }
+
+        var repeats = maximalOnly
+            ? GenomicAnalyzer.FindMaximalRepeats(nucleotides, minLength, limits, cancellationToken)
+            : GenomicAnalyzer.FindRepeats(nucleotides, minLength, limits, cancellationToken);
+        var items = repeats
             .Select(r => new RepeatItem(r.Sequence, r.Positions.ToArray(), r.Length, r.Count))
             .ToArray();
         return new FindRepeatsResult(items);
     }
 
-    [McpServerTool(Name = "find_tandem_repeats", Title = "Genome — Tandem Repeats", ReadOnly = true)]
-    [Description("Consecutive repeating units (e.g., ATGATGATG) of unit-length >= minUnitLength repeated >= minRepetitions times.")]
-    public static FindTandemRepeatsResult FindTandemRepeats(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Minimum repeat-unit length (default 2).")] int minUnitLength = 2,
-        [Description("Minimum number of repetitions (default 2).")] int minRepetitions = 2)
+    [McpServerTool(Name = "find_all_longest_repeats", Title = "Genome — All Longest Repeats", ReadOnly = true)]
+    [Description("EVERY longest repeated substring of a DNA sequence (all length ties; find_longest_repeat returns the leftmost one) with all its 0-based positions (overlapping occurrences counted, ascending), the deepest internal nodes of the suffix tree (Gusfield 1997 sec. 7.1); ordered by first occurrence. bothStrands=true: the longest repeat classes over both strands (a string and its reverse complement are one class, the smaller string is reported; reversePositions = forward-strand starts of the windows that spell its reverse complement), ordered by string. IUPAC input is accepted: only A/C/G/T can repeat, an N run is never a repeat. Items is empty (length 0) when nothing repeats.")]
+    public static FindAllLongestRepeatsResult FindAllLongestRepeats(
+        [Description("Nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive); non-A/C/G/T symbols never repeat.")] string sequence,
+        [Description("Search both strands (default false).")] bool bothStrands = false,
+        CancellationToken cancellationToken = default)
     {
-        var dna = RequireDna(sequence, nameof(sequence));
-        var items = GenomicAnalyzer.FindTandemRepeats(dna, minUnitLength, minRepetitions)
-            .Select(t => new TandemRepeatItem(t.Unit, t.Position, t.Repetitions, t.TotalLength))
+        var nucleotides = RequireIupacDna(sequence, nameof(sequence));
+        RepeatItem[] items = bothStrands
+            ? GenomicAnalyzer.FindAllLongestRepeatsBothStrands(nucleotides, cancellationToken)
+                .Select(r => new RepeatItem(r.Sequence, r.Positions.ToArray(), r.Length, r.Count, r.ReversePositions.ToArray())).ToArray()
+            : GenomicAnalyzer.FindAllLongestRepeats(nucleotides)
+                .Select(r => new RepeatItem(r.Sequence, r.Positions.ToArray(), r.Length, r.Count)).ToArray();
+        return new FindAllLongestRepeatsResult(items, items.Length == 0 ? 0 : items[0].Length);
+    }
+
+    [McpServerTool(Name = "find_longest_common_region_multi", Title = "Genome — Longest Common Substring of Several Sequences", ReadOnly = true)]
+    [Description("The longest substring shared by at least minSupport of N >= 2 nucleotide sequences (the k-common substring problem, Gusfield 1997 sec. 7.6; Rosalind LCSM when minSupport = N), by the canonical generalized suffix tree. EVERY distinct longest string is returned (ordinal order) with its first 0-based occurrence in each sequence (-1 where a sequence does not contain it, possible when minSupport < N) and its support. Only A/C/G/T match (case-insensitive); N and other IUPAC codes end a region. Empty items when no non-empty string is shared by minSupport sequences.")]
+    public static FindLongestCommonRegionMultiResult FindLongestCommonRegionMulti(
+        [Description("At least two nucleotide sequences: A/C/G/T plus IUPAC codes such as N (case-insensitive).")] string[] sequences,
+        [Description("Number of sequences that must contain the substring, 2 .. N (default: all N).")] int? minSupport = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+        if (sequences.Length < 2)
+            throw new ArgumentException("At least two sequences are required.", nameof(sequences));
+        var list = new List<string>(sequences.Length);
+        for (int i = 0; i < sequences.Length; i++)
+            list.Add(RequireIupacDna(sequences[i], $"{nameof(sequences)}[{i}]"));
+        cancellationToken.ThrowIfCancellationRequested();
+        var items = GenomicAnalyzer.FindLongestCommonRegion(list, minSupport)
+            .Select(r => new MultiCommonRegionItem(r.Sequence, r.Positions.ToArray(), r.Length, r.Support))
+            .ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        return new FindLongestCommonRegionMultiResult(items, items.Length == 0 ? 0 : items[0].Length);
+    }
+
+    [McpServerTool(Name = "find_repeat_pairs", Title = "Genome — Maximal Repeated Pairs (repeat-match)", ReadOnly = true)]
+    [Description("Maximal exact repeated PAIRS of a nucleotide sequence on the forward strand (direct repeats) and/or as reverse complements (MUMmer repeat-match default, REPuter): every pair of occurrences that cannot be extended on either side, as the 0-based forward-strand starts of both copies, the length and the spacing (negative when the copies overlap). For a reverse-complement pair the window at secondPosition spells the reverse complement of the window at firstPosition (firstPosition <= secondPosition; equal for a palindromic site). The union of the canonical direct and reverse-complement repeat finders with every length / spacing filter lifted, ordered by (first, second, length), a forward pair before a reverse pair on a tie. Only A/C/G/T match (case-insensitive).")]
+    public static FindRepeatPairsResult FindRepeatPairs(
+        [Description("Nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive); non-A/C/G/T symbols never repeat.")] string sequence,
+        [Description("Minimum repeat length (repeat-match -n; default 5, >= 2).")] int minLength = 5,
+        [Description("Which strands (case-insensitive): Both (default) | Forward | ReverseComplement.")] string strands = "Both")
+    {
+        var nucleotides = RequireIupacDna(sequence, nameof(sequence));
+        var selection = ParseExactEnumName<StrandSelection>(strands, nameof(strands));
+        var items = GenomicAnalyzer.FindRepeatPairs(nucleotides, minLength, selection)
+            .Select(p => new RepeatPairItem(p.FirstPosition, p.SecondPosition, p.Length, p.Spacing, p.IsReverseComplement))
+            .ToArray();
+        return new FindRepeatPairsResult(items);
+    }
+
+    [McpServerTool(Name = "find_tandem_repeats", Title = "Genome — Tandem Repeats", ReadOnly = true)]
+    [Description("Exact tandem repeats (e.g. ATGATGATG): every maximal run of a primitive unit of length minUnitLength..maxUnitLength with >= minRepetitions complete copies, reported once at its left end (ATATATAT = AT x4 at 0, not also ATAT x2); ordered by unit length then start; 0-based. Facade over RepeatFinder.FindMicrosatellites (Kolpakov-Kucherov maximal repetitions). IUPAC input (e.g. N runs of an assembly) is accepted: only units made of A/C/G/T repeat, a window containing N or another ambiguity code never forms a repeat. canonicalRotation=true reports the lexicographically least rotation of each unit (Booth 1980; groups ATG / TGA / GAT) as unit and the unit as spelled in the sequence as originalUnit; position and repetitions are unchanged. Approximate (interrupted) repeats: find_approximate_tandem_repeats (TRF).")]
+    public static FindTandemRepeatsResult FindTandemRepeats(
+        [Description("Nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive). A repeat unit must be spelled with A/C/G/T only, so windows with N never form a repeat.")] string sequence,
+        [Description("Minimum repeat-unit length (default 2, >= 1).")] int minUnitLength = 2,
+        [Description("Minimum number of complete repetitions (default 2, >= 2).")] int minRepetitions = 2,
+        [Description("Optional maximum repeat-unit length (>= minUnitLength); omit for no upper bound (a unit longer than length / minRepetitions can never repeat).")] int? maxUnitLength = null,
+        [Description("Report each unit as its lexicographically least rotation (Booth 1980) instead of the spelling at the run's left end; originalUnit then holds the actual spelling. Default false.")] bool canonicalRotation = false)
+    {
+        var nucleotides = RequireIupacDna(sequence, nameof(sequence));
+        IEnumerable<TandemRepeat> found;
+        if (canonicalRotation)
+            found = GenomicAnalyzer.FindTandemRepeats(nucleotides, minUnitLength, minRepetitions, maxUnitLength ?? int.MaxValue, canonicalRotation: true);
+        else if (maxUnitLength is { } max)
+            found = GenomicAnalyzer.FindTandemRepeats(nucleotides, minUnitLength, minRepetitions, max);
+        else
+            found = GenomicAnalyzer.FindTandemRepeats(nucleotides, minUnitLength, minRepetitions);
+        var items = found
+            .Select(t => new TandemRepeatItem(t.Unit, t.Position, t.Repetitions, t.TotalLength, canonicalRotation ? t.OriginalUnit : null))
             .ToArray();
         return new FindTandemRepeatsResult(items);
     }
 
-    [McpServerTool(Name = "find_motif", Title = "Genome — Find Motif (Suffix Tree)", ReadOnly = true)]
-    [Description("All exact occurrences of a motif (case-insensitive) in a DNA sequence via suffix tree.")]
-    public static MotifPositionsResult FindMotif(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Motif to locate.")] string motif)
-    {
-        var dna = RequireDna(sequence, nameof(sequence));
-        if (string.IsNullOrEmpty(motif))
-            throw new ArgumentException("Motif cannot be null or empty", nameof(motif));
-
-        var positions = GenomicAnalyzer.FindMotif(dna, motif);
-        return new MotifPositionsResult(positions.ToArray());
-    }
-
-    [McpServerTool(Name = "find_known_motifs", Title = "Genome — Search Known Motif Set", ReadOnly = true)]
-    [Description("Search for a user-provided set of motifs simultaneously. Only motifs with at least one hit are returned.")]
-    public static FindKnownMotifsResult FindKnownMotifs(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Set of motifs to search.")] string[] motifs)
-    {
-        var dna = RequireDna(sequence, nameof(sequence));
-        if (motifs is null)
-            throw new ArgumentException("Motifs cannot be null", nameof(motifs));
-
-        var raw = GenomicAnalyzer.FindKnownMotifs(dna, motifs);
-        var matches = new Dictionary<string, int[]>(raw.Count);
-        foreach (var kvp in raw)
-            matches[kvp.Key] = kvp.Value.ToArray();
-        return new FindKnownMotifsResult(matches);
-    }
-
     [McpServerTool(Name = "find_common_regions", Title = "Genome — Common Regions", ReadOnly = true)]
-    [Description("All common regions between two DNA sequences with length >= minLength.")]
+    [Description("Common regions of two DNA sequences. mode RightMaximal (default): for each start in sequence2 the single longest substring (length >= minLength) that also occurs in sequence1, distinct strings once, with the first occurrence in sequence1 - not every common substring. mode MaximalExactMatches / MaximalUniqueReference / MaximalUnique = MUMmer -maxmatch / -mumreference / -mum: every maximal exact match (one entry per pair of occurrences), those whose string is unique in sequence1, those unique in both. strands Forward (default) | ReverseComplement | Both (mummer -r / -b): a reverse region is a substring of sequence1 whose reverse complement occurs in sequence2; positionInSecond is then the forward-strand start of that window (mummer -c convention) and isReverseComplement is true; reverse regions follow the forward ones in the order of the reverse-complemented query. IUPAC input (e.g. N runs of an assembly) is accepted: only A/C/G/T match, an N ends every region. Verified against mummer 3.23 (4716 mode x strand cases).")]
     public static FindCommonRegionsResult FindCommonRegions(
-        [Description("First DNA sequence.")] string sequence1,
-        [Description("Second DNA sequence.")] string sequence2,
-        [Description("Minimum common-region length.")] int minLength)
+        [Description("First nucleotide sequence (the reference): A/C/G/T plus IUPAC codes such as N (case-insensitive).")] string sequence1,
+        [Description("Second nucleotide sequence (the query).")] string sequence2,
+        [Description("Minimum common-region length (mummer -l; >= 1 like find_repeats / find_open_reading_frames; the library treats values below 1 as 1).")] int minLength,
+        [Description("Which regions (case-insensitive): RightMaximal (default) | MaximalExactMatches | MaximalUniqueReference | MaximalUnique.")] string mode = "RightMaximal",
+        [Description("Which strands of sequence2 (case-insensitive): Forward (default) | ReverseComplement | Both.")] string strands = "Forward",
+        CancellationToken cancellationToken = default,
+        [Description("true (default): every region carries its string. false: coordinates only (positionInFirst, positionInSecond, length), no string is built - the cost of mode RightMaximal is then O(n + m + regions) whatever the region lengths (a poly-A pair of length 20 000 has 20 000 regions of average length 10 000: 200 M characters as strings).")] bool includeSequence = true)
     {
-        var dna1 = RequireDna(sequence1, nameof(sequence1));
-        var dna2 = RequireDna(sequence2, nameof(sequence2));
-        var items = GenomicAnalyzer.FindCommonRegions(dna1, dna2, minLength)
-            .Select(r => new CommonRegionItem(r.Sequence, r.PositionInFirst, r.PositionInSecond, r.Length))
+        var s1 = RequireIupacDna(sequence1, nameof(sequence1));
+        var s2 = RequireIupacDna(sequence2, nameof(sequence2));
+        if (minLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(minLength), "Minimum common-region length must be at least 1");
+        var regionMode = ParseExactEnumName<CommonRegionMode>(mode, nameof(mode));
+        var strandSelection = ParseExactEnumName<StrandSelection>(strands, nameof(strands));
+        if (!includeSequence && regionMode == CommonRegionMode.RightMaximal)
+        {
+            // R14-4a: the coordinates-only engine of the library (the suffix automaton, no string)
+            var spans = GenomicAnalyzer.FindCommonRegionSpans(s1, s2, minLength, strandSelection, cancellationToken)
+                .Select(r => new CommonRegionItem(null, r.PositionInFirst, r.PositionInSecond, r.Length, r.IsReverseComplement))
+                .ToArray();
+            return new FindCommonRegionsResult(spans);
+        }
+
+        var items = GenomicAnalyzer.FindCommonRegions(s1, s2, minLength, regionMode, strandSelection, cancellationToken)
+            .Select(r => new CommonRegionItem(includeSequence ? r.Sequence : null, r.PositionInFirst, r.PositionInSecond, r.Length, r.IsReverseComplement))
             .ToArray();
         return new FindCommonRegionsResult(items);
     }
 
-    [McpServerTool(Name = "find_open_reading_frames", Title = "Genome — Open Reading Frames", ReadOnly = true)]
-    [Description("ORFs in all 6 frames (3 forward + 3 reverse-complement) starting ATG and ending TAA/TAG/TGA.")]
-    public static FindOpenReadingFramesResult FindOpenReadingFrames(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Minimum ORF length in nucleotides (default 100).")] int minLength = 100)
+    [McpServerTool(Name = "find_longest_common_region_mismatches", Title = "Genome — Longest Common Region with Mismatches", ReadOnly = true)]
+    [Description("Longest common substring with at most k mismatches (k-mismatch LCS, Flouri et al. 2015; Thankachan et al. 2016): the longest pair of equal-length windows, one of each sequence, that differ in at most maxMismatches positions (Hamming, no gaps); the window may start or end on a mismatch. Ties: smallest start in sequence2, then smallest in sequence1; with maxMismatches = 0 this is find_longest_common_region. strands Forward (default) | ReverseComplement | Both compares sequence1 with the reverse complement of sequence2 (positionInSecond is the forward-strand start; sequence2 is the window of the reverse-complemented sequence2); Both prefers the forward strand on a tie. A symbol other than A/C/G/T (N included) is a mismatch against everything. O(n*m) time. Length 0 and empty strings when no window exists.")]
+    public static LongestCommonRegionMismatchesResult FindLongestCommonRegionMismatches(
+        [Description("First nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive).")] string sequence1,
+        [Description("Second nucleotide sequence.")] string sequence2,
+        [Description("Largest number of mismatching positions in the window pair (>= 0).")] int maxMismatches,
+        [Description("Which strands of sequence2 (case-insensitive): Forward (default) | ReverseComplement | Both.")] string strands = "Forward")
     {
-        var dna = RequireDna(sequence, nameof(sequence));
-        if (minLength < 1)
+        var s1 = RequireIupacDna(sequence1, nameof(sequence1));
+        var s2 = RequireIupacDna(sequence2, nameof(sequence2));
+        if (maxMismatches < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxMismatches), "maxMismatches cannot be negative");
+        var strandSelection = ParseExactEnumName<StrandSelection>(strands, nameof(strands));
+        var r = GenomicAnalyzer.FindLongestCommonRegionWithMismatches(s1, s2, maxMismatches, strandSelection);
+        return new LongestCommonRegionMismatchesResult(r.Sequence1, r.Sequence2, r.PositionInFirst, r.PositionInSecond, r.Length, r.Mismatches, r.IsReverseComplement);
+    }
+
+    [McpServerTool(Name = "find_open_reading_frames", Title = "Genome — Open Reading Frames", ReadOnly = true)]
+    [Description("ORFs in all 6 frames (3 forward + 3 reverse-complement): an ORF runs from a start codon (default ATG) to the first in-frame stop codon of the NCBI genetic code genetic_code (default 1 = Standard: TAA/TAG/TGA), stop included; every in-frame start that reaches a stop is reported, so nested ORFs sharing a stop are all returned (Rosalind ORF). minLength is in nucleotides including the stop (NCBI ORFfinder's -ml excludes it: minLengthExcludesStop). position is the 0-based start in the scanned strand (the input, or its reverse complement when isReverseComplement); start/end are the 0-based inclusive input-strand coordinates. Options (NCBI ORFfinder / COrf): startCodons AtgOnly (default) | GeneticCodeStarts (ATG + the table's alternative initiation codons) | AnySenseCodon (stop-to-stop); nested=false keeps only the most upstream start per stop; includeOpenEnded adds 3'-partial ORFs that reach the sequence end without a stop (isTerminated=false); strand (both|plus|minus, as ORFfinder -strand; alternative to bothStrands=false) restricts the strands. NCBI ORFfinder 0.4.3 options, measured on the binary (1750 runs): ignoreNested (-n: drop an ORF lying completely inside another ORF of any frame or strand; identical spans: the plus-strand ORF goes), regionStart/regionEnd (-b/-e, 1-based inclusive, 0 = to the end; the region is cut out and scanned alone, start/end stay in input coordinates), orfFinderMinLength (-ml: values below 30 become 30, whole codons), allowDualCodingStopTables (-g 27/28/31). isStartPartial marks an ORF that begins within the first 3 nt of the scanned strand or region (ORFfinder '5-partial'; isTerminated=false = 3'-partial). The ORFfinder equivalent is startCodons=GeneticCodeStarts nested=false includeOpenEnded=true minLengthExcludesStop=true orfFinderMinLength=true allowDualCodingStopTables=true; -c (circular) has no effect in the binary and no counterpart here. Without allowDualCodingStopTables tables with dual-coding stops (27, 28, 31) are rejected. IUPAC input (e.g. N runs of an assembly) is accepted: an ambiguous codon ends an ORF only when every concrete codon is a stop, never starts one and is otherwise read through.")]
+    public static FindOpenReadingFramesResult FindOpenReadingFrames(
+        [Description("Nucleotide sequence: A/C/G/T plus IUPAC codes such as N (case-insensitive). An ambiguous codon ends an ORF only when every concrete codon is a stop, is never a start, and is otherwise read through.")] string sequence,
+        [Description("Minimum ORF length in nucleotides, stop codon included unless minLengthExcludesStop (default 100).")] int minLength = 100,
+        [Description("NCBI translation table number whose stop codons end ORFs (default 1 = Standard; e.g. 2 = vertebrate mitochondrial, 11 = bacterial/plastid). One of the NCBI gc.prt tables (1-6, 9-16, 21-33); the dual-coding 27, 28, 31 only with allowDualCodingStopTables.")] int genetic_code = 1,
+        [Description("Start-codon policy (case-insensitive): AtgOnly (default), GeneticCodeStarts (ATG and the alternative initiation codons of genetic_code, e.g. TTG/CTG in table 1), AnySenseCodon (any non-stop codon).")] string startCodons = "AtgOnly",
+        [Description("true (default): report every in-frame start (nested ORFs). false: only the most upstream start per stop codon (NCBI ORFfinder default, EMBOSS getorf).")] bool nested = true,
+        [Description("true: also report ORFs that run to the sequence end without a stop codon (3'-partial, isTerminated=false). Default false.")] bool includeOpenEnded = false,
+        [Description("true: minLength excludes the stop codon (NCBI ORFfinder -ml / EMBOSS getorf -minsize). Default false.")] bool minLengthExcludesStop = false,
+        [Description("true (default): scan both strands; false: forward strand only (see strand).")] bool bothStrands = true,
+        [Description("NCBI ORFfinder -strand: both | plus | minus (case-insensitive). Default null = decided by bothStrands; cannot be combined with bothStrands=false.")] string? strand = null,
+        [Description("NCBI ORFfinder -n true: drop every ORF whose span lies completely inside another reported ORF of any frame/strand (identical spans: the plus-strand ORF is dropped). Default false.")] bool ignoreNested = false,
+        [Description("NCBI ORFfinder -b: 1-based first nucleotide of the searched region (default 1; 0 is read as 1). The region is cut out and scanned as a sequence of its own.")] int regionStart = 1,
+        [Description("NCBI ORFfinder -e: 1-based last nucleotide (inclusive) of the region; 0 (default) or beyond the sequence = to the end. An end below the start is an error.")] int regionEnd = 0,
+        [Description("NCBI ORFfinder -ml rule: minLength below 30 is changed to 30 and used in whole codons (rounded down to a multiple of 3; also lifts the minLength >= 1 check). Default false.")] bool orfFinderMinLength = false,
+        [Description("true: genetic_code 27, 28 and 31 are accepted and the codons the table lists as stops end ORFs (what NCBI ORFfinder -g 27/28/31 does). Default false (rejected).")] bool allowDualCodingStopTables = false,
+        CancellationToken cancellationToken = default)
+    {
+        var nucleotides = RequireIupacDna(sequence, nameof(sequence));
+        if (minLength < 1 && !orfFinderMinLength)
             throw new ArgumentOutOfRangeException(nameof(minLength), "Minimum ORF length must be at least 1");
 
-        var items = GenomicAnalyzer.FindOpenReadingFrames(dna, minLength)
-            .Select(o => new OrfItem(
-                o.Sequence, o.Position, o.Frame, o.IsReverseComplement, o.Length, o.CodonCount))
+        OrfStrands strands;
+        if (strand is null)
+            strands = bothStrands ? OrfStrands.Both : OrfStrands.Plus;
+        else if (!bothStrands)
+            throw new ArgumentException("strand and bothStrands=false are alternatives: give only one of them.", nameof(strand));
+        else
+            strands = strand.ToLowerInvariant() switch
+            {
+                "both" => OrfStrands.Both,
+                "plus" => OrfStrands.Plus,
+                "minus" => OrfStrands.Minus,
+                _ => throw new ArgumentException($"Unknown strand '{strand}': expected both, plus or minus.", nameof(strand)),
+            };
+
+        var options = new OrfSearchOptions
+        {
+            GeneticCode = ResolveGeneticCode(genetic_code),
+            StartCodons = ParseExactEnumName<OrfStartCodons>(startCodons, nameof(startCodons)),
+            NestedOrfs = nested,
+            IncludeOpenEnded = includeOpenEnded,
+            MinLengthExcludesStop = minLengthExcludesStop,
+            Strands = strands,
+            IgnoreNestedOrfs = ignoreNested,
+            RegionStart = regionStart,
+            RegionEnd = regionEnd,
+            OrfFinderMinimumLength = orfFinderMinLength,
+            DualCodingStopsTerminate = allowDualCodingStopTables,
+        };
+
+        var items = GenomicAnalyzer.FindOpenReadingFrames(nucleotides, minLength, options, cancellationToken)
+            .Select(o =>
+            {
+                var (start, end) = o.GetForwardStrandRange(nucleotides.Length);
+                return new OrfItem(o.Sequence, o.Position, o.Frame, o.IsReverseComplement, o.Length, o.CodonCount,
+                    start, end, o.IsTerminated, o.IsStartPartial);
+            })
             .ToArray();
         return new FindOpenReadingFramesResult(items);
     }
@@ -937,7 +1065,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_palindromes", Title = "Repeats — Palindromes (Restriction Sites)", ReadOnly = true)]
-    [Description("Sequences identical to their reverse complement (restriction-site candidates). minLength must be even and >= 4.")]
+    [Description("Sequences identical to their reverse complement (restriction-site candidates). minLength must be even and >= 4. Only A/C/G/T pair: a window containing N or another IUPAC code is never reported (case-insensitive).")]
     public static FindPalindromesResult FindPalindromes(
         [Description("DNA sequence.")] string sequence,
         [Description("Minimum palindrome length, even, >= 4 (default 4).")] int minLength = 4,
@@ -1451,63 +1579,6 @@ public class AnalysisTools
         return new ConsensusResult(consensus);
     }
 
-    [McpServerTool(Name = "generate_emboss_consensus", Title = "Motifs — EMBOSS cons Consensus", ReadOnly = true)]
-    [Description("Scoring-matrix plurality consensus of an alignment, identical to EMBOSS 6.6.0 'cons' (EDNAFULL for nucleotides, EBLOSUM62 for proteins; N/X where no residue reaches the plurality; lower case at or below setcase). Gaps '-', '.', '~' allowed. residueType 'auto' decides the type from the first sequence like cons; padRaggedRows pads shorter rows with trailing gaps like cons (ajSeqsetFill).")]
-    public static ConsensusResult GenerateEmbossConsensus(
-        [Description("At least two aligned sequences (DNA or protein); equal length unless padRaggedRows.")] string[] sequences,
-        [Description("Residue type: 'nucleotide' (default, EDNAFULL, no-consensus N), 'protein' (EBLOSUM62, no-consensus X) or 'auto' (decided from the first sequence as the cons program does).")] string residueType = "nucleotide",
-        [Description("Minimum positive-match weight for a consensus residue (cons -plurality); default half the total sequence weight.")] double? plurality = null,
-        [Description("Required number of identical residues at a position (cons -identity, default 0 = off).")] int identity = 0,
-        [Description("Positive-match weight at or below which the residue is written in lower case (cons -setcase); default half the total sequence weight.")] double? setcase = null,
-        [Description("Optional per-sequence weights (one per sequence, finite, >= 0; default 1.0 each).")] double[]? weights = null,
-        [Description("Pad rows shorter than the longest with trailing '-' gaps (cons ajSeqsetFill) instead of rejecting unequal lengths (default false).")] bool padRaggedRows = false)
-    {
-        if (sequences is null || sequences.Length < 2)
-            throw new ArgumentException("At least two sequences are required", nameof(sequences));
-        var type = (residueType ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "nucleotide" => global::Seqeron.Genomics.Analysis.ConsensusResidueType.Nucleotide,
-            "protein" => global::Seqeron.Genomics.Analysis.ConsensusResidueType.Protein,
-            "auto" => global::Seqeron.Genomics.Analysis.ConsensusResidueType.Auto,
-            _ => throw new ArgumentException("residueType must be 'nucleotide', 'protein' or 'auto'", nameof(residueType)),
-        };
-
-        var consensus = global::Seqeron.Genomics.Analysis.MotifFinder.GenerateEmbossConsensus(
-            sequences, padRaggedRows, type, (float?)plurality, identity, (float?)setcase,
-            weights?.Select(w => (float)w).ToArray());
-        return new ConsensusResult(consensus);
-    }
-
-    [McpServerTool(Name = "generate_decipher_consensus", Title = "Motifs — DECIPHER Consensus", ReadOnly = true)]
-    [Description("Consensus with Bioconductor DECIPHER ConsensusSequence semantics (DNA, RNA or protein): at each position the least frequent characters are dropped while they represent less than 'threshold' of the sequences and the rest are encoded with an IUPAC degeneracy code (DNA/RNA) or B/Z/J/X (protein); noConsensusChar where the consensus carries less than minInformation. Gaps '-'/'.', masks '+'.")]
-    public static ConsensusResult GenerateDecipherConsensus(
-        [Description("Aligned sequences (unequal lengths allowed, as in DECIPHER).")] string[] sequences,
-        [Description("Sequence type: 'dna' (default), 'rna' or 'protein'.")] string sequenceType = "dna",
-        [Description("Fraction of sequence information that may be lost at a position, in [0, 1) (default 0.05).")] double threshold = 0.05,
-        [Description("Split IUPAC degeneracy codes between their residues (default true).")] bool ambiguity = true,
-        [Description("Single character from the alphabet for positions without consensus (default '+').")] string noConsensusChar = "+",
-        [Description("Minimum fraction of information in (0, 1]; default 1 - threshold.")] double? minInformation = null,
-        [Description("DECIPHER includeNonLetters (default false: gaps/masks are counted; true: they are left out, as DECIPHER's own examples show).")] bool includeNonLetters = false,
-        [Description("Count leading/trailing gaps (default false).")] bool includeTerminalGaps = false)
-    {
-        if (sequences is null || sequences.Length == 0)
-            throw new ArgumentException("At least one sequence is required", nameof(sequences));
-        if (noConsensusChar is null || noConsensusChar.Length != 1)
-            throw new ArgumentException("noConsensusChar must be exactly one character", nameof(noConsensusChar));
-        var type = (sequenceType ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "dna" => global::Seqeron.Genomics.Analysis.DecipherSequenceType.Dna,
-            "rna" => global::Seqeron.Genomics.Analysis.DecipherSequenceType.Rna,
-            "protein" or "aa" => global::Seqeron.Genomics.Analysis.DecipherSequenceType.AminoAcid,
-            _ => throw new ArgumentException("sequenceType must be 'dna', 'rna' or 'protein'", nameof(sequenceType)),
-        };
-
-        var consensus = global::Seqeron.Genomics.Analysis.MotifFinder.GenerateDecipherConsensus(
-            sequences, type, threshold, ambiguity, noConsensusChar[0], minInformation,
-            includeNonLetters, includeTerminalGaps);
-        return new ConsensusResult(consensus);
-    }
-
     [McpServerTool(Name = "generate_dumb_consensus", Title = "Motifs — Majority (dumb) Consensus", ReadOnly = true)]
     [Description("Majority-threshold consensus with Biopython SummaryInfo.dumb_consensus semantics: per column the most frequent non-gap residue is emitted if it is unique and its fraction of the non-gap residues is >= threshold, otherwise the ambiguous symbol. Any alphabet, case-sensitive.")]
     public static ConsensusResult GenerateDumbConsensus(
@@ -1598,7 +1669,7 @@ public class AnalysisTools
         {
             if (markovFrequencies.Count == 0)
                 throw new ArgumentException("markovFrequencies must not be empty.", nameof(markovFrequencies));
-            var model = global::Seqeron.Genomics.Analysis.OligoBackgroundModel.MarkovFromOligoFrequencies(
+            var model = global::Seqeron.Genomics.Analysis.PwmBackgroundChain.FromWordFrequencies(
                 markovFrequencies, markovPseudoFrequency, markovStrandInsensitive);
             r = score.HasValue
                 ? global::Seqeron.Genomics.Analysis.MotifFinder.PwmMarkovScorePValue(pwmObj, score.Value, model, options)
@@ -1865,271 +1936,6 @@ public class AnalysisTools
         return new FindRegulatoryElementsBothStrandsResult(items);
     }
 
-    [McpServerTool(Name = "oligo_analysis", Title = "Motifs — RSAT oligo-analysis Significance", ReadOnly = true)]
-    [Description("RSAT oligo-analysis over-representation of the k-mers of one DNA sequence (or a set with extraSequences): occurrences, expected frequency under a background model (equiprobable, input Bernoulli, given Bernoulli, input Markov order m, Markov table, or lexicon), observed/expected ratio and binomial significance occ_P / occ_E / occ_sig; single strand or reverse-complement pairs (-2str); overlapping or non-overlapping (-noov) counts. RSAT options: z-scores with the expected variance and overlap coefficient (-return zscore), pseudo-frequency on expected frequencies (-pseudo), degenerate words with one N or one IUPAC code (-oneN / -onedeg), calibration tables with negative-binomial / Poisson P-values (-calibN / -calib1); protein or free-text input with sequenceType (-seqtype prot|other).")]
-    public static OligoAnalysisResultDto OligoAnalysis(
-        [Description("DNA sequence.")] string sequence,
-        [Description("Oligonucleotide length k (>= 1, default 6).")] int k = 6,
-        [Description("Occurrence threshold (RSAT -lth occ, default 2).")] int minCount = 2,
-        [Description("Background model: 'input' (default, Bernoulli from input), 'equiprobable', 'bernoulli' (needs residueFrequencies), 'markov' (order markovOrder from input), 'markov_table' (needs oligoFrequencies) or 'lexicon' (RSAT -lexicon, k >= 2).")] string background = "input",
-        [Description("Markov order for background 'markov' (>= 0, <= k-2 when > 0; default 1).")] int markovOrder = 1,
-        [Description("Residue probabilities A,C,G,T for background 'bernoulli'.")] double[]? residueFrequencies = null,
-        [Description("(m+1)-mer frequency table for background 'markov_table' (RSAT -bgfile oligos).")] Dictionary<string, double>? oligoFrequencies = null,
-        [Description("Pseudo-frequency in [0,1] for background 'markov_table' (default 0.01).")] double pseudoFrequency = 0.01,
-        [Description("The 'markov_table' frequencies are strand-insensitive pair frequencies (default false).")] bool strandInsensitive = false,
-        [Description("Strands: 'single' (-1str, default) or 'both' (-2str, reverse-complement pairs).")] string strands = "single",
-        [Description("Count overlapping occurrences (-ovlp, default true); false = -noov.")] bool countOverlapping = true,
-        [Description("Additional DNA sequences analysed together with 'sequence' (RSAT multi-sequence input; positions carry sequenceIndices, 0 = 'sequence').")] string[]? extraSequences = null,
-        [Description("Also report RSAT z-scores: expectedVariance, overlapCoefficient, zScore (-return zscore). Default false.")] bool zscore = false,
-        [Description("RSAT -pseudo: pseudo-frequency psi in [0,1] on the expected frequencies, exp_freq = (1 - psi)·exp_freq + psi / possibleOligos per strand (default 0 = off).")] double expectedFrequencyPseudo = 0,
-        [Description("Degenerate words: 'none' (default), 'oneN' (-oneN, one N per word) or 'onedeg' (-onedeg, one IUPAC code R Y W S M K H B V D N per word).")] string degenerate = "none",
-        [Description("RSAT calibration table text (-calibN / -calib1; RSAT fit-distribution layout: word [id] mean sd variance ...). When given, P-values use a negative binomial (mean < variance) or Poisson fitted to the table.")] string? calibrationTable = null,
-        [Description("Calibration mode: 'set' (-calibN, default) or 'sequence' (-calib1, mean and variance multiplied by the number of sequences).")] string calibrationMode = "set",
-        [Description("RSAT -seqtype: 'dna' (default), 'protein' (20-amino-acid alphabet; windows with other residues such as X or * are discarded) or 'other' (any text; alphabet = the observed residues). Protein / other: single strand, no degenerate words or calibration, background input / equiprobable / markov / lexicon; case and white space are folded.")] string sequenceType = "dna")
-    {
-        var seqType = (sequenceType ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "dna" => global::Seqeron.Genomics.Analysis.OligoSequenceType.Dna,
-            "protein" or "prot" => global::Seqeron.Genomics.Analysis.OligoSequenceType.Protein,
-            "other" => global::Seqeron.Genomics.Analysis.OligoSequenceType.Other,
-            _ => throw new ArgumentException("sequenceType must be 'dna', 'protein' or 'other'.", nameof(sequenceType)),
-        };
-        if (seqType != global::Seqeron.Genomics.Analysis.OligoSequenceType.Dna)
-            return OligoAnalysisResidueAlphabet(sequence, k, minCount, background, markovOrder, strands, countOverlapping,
-                extraSequences, zscore, expectedFrequencyPseudo, degenerate, calibrationTable, seqType);
-
-        var dna = RequireDna(sequence, nameof(sequence));
-        if (k < 1)
-            throw new ArgumentOutOfRangeException(nameof(k), "k must be >= 1.");
-        var bg = ToOligoBackground(background, markovOrder, residueFrequencies, oligoFrequencies, pseudoFrequency, strandInsensitive);
-        var mode = ToOligoStrandMode(strands);
-        var degeneracy = ToOligoDegeneracy(degenerate);
-        if (!(expectedFrequencyPseudo >= 0 && expectedFrequencyPseudo <= 1))
-            throw new ArgumentOutOfRangeException(nameof(expectedFrequencyPseudo), "expectedFrequencyPseudo must be in [0, 1].");
-
-        bool extended = (extraSequences is { Length: > 0 }) || zscore || expectedFrequencyPseudo > 0
-                        || degeneracy != global::Seqeron.Genomics.Analysis.OligoDegeneracy.None || calibrationTable is not null
-                        || ReferenceEquals(bg, global::Seqeron.Genomics.Analysis.OligoBackgroundModel.Lexicon);
-        if (!extended)
-        {
-            var r = global::Seqeron.Genomics.Analysis.MotifFinder.DiscoverMotifs(dna, k, minCount, bg, mode, countOverlapping);
-            var items = r.Motifs
-                .Select(m => new OligoMotifItem(
-                    m.Sequence, m.ReverseComplement, m.Count, m.Positions.ToArray(),
-                    m.ExpectedFrequency, m.ExpectedOccurrences, FiniteOrNull(m.Ratio),
-                    m.OccurrenceProbability, m.OccurrenceEValue, m.OccurrenceSignificance))
-                .ToArray();
-            return new OligoAnalysisResultDto(items, r.OligoLength, StrandName(r.Strands), r.CountOverlapping,
-                r.TotalOccurrences, r.TestedPatterns, FiniteOrNull(r.PossibleOligos));
-        }
-
-        var dnaList = new List<DnaSequence> { dna };
-        foreach (var extra in extraSequences ?? Array.Empty<string>())
-            dnaList.Add(RequireDna(extra, nameof(extraSequences)));
-        global::Seqeron.Genomics.Analysis.OligoCalibration? calibration = null;
-        if (calibrationTable is not null)
-        {
-            var calMode = (calibrationMode ?? string.Empty).Trim().ToLowerInvariant() switch
-            {
-                "set" => global::Seqeron.Genomics.Analysis.OligoCalibrationMode.PerSet,
-                "sequence" => global::Seqeron.Genomics.Analysis.OligoCalibrationMode.PerSequence,
-                _ => throw new ArgumentException("calibrationMode must be 'set' or 'sequence'.", nameof(calibrationMode)),
-            };
-            try
-            {
-                calibration = global::Seqeron.Genomics.Analysis.OligoCalibration.Parse(calibrationTable, calMode);
-            }
-            catch (FormatException e)
-            {
-                throw new ArgumentException(e.Message, nameof(calibrationTable), e);
-            }
-        }
-
-        var report = global::Seqeron.Genomics.Analysis.MotifFinder.AnalyzeOligos(dnaList, k,
-            new global::Seqeron.Genomics.Analysis.OligoAnalysisOptions
-            {
-                MinCount = minCount,
-                Background = bg,
-                Strands = mode,
-                CountOverlapping = countOverlapping,
-                PseudoFrequency = expectedFrequencyPseudo,
-                Degeneracy = degeneracy,
-                Calibration = calibration,
-            });
-        // Patterns without a valid expected frequency (RSAT "NA", not tested) are omitted.
-        var extendedItems = ToOligoMotifItems(report, zscore, includeVariance: zscore || calibration is not null);
-        return new OligoAnalysisResultDto(extendedItems, report.OligoLength, StrandName(report.Strands), report.CountOverlapping,
-            report.TotalOccurrences, report.TestedPatterns, FiniteOrNull(report.PossibleOligos))
-        {
-            SequenceCount = report.SequenceCount,
-            Degenerate = DegeneracyName(degeneracy) ?? "none",
-        };
-    }
-
-    // oligo_analysis with sequenceType 'protein' / 'other' (RSAT -seqtype prot|other): MotifFinder.AnalyzeOligoStrings.
-    private static OligoAnalysisResultDto OligoAnalysisResidueAlphabet(
-        string sequence, int k, int minCount, string background, int markovOrder, string strands, bool countOverlapping,
-        string[]? extraSequences, bool zscore, double expectedFrequencyPseudo, string degenerate, string? calibrationTable,
-        global::Seqeron.Genomics.Analysis.OligoSequenceType seqType)
-    {
-        if (string.IsNullOrWhiteSpace(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty.", nameof(sequence));
-        if (k < 1)
-            throw new ArgumentOutOfRangeException(nameof(k), "k must be >= 1.");
-        if (!(expectedFrequencyPseudo >= 0 && expectedFrequencyPseudo <= 1))
-            throw new ArgumentOutOfRangeException(nameof(expectedFrequencyPseudo), "expectedFrequencyPseudo must be in [0, 1].");
-        string type = seqType == global::Seqeron.Genomics.Analysis.OligoSequenceType.Protein ? "protein" : "other";
-        if (calibrationTable is not null)
-            throw new ArgumentException($"Calibration tables are DNA word tables; not available for sequenceType '{type}'.", nameof(calibrationTable));
-        if (!string.Equals((degenerate ?? "none").Trim(), "none", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"Degenerate words use IUPAC nucleotide codes; not available for sequenceType '{type}'.", nameof(degenerate));
-        var bgName = (background ?? string.Empty).Trim().ToLowerInvariant();
-        if (bgName is not ("input" or "equiprobable" or "markov" or "lexicon"))
-            throw new ArgumentException($"sequenceType '{type}' supports background 'input', 'equiprobable', 'markov' or 'lexicon'.", nameof(background));
-        var bg = ToOligoBackground(bgName, markovOrder, null, null, 0.01, false);
-        var mode = ToOligoStrandMode(strands);
-        if (mode == global::Seqeron.Genomics.Analysis.OligoStrandMode.Both)
-            throw new ArgumentException($"sequenceType '{type}' counts a single strand (RSAT -seqtype {type}).", nameof(strands));
-
-        var list = new List<string> { sequence };
-        foreach (var extra in extraSequences ?? Array.Empty<string>())
-        {
-            if (extra is null)
-                throw new ArgumentException("extraSequences cannot contain null.", nameof(extraSequences));
-            list.Add(extra);
-        }
-
-        var report = global::Seqeron.Genomics.Analysis.MotifFinder.AnalyzeOligoStrings(list, k,
-            new global::Seqeron.Genomics.Analysis.OligoAnalysisOptions
-            {
-                MinCount = minCount,
-                Background = bg,
-                CountOverlapping = countOverlapping,
-                PseudoFrequency = expectedFrequencyPseudo,
-                SequenceType = seqType,
-            });
-        // Single strand only (checked above), so every ReverseComplement is null.
-        var items = ToOligoMotifItems(report, zscore, includeVariance: zscore);
-        return new OligoAnalysisResultDto(items, report.OligoLength, StrandName(report.Strands), report.CountOverlapping,
-            report.TotalOccurrences, report.TestedPatterns, FiniteOrNull(report.PossibleOligos))
-        {
-            SequenceCount = report.SequenceCount,
-            Degenerate = "none",
-            SequenceType = type,
-            AlphabetSize = report.AlphabetSize,
-        };
-    }
-
-    [McpServerTool(Name = "dyad_analysis", Title = "Motifs — RSAT dyad-analysis (Spaced Dyads)", ReadOnly = true)]
-    [Description("RSAT dyad-analysis: over-represented spaced dyads M1 n{s} M2 (two monads of length m separated by s unspecified residues, s in [minSpacing, maxSpacing]) in DNA sequences — any dyad, direct repeats (dr), inverted repeats (ir) or both (rep); expected frequency from the input monad frequencies (or a monad / dyad frequency table), expected occurrences, z-score, and binomial significance occ_P / occ_E / occ_sig over the T_s possible positions. RSAT defaults: m = 3, spacing 0-20, both strands, non-overlapping counts.")]
-    public static DyadAnalysisResultDto DyadAnalysis(
-        [Description("DNA sequences.")] string[] sequences,
-        [Description("Monad length m (RSAT -l, >= 1, default 3).")] int monadLength = 3,
-        [Description("Minimal spacing (>= 0, default 0).")] int minSpacing = 0,
-        [Description("Maximal spacing (>= minSpacing, default 20).")] int maxSpacing = 20,
-        [Description("Dyad type: 'any' (default), 'dr' (direct repeats), 'ir' (inverted repeats) or 'rep' (both).")] string dyadType = "any",
-        [Description("Strands: 'both' (-2str, default; reverse-complement pairs) or 'single' (-1str).")] string strands = "both",
-        [Description("Count overlapping occurrences (-ovlp); default false = RSAT -noov.")] bool countOverlapping = false,
-        [Description("Occurrence threshold (RSAT -lth occ, default 1); <= 0 tests every combination of observed monads (RSAT without a threshold).")] int minCount = 1,
-        [Description("Background: 'monads' (default, input monad frequencies), 'monad_table' (needs monadFrequencies, RSAT -mncf) or 'dyad_table' (needs dyadFrequencies, RSAT -expfreq).")] string background = "monads",
-        [Description("Monad -> expected frequency, for background 'monad_table'.")] Dictionary<string, double>? monadFrequencies = null,
-        [Description("Dyad (RSAT notation, e.g. 'acgn{4}tta') -> expected single-strand frequency, for background 'dyad_table'.")] Dictionary<string, double>? dyadFrequencies = null)
-    {
-        if (sequences is null || sequences.Length == 0)
-            throw new ArgumentException("At least one sequence is required", nameof(sequences));
-        if (monadLength < 1)
-            throw new ArgumentOutOfRangeException(nameof(monadLength), "monadLength must be >= 1.");
-        if (minSpacing < 0 || maxSpacing < minSpacing)
-            throw new ArgumentOutOfRangeException(nameof(maxSpacing), "Spacings must satisfy 0 <= minSpacing <= maxSpacing.");
-        var dnaList = sequences.Select(s => RequireDna(s, nameof(sequences))).ToList();
-        var type = (dyadType ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "any" => global::Seqeron.Genomics.Analysis.DyadType.Any,
-            "dr" => global::Seqeron.Genomics.Analysis.DyadType.DirectRepeat,
-            "ir" => global::Seqeron.Genomics.Analysis.DyadType.InvertedRepeat,
-            "rep" => global::Seqeron.Genomics.Analysis.DyadType.Repeat,
-            _ => throw new ArgumentException("dyadType must be 'any', 'dr', 'ir' or 'rep'.", nameof(dyadType)),
-        };
-        var bg = (background ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "monads" => global::Seqeron.Genomics.Analysis.DyadBackgroundModel.Monads,
-            "monad_table" => monadFrequencies is { Count: > 0 }
-                ? global::Seqeron.Genomics.Analysis.DyadBackgroundModel.MonadFrequencies(monadFrequencies)
-                : throw new ArgumentException("Background 'monad_table' requires monadFrequencies.", nameof(monadFrequencies)),
-            "dyad_table" => dyadFrequencies is { Count: > 0 }
-                ? global::Seqeron.Genomics.Analysis.DyadBackgroundModel.DyadFrequencies(dyadFrequencies)
-                : throw new ArgumentException("Background 'dyad_table' requires dyadFrequencies.", nameof(dyadFrequencies)),
-            _ => throw new ArgumentException("Background must be 'monads', 'monad_table' or 'dyad_table'.", nameof(background)),
-        };
-
-        var r = global::Seqeron.Genomics.Analysis.MotifFinder.AnalyzeDyads(dnaList, new global::Seqeron.Genomics.Analysis.DyadAnalysisOptions
-        {
-            MonadLength = monadLength,
-            MinSpacing = minSpacing,
-            MaxSpacing = maxSpacing,
-            Type = type,
-            Strands = ToOligoStrandMode(strands),
-            CountOverlapping = countOverlapping,
-            MinCount = minCount,
-            Background = bg,
-        });
-        var items = r.Dyads.Select(d => new DyadItem(
-                d.Pattern, d.FirstMonad, d.Spacing, d.SecondMonad, d.ReverseComplement, d.Occurrences, d.Overlaps,
-                d.Positions.Select(p => p.SequenceIndex).ToArray(), d.Positions.Select(p => p.Position).ToArray(),
-                d.ObservedFrequency, FiniteOrNull(d.ExpectedFrequency), FiniteOrNull(d.ExpectedOccurrences),
-                FiniteOrNull(d.ExpectedVariance), d.OverlapCoefficient, FiniteOrNull(d.ZScore), d.Ratio,
-                FiniteOrNull(d.OccurrenceProbability), FiniteOrNull(d.OccurrenceEValue), FiniteOrNull(d.OccurrenceSignificance),
-                d.IsDirectRepeat, d.IsReversePalindrome, d.ExpectedFromMonads))
-            .ToArray();
-        var spacings = r.Spacings.Select(s => new DyadSpacingItem(s.Spacing, s.PossiblePositions, s.Occurrences, s.Overlaps)).ToArray();
-        return new DyadAnalysisResultDto(items, r.MonadLength, r.MinSpacing, r.MaxSpacing, dyadType!.Trim().ToLowerInvariant(),
-            StrandName(r.Strands), r.CountOverlapping, r.SequenceCount, r.MonadOccurrences, spacings, r.TestedPatterns,
-            FiniteOrNull(r.PossibleDyads));
-    }
-
-    [McpServerTool(Name = "shared_motifs_significance", Title = "Motifs — Shared Motifs Significance (RSAT)", ReadOnly = true)]
-    [Description("RSAT oligo-analysis matching-sequence statistics: k-mers (or reverse-complement pairs) present in at least minSequences of the input DNA sequences, with expected matching sequences exp_ms and binomial significance ms_P / ms_E / ms_sig under a background model; optionally degenerate words with one N or one IUPAC code (-oneN / -onedeg).")]
-    public static SharedMotifSignificanceResult SharedMotifsSignificance(
-        [Description("DNA sequences.")] string[] sequences,
-        [Description("Word length k (>= 1, default 6).")] int k = 6,
-        [Description("Matching-sequence quorum (RSAT -lth mseq, >= 1, default 2).")] int minSequences = 2,
-        [Description("Background model: 'input' (default), 'equiprobable', 'bernoulli' (needs residueFrequencies), 'markov' (order markovOrder) or 'markov_table' (needs oligoFrequencies).")] string background = "input",
-        [Description("Markov order for background 'markov' (default 1).")] int markovOrder = 1,
-        [Description("Residue probabilities A,C,G,T for background 'bernoulli'.")] double[]? residueFrequencies = null,
-        [Description("(m+1)-mer frequency table for background 'markov_table'.")] Dictionary<string, double>? oligoFrequencies = null,
-        [Description("Pseudo-frequency in [0,1] for background 'markov_table' (default 0.01).")] double pseudoFrequency = 0.01,
-        [Description("The 'markov_table' frequencies are strand-insensitive pair frequencies (default false).")] bool strandInsensitive = false,
-        [Description("Strands: 'single' (default) or 'both' (reverse-complement pairs).")] string strands = "single",
-        [Description("Degenerate words: 'none' (default), 'oneN' (-oneN, one N per word) or 'onedeg' (-onedeg, one IUPAC code R Y W S M K H B V D N per word); a sequence matches a degenerate word when one of its k-mers matches it.")] string degenerate = "none")
-    {
-        if (sequences is null || sequences.Length == 0)
-            throw new ArgumentException("At least one sequence is required", nameof(sequences));
-        if (k < 1)
-            throw new ArgumentOutOfRangeException(nameof(k), "k must be >= 1.");
-        if (minSequences < 1)
-            throw new ArgumentOutOfRangeException(nameof(minSequences), "minSequences must be >= 1.");
-        var degeneracy = ToOligoDegeneracy(degenerate);
-
-        var dnaList = sequences.Select(s => RequireDna(s, nameof(sequences))).ToList();
-        var bg = ToOligoBackground(background, markovOrder, residueFrequencies, oligoFrequencies, pseudoFrequency, strandInsensitive);
-        var mode = ToOligoStrandMode(strands);
-
-        var r = degeneracy == global::Seqeron.Genomics.Analysis.OligoDegeneracy.None
-            ? global::Seqeron.Genomics.Analysis.MotifFinder.FindSharedMotifs(dnaList, k, minSequences, bg, mode)
-            : global::Seqeron.Genomics.Analysis.MotifFinder.FindSharedMotifs(dnaList, k, minSequences, bg, mode, 0.0, degeneracy);
-        var items = r.Motifs
-            .Select(m => new SharedMotifSignificanceItem(
-                m.Sequence, m.ReverseComplement, m.SequenceIndices.ToArray(), m.Prevalence,
-                m.ExpectedFrequency, m.ExpectedMatchingSequences, m.MatchingSequenceProbability,
-                FiniteOrNull(m.MatchingSequenceEValue), FiniteOrNull(m.MatchingSequenceSignificance)))
-            .ToArray();
-        return new SharedMotifSignificanceResult(items, r.OligoLength, StrandName(r.Strands), r.SequenceCount,
-            r.PossiblePositions, FiniteOrNull(r.PossibleOligos))
-        {
-            Degenerate = DegeneracyName(degeneracy),
-        };
-    }
-
     private static global::Seqeron.Genomics.Analysis.PositionWeightMatrix RequirePwm(PwmInput pwm)
     {
         if (pwm is null)
@@ -2140,87 +1946,8 @@ public class AnalysisTools
         return new global::Seqeron.Genomics.Analysis.PositionWeightMatrix(matrix2d, pwm.Length);
     }
 
-    private static global::Seqeron.Genomics.Analysis.OligoBackgroundModel ToOligoBackground(
-        string background, int markovOrder, double[]? residueFrequencies,
-        Dictionary<string, double>? oligoFrequencies, double pseudoFrequency, bool strandInsensitive)
-    {
-        switch ((background ?? string.Empty).Trim().ToLowerInvariant())
-        {
-            case "input":
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.BernoulliFromInput;
-            case "equiprobable":
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.Equiprobable;
-            case "bernoulli":
-                if (residueFrequencies is null || residueFrequencies.Length != 4)
-                    throw new ArgumentException("Background 'bernoulli' requires 4 residueFrequencies (A,C,G,T).", nameof(residueFrequencies));
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.Bernoulli(residueFrequencies);
-            case "markov":
-                if (markovOrder < 0)
-                    throw new ArgumentOutOfRangeException(nameof(markovOrder), "markovOrder must be >= 0.");
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.MarkovFromInput(markovOrder);
-            case "lexicon":
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.Lexicon;
-            case "markov_table":
-                if (oligoFrequencies is null || oligoFrequencies.Count == 0)
-                    throw new ArgumentException("Background 'markov_table' requires oligoFrequencies.", nameof(oligoFrequencies));
-                return global::Seqeron.Genomics.Analysis.OligoBackgroundModel.MarkovFromOligoFrequencies(
-                    oligoFrequencies, pseudoFrequency, strandInsensitive);
-            default:
-                throw new ArgumentException(
-                    "Background must be 'input', 'equiprobable', 'bernoulli', 'markov', 'markov_table' or 'lexicon'.", nameof(background));
-        }
-    }
-
-    private static global::Seqeron.Genomics.Analysis.OligoDegeneracy ToOligoDegeneracy(string degenerate)
-        => (degenerate ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "none" => global::Seqeron.Genomics.Analysis.OligoDegeneracy.None,
-            "onen" => global::Seqeron.Genomics.Analysis.OligoDegeneracy.OneN,
-            "onedeg" => global::Seqeron.Genomics.Analysis.OligoDegeneracy.OneDegenerate,
-            _ => throw new ArgumentException("degenerate must be 'none', 'oneN' or 'onedeg'.", nameof(degenerate)),
-        };
-
-    private static string? DegeneracyName(global::Seqeron.Genomics.Analysis.OligoDegeneracy degeneracy) => degeneracy switch
-    {
-        global::Seqeron.Genomics.Analysis.OligoDegeneracy.OneN => "oneN",
-        global::Seqeron.Genomics.Analysis.OligoDegeneracy.OneDegenerate => "onedeg",
-        _ => null,
-    };
-
-    // AnalyzeOligos / AnalyzeOligoStrings rows → DTO; rows without a valid expected frequency (RSAT "NA", not tested) are omitted.
-    private static OligoMotifItem[] ToOligoMotifItems(
-        global::Seqeron.Genomics.Analysis.OligoAnalysisReport report, bool zscore, bool includeVariance)
-        => report.Patterns
-            .Where(p => p.FittedDistribution != global::Seqeron.Genomics.Analysis.OligoFittedDistribution.None)
-            .Select(p => new OligoMotifItem(
-                p.Pattern, p.ReverseComplement, p.Occurrences, p.Positions.Select(o => o.Position).ToArray(),
-                p.ExpectedFrequency, p.ExpectedOccurrences, FiniteOrNull(p.Ratio),
-                p.OccurrenceProbability, p.OccurrenceEValue, p.OccurrenceSignificance)
-            {
-                SequenceIndices = p.Positions.Select(o => o.SequenceIndex).ToArray(),
-                Overlaps = p.Overlaps,
-                ObservedFrequency = p.ObservedFrequency,
-                ExpectedVariance = includeVariance ? FiniteOrNull(p.ExpectedVariance) : null,
-                OverlapCoefficient = zscore ? FiniteOrNull(p.OverlapCoefficient) : null,
-                ZScore = zscore ? FiniteOrNull(p.ZScore) : null,
-                FittedDistribution = p.FittedDistribution.ToString(),
-                LexiconSegmentation = p.LexiconSegmentation is { } seg ? $"{seg.Prefix}|{seg.Suffix}" : null,
-            })
-            .ToArray();
-
-    private static global::Seqeron.Genomics.Analysis.OligoStrandMode ToOligoStrandMode(string strands)
-        => (strands ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "single" => global::Seqeron.Genomics.Analysis.OligoStrandMode.Single,
-            "both" => global::Seqeron.Genomics.Analysis.OligoStrandMode.Both,
-            _ => throw new ArgumentException("Strands must be 'single' or 'both'.", nameof(strands)),
-        };
-
-    private static string StrandName(global::Seqeron.Genomics.Analysis.OligoStrandMode mode)
-        => mode == global::Seqeron.Genomics.Analysis.OligoStrandMode.Both ? "both" : "single";
-
     // JSON has no representation for ±∞ / NaN; such values (beyond the double range) map to null.
-    private static double? FiniteOrNull(double value) => double.IsFinite(value) ? value : null;
+    public static double? FiniteOrNull(double value) => double.IsFinite(value) ? value : null;
 
     private static double[][] MatrixToJagged(double[,] matrix, int rows, int cols)
     {
@@ -2957,7 +2684,7 @@ public class AnalysisTools
     }
 
     // Accepts A/C/G/T + IUPAC ambiguity codes (N, R, Y, …) for tools whose algorithm handles them (sdust).
-    private static string RequireIupacDna(string sequence, string paramName)
+    public static string RequireIupacDna(string sequence, string paramName)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", paramName);

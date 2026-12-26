@@ -2,6 +2,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using Seqeron.Genomics.Chromosome;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
+using NucmerOptions = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerOptions;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 

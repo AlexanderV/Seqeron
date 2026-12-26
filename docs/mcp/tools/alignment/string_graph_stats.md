@@ -27,7 +27,7 @@ SGA SGGraphStatsVisitor on an explicit string graph: vertices (reads), edges (se
 |-----------|------|----------|-------------|
 | `nodeCount` | integer | Yes | Number of oriented nodes (2 per read when doubleStranded). |
 | `edges` | array | Yes | Dovetail edges {from, to, overhang, overlap}. |
-| `doubleStranded` | boolean | No | Two oriented nodes per read (default true). (default: true) |
+| `doubleStranded` | boolean | No | Two oriented nodes per read (default true). |
 
 ## Output Schema
 

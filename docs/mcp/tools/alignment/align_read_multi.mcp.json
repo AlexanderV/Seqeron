@@ -20,123 +20,141 @@
       },
       "includeReverseComplement": {
         "type": "boolean",
-        "description": "Also align the read's reverse complement (default true; false = --norc). (default: true)"
+        "description": "Also align the read's reverse complement (default true; false = --norc).",
+        "default": true
       },
       "quality": {
         "type": "string",
-        "description": "Optional FASTQ quality string of the read (same length). (default: null)"
+        "description": "Optional FASTQ quality string of the read (same length)."
       },
       "phredOffset": {
         "type": "integer",
-        "description": "ASCII offset of quality: 33 (default) or 64. (default: 33)"
+        "description": "ASCII offset of quality: 33 (default) or 64.",
+        "default": 33
       },
       "readName": {
         "type": "string",
-        "description": "Read name for the per-read random seed (part before '/'). (default: null)"
+        "description": "Read name for the per-read random seed (part before '/')."
       },
       "reportLimit": {
         "type": "integer",
-        "description": "-k: report up to this many alignments (>= 1). Omit for the default -M mode. (default: null)"
+        "description": "-k: report up to this many alignments (>= 1). Omit for the default -M mode."
       },
       "reportAll": {
         "type": "boolean",
-        "description": "-a: report all alignments (overrides reportLimit). (default: false)"
+        "description": "-a: report all alignments (overrides reportLimit).",
+        "default": false
       },
       "seedMismatches": {
         "type": "integer",
-        "description": "-N seed mismatches, 0 (default) or 1. (default: 0)"
+        "description": "-N seed mismatches, 0 (default) or 1.",
+        "default": 0
       },
       "dpad": {
         "type": "integer",
-        "description": "--dpad (omit for 15). (default: null)"
+        "description": "--dpad (omit for 15)."
       },
       "placementMode": {
         "type": "string",
-        "description": "Placement model: 'end-to-end' (default) or 'local' (--local). (default: \"end-to-end\")"
+        "description": "Placement model: 'end-to-end' (default) or 'local' (--local).",
+        "default": "end-to-end"
       },
       "readGapOpen": {
         "type": "integer",
-        "description": "--rdg open penalty (default 5). (default: 5)"
+        "description": "--rdg open penalty (default 5).",
+        "default": 5
       },
       "readGapExtend": {
         "type": "integer",
-        "description": "--rdg extension (default 3). (default: 3)"
+        "description": "--rdg extension (default 3).",
+        "default": 3
       },
       "refGapOpen": {
         "type": "integer",
-        "description": "--rfg open penalty (default 5). (default: 5)"
+        "description": "--rfg open penalty (default 5).",
+        "default": 5
       },
       "refGapExtend": {
         "type": "integer",
-        "description": "--rfg extension (default 3). (default: 3)"
+        "description": "--rfg extension (default 3).",
+        "default": 3
       },
       "maxMismatchPenalty": {
         "type": "integer",
-        "description": "--mp maximum mismatch penalty (default 6). (default: 6)"
+        "description": "--mp maximum mismatch penalty (default 6).",
+        "default": 6
       },
       "minMismatchPenalty": {
         "type": "integer",
-        "description": "--mp minimum mismatch penalty (default 2). (default: 2)"
+        "description": "--mp minimum mismatch penalty (default 2).",
+        "default": 2
       },
       "nPenalty": {
         "type": "integer",
-        "description": "--np (default 1). (default: 1)"
+        "description": "--np (default 1).",
+        "default": 1
       },
       "gapBarrier": {
         "type": "integer",
-        "description": "--gbar (default 4). (default: 4)"
+        "description": "--gbar (default 4).",
+        "default": 4
       },
       "matchBonus": {
         "type": "integer",
-        "description": "--ma (local only; default 2). (default: null)"
+        "description": "--ma (local only; default 2)."
       },
       "scoreMin": {
         "type": "string",
-        "description": "--score-min function 'T,constant,coefficient'; omit for the mode default. (default: null)"
+        "description": "--score-min function 'T,constant,coefficient'; omit for the mode default."
       },
       "nCeil": {
         "type": "string",
-        "description": "--n-ceil function (see align_read); omit for L,0,0.15. (default: null)"
+        "description": "--n-ceil function (see align_read); omit for L,0,0.15."
       },
       "ignoreQuals": {
         "type": "boolean",
-        "description": "--ignore-quals (default false). (default: false)"
+        "description": "--ignore-quals (default false).",
+        "default": false
       },
       "seedLength": {
         "type": "integer",
-        "description": "-L seed length 1..32 (omit for the preset). (default: null)"
+        "description": "-L seed length 1..32 (omit for the preset)."
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D (omit for the preset). (default: null)"
+        "description": "-D (omit for the preset)."
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R (omit for the preset). (default: null)"
+        "description": "-R (omit for the preset)."
       },
       "globalSeed": {
         "type": "integer",
-        "description": "--seed global random seed (default 0). (default: 0)"
+        "description": "--seed global random seed (default 0).",
+        "default": 0
       },
       "preset": {
         "type": "string",
-        "description": "Bowtie 2 preset ('very-fast' .. 'very-sensitive', optionally with the -local suffix). (default: null)"
+        "description": "Bowtie 2 preset ('very-fast' .. 'very-sensitive', optionally with the -local suffix)."
       },
       "seedInterval": {
         "type": "string",
-        "description": "-i as a function 'T,constant,coefficient'. (default: null)"
+        "description": "-i as a function 'T,constant,coefficient'."
       },
       "noForward": {
         "type": "boolean",
-        "description": "--nofw (default false). (default: false)"
+        "description": "--nofw (default false).",
+        "default": false
       },
       "exactUpFront": {
         "type": "boolean",
-        "description": "false = --no-exact-upfront (default true). (default: true)"
+        "description": "false = --no-exact-upfront (default true).",
+        "default": true
       },
       "oneMismatchUpFront": {
         "type": "boolean",
-        "description": "false = --no-1mm-upfront (default true). (default: true)"
+        "description": "false = --no-1mm-upfront (default true).",
+        "default": true
       }
     },
     "required": [

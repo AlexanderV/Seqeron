@@ -20,7 +20,7 @@ This is distinct from [codon_adaptation_index](codon_adaptation_index.md), which
 
 ## Core Documentation Reference
 
-- Source: [CodonOptimizer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonOptimizer.cs) `CalculateCAI` → `CodonUsageAnalyzer.CalculateCai` core
+- Source: [CodonOptimizer.cs#L1260](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonOptimizer.cs#L1260) `CalculateCAI` → `CodonUsageAnalyzer.CalculateCai` core
 
 ## Input Schema
 

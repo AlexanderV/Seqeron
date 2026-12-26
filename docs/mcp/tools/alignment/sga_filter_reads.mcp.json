@@ -16,35 +16,43 @@
       },
       "kmerLength": {
         "type": "integer",
-        "description": "-k k-mer length of the k-mer check (default 27)."
+        "description": "-k k-mer length of the k-mer check (default 27).",
+        "default": 27
       },
       "kmerThreshold": {
         "type": "integer",
-        "description": "-x k-mer threshold: every k-mer must occur more than this many times (default 3)."
+        "description": "-x k-mer threshold: every k-mer must occur more than this many times (default 3).",
+        "default": 3
       },
       "checkKmer": {
         "type": "boolean",
-        "description": "false = --no-kmer-check (default true)."
+        "description": "false = --no-kmer-check (default true).",
+        "default": true
       },
       "kmerBothStrand": {
         "type": "boolean",
-        "description": "--kmer-both-strand: minimum of the forward and reverse-complement counts instead of their sum (default false)."
+        "description": "--kmer-both-strand: minimum of the forward and reverse-complement counts instead of their sum (default false).",
+        "default": false
       },
       "checkDuplicates": {
         "type": "boolean",
-        "description": "false = --no-duplicate-check (default true)."
+        "description": "false = --no-duplicate-check (default true).",
+        "default": true
       },
       "substringOnly": {
         "type": "boolean",
-        "description": "--substring-only: remove only substring reads, keep full-length duplicates (default false)."
+        "description": "--substring-only: remove only substring reads, keep full-length duplicates (default false).",
+        "default": false
       },
       "checkHomopolymer": {
         "type": "boolean",
-        "description": "--homopolymer-check (default false)."
+        "description": "--homopolymer-check (default false).",
+        "default": false
       },
       "checkLowComplexity": {
         "type": "boolean",
-        "description": "--low-complexity-check (default false)."
+        "description": "--low-complexity-check (default false).",
+        "default": false
       }
     },
     "required": [

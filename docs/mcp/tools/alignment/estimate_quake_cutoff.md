@@ -22,10 +22,10 @@ Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts a
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `counts` | array | Yes | Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit. |
-| `ratio` | integer | No | Likelihood ratio goal of the cut-off (quake.py --ratio). (default: 200) |
-| `sampleSize` | integer | No | Maximum number of counts used (cov_model.py samples 30000). (default: 30000) |
-| `integerCounts` | boolean | No | Quake `--int`: counts are integers >= 1 and the `cov_model.r` histogram model is fitted (Pareto error component, cut-off = smallest integer in 1..40 below the ratio). (default: false) |
-| `kmers` | array | No | Quake `--gc`: the canonical k-mer of every count (same length as `counts`, all of length k >= 3); one cut-off is fitted per AT count (15000 counts per bin). |
+| `ratio` | integer | No | Likelihood ratio goal of the cut-off (quake.py --ratio, default 200). (default: 200) |
+| `sampleSize` | integer | No | Maximum number of counts used (cov_model.py samples 30000; 15000 per AT bin with kmers). (default: 30000) |
+| `integerCounts` | boolean | No | Quake --int: counts are integers >= 1 and the cov_model.r histogram model is fitted. (default: false) |
+| `kmers` | array | No | Quake --gc: the canonical k-mer of every count (same length as counts, all of the same length k >= 3); fits one cut-off per AT count. |
 
 ## Output Schema
 

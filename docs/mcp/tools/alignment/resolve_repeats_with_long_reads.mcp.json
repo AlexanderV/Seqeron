@@ -6,17 +6,17 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37",
-  "description": "Velvet Rock Band long-read repeat resolution on the de Bruijn graph: long reads are tracked along the unitigs and unique nodes connected by >= longMultCutoff consistent reads are joined through the repeat nodes between them.",
+  "description": "Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). This runs on Velvet's node graph with its own node, arc and passage-marker objects (readCoherentGraph.c on the explicit graph, long reads not counted into the coverage, Velvet's roadmap marker order, then the single Pebble round of run2.c); Every option not given takes velvetg 1.2.10's value (since R24a: graph cleaning on, -cov_cutoff auto only for -exp_cov auto, coverage_mask 1 so uncovered positions are lower case, the packaged binary's cleanUpRedundancy read); with these defaults it equals the real velvetg on the default-option -short/-long corpus (tools/review/oracles/B10/velvet_default_real_oracle.py). Not modelled: the consensus of the aligned long reads (a TODO in the source); references, -longPaired, -max_coverage and -conserveLong are on resolve_repeats_with_read_pairs.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "longReads": {
         "type": "array",
-        "description": "Long reads tracked along the graph (Velvet velveth -long)."
+        "description": "Long reads that are tracked along the graph (Velvet velveth -long)."
       },
       "k": {
         "type": "integer",
-        "description": "k-mer size (>= 2)."
+        "description": "k-mer size (>= 2, odd recommended)."
       },
       "expectedCoverage": {
         "type": "number",
@@ -24,47 +24,55 @@
       },
       "shortReads": {
         "type": "array",
-        "description": "Optional short reads contributing to the graph and its coverage (velveth -short)."
+        "description": "Optional short reads that contribute to the graph and its coverage (velveth -short)."
       },
       "longMultCutoff": {
         "type": "integer",
-        "description": "Velvet -long_mult_cutoff (default 2)."
+        "description": "Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.",
+        "default": 2
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Contigs shorter than this are dropped (default 0)."
+        "description": "Contigs shorter than this are dropped (default 0).",
+        "default": 0
       },
       "longCoverageCutoff": {
         "type": "number",
-        "description": "Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed first (negative = off, default)."
+        "description": "Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default).",
+        "default": -1
       },
       "coverageCutoff": {
         "type": "number",
-        "description": "Velvet -cov_cutoff. Omitted = not given (no removal, except that -exp_cov auto implies -cov_cutoff auto); 0 = no removal."
+        "description": "Velvet -cov_cutoff: omitted = option not given (-exp_cov auto then implies auto); 0 = no removal."
       },
       "cleanGraph": {
         "type": "boolean",
-        "description": "Velvet's graph cleaning (tip clipping, Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw graph."
+        "description": "Velvet's graph cleaning (tip clipping, Tour Bus, clipTipsHard). Default true as velvetg; false = the raw graph.",
+        "default": true
       },
       "autoCoverageCutoff": {
         "type": "boolean",
-        "description": "Velvet -cov_cutoff auto when coverageCutoff is omitted. Omitted = on exactly when expectedCoverage is omitted (-exp_cov auto); false = never."
+        "description": "Velvet -cov_cutoff auto (cut-off = estimated coverage / 2) when coverageCutoff is omitted. Omitted = on exactly when expectedCoverage is omitted (-exp_cov auto); false = never."
       },
       "coverageMask": {
         "type": "integer",
-        "description": "Velvet -coverage_mask (default 1 as velvetg; 0 = off): regions covered by fewer read positions are lower case."
+        "description": "Velvet -coverage_mask (default 1 as velvetg; 0 = off): regions of a contig covered by fewer read positions are returned in lower case; long-read markers count.",
+        "default": 1
       },
       "velvethHashLength": {
         "type": "boolean",
-        "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default true since R21a (false = k as given; an even k is then an error)."
+        "description": "Use the hash length velveth really uses (run.c: k above 31 -> 31, even k -> k-1); default true since R21a (velveth always does this); false = k as given (an even k then throws).",
+        "default": true
       },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
-        "description": "The packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text."
+        "description": "Reproduce the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text.",
+        "default": true
       },
       "minPairCount": {
         "type": "integer",
-        "description": "Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round."
+        "description": "Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round that follows Rock Band.",
+        "default": 5
       }
     },
     "required": [

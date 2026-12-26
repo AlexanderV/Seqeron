@@ -1,6 +1,6 @@
 # bundle_mate_edges
 
-Edge bundling of Huson, Reinert & Myers 2002 (section 2.2): mate-edges between the same two contig ends whose lengths agree within 3 sigma are combined into one edge by inverse-variance weighting.
+Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges between the same two contig ends: repeatedly take a median-length edge e (lower median for an even count), bundle every remaining edge within 3 sigma(e) of l(e) with it; bundle length = sum(l/sigma^2)/sum(1/sigma^2), sigma = 1/sqrt(sum(1/sigma^2)), weight = sum of weights. Use mateEdgeLength-style per-pair lengths l(e) = m - (l(B) - p1(f)) - p1(g) as input; a bundle's length rounded and its weight are the gapSize and weight of a scaffold_contigs link.
 
 ## Overview
 
@@ -14,9 +14,7 @@ Edge bundling of Huson, Reinert & Myers 2002 (section 2.2): mate-edges between t
 
 ## Description
 
-Edge bundling of Huson, Reinert & Myers 2002 (section 2.2): mate-edges between the same two contig ends whose lengths agree within 3 sigma are combined into one edge by inverse-variance weighting.
-
-Procedure (verbatim from the paper): greedily choose a median-length mate-edge e of the remaining set, bundle all edges within 3 sigma(e) of l(e) with it, repeat on the rest. The paper does not say which middle edge is the median for an even count; the lower one is taken (stable on input order). A bundle's length rounded to an integer and its weight are the `gapSize` and `weight` of a `scaffold_contigs` link.
+Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges between the same two contig ends: repeatedly take a median-length edge e (lower median for an even count), bundle every remaining edge within 3 sigma(e) of l(e) with it; bundle length = sum(l/sigma^2)/sum(1/sigma^2), sigma = 1/sqrt(sum(1/sigma^2)), weight = sum of weights. Use mateEdgeLength-style per-pair lengths l(e) = m - (l(B) - p1(f)) - p1(g) as input; a bundle's length rounded and its weight are the gapSize and weight of a scaffold_contigs link.
 
 ## Core Documentation Reference
 
@@ -27,7 +25,7 @@ Procedure (verbatim from the paper): greedily choose a median-length mate-edge e
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `edges` | array<object> | Yes | Mate-edges `{length, stdDev (> 0), weight? (>= 1, default 1)}`; `length` per pair is l(e) = m - (l(B) - p1(f)) - p1(g) (section 2.1). |
+| `edges` | array<object> | Yes | Mate-edges {length, stdDev (> 0), weight? (>= 1, default 1)}. |
 
 ## Output Schema
 

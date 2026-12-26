@@ -26,7 +26,7 @@ Bowtie 2 minimum valid alignment score of a read of the given length: the --scor
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `readLength` | integer | Yes | Read length (>= 0). |
-| `scoreMin` | string | No | --score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6. (default: null) |
+| `scoreMin` | string | No | --score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6. |
 
 ## Output Schema
 

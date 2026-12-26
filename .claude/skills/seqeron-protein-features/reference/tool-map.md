@@ -51,6 +51,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | `hmmsearch` | `Plan7ProfileHmm.HmmSearch` | Any HMMER3 profile text against many sequences, with the options of `hmmsearch` (`cutoff="ga"` for Pfam). 1-based coordinates. | `hmmsearch.md` |
 | `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Domains with an exact PROSITE pattern: C2H2 zinc finger, WD signature, kinase ATP site, P-loop. | `find_protein_domains.md` |
 | `find_protein_motifs` | `ProteinMotifFinder.FindCommonMotifs` | Common protein sequence motifs. | `find_protein_motifs.md` |
+| `fuzzpro` | X | EMBOSS fuzzpro (PROSITE-like exact protein pattern search) | `GenomicAnalyzer.FindProteinPatternHits` |
 | `scan_prosite_database` | `ProteinMotifFinder.FindPrositeEntryMatches` | All patterns and profiles of a local `prosite.dat` (`databasePath`; `skipFrequent=true` leaves out unspecific motifs; `accessions` selects entries; `scanProfiles=false` leaves out the profiles). | `scan_prosite_database.md` |
 | `scan_prosite_profile` | `ProteinMotifFinder.ReadPrositeProfile` | One caller-supplied generalized profile: `pfsearch` / `pfscan` matches, no post-processing |
 | `find_motif_by_prosite` | `ProteinMotifFinder.FindMotifByProsite` | Scan a PROSITE pattern in a protein (`prositePattern`, `motifName`). | `find_motif_by_prosite.md` |

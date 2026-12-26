@@ -1,6 +1,6 @@
 # find_common_regions
 
-Find common substrings between two DNA sequences.
+Right-maximal common regions (longest shared substring per start position in `sequence2`) between two DNA sequences.
 
 ## Overview
 
@@ -15,28 +15,32 @@ Find common substrings between two DNA sequences.
 ## Description
 
 For each start position in `sequence2`, finds the **single longest** contiguous substring of
-length ≥ `minLength` that also occurs in `sequence1`, located via a suffix tree. Distinct such
-substrings are reported once, with the first occurrence position in `sequence1` and the start
-position in `sequence2`. Shorter prefixes sharing a start position with a longer match are not
-reported. `minLength` below 1 is treated as 1. Both inputs must be valid DNA.
+length ≥ `minLength` that also occurs in `sequence1`, located with the matching statistics of the suffix automaton of the reverse of `sequence1` (O(n + m), no suffix tree; B09 F291). Distinct such substrings are reported once, with the **first (lowest)** occurrence
+position in `sequence1` and the start position in `sequence2`. Shorter prefixes sharing a start position with a longer match are not
+reported. `minLength` must be at least 1 (the library treats a value below 1 as 1; the tool refuses it like `find_repeats` and `find_open_reading_frames`). Both inputs must be valid DNA.
+
+**Modes, strands, IUPAC input.** `mode` selects `RightMaximal` (default), `MaximalExactMatches` (`mummer -maxmatch`), `MaximalUniqueReference` (`-mumreference`) or `MaximalUnique` (`-mum`); `strands` `Forward` / `ReverseComplement` / `Both` (`mummer -r` / `-b`, `-c` position convention). Verified against mummer 3.23 on 4716 mode x strand cases. Only A/C/G/T match; N ends every region.
 
 ## Core Documentation Reference
 
-- Source: [GenomicAnalyzer.cs#L306](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GenomicAnalyzer.cs#L306)
+- Source: [GenomicAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GenomicAnalyzer.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `sequence1` | string | Yes | First DNA sequence (min length 1) |
-| `sequence2` | string | Yes | Second DNA sequence (min length 1) |
-| `minLength` | integer | Yes | Minimum common-region length |
+| `sequence1` | string | Yes | First nucleotide sequence (the reference): A/C/G/T plus IUPAC codes such as N (case-insensitive). |
+| `sequence2` | string | Yes | Second nucleotide sequence (the query). |
+| `minLength` | integer | Yes | Minimum common-region length (mummer -l; >= 1 like find_repeats / find_open_reading_frames; the library treats values below 1 as 1). |
+| `mode` | string | No | Which regions (case-insensitive): RightMaximal (default) \| MaximalExactMatches \| MaximalUniqueReference \| MaximalUnique. |
+| `strands` | string | No | Which strands of sequence2 (case-insensitive): Forward (default) \| ReverseComplement \| Both. |
+| `includeSequence` | boolean | No | true (default): every region carries its string. false: coordinates only (positionInFirst, positionInSecond, length), no string is built - the cost of mode RightMaximal is then O(n + m + regions) whatever the region lengths (a poly-A pair of length 20 000 has 20 000 regions of average length 10 000: 200 M characters as strings). |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Regions: `sequence, positionInFirst, positionInSecond, length` |
+| `items` | array | Regions: `sequence` (omitted when `includeSequence` is false), `positionInFirst, positionInSecond, length` |
 
 ## Errors
 
@@ -44,6 +48,7 @@ reported. `minLength` below 1 is treated as 1. Both inputs must be valid DNA.
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1001 | Invalid DNA sequence |
+| 1002 | Minimum common-region length must be at least 1 |
 
 ## Examples
 
@@ -67,7 +72,7 @@ reported. `minLength` below 1 is treated as 1. Both inputs must be valid DNA.
 
 ## Performance
 
-- **Time Complexity:** O(n + m·log m). **Space Complexity:** O(n) for the suffix tree.
+- **Time Complexity:** O(n + m) for the matching statistics plus the size of the reported strings (Σ|region|; `includeSequence = false` removes it). poly-A of length 20 000 against itself: 99.6 s / 1.5 GB with the former suffix-tree engine, 5 ms for the coordinates and 231 ms with the strings now.
 
 ## See Also
 

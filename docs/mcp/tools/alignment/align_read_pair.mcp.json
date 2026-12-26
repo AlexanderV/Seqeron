@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignReadPair",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L499",
-  "description": "Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate for a concordant / discordant pair; a mate reported as unpaired inside a pair (YT:Z:UP) carries no XS (null) although its MAPQ uses the second-best score, and when both mates are reported unpaired each flag carries the mate-reverse bit 0x20 (SAM 97 / 145 / 81 / 161) as the real binary writes them. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false. Reads (or mates) of 2000 or more bases take the checkpointed backtrace of Bowtie 2 (cminlen 2000, cpow2 4; square mini-fills, --tri for triangles). Presets, -i function types, --ignore-quals, --mp, --np, --n-ceil, -I/-X, --fr/--rf/--ff, --no-mixed, --no-discordant, --dovetail, --no-contain, --no-overlap and --local were compared with the real bowtie2 2.5.2 on 2,112 FASTQ pairs over 22 option sets (0 differences). When the mate listed first has no seed hit in a round, the second mate gets no seeds in that round (bt2_search.cpp `done[mate] = true; break;`), exactly as the real binary. R20c: reportLimit (-k) / reportAll (-a) return every SAM record of the pair in records (concordant pairs ordered by summed score with ties shuffled, mate 1 then mate 2 per pair, 0x100 and MAPQ 255 on the non-primary ones; without a concordant pair the discordant pair or all unpaired records of mate 1 followed by those of mate 2); noForward / noReverse = --nofw / --norc applied per mate through its orientation; seedMismatches = -N. Compared field by field (FLAG, POS, MAPQ, CIGAR, PNEXT, TLEN, AS, XS, YS, XN, XM, XO, XG, NM, MD, ZS, YT) with real bowtie2 2.5.2 on the frozen R20c corpus.",
+  "description": "Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source). When one mate fails the N / score / length filter (more Ns than --n-ceil, a --local mate too short for the minimum score, length 1) the pair is searched with the single-read parameters (no 1.2 interval boost, no -D / -R halving, random source seeded by mate 1 only), the filtered mate is the opposite mate of extendSeedsPaired (no mate rescue, the anchor is reported unpaired) and the result is kind = unpaired with the other mate null; when both mates are filtered aligned = false. R20c: reportLimit (-k) / reportAll (-a) return every SAM record of the pair in records (concordant pairs ordered by summed score with ties shuffled, mate 1 then mate 2 per pair, 0x100 and MAPQ 255 on the non-primary ones; without a concordant pair the discordant pair or all unpaired records of mate 1 followed by those of mate 2); noForward / noReverse = --nofw / --norc applied per mate through its orientation; seedMismatches = -N. Compared field by field (FLAG, POS, MAPQ, CIGAR, PNEXT, TLEN, AS, XS, YS, XN, XM, XO, XG, NM, MD, ZS, YT) with real bowtie2 2.5.2 on the frozen R20c corpus.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,135 +24,158 @@
       },
       "name1": {
         "type": "string",
-        "description": "Name of mate 1 (read seed; part before '/'). (default: \"\")"
+        "description": "Name of mate 1 (read seed; part before '/').",
+        "default": ""
       },
       "name2": {
         "type": "string",
-        "description": "Name of mate 2. (default: \"\")"
+        "description": "Name of mate 2.",
+        "default": ""
       },
       "quality1": {
         "type": "string",
-        "description": "Phred+33 qualities of mate 1 (same length) or omit. (default: null)"
+        "description": "Phred+33 qualities of mate 1 (same length) or omit."
       },
       "quality2": {
         "type": "string",
-        "description": "Phred+33 qualities of mate 2 or omit. (default: null)"
+        "description": "Phred+33 qualities of mate 2 or omit."
       },
       "minFragment": {
         "type": "integer",
-        "description": "-I minimum fragment length (default 0). (default: 0)"
+        "description": "-I minimum fragment length (default 0).",
+        "default": 0
       },
       "maxFragment": {
         "type": "integer",
-        "description": "-X maximum fragment length (default 500). (default: 500)"
+        "description": "-X maximum fragment length (default 500).",
+        "default": 500
       },
       "orientation": {
         "type": "string",
-        "description": "Mate orientation 'fr' (default), 'rf', 'ff' or 'rr'. (default: \"fr\")"
+        "description": "Mate orientation 'fr' (default), 'rf', 'ff' or 'rr'.",
+        "default": "fr"
       },
       "dovetail": {
         "type": "boolean",
-        "description": "--dovetail (default false). (default: false)"
+        "description": "--dovetail (default false).",
+        "default": false
       },
       "contain": {
         "type": "boolean",
-        "description": "false = --no-contain (default true). (default: true)"
+        "description": "false = --no-contain (default true).",
+        "default": true
       },
       "overlap": {
         "type": "boolean",
-        "description": "false = --no-overlap (default true). (default: true)"
+        "description": "false = --no-overlap (default true).",
+        "default": true
       },
       "mixed": {
         "type": "boolean",
-        "description": "false = --no-mixed: no unpaired mate alignments (default true). (default: true)"
+        "description": "false = --no-mixed: no unpaired mate alignments (default true).",
+        "default": true
       },
       "discordant": {
         "type": "boolean",
-        "description": "false = --no-discordant (default true). (default: true)"
+        "description": "false = --no-discordant (default true).",
+        "default": true
       },
       "seedLength": {
         "type": "integer",
-        "description": "-L seed length 1..32 (omit for the mode preset: 22 end-to-end, 20 local). (default: null)"
+        "description": "-L seed length 1..32 (omit for the mode preset: 22 end-to-end, 20 local)."
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D (omit for the preset value, 15 for the default sensitive preset; halved for pairs). (default: null)"
+        "description": "-D (omit for the preset value, 15 for the default sensitive preset; halved for pairs)."
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs). (default: null)"
+        "description": "-R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs)."
       },
       "globalSeed": {
         "type": "integer",
-        "description": "--seed global random seed (default 0). (default: 0)"
+        "description": "--seed global random seed (default 0).",
+        "default": 0
       },
       "placementMode": {
         "type": "string",
-        "description": "Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local: soft-clipped mates, --ma 2, --score-min G,20,8, TLEN over the soft-clipped coordinates). (default: \"end-to-end\")"
+        "description": "Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local: soft-clipped mates, --ma 2, --score-min G,20,8, TLEN over the soft-clipped coordinates).",
+        "default": "end-to-end"
       },
       "seedIntervalCoefficient": {
         "type": "number",
-        "description": "-i S,1,C coefficient of the seed interval (omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null)"
+        "description": "-i S,1,C coefficient of the seed interval (omit for the mode preset: 1.15 end-to-end, 0.75 local)."
       },
       "checkpointMinLength": {
         "type": "integer",
-        "description": "--cp-min (cminlen, heuristic; default 2000): reads of at least this many bases use the checkpointed fill and the mini-fill backtrace (aligner_bt.cpp) instead of the full-matrix backtrace; int.MaxValue disables it. (default: 2000)"
+        "description": "--cp-min (cminlen; default 2000): mates of at least this many bases use the checkpointed fill and the mini-fill backtrace; int.MaxValue disables it.",
+        "default": 2000
       },
       "checkpointPow2": {
         "type": "integer",
-        "description": "--cp-ival (cpow2, heuristic; default 4): a checkpoint every 2^n diagonals / rows / columns, 1..16. (default: 4)"
+        "description": "--cp-ival (cpow2; default 4): a checkpoint every 2^n diagonals / rows / columns, 1..16.",
+        "default": 4
       },
       "checkpointTriangles": {
         "type": "boolean",
-        "description": "--tri (doTri, heuristic; default false): triangular instead of square mini-fills in the checkpointed backtrace. (default: false)"
+        "description": "--tri (doTri; default false): triangular instead of square mini-fills.",
+        "default": false
       },
       "preset": {
         "type": "string",
-        "description": "Bowtie 2 preset: 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix; without the suffix it follows placementMode. Sets -D, -R, -L, -i; explicit seedLength / failStreak / reseeds / seedInterval override it. (default: null)"
+        "description": "Bowtie 2 preset: 'very-fast', 'fast', 'sensitive' (default), 'very-sensitive', each also with the '-local' suffix; without the suffix it follows placementMode. Sets -D, -R, -L, -i; explicit seedLength / failStreak / reseeds / seedInterval override it."
       },
       "seedInterval": {
         "type": "string",
-        "description": "-i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6' or 'S,1,0.5'. Overrides seedIntervalCoefficient. (default: null)"
+        "description": "-i as a Bowtie 2 function 'T,constant,coefficient' (T = C/L/S/G; missing parts keep the preset's values), e.g. 'C,6' or 'S,1,0.5'. Overrides seedIntervalCoefficient."
       },
       "ignoreQuals": {
         "type": "boolean",
-        "description": "--ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false)"
+        "description": "--ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false).",
+        "default": false
       },
       "maxMismatchPenalty": {
         "type": "integer",
-        "description": "--mp maximum mismatch penalty (default 6). (default: 6)"
+        "description": "--mp maximum mismatch penalty (default 6).",
+        "default": 6
       },
       "minMismatchPenalty": {
         "type": "integer",
-        "description": "--mp minimum mismatch penalty (default 2). (default: 2)"
+        "description": "--mp minimum mismatch penalty (default 2).",
+        "default": 2
       },
       "nPenalty": {
         "type": "integer",
-        "description": "--np penalty of a column with an N (default 1). (default: 1)"
+        "description": "--np penalty of a column with an N (default 1).",
+        "default": 1
       },
       "nCeil": {
         "type": "string",
-        "description": "--n-ceil function (Bowtie 2 forms, see align_read); omit for L,0,0.15. (default: null)"
+        "description": "--n-ceil function (Bowtie 2 forms, see align_read); omit for L,0,0.15."
       },
       "reportLimit": {
         "type": "integer",
-        "description": "-k: report up to this many alignments per pair (>= 1): concordant pairs (or, without one, each mate's alignments) as records. Omit for the default -M mode. (default: null)"
+        "description": "-k: report up to this many alignments per pair (>= 1): concordant pairs (or, without one, each mate's alignments) as records. Omit for the default -M mode."
       },
       "reportAll": {
         "type": "boolean",
-        "description": "-a: report all alignments (overrides reportLimit). (default: false)"
+        "description": "-a: report all alignments (overrides reportLimit).",
+        "default": false
       },
       "noForward": {
         "type": "boolean",
-        "description": "--nofw: do not align the forward version of the reads; for a pair it is applied to each mate through its orientation (mate 1 forward in --fr: --nofw skips mate 1's forward strand and mate 2's reverse strand). (default: false)"
+        "description": "--nofw: do not align the forward version of the reads; for a pair it is applied to each mate through its orientation (mate 1 forward in --fr: --nofw skips mate 1's forward strand and mate 2's reverse strand).",
+        "default": false
       },
       "noReverse": {
         "type": "boolean",
-        "description": "--norc: do not align the reverse-complement version of the reads (applied to each mate through its orientation). (default: false)"
+        "description": "--norc: do not align the reverse-complement version of the reads (applied to each mate through its orientation).",
+        "default": false
       },
       "seedMismatches": {
         "type": "integer",
-        "description": "-N seed mismatches, 0 (default) or 1. (default: 0)"
+        "description": "-N seed mismatches, 0 (default) or 1.",
+        "default": 0
       }
     },
     "required": [

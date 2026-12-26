@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateStats",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1450",
-  "description": "Compute assembly statistics (N50, longest contig, total length, read accounting) for a precomputed list of contigs.",
+  "description": "Computes assembly statistics for a precomputed list of contigs: N50 (QUAST N50: shortest contig of the fewest longest contigs covering at least 50% of the total length), longest contig, total length, and the read accounting (TotalReads; AssembledReads = reads that lie in the contigs, defaulting to totalReads when not supplied).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,11 +16,11 @@
       },
       "totalReads": {
         "type": "integer",
-        "description": "Total number of input reads (used to fill totalReads)."
+        "description": "Total number of input reads (used to fill TotalReads)."
       },
       "assembledReads": {
         "type": "integer",
-        "description": "Optional number of reads that lie in the contigs, in [0, totalReads]; default totalReads (0 when there are no contigs)."
+        "description": "Optional number of reads that lie in the contigs, in [0, totalReads] (default: totalReads)."
       }
     },
     "required": [

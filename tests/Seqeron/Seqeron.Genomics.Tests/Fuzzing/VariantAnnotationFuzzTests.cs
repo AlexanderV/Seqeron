@@ -360,6 +360,7 @@ public class VariantAnnotationFuzzTests
 
             AssertDefaultModeRejectsOnlyRefMismatch(variant,
                 () => AssertWellFormed(PredictFunctionalImpact(variant, t, RefWindow, RefStart)));
+            AssertWellFormed(PredictFunctionalImpact(WithGenomeReference(variant), t, RefWindow, RefStart));
         }
     }
 
@@ -476,6 +477,7 @@ public class VariantAnnotationFuzzTests
 
             AssertDefaultModeRejectsOnlyRefMismatch(variant,
                 () => Annotate(new[] { variant }, transcripts, RefWindow, RefStart).Should().ContainSingle());
+            Annotate(new[] { WithGenomeReference(variant) }, transcripts, RefWindow, RefStart).Should().ContainSingle();
         }
     }
 
@@ -497,6 +499,17 @@ public class VariantAnnotationFuzzTests
         else
             call.Should().NotThrow();
     }
+
+    // The record with every stated REF base inside the window replaced by the genome's base: accepted by the default mode.
+    private static Variant WithGenomeReference(Variant variant) =>
+        variant.Reference == "-" ? variant : variant with
+        {
+            Reference = new(variant.Reference.Select((c, i) =>
+            {
+                long offset = (long)variant.Position + i - RefStart;
+                return offset >= 0 && offset < RefWindow.Length ? RefWindow[(int)offset] : c;
+            }).ToArray()),
+        };
 
     // Local mirror of the engine's internal coding-consequence predicate (the
     // source method is private). Kept in lockstep with VariantAnnotator

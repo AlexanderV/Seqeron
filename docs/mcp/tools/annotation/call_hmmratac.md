@@ -18,7 +18,7 @@ Ports `macs3 hmmratac` (3.1.0, `hmmratac_cmd.py`): the fragment-length EM (`HMMR
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.HmmRatac.cs#L315](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315)
+- Source: [EpigeneticsAnalyzer.HmmRatac.cs#L316](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L316)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

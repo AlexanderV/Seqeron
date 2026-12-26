@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.FitSpadesKmerCoverageModel",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L80",
-  "description": "SPAdes k-mer coverage model (KMerCoverageModel::Fit + GenomicInfoFiller): EM fit of the (k+1)-mer coverage histogram with a Nelder-Mead M step; returns the erroneous-connection bound ec_bound, the fitted mean coverage, the low threshold and the genome size.",
+  "description": "SPAdes k-mer coverage model (GenomicInfoFiller + KMerCoverageModel::Fit, ablab/spades v3.15.5 kmer_coverage_model.cpp, genomic_info_filler.cpp, math/smooth.hpp): the (k+1)-mer coverage histogram (element c-1 = number of k-mer records of coverage c, two records per canonical (k+1)-mer; from the reads when `histogram` is omitted) is smoothed (Tukey 3RS3R), the valley and the first maximum after it give the start values, and an EM loop with a Nelder-Mead M step (NLopt LN_NELDERMEAD, ftol/xtol 1e-8) fits a mixture of a Pareto-type error component and up to 10 copy-number skew-normal components (zeta weights). Returns the erroneous-connection bound ecBound (cb auto), the fitted mean coverage (estimatedMean, 0 when not converged), the low threshold, the genome size estimate and trustedBound (only with useCoverageThreshold). fitted = false when the histogram has at most 10 coverage values (SPAdes stops with 'Invalid kmer coverage histogram').",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,7 +16,7 @@
       },
       "reads": {
         "type": "array",
-        "description": "Reads for the histogram (when histogram is omitted)."
+        "description": "Reads for the histogram (used when histogram is omitted)."
       },
       "k": {
         "type": "integer",
@@ -45,10 +45,9 @@
       },
       "averageReadLength": {
         "type": "number",
-        "description": "Average read length (only with useCoverageThreshold)."
+        "description": "Average read length (only with useCoverageThreshold; default: mean length of reads)."
       }
-    },
-    "required": []
+    }
   },
   "outputSchema": {
     "type": "object",

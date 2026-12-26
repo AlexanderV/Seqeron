@@ -5,6 +5,73 @@ using SuffixTree.Esa.External;
 namespace SuffixTree.Esa.Tests.External;
 
 /// <summary>A scratch directory of one test (deleted with it).</summary>
+/// <summary>The memory gate A1 (RssAnon at most 320 MB) reads the whole process, and in a test run that process is the test host.</summary>
+internal static class HostMemory
+{
+    /// <summary>Returns to the system what earlier tests left behind, so that the figure of the next build is the builder's and not their garbage.</summary>
+    internal static void Settle() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+    /// <summary>
+    /// The managed heap once it has stopped changing, for a figure that is the difference of two readings. <c>GC.GetTotalMemory(true)</c> is content with a change under
+    /// 5 % of the heap, so what earlier tests left (objects with a finalizer above all) can be counted in the first reading and be gone at the second.
+    /// </summary>
+    internal static long SettledHeapBytes()
+    {
+        long previous = long.MaxValue, current = 0;
+        for (int pass = 0; pass < 10; pass++)
+        {
+            Settle();
+            GC.WaitForPendingFinalizers();
+            Settle();
+            current = GC.GetTotalMemory(forceFullCollection: false);
+            if (Math.Abs(current - previous) < 1024) break;
+            previous = current;
+        }
+
+        return current;
+    }
+
+    /// <summary>
+    /// The live bytes of every heap, as the collector recorded them at a settling collection. <see cref="SettledHeapBytes"/> reads the heap after that collection and so
+    /// also counts what other threads of the test host have allocated since (kilobytes, in either direction between two readings); this record does not, so a
+    /// difference of two readings is good to a few hundred bytes.
+    /// </summary>
+    internal static long SettledRecordedBytes()
+    {
+        _ = SettledHeapBytes();
+        long live = 0;
+        foreach (GCGenerationInfo generation in GC.GetGCMemoryInfo(GCKind.FullBlocking).GenerationInfo)
+            live += generation.SizeAfterBytes - generation.FragmentationAfterBytes;
+        return live;
+    }
+}
+
+/// <summary>A build in a process of its own (the Bench, which builds through <c>EsaIndexBuilder.Build</c>), for a figure that reads the whole process.</summary>
+internal static class OwnProcessBuild
+{
+    internal static double RssAnonPeakMb(TempDir dir, string input, int threads, int expectedThreadsUsed)
+    {
+        string host = Environment.ProcessPath is { } path && Path.GetFileNameWithoutExtension(path) == "dotnet" ? path : "dotnet";
+        var start = new System.Diagnostics.ProcessStartInfo(host) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string arg in new[] { Path.Combine(AppContext.BaseDirectory, "SuffixTree.Esa.Bench.dll"), "sesa", "build", "--input", input, "--work", dir.Sub("own-process"), "--threads", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "--fsync", "false" })
+            start.ArgumentList.Add(arg);
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("the Bench did not start");
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        Assert.That(process.WaitForExit(TimeSpan.FromMinutes(3)), Is.True, "the Bench finished");
+        Assert.That(process.ExitCode, Is.Zero, stdout.Result + stderr.Result);
+        var rows = new Dictionary<string, string>();
+        foreach (string line in stdout.Result.Split('\n'))
+        {
+            string[] f = line.Split('\t');
+            if (f.Length >= 4 && f[0] == "R" && f[1] == "sesa") rows[f[2]] = f[3];
+        }
+        Assert.That(rows.GetValueOrDefault("path"), Is.EqualTo("facade"), "the Bench builds through EsaIndexBuilder");
+        Assert.That(rows.GetValueOrDefault("threads_used"), Is.EqualTo(expectedThreadsUsed.ToString(System.Globalization.CultureInfo.InvariantCulture)), "the measured build ran the same workers");
+        return double.Parse(rows["rssanon_peak_mb"], System.Globalization.CultureInfo.InvariantCulture);
+    }
+}
+
 internal sealed class TempDir : IDisposable
 {
     internal TempDir()

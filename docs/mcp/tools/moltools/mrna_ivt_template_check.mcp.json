@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaIvtTemplate.AnalyzeTemplate",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L384",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L465",
   "description": "Promoters, termination signals in the transcript (+1 up to the poly(A) end), the 3'-end stem, the eligible linearisation enzymes and warnings (no promoter, no eligible enzyme, termination signal, 3' stem). Composition of the other mrna_ivt_* tools. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

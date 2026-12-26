@@ -48,7 +48,7 @@ public class AssemblyShowCoordsFuzzTests
                 qrys.Add(($"q{qi}", rng.Next(3) == 0 ? RevComp(seg) : seg));
             }
 
-            var alignments = NucmerAlign(refs, qrys, new NucmerOptions { MinMatch = 12, MinCluster = 30, MaxGap = 60 });
+            var alignments = NucmerAlign(refs, qrys, new GenomeAssemblyAnalyzer.NucmerOptions { MinMatch = 12, MinCluster = 30, MaxGap = 60 });
             string delta = FormatDelta(alignments, "ref.fa", "qry.fa");
             var parsed = ParseDeltaFile(delta);
             Assert.That(parsed.Records.Sum(x => x.Alignments.Count), Is.EqualTo(alignments.Count), $"trial {trial}");
@@ -95,7 +95,7 @@ public class AssemblyShowCoordsFuzzTests
             var refs = new List<(string, string)> { ("r0", r0) };
             string seg = Mutate(rng, r0[(rng.Next(0, r0.Length / 6) / 3 * 3)..], new[] { 0.0, 0.04 }[rng.Next(2)], 0);
             var qrys = new List<(string, string)> { ("q0", rng.Next(3) == 0 ? RevComp(seg) : seg) };
-            var alignments = PromerAlign(refs, qrys, new PromerOptions { MinMatch = 4, MinCluster = 12, MaxGap = 25 });
+            var alignments = PromerAlign(refs, qrys, new GenomeAssemblyAnalyzer.PromerOptions { MinMatch = 4, MinCluster = 12, MaxGap = 25 });
             string delta = FormatPromerDelta(alignments, "ref.fa", "qry.fa");
             var parsed = ParseDeltaFile(delta);
             Assert.That(parsed.IsPromer);

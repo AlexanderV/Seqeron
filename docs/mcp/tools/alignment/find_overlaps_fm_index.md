@@ -26,10 +26,10 @@ SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array | Yes | Input reads over A, C, G, T (case-insensitive). |
-| `minOverlap` | integer | No | Minimum overlap (SGA -m, default 45); at least 2. (default: 45) |
+| `minOverlap` | integer | No | Minimum overlap (SGA -m, default 45). (default: 45) |
 | `errorRate` | number | No | Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact. (default: 0) |
-| `irreducibleOnly` | boolean | No | Keep only irreducible overlaps (SGA default); false (default here) = all overlaps. (default: false) |
-| `bothStrands` | boolean | No | Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read. (default: true) |
+| `irreducibleOnly` | boolean | No | Keep only irreducible overlaps (SGA default); false (default here) = all overlaps. |
+| `bothStrands` | boolean | No | Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read. |
 | `seedLength` | integer | No | SGA -l seed length of the inexact search (0 = computed). (default: 0) |
 | `seedStride` | integer | No | SGA -s seed stride (0 = the seed length). (default: 0) |
 | `maxSeeds` | integer | No | Abort a read's inexact search above this many live seeds (-1 = never). (default: -1) |

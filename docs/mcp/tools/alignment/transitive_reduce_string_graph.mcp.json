@@ -20,11 +20,13 @@
       },
       "fuzz": {
         "type": "integer",
-        "description": "Fuzz of the reduction (SGA FUZZ = 10), >= 0. (default: 10)"
+        "description": "Fuzz of the reduction (SGA FUZZ = 10), >= 0.",
+        "default": 10
       },
       "doubleStranded": {
         "type": "boolean",
-        "description": "Edges come with their twins (node u's twin is u ^ 1); the twin of a removed edge is removed too. (default: false)"
+        "description": "Edges come with their twins (node u's twin is u ^ 1); the twin of a removed edge is removed too.",
+        "default": false
       }
     },
     "required": [

@@ -7,9 +7,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>kWindowBorder</c> = 200 residues, <c>s_IsContained</c>, <c>s_WithDistinctEnds</c>, <c>s_preliminaryTestNearIdentical</c>).
 /// Every preliminary HSP is realigned from its gapped start with the composition-adjusted matrix (scaled by 32, gap costs scaled) on the
 /// SEG-filtered subject window, replacing the plain traceback of <see cref="BlastProteinExtension.Traceback"/>.
-/// <see cref="RedoOneProteinMatch"/> is the blastp variant (whole subject).
 /// </summary>
-public static partial class BlastCompositionRedo
+public static class BlastCompositionRedo
 {
     /// <summary><c>SCALING_FACTOR</c> of kappa.</summary>
     public const int ScalingFactor = 32;
@@ -24,7 +23,16 @@ public static partial class BlastCompositionRedo
     /// <param name="GappedLambda">Unscaled gapped λ (BLOSUM62 11/1: 0.267).</param>
     /// <param name="CutoffScoreMin">Hit-saving <c>cutoff_score_min</c> (unscaled), used when <paramref name="SumStatistics"/> is on; otherwise the cut-off is 1.</param>
     /// <param name="SumStatistics"><c>do_sum_stats</c>.</param>
-    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics)
+    /// <param name="GapOpen"><c>-gapopen</c>.</param>
+    /// <param name="GapExtend"><c>-gapextend</c>.</param>
+    /// <param name="TranslatedSubject">True for a translated subject (windows of +-200 residues around every HSP); false for a protein subject (one window).</param>
+    /// <param name="Matrix">The start matrix of the adjustment (null = BLOSUM62).</param>
+    /// <param name="FinalXDropBits"><c>-xdrop_gap_final</c> in bits (<c>options-&gt;gap_x_dropoff_final</c>).</param>
+    /// <param name="ExtensionFinalXDrop"><c>extendParams-&gt;gap_x_dropoff_final</c>, the unscaled final X-drop in raw score; the redo drop-off is the larger of it and the bits converted with the scaled λ.</param>
+    /// <param name="UnifiedPValues"><c>-comp_based_stats &lt;n&gt;u</c> (<c>compositionTestIndex</c> &gt; 0): <c>Blast_AdjustScores</c> computes the composition p-value of the pair.</param>
+    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics,
+        int GapOpen = ProteinAligner.DefaultGapOpen, int GapExtend = ProteinAligner.DefaultGapExtend, bool TranslatedSubject = true,
+        BlastScoringMatrix? Matrix = null, double FinalXDropBits = BlastProteinExtension.FinalXDropBits, int ExtensionFinalXDrop = 0, bool UnifiedPValues = false)
     {
         /// <summary>
         /// SEG variant of the subject filter. The default keeps every segment of a left trim; <see cref="SegCompatibility.BlastPlus"/>
@@ -62,40 +70,30 @@ public static partial class BlastCompositionRedo
     /// </summary>
     public static List<Aligned> RedoOneMatch(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
         IReadOnlyDictionary<int, string> frameProteins, Settings settings)
-        => RedoCore(query, prelim, frameProteins, settings, translated: true);
+        => RedoOneMatch(query, prelim, frameProteins, settings, out _);
 
     /// <summary>
-    /// <c>Blast_RedoOneMatch</c> for a protein (blastp) subject: one window over the whole subject
-    /// (<c>s_WindowsFromProteinAligns</c>), the preliminary HSPs in their incoming (score) order, the composition of the whole
-    /// (SEG-filtered when biased) subject, and one matrix adjustment per subject unless the near-identity status changes
-    /// (<c>redo_alignment.c</c>). The preliminary HSPs must carry frame 0.
+    /// <see cref="RedoOneMatch(string, IReadOnlyList{BlastProteinExtension.Hsp}, IReadOnlyDictionary{int, string}, Settings)"/> that also returns <c>pvalueForThisPair</c>: the composition p-value
+    /// of the last <c>Blast_AdjustScores</c> call that reached the p-value (-1 when there was none, or <see cref="Settings.UnifiedPValues"/> is off).
     /// </summary>
-    public static List<Aligned> RedoOneProteinMatch(string query, string subject,
-        IReadOnlyList<BlastProteinExtension.Hsp> prelim, Settings settings)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        ArgumentNullException.ThrowIfNull(subject);
-        ArgumentNullException.ThrowIfNull(prelim);
-        return RedoCore(query, prelim, new Dictionary<int, string> { [0] = subject }, settings, translated: false);
-    }
-
-    private static List<Aligned> RedoCore(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
-        IReadOnlyDictionary<int, string> frameProteins, Settings settings, bool translated)
+    public static List<Aligned> RedoOneMatch(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
+        IReadOnlyDictionary<int, string> frameProteins, Settings settings, out double compositionPValue)
     {
         var results = new List<Align>();
+        compositionPValue = -1;
         if (prelim.Count == 0) return [];
         byte[] queryData = BlastCompositionAdjustment.Encode(query);
         for (int i = 0; i < queryData.Length; i++)
             if (queryData[i] == BlastCompositionAdjustment.Selenocysteine) queryData[i] = BlastCompositionAdjustment.CChar;
         var queryComposition = BlastCompositionAdjustment.ReadComposition(BlastCompositionAdjustment.Encode(query));
         ulong[] queryWords = CreateWordArray(queryData);
-        var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor);
-        var workspace = new BlastCompositionAdjustment.Workspace();
+        var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor, settings.Matrix);
+        var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
         var matrix = new int[BlastCompositionAdjustment.AlphabetSize, BlastCompositionAdjustment.AlphabetSize];
         double lambdaScaled = settings.GappedLambda / ScalingFactor;
-        int open = (int)Math.Round(ProteinAligner.DefaultGapOpen * (double)ScalingFactor, MidpointRounding.AwayFromZero);
-        int ext = (int)Math.Round(ProteinAligner.DefaultGapExtend * (double)ScalingFactor, MidpointRounding.AwayFromZero);
-        int xdrop = (int)Math.Max(BlastProteinExtension.FinalXDropBits * Math.Log(2) / lambdaScaled, 0);
+        int open = (int)Math.Round(settings.GapOpen * (double)ScalingFactor, MidpointRounding.AwayFromZero);
+        int ext = (int)Math.Round(settings.GapExtend * (double)ScalingFactor, MidpointRounding.AwayFromZero);
+        int xdrop = (int)Math.Max(settings.FinalXDropBits * Math.Log(2) / lambdaScaled, settings.ExtensionFinalXDrop);
         int cutoffS = settings.SumStatistics ? settings.CutoffScoreMin * ScalingFactor : 1;
         int qLen = query.Length;
 
@@ -110,22 +108,24 @@ public static partial class BlastCompositionRedo
         var windows = new List<Window>();
         foreach (var h in prelim)
         {
-            int frameLength = frameProteins[h.Frame].Length;
+            int translated = frameProteins[h.Frame].Length;
             var a = new Align
             {
                 Score = h.Score * ScalingFactor, QStart = h.QStart, QEnd = h.QEnd, SStart = h.SStart, SEnd = h.SEnd, Frame = h.Frame, Source = h,
             };
-            var w = new Window
-            {
-                Begin = translated ? Math.Max(0, a.SStart - WindowBorder) : 0,
-                End = translated ? Math.Min(frameLength, a.SEnd + WindowBorder) : frameLength,
-                Frame = h.Frame,
-            };
+            var w = new Window { Begin = Math.Max(0, a.SStart - WindowBorder), End = Math.Min(translated, a.SEnd + WindowBorder), Frame = h.Frame };
             w.Aligns.Add(a);
             windows.Add(w);
         }
         windows = [.. windows.OrderBy(w => w.Frame).ThenBy(w => w.Begin).ThenBy(w => w.End)];
         var joined = new List<Window>();
+        if (!settings.TranslatedSubject)
+        {
+            // s_WindowsFromProteinAligns: one window over the whole subject holds every alignment (in the order of the incoming list)
+            var whole = new Window { Begin = 0, End = frameProteins[prelim[0].Frame].Length, Frame = prelim[0].Frame };
+            foreach (var w in windows) whole.Aligns.AddRange(w.Aligns);
+            windows = [whole];
+        }
         for (int k = 0; k < windows.Count; k++)
         {
             var w = windows[k];
@@ -139,12 +139,7 @@ public static partial class BlastCompositionRedo
             }
             else joined.Add(w);
         }
-        if (translated) foreach (var w in joined) w.Aligns.Sort(CompareAlign);
-        else
-        {
-            // s_WindowsFromProteinAligns keeps the incoming alignment order.
-            joined = [new Window { Begin = 0, End = frameProteins[0].Length, Frame = 0, Aligns = [.. windows.SelectMany(w => w.Aligns)] }];
-        }
+        foreach (var w in joined) BlastProteinExtension.StableSort(w.Aligns, CompareAlign);
         joined = [.. joined.OrderBy(w => w.Begin).ThenBy(w => w.End).ThenBy(w => w.Frame)];
 
         foreach (var window in joined)
@@ -155,7 +150,7 @@ public static partial class BlastCompositionRedo
             bool nearIdentical = true, oldNearIdentical = false;
             int numAdjustments = 0;
             int hspIndex = 0;
-            BlastCompositionAdjustment.Rule rule = default;
+            var rule = BlastCompositionAdjustment.Rule.DontAdjust;
             foreach (var inAlign in window.Aligns)
             {
                 if (hspIndex == 0 || subjectMaybeBiased)
@@ -170,15 +165,17 @@ public static partial class BlastCompositionRedo
                 if (!IsContained(inAlign, results, lambdaScaled))
                 {
                     int failed = 0;
-                    if (translated || hspIndex == 0 || nearIdentical != oldNearIdentical)
+                    // redo_alignment.c: a translated subject recomposes for every alignment (the composition range follows the alignment); a
+                    // protein subject adjusts for the first alignment and again only when the near-identical status changes
+                    if (settings.TranslatedSubject || hspIndex == 0 || nearIdentical != oldNearIdentical)
                     {
-                        var (left, right) = translated
-                            ? BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
-                                inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin)
-                            : (0, subject!.Length);
+                        int left = 0, right = subject!.Length;
+                        if (settings.TranslatedSubject)
+                            (left, right) = BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
+                                inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin);
                         var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
                         failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
-                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, settings.UnifiedPValues, ref compositionPValue, out rule, out _);
                         numAdjustments++;
                     }
                     if (failed == 0)
@@ -203,6 +200,115 @@ public static partial class BlastCompositionRedo
             }
         }
         return [.. results.Select(r => new Aligned { Hsp = r.Result!, Frame = r.Frame, ScaledScore = r.Score, Rule = r.Rule })];
+    }
+
+    /// <summary>What <c>Blast_RedoOneMatchSmithWaterman</c> needs besides the settings of the redo.</summary>
+    /// <param name="K">The Karlin-Altschul <c>K</c> of the gapped block (<c>kbp-&gt;logK</c> = ln K).</param>
+    /// <param name="SearchSpace">The effective search space of the query context (<c>eff_search_space</c>).</param>
+    /// <param name="CutoffEValue"><c>params-&gt;cutoff_e</c>: the E-value cut-off (<c>-evalue</c>).</param>
+    /// <param name="WouldInsert"><c>BlastCompo_HeapWouldInsert</c> of the hits kept so far, called with the E-value and the (scaled) score of the first alignment.</param>
+    /// <param name="AllAlignments">Report every significant non-overlapping alignment also when the window holds one preliminary HSP (the exhaustive search of
+    /// <see cref="BlastProteinSearch.Options.Exhaustive"/>; blastp does it only for two or more).</param>
+    public sealed record SmithWatermanSettings(double K, double SearchSpace, double CutoffEValue, Func<double, int, bool>? WouldInsert = null, bool AllAlignments = false);
+
+    /// <summary>
+    /// <c>Blast_RedoOneMatchSmithWaterman</c> for the preliminary HSPs of one protein subject (<c>-use_sw_tback</c>): one window over the whole subject
+    /// (SEG-filtered under composition-based statistics, matrix adjusted to the pair), then the best local alignment of the window by Smith-Waterman,
+    /// re-aligned by a forward X-drop extension (<c>s_NewAlignmentUsingXdrop</c>); while the window holds more than one preliminary HSP the best
+    /// alignment that avoids the ranges already used is added as long as its Karlin-Altschul E-value is below the cut-off.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The X-drop extension returns no alignment: blastp stops with "Traceback failed".</exception>
+    public static List<Aligned> RedoOneMatchSmithWaterman(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim, string subjectProtein, Settings settings,
+        SmithWatermanSettings significance)
+        => RedoOneMatchSmithWaterman(query, prelim, subjectProtein, settings, significance, out _);
+
+    /// <summary>
+    /// <see cref="RedoOneMatchSmithWaterman(string, IReadOnlyList{BlastProteinExtension.Hsp}, string, Settings, SmithWatermanSettings)"/> that also returns the composition p-value of the pair
+    /// (<see cref="Settings.UnifiedPValues"/>; -1 when there is none).
+    /// </summary>
+    public static List<Aligned> RedoOneMatchSmithWaterman(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim, string subjectProtein, Settings settings,
+        SmithWatermanSettings significance, out double compositionPValue)
+    {
+        var results = new List<Aligned>();
+        compositionPValue = -1;
+        if (prelim.Count == 0) return results;
+        bool adjust = settings.Mode != BlastCompositionAdjustment.Mode.None;
+        int scale = adjust ? ScalingFactor : 1;
+        byte[] queryData = BlastCompositionAdjustment.Encode(query);
+        for (int i = 0; i < queryData.Length; i++)
+            if (queryData[i] == BlastCompositionAdjustment.Selenocysteine) queryData[i] = BlastCompositionAdjustment.CChar;
+        var queryComposition = BlastCompositionAdjustment.ReadComposition(BlastCompositionAdjustment.Encode(query));
+        double lambdaScaled = settings.GappedLambda / scale;
+        int open = (int)Math.Round(settings.GapOpen * (double)scale, MidpointRounding.AwayFromZero);
+        int ext = (int)Math.Round(settings.GapExtend * (double)scale, MidpointRounding.AwayFromZero);
+        int xdrop = (int)Math.Max(settings.FinalXDropBits * Math.Log(2) / lambdaScaled, settings.ExtensionFinalXDrop);
+        int qLen = query.Length;
+
+        // the window: every preliminary HSP, the best (s_AlignmentCmp) first
+        var aligns = prelim.Select(h => new Align
+        {
+            Score = h.Score * scale, QStart = h.QStart, QEnd = h.QEnd, SStart = h.SStart, SEnd = h.SEnd, Frame = h.Frame, Source = h,
+        }).ToList();
+        BlastProteinExtension.StableSort(aligns, CompareAlign);
+        var best = aligns[0];
+
+        byte[] subject = BlastCompositionAdjustment.Encode(subjectProtein);
+        var matrix = new int[BlastCompositionAdjustment.AlphabetSize, BlastCompositionAdjustment.AlphabetSize];
+        var rule = BlastCompositionAdjustment.Rule.DontAdjust;
+        if (adjust)
+        {
+            bool nearIdentical = PreliminaryTestNearIdentical(best, qLen, settings.GappedLambda);
+            if (!(nearIdentical && TestNearIdentical(subject, 0, queryData, CreateWordArray(queryData), best)))
+                BlastSeg.MaskSequence(subject, 0, subject.Length, settings.SegCompatibility);
+            var info = BlastCompositionAdjustment.CreateMatrixInfo(ScalingFactor, settings.Matrix);
+            var workspace = new BlastCompositionAdjustment.Workspace(settings.Matrix);
+            var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject);
+            int failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length, info, settings.Mode,
+                BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, settings.UnifiedPValues, ref compositionPValue, out rule, out _);
+            if (failed != 0) return results;
+        }
+        else
+        {
+            matrix = BlastCompositionAdjustment.StdAaMatrix(settings.Matrix);
+        }
+
+        var forbidden = new BlastSmithWaterman.ForbiddenRanges(qLen);
+        bool significant, several = significance.AllAlignments || prelim.Count > 1;
+        do
+        {
+            var (swScore, matchEnd, queryEnd) = BlastSmithWaterman.ScoreOnly(subject, queryData, matrix, open, ext, forbidden);
+            double e = significance.SearchSpace * Math.Exp(-(lambdaScaled * swScore) + Math.Log(significance.K));
+            significant = e < significance.CutoffEValue;
+            if (results.Count == 0)
+                significant = significant && (significance.WouldInsert?.Invoke(e, swScore) ?? true);
+            if (!significant) break;
+
+            var (_, matchStart, queryStart) = BlastSmithWaterman.FindStart(subject, queryData, matrix, open, ext, matchEnd, queryEnd, swScore, forbidden);
+            // s_SWFindFinalEndsUsingXdrop: the X-drop doubles (at most twice) while the extension scores less than the Smith-Waterman alignment
+            int drop = xdrop, tries = 0, score, qExtent, sExtent;
+            List<(byte Op, int Count)> script;
+            do
+            {
+                score = BlastProteinExtension.AlignForward(matrix, queryData, queryStart, queryEnd - queryStart + 1, subject, matchStart, matchEnd - matchStart + 1,
+                    drop, open, ext, out qExtent, out sExtent, out script);
+                drop *= 2;
+                tries++;
+            }
+            while (score < swScore && tries < 3);
+            if (script.Count == 0)
+                throw new NotSupportedException("BLAST engine error: Traceback failed (the Smith-Waterman alignment has no X-drop extension; blastp stops with the same message).");
+
+            int qStop = queryStart + qExtent, sStop = matchStart + sExtent;
+            var h = new BlastProteinExtension.Hsp
+            {
+                Score = score, QStart = queryStart, QEnd = qStop, SStart = matchStart, SEnd = sStop, Frame = best.Frame, Subject = prelim[0].Subject, Script = script,
+            };
+            results.Add(new Aligned { Hsp = h, Frame = best.Frame, ScaledScore = score, Rule = rule });
+            if (several)
+                forbidden.Push(queryStart, qStop, matchStart, sStop);
+        }
+        while (significant && several);
+        return results;
     }
 
     // s_AlignmentCmp: score desc, match start asc, match end desc, query start asc, query end desc

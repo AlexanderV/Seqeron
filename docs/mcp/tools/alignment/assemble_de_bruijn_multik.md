@@ -25,28 +25,28 @@ The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<string> | Yes | Input reads (non-ACGT read as A). |
-| `kSizes` | array<integer> | Yes | Strictly increasing k sizes, each >= 2. |
-| `minContigLength` | integer | No | Result contig length filter (default 200 = IDBA-UD `--min_contig`, `idba_ud.cpp:79`; the former 100 stays available explicitly). |
-| `minSupport` | integer | No | IDBA `--min_support` (default 1). |
+| `reads` | array<string> | Yes | Input sequence reads (non-ACGT read as A, as assemble_de_bruijn). |
+| `kSizes` | array<integer> | Yes | Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61]. |
+| `minContigLength` | integer | No | Minimum contig length of the result (bp, default 200 = IDBA-UD --min_contig, idba_ud.cpp:79); intermediate contigs are not filtered. (default: 200) |
+| `minSupport` | integer | No | IDBA --min_support: minimum number of read occurrences of an iterative k-mer (>= 1, default 1). (default: 1) |
 | `includeReverseComplement` | boolean | No | Double-stranded model (default true). |
 | `clipTips` | boolean | No | Tip clipping of the first iteration (default true). |
 | `removeBubbles` | boolean | No | Bubble removal of the first iteration (default true). |
-| `coverageCutoff` | number | No | Coverage cut-off of the first iteration (0 = off). |
-| `readAdjacencyEdges` | boolean | No | Hash-graph edges of the later iterations are read/contig adjacencies (default true, IDBA); false = every (k-1)-overlap. |
-| `correctReads` | boolean | No | Align and correct the reads between the iterations (default true, IDBA; false = `--no_correct`). |
-| `similar` | number | No | IDBA `--similar` (default 0.95, in (0, 1]). |
-| `maxMismatch` | integer | No | IDBA `--max_mismatch` (default 3). |
-| `seedKmerSize` | integer | No | IDBA `--seed_kmer` (default 30; shorter reads never align). |
-| `firstIterationHashGraph` | boolean | No | First iteration by IDBA `BuildHashGraph` instead of `assemble_de_bruijn` (default false; IDBA's contig-graph cleaning that follows is the separate `idbaContigGraph` stage below). |
-| `minCount` | integer | No | IDBA `--min_count` of the first-iteration hash graph (default 2, >= 1). |
-| `idbaContigGraph` | boolean | No | Run the IDBA-UD contig-graph stages and `LocalAssembler` (default false; reads = consecutive mates; needs `includeReverseComplement`). |
-| `idbaBubble` | boolean | No | Contig-graph bubble removal + `MergeSimilarPath` (false = `--no_bubble`; default true). |
-| `idbaCoverage` | boolean | No | Contig-graph local low-coverage removal (false = `--no_coverage`; default true). |
-| `idbaLocalAssembly` | boolean | No | Local assembly of mates of reads aligned near contig ends (false = `--no_local`; default true). |
-| `idbaInnerMinK` | integer | No | `--inner_mink`, first local k (default 10, >= 2). |
-| `idbaInnerStep` | integer | No | `--inner_step`, local k step (default 5, >= 1). |
-| `idbaPreCorrection` | boolean | No | `--pre_correction`: assemble at k = (first + last k) / 2 and correct the reads before the main loop (default false; with `idbaContigGraph` and `correctReads`). |
+| `coverageCutoff` | number | No | Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off). (default: 0) |
+| `readAdjacencyEdges` | boolean | No | Hash-graph edges of the later iterations are the read/contig adjacencies (IDBA HashGraph, default true); false = every (k-1)-overlap of the k-mer set. (default: true) |
+| `correctReads` | boolean | No | Align the reads to the contigs and correct them between the iterations (IDBA default true; false = --no_correct). (default: true) |
+| `similar` | number | No | IDBA --similar: a read aligns with at least (int)(length*similar) matches (default 0.95, in (0, 1]). |
+| `maxMismatch` | integer | No | IDBA --max_mismatch: a read is corrected only with at most this many differences from the contig (default 3). |
+| `seedKmerSize` | integer | No | IDBA --seed_kmer: seed k-mer size of the read aligner (default 30; reads shorter never align). |
+| `firstIterationHashGraph` | boolean | No | First iteration by IDBA BuildHashGraph (k-mers seen >= minCount times + internal k-mers + read edges) instead of assemble_de_bruijn (default false). |
+| `minCount` | integer | No | IDBA --min_count of the first-iteration hash graph (default 2, >= 1). |
+| `idbaContigGraph` | boolean | No | Run the IDBA-UD ContigGraph stages and LocalAssembler (default false; reads must be consecutive mates for the local assembly; needs includeReverseComplement). |
+| `idbaBubble` | boolean | No | Contig graph: bubble removal + MergeSimilarPath (false = IDBA --no_bubble; default true; only with idbaContigGraph). (default: true) |
+| `idbaCoverage` | boolean | No | Contig graph: local low-coverage removal (false = IDBA --no_coverage; default true; only with idbaContigGraph). (default: true) |
+| `idbaLocalAssembly` | boolean | No | Local assembly of reads whose mates align near contig ends (false = IDBA --no_local; default true; only with idbaContigGraph). (default: true) |
+| `idbaInnerMinK` | integer | No | IDBA --inner_mink: first k of the local assembler (default 10, >= 2). |
+| `idbaInnerStep` | integer | No | IDBA --inner_step: k step of the local assembler (default 5, >= 1). |
+| `idbaPreCorrection` | boolean | No | IDBA --pre_correction: before the main loop assemble at k = (first + last k) / 2, align the reads to those contigs and correct them; the corrected reads feed every iteration (default false; only with idbaContigGraph and correctReads). |
 
 ## Output Schema
 

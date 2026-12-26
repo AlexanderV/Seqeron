@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaStability.CalculateAupInit",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs#L370",
   "description": "AUP_init,14 (Wayment-Steele 2021): the mean unpaired probability of the first 14 nucleotides of the coding sequence, evaluated in the McCaskill ensemble of the WHOLE construct (5'UTR + CDS + 3'UTR), so the UTRs shape it. A higher value means a more exposed ribosome initiation site and is expected to correlate with higher translation efficiency. The window must lie inside the construct (no clipping). Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

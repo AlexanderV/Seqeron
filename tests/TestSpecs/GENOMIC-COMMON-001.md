@@ -5,7 +5,7 @@
 **Algorithm:** Longest Common Substring / Common Region Detection (generalized suffix tree)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-11-18 (B09 review)
 
 ---
 
@@ -57,6 +57,9 @@
 | INV-3 | Empty / no-shared-character input → `CommonRegion.None` (empty, length 0, positions −1) | Yes | Wikipedia definition (source 2) |
 | INV-4 | Every region from `FindCommonRegions(minLength)` has length ≥ minLength, is contiguous, occurs in both sequences at the reported 0-based positions, and is the single longest match at its start position in sequence2 (right-maximal; shorter prefixes at the same start are NOT reported) | Yes | substring/contiguity definition (source 2); right-maximal contract derived from the implementation, hand-verified |
 | INV-5 | On ties, the representative is "first found in sequence2" (deterministic) | Yes | **ASSUMPTION** (SuffixTree XML doc; see §6) |
+| INV-6 | Reported positions are the **first (lowest) 0-based occurrence** in each sequence (not an arbitrary suffix-tree-order occurrence) | Yes | independent Python `str.find` oracle (B09 F15) |
+| INV-7 | Each `FindCommonRegions` region length equals the matching statistic ms(i) of its start i (longest prefix of seq2[i..] occurring in seq1), for every i with ms(i) ≥ max(1, minLength) | Yes | Chang & Lawler 1994; brute-force `in` test (B09 F16) |
+| INV-8 | `null` sequence → `ArgumentNullException` (eager, also for the lazy `FindCommonRegions`); lower case folded by `DnaSequence`; non-ACGT rejected by `DnaSequence` | Yes | contract |
 
 ---
 
@@ -81,6 +84,18 @@
 | S2 | Empty sequence2 | `FindLongestCommonRegion(ACGT, "")` | `CommonRegion.None` | empty handling (INV-3) |
 | S3 | `FindCommonRegions` no match | `FindCommonRegions(AAAA, GGGG, 2)` | empty enumeration | INV-4 |
 | S4 | Single-char overlap | `FindLongestCommonRegion("A", "TTTAT")` | `A`, length 1, pos1=0, pos2=3 | minimal non-empty LCS |
+
+### 4.2b B09 review tests (GENOMIC-COMMON-001 F15/F16)
+
+| ID | Test | Expected |
+|----|------|----------|
+| B1 | `FindCommonRegions(AGGAAGAAGGAGGCCGATTACT, CGTGGAAGGAGGCCGA, 2)` | 13 regions; last = (`GA`, 2, 14) — first occurrence, tree order gave 15 |
+| B2 | `FindLongestCommonRegion(CACAGATAAAGGACTGAGGCTCTACG, GA)` | (`GA`, 4, 0) |
+| B3 | `ACACACACAC` / `GGACACGG` | (`ACAC`, 0, 2) |
+| B4 | null arguments, lower case, non-ACGT (N, U), `minLength` = int.MinValue/0/1/6/int.MaxValue | contract (INV-8) |
+| B5 | embedded oracle `TestData/Analysis/common_region_oracle.tsv` (283 pairs, independent Python DP + suffix automaton + brute-force ms) | LCS (tie, positions) and all regions equal |
+| B6 | 150 random pairs vs in-test brute force (ms by `Contains`, distinct strings, `IndexOf` positions) | equal |
+| B7 | 1 Mbp random pair with a planted 5 kb shared block | linear time (< 60 s guard, ≈ 4 s), planted block found, positions are first occurrences |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -177,3 +192,57 @@
 ## 7. Open Questions / Decisions
 
 1. The repository method `FindLongestCommonRegion` computes the longest common **substring** (contiguous) but its XML doc previously said "subsequence". Corrected in Phase 5; behavior unchanged (the SuffixTree call already computed substring).
+
+---
+
+## 2026-11 audit round 2 (A2-40, B09 F86): cancellation
+
+`FindCommonRegions(s1, s2, minLength, CancellationToken)` polls the matching-statistics scan (every 1024 positions) and the region enumeration; tests in `SequenceAligner_Cancellation_Tests` (`PreCancelled_GenomicAnalyzerScans_Throw`, `CancelledWhileRunning_GenomicAnalyzerScans_StopPromptly`).
+
+## Round 2 additions (audit A2-30 / A2-35, F94)
+
+| Id | Test | Requirement |
+|----|------|-------------|
+| M-A2-30a | `FindCommonRegions_ByMode_BothStrands_MatchesMummerAndBruteForce` | 4716 rows: `CommonRegionMode` x `StrandSelection.Both` equals mummer 3.23 `-maxmatch / -mumreference / -mum -b` (== brute force; N rows brute force) |
+| M-A2-30b | `FindCommonRegions_StrandSelection_AndDnaSequenceOverload`, `RightMaximalMode_ForwardEqualsTheExistingMethod_AndReverseIsTheSameEngineOnTheReverseComplement` | strand selection, `DnaSequence` overload, reverse positions are forward-strand windows of revcomp(Sequence) |
+| M-A2-30c | `FindLongestCommonRegion_Strands_AgreeWithTheMaxmatchOracle` | longest region per strand / both (tie -> forward) |
+| M-A2-30d | `LongestCommonRegionWithMismatches_MatchesBruteForce_AllRows`, `..._ZeroMismatches_IsTheExactMethod`, `..._ReverseStrand` | k-mismatch LCS (1680 rows), k = 0 equals the exact method, reverse strand |
+| M-A2-30e | `FindLongestCommonRegion_SeveralSequences_MatchesBruteForce_AllRows` | N-sequence LCS with support q (694 rows) |
+| S-A2-35 | `StringOverloads_WithN_ReportAnOrdinaryRegionNextToAnNRunUnchanged`, `..._Validation` | string / IUPAC input: N never matches |
+
+| A3-13a | `SeqMatchAll_EqualsSeqmatchall_AllSets`, `SeqMatchAll_OnNucleotides_IsTheMaximalExactMatchModeOfFindCommonRegions`, `SeqMatchAll_WorkedExample_AndArguments` | 330 seqmatchall 6.6.0 sets (`seqmatchall_oracle.tsv`: nucleotide / N / lower case / protein, k 2-12) | matches equal as sets; the N-free nucleotide case equals `FindCommonRegions` MaximalExactMatches | A3-13 |
+| A3-13b | `MegaMerge_EqualsMegamerger_AllCases`, `WorkedValues_RunOnTheBinary`, `Validation` | 600 megamerger 6.6.0 runs (`megamerger_oracle.jsonl`): merged sequence and report text, minimal match set, every start / end / mismatch case, `-prefer`, the empty merge | as specified | A3-13b |
+
+## Audit A4-3 (B09 F153): EMBOSS reader - gap characters and other non-letters
+
+`EmbossGapCharacters_Oracle_Tests` (`emboss_gap_oracle.tsv`, `generate_emboss_gap_oracle.py`): megamerger (240) and seqmatchall (240) - the installed EMBOSS 6.6.0 `megamerger, seqmatchall` on inputs that contain `- . ~ ? # + _`, digits, blanks, punctuation, `*` and non-ASCII letters equal `GenomicAnalyzer.MegaMerge`, `GenomicAnalyzer.SeqMatchAll` on every row, and the result of the cleaned input equals the result of the input. The reader rule (one shared `EmbossSequenceReader.Clean` / `CleanGapped`, Infrastructure): only `A-Z a-z *` survive in a plain sequence (`ajseqread.c seqAppend` + `ajseqtype.c ajSeqTypeCheckIn` + `ajstr.c ajStrRemoveGap`); coordinates and lengths count the cleaned sequence. Also `Clean_KeepsLettersAndStar_AndDropsEveryOtherCharacter` (all 256 code points) and `IsNucleotide_IsTheAjSeqIsNucRule_OfEveryPort`.
+
+## Audit A4-1 (B09 F157): cancellation
+
+`SequenceAligner_Cancellation_Tests` (`PreCancelled_A4_1_...`, one `CancelledWhileRunning_...` test per class) and the MCP `CancellationTokenTests` / `EmbossProgramToolsTests`: `MegaMerge` (`MinimalMatchSet`) poll the ambient token (a mid-run cancel stops with `OperationCanceledException` inside the named poll) and the MCP tool takes the request token.
+
+## Audit A4-2 (B09 F158): resource guards
+
+`SequenceAligner_ResourceLimits_Tests`: `SeqMatchAll` / `MegaMerge` (`WordMatchMaxMatches`) - documented limit constants (`SequenceAligner.ResourceLimits.cs`), the exception of the `SequenceAligner.ResourceLimit` style raised before the allocation in 64-bit arithmetic, and a low-allocation assertion per limit.
+
+## Audit A4-9 (B09 F164): megamerger edge cases
+
+| ID | Test | Locks |
+|---|---|---|
+| A4-9 | `GenomicAnalyzer_MegaMerge_Tests.MegaMerge_EqualsMegamerger_OnTheEdgeCaseRows` | 480 rows (`megamerger_edge_oracle.jsonl`): lower-case-only, one lower / one upper, N runs longer than the word, short / identical / nested sequences, status ok / nomerge / abort |
+
+
+## Audit R14-4a (B09 F291): matching statistics by the suffix automaton
+
+`GenomicAnalyzer_CommonRegionsAutomaton_Tests`: the right-maximal regions (DnaSequence, string and coordinates-only overloads, forward / reverse / both strands) equal an independent brute force (ms(i) by naive extension, distinct strings, lowest occurrence by `IndexOf`) on 400 random / low-complexity pairs and 120 reverse-strand pairs; the documented example `ACGTACGT` / `TTACGTGG` min 3 = {TACGT, ACGT, CGT}; poly-A and (AC)n of 20 000 run in linear time, allocate < 60 MB for the coordinates and build no suffix tree; strings equal spans; cancellation; null. MCP `find_common_regions` `includeSequence = false` = the same list without the strings.
+
+
+## Audit R14-22 (B09 F295): argument contract
+
+`GenomicAnalyzer_ArgumentContract_Tests` (minLength <= 0 = minLength 1 for every finder; tandem structural parameters throw) and MCP `find_common_regions` refuses `minLength < 1`; see `docs/algorithms/Sequence_Comparison/Genomic_Argument_Contract.md`.
+
+## Audit R14-17 (B09 F298): MCP gaps
+
+MCP `FindLongestCommonRegionMultiTests` (Rosalind LCSM GATTACA / TAGACCA / ATACA = AC, CA, TA with first occurrences; minSupport 2; N runs; no common string; validation), SuffixTree.Mcp.Core `FindLongestRepeatCommonRegionOptionsTests` (N / lower case, strands ReverseComplement / Both, k-mismatch LCS, both-strand longest repeat with reversePositions, cancellation, IUPAC similarity): expected values from an independent brute force.
+
+R14-19 (F361, WP78): `GenomicAnalyzer_LazyResults_Tests` (`CommonRegionSequences_AreTheQuerySubstrings_AndEqualTheEagerRecords`).

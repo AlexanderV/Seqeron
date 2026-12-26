@@ -136,8 +136,8 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
   the shared sequence) or independently, how an equal score counts, how a gap unit is scored in a sample, or how many
   samples are drawn. These change the value: see the numbers in [COMPGEN-ORTHO-001-Evidence.md](../../../docs/Evidence/COMPGEN-ORTHO-001-Evidence.md).
 - Soft masking of the query (SEG in the word lookup only; `-seg yes -soft_masking true`, legacy `-F "m S"`): recommended
-  by Moreno-Hagelsieb & Latimer [3] and used by InParanoid's first pass [4], not offered by `BlastProteinSearch` (measured
-  effect in §5.5).
+  by Moreno-Hagelsieb & Latimer [3] and used by InParanoid's first pass [4]. The engine has it
+  (`BlastProteinSearch.Options.SoftMasking`); the orthology methods do not set it (measured effect in §5.5).
 
 ### 5.4 Deviations and Assumptions
 
@@ -175,9 +175,10 @@ Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similar
 
 `BlastpSmithWaterman` is the default because [3] recommends soft filtering with a Smith-Waterman final alignment
 (`-F "m S" -s T`, i.e. `-seg yes -soft_masking true -use_sw_tback`). Soft masking changes only the seeding (alignments use
-the unmasked query) and is not offered, so the query is not filtered (`-seg no`); hard filtering (`-seg yes` alone) is not
-used. `-max_target_seqs` is not applied. Smith-Waterman alignment of a pair (`BlastCompositionRedo.ProteinQuery`, a port of
-`Blast_RedoOneMatchSmithWaterman`, `redo_alignment.c` / `blast_kappa.c` / `smith_waterman.c` [7]):
+the unmasked query) and is not set by these methods, so the query is not filtered (`-seg no`); hard filtering (`-seg yes`
+alone) is not used. `-max_target_seqs` is not applied. Smith-Waterman alignment of a pair
+(`BlastCompositionRedo.RedoOneMatchSmithWaterman`, a port of `Blast_RedoOneMatchSmithWaterman`, `redo_alignment.c` /
+`blast_kappa.c` / `smith_waterman.c` [7]):
 
 1. Plain BLOSUM62 Smith-Waterman (BLAST+ table `sm_blosum62.c`; U scored as C, query O as X). Pairs whose Spouge E-value
    exceeds `maxEValue` (x 5 for m = 2, 3: the preliminary stretch of `blast_parameters.c`) are dropped.
@@ -213,13 +214,13 @@ InParanoid's own run: `BlastProteinSearch` follows BLAST+, not legacy `blastall`
 
 | Ours vs blastp | pairs (E <= 10) missed / extra | HSPs equal (score, extent, identities) | RBH pairs blastp / found / extra |
 |----------------|-------------------------------|----------------------------------------|----------------------------------|
-| `Blastp` vs `blastp` | 0 / 0 | 5950 of 5950 | 446 / 446 / 1 |
-| `BlastpSmithWaterman` vs `-use_sw_tback` | 0 / 0 | 6449 of 6455 | 440 / 440 / 1 |
+| `Blastp` vs `blastp` | 0 / 0 | 5950 of 5950 | 446 / 446 / 0 |
+| `BlastpSmithWaterman` vs `-use_sw_tback` | 0 / 0 | 6455 of 6455 | 440 / 440 / 0 |
 | `Exhaustive` vs `-use_sw_tback` | 0 / 2800 | 6455 of 6455 | 440 / 440 / 1 |
-| `BlastpSmithWaterman` vs `-seg yes -soft_masking true -use_sw_tback` | 0 / 526 | 5885 of 5888 | 438 / 438 / 3 |
+| `BlastpSmithWaterman` vs `-seg yes -soft_masking true -use_sw_tback` | 0 / 526 | 5888 of 5888 | 438 / 438 / 2 |
 
-The extra RBH pair against unmasked `blastp` is one BLAST+ reports at `-evalue 10` but not at `-evalue 1e-6` (its E-value is
-2e-7): the preliminary stage of BLAST+ drops it, that of `BlastProteinSearch` does not. InParanoid groups built from `blastp`
+Since the two blastp ports were merged into one engine (B09 WP-M1) its preliminary stage drops what that of BLAST+ drops
+(for example a pair with E = 2e-7 that BLAST+ reports at `-evalue 10` but not at `-evalue 1e-6`). InParanoid groups built from `blastp`
 hits (the two passes above, soft-masked first pass, combined by an independent transcription of the parser rule) and by
 `FindInParanoidGroups`: 442 and 447 groups, 442 with the same members, 441 with the same score and confidences.
 

@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// ASSEMBLY-COMPARE-001 (B10 R16-WP3, A23-3): real MUMmer 3.23 (apt <c>mummer</c>) parity of the option matrices of <c>nucmer</c>, <c>show-coords</c>,
 /// <c>show-snps</c>, <c>show-aligns</c>, <c>delta-filter</c>, of the <c>dnadiff</c> file set and of the <c>mummer</c> + <c>mgaps</c> stage pair. Every expected
 /// value is the output of the real binary (tools/review/oracles/B10/mummer_suite_real_oracle.py); the C# side replays the same sequences / delta text.
-/// The 3.23 behaviours that differ from the 4.0.1 port are asserted through the explicit 3.23 switches (<see cref="NucmerOptions.ShadowScanIncludesFirstAlignment"/>)
+/// The 3.23 behaviours that differ from the 4.0.1 port are asserted through the explicit 3.23 switches (<see cref="GenomeAssemblyAnalyzer.NucmerOptions.ShadowScanIncludesFirstAlignment"/>)
 /// <see cref="DnadiffReportFormat.Mummer323"/>).
 /// </summary>
 [TestFixture]
@@ -17,11 +17,11 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
 {
     internal static List<(string Id, string Sequence)> Recs(JsonElement e) => e.EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!)).ToList();
 
-    private static NucmerOptions Opts(JsonElement o)
+    private static GenomeAssemblyAnalyzer.NucmerOptions Opts(JsonElement o)
     {
         string mode = o.TryGetProperty("mode", out var m) ? m.GetString()! : "mumreference";
         string strand = o.TryGetProperty("strand", out var s) ? s.GetString()! : "";
-        return new NucmerOptions
+        return new GenomeAssemblyAnalyzer.NucmerOptions
         {
             MinMatch = o.TryGetProperty("minMatch", out var a) ? a.GetInt32() : 20,
             MinCluster = o.TryGetProperty("minCluster", out var b) ? b.GetInt32() : 65,
@@ -397,7 +397,7 @@ public class GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests
             string mode = Strs(c.GetProperty("mode"));
             var a = c.GetProperty("args");
             int l = a.GetProperty("l").GetInt32();
-            var no = new NucmerOptions { MinMatch = l, UniqueInBoth = mode == "-mum", MaxMatch = mode == "-maxmatch" };
+            var no = new GenomeAssemblyAnalyzer.NucmerOptions { MinMatch = l, UniqueInBoth = mode == "-mum", MaxMatch = mode == "-maxmatch" };
             // mummer prints the matches in reference order, FindNucmerAnchors in query order (mgaps sorts by query position itself): compare as sets
             var got = FindNucmerAnchors(refs, qrys, no).Select(x => (x.ReferenceStart, x.QueryStart, x.Length, x.Reverse)).OrderBy(x => x).ToList();
             var expected = ParseMummer(Strs(c.GetProperty("mummer"))).Select(x => (x.R, x.Q, x.Len, x.Rev)).OrderBy(x => x).ToList();

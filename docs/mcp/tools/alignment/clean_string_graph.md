@@ -35,13 +35,13 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 | `maxBubbleDivergence` | number | No | Maximum divergence of a removed bubble branch (SGA -d, default 0.05). (default: 0.05) |
 | `maxBubbleGapDivergence` | number | No | Maximum gap divergence (SGA -g, default 0.01). (default: 0.01) |
 | `maxBubbleIndelLength` | integer | No | Maximum indel length (SGA --max-indel, default 20). (default: 20) |
-| `cumulativeIndelLength` | boolean | No | true (default, SGA): cumulative indel length; false = longest single indel run. (default: true) |
+| `cumulativeIndelLength` | boolean | No | true (default, SGA): cumulative indel length; false = longest single indel run. |
 | `maxBubbleWalks` | integer | No | Most branches of a bubble (SGA MAX_WALKS, default 10). (default: 10) |
 | `maxBubbleDistance` | integer | No | Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000). (default: 5000) |
-| `smallRepeatResolveLength` | integer | No | Small-repeat resolution length (SGA -r); 0 (default) = off. (default: 0) |
+| `smallRepeatResolveLength` | integer | No | Small-repeat resolution length (SGA -r); 0 (default) = off. |
 | `maxEdges` | integer | No | Edge cap per read (SGA --max-edges, default 128). (default: 128) |
 | `fuzz` | integer | No | Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges). (default: 10) |
-| `removeDuplicateEdges` | boolean | No | SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true) |
+| `removeDuplicateEdges` | boolean | No | SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. |
 | `containedReads` | array | No | SGA SGContainRemoveVisitor (exact mode): per read, true = the read is contained in another; it is removed with all its edges before the clean-up. Omit when contained reads are already gone. |
 
 ## Output Schema

@@ -24,7 +24,7 @@ public class AssemblyMummerSuiteFuzzTests
             string b1 = Dna(rng, 150), b2 = Dna(rng, 120);
             var refs = new[] { ("r0", b1 + Dna(rng, 30) + b2), ("r1", Dna(rng, 200)) };
             var qrys = new[] { ("q0", Mutate(rng, b2) + Dna(rng, 10) + Mutate(rng, b1)), ("q1", Dna(rng, 90)) };
-            var alns = NucmerAlign(refs, qrys, new NucmerOptions { MinMatch = 12, MinCluster = 30, ShadowScanIncludesFirstAlignment = true });
+            var alns = NucmerAlign(refs, qrys, new GenomeAssemblyAnalyzer.NucmerOptions { MinMatch = 12, MinCluster = 30, ShadowScanIncludesFirstAlignment = true });
             string delta = FormatDelta(alns);
             Assert.That(FormatDelta(ParseDeltaFile(delta).Records.SelectMany(r => r.Alignments.Select(a => new NucmerAlignment(r.Reference, r.Query,
                 (int)r.ReferenceLength, (int)r.QueryLength, (int)a.ReferenceStart, (int)a.ReferenceEnd, (int)a.QueryStart, (int)a.QueryEnd,
@@ -76,7 +76,7 @@ public class AssemblyMummerSuiteFuzzTests
 
             qrys.Add(("junk", Dna(rng, 120)));
             var refs = new[] { ("r0", g) };
-            string delta = FormatDelta(NucmerAlign(refs, qrys, new NucmerOptions { MinMatch = 12, MinCluster = 30, ShadowScanIncludesFirstAlignment = true }));
+            string delta = FormatDelta(NucmerAlign(refs, qrys, new GenomeAssemblyAnalyzer.NucmerOptions { MinMatch = 12, MinCluster = 30, ShadowScanIncludesFirstAlignment = true }));
             if (!delta.Contains('>')) continue;
             foreach (var o in new[]
             {

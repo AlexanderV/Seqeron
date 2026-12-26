@@ -18,28 +18,28 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3930](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3930)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3947](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3947)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<object> | Yes | Reads, each an object with sequence and a quality string of equal length (Phred+phredOffset ASCII). |
-| `minQuality` | integer | No | Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming; default 0 = off, as cutadapt `-q`, `cli.py` `default=None`; the 5' end uses `cutoffFront`). (default: 0) |
-| `minLength` | integer | No | Minimum length after trimming for a read to be kept (cutadapt `-m`, default none). (default: 0) |
-| `cutoffFront` | integer | No | Optional 5' cutoff (cutadapt `-q 5',3'`); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed). Set `cutoffFront: minQuality` for `-q C,C`. |
-| `cutoffBack` | integer | No | Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed). Default = `minQuality`; with `cutoffFront` omitted this is cutadapt `-q 0,C` = single `-q C` / BWA `aln -q C` (3' only). |
-| `phredOffset` | integer | No | ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7), as cutadapt `--quality-base`. Omitted = auto-detected over all reads with the IO canonical `QualityScoreAnalyzer.DetectEncoding` (Cock et al. 2010; ASCII 64-74-only input is ambiguous and is rejected in Strict mode: pass the offset). |
-| `bwaMinLength` | integer | No | BWA `BWA_MIN_RDLEN` floor of the 3' scan: 0 = none (cutadapt, default), 35 = BWA `bwa_trim_read` (never trims below min(35, length) bases). (default: 0) |
-| `nextSeqCutoff` | integer | No | cutadapt `--nextseq-trim`: NextSeq two-colour 3' trim, G bases count as quality cutoff-1; applied before the quality trim. Default: off. |
-| `polyA` | boolean | No | cutadapt `--poly-a`: trim a poly-A tail (>= 3 bases, error rate <= 0.2), applied after the quality trim. (default: false) |
-| `polyTHead` | boolean | No | Trim a poly-T head (`poly_a_trim_index` revcomp, read-2 variant of `--poly-a`). (default: false) |
-| `method` | string | No | `cutadapt` (default) or `seqtk_trimfq` = `seqtk trimfq`: the maximum-scoring segment of the running sum `s += trimfqErrorRate - 10^(-Q/10)` (Q floored at 3); a segment shorter than `trimfqMinLength` is replaced by the window of that length with the largest quality sum (the first `trimfqMinLength` bases when the segment is empty); a read not longer than `trimfqMinLength` is kept. In this mode only `reads`, `phredOffset` and the options below apply, and reads are never dropped (seqtk writes empty reads). Verified against seqtk 1.4: 45 option sets x 100 reads, 0 differences. (default: cutadapt) |
-| `trimfqErrorRate` | number | No | `seqtk trimfq -q`. (default: 0.05) |
-| `trimfqMinLength` | integer | No | `seqtk trimfq -l`. (default: 30) |
-| `trimLeft` | integer | No | `seqtk trimfq -b`; non-zero `trimLeft` / `trimRight` / `retainLength` switches the quality rule off. (default: 0) |
-| `trimRight` | integer | No | `seqtk trimfq -e`. (default: 0) |
-| `retainLength` | integer | No | `seqtk trimfq -L`: at most this many bases from the 5' end after `trimLeft`. (default: 0) |
+| `reads` | array<object> | Yes | Reads, each with sequence and a quality string of the same length (Phred+phredOffset ASCII). |
+| `minQuality` | integer | No | Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming; default 0 = off, as cutadapt -q); the 5' end uses cutoffFront. (default: 0) |
+| `minLength` | integer | No | Minimum length after trimming for a read to be kept (cutadapt -m; default 0 = keep all). (default: 0) |
+| `cutoffFront` | integer | No | Optional 5' cutoff (cutadapt -q 5',3'); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed). |
+| `cutoffBack` | integer | No | Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed). |
+| `phredOffset` | integer | No | ASCII offset of the quality encoding (33 Sanger/Illumina 1.8+, 64 Illumina 1.3-1.7; cutadapt --quality-base). Omitted = auto-detected from the qualities (see the tool description). |
+| `bwaMinLength` | integer | No | BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases). |
+| `nextSeqCutoff` | integer | No | Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off. |
+| `polyA` | boolean | No | cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false. (default: false) |
+| `polyTHead` | boolean | No | Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false. (default: false) |
+| `method` | string | No | Trimming method: 'cutadapt' (default, the options above) or 'seqtk_trimfq' = `seqtk trimfq` (Phred error-probability trimming: the maximum-scoring segment of the running sum s += trimfqErrorRate - 10^(-Q/10), Q floored at 3; a segment shorter than trimfqMinLength is replaced by the best window of that length). In seqtk mode only reads, phredOffset and the trimfq* / trimLeft / trimRight / retainLength options apply; reads are never dropped (seqtk writes empty reads). |
+| `trimfqErrorRate` | number | No | seqtk trimfq -q: error threshold of the running sum (default 0.05). |
+| `trimfqMinLength` | integer | No | seqtk trimfq -l: maximally trim down to this many bases (default 30). |
+| `trimLeft` | integer | No | seqtk trimfq -b: bases cut from the left; any non-zero trimLeft / trimRight / retainLength switches the quality rule off (default 0). |
+| `trimRight` | integer | No | seqtk trimfq -e: bases cut from the right (default 0). |
+| `retainLength` | integer | No | seqtk trimfq -L: keep at most this many bases from the 5' end after trimLeft (default 0 = off). |
 
 ## Output Schema
 
@@ -161,5 +161,5 @@ Cutadapt documentation example: qualities 42,40,26,27,8,7,11,4,2,3 (Phred+64 `jh
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3930](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3930)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3947](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3947)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

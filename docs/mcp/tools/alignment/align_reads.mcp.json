@@ -28,15 +28,18 @@
       },
       "includeReverseComplement": {
         "type": "boolean",
-        "description": "Also align the reverse complements (default true; false = --norc). (default: true)"
+        "description": "Also align the reverse complements (default true; false = --norc).",
+        "default": true
       },
       "phredOffset": {
         "type": "integer",
-        "description": "ASCII offset of the qualities (default 33). (default: 33)"
+        "description": "ASCII offset of the qualities (default 33).",
+        "default": 33
       },
       "placementMode": {
         "type": "string",
-        "description": "'end-to-end' (default) or 'local' (--local). (default: end-to-end)"
+        "description": "'end-to-end' (default) or 'local' (--local).",
+        "default": "end-to-end"
       },
       "preset": {
         "type": "string",
@@ -44,11 +47,13 @@
       },
       "globalSeed": {
         "type": "integer",
-        "description": "--seed global random seed (default 0). (default: 0)"
+        "description": "--seed global random seed (default 0).",
+        "default": 0
       },
       "noForward": {
         "type": "boolean",
-        "description": "--nofw: do not align the forward strand. (default: false)"
+        "description": "--nofw: do not align the forward strand.",
+        "default": false
       }
     },
     "required": [

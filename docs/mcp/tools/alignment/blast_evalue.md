@@ -28,7 +28,7 @@ NCBI BLAST statistics of a gapped BLOSUM62 protein alignment score (blast_stat.c
 | `rawScore` | number | Yes | Raw alignment score S. |
 | `queryLength` | integer | Yes | Query length m in residues (>= 1). |
 | `databaseLength` | integer | Yes | Total database length n in residues (>= 1). |
-| `databaseSequences` | integer | No | Number of database sequences N (>= 1, default 1). |
+| `databaseSequences` | integer | No | Number of database sequences N (>= 1, default 1). (default: 1) |
 | `subjectLength` | integer | No | Length of the subject (translated frame) for the Spouge E-value; omitted = no Spouge E-value. |
 | `gapOpen` | integer | No | Gap existence cost (default 11). |
 | `gapExtend` | integer | No | Gap extension cost (default 1). |

@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Reflection;
 using System.Text.Json;
 
 namespace Seqeron.Genomics.Tests.Helpers;
@@ -12,18 +10,8 @@ namespace Seqeron.Genomics.Tests.Helpers;
 /// </summary>
 internal static class OracleData
 {
-    private static readonly Assembly Asm = typeof(OracleData).Assembly;
-
-    /// <summary>Opens the corpus whose resource name ends with <paramref name="name"/> (or <paramref name="name"/> + ".gz"); decompresses gzip transparently.</summary>
-    internal static Stream Open(string name)
-    {
-        string gz = name + ".gz";
-        string resource = Asm.GetManifestResourceNames()
-            .Single(n => n.EndsWith(name, StringComparison.Ordinal) || n.EndsWith(gz, StringComparison.Ordinal));
-        Stream raw = Asm.GetManifestResourceStream(resource)
-            ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
-        return resource.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(raw, CompressionMode.Decompress) : raw;
-    }
+    /// <summary>Opens the corpus whose resource name ends with <paramref name="name"/> (or <paramref name="name"/> + ".gz"); decompresses gzip transparently (one implementation: <see cref="TestDataResource.OpenEndingWith"/>).</summary>
+    internal static Stream Open(string name) => TestDataResource.OpenEndingWith(name);
 
     /// <summary>Reads the whole corpus as UTF-8 text.</summary>
     internal static string ReadAllText(string name)

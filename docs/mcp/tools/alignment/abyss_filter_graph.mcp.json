@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssFilterGraph",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFilterGraph.cs#L40",
-  "description": "ABySS 2.3.7 abyss-filtergraph (x-1-rr -> x-2): removes listed contigs, shims, islands, tips, short / long / low- / high-coverage contigs and sequence-inconsistent edges from a contig adjacency graph; graph and standard output equal the real binary on 700 generated graphs and 80 abyss-pe libraries.",
+  "description": "ABySS 2.3.7 abyss-filtergraph (the x-1-rr -> x-2 step of abyss-pe): removes contigs from a contig adjacency graph (ADJ). Order: the contigs listed in removeList; shims (shim = true, default): contigs with in and out edges (smaller degree at most shimMaxDegree, default 1) that add no sequence because the longest in overlap + length + longest out overlap is at most -minOverlap (default 10), each replaced by the edges (u, w) of distance d(u,v) + length + d(v,w) (iterated, lowest degree product / length first); islands shorter than islandLength; tips shorter than tipLength (repeated); contigs shorter than minLength or longer than maxLength; contigs with mean k-mer coverage below minCoverage or at least maxCoverage (the binary also clears already removed or ignored vertices for -C); contigs named in a path of ignorePaths are never removed (except by -C). With fasta, edges whose overlapping sequences disagree are removed. graph = the filtered ADJ graph (written before assembling); with assemble the unambiguous paths (strandSpecific = --SS) are returned in stdout. Compared with the real abyss-filtergraph 2.3.7 on 700 generated graphs (546 change the graph; 311 with FASTA; 281 with --shim-max-degree; 166 with -i; 132 with -r; 274 with paths) and on 80 abyss-pe libraries: graph and standard output byte for byte (R23a, F2146). The 4 of 36 libraries of the R19e corpus whose final unitigs differ from the ABYSS output are explained by this tool.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,59 +20,70 @@
       },
       "minCoverage": {
         "type": "number",
-        "description": "-c. (default: 0)"
+        "description": "-c remove contigs with a mean k-mer coverage below this (default 0).",
+        "default": 0
       },
       "maxCoverage": {
         "type": "number",
-        "description": "-C. (default: 0)"
+        "description": "-C remove contigs with a mean k-mer coverage of at least this (default 0).",
+        "default": 0
       },
       "minLength": {
         "type": "integer",
-        "description": "-l. (default: 0)"
+        "description": "-l remove contigs shorter than this (default 0).",
+        "default": 0
       },
       "maxLength": {
         "type": "integer",
-        "description": "-L. (default: 0)"
+        "description": "-L remove contigs longer than this (default 0).",
+        "default": 0
       },
       "minOverlap": {
         "type": "integer",
-        "description": "-m minimum overlap allowed after a shim is removed. (default: 10)"
+        "description": "-m minimum overlap allowed after a shim is removed (default 10).",
+        "default": 10
       },
       "islandLength": {
         "type": "integer",
-        "description": "-T. (default: 0)"
+        "description": "-T remove islands shorter than this (default 0).",
+        "default": 0
       },
       "tipLength": {
         "type": "integer",
-        "description": "-t. (default: 0)"
+        "description": "-t remove tips shorter than this (default 0).",
+        "default": 0
       },
       "shim": {
         "type": "boolean",
-        "description": "--shim / --no-shim. (default: true)"
+        "description": "--shim / --no-shim (default true).",
+        "default": true
       },
       "shimMaxDegree": {
         "type": "integer",
-        "description": "--shim-max-degree. (default: 1)"
+        "description": "--shim-max-degree (default 1).",
+        "default": 1
       },
       "assemble": {
         "type": "boolean",
-        "description": "--assemble. (default: false)"
+        "description": "--assemble: assemble the unambiguous paths.",
+        "default": false
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "--SS. (default: false)"
+        "description": "--SS: assemble only forward vertices.",
+        "default": false
       },
       "ignorePaths": {
         "type": "string",
-        "description": "-i: path file text; its contigs are kept."
+        "description": "-i: path file text; the contigs of its paths are not removed."
       },
       "removeList": {
         "type": "string",
-        "description": "-r: contig names to remove first."
+        "description": "-r: names (whitespace separated) of contigs to remove first."
       },
       "fasta": {
         "type": "string",
-        "description": "Contigs in FASTA format: remove inconsistent edges."
+        "description": "Contigs in FASTA format: remove the edges whose overlap disagrees with the sequences."
       }
     },
     "required": [

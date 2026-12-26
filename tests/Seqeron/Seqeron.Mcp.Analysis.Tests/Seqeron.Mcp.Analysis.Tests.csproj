@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <!-- hmmsearch oracle and its loader, shared with Seqeron.Genomics.Tests; the bundled Pfam profiles as profile text -->
+    <Compile Include="..\Seqeron.Genomics.Tests\TestDataResource.cs" Link="TestDataResource.cs" />
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\OracleData.cs" Link="Helpers\OracleData.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" Link="TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" />
     <EmbeddedResource Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Analysis\Resources\*.hmm" LinkBase="TestData\Profile" />

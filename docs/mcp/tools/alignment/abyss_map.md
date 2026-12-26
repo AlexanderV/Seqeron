@@ -31,7 +31,7 @@ Verification against apt abyss 2.3.7: 160 generated runs equal.
 | `reads` | array | Yes | Read sequences, same order. |
 | `targetFasta` | string | Yes | Target sequences as a FASTA file with one sequence line per record. |
 | `minAlign` | integer | No | -l minimum match length (default 1). |
-| `strandSpecific` | boolean | No | --SS: strand from the read name (/1 reverse). |
+| `strandSpecific` | boolean | No | --SS: strand from the read name (/1 reverse). (default: false) |
 
 ## Output Schema
 

@@ -26,16 +26,16 @@ Scaffolding links from read pairs aligned to contig ends. A pair on two contigs 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `contigLengths` | array<integer> | Yes | Contig lengths (each >= 1). |
-| `placements` | array<object> | Yes | Aligned pairs `{contig1, start1 (0-based leftmost), length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?}`; mate 1 is the first mate of the library orientation. |
-| `insertMean` | number | Yes | Library insert size (> 0). |
-| `insertStdDev` | number | Yes | Insert size standard deviation (>= 0; > 0 unless `insertSizeError` is given and `reportStdDev` / `maximumLikelihoodGaps` are off). |
-| `minLinks` | integer | No | SSPACE `-k`, minimum number of links (>= 1, default 5). |
-| `maxLinkRatio` | number | No | SSPACE `-a`, in [0, 1] (default 0.7). |
-| `orientation` | string | No | `FR` (default), `RF`, `FF` or `RR`. |
-| `minContigLength` | integer | No | SSPACE `-z` (default 0). |
-| `insertSizeError` | number | No | Pairs with distance below `-error * insert` are rejected (default `insertStdDev / insertMean`). |
-| `maximumLikelihoodGaps` | boolean | No | GapEst ML gap instead of the truncated mean distance (default false). |
-| `reportStdDev` | boolean | No | `stdDev = insertStdDev / sqrt(links)` on each link (default false = 0). |
+| `placements` | array<object> | Yes | Aligned read pairs {contig1, start1 (0-based leftmost), length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?}; mate 1 = first mate of the library orientation. |
+| `insertMean` | number | Yes | Library insert size (SSPACE insert_size, > 0). |
+| `insertStdDev` | number | Yes | Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off). |
+| `minLinks` | integer | No | SSPACE -k: minimum number of links (>= 1, default 5). (default: 5) |
+| `maxLinkRatio` | number | No | SSPACE -a: maximum link ratio in [0, 1] (default 0.7). |
+| `orientation` | string | No | Library orientation FR (default), RF, FF or RR (mate 1 then mate 2). |
+| `minContigLength` | integer | No | SSPACE -z: contigs shorter than this are not scaffolded (default 0). |
+| `insertSizeError` | number | No | SSPACE insert size error fraction: pairs with distance below -error*insert are rejected (default insertStdDev/insertMean). |
+| `maximumLikelihoodGaps` | boolean | No | Use the GapEst maximum-likelihood gap (estimate_gap_size) instead of the truncated mean distance (default false). |
+| `reportStdDev` | boolean | No | Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0). |
 
 ## Output Schema
 

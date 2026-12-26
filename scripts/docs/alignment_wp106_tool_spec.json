@@ -1,0 +1,51 @@
+[
+ {
+  "name": "parse_alignment_text",
+  "short": "Reads fasta / a2m / clustal / phylip / nexus / stockholm alignments as Bio.Align.parse does, with the full Bio.Nexus reader (sets, trees, matchchar, ambiguity codes) and the Stockholm alignment.operations.",
+  "methodId": "AlignmentFormats.Parse",
+  "sourceFile": "AlignmentFormats.Read.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/AlignmentFormats.Read.cs",
+  "algorithmDoc": "Alignment/Pairwise_Output_Formats_And_EMBOSS_Programs.md",
+  "oracleScript": "generate_stockholm_operations_oracle.py",
+  "description": "Reads the alignments of a text file as Biopython 1.88 Bio.Align.parse does (fasta, a2m, clustal, phylip, nexus, stockholm); NEXUS files by the full Bio.Nexus reader and Stockholm files with alignment.operations.",
+  "output": {
+   "format": [
+    "string",
+    "The format name"
+   ],
+   "count": [
+    "integer",
+    "The number of alignments"
+   ],
+   "alignmentsJson": [
+    "string",
+    "JSON array of {records: [{id, description, row, annotations, letter_annotations, dbxrefs}], annotations, column_annotations, operations}"
+   ],
+   "nexusJson": [
+    "string",
+    "NEXUS only: {ntax, nchar, datatype, taxlabels, charlabels, matrix, charsets, taxsets, trees: [{name, plain, newick}], unknown_blocks}"
+   ]
+  },
+  "errors": [
+   "File does not start with NEXUS header.",
+   "Aligned sequence X consists of N letters, expected M letters)",
+   "Inconsistent number of sequences in alignment",
+   "Not enough taxa in matrix. (and the other messages of Bio.Nexus)",
+   "Unknown alignment format 'X'"
+  ],
+  "example": {
+   "title": "A Stockholm file with insertion and deletion columns",
+   "prompt": "Read this Stockholm alignment and tell me which columns are insertions.",
+   "input": {
+    "text": "# STOCKHOLM 1.0\n#=GF ID fam\nA  AC-.G-T\nB  AC-.GAT\nC  A.CAG-T\n//\n",
+    "format": "stockholm"
+   },
+   "output": {
+    "format": "stockholm",
+    "count": 1
+   },
+   "note": "The operations string of the alignment is MIDIMDM (Biopython 1.88 alignment.operations)."
+  },
+  "after": "multiple_seq_alignment"
+ }
+]

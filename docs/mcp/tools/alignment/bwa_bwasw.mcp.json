@@ -36,37 +36,32 @@
         "items": {
           "type": "string"
         },
-        "description": "Mate 2 of each read (paired-end mode); omit for single-end.",
-        "default": null
+        "description": "Mate 2 of each read (paired-end mode); omit for single-end."
       },
       "readNames": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Read names (a trailing /digit is removed); default read1, read2, ...",
-        "default": null
+        "description": "Read names (a trailing /digit is removed); default read1, read2, ..."
       },
       "qualities": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *).",
-        "default": null
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *)."
       },
       "qualities2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of reads2.",
-        "default": null
+        "description": "Phred+33 qualities of reads2."
       },
       "indexPrefix": {
         "type": "string",
-        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb on the server); replaces referenceNames / referenceSequences.",
-        "default": null
+        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb on the server); replaces referenceNames / referenceSequences."
       },
       "matchScore": {
         "type": "integer",
@@ -158,16 +153,14 @@
         "items": {
           "type": "string"
         },
-        "description": "Read comments (text after the read name), for appendComment.",
-        "default": null
+        "description": "Read comments (text after the read name), for appendComment."
       },
       "comments2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Comments of reads2.",
-        "default": null
+        "description": "Comments of reads2."
       }
     },
     "required": [

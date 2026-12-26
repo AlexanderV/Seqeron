@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaModifiedNucleosides.Substitute",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L64",
   "description": "Chooses the positions of an mRNA at which a modified nucleoside replaces its parent base: pseudouridine, m1Psi and 5moU replace U, m5C replaces C. fraction = 1 is full substitution (Kariko 2008), 0.25 / 0.5 are partial (Miles 2026); count = round-half-away(fraction x N), positions by a seeded shuffle, increasing, 0-based. Also returns the ViennaRNA-style text (P = Psi, 1 = m1Psi, ? = m5C; none for 5moU). Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

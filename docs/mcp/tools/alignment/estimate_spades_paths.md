@@ -40,15 +40,15 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
-| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
-| `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\\|`hq-mate-pairs`)}. |
+| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. [21, 33]; null = -k auto (the spades.py default list of the read length: [21, 33, 55], with 77 from reads of 150 bases, 99 and 127 from 250; --sc keeps [21, 33, 55]). |
+| `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end default\|hq-mate-pairs)}. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
 | `careful` | boolean | No | SPAdes --careful configuration (default false). |
 | `correctMismatches` | boolean | No | correct_mismatches (default true): MismatchCorrection after the last k. |
 | `driverIterationSettings` | boolean | No | driver_iteration_settings (default true = spades.py). |
-| `kmerIndexEdgeOrder` | boolean | No | Number the initial edges like `spades-core` 3.15.5 (default true): id `2*i`, `i` = position in the list built by iterating the k-mer index (segment `XXH3_64bits(packed words) * segments >> 64`, inside a segment ascending by the packed words), the larger strand of every pair first, perfect loops last; the (coverage, id) tie order of the tip clipper then matches the real binary. false = the earlier port numbering (pairs by sorted sequence). |
-| `kmerIndexSegments` | integer | No | Number of k-mer index segments used with `kmerIndexEdgeOrder` (default 10 = 10 x threads of `spades -t 1`; 160 for the default 16 threads). |
+| `kmerIndexEdgeOrder` | boolean | No | kmer_index_edge_order (default true): number the initial edges like spades-core 3.15.5 (id 2*i, i = position in the list built by iterating the k-mer index: segment XXH3_64bits(words)*segments>>64, then the packed k-mer words; the larger strand first; perfect loops last) so that the (coverage, id) tie order of the tip clipper matches the real binary; false = the earlier port numbering (pairs by sorted sequence). |
+| `kmerIndexSegments` | integer | No | kmer_index_segments (default 10 = 10 x threads of spades -t 1; 160 for the default 16 threads): number of k-mer index segments, used with kmerIndexEdgeOrder. |
 | `gapCloserEnabled` | boolean | No | gap_closer_enable (default true). |
 | `scaffolding` | boolean | No | use_scaffolder + scaffolder.enabled (default true): scaffolding extender and loop traversal (stretches of N can still come from the loop resolver and the polisher). |
 | `singleThreshold` | number | No | extension_options.single_threshold (default 0.1). |
@@ -57,10 +57,6 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `normalizeWeight` | boolean | No | normalize_weight (default true). |
 | `clusterThreshold` | number | No | scaffolder.cl_threshold (default 0). |
 | `varianceCoefficient` | number | No | scaffolder.var_coeff (default 3.0). |
-| `useCoordinatedCoverage` | boolean | No | pe_params.info use_coordinated_coverage (default false): appends the coordinated-coverage extender of library 0 after all other extenders (real spades 3.15.5 changes the output on 59 of 220 generated repeat rows). |
-| `coordinatedCoverageMaxEdgeLength` | integer | No | coordinated_coverage.max_edge_length_repeat (default 300). |
-| `coordinatedCoverageDelta` | number | No | coordinated_coverage.delta (default 0.5). |
-| `coordinatedCoverageMinPathLength` | integer | No | coordinated_coverage.min_path_len (default 1000). |
 | `useLocalAlignmentGapJoiner` | boolean | No | scaffolder.use_la_gap_joiner (default true). |
 | `minGapScore` | number | No | scaffolder.min_gap_score (default 0.7). |
 | `maxCanOverlap` | number | No | scaffolder.max_can_overlap (default 1.0). |
@@ -70,22 +66,26 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `avoidReverseComplementConnections` | boolean | No | avoid_rc_connections (default true). |
 | `loopTraversal` | boolean | No | loop traversal (default true; needs scaffolding). |
 | `maxPolisherGap` | integer | No | Upper bound of the gaps the polisher closes; omitted = the largest right insert size quantile (of the mate-pair libraries as well). |
-| `uniqueLengthUpperBound` | integer | No | `scaffolding2015.unique_length_upper_bound` (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries). |
-| `uniqueLengthLowerBound` | integer | No | `scaffolding2015.unique_length_lower_bound` (default 500): the shortest storage of the series of decreasing lengths. |
-| `uniqueLengthStep` | integer | No | `scaffolding2015.unique_length_step` (default 300). |
-| `uniqueCoverageVariation` | number | No | `uniqueness_analyser.unique_coverage_variation` (default 0.5). |
-| `uniquenessAnalyser` | boolean | No | `uniqueness_analyser.enabled` (default true). |
-| `nonuniformCoverageVariation` | number | No | `uniqueness_analyser.nonuniform_coverage_variation` (default 50). |
-| `uniformityFractionThreshold` | number | No | `uniqueness_analyser.uniformity_fraction_threshold` (default 0.8). |
-| `relativeWeightCutoff` | number | No | `scaffolding2015.relative_weight_cutoff` (default 2.0). |
-| `graphConnectivityMaxEdges` | integer | No | `scaffolding2015.graph_connectivity_max_edges` (default 200000). |
-| `mode` | string | No | spades.py assembly mode: `default` (omitted), `sc` (`--sc`, MDA single-cell data: `mda_mode.info` simplification, pair-info and path-extension parameters; the default k list stays 21,33,55; with `careful` the `careful_mda_mode.info` layer) or `isolate` (`--isolate`: `isolate_mode.info` = `careful_mode.info`, `careful: true` is rejected like `spades.py`, no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
-| `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
-| `disableRepeatResolution` | boolean | No | spades.py `--disable-rr` (`rr_enable false`): no pair info, distance estimation or path extension; the contigs are `before_rr.fasta` (the canonical simplified graph edges, one single-edge path each, edge id order), there are no scaffolds. Default false. |
+| `uniqueLengthUpperBound` | integer | No | scaffolding2015.unique_length_upper_bound (default 2000): minimal length of the main unique-edge storage (mate-pair libraries only; raised to the largest mean insert size of the hq-mate-pair libraries). |
+| `uniqueLengthLowerBound` | integer | No | scaffolding2015.unique_length_lower_bound (default 500): the shortest storage of the series of decreasing lengths. |
+| `uniqueLengthStep` | integer | No | scaffolding2015.unique_length_step (default 300). |
+| `uniqueCoverageVariation` | number | No | uniqueness_analyser.unique_coverage_variation (default 0.5). |
+| `uniquenessAnalyser` | boolean | No | uniqueness_analyser.enabled (default true). |
+| `nonuniformCoverageVariation` | number | No | uniqueness_analyser.nonuniform_coverage_variation (default 50). |
+| `uniformityFractionThreshold` | number | No | uniqueness_analyser.uniformity_fraction_threshold (default 0.8). |
+| `relativeWeightCutoff` | number | No | scaffolding2015.relative_weight_cutoff (default 2.0). |
+| `graphConnectivityMaxEdges` | integer | No | scaffolding2015.graph_connectivity_max_edges (default 200000). |
+| `mode` | string | No | spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). |
+| `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold. |
+| `disableRepeatResolution` | boolean | No | spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds. (default: false) |
 | `contigLibraries` | array<object> | No | Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them. |
-| `ambiguousPairInfoFilter` | boolean | No | amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight. |
+| `useCoordinatedCoverage` | boolean | No | pe_params.info use_coordinated_coverage (default false in every shipped config): appends the coordinated-coverage extender of library 0 (CoverageAwareIdealInfoProvider + IdealBasedExtensionChooser joined with the CoordinatedCoverageExtensionChooser) after all other extenders: a path longer than coordinatedCoverageMinPathLength with coverage above 10 leaves a repeat component of short edges through the single long coverage-compatible edge. Real spades 3.15.5 changes the output on 59 of 220 generated rows (repeat between flanks of different coverage). |
+| `coordinatedCoverageMaxEdgeLength` | integer | No | coordinated_coverage.max_edge_length_repeat (default 300). |
+| `coordinatedCoverageDelta` | number | No | coordinated_coverage.delta (default 0.5). |
+| `coordinatedCoverageMinPathLength` | integer | No | coordinated_coverage.min_path_len (default 1000). |
+| `ambiguousPairInfoFilter` | boolean | No | amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight. (default: false) |
 | `ambiguousHaplomeThreshold` | number | No | amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter. |
-| `scaffoldGraph` | boolean | No | scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change. |
+| `scaffoldGraph` | boolean | No | scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change. (default: false) |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 
 ## Output Schema

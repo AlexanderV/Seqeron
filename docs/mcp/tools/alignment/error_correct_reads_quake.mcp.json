@@ -16,7 +16,7 @@
       },
       "qualities": {
         "type": "array",
-        "description": "FASTQ quality strings, one per read."
+        "description": "FASTQ quality strings, one per read, same length as the read."
       },
       "kmerSize": {
         "type": "integer",
@@ -24,26 +24,26 @@
       },
       "phredOffset": {
         "type": "integer",
-        "description": "ASCII offset of the qualities (33 or 64; any value in [33, 126]).",
+        "description": "ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7); any value in [33, 126].",
         "default": 33
       },
       "cutoff": {
         "type": "number",
-        "description": "Optional explicit trusted cut-off (Quake -c, >= 0). Omit to fit the Quake coverage model."
+        "description": "Optional explicit trusted cut-off (Quake -c, >= 0): q-mers with weighted count >= this are trusted. Omit to fit the Quake coverage model."
       },
       "ratio": {
         "type": "integer",
-        "description": "Likelihood ratio of the model cut-off (quake.py --ratio).",
+        "description": "Likelihood ratio of the model cut-off (quake.py --ratio, default 200).",
         "default": 200
       },
       "trimQuality": {
         "type": "integer",
-        "description": "BWA trim parameter (Quake -t).",
+        "description": "BWA trim parameter (Quake -t, default 3).",
         "default": 3
       },
       "minReadLength": {
         "type": "integer",
-        "description": "Minimum returned read length (Quake -l).",
+        "description": "Minimum length of a returned read (Quake -l, default 30).",
         "default": 30
       },
       "keepUncorrected": {
@@ -53,7 +53,7 @@
       },
       "learnErrorModel": {
         "type": "boolean",
-        "description": "Learn the quality-dependent error model; false = uniform 1/3 (Quake TESTING mode).",
+        "description": "Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode).",
         "default": true
       },
       "perAtCutoffs": {

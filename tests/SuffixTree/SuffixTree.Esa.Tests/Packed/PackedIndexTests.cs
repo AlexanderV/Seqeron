@@ -227,20 +227,40 @@ public class PackedIndexTests
 
     private static PackedDnaText PackedOf(int n) => PackedDnaText.Pack(StringFamilies.RandomDna(n, 4));
 
+    /// <summary>Builds in a frame of its own, so that the slot holds the only reference to the index; returns the bytes of the native text.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static long BuildOverPackedText(int n, EsaIndex?[] slot)
+    {
+        PackedDnaText packed = PackedOf(n);
+        EsaIndex index = EsaIndex.Build(packed);
+        packed.Dispose(); // the index keeps its own lease on the native text
+        slot[0] = index;
+        return index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
+    }
+
     [Test]
     public void TheIndexOfAPackedText_RetainsNineAndAQuarterBytesPerSymbol_WithTheSourceReleased()
     {
         const int n = 1_000_000;
-        int blocks = LiveBlockCount.Settled();
-        PackedDnaText packed = PackedOf(n);
-        long baseline = GC.GetTotalMemory(forceFullCollection: true); // the source string of PackedOf is garbage by now
-        EsaIndex index = EsaIndex.Build(packed);
-        packed.Dispose(); // the index keeps its own lease on the native text
-        long retained = GC.GetTotalMemory(forceFullCollection: true) - baseline;
-        long nativeText = index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
-        GC.KeepAlive(index);
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");
-        Assert.That(retained, Is.InRange((long)(8.99 * n), (long)(9.03 * n)), $"managed bytes retained: {retained / (double)n:F3} B/char (SA 4 + LCP 1 + CHILD 4)");
+        // What the heaps lose when an index is let go, its arrays and its small objects, by the collector's own record: the running total (GC.GetTotalMemory) also
+        // moves with what other threads of the test host allocate between the readings, by more than the margin of either bound. The median of five indexes,
+        // because one difference can still meet objects that such a thread creates or drops between the two collections.
+        var samples = new long[5];
+        long nativeText = 0;
+        for (int round = 0; round < samples.Length; round++)
+        {
+            int blocks = LiveBlockCount.Settled();
+            var slot = new EsaIndex?[1];
+            nativeText = BuildOverPackedText(n, slot);
+            Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");
+            long held = global::SuffixTree.Esa.Tests.External.HostMemory.SettledRecordedBytes();
+            slot[0] = null;
+            samples[round] = held - global::SuffixTree.Esa.Tests.External.HostMemory.SettledRecordedBytes();
+        }
+
+        Array.Sort(samples);
+        long retained = samples[samples.Length / 2];
+        Assert.That(retained, Is.InRange((long)(8.99 * n), (long)(9.03 * n)), $"managed bytes retained: {retained / (double)n:F3} B/char (SA 4 + LCP 1 + CHILD 4); samples {string.Join(' ', samples)}");
         Assert.That(nativeText, Is.InRange((long)(0.25 * n), (long)(0.25 * n) + 64));
         Assert.That(retained + nativeText, Is.LessThan((long)(9.26 * n) + 64), "9.25 B/char with the text");
     }

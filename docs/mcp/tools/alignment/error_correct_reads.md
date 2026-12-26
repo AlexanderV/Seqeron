@@ -18,22 +18,22 @@ Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schm
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4422](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4422)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4439](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4439)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads. |
-| `kmerSize` | integer | No | K-mer size used to build the frequency table (>= 1); Musket `-k` default. (default: 21) |
-| `minKmerFrequency` | integer | No | Trusted cut-off (>= 1; 0 with `musketExact`), Musket `-minmulti`. Omit to estimate it from the k-mer histogram valley (Musket default `-minmulti -1`, always >= 3). (default: automatic) |
-| `musket` | boolean | No | Full Musket 1.1 corrector (both strands, `-maxiter 2`, `-maxerr 4`; the Musket command-line default); `false` = two-sided stage 1 only. (default: true) |
-| `countReverseComplement` | boolean | No | Optional: canonical (both-strand) k-mer counting; overrides the preset. |
-| `maxIterations` | integer | No | Optional: Musket `-maxiter` (>= 1); overrides the preset. |
-| `maxErrorsPerKmer` | integer | No | Optional: Musket `-maxerr` (0 = two-sided stage only); overrides the preset. |
-| `maxTrim` | integer | No | Musket `-maxtrim` (≥ 0): a read still not error-free after correction is cut to its longest run of trusted k-mers when at most this many bases are removed (read length then changes). (default: 0 = off) |
-| `multiKmerSizes` | integer[] | No | Musket `-multik` k-mer sizes (non-empty, each ≥ 1), applied in the listed order until a k finds the read error-free; replaces `kmerSize`; per-k estimated cut-off (`minKmerFrequency` ignored); trimming uses the first k. |
-| `musketExact` | boolean | No | Reproduce musket-1.1 exactly (implies the full Musket corrector): singleton k-mers dropped, reads over 255 bases neither counted nor corrected, the two code defects kept. (default: false) |
+| `kmerSize` | integer | No | K-mer size used to build the frequency table (>= 1). Default 21 (Musket -k default). (default: 21) |
+| `minKmerFrequency` | integer | No | Optional trusted cut-off (>= 1; 0 with musketExact): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Omit to estimate it from the k-mer histogram valley as Musket does by default (-minmulti -1; always >= 3). |
+| `musket` | boolean | No | Run the full Musket 1.1 corrector (both strands, -maxiter 2, -maxerr 4; default true, as the Musket command line). False = the two-sided stage 1 only, iterated to convergence. (default: true) |
+| `countReverseComplement` | boolean | No | Optional: count each k-mer together with its reverse complement (canonical k-mers, as Musket). |
+| `maxIterations` | integer | No | Optional: Musket -maxiter, correcting iterations per stage (>= 1). |
+| `maxErrorsPerKmer` | integer | No | Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only). |
+| `musketExact` | boolean | No | Optional: reproduce the musket-1.1 program exactly (implies the full Musket corrector): singleton k-mers dropped (cut-off effectively >= 2, cut-off 0 trusts everything), reads over 255 bases neither counted nor corrected, and its two code defects (stage-1 left k-mer for reads shorter than 2k-1, stage-2 predecessor skipping a base) instead of the corrected rules. (default: false) |
+| `maxTrim` | integer | No | Optional: Musket -maxtrim (>= 0, default 0 = off): trim a not-error-free read to its longest run of trusted k-mers when at most this many bases are removed. (default: 0) |
+| `multiKmerSizes` | integer[] | No | Optional: Musket -multik k-mer sizes (non-empty, each >= 1), applied in the listed order (Musket CLI: largest first); replaces kmerSize; per-k estimated cut-off. |
 
 ## Output Schema
 
@@ -151,5 +151,5 @@ Three copies of `ACGTACGT` make its 4-mers trusted (freq >= 2). The fourth read 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4422](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4422)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4439](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4439)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

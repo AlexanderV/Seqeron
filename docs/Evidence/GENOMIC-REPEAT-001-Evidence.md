@@ -145,6 +145,41 @@
 
 ---
 
+## B09 Review Additions (2026-11-18)
+
+**Sources actually opened (2026-11-18; superseded by "Primary sources opened" at the end of this file, 2026-11-19):** WebSearch snippets (no page fetched) restating Gusfield 1997 §7.12 — UCF CAP 5937 "Applications of Suffix Trees" (http://www.cs.ucf.edu/courses/cap5937/fall2004/Applications%20of%20suffix%20trees.pdf) and Abouelhoda/Kurtz/Ohlebusch 2004 (J. Discrete Algorithms 2:53–86): left character of a position i is S(i−1); an internal node is *left-diverse* when its subtree has leaves with ≥ 2 distinct left characters; a string is a **maximal repeat iff its suffix-tree node is left-diverse** (internal nodes are right-maximal by construction); a *supermaximal* repeat is a maximal repeat not occurring inside another maximal repeat. The book text was not retrievable. Biopython 1.88 (`Seq.reverse_complement`) installed locally; Rosalind REVP sample reused from `RepeatFinder_Palindrome_Tests` (rosalind.info is blocked).
+
+**Oracle numbers.**
+- `scripts/analysis/generate_repeat_oracle.py`: 628 (sequence, minLength) rows over 157 sequences (the worked examples above, homopolymers, Fibonacci(6/8), Thue–Morse(40), `ACGT`×6, planted repeats, random ACGT/AC/ACG of length 3–45) × minLength {1,2,3,5}; repeated substrings, maximal repeats and all longest repeats computed by (a) brute force over all substrings and (b) suffix array + Kasai LCP + lcp-interval left characters — asserted equal on every row; the C# methods match all 628 rows (count + SHA-256 prefix of the ordered `seq:positions` list; explicit maximal and longest lists). Worked values: `ATCGATCGA` minLength 1 → 14 repeated substrings, maximal repeats `A@{0,4,8}`, `ATCGA@{0,4}`; `ACGTACGT` → 10 repeated substrings, 1 maximal (`ACGT@{0,4}`); `TTGGCACGTAACGTCTTGG` → ties `TTGG@{0,15}`, `ACGT@{5,10}`; `AAAAA` → maximal `A, AA, AAA, AAAA` (text ends are diverse).
+- In-test brute force: 480 random strings (4 alphabets) × 4 minLengths incl. order; maximal repeats = strings of `RepeatFinder.FindDirectRepeats` pairs (no limits) on 240 random strings.
+- 1 Mbp random DNA + planted 200-mer, minLength 20: `FindRepeats` (16 653 repeats) + `FindMaximalRepeats` (2) in 4.7 s including the suffix-tree build.
+- `scripts/analysis/generate_palindrome_oracle.py` (Biopython `reverse_complement` over every window, == pure-str translate/reverse): 910 rows (130 sequences × 7 (min,max) ranges), 0 mismatches against `GenomicAnalyzer.FindPalindromes`; REVP sample `4 6, 5 4, 6 6, 7 4, 17 4, 18 4, 20 6, 21 4` (1-based) reproduced.
+
+**Corrected claims.** The MCP page `find_longest_repeat.md` / `.mcp.json` example claimed `ATGATGATG` → `ATG@[0,3,6]`; the longest repeated substring is `ATGATG@[0,3]` (length 6; the unit test already asserted this). The `find_repeats` page claimed O(n²) adjacent-suffix enumeration; the implementation is a single tree traversal, O(n + output).
+
+**Assumption 1 retired:** tie-break is now deterministic (leftmost first occurrence).
+
+---
+
 ## Change History
 
+- **2026-11-18 (B09 A1-21)**: string overload `FindPalindromes(string, …)` (canonical raw-string `RepeatFinder` contract: only A/C/G/T pair); oracle `generate_palindrome_oracle.py --ambiguous` (861 rows, Biopython `reverse_complement` on A/C/G/T-only windows).
 - **2026-06-13**: Initial documentation.
+- **2026-11-18**: B09 review additions (maximal repeats, tie-break, palindrome facade, oracles).
+
+## Primary sources opened (audit A1-22, 2026-11-19)
+
+- **Gusfield 1997 §7.12.1** - the book itself is not retrievable. Opened instead: the UCF CAP 5937 lecture slides "Applications of Suffix Trees" (`www.cs.ucf.edu/courses/cap5937/fall2004/Applications%20of%20suffix%20trees.pdf`, 14 pages, `pdftotext`), a chapter-by-chapter summary of the book: "An internal node v in T(S) is called **left-diverse** if at least two leaves in v's subtree have different left characters"; "Theorem [Gusfield, page 144]: the string α labeling the path to a node v of T(S) is a **maximal repeat if and only if v is left diverse**"; "a supermaximal repeat is a maximal repeat that never occurs as a substring of any other maximal repeat"; the linear-time bottom-up computation of left-diversity ("if any child of v is left diverse, then v is left diverse"). This is the definition and algorithm of `FindMaximalRepeats` (`RepeatLocusCollector`: a bit set of left characters per node, a sentinel for suffix 0). Still a secondary source for the page-144 theorem; no primary text was reachable (Cambridge University Press / Google Books not fetched).
+
+## 2026-11-19 audit round 2 (A2-33 / A2-35, B09 F97 / F99): both-strand repeats, repeat pairs, string overloads
+
+- **Source definitions.** MUMmer `repeat-match` (Kurtz et al. 2004; default both strands, `-f` forward only, `r` lines), Vmatch `-p` and REPuter palindromic repeats (Kurtz & Schleiermacher 1999), Gusfield 1997 §7.12 (maximal pairs / repeats) applied to `S # revcomp(S)`. The installed `repeat-match` 3.23 was run; its quirk (S and revcomp(S) share the final terminator, so a palindromic pair such as (0,0,2) of `ATAAT` is lost and an exact-palindrome genome aborts) is the one B04 F25 found — the oracle runs it on `S + 'N'`.
+- **Oracle numbers.** `scripts/analysis/generate_strand_repeat_oracle.py`: 1900 (sequence, L = 1..4) rows over random / planted ACGT, AC, AT sequences (950 with N runs): the maximal and all-substring classes of an independent Python brute force over `S # revcomp(S)` (unique separators for non-ACGT), and on the ACGT rows the `repeat-match` pair lists (both strands and `-f`); the script asserts that the class set of the `repeat-match` pairs equals the brute-force maximal classes on every ACGT row (0 disagreements; one palindromic quirk class removed by the sentinel). The C# results equal all columns.
+- **Implementation.** `GenomicAnalyzer.Repeats.cs`: one suffix tree of `S # revcomp(S)` per call, traversed by the same `EnumerateRepeatsCore` (generalised to any suffix tree; separator characters above `Z` never form a repeat and count as a distinct left context) that serves the forward search; `FindRepeatPairs` unites `RepeatFinder.FindDirectRepeats` / `FindReverseComplementRepeats` with the filters lifted; string overloads build the tree of the masked text (`MaskText`).
+- **Tests.** `GenomicAnalyzer_StrandRepeats_Oracle_Tests` (13: 1900-row class oracle, all-substring oracle, `DnaSequence` parity, `repeat-match` pairs (both / `-f`), pair strings == classes, longest classes, palindromic site, reverse-complement copy, in-test brute force of the string overloads on 600 N / IUPAC strings, parity on ACGT, N runs, validation); MCP `find_repeats` (`bothStrands`, IUPAC), new `find_all_longest_repeats`.
+
+## 2026-11 audit round 3 (A3-13, B09 F139): `FindPalindromes` vs EMBOSS palindrome
+
+See the GENOMIC-COMMON-001 Evidence file section "EMBOSS palindrome vs `GenomicAnalyzer.FindPalindromes`": per-centre longest palindromes of `FindPalindromes(2m, 2M)` equal `palindrome -gaplimit 0 -nummismatches 0` on 330 / 330 sequences; the facade additionally lists nested palindromes; gap / mismatch-tolerant inverted repeats are the B04 `RepeatFinder` methods.
+
+**Audit R14-4b (B09 F292).** Measured: `FindRepeats(poly-A(20 000), 1)` 30.5 s / 1.92 GB for 19 999 repeats with 200 009 999 occurrences (n(n+1)/2 - 1: A^k, k = 1 .. n-1, occurs n - k + 1 times; Gusfield 1997 §7.1: the occurrences of a locus are the leaves below its node); the maximal repeats of poly-A are the same set (the text start is its own left context, Gusfield §7.12.1). With the guard the call is refused in under a second from the tree's leaf counts and label lengths.

@@ -28,20 +28,20 @@ Then each library: both mates are mapped with `bowtie -v maxMismatches -m 1` ont
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `contigs` | array<string> | Yes | Contig sequences (non-empty). |
-| `libraries` | array<object> | Yes | Libraries in library-file order: `{name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR|RF|FF|RR}`. |
-| `extend` | boolean | No | SSPACE `-x 1`: extend the contigs with the unmapped reads first (default false). |
-| `extensionMinOverlap` | integer | No | SSPACE `-m` (10-50, default 32). |
-| `extensionMinReads` | integer | No | SSPACE `-o` (>= 1, default 20). |
-| `extensionMinBaseRatio` | number | No | SSPACE `-r` (0-1, default 0.9). |
-| `extensionMaxTrim` | integer | No | SSPACE `-t` (default 0). |
-| `maxMismatches` | integer | No | SSPACE `-g` (0-3): Bowtie `-v` for the extension and the pairing (default 0). |
-| `minContigLength` | integer | No | SSPACE `-z` (default 0); with `extend` SSPACE then scaffolds the filtered original contigs. |
-| `minLinks` | integer | No | SSPACE `-k` (default 5). |
-| `maxLinkRatio` | number | No | SSPACE `-a` in [0, 1] (default 0.7). |
-| `minContigOverlap` | integer | No | SSPACE `-n` (default 15). |
-| `unpairedReads` | array<string> | No | SSPACE `-u`: unpaired reads for the extension. |
+| `libraries` | array<object> | Yes | Libraries in library-file order: {name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR\|RF\|FF\|RR}. |
+| `extend` | boolean | No | SSPACE -x 1: extend the contigs with the unmapped reads first (default false). |
+| `extensionMinOverlap` | integer | No | SSPACE -m: minimum overlap with the contig end during the consensus (10-50, default 32). (default: 32) |
+| `extensionMinReads` | integer | No | SSPACE -o: minimum number of reads to call a base (>= 1, default 20). (default: 20) |
+| `extensionMinBaseRatio` | number | No | SSPACE -r: minimum base ratio (0-1, default 0.9). (default: 0.9) |
+| `extensionMaxTrim` | integer | No | SSPACE -t: bases trimmed from a contig end when it cannot be extended (default 0). |
+| `maxMismatches` | integer | No | SSPACE -g: mismatches allowed in the Bowtie mapping, extension and pairing (0-3, default 0). (default: 0) |
+| `minContigLength` | integer | No | SSPACE -z: minimum contig length used for scaffolding (default 0). |
+| `minLinks` | integer | No | SSPACE -k: minimum number of links (>= 1, default 5). (default: 5) |
+| `maxLinkRatio` | number | No | SSPACE -a: maximum link ratio in [0, 1] (default 0.7). |
+| `minContigOverlap` | integer | No | SSPACE -n: minimum overlap to merge two joined contigs (default 15). |
+| `unpairedReads` | array<string> | No | SSPACE -u: unpaired reads for the extension (optional). |
 | `contigNames` | array | No | Names of the contigs (first word of their FASTA headers) used in TAB files; default contig0, contig1, ... |
-| `dotGraph` | boolean | No | SSPACE -p 1: also return the .dot graph of the final scaffolds (changes no result). |
+| `dotGraph` | boolean | No | SSPACE -p 1: also return the .dot graph of the final scaffolds (changes no result). (default: false) |
 
 ## Output Schema
 

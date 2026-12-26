@@ -262,3 +262,7 @@ From `ApproximateMatcherTests.cs`:
 | Include real-world genomics tests? | Keep existing | Good integration examples |
 
 ---
+
+R14-18 (F360, WP78): `ApproximateMatcher_PackedHamming_Tests` (see GENOMIC-MOTIFS-001).
+
+R14-18b (F400, WP108): `FindExactPositions` (0-mismatch scan with IUPAC base sets on the packed engine; see GENOMIC-MOTIFS-001) in `ApproximateMatcher_PackedHamming_Tests`.

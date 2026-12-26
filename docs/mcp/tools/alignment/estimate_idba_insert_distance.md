@@ -27,7 +27,7 @@ idba_ud EstimateDistance: aligns mate pairs (read 2i, read 2i + 1) to the contig
 |-----------|------|----------|-------------|
 | `pairedReads` | array | Yes | Paired reads, mates adjacent; an odd last read is ignored. |
 | `contigs` | array | Yes | Contigs the library is aligned to. |
-| `minContigLength` | integer | No | IDBA --min_contig: shorter contigs are not indexed (default 200). (default: IdbaDefaultMinContigLength) |
+| `minContigLength` | integer | No | IDBA --min_contig: shorter contigs are not indexed (default 200). |
 
 ## Output Schema
 

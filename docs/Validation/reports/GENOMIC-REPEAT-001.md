@@ -5,6 +5,15 @@
 - **Stage A verdict:** PASS
 - **Stage B verdict:** FAIL → FIXED (defect found in `FindRepeats`, fully corrected this session)
 
+## B09 current state (2026-11-19) - supersedes the original verdict lines above and below
+
+- **Stage A:** PASS-WITH-NOTES (maximal-repeat definition restated from Gusfield §7.12 via lecture slides; the unit contract 'every repeated substring' kept and documented). **Stage B:** PASS-WITH-NOTES (FAIL -> FIXED in 2026-06). **State:** FIXED.
+- **Fixes (B09.md, F-numbers):** F27 `FindPalindromes` = facade over `RepeatFinder.FindPalindromes` (was an unvalidated O(n·L²) copy), F28 `FindRepeats` review + independent oracle, F29 deterministic `FindLongestRepeat` tie-break (+ `FindAllLongestRepeats`), F30 `FindMaximalRepeats` (Gusfield left-diverse), F31 MCP documentation, F50 N / IUPAC.
+- **Audit round 2 (A2-33 / A2-35, F97 / F99):** both-strand repeats (`FindRepeatsBothStrands`, `FindAllLongestRepeatsBothStrands`, `FindLongestRepeatBothStrands`) and `FindRepeatPairs` (`repeat-match` 3.23, 1 900 rows), string / IUPAC overloads with an optional alphabet; MCP `find_repeats` (both strands), `find_all_longest_repeats`.
+- **Oracle numbers:** 628-row Python oracle (brute force = SA + LCP), 480 brute-force strings, 1 Mbp ~ 4.7 s.
+- **Open items:** registered, not doable here: a public left-diverse (maximal-repeat) visitor in `src/SuffixTree` (B05, QUEUE R18) would replace the private `RepeatLocusCollector`; the present implementation is exact and linear.
+- The unit's TestSpec (`tests/TestSpecs/GENOMIC-REPEAT-001.md`), Evidence (`docs/Evidence/GENOMIC-REPEAT-001-Evidence.md`) and algorithm document carry the same state; where the original text below says CLEAN / no defects / no code changes, that was the state of the first pass only.
+
 ## Stage A — Description
 
 ### Sources opened & what they confirm
@@ -75,3 +84,20 @@ LRS values (ATCGATCGA, AAAAAAAAAA, ATATATA, ACGT) all match. ✓
 - **Stage B: FAIL → FIXED.** `FindRepeats` incompleteness corrected; tests and docs realigned to brute-force ground truth.
 - **End-state: CLEAN.** Algorithm fully functional; full suite green.
 - Logged in FINDINGS_REGISTER as a completeness defect in `FindRepeats` (now resolved).
+
+---
+
+## B09 review (2026-11-18) — F27–F31
+
+- **Stage A: PASS-WITH-NOTES** (LRS / repeated-substring definitions confirmed against CMU 15-451 §2.1 and a fresh brute-force + SA/LCP oracle; maximal-repeat definition added from Gusfield §7.12 restated in the UCF slides and Abouelhoda et al. 2004 — snippets only, book text unavailable; note: the unit's contract is "every repeated substring", which lists all prefixes/suffixes of longer repeats — now documented as a decision record, with the non-redundant `FindMaximalRepeats` added).
+- **Stage B: PASS-WITH-NOTES → FIXED.** `FindRepeats` (suffix-tree traversal, commit 3d49621e) is semantically correct: 628-row Python oracle (set, positions, order) and 480 random brute-force strings, 1 Mbp ≈ 4.7 s; no regression. Findings: F27 `GenomicAnalyzer.FindPalindromes` was a verbatim copy of the canonical scan without validation (minLength 2 → dinucleotides, odd minLength → nothing, null → NRE, O(n·L²), length-major order) → delegates to `RepeatFinder.FindPalindromes`; F28 `null` sequence threw lazily `NullReferenceException` → `ArgumentNullException` at the call, independent oracles added; F29 `FindLongestRepeat` tie-break unspecified (tree child order) → leftmost first occurrence, `FindAllLongestRepeats` added (canonical `SuffixTree.FindAllLongestRepeatedSubstrings`); F30 maximal repeats were "not implemented" → `FindMaximalRepeats` (linear left-diversity propagation, MCP `find_repeats` `maximalOnly`); F31 two wrong MCP pages (`find_longest_repeat` example, `find_repeats` complexity) corrected.
+- **Call-through evaluation:** `RepeatFinder.FindDirectRepeats` / `SuffixTree.FindMaximalRepeatedPairs` report maximal *pairs*, not strings with occurrence sets; `FindRepeats` cannot call them (different result set); `FindMaximalRepeats` strings equal the strings of the pair set (tested), kept as a separate linear tree pass because it returns occurrence sets directly.
+- **End-state: FIXED / CLEAN.** Details: `docs/Validation/review-2026-09/B09.md` F27–F31; algorithm doc `docs/algorithms/Repeat_Analysis/Repeat_Detection.md` §2.2, §5.4–5.6.
+
+
+- **Audit r1 (A1-21):** `FindPalindromes(string, …)` overload (canonical raw-string `RepeatFinder`, only A/C/G/T pair); 861-row ambiguous oracle (B09.md F50).
+- **Audit r3 (A3-13, F139):** `FindPalindromes` vs EMBOSS `palindrome -gaplimit 0` compared on 330 sequences: per-centre longest = EMBOSS hit set; nested palindromes are extra (documented).
+
+- **Audit R14-4b (F292):** `FindRepeats` / `FindMaximalRepeats` (string and both-strand variants too) refuse an output larger than `RepeatOutputLimits` (default 512 MB) with the typed `RepeatOutputLimitException` before anything is materialised; MCP `find_repeats` `maxOutputMegabytes`; poly-A 20 000 refused instead of 30 s / 1.92 GB.
+
+- **R14-19 (F361, WP78):** `RepeatInfo.Sequence` is cut out of the suffix-tree text on first access (`SequenceMemory`); no O(depth^2) prefix strings in `FindRepeats`; `GenomicAnalyzer_LazyResults_Tests`.

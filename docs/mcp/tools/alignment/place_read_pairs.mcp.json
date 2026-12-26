@@ -20,55 +20,65 @@
       },
       "uniqueOnly": {
         "type": "boolean",
-        "description": "Bowtie -m 1: use only uniquely placed mates (default true). (default: true)"
+        "description": "Bowtie -m 1: use only uniquely placed mates (default true).",
+        "default": true
       },
       "placementMode": {
         "type": "string",
-        "description": "Placement model: 'end-to-end' (default, Bowtie 2 heuristic search) or 'local'; 'exhaustive' / 'exhaustive-local' = the exhaustive model that was the default before R21b. (default: \"end-to-end\")"
+        "description": "Placement model: 'end-to-end' (default, Bowtie 2 heuristic search) or 'local'; 'exhaustive' / 'exhaustive-local' = the exhaustive model that was the default before R21b.",
+        "default": "end-to-end"
       },
       "readGapOpen": {
         "type": "integer",
-        "description": "--rdg constant (default 5). (default: 5)"
+        "description": "--rdg constant (default 5).",
+        "default": 5
       },
       "readGapExtend": {
         "type": "integer",
-        "description": "--rdg linear term (default 3). (default: 3)"
+        "description": "--rdg linear term (default 3).",
+        "default": 3
       },
       "refGapOpen": {
         "type": "integer",
-        "description": "--rfg constant (default 5). (default: 5)"
+        "description": "--rfg constant (default 5).",
+        "default": 5
       },
       "refGapExtend": {
         "type": "integer",
-        "description": "--rfg linear term (default 3). (default: 3)"
+        "description": "--rfg linear term (default 3).",
+        "default": 3
       },
       "maxMismatchPenalty": {
         "type": "integer",
-        "description": "--mp maximum mismatch penalty (default 6). (default: 6)"
+        "description": "--mp maximum mismatch penalty (default 6).",
+        "default": 6
       },
       "minMismatchPenalty": {
         "type": "integer",
-        "description": "--mp minimum mismatch penalty (default 2). (default: 2)"
+        "description": "--mp minimum mismatch penalty (default 2).",
+        "default": 2
       },
       "nPenalty": {
         "type": "integer",
-        "description": "--np (default 1). (default: 1)"
+        "description": "--np (default 1).",
+        "default": 1
       },
       "gapBarrier": {
         "type": "integer",
-        "description": "--gbar (default 4, >= 1). (default: 4)"
+        "description": "--gbar (default 4, >= 1).",
+        "default": 4
       },
       "matchBonus": {
         "type": "integer",
-        "description": "--ma match bonus (local only). Omit for the mode default. (default: null)"
+        "description": "--ma match bonus (local only). Omit for the mode default."
       },
       "scoreMin": {
         "type": "string",
-        "description": "--score-min function 'T,constant,coefficient'; omit for the mode default. (default: null)"
+        "description": "--score-min function 'T,constant,coefficient'; omit for the mode default."
       },
       "nCeilFraction": {
         "type": "number",
-        "description": "--n-ceil fraction of the read length (default 0.15). (default: null)"
+        "description": "--n-ceil fraction of the read length (default 0.15)."
       }
     },
     "required": [

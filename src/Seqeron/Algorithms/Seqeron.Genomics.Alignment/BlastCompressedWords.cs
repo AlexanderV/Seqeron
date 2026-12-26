@@ -1,72 +1,75 @@
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// The word-size-5 protein lookup of BLAST+ (<c>blastp-fast</c>, <c>tblastn-fast</c>): 15-letter compressed subject alphabet
-/// (<c>s_alphabet15</c>, <c>blast_stat.c</c>) with the compressed score matrix <c>s_BuildCompressedScoreMatrix</c> (scale
-/// 100 / 0.3176) and the neighbouring words of <c>blast_aalookup.c</c> (<c>s_CompressedAddWordHits</c>).
+/// The compressed-alphabet protein lookup of BLAST+ (<c>BlastCompressedAaLookupTable</c>): the 15-letter alphabet
+/// (<c>s_alphabet15</c>, <c>blast_stat.c</c>; Edgar 2004, PMID 14729922) of the word sizes 5 (<c>blastp-fast</c>,
+/// <c>tblastn-fast</c>) and 6, the 10-letter one (<c>s_alphabet10</c>) of word size 7, the compressed score matrix
+/// (<c>s_BuildCompressedScoreMatrix</c>: 100 / λ_ungapped times the log of the frequency ratio of the query letter and the group,
+/// weighted by the background of the group's letters) and the neighbouring words of <c>blast_aalookup.c</c>
+/// (<c>s_CompressedAddWordHits</c>). Used by <see cref="BlastProteinSearch"/> and <see cref="BlastTranslatedSearch"/>.
 /// </summary>
-internal static class BlastCompressedWords
+internal sealed class BlastCompressedWords
 {
     public const int WordSize = 5;
     public const double DefaultThreshold = 19.3;
 
-    private const string Groups = "ST IJV LM KR EQZ A G BD P N F Y H C W";
-    private const int Letters = 15;
+    private const string Groups15 = "ST IJV LM KR EQZ A G BD P N F Y H C W";
+    private const string Groups10 = "IJLMV AST BDENZ KQR G FY P H C W";
     private const int ScoreScale = 100;
-    private const double UngappedLambda = 0.3176;
     private const int MinScore = short.MinValue;
     private const int StandardLetters = 28; // NCBIstdaa
 
-    private static readonly sbyte[] Group = BuildGroups();
-    private static readonly int[,] Scores = BuildScores();
+    /// <summary>The table of <c>blastp-fast</c> / <c>tblastn-fast</c>: word size 5, BLOSUM62.</summary>
+    public static BlastCompressedWords Fast { get; } = new(WordSize, BlastScoringMatrix.Get(null));
 
-    private static sbyte[] BuildGroups()
+    private readonly int _wordSize, _letters;
+    private readonly sbyte[] _group = new sbyte[128];
+    private readonly int[,] _scores; // NCBIstdaa query letter x compressed subject letter
+
+    /// <param name="wordSize">5 or 6 (15 letters) or 7 (10 letters).</param>
+    /// <param name="matrix">The scoring matrix (its frequency ratios and ungapped λ).</param>
+    public BlastCompressedWords(int wordSize, BlastScoringMatrix matrix)
     {
-        var group = new sbyte[128];
-        Array.Fill(group, (sbyte)-1);
-        var words = Groups.Split(' ');
-        for (int g = 0; g < words.Length; g++)
+        _wordSize = wordSize;
+        string[] groups = (wordSize == 7 ? Groups10 : Groups15).Split(' ');
+        _letters = groups.Length;
+        Array.Fill(_group, (sbyte)-1);
+        for (int g = 0; g < groups.Length; g++)
         {
-            foreach (char c in words[g])
-                group[c] = (sbyte)g;
+            foreach (char c in groups[g])
+                _group[c] = (sbyte)g;
         }
 
-        return group;
-    }
-
-    private static int[,] BuildScores()
-    {
         // P(aa | group) from the Robinson and Robinson background (B, J and Z have none)
         var probability = new double[StandardLetters];
-        foreach (var word in Groups.Split(' '))
+        foreach (var group in groups)
         {
             double sum = 0;
-            foreach (char c in word)
+            foreach (char c in group)
                 sum += Background(c);
-            foreach (char c in word)
-                probability[BlastCompositionAdjustment.Encode(c.ToString())[0]] = Background(c) / sum;
+            foreach (char c in group)
+                probability[Code(c)] = Background(c) / sum;
         }
 
-        var scores = new int[StandardLetters, Letters];
-        double scale = ScoreScale / UngappedLambda;
-        var words = Groups.Split(' ');
+        _scores = new int[StandardLetters, _letters];
+        double scale = ScoreScale / BlastStatistics.GetProteinUngappedParameters(matrix.Name).Lambda;
         for (int q = 0; q < StandardLetters; q++)
         {
-            for (int g = 0; g < Letters; g++)
+            for (int g = 0; g < _letters; g++)
             {
                 double value = 0;
-                foreach (char c in words[g])
+                foreach (char c in groups[g])
                 {
-                    int aa = BlastCompositionAdjustment.Encode(c.ToString())[0];
-                    value += BlastCompositionData.Blosum62FreqRatios[q * StandardLetters + aa] * probability[aa];
+                    int aa = Code(c);
+                    value += matrix.FrequencyRatios[(q * StandardLetters) + aa] * probability[aa];
                 }
 
                 double score = value < 1e-8 ? MinScore / scale : Math.Log(value);
-                scores[q, g] = (int)Math.Round(score * scale, MidpointRounding.AwayFromZero);
+                _scores[q, g] = (int)Math.Round(score * scale, MidpointRounding.AwayFromZero);
             }
         }
 
-        return scores;
+        static int Code(char c) => BlastCompositionAdjustment.Encode(c.ToString())[0];
 
         static double Background(char c)
         {
@@ -75,33 +78,35 @@ internal static class BlastCompressedWords
         }
     }
 
-    private static int GroupOf(char residue) => residue < 128 ? Group[residue] : -1;
+    private int GroupOf(char residue) => residue < 128 ? _group[residue] : -1;
 
     /// <summary>Calls <paramref name="add"/> with every compressed word indexed for the query word at <paramref name="offset"/>
-    /// (query upper case). A word with a residue outside the alphabet is not indexed.</summary>
-    public static void ForEachWord(string query, ReadOnlySpan<byte> codes, int offset, double threshold, Action<int> add)
+    /// (query upper case, <paramref name="codes"/> its NCBIstdaa codes). A word with a residue outside the alphabet is not indexed.</summary>
+    public void ForEachWord(string query, ReadOnlySpan<byte> codes, int offset, double threshold, Action<int> add)
     {
         int self = 0, exact = 0, power = 1;
-        for (int i = 0; i < WordSize; i++)
+        for (int i = 0; i < _wordSize; i++)
         {
             int g = GroupOf(query[offset + i]);
             if (g < 0)
                 return;
-            self += Scores[codes[offset + i], g];
+            self += _scores[codes[offset + i], g];
             exact += g * power;
-            power *= Letters;
+            power *= _letters;
         }
 
         int t = (int)(ScoreScale * threshold);
-        if (self < t)
+        if (t == 0 || self < t)
             add(exact);
+        if (t == 0)
+            return;
 
-        Span<int> rowMax = stackalloc int[WordSize + 1];
-        for (int i = WordSize - 1; i >= 0; i--)
+        Span<int> rowMax = stackalloc int[_wordSize + 1];
+        for (int i = _wordSize - 1; i >= 0; i--)
         {
             int max = int.MinValue;
-            for (int g = 0; g < Letters; g++)
-                max = Math.Max(max, Scores[codes[offset + i], g]);
+            for (int g = 0; g < _letters; g++)
+                max = Math.Max(max, _scores[codes[offset + i], g]);
             rowMax[i] = rowMax[i + 1] + max;
         }
 
@@ -110,29 +115,30 @@ internal static class BlastCompressedWords
         Extend(codes, offset, 0, 0, 0, 1, t, rowMax, add);
     }
 
-    private static void Extend(ReadOnlySpan<byte> codes, int offset, int position, int score, int word, int power, int threshold,
+    private void Extend(ReadOnlySpan<byte> codes, int offset, int position, int score, int word, int power, int threshold,
         ReadOnlySpan<int> rowMax, Action<int> add)
     {
         int q = codes[offset + position];
-        for (int g = 0; g < Letters; g++)
+        for (int g = 0; g < _letters; g++)
         {
-            int s = score + Scores[q, g];
+            int s = score + _scores[q, g];
             if (s + rowMax[position + 1] < threshold)
                 continue;
-            if (position == WordSize - 1)
-                add(word + g * power);
+            if (position == _wordSize - 1)
+                add(word + (g * power));
             else
-                Extend(codes, offset, position + 1, s, word + g * power, power * Letters, threshold, rowMax, add);
+                Extend(codes, offset, position + 1, s, word + (g * power), power * _letters, threshold, rowMax, add);
         }
     }
 
-    public static Dictionary<int, List<int>> BuildLookup(string query, bool[] excluded, double threshold)
+    /// <summary>The lookup table of a query: compressed word to query offsets (ascending); words touching a masked residue are not indexed.</summary>
+    public Dictionary<int, List<int>> BuildLookup(string query, bool[]? masked, double threshold)
     {
         var lookup = new Dictionary<int, List<int>>();
         byte[] codes = BlastCompositionAdjustment.Encode(query);
-        for (int i = 0; i + WordSize <= query.Length; i++)
+        for (int i = 0; i + _wordSize <= query.Length; i++)
         {
-            if (excluded.AsSpan(i, WordSize).Contains(true))
+            if (masked is not null && masked.AsSpan(i, _wordSize).Contains(true))
                 continue;
             int offset = i;
             ForEachWord(query, codes, i, threshold, word =>
@@ -146,10 +152,12 @@ internal static class BlastCompressedWords
         return lookup;
     }
 
-    /// <summary>The compressed words of a subject with their offsets, in ascending order.</summary>
-    public static IEnumerable<(int S, int Word)> SubjectWords(string subject)
+    /// <summary>The compressed words of a subject (upper case) with their offsets, in ascending order.</summary>
+    public IEnumerable<(int S, int Word)> SubjectWords(string subject)
     {
-        const int highest = Letters * Letters * Letters * Letters;
+        int highest = 1;
+        for (int i = 1; i < _wordSize; i++)
+            highest *= _letters;
         int word = 0, filled = 0;
         for (int j = 0; j < subject.Length; j++)
         {
@@ -161,14 +169,14 @@ internal static class BlastCompressedWords
                 continue;
             }
 
-            word = word / Letters + g * highest;
-            if (++filled >= WordSize)
-                yield return (j - WordSize + 1, word);
+            word = (word / _letters) + (g * highest);
+            if (++filled >= _wordSize)
+                yield return (j - _wordSize + 1, word);
         }
     }
 
     /// <summary>Word hits in subject-scan order (subject offset ascending, then query offset ascending).</summary>
-    public static IEnumerable<(int S, int Q)> WordHits(string subject, Dictionary<int, List<int>> lookup)
+    public IEnumerable<(int S, int Q)> WordHits(string subject, Dictionary<int, List<int>> lookup)
     {
         foreach (var (s, word) in SubjectWords(subject))
         {

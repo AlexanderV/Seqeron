@@ -73,7 +73,9 @@ public sealed class BuildThreadsTests
         Assert.That(Sha256Hex(target), Is.EqualTo(Reference(psi: true, rmq: false)), $"{threads} threads: the container is the container of one thread, byte for byte");
         Assert.That(r.ThreadsUsed, Is.InRange(1, threads), "no more workers than the caller asked for");
         Assert.That(r.ThreadsUsed, Is.EqualTo(Math.Min(threads, WorkersAtTheDefaultSizes)), $"the workers are the smaller of the value and what the memory bound allows ({WorkersAtTheDefaultSizes} at the default sizes)");
-        if (r.RssAnonPeakMb is { } rss) Assert.That(rss, Is.LessThanOrEqualTo(320), "A1: the anonymous resident memory of the build stays under 320 MB whatever the thread count");
+        // The gate reads RssAnon of a whole process, and the test host also holds what other fixtures keep: the figure is taken from a build in a process of its own.
+        if (r.RssAnonPeakMb is not null)
+            Assert.That(OwnProcessBuild.RssAnonPeakMb(dir, input, threads, r.ThreadsUsed), Is.LessThanOrEqualTo(320), "A1: the anonymous resident memory of the build stays under 320 MB whatever the thread count");
         Assert.That(File.Exists(target + ".lock") || Directory.Exists(target + ".tmp.d") || File.Exists(target + ".tmp"), Is.False, "nothing of the build is left");
     }
 

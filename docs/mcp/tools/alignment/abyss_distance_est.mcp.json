@@ -6,25 +6,25 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateAbyssDistances",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95",
-  "description": "ABySS 2.3.7 DistanceEst: distances (gaps) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram, byte-for-byte equal to the real binary (`--mle` default, `--median`, `--mean`).",
+  "description": "ABySS 2.3.7 DistanceEst: estimates the distance (gap) between contigs from fixmate'd paired-end alignments and the library fragment-size histogram (abyss-fixmate -h). The histogram is cleaned as DistanceEst does (negated for reverse-forward libraries, negative sizes / noise / outliers / outer 0.01% removed) and turned into a probability mass function; per seed contig (length >= seedLength) and neighbour the provisional fragments are de-duplicated and the distance is the maximum-likelihood theta (empirical PMF, triangle-with-flat-top window of the contig lengths, Hann-smoothed log-likelihood; method 'mle', default) or the population-minus-sample mean / median. Pairs = samples that fit the distribution; standard deviation = sigma/sqrt(pairs). Output reproduces the .dist lines byte for byte. Verified against the real binary (R16-WP7). Not GapEst/BESST: see estimate_gap_size for that model.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "contigLengths": {
-        "type": "array<integer>",
-        "description": "Contig lengths in the order of the contig indices used by the alignments."
+        "type": "array",
+        "description": "Contig lengths in the order of the contig indices of the alignments."
       },
       "histogram": {
-        "type": "array<object>",
-        "description": "Fragment-size histogram bins `{size, count}` (abyss-fixmate -h output)."
+        "type": "array",
+        "description": "Fragment-size histogram bins {size, count} (abyss-fixmate -h output)."
       },
       "alignments": {
-        "type": "array<object>",
-        "description": "Fixmate'd alignments `{contig, position (0-based), flag, mapQ, cigar, mateContig, insertSize}`; `insertSize` is the SAM TLEN abyss-fixmate writes (extrapolated mate query start minus this query start)."
+        "type": "array",
+        "description": "Fixmate'd alignments {contig, position (0-based), flag, mapQ, cigar, mateContig, insertSize (TLEN)}."
       },
       "kmer": {
         "type": "integer",
-        "description": "k-mer size (-k); the default minimum distance is -(k-1)."
+        "description": "k-mer size (-k); default minimum distance is -(k-1)."
       },
       "seedLength": {
         "type": "integer",
@@ -36,19 +36,23 @@
       },
       "minMapQuality": {
         "type": "integer",
-        "description": "Ignore alignments below this mapping quality (-q, default 10)."
+        "description": "Ignore alignments below this mapping quality (-q, default 10).",
+        "default": 10
       },
       "minAlign": {
         "type": "integer",
-        "description": "Minimal alignment size (-l, default 1)."
+        "description": "Minimal alignment size (-l, default 1).",
+        "default": 1
       },
       "method": {
         "type": "string",
-        "description": "`mle` (default), `median` or `mean`."
+        "description": "Estimator: 'mle' (default), 'median' or 'mean'.",
+        "default": "mle"
       },
       "orientation": {
         "type": "string",
-        "description": "`auto` (default; from the histogram sign), `fr` or `rf` (forcing the opposite of the library leaves no estimates, as in the original)."
+        "description": "Orientation: 'auto' (default, from the histogram sign), 'fr' or 'rf'.",
+        "default": "auto"
       },
       "minDistance": {
         "type": "integer",
@@ -56,11 +60,11 @@
       },
       "maxDistance": {
         "type": "integer",
-        "description": "Maximum distance (--maxd); default the largest cleaned fragment size."
+        "description": "Maximum distance between contigs (--maxd); default the largest cleaned fragment size."
       },
       "contigNames": {
-        "type": "array<string>",
-        "description": "Names for the `dist` text (default: indices)."
+        "type": "array",
+        "description": "Contig names for the text output (default: indices)."
       }
     },
     "required": [

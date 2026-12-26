@@ -1,0 +1,353 @@
+[
+ {
+  "name": "combine_mums",
+  "summary": "MUMmer combineMUMs: extends the clusters of mgaps and aligns the gaps between their matches (edit distance), byte for byte.",
+  "methodId": "MummerCombineMums.Run",
+  "sourceFile": "MummerCombineMums.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerCombineMums.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_combinemums_oracle.py",
+  "short": "MUMmer combineMUMs: extension and alignment of the mgaps clusters (-D -e -n -N -q -r -S -t -v -x -W), byte for byte.",
+  "after": "nucmer2xfig",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 combineMUMs: takes the clusters of exact matches of mgaps and extends every cluster off both ends and fills the gaps between its matches by edit-distance alignments (branch point score 0.272 per match in single precision, or 1 - (1 - errorRate) with -e; give up 200 bases past the best score, at most 500 errors, extensions in steps of 10 000 bases). Output: the gaps file with, under every gap line, the number of errors and the alignment of the gap with 10 bases of each flanking match, and a 'Region:' line after every combined region; -D writes only the positions of the differences, -S every difference, -v every extension, -n lets only a, c, g, t match, -N breaks matches at consecutive non-ACGT characters, -t tags with the FASTA headers, -x suppresses the cover files, -W names the errors file. Byte for byte equal to the installed combineMUMs on 240 + runs (every option, both strands, N / IUPAC characters, extensions of 24 kb) and 3 000 more random runs.",
+  "output": {
+   "text": [
+    "string",
+    "What combineMUMs writes to standard output."
+   ],
+   "errorsFile": [
+    "string",
+    "The file -W names (witherrors.gaps): the gap lines with the number of errors appended."
+   ],
+   "messages": [
+    "string",
+    "What the program writes to standard error: the summary of the matches and, without -x, the coverage of both sequences."
+   ],
+   "files": [
+    "object",
+    "The files the program leaves behind by name: the errors file and the .cover files."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "Gaps file text cannot be null",
+   "combineMUMs: Assertion `Read_String (...)' failed (no reference record, fewer query records than forward blocks)",
+   "combineMUMs: Assertion `sscanf (...) == 3' failed (a line of the gaps file that is not three numbers)"
+  ],
+  "example": {
+   "title": "Alignment of the gaps of one query",
+   "prompt": "Extend and combine the clusters of this gaps file (no cover files).",
+   "input": {
+    "reference": ">ref demo\nggcccagtccagatcctcggaagtcccaactaacgaataagtagatccttctaaatagta\ngtatacgaatgtaatcaacatattaccgcacccaactttgattgggtcataaacaaacat\ncatgtttctggaggcggtttgtgagaccgacaaacgcgatagagtaatcttataaatcag\ngcaaatactcggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttc\ntttgaggttaatgggaggca\n",
+    "query": ">qry demo\nagatcctcggaagtcccaactaacgaataagtagatccttctaaatagtagtatacgaat\nataatcaacatattaccgcacccaactttgattgggtcataaacaaacatcatgtttctg\ngaggcggttttgagaccgacaaacgcgatagagtaatcttataaatcaggcaaatactcg\nggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttctttgaggtta\n",
+    "gaps": "> qry\n      11        1     60    none      -      -\n      72       62     69    none      1      1\n     142      131     51    none      1      0\n     193      183     58      -2      0      1\n> qry Reverse\n",
+    "noCoverFiles": true,
+    "referenceName": "ref.fa",
+    "queryName": "qry.fa"
+   },
+   "output": {
+    "text": "> qry\n      11        1     60    none      -      -\n      72       62     69    none      1      1\n     Errors = 1\nA: gtatacgaatgtaatcaacat\nB: gtatacgaatataatcaacat\n   ==========^==========\n     142      131     51    none      1      0\n     Errors = 1\nA: gaggcggtttgtgagaccgac\nB: gaggcggttt-tgagaccgac\n   ==========^==========\n     193      183     58      -2      0      1\n     Errors = 1\nA: aaatactcgg-tcctttctac\nB: aaatactcgggtcctttctac\n   ==========^==========\nRegion:         11 .. 250                1 .. 240              3 / 240         1.25%\n> qry Reverse\n",
+    "errorsFile": "> qry\n      11        1     60    none      -      -       -\n      72       62     69    none      1      1       1\n     142      131     51    none      1      0       1\n     193      183     58      -2      0      1       1\n> qry Reverse\n",
+    "messages": "           Ref len = 260\n            acgt's = 260\n        Non acgt's = 0\n Number of matches = 1\nSum of match bases = 240\n   Avg match bases = 240\n",
+    "files": {
+     "witherrors.gaps": "> qry\n      11        1     60    none      -      -       -\n      72       62     69    none      1      1       1\n     142      131     51    none      1      0       1\n     193      183     58      -2      0      1       1\n> qry Reverse\n"
+    }
+   },
+   "note": "combineMUMs -x ref.fa qry.fa pf.gaps: the three gaps of the cluster are aligned (one substitution, one extra base in the query, one extra base in the reference), the region is extended to the ends of the query (240 bases, 3 errors)."
+  }
+ },
+ {
+  "name": "run_mummer3",
+  "summary": "MUMmer run-mummer3: mummer | mgaps | combineMUMs, the files .out .gaps .align .errorsgaps, byte for byte.",
+  "methodId": "MummerRunPrograms.RunMummer3",
+  "sourceFile": "MummerRunPrograms.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerRunPrograms.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_combinemums_oracle.py",
+  "short": "MUMmer run-mummer3: mummer -mumreference -b -l 20 | mgaps | combineMUMs script, files .out .gaps .align .errorsgaps.",
+  "after": "run_mummer1",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 run-mummer3: the basic mummer 3 suite - mummer -mumreference -b -l 20, mgaps -l 100 -f .12 -s 600, combineMUMs -x -e .10 -W prefix.errorsgaps - returning the files of the script (out, gaps, align, errorsGaps), its standard output (stdout: the three progress lines) and its standard error (messages: the lines of mummer and the summary of combineMUMs). An empty input file or a query without a sequence stops the script (refused). Byte for byte equal to the installed script on 216 + runs and 1 600 more random runs.",
+  "output": {
+   "out": [
+    "string",
+    "The matches (prefix.out)."
+   ],
+   "gaps": [
+    "string",
+    "The clusters (prefix.gaps)."
+   ],
+   "align": [
+    "string",
+    "The alignments of the gaps (prefix.align)."
+   ],
+   "errorsGaps": [
+    "string",
+    "The gaps with the number of errors (prefix.errorsgaps)."
+   ],
+   "stdout": [
+    "string",
+    "The standard output of the script."
+   ],
+   "messages": [
+    "string",
+    "The standard error of the script."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "mummer: empty sequence in multiple fasta file (the script stops)"
+  ],
+  "example": {
+   "title": "One query with a substitution and two indels",
+   "prompt": "Run the mummer 3 suite on this pair.",
+   "input": {
+    "reference": ">ref demo\nggcccagtccagatcctcggaagtcccaactaacgaataagtagatccttctaaatagta\ngtatacgaatgtaatcaacatattaccgcacccaactttgattgggtcataaacaaacat\ncatgtttctggaggcggtttgtgagaccgacaaacgcgatagagtaatcttataaatcag\ngcaaatactcggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttc\ntttgaggttaatgggaggca\n",
+    "query": ">qry demo\nagatcctcggaagtcccaactaacgaataagtagatccttctaaatagtagtatacgaat\nataatcaacatattaccgcacccaactttgattgggtcataaacaaacatcatgtttctg\ngaggcggttttgagaccgacaaacgcgatagagtaatcttataaatcaggcaaatactcg\nggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttctttgaggtta\n",
+    "referenceName": "ref.fa",
+    "queryName": "qry.fa",
+    "prefix": "pf"
+   },
+   "output": {
+    "out": "> qry\n      11         1        60\n      72        62        69\n     142       131        51\n     191       181        60\n> qry Reverse\n",
+    "gaps": "> qry\n      11        1     60    none      -      -\n      72       62     69    none      1      1\n     142      131     51    none      1      0\n     193      183     58      -2      0      1\n> qry Reverse\n",
+    "align": "> qry\n      11        1     60    none      -      -\n      72       62     69    none      1      1\n     Errors = 1\nA: gtatacgaatgtaatcaacat\nB: gtatacgaatataatcaacat\n   ==========^==========\n     142      131     51    none      1      0\n     Errors = 1\nA: gaggcggtttgtgagaccgac\nB: gaggcggttt-tgagaccgac\n   ==========^==========\n     193      183     58      -2      0      1\n     Errors = 1\nA: aaatactcgg-tcctttctac\nB: aaatactcgggtcctttctac\n   ==========^==========\nRegion:         11 .. 250                1 .. 240              3 / 240         1.25%\n> qry Reverse\n",
+    "errorsGaps": "> qry\n      11        1     60    none      -      -       -\n      72       62     69    none      1      1       1\n     142      131     51    none      1      0       1\n     193      183     58      -2      0      1       1\n> qry Reverse\n",
+    "stdout": "Find MUMs\nDetermine gaps\nAlign gaps\n",
+    "messages": "# reading input file \"ref.fa\" of length 260\n# construct suffix tree for sequence of length 260\n# (maximum reference length is 536870908)\n# (maximum query length is 4294967295)\n# reading input file \"qry.fa\" of length 240\n# matching query-file \"qry.fa\"\n# against subject-file \"ref.fa\"\n           Ref len = 260\n            acgt's = 260\n        Non acgt's = 0\n Number of matches = 1\nSum of match bases = 240\n   Avg match bases = 240\n"
+   },
+   "note": "run-mummer3 ref.fa qry.fa pf: four MUMs form one cluster; the three gaps between them are aligned and the region (240 bases of the query) has 3 errors."
+  }
+ },
+ {
+  "name": "repeat_match",
+  "summary": "MUMmer repeat-match: the maximal exact repeats of a sequence on both strands, in the order of the program's suffix tree, byte for byte.",
+  "methodId": "MummerRepeatMatch.Run",
+  "sourceFile": "MummerRepeatMatch.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerRepeatMatch.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_repeatmatch_oracle.py",
+  "short": "MUMmer repeat-match: maximal exact repeats (-n -f -t -E -V) in the order of the program's suffix tree, byte for byte.",
+  "after": "run_mummer3",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 repeat-match (Delcher): the maximal exact repeats of the first sequence of a FASTA file that are at least minLength long (-n, default 20), within the forward strand and, unless forwardOnly (-f), between the forward and the reverse-complement strand. Output: 'Long Exact Matches:' and a line per match 'start1 start2[r] length' (start2 is a position of the reverse-complement strand, as a position of the original sequence read backwards, when the line has the letter r). tandemOnly (-t, implies forwardOnly) lists only the repeats whose two copies touch (start1 + length >= start2). The matches are listed in the order of the program's own suffix tree (a suffix tree of the sequence and of its reverse complement in which a new child is put in front of its siblings), reproduced by the same construction. exhaustive (-E) uses the program's quadratic search instead (a different order); verbose (-V 1) prints the sizes of the program's structures, -V 2 the construction and the traversal of the tree. messages = standard error ('Genome Length = n   Used m internal nodes', the warnings of the FASTA reader). A genome that is an exact reverse-complement palindrome stops the program (exitCode 255, '*** Genome is exact palindrome ***' on standard output). An empty file, a file without a '>' line (the program works on an uninitialised buffer: valgrind use of uninitialised values; the output changes under MALLOC_PERTURB_) and a header whose first word has 500 or more characters (buffer overflow, abort) are refused with an error. Byte for byte equal to the installed repeat-match on 370 + runs and 3 300 more random runs (every option, both strands, N / IUPAC characters, genomes of 30 kb).",
+  "output": {
+   "text": [
+    "string",
+    "What repeat-match writes to standard output."
+   ],
+   "messages": [
+    "string",
+    "What the program writes to standard error."
+   ],
+   "exitCode": [
+    "integer",
+    "The exit status of the program (0, or 255 when it stops)."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "ERROR:  Illegal min match length \"0\"",
+   "repeat-match: no sequence record: the program works on an uninitialised buffer (undefined; valgrind: use of uninitialised values)"
+  ],
+  "example": {
+   "title": "A repeat and its reverse complement",
+   "prompt": "Find the exact repeats of at least 3 bases of this sequence.",
+   "input": {
+    "genome": ">pal\nacgtagcta\n",
+    "minLength": 3
+   },
+   "output": {
+    "text": "Long Exact Matches:\n   Start1     Start2    Length\n        4          9r        6\n        1          4r        4\n",
+    "messages": "Genome Length = 9   Used 14 internal nodes\n",
+    "exitCode": 0
+   },
+   "note": "repeat-match -n 3 pal.fa: two matches between the forward and the reverse-complement strand (letter r): 6 bases from position 4 and 4 bases from position 1."
+  }
+ },
+ {
+  "name": "exact_tandems",
+  "summary": "MUMmer exact-tandems: the exact tandem repeats of a sequence (repeat-match -t | sort | tandem-repeat.awk) and the script as installed.",
+  "methodId": "MummerExactTandems.Run",
+  "sourceFile": "MummerExactTandems.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerExactTandems.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_repeatmatch_oracle.py",
+  "short": "MUMmer exact-tandems: exact tandem repeats (repeat-match -t | sort | awk), the intended pipeline and the script as installed.",
+  "after": "repeat_match",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 exact-tandems: the exact tandem repeats of the first sequence of a FASTA file with a duplicated unit of at least minLength bases. The script runs repeat-match -t -n N, drops its two header lines, sorts the matches by the first and second column (sort -k1n -k2n) and feeds them to tandem-repeat.awk, which writes the table 'Start Extent UnitLen Copies' with one line per repeat region (the first match of every start whose copies touch; extent = start2 + length - start1, unit = start2 - start1, copies = extent / unit with one decimal). By default (installedScript = false) the result is that intended pipeline. The script as installed by the Debian package is broken - its last command is split over two lines (awk -f $ and, on the next line, $scriptdir/tandem-repeat.awk) - so awk looks for a file named $ and fails with status 2 ('awk: fatal: cannot open source file `$' for reading: No such file or directory'); sh -e then stops the script without a table and without removing its temporary file: installedScript = true reproduces that (text = the two progress lines 'Finding matches' and 'Tandem repeats', exitCode 2, filesLeft = $$.tmp.matches). messages = standard error (the lines of repeat-match, then the awk error with installedScript). A minLength below 1 makes repeat-match fail (the table is just the header). Byte for byte equal to the installed script (installedScript = true) and to the pipeline run by hand on 215 + runs each and 1 200 more random runs each.",
+  "output": {
+   "text": [
+    "string",
+    "The table of tandem repeats (or the two progress lines of the installed script)."
+   ],
+   "messages": [
+    "string",
+    "The standard error of the script."
+   ],
+   "exitCode": [
+    "integer",
+    "The exit status (0; 2 for the installed script)."
+   ],
+   "filesLeft": [
+    "array",
+    "The files the script leaves behind ($$.tmp.matches for the installed script)."
+   ]
+  },
+  "errors": [
+   "Sequence cannot be null or empty",
+   "repeat-match: no sequence record: the program works on an uninitialised buffer (undefined; valgrind: use of uninitialised values)"
+  ],
+  "example": {
+   "title": "A tandem array and a degenerate one",
+   "prompt": "Find the exact tandem repeats with a unit of at least 6 bases.",
+   "input": {
+    "genome": ">tandem demo\nacactgctcactccaaccccggcccctgagtccgaggagaggatcacagtctggatcaca\ngtctggatcacagtctggatcacagtctggatcacagtctgggtgcttcagagtatgtat\naccactgggtggatcaggatcaggatcaaggatacggcggagggcacg\n",
+    "minLength": 6
+   },
+   "output": {
+    "text": "   Start   Extent  UnitLen     Copies\n      41       62       12        5.2\n     131       18        6        3.0\n",
+    "messages": "Genome Length = 168   Used 129 internal nodes\n",
+    "exitCode": 0,
+    "filesLeft": []
+   },
+   "note": "exact-tandems t.fa 6 (intended pipeline): a unit of 12 bases repeated 5.2 times from position 41 and a unit of 6 bases from 131."
+  }
+ },
+ {
+  "name": "mapview",
+  "summary": "MUMmer mapview: FIG maps of show-coords -rl alignments (percent identity along the reference, links between contig matches, genes), byte for byte.",
+  "methodId": "MummerMapview.Run",
+  "sourceFile": "MummerMapview.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerMapview.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mapview_oracle.py",
+  "short": "MUMmer mapview: FIG maps of show-coords -rl / mgaps alignments with genes (-d -f -m -n -p -v -x1 -x2 -g -I -Ir), byte for byte.",
+  "after": "exact_tandems",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 mapview (perl script): FIG 3.2 files of the alignments of a show-coords -rl file (or mgaps output) along the reference, with the genes of a UTR and a CDS GFF file; -f pdf / ps through fig2dev (the command lines and the FIG texts are returned). Byte for byte equal to the installed mapview on 263 + runs (nucmer and promer coords, one or several references, mgaps input, GFF genes on both strands, every option) and 800 more random runs.",
+  "output": {
+   "figs": [
+    "object",
+    "The FIG files by name (with pdf / ps the temporary tmp<prefix>_<n>.fig files the script feeds to fig2dev)."
+   ],
+   "commands": [
+    "array",
+    "The fig2dev command lines (pdf / ps)."
+   ],
+   "outputs": [
+    "array",
+    "The names of the files fig2dev writes."
+   ],
+   "stdout": [
+    "string",
+    "Standard output of the script."
+   ],
+   "messages": [
+    "string",
+    "Standard error of the script."
+   ],
+   "exitCode": [
+    "integer",
+    "The exit status."
+   ],
+   "side": [
+    "object",
+    "The side file of an mgaps input (<coordsName>coords)."
+   ]
+  },
+  "errors": [
+   "Coords text cannot be null or empty",
+   "format must be 'fig', 'pdf' or 'ps'"
+  ],
+  "example": {
+   "title": "One alignment on one reference",
+   "prompt": "Draw the alignments of this coords file into one FIG file.",
+   "input": {
+    "coords": "ref.fa qry.fa\nNUCMER\n\n    [S1]     [E1]  |     [S2]     [E2]  |  [LEN 1]  [LEN 2]  |  [% IDY]  |  [LEN R]  [LEN Q]  | [TAGS]\n==========================================================================================================\n      11      250  |        1      240  |      240      240  |    98.76  |      260      240  | ref\tqry\n",
+    "numberOfFiles": 1,
+    "prefix": "demo"
+   },
+   "output": {
+    "figs": {
+     "demo_0.fig": "#FIG 3.2\nLandscape\nCenter\nInches\nLetter  \n100.00\nMultiple\n-2\n1200 2\n2 1 0 10 11 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 0 3050 17 3050\n2 1 2 1 0 7 60 0 -1 4.000 0 0 -1 0 0 2\n\t0 5250 17 5250\n2 1 2 1 0 7 60 0 -1 4.000 0 0 -1 0 0 2\n\t0 4250 17 4250\n2 1 2 1 0 7 60 0 -1 4.000 0 0 -1 0 0 2\n\t0 3250 17 3250\n2 1 0 1 0 7 60 0 -1 0.000 0 0 -1 0 0 2\n\t0 5250 0 5300\n4 0 0 100 0 0 8 0.0000 4 135 405 \t 0 5400 0k\\001\n4 0 0 50 0 0 14 0.0000 4 135 450 0 3000 0\\001\n4 0 0 50 0 0 14 0.0000 4 135 810 -233 3000 259\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t-200 5270 50%\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t37 5270 50%\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t-200 4270 75%\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t37 4270 75%\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t-200 3270 100%\\001\n4 0 0 100 0 0 8 0.0000 4 135 405 \t37 3270 100%\\001\n2 1 0 2 4 0 40 0 -1 0.000 0 0 -1 0 0 2\n\t0 3330 17 3330\n2 1 0 5 20 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 0 3150 17 3150\n4 0 0 100 0 0 8 0.0000 4 135 405 \t100 6100  Legend \\001\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 70 6300 99 6300\n2 1 0 5 27 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 100 6300 200 6300\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 200 6300 230 6300\n4 0 0 100 0 0 8 0.0000 4 135 405 \t300 6330  5' utr \\001\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 70 6450 99 6450\n2 1 0 5 2 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 100 6450 200 6450\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 200 6450 230 6450\n4 0 0 100 0 0 8 0.0000 4 135 405 \t300 6480  cds \\001\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 70 6600 99 6600\n2 1 0 5 1 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 100 6600 200 6600\n2 1 0 1 0 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t 200 6600 230 6600\n4 0 0 100 0 0 8 0.0000 4 135 405 \t300 6630  3' utr \\001\n2 1 0 2 4 0 50 0 -1 0.000 0 0 -1 0 0 2\n\t100 6750 200 6750\n4 0 0 100 0 0 8 0.0000 4 135 405 \t300 6780  match found by NUCMER \\001\n"
+    },
+    "commands": [],
+    "outputs": [],
+    "stdout": "",
+    "messages": "",
+    "exitCode": 0,
+    "side": {}
+   },
+   "note": "mapview -n 1 -p demo x.coords: the reference line, the grid at 50 / 75 / 100 percent identity, the red match line at 98 percent, the kilobase scale and the legend."
+  }
+ },
+ {
+  "name": "mummerplot",
+  "summary": "MUMmer mummerplot: the gnuplot script and the .fplot / .rplot / .hplot / .filter files of alignments, byte for byte.",
+  "methodId": "MummerPlot.Run",
+  "sourceFile": "MummerPlot.cs",
+  "sourcePath": "Seqeron.Genomics.Alignment/MummerPlot.cs",
+  "algorithmDoc": "Alignment/Mummer_Package_Programs.md",
+  "oracleScript": "generate_mummerplot_oracle.py",
+  "short": "MUMmer mummerplot: gnuplot script and data files of delta / cluster / mummer / tiling alignments (every option), byte for byte.",
+  "after": "mapview",
+  "file": "AnalysisTools.MummerPrograms.cs",
+  "description": "MUMmer 3.23 mummerplot (perl script 3.5): the .fplot / .rplot / .hplot data files, the .gp gnuplot script and the .filter delta file for delta, cluster, mummer -c and tiling input with every option (-b --color -c -f -l --fat -p -rv -r -q -R -Q -rport -qport -s --small/--medium/--large -S -t --x11/--postscript/--png --title -x -y); the command line of the gnuplot call is returned (rendering is not part of the text output). Byte for byte equal to the installed mummerplot on 283 recorded runs and 474 more random runs.",
+  "output": {
+   "files": [
+    "object",
+    "The files of the script by name (.fplot, .rplot, .hplot, .gp, .filter)."
+   ],
+   "stdout": [
+    "string",
+    "Standard output (the version line of gnuplot)."
+   ],
+   "messages": [
+    "string",
+    "Standard error of the script."
+   ],
+   "exitCode": [
+    "integer",
+    "The exit status (0, or non-zero after a die)."
+   ],
+   "gnuplotCommand": [
+    "string",
+    "The gnuplot command line the script runs."
+   ]
+  },
+  "errors": [
+   "Match file text cannot be null or empty",
+   "ERROR: Invalid terminal type, <name>",
+   "ERROR: Could not read <file>, Unrecognized file type"
+  ],
+  "example": {
+   "title": "A PNG plot of one alignment",
+   "prompt": "Write the gnuplot script that plots this delta file as a PNG.",
+   "input": {
+    "match": "ref.fa qry.fa\nNUCMER\n>ref qry 260 240\n11 250 1 240 3 3 0\n131\n-51\n0\n",
+    "matchName": "x.delta",
+    "files": {
+     "ref.fa": ">ref demo\nggcccagtccagatcctcggaagtcccaactaacgaataagtagatccttctaaatagta\ngtatacgaatgtaatcaacatattaccgcacccaactttgattgggtcataaacaaacat\ncatgtttctggaggcggtttgtgagaccgacaaacgcgatagagtaatcttataaatcag\ngcaaatactcggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttc\ntttgaggttaatgggaggca\n",
+     "qry.fa": ">qry demo\nagatcctcggaagtcccaactaacgaataagtagatccttctaaatagtagtatacgaat\nataatcaacatattaccgcacccaactttgattgggtcataaacaaacatcatgtttctg\ngaggcggttttgagaccgacaaacgcgatagagtaatcttataaatcaggcaaatactcg\nggtcctttctacgggtcgcggccgcgtggtcataggcagttttatgtttctttgaggtta\n"
+    },
+    "prefix": "demo",
+    "png": true
+   },
+   "output": {
+    "files": {
+     "demo.fplot": "#-- forward hits sorted by %sim\n0 0 0\n0 0 0\n\n\n11 1 98.7551867219917\n250 240 98.7551867219917\n\n\n",
+     "demo.rplot": "#-- reverse hits sorted by %sim\n0 0 0\n0 0 0\n\n\n",
+     "demo.gp": "set terminal png tiny size 800,800\nset output \"demo.png\"\nset size 1,1\nset grid\nunset key\nset border 15\nset tics scale 0\nset xlabel \"ref\"\nset ylabel \"qry\"\nset format \"%.0f\"\nset mouse format \"%.0f\"\nset mouse mouseformat \"[%.0f, %.0f]\"\nset xrange [1:260]\nset yrange [1:240]\nset style line 1  lt 1 lw 3 pt 6 ps 1\nset style line 2  lt 3 lw 3 pt 6 ps 1\nset style line 3  lt 2 lw 3 pt 6 ps 1\nplot \\\n \"demo.fplot\" title \"FWD\" w lp ls 1, \\\n \"demo.rplot\" title \"REV\" w lp ls 2\n"
+    },
+    "stdout": "gnuplot 6.0 patchlevel 0\n",
+    "messages": "Reading delta file x.delta\nWriting plot files demo.fplot, demo.rplot\nWriting gnuplot script demo.gp\nRendering plot demo.png\n",
+    "exitCode": 0,
+    "gnuplotCommand": "gnuplot demo.gp"
+   },
+   "note": "mummerplot -p demo --png x.delta: one forward alignment at 98.755 percent similarity; the axes are the reference and query lengths."
+  }
+ }
+]

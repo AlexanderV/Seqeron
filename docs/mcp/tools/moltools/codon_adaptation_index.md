@@ -20,7 +20,7 @@ This differs from [cai_from_organism_table](cai_from_organism_table.md), which t
 
 ## Core Documentation Reference
 
-- Source: [CodonUsageAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonUsageAnalyzer.cs) `CalculateCai`
+- Source: [CodonUsageAnalyzer.cs#L399](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CodonUsageAnalyzer.cs#L399) `CalculateCai`
 
 ## Input Schema
 

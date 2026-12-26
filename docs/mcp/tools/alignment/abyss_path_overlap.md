@@ -29,11 +29,11 @@ Verified against apt abyss 2.3.7 on 960 generated graph / path-file pairs: 240 `
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `adj` | string | Yes | Contig adjacency graph in ADJ format (`name length coverage TAB ; out edges of + TAB ; in edges`). |
-| `paths` | string | Yes | Path file text: one `id TAB node node ...` line per path (nodes `name+`, `name-`, `nN`). |
-| `mode` | string | No | `overlap` (default), `assemble` or `trim`. |
-| `strandSpecific` | boolean | No | `--SS` (default false). |
-| `k` | integer | No | `-k` (default 25): default edge distance `-(k-1)`, a gap node `nN` counts `n + k - 1` bases. |
+| `adj` | string | Yes | Contig adjacency graph in ADJ format (one line per contig: 'name length coverage TAB ; out edges of + TAB ; in edges'). |
+| `paths` | string | Yes | Path file text: one 'id TAB node node ...' line per path. |
+| `mode` | string | No | 'overlap' (default), 'assemble' or 'trim'. |
+| `strandSpecific` | boolean | No | --SS: strand-specific, only edges between forward vertices are assembled. (default: false) |
+| `k` | integer | No | -k k-mer size (default 25): the default edge distance is -(k-1); a gap node nN counts n + k - 1 bases. |
 
 ## Output Schema
 

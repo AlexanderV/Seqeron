@@ -18,9 +18,10 @@ public class VariantAnnotator_Hgvs_Tests
         "TTTTTTTTTT" + "GACGT" + "ATGGCTAAAGACCTG" + "GTAAGTCCCCCCCCCCCCAG" + "CAGCAGCAGTTTGGGTAA" + "CCATTGCGTACG" +
         "GTGTGTGTGT";
 
-    private static (string? Coding, string? Protein) Describe(char strand, int position, string reference, string alternate)
+    private static (string? Coding, string? Protein) Describe(
+        char strand, int position, string reference, string alternate, string sense = Sense)
     {
-        int n = Sense.Length;
+        int n = sense.Length;
         (int, int) Map(int start, int end) => strand == '+' ? (start, end) : (n + 1 - end, n + 1 - start);
         var (s, e) = Map(11, 80);
         var (cdsLow, cdsHigh) = Map(16, 68);
@@ -30,11 +31,11 @@ public class VariantAnnotator_Hgvs_Tests
             new List<(int, int)> { Map(16, 30), Map(51, 68) },
             cdsLow, cdsHigh);
 
-        Assert.That(Sense.Substring(position - 1, reference.Length), Is.EqualTo(reference), "test input");
-        string genome = Sense;
+        Assert.That(sense.Substring(position - 1, reference.Length), Is.EqualTo(reference), "test input");
+        string genome = sense;
         if (strand == '-')
         {
-            genome = Complement(Sense);
+            genome = Complement(sense);
             int low = n + 1 - (position + reference.Length - 1);
             if (reference.Length == alternate.Length)
             {
@@ -83,6 +84,21 @@ public class VariantAnnotator_Hgvs_Tests
         {
             Assert.That(Describe('+', position, reference, alternate), Is.EqualTo(((string?)coding, protein)), "'+' strand");
             Assert.That(Describe('-', position, reference, alternate), Is.EqualTo(((string?)coding, protein)), "'-' strand");
+        });
+    }
+
+    // GCT (codon 2) -> TAA: the CDS has a stop before the changed codons. VEP takes the peptides of the changed codons, so
+    // the residues keep their numbers; Perl source: TranscriptVariationAllele::peptide / hgvs_protein, release/115.
+    [TestCase(60, "T", "C", "c.25T>C", "p.F9L", TestName = "Hgvs_MissenseAfterInFrameStop")]
+    [TestCase(59, "G", "A", "c.24G>A", "p.Q8=", TestName = "Hgvs_SynonymousAfterInFrameStop")]
+    [TestCase(50, "G", "GCAG", "c.22_24dup", "p.Q8dup", TestName = "Hgvs_DuplicationAfterInFrameStop")]
+    public void Describes_ResiduesAfterAnInFrameStop(int position, string reference, string alternate, string coding, string protein)
+    {
+        string sense = Sense.Remove(18, 3).Insert(18, "TAA");
+        Assert.Multiple(() =>
+        {
+            Assert.That(Describe('+', position, reference, alternate, sense), Is.EqualTo(((string?)coding, (string?)protein)), "'+' strand");
+            Assert.That(Describe('-', position, reference, alternate, sense), Is.EqualTo(((string?)coding, (string?)protein)), "'-' strand");
         });
     }
 

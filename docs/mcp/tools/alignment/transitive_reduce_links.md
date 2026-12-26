@@ -27,7 +27,7 @@ Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, sec
 |-----------|------|----------|-------------|
 | `contigLengths` | array<integer> | Yes | Contig lengths (the contig-edge lengths). |
 | `links` | array<object> | Yes | Bundled links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?}. |
-| `c` | number | No | The constant C of section 2.3, finite and >= 0 (default 3). (default: 3.0) |
+| `c` | number | No | The constant C of section 2.3, finite and >= 0 (default 3). |
 | `maxMateEdges` | integer | No | Maximum number of mate-edges in a reduction path (>= 2, default 5). (default: 5) |
 
 ## Output Schema

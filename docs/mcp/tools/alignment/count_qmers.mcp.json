@@ -24,7 +24,7 @@
       },
       "phredOffset": {
         "type": "integer",
-        "description": "ASCII offset of the qualities: 33 or 64; any value in [33, 126].",
+        "description": "ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].",
         "default": 33
       },
       "integerCounts": {

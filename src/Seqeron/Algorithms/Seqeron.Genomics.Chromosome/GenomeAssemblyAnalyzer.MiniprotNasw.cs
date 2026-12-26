@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.Chromosome;
 
 // Literal transcription of C sources: loop-variable updates (S127), nested ternaries (S3358), one-line case bodies (S2681) and merged ifs (S1066) mirror the reference code line by line.
@@ -69,18 +70,18 @@ public static partial class GenomeAssemblyAnalyzer
 
     /// <summary>
     /// miniprot <c>ns_mat</c>: BLOSUM62 over <see cref="MiniprotAminoAcids"/> (20 amino acids, <c>*</c>, <c>X</c>), taken from the canonical
-    /// <see cref="ProteinAligner.Score(char, char)"/> table by residue remap (every one of the 22 x 22 cells equals miniprot's own literal table;
-    /// locked cell by cell by <c>MiniprotNasw_Blosum62Delegation_R10WP1_Tests</c>).
+    /// <see cref="SubstitutionMatrix.Blosum62"/> by residue remap (every one of the 22 x 22 cells equals miniprot's own literal table;
+    /// locked cell by cell by <c>MiniprotNasw_Blosum62Delegation_R10WP1_Tests</c> and <c>Blosum62_CopiesInventory_WP97_Tests</c>).
     /// </summary>
     private static readonly int[] NsBlosum62 = BuildNsBlosum62();
 
     private static int[] BuildNsBlosum62()
     {
-        var t = new int[22 * 22];
+        var table = new int[22 * 22];
         for (int i = 0; i < 22; i++)
             for (int j = 0; j < 22; j++)
-                t[i * 22 + j] = ProteinAligner.Score(MiniprotAminoAcids[i], MiniprotAminoAcids[j]);
-        return t;
+                table[i * 22 + j] = SubstitutionMatrix.Blosum62.GetScore(MiniprotAminoAcids[i], MiniprotAminoAcids[j]);
+        return table;
     }
 
     /// <summary><c>ns_opt_set_sp</c>: model 0 none, 1 generic, 2 mammal.</summary>

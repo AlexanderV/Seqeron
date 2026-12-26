@@ -56,6 +56,8 @@ public class BlastProteinSearch_Tests
         Assert.That(lower, Is.EqualTo(BlastProteinSearch.Search(Query, Database)));
         Assert.That(BlastProteinSearch.Search(Query, Database, new BlastProteinSearch.Options { MaxTargetSequences = 1 })
             .Select(h => h.SubjectIndex), Is.EqualTo(new[] { 2, 2 }));
+        // blastp 2.12.0 accepts -window_size 1..3 (no two hits can lie inside the window) and reports nothing; only a negative window is refused.
+        Assert.That(BlastProteinSearch.Search(Query, Database, new BlastProteinSearch.Options { TwoHitWindow = 2 }), Is.Empty);
         Assert.That(BlastProteinSearch.Search("MK", Database), Is.Empty);
         Assert.That(BlastProteinSearch.Search(Query, []), Is.Empty);
     }
@@ -69,7 +71,7 @@ public class BlastProteinSearch_Tests
                  {
                      new BlastProteinSearch.Options { MaxEValue = 0 },
                      new BlastProteinSearch.Options { NeighborhoodThreshold = 0 },
-                     new BlastProteinSearch.Options { TwoHitWindow = 2 },
+                     new BlastProteinSearch.Options { TwoHitWindow = -1 },
                      new BlastProteinSearch.Options { MaxTargetSequences = 0 },
                  })
         {

@@ -1,6 +1,6 @@
 # abyss_fixmate
 
-ABySS 2.3.7 abyss-fixmate: mate fields, fragment sizes and the fragment-size histogram from a SAM stream, equal to the real binary.
+ABySS 2.3.7 abyss-fixmate: pairs the SAM alignments of a read library by read name (names ending /1 /2 /3 are stripped and set the read-1 / read-2 flags), sets the mate fields (proper-pair, mate-unmapped, mate-reverse flags, mate contig and position, fragment size isize extrapolated through the CIGAR clipping), gives both reads of a pair on different contigs the smaller mapping quality, counts mateless / unaligned / singleton / FR / RF / FF / different-contig pairs and builds the fragment-size histogram (isize of the forward read of every same-contig opposite-strand pair) that abyss_distance_est reads. Output = stdout of the binary (header and different-contig pairs, or every pair plus the mateless alignments with all); same = the -s file (properly paired records); coverage = the -c wiggle file. Verified against the real binary on 240 runs of 60 generated SAM files (R19f). Sequence and quality are written as *. error is set where the binary exits with status 1 (all reads mateless; forward-forward majority).
 
 ## Overview
 
@@ -27,10 +27,10 @@ Verified against apt abyss 2.3.7 on 240 runs of 60 generated SAM files (stdout, 
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `samLines` | array<string> | Yes | SAM lines (header lines starting with `@` are copied; columns 1-9 are read). |
-| `minAlign` | integer | No | `-l` (default 1): a shorter alignment counts as unmapped. |
-| `keepQname` | boolean | No | `--qname`: keep the read names (default `*`). |
-| `printAll` | boolean | No | `--all`: print every pair and the mateless alignments (default only pairs on different contigs). |
+| `samLines` | array<string> | Yes | SAM lines (header lines starting with @ are copied; columns 1-9 are read). |
+| `minAlign` | integer | No | Minimal alignment size (-l, default 1): a shorter alignment counts as unmapped. (default: 1) |
+| `keepQname` | boolean | No | Keep the read names (--qname); default writes *. (default: false) |
+| `printAll` | boolean | No | Print every pair and the mateless alignments (--all); default prints only pairs on different contigs. (default: false) |
 
 ## Output Schema
 

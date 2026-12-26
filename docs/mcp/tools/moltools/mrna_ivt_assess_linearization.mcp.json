@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaIvtTemplate.AssessLinearization",
-  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L266",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L325",
   "description": "Site count (equal to Biopython search), run-off end = top-strand cut - ovhg, extra non-poly(A) bases (0 = scarless; BspQI/SapI in reverse orientation one base after the poly(A) give 0), overhang class and dsRNA risk of a 3' overhang (Mu 2018; NEB; Grier 2016). The transcript direction is that of the sole T7 promoter. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

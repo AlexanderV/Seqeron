@@ -32,7 +32,8 @@
       },
       "matrix": {
         "type": "string",
-        "description": "Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all."
+        "description": "Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all.",
+        "default": "EDNAFULL"
       }
     },
     "required": [

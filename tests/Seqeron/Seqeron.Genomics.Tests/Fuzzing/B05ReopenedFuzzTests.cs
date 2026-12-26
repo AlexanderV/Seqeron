@@ -6,10 +6,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// incl. the invariant-fold look-alikes U+017F / U+212A / U+0131 / U+0130, surrogates — fed to
 /// <see cref="MotifFinder.FindPromoterElementsByNativeCutoff(DnaSequence, int, bool)"/> (via the
 /// <see cref="DnaSequence"/> constructor), <see cref="BucherNativeMatrix.Score"/>,
-/// <see cref="MotifFinder.FindDegenerateMotif(string, string, CancellationToken)"/> and
-/// <see cref="MotifFinder.GenerateEmbossConsensus(IEnumerable{string}, bool, ConsensusResidueType, float?, int, float?, IReadOnlyList{float}?)"/>
+/// <see cref="MotifFinder.FindDegenerateMotif(string, string, CancellationToken)"/>
 /// must either give a well-formed result or throw a documented exception (ArgumentException and subtypes).
-/// Fixed seeds.
+/// Fixed seeds. (The same fuzz of the EMBOSS <c>cons</c> consensus, <c>EmbossConsensus.GenerateEmbossConsensus</c>, runs in
+/// <c>B05ReopenedEmbossConsensusFuzzTests</c> of Seqeron.Genomics.Emboss.SequenceFormats.Tests: that code is in a copyleft assembly.)
 /// </summary>
 [TestFixture]
 [Category("Fuzzing")]
@@ -134,44 +134,5 @@ public class B05ReopenedFuzzTests
                 Assert.That(h.MatchedSequence.All(c => "ACGT".Contains(c)), Is.True);
         }
         Assert.That(accepted, Is.GreaterThan(1000));
-    }
-
-    [Test]
-    public void GenerateEmbossConsensus_RandomRows_OnlyDocumentedExceptions()
-    {
-        var rng = new Random(37_004);
-        int ok = 0;
-        for (int trial = 0; trial < 3000; trial++)
-        {
-            int nseqs = rng.Next(0, 7);
-            bool pad = rng.Next(2) == 0;
-            int len = rng.Next(0, 25);
-            string pool = rng.Next(3) == 0 ? Pool : "ACGTNacgtn-.~*?ARNDCQEGHILKMFPSTWYVBZXJOU";
-            var rows = Enumerable.Range(0, nseqs)
-                .Select(_ => RandomString(rng, pad && rng.Next(2) == 0 ? rng.Next(0, len + 1) : len, pool)).ToList();
-            if (nseqs > 0 && rng.Next(40) == 0) rows[rng.Next(nseqs)] = null!;
-            var type = (ConsensusResidueType)rng.Next(-1, 4);
-            float? plurality = rng.Next(6) switch { 0 => null, 1 => float.NaN, 2 => float.PositiveInfinity, _ => rng.Next(-2, 8) };
-            float? setcase = rng.Next(6) switch { 0 => null, 1 => float.NaN, _ => rng.Next(-2, 8) };
-            int identity = rng.Next(-1, 5);
-            IReadOnlyList<float>? weights = rng.Next(3) switch
-            {
-                0 => null,
-                1 => Enumerable.Range(0, nseqs).Select(_ => (float)rng.Next(0, 4)).ToArray(),
-                _ => Enumerable.Range(0, rng.Next(0, 8)).Select(_ => rng.Next(5) == 0 ? float.NaN : (float)rng.NextDouble() * 3 - 0.5f).ToArray(),
-            };
-            try
-            {
-                string cons = MotifFinder.GenerateEmbossConsensus(rows, pad, type, plurality, identity, setcase, weights);
-                ok++;
-                int expectedLen = rows.Count == 0 ? 0 : rows.Max(r => r.Length);
-                Assert.That(cons.Length, Is.EqualTo(expectedLen));
-                Assert.That(cons.All(c => c < 128), Is.True, "consensus symbols are ASCII");
-            }
-            catch (ArgumentException)
-            {
-            }
-        }
-        Assert.That(ok, Is.GreaterThan(100));
     }
 }

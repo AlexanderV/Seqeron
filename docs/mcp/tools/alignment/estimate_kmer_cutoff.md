@@ -18,7 +18,7 @@ Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the v
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4552](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4552)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4569](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4569)
 - Algorithm: [Error Correction](../../../algorithms/Assembly/Error_Correction.md)
 
 ## Input Schema
@@ -27,7 +27,7 @@ Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the v
 |-----------|------|----------|-------------|
 | `reads` | array<string> | No | Input reads (exclusive with kmerHistogram). |
 | `kmerSize` | integer | No | k-mer length k with reads (>= 1; default 21). (default: 21) |
-| `canonical` | boolean | No | Count each k-mer with its reverse complement with reads (default true). (default: true) |
+| `canonical` | boolean | No | Count each k-mer with its reverse complement with reads (default true). |
 | `kmerHistogram` | array<integer> | No | Precomputed multiplicity histogram (element m = number of k-mers occurring m times; exclusive with reads). |
 
 ## Output Schema

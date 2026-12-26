@@ -16,31 +16,38 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum overlap (SGA -m, default 45); at least 2. (default: 45)"
+        "description": "Minimum overlap (SGA -m, default 45).",
+        "default": 45
       },
       "errorRate": {
         "type": "number",
-        "description": "Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact. (default: 0)"
+        "description": "Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact.",
+        "default": 0
       },
       "irreducibleOnly": {
         "type": "boolean",
-        "description": "Keep only irreducible overlaps (SGA default); false (default here) = all overlaps. (default: false)"
+        "description": "Keep only irreducible overlaps (SGA default); false (default here) = all overlaps.",
+        "default": false
       },
       "bothStrands": {
         "type": "boolean",
-        "description": "Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read. (default: true)"
+        "description": "Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read.",
+        "default": true
       },
       "seedLength": {
         "type": "integer",
-        "description": "SGA -l seed length of the inexact search (0 = computed). (default: 0)"
+        "description": "SGA -l seed length of the inexact search (0 = computed).",
+        "default": 0
       },
       "seedStride": {
         "type": "integer",
-        "description": "SGA -s seed stride (0 = the seed length). (default: 0)"
+        "description": "SGA -s seed stride (0 = the seed length).",
+        "default": 0
       },
       "maxSeeds": {
         "type": "integer",
-        "description": "Abort a read's inexact search above this many live seeds (-1 = never). (default: -1)"
+        "description": "Abort a read's inexact search above this many live seeds (-1 = never).",
+        "default": -1
       }
     },
     "required": [

@@ -15,10 +15,10 @@ public class GenomeAssemblyAnalyzer_StdSortTieOrder_R16WP2_Tests
 {
     private static List<(string, string)> Recs(JsonElement e) => e.EnumerateArray().Select(r => (r[0].GetString()!, r[1].GetString()!)).ToList();
 
-    private static NucmerOptions Opts(JsonElement o)
+    private static GenomeAssemblyAnalyzer.NucmerOptions Opts(JsonElement o)
     {
         string mode = o.GetProperty("mode").GetString()!;
-        return new NucmerOptions
+        return new GenomeAssemblyAnalyzer.NucmerOptions
         {
             MinMatch = o.GetProperty("minMatch").GetInt32(),
             MinCluster = o.GetProperty("minCluster").GetInt32(),

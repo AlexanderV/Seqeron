@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using Seqeron.Genomics.IO;
+using BigBedWriteOptions = Seqeron.Genomics.IO.BigBedWriteOptions; // the bedToBigBed options; Seqeron.Genomics.Infrastructure has the Biopython alignment writer ones
 
 #pragma warning disable S2699 // every test asserts through Fuzz (type of the exception, completion)
 

@@ -481,7 +481,7 @@ public partial class ParsersTools
             RequireFile(chromSizes, nameof(chromSizes));
 
         var input = new BigBedInputOptions { TabSeparated = tabSeparated, Sort = sort };
-        var options = new BigBedWriteOptions
+        var options = new Seqeron.Genomics.IO.BigBedWriteOptions
         {
             AutoSql = autoSql,
             DefinedFieldCount = bedFields,

@@ -314,14 +314,31 @@ public class RnaSecondaryStructure_Cancellation_Tests
         Assert.That(MinimumPseudoknotLayers(pairs, t), Is.EqualTo(MinimumPseudoknotLayers(pairs)));
     }
 
-    // Cancels from another thread after delayMs; the call must throw and stop within 2 s of the cancel.
+    // Cancels from another thread after delayMs; the call must throw and stop within 2 s of the cancel. The thread is a
+    // dedicated one and the time is counted from the moment it cancels: CancellationTokenSource.CancelAfter runs on the
+    // thread pool, which the tests running beside this one can keep busy, so its cancel can arrive seconds late.
     private static void AssertCancelsPromptly(Action<CancellationToken> run, int delayMs)
     {
         using var cts = new CancellationTokenSource();
         var sw = Stopwatch.StartNew();
-        cts.CancelAfter(delayMs);
-        Assert.Catch<OperationCanceledException>(() => run(cts.Token), "the run finished before the token was cancelled; enlarge the input");
-        Assert.That(sw.Elapsed.TotalMilliseconds, Is.LessThan(delayMs + 2000.0), "stopped " + (sw.Elapsed.TotalMilliseconds - delayMs) + " ms after the cancel");
+        double cancelledAtMs = double.NaN;
+        var canceller = new Thread(() =>
+        {
+            Thread.Sleep(delayMs);
+            Volatile.Write(ref cancelledAtMs, sw.Elapsed.TotalMilliseconds);
+            cts.Cancel();
+        }) { IsBackground = true };
+        canceller.Start();
+        try
+        {
+            Assert.Catch<OperationCanceledException>(() => run(cts.Token), "the run finished before the token was cancelled; enlarge the input");
+            double afterMs = sw.Elapsed.TotalMilliseconds - Volatile.Read(ref cancelledAtMs);
+            Assert.That(afterMs, Is.LessThan(2000.0), "stopped " + afterMs + " ms after the cancel");
+        }
+        finally
+        {
+            canceller.Join(); // the source is disposed only after the cancel
+        }
     }
 
     // n = 1500: MFE 4 s, the partition function more than 20 s (Release).

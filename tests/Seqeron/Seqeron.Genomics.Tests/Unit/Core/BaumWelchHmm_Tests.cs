@@ -4,6 +4,8 @@
 
 namespace Seqeron.Genomics.Tests.Unit.Core;
 
+using PythonRandom = Seqeron.Genomics.Infrastructure.PythonRandom;
+
 [TestFixture]
 public class BaumWelchHmm_Tests
 {

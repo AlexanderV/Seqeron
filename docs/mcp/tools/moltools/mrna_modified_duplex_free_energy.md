@@ -20,7 +20,7 @@ Research-grade, alpha, not for clinical or diagnostic use.
 
 ## Core Documentation Reference
 
-- Source: [MrnaModifiedNucleosides.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs)
+- Source: [MrnaModifiedNucleosides.cs#L191](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs#L191)
 - Algorithm doc: [Mrna_Modified_Nucleosides](../../../algorithms/MolTools/Mrna_Modified_Nucleosides.md)
 
 ## Input Schema

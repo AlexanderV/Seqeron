@@ -26,7 +26,7 @@ velveth -noHash (Velvet 1.2.10): reads the read files and writes the Sequences f
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `readFiles` | array | Yes | Read files in command-line order: {contentBase64, format (fasta \| fastq \| raw \| raw.gz \| auto), category (0 -short, 1 -shortPaired, 2 -short2, 3 -shortPaired2, 4 -long, 5 -longPaired, 6 -reference), mateBase64 (right file of -separate)}. |
-| `createBinary` | boolean | No | velveth -create_binary (default false). (default: false) |
+| `createBinary` | boolean | No | velveth -create_binary (default false). |
 | `strandSpecific` | boolean | No | velveth -strand_specific (stored in the CnyUnifiedSeq header; default false). (default: false) |
 
 ## Output Schema

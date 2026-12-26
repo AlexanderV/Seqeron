@@ -6,13 +6,13 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssPathConsensus",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34",
-  "description": "ABySS 2.3.7 PathConsensus: fills the gaps A+ nN B+ of contig paths with the paths of the contig graph (constrained search) or with a consensus contig of the aligned alternatives; outputs equal the real binary on 700 generated graphs and 80 abyss-pe libraries.",
+  "description": "ABySS 2.3.7 PathConsensus: fills the gaps 'A+ nN B+' of contig paths. For every gap a constrained search of the contig adjacency graph (ADJ) finds the paths from A to B whose length is at most n + distanceError; no path = no change, more than branches paths = too many (not resolved), one path = filled, 2 or more = the sequences between the common prefix and suffix are aligned (global Needleman-Wunsch, match +5, mismatch -4, gap open -12, extend -4, IUPAC-aware) and, when the identity is at least identity and the lengths agree, replaced by a new consensus contig (named one past the numeric id of the last path, written to the consensus FASTA with its length, coverage and the aligned paths; with more than two paths the progressive alignment counts 0 matches, so they only resolve with identity 0). Output: outPath (-o: names of contigs seen in a consensus and used nowhere else, then the paths with the resolved gaps), consensusFasta (-s), stderr (warnings and the six counters Ambiguous paths / Merged / No paths / Too many paths / Too complex / Dissimilar), graph (writeGraph = -g: the ADJ graph with the new contigs). Compared with the real PathConsensus 2.3.7 on 700 generated sequence-consistent graphs (flanks, 1-5 alternative middles, indels, mismatching overlaps) and on 80 abyss-pe libraries stage by stage: every output byte for byte (R23a, F2143). Invalid input aborts the real binary (unknown id): ArgumentException here.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "fasta": {
         "type": "string",
-        "description": "Contigs in FASTA format, in the order of the vertex lines of adj (for abyss-pe: cat x-3.fa x-4.fa)."
+        "description": "Contigs in FASTA format, in the order of the vertex lines of adj."
       },
       "adj": {
         "type": "string",
@@ -20,7 +20,7 @@
       },
       "paths": {
         "type": "string",
-        "description": "Path file text; a gap is an nN node between two contigs."
+        "description": "Path file text: 'id TAB node node ...' per path; a gap is an nN node between two contigs."
       },
       "k": {
         "type": "integer",
@@ -28,19 +28,23 @@
       },
       "distanceError": {
         "type": "integer",
-        "description": "-d acceptable error of a distance estimate. (default: 6)"
+        "description": "-d acceptable error of a distance estimate (default 6).",
+        "default": 6
       },
       "branches": {
         "type": "integer",
-        "description": "-a maximum number of sequences to align. (default: 4)"
+        "description": "-a maximum number of sequences to align (default 4).",
+        "default": 4
       },
       "identity": {
         "type": "number",
-        "description": "-p minimum identity. (default: 0.9)"
+        "description": "-p minimum identity (default 0.9).",
+        "default": 0.8999999761581421
       },
       "writeGraph": {
         "type": "boolean",
-        "description": "-g: also return the ADJ graph with the consensus contigs. (default: false)"
+        "description": "-g: also return the graph with the consensus contigs added (ADJ).",
+        "default": false
       }
     },
     "required": [

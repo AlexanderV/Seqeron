@@ -184,6 +184,7 @@ public class MetagenomicsAnalyzer_AmrFinder_Tests
         {
             CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None,
             WordSize = 5,
+            CompressedAlphabet = true,
             EffectiveDatabaseLength = 10000,
             MaxEValue = 1e-10,
             MaxTargetSequences = 10000,
@@ -225,8 +226,9 @@ public class MetagenomicsAnalyzer_AmrFinder_Tests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(() => BlastProteinSearch.Search("MKVLAAGG", ["MKVLAAGG"], new() { WordSize = 4 }),
-                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            // blastp: "Word-size must be less than 8"; the sizes 2 - 7 are accepted.
+            Assert.That(() => BlastProteinSearch.Search("MKVLAAGG", ["MKVLAAGG"], new() { WordSize = 8 }),
+                Throws.InstanceOf<NotSupportedException>());
             Assert.That(() => BlastProteinSearch.Search("MKVLAAGG", ["MKVLAAGG"], new() { EffectiveDatabaseLength = 0 }),
                 Throws.InstanceOf<ArgumentOutOfRangeException>());
             Assert.That(() => BlastTranslatedSearch.Search(["MKVLAAGG"], ["ATGAAA"], new() { EffectiveDatabaseLength = 0 }),

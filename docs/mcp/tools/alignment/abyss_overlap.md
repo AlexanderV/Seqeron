@@ -34,7 +34,7 @@ Verification against apt abyss 2.3.7: 240 generated runs equal (FASTA, graph and
 | `minOverlap` | integer | No | -m minimum overlap (default 5). |
 | `scaffold` | boolean | No | --scaffold (default true). |
 | `maskRepeat` | boolean | No | --mask-repeat (default true). |
-| `strandSpecific` | boolean | No | --SS. |
+| `strandSpecific` | boolean | No | --SS. (default: false) |
 | `graphFormat` | string | No | Format of the returned graph (default adj). |
 
 ## Output Schema

@@ -92,7 +92,7 @@ Alphabet/order table: `{'A','C','G','T'}` — also the tie-break order [4]. No s
 **Implementation location:** [MotifFinder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.cs)
 
 - `MotifFinder.CreateConsensusFromAlignment(IEnumerable<string>)`: column-wise most-frequent consensus with alphabetical tie-break.
-- `MotifFinder.GenerateEmbossConsensus(IEnumerable<string>, ConsensusResidueType = Nucleotide, float? plurality = null, int identity = 0, float? setcase = null, IReadOnlyList<float>? weights = null)` ([MotifFinder.AlignmentConsensus.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MotifFinder.AlignmentConsensus.cs)): EMBOSS 6.6.0 `cons` [3][6].
+- `MotifFinder.GenerateEmbossConsensus(IEnumerable<string>, ConsensusResidueType = Nucleotide, float? plurality = null, int identity = 0, float? setcase = null, IReadOnlyList<float>? weights = null)` ([MotifFinder.AlignmentConsensus.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossConsensus.AlignmentConsensus.cs)): EMBOSS 6.6.0 `cons` [3][6].
 - `MotifFinder.GenerateEmbossConsensus(IEnumerable<string>, bool padRaggedRows, ConsensusResidueType = Nucleotide, …)` (F28): the same with EMBOSS sequence-set padding — `padRaggedRows = true` appends `-` to rows shorter than the longest (`ajSeqsetFill`, applied by ACD to every `aligned: "Y"` input of `cons`); `ConsensusResidueType.Auto` (either overload) types the set like `cons` without `-snucleotide`/`-sprotein`.
 - `MotifFinder.GenerateDumbConsensus(IEnumerable<string>, double threshold = 0.7, char ambiguous = 'X', bool requireMultiple = false)`: Biopython `SummaryInfo.dumb_consensus` [7].
 
@@ -176,6 +176,10 @@ string consensus = MotifFinder.CreateConsensusFromAlignment(aligned); // "ATGCAA
 - Tests: [MotifFinder_CreateConsensusFromAlignment_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/MotifFinder_CreateConsensusFromAlignment_Tests.cs) — covers `INV-01`–`INV-05`
 - Tests: [MotifFinder_AlignmentConsensus_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/MotifFinder_AlignmentConsensus_Tests.cs) (EMBOSS / Biopython-locked), `Properties/AlignmentConsensusProperties.cs`, `Metamorphic/AlignmentConsensusMetamorphicTests.cs`, `Fuzzing/AlignmentConsensusFuzzTests.cs`
 - Evidence: [MOTIF-CONS-001-Evidence.md](../../../docs/Evidence/MOTIF-CONS-001-Evidence.md)
+
+### 7.x EMBOSS `consambig` (A3-13d, B09 F147)
+
+`MotifFinder.GenerateEmbossAmbiguousConsensus(rows, residueType = Auto, padRaggedRows = true)` / MCP `consambig`: the ambiguity-code consensus of EMBOSS `consambig`. Per column the residue codes are OR-ed (nucleotides A / C / G / T as bits, U = T, X = N; amino acids one bit each, B = D|N, Z = E|Q, J = I|L, X = all twenty) and the union is written as the single letter that stands for exactly that set (nucleotide: `XACMGRSVTWYHKDBN`[union]; protein: the table letter, `X` if there is none, the NUL character for a column without a scored residue); a column with a gap is lower case; an all-gap nucleotide column is `n`. There is no vote: one deviating base widens the code (contrast `cons`, the scoring-matrix plurality consensus above, and `GenerateConsensus`, the majority IUPAC consensus). The set type is that of the first row (`-snucleotide` forces nucleotide; `-sprotein` cannot make a nucleotide-looking set protein), shorter rows are padded with trailing gaps. 1 400 / 1 400 random alignments equal the installed `consambig` 6.6.0 (Evidence MOTIF-CONS-001, audit r3).
 
 ## 8. References
 

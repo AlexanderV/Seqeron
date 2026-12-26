@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "featreport",
+  "serverName": "EmbossFeatureTools",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EmbossFeatreportProgram.Featreport",
+  "docRef": "EmbossFeatreportProgram.cs",
+  "description": "EMBOSS 6.6.0 featreport: the first feature table of a feature file (embl, genbank, refseq, refseqp, swiss, pir, gff2, gff3, dasgff, or any: the library tries every reader) is reported for a sequence in a report format (reportFormat: gff default, gff3, embl, genbank, pir, swiss, dasgff, debug, listfile, dbmotif, diffseq, draw, restrict, excel, feattable, motif, nametable, regions, seqtable, simple, srs, summary, table, tagseq, or the report qualifiers as typed: -rformat table -raccshow -rdesshow -rscoreshow N -rstrandshow N -rusashow -rmaxall 3 -rmaxseq 2). The formats gff, gff3, embl, genbank, pir, swiss and dasgff are written by the feature writers of the library (joins, tags, flags); the others list the start, end, strand and score of the features. The features come with an optional range (featureBegin, featureEnd). Equals the installed program on 1 000 runs (every feature format, every report format, ranges, damaged files). A5-8c3h, B09 F262. The report file name qualifiers of reportFormat (-rname -rextension -rdirectory: the default file name is the name of the sequence + .featreport, a directory is put in front of a name that has none, a directory that does not exist stops the program) and the qualifiers of the features input in qualifiers (-fformat2 -fopenfile2 -iquery2 -ioffset2 -fask2 -fbegin2 -fend2 -freverse2 -fcircular2; only -fbegin2 / -fend2 change the report, as in the program) are applied as the program applies them; the file name is returned in reportFile. A5-8c3h, B09 F278.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "The text of the sequence file (any input format of seqret), or a sequence as letters."
+      },
+      "features": {
+        "type": "string",
+        "description": "The text of the feature file (see the formats above)."
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format of the sequence (-sformat); default: the program finds the format."
+      },
+      "reportFormat": {
+        "type": "string",
+        "description": "The report format name or the report qualifiers as typed (see above); default gff.",
+        "default": "gff"
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1 -sreverse1, -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1, -sformat1 F, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes."
+      },
+      "featureBegin": {
+        "type": "integer",
+        "description": "The first position of the features to report (-fbegin2); default 1.",
+        "default": 1
+      },
+      "featureEnd": {
+        "type": "integer",
+        "description": "The last position of the features to report (-fend2); default the length of the table."
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that sequenceValue and featuresValue may name."
+      },
+      "sequenceValue": {
+        "type": "string",
+        "description": "The USA of the sequence input (-sequence): [format::]file[begin:end:r], file:id, file:field:value, file{a|b}, @list, list::list, asis::TEXT, db:id; the text of sequence is the file 'sequence.dat'."
+      },
+      "featuresValue": {
+        "type": "string",
+        "description": "The value of -features: [format::]file[begin:end:r]; the text of features is the file 'features.dat'."
+      },
+      "definitions": {
+        "type": "string",
+        "description": "The text of an EMBOSS configuration file (.embossrc) that defines databases for sequenceValue: DBNAME definitions (methods direct, emboss and emblcd), RES / RESOURCE, SERVER, INCLUDE (the included file is an entry of files), IF / IFDEF / ELSE / ENDIF and SET blocks; the files of a database, and for the methods emboss (dbxfasta / dbxflat index files NAME.ent, .xid, .pxid ...) and emblcd (dbifasta / dbiflat files division.lkp, entrynam.idx, acnum.trg ...) its index files as latin-1 text, are entries of files by path."
+      },
+      "outputFile": {
+        "type": "string",
+        "description": "The name of the report file (-outfile); default: standard output, or - when reportFormat has -rname / -rextension / -rdirectory - the file named after the sequence (name.featreport) in that directory; it is returned in reportFile."
+      }
+    },
+    "required": [
+      "sequence",
+      "features"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "report": {
+        "type": "string",
+        "description": "The text of the report file."
+      },
+      "messages": {
+        "type": "string[]",
+        "description": "What the library printed (warnings and errors)."
+      }
+    },
+    "required": [
+      "report",
+      "messages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequence cannot be empty"
+    },
+    {
+      "code": 1001,
+      "message": "The features cannot be empty"
+    },
+    {
+      "code": 1001,
+      "message": "Bad value for '-features' and no more retries (the text is no feature file)"
+    },
+    {
+      "code": 1001,
+      "message": "Report format ... needs 7 tags (diffseq) / not supported for ... sequences"
+    },
+    {
+      "code": 1001,
+      "message": "An input on which the reference program never stops or dies by a fault is refused"
+    }
+  ],
+  "examples": [
+    {
+      "name": "The features of an EMBL entry as an Excel table",
+      "input": {
+        "sequence": "ID   X1; SV 1; linear; genomic DNA; STD; UNC; 60 BP.\nXX\nAC   X1;\nXX\nDE   test\nXX\nFH   Key             Location/Qualifiers\nFH\nFT   mRNA            1..40\nFT   exon            45..55\nSQ   Sequence 60 BP; 15 A; 15 C; 15 G; 15 T; 0 other;\n     acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt        60\n//\n",
+        "features": "ID   X1; SV 1; linear; genomic DNA; STD; UNC; 60 BP.\nXX\nAC   X1;\nXX\nDE   test\nXX\nFH   Key             Location/Qualifiers\nFH\nFT   mRNA            1..40\nFT   exon            45..55\nSQ   Sequence 60 BP; 15 A; 15 C; 15 G; 15 T; 0 other;\n     acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt acgtacgtac gtacgtacgt        60\n//\n",
+        "reportFormat": "excel"
+      },
+      "output": {
+        "report": "SeqName\tStart\tEnd\tScore\tStrand\nX1\t1\t40\t0.000\t+\nX1\t45\t55\t0.000\t+\n",
+        "messages": []
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using NUnit.Framework;
 using Seqeron.Genomics.IO;
+using BigBedWriteOptions = Seqeron.Genomics.IO.BigBedWriteOptions; // the bedToBigBed options; Seqeron.Genomics.Infrastructure has the Biopython alignment writer ones
 
 namespace Seqeron.Genomics.Tests.Unit.IO;
 

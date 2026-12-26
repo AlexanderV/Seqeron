@@ -18,7 +18,7 @@ Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore
 
 ## Core Documentation Reference
 
-- Source: [MrnaStability.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs)
+- Source: [MrnaStability.cs#L494](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs#L494)
 - Algorithm doc: [Mrna_Stability](../../../algorithms/MolTools/Mrna_Stability.md)
 
 ## Input Schema

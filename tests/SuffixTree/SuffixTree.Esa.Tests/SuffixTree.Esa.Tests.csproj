@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Esa\SuffixTree.Esa.csproj" />
+    <!-- The memory gate measures a build in a process of its own (OwnProcessBuild). -->
+    <ProjectReference Include="..\..\..\apps\SuffixTree.Esa.Bench\SuffixTree.Esa.Bench.csproj" />
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree\SuffixTree.csproj" />
     <!-- v6 persistent tree: the second oracle of the Traverse event stream and of the logical hash (1b.1) -->
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Persistent\SuffixTree.Persistent.csproj" />

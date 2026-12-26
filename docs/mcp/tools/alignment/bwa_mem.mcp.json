@@ -36,147 +36,159 @@
         "items": {
           "type": "string"
         },
-        "description": "Mate 2 of each read (paired-end mode); omit for single-end. (default: null)"
+        "description": "Mate 2 of each read (paired-end mode); omit for single-end."
       },
       "readNames": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Read names (a trailing /digit is removed); default read1, read2, ... (default: null)"
+        "description": "Read names (a trailing /digit is removed); default read1, read2, ..."
       },
       "qualities": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null)"
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *)."
       },
       "qualities2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of reads2. (default: null)"
+        "description": "Phred+33 qualities of reads2."
       },
       "readType": {
         "type": "string",
-        "description": "-x read type: omit, 'pacbio', 'ont2d' or 'intractg'. (default: null)"
+        "description": "-x read type: omit, 'pacbio', 'ont2d' or 'intractg'."
       },
       "matchScore": {
         "type": "integer",
-        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1. (default: 1)"
+        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1.",
+        "default": 1
       },
       "allAlignments": {
         "type": "boolean",
-        "description": "-a: also output secondary alignments as records. (default: false)"
+        "description": "-a: also output secondary alignments as records.",
+        "default": false
       },
       "softClipSupplementary": {
         "type": "boolean",
-        "description": "-Y: soft clipping for supplementary alignments (default hard clipping). (default: false)"
+        "description": "-Y: soft clipping for supplementary alignments (default hard clipping).",
+        "default": false
       },
       "markSplitAsSecondary": {
         "type": "boolean",
-        "description": "-M: mark shorter split hits as secondary. (default: false)"
+        "description": "-M: mark shorter split hits as secondary.",
+        "default": false
       },
       "primaryIsLeftmost": {
         "type": "boolean",
-        "description": "-5: the split alignment with the smallest read coordinate is primary. (default: false)"
+        "description": "-5: the split alignment with the smallest read coordinate is primary.",
+        "default": false
       },
       "noRescue": {
         "type": "boolean",
-        "description": "-S: skip mate rescue. (default: false)"
+        "description": "-S: skip mate rescue.",
+        "default": false
       },
       "noPairing": {
         "type": "boolean",
-        "description": "-P: skip pairing. (default: false)"
+        "description": "-P: skip pairing.",
+        "default": false
       },
       "minScore": {
         "type": "integer",
-        "description": "-T minimum score to output (omit for 30 times the match score). (default: null)"
+        "description": "-T minimum score to output (omit for 30 times the match score)."
       },
       "insertMean": {
         "type": "number",
-        "description": "-I mean insert size (FR); omit to estimate it from the reads. (default: null)"
+        "description": "-I mean insert size (FR); omit to estimate it from the reads."
       },
       "insertStandardDeviation": {
         "type": "number",
-        "description": "-I standard deviation (10 % of the mean if omitted). (default: null)"
+        "description": "-I standard deviation (10 % of the mean if omitted)."
       },
       "batchBases": {
         "type": "integer",
-        "description": "-K bases per batch for the insert-size estimate (default 10000000). (default: 10000000)"
+        "description": "-K bases per batch for the insert-size estimate (default 10000000).",
+        "default": 10000000
       },
       "readGroupLine": {
         "type": "string",
-        "description": "-R read group header line, e.g. '@RG\\tID:x'. (default: null)"
+        "description": "-R read group header line, e.g. '@RG\\tID:x'."
       },
       "indexPrefix": {
         "type": "string",
-        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences. (default: null)"
+        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences."
       },
       "altContigs": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Names of the ALT contigs (in-memory index only). (default: null)"
+        "description": "Names of the ALT contigs (in-memory index only)."
       },
       "altFile": {
         "type": "string",
-        "description": "Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only). (default: null)"
+        "description": "Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only)."
       },
       "ignoreAlt": {
         "type": "boolean",
-        "description": "-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs). (default: false)"
+        "description": "-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs).",
+        "default": false
       },
       "smartPairing": {
         "type": "boolean",
-        "description": "-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames. (default: false)"
+        "description": "-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames.",
+        "default": false
       },
       "headerLines": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index. (default: null)"
+        "description": "-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index."
       },
       "referenceCommentTag": {
         "type": "boolean",
-        "description": "-V: the reference FASTA header comment in the XR tag. (default: false)"
+        "description": "-V: the reference FASTA header comment in the XR tag.",
+        "default": false
       },
       "referenceComments": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own). (default: null)"
+        "description": "FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own)."
       },
       "appendComment": {
         "type": "boolean",
-        "description": "-C: append the read comment to every record. (default: false)"
+        "description": "-C: append the read comment to every record.",
+        "default": false
       },
       "comments": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Read comments (text after the read name), for appendComment. (default: null)"
+        "description": "Read comments (text after the read name), for appendComment."
       },
       "comments2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Comments of reads2. (default: null)"
+        "description": "Comments of reads2."
       },
       "maxXaHits": {
         "type": "integer",
-        "description": "-h INT: output all near-best hits in XA when there are at most this many (default 5). (default: null)"
+        "description": "-h INT: output all near-best hits in XA when there are at most this many (default 5)."
       },
       "maxXaHitsAlt": {
         "type": "integer",
-        "description": "-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). (default: null)"
+        "description": "-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given)."
       }
     },
     "required": [

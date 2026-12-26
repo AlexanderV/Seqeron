@@ -25,10 +25,10 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `alignedReads` | array<string> | Yes | Pre-aligned reads of identical length. |
-| `threshold` | number | No | Required fraction of the column's non-gap residues (default 0.7 = Biopython `dumb_consensus`; 0.5 = simple majority). NaN rejected. |
-| `ambiguous` | string | No | One character for columns without consensus (default `N`; Biopython default `X`). |
-| `requireMultiple` | boolean | No | A column with a single non-gap residue gives the ambiguous symbol (default false). |
-| `ignoreCase` | boolean | No | Upper-case residues before counting (default true); false compares exactly as Biopython. |
+| `threshold` | number | No | Required fraction of the column's non-gap residues (default 0.7 = Biopython dumb_consensus default; 0.5 = simple majority). |
+| `ambiguous` | string | No | Single-character symbol for columns without consensus (default 'N'; Biopython default 'X'). |
+| `requireMultiple` | boolean | No | Biopython require_multiple: a column with a single non-gap residue gives the ambiguous symbol (default false). |
+| `ignoreCase` | boolean | No | Upper-case residues before counting (default true); false compares characters exactly as Biopython does. |
 
 ## Output Schema
 

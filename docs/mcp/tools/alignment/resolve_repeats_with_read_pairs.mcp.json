@@ -32,15 +32,18 @@
       },
       "minPairCount": {
         "type": "integer",
-        "description": "Velvet -min_pair_count (default 5)."
+        "description": "Velvet -min_pair_count (default 5).",
+        "default": 5
       },
       "pairedExpFraction": {
         "type": "number",
-        "description": "Velvet -paired_exp_fraction (default 0.1)."
+        "description": "Velvet -paired_exp_fraction (default 0.1).",
+        "default": 0.1
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Contigs shorter than this are dropped (default 0)."
+        "description": "Contigs shorter than this are dropped (default 0).",
+        "default": 0
       },
       "extraReads": {
         "type": "array",
@@ -48,19 +51,23 @@
       },
       "singleReadConnections": {
         "type": "boolean",
-        "description": "Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet)."
+        "description": "Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet).",
+        "default": true
       },
       "scaffolding": {
         "type": "boolean",
-        "description": "Velvet -scaffolding (default true): gap jumps with N."
+        "description": "Velvet -scaffolding (default true): gap jumps with N.",
+        "default": true
       },
       "matePair": {
         "type": "boolean",
-        "description": "Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false)."
+        "description": "Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false).",
+        "default": false
       },
       "sameStrand": {
         "type": "boolean",
-        "description": "Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR)."
+        "description": "Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR).",
+        "default": false
       },
       "pairs2": {
         "type": "array",
@@ -76,15 +83,18 @@
       },
       "matePair2": {
         "type": "boolean",
-        "description": "Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false)."
+        "description": "Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false).",
+        "default": false
       },
       "sameStrand2": {
         "type": "boolean",
-        "description": "Second library reads are same-strand (circularisation), see sameStrand (default false)."
+        "description": "Second library reads are same-strand (circularisation), see sameStrand (default false).",
+        "default": false
       },
       "cleanGraph": {
         "type": "boolean",
-        "description": "Velvet's graph cleaning (tip clipping, correctGraph = Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw unitig graph."
+        "description": "Velvet's graph cleaning (tip clipping, correctGraph = Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw unitig graph.",
+        "default": true
       },
       "coverageCutoff": {
         "type": "number",
@@ -92,7 +102,8 @@
       },
       "localCorrection": {
         "type": "boolean",
-        "description": "Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour)."
+        "description": "Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).",
+        "default": true
       },
       "autoCoverageCutoff": {
         "type": "boolean",
@@ -100,11 +111,13 @@
       },
       "coverageMask": {
         "type": "integer",
-        "description": "Velvet -coverage_mask (graphStats.c exportLongNodeSequence): on the node graph, regions of a contig covered by fewer than this many read positions (short-read markers of the node and its twin, long-read markers) are returned in lower case. Default 1 as velvetg; 0 = off (all upper case)."
+        "description": "Velvet -coverage_mask (graphStats.c exportLongNodeSequence): on the node graph, regions of a contig covered by fewer than this many read positions (short-read markers of the node and its twin, long-read markers) are returned in lower case. Default 1 as velvetg; 0 = off (all upper case).",
+        "default": 1
       },
       "velvethHashLength": {
         "type": "boolean",
-        "description": "Use the hash length velveth really uses (run.c): k above 31 is reduced to 31 and an even k is decremented, so the node graph exists for every k. Default true since R21a (velveth always does this); false = k as given (an even k is then an error)."
+        "description": "Use the hash length velveth really uses (run.c): k above 31 is reduced to 31 and an even k is decremented, so the node graph exists for every k. Default true since R21a (velveth always does this); false = k as given (an even k is then an error).",
+        "default": true
       },
       "longReads": {
         "type": "array",
@@ -112,11 +125,13 @@
       },
       "longMultCutoff": {
         "type": "integer",
-        "description": "Velvet -long_mult_cutoff (default 2): number of long reads that must connect two unique nodes."
+        "description": "Velvet -long_mult_cutoff (default 2): number of long reads that must connect two unique nodes.",
+        "default": 2
       },
       "longCoverageCutoff": {
         "type": "number",
-        "description": "Velvet -long_cov_cutoff (negative = off, default): nodes with long-read coverage per k-mer (integer quotient) below it are removed."
+        "description": "Velvet -long_cov_cutoff (negative = off, default): nodes with long-read coverage per k-mer (integer quotient) below it are removed.",
+        "default": -1
       },
       "references": {
         "type": "array",
@@ -143,7 +158,8 @@
       },
       "conserveLong": {
         "type": "boolean",
-        "description": "Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference)."
+        "description": "Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference).",
+        "default": false
       },
       "kMax": {
         "type": "integer",
@@ -155,15 +171,18 @@
       },
       "runReport": {
         "type": "boolean",
-        "description": "velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false."
+        "description": "velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false.",
+        "default": false
       },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
-        "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default true (the real binary); false = the published guarded text."
+        "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default true (the real binary); false = the published guarded text.",
+        "default": true
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "velveth -strand_specific (F1250; node graph only): no k-mer is canonicalised, the second read of every pair is hashed as its reverse complement (splayTable.c double_strand = false), the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false."
+        "description": "velveth -strand_specific (F1250; node graph only): no k-mer is canonicalised, the second read of every pair is hashed as its reverse complement (splayTable.c double_strand = false), the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false.",
+        "default": false
       },
       "samLines": {
         "type": "array",
@@ -185,15 +204,18 @@
       },
       "samPaired": {
         "type": "boolean",
-        "description": "The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair."
-      },
-      "emulatePackagedMappingOverlap": {
-        "type": "boolean",
-        "description": "Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records."
+        "description": "The SAM / BAM file is declared -shortPaired (default false = -short): consecutive records with /1 /2 flags and one name form a pair.",
+        "default": false
       },
       "exportFiles": {
         "type": "boolean",
-        "description": "velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false."
+        "description": "velvetg output files (F1252; node graph only, cleaned graph for Graph2; needs runReport): the report also carries the texts of stats.txt, LastGraph, Graph2, velvet_asm.afg (-amos_file yes) and, with references and referenceNames, contig-alignments.psa (-alignments yes), byte for byte as velvetg writes them. Default false.",
+        "default": false
+      },
+      "emulatePackagedMappingOverlap": {
+        "type": "boolean",
+        "description": "Reproduce the packaged velveth 1.2.10 (F1251): its addMapping writes snprintf(buffer, ..., \"%sM...\", buffer, ...) onto its own source and glibc keeps only the LAST M line of a read; default false = the published text, which accumulates the M lines of all CIGAR operations / merged records.",
+        "default": false
       },
       "readFiles": {
         "type": "array",
@@ -201,11 +223,13 @@
       },
       "emulatePackagedFixedBuffers": {
         "type": "boolean",
-        "description": "Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit."
+        "description": "Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit.",
+        "default": false
       },
       "emulatePackagedBzip2ForkFlush": {
         "type": "boolean",
-        "description": "Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once."
+        "description": "Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once.",
+        "default": false
       },
       "createBinary": {
         "type": "boolean",

@@ -16,11 +16,13 @@
       },
       "createBinary": {
         "type": "boolean",
-        "description": "velveth -create_binary (default false). (default: false)"
+        "description": "velveth -create_binary (default false).",
+        "default": false
       },
       "strandSpecific": {
         "type": "boolean",
-        "description": "velveth -strand_specific (stored in the CnyUnifiedSeq header; default false). (default: false)"
+        "description": "velveth -strand_specific (stored in the CnyUnifiedSeq header; default false).",
+        "default": false
       }
     },
     "required": [

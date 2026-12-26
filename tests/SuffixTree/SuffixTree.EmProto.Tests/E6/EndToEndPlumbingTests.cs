@@ -291,9 +291,20 @@ public class EndToEndPlumbingTests : TempDirFixture
         using (var w = new MappedWindowWriter(path, 8 << 20, 8 << 20))
         {
             w.WriteAt(0, new byte[8 << 20].Select(_ => (byte)1).ToArray());
-            SpinWait.SpinUntil(static () => false, 60);
-            (long dirty, long process) = sampler.TakePhaseMax();
+            // The sample that sees the finished write can come late (a stall of the process, a slow read of smaps): wait for it rather than for a fixed time.
+            long dirty = 0, process = 0;
+            SpinWait.SpinUntil(() =>
+            {
+                (long d, long p) = sampler.TakePhaseMax();
+                (dirty, process) = (Math.Max(dirty, d), Math.Max(process, p));
+                return process >= 4096;
+            }, TimeSpan.FromSeconds(30));
             Assert.That(process, Is.GreaterThanOrEqualTo(4096), "the window is mapped and dirty: at least 4 MiB of the 8 MiB are seen");
+            using (Microsoft.Win32.SafeHandles.SafeFileHandle smaps = File.OpenHandle("/proc/self/smaps"))
+            {
+                byte[] small = new byte[64];
+                Assert.That(DirtySampler.FileMappedDirtyKb(smaps, ref small, path), Is.GreaterThanOrEqualTo(4096), "a buffer smaller than smaps grows");
+            }
             Assert.That(dirty, Is.GreaterThanOrEqualTo(0));
         }
         sampler.Stop();

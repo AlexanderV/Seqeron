@@ -1,0 +1,17 @@
+# run6_bases.tsv: places that the pages and the PDFs of run 5 name (or imply) and that no earlier run asked (B09 WP93). Same format as run5_bases.tsv.
+#  cdx    = CDX query with matchType=prefix: (1) archive extensions, (2) HTTP 200 text pages; the pages are read at their exact capture (part c of run 6), their links followed one level.
+#  matrix = HEAD probe at web/2008id_/<base><name> for the 91 release names (a 404 there means NO capture of that exact URL at any date).
+# DaliLite.pdf (2000 application note) names ftp://ftp.embl-ebi.ac.uk/pub/databases/dali/ (host spelling ftp.embl-ebi.ac.uk: runs 3 - 5 asked only ftp.ebi.ac.uk); the Helsinki `/downloads/` listings (2004 / 2005) have `dali`, `dalilite`
+# and `dalitest` directories; the 2005 page `ekhidna...:9801/dali/downloads/DaliLite` (DaliLite 2.4, Dec 2004) links DaliLite.tar.gz at `.../dali/downloads/`.
+cdx	ftp://ftp.embl-ebi.ac.uk/pub/databases/dali/
+cdx	ftp://ftp.embl-ebi.ac.uk/pub/software/dali/
+cdx	http://www.bioinfo.biocenter.helsinki.fi/downloads/
+cdx	http://www.bioinfo.biocenter.helsinki.fi/dali_lite/
+cdx	http://ekhidna.biocenter.helsinki.fi:9801/downloads/
+matrix	ftp://ftp.embl-ebi.ac.uk/pub/databases/dali/
+matrix	ftp://ftp.embl-ebi.ac.uk/pub/software/dali/
+matrix	http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/dalilite/
+matrix	http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/
+matrix	http://ekhidna.biocenter.helsinki.fi:9801/downloads/dali/
+matrix	http://ekhidna.biocenter.helsinki.fi:9801/downloads/
+matrix	http://www.bioinfo.biocenter.helsinki.fi/downloads/dali/

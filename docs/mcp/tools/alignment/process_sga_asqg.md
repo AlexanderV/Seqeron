@@ -25,28 +25,28 @@ Runs sga assemble 0.10.15 on ASQG text with its defaults and returns the graph a
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `asqg` | string | No | ASQG file text (tab-separated records). (default: ) |
-| `minOverlap` | integer | No | loadASQG -m: overlaps with a smaller match are not loaded (default 0). (default: 0) |
-| `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. (default: 128) |
-| `exactMode` | boolean | No | No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). (default: true) |
-| `removeIdentical` | boolean | No | Run SGIdenticalRemoveVisitor first (default false). (default: false) |
-| `removeContained` | boolean | No | Run the SGContainRemoveVisitor rounds (default true). (default: true) |
-| `resolveSmallRepeatLength` | integer | No | sga assemble --resolve-small: when positive, SGSmallRepeatResolveVisitor(minDiff = this value) runs repeatedly after the containment rounds on length-sorted adjacency lists (default 0 = off). (default: 0) |
-| `simplify` | boolean | No | sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble). (default: true) |
+| `asqg` | string | Yes | ASQG file text (tab-separated records). |
+| `minOverlap` | integer | No | loadASQG -m: overlaps with a smaller match are not loaded (default 0). |
+| `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. |
+| `exactMode` | boolean | No | No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). |
+| `removeIdentical` | boolean | No | Run SGIdenticalRemoveVisitor first (default false). |
+| `removeContained` | boolean | No | Run the SGContainRemoveVisitor rounds (default true). |
+| `resolveSmallRepeatLength` | integer | No | sga assemble --resolve-small: when positive, SGSmallRepeatResolveVisitor(minDiff = this value) runs repeatedly after the containment rounds on length-sorted adjacency lists (default 0 = off). |
+| `simplify` | boolean | No | sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble). |
 | `smoothingRounds` | integer | No | sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 3 as sga assemble, 0 = off). (default: 3) |
-| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f). (default: 0.05) |
-| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). (default: 0.01) |
-| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). (default: 20) |
-| `hashOrder` | boolean | No | Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention). (default: true) |
-| `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. (default: true) |
-| `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). (default: 10) |
-| `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300) |
+| `maxBubbleDivergence` | number | No | -d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f). |
+| `maxBubbleGapDivergence` | number | No | -g maximum fraction of gap columns (default 0.01f). |
+| `maxBubbleIndelLength` | integer | No | --max-indel maximum cumulative gap length (default 20). |
+| `hashOrder` | boolean | No | Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program); false = ascending id order (the earlier convention). |
+| `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. |
+| `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). |
+| `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `graph` | object | The processed graph as `process_sga_string_graph` returns it (vertices with adjacency lists, containment flag, rounds, removal counts, bubble counts and `variantsFasta`, the `-variants.fa` text). |
+| `graph` | object | The processed graph as `process_sga_string_graph` returns it (vertices with adjacency lists, containment flag, rounds, removal counts). |
 | `asqg` | string | The graph as `Bigraph::writeASQG` writes it. |
 | `warnings` | array | The loader warnings (no `TE` tag). |
 

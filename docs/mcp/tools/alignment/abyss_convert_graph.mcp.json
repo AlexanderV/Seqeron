@@ -20,7 +20,8 @@
       },
       "format": {
         "type": "string",
-        "description": "Output format: adj, dot (default), dot-meancov, gfa1, gfa2, asqg or sam."
+        "description": "Output format: adj, dot (default), dot-meancov, gfa1, gfa2, asqg or sam.",
+        "default": "dot"
       }
     },
     "required": [

@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (102 tools)
+## Alignment (146 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -24,10 +24,13 @@
 | `abyss_pop_bubbles` | `SequenceAssembler.AbyssPopBubbles` | [doc](../../mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | `SequenceAssembler.AbyssScaffold` | [doc](../../mcp/tools/alignment/abyss_scaffold.md) |
 | `abyss_simple_graph` | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../mcp/tools/alignment/abyss_simple_graph.md) |
+| `align_gap_profile` | `SequenceAligner.GlobalAlignAffine(GapScoreProfile)` | [doc](../../mcp/tools/alignment/align_gap_profile.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `align_reads` | `SequenceAssembler.Bowtie2ReferenceIndex.AlignReads` | [doc](../../mcp/tools/alignment/align_reads.md) |
+| `alignment_counts` | `AlignmentOperations.Counts` | [doc](../../mcp/tools/alignment/alignment_counts.md) |
+| `alignment_operation` | `AlignmentOperations` | [doc](../../mcp/tools/alignment/alignment_operation.md) |
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_multik.md) |
@@ -37,8 +40,12 @@
 | `assemble_sga_asqg` | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../mcp/tools/alignment/assemble_sga_asqg.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
+| `bali_column_score` | `BaliScore.ColumnScore` | [doc](../../mcp/tools/alignment/bali_column_score.md) |
+| `bali_score` | `BaliScore.Score` | [doc](../../mcp/tools/alignment/bali_score.md) |
+| `banded_align` | `SequenceAligner.BandedAlign` | [doc](../../mcp/tools/alignment/banded_align.md) |
 | `blast_evalue` | `BlastStatistics.SpougeEValue` | [doc](../../mcp/tools/alignment/blast_evalue.md) |
 | `blast_karlin_p_to_e` | `BlastSumStatistics.KarlinPtoE` | [doc](../../mcp/tools/alignment/blast_karlin_p_to_e.md) |
+| `blastp_significance` | `AlignmentSignificance.BlastpSignificance` | [doc](../../mcp/tools/alignment/blastp_significance.md) |
 | `bowtie_mapq2` | `SequenceAssembler.BowtieMapq2` | [doc](../../mcp/tools/alignment/bowtie_mapq2.md) |
 | `bowtie_min_score` | `SequenceAssembler.BowtieMinScore` | [doc](../../mcp/tools/alignment/bowtie_min_score.md) |
 | `build_de_bruijn_graph` | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../mcp/tools/alignment/build_de_bruijn_graph.md) |
@@ -49,11 +56,14 @@
 | `bwa_mem` | `BwaMemIndex.AlignSingleEnd` | [doc](../../mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | `SequenceAssembler.CleanStringGraph` | [doc](../../mcp/tools/alignment/clean_string_graph.md) |
+| `codon_aligner` | `CodonAligner.Align` | [doc](../../mcp/tools/alignment/codon_aligner.md) |
 | `compute_consensus` | `SequenceAssembler.ComputeConsensus` | [doc](../../mcp/tools/alignment/compute_consensus.md) |
+| `contrafold_predict` | `Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors` | [doc](../../mcp/tools/alignment/contrafold_predict.md) |
 | `correct_reads_bayes_hammer` | `SequenceAssembler.CorrectReadsBayesHammer` | [doc](../../mcp/tools/alignment/correct_reads_bayes_hammer.md) |
 | `count_qmers` | `SequenceAssembler.CountQmers` | [doc](../../mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../mcp/tools/alignment/damerau_levenshtein_distance.md) |
+| `dual_affine_align` | `SequenceAligner.GlobalAlignDualAffine / LocalAlignDualAffine` | [doc](../../mcp/tools/alignment/dual_affine_align.md) |
 | `edit_alignment` | `ApproximateMatcher.GetEditAlignment` | [doc](../../mcp/tools/alignment/edit_alignment.md) |
 | `error_correct_reads` | `SequenceAssembler.ErrorCorrectReads` | [doc](../../mcp/tools/alignment/error_correct_reads.md) |
 | `error_correct_reads_quake` | `SequenceAssembler.ErrorCorrectReadsQuake` | [doc](../../mcp/tools/alignment/error_correct_reads_quake.md) |
@@ -65,6 +75,7 @@
 | `estimate_spades_distances` | `SequenceAssembler.AssembleDeBruijnSpadesDistances` | [doc](../../mcp/tools/alignment/estimate_spades_distances.md) |
 | `estimate_spades_pair_info` | `SequenceAssembler.AssembleDeBruijnSpadesPairInfo` | [doc](../../mcp/tools/alignment/estimate_spades_pair_info.md) |
 | `estimate_spades_paths` | `SequenceAssembler.AssembleDeBruijnSpadesPathExtend` | [doc](../../mcp/tools/alignment/estimate_spades_paths.md) |
+| `fasta_shuffle_significance` | `FastaShuffleStatistics.Run` | [doc](../../mcp/tools/alignment/fasta_shuffle_significance.md) |
 | `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |
@@ -81,14 +92,41 @@
 | `frequent_kmers_with_mismatches` | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |
 | `gap_observation_std_dev` | `SequenceAssembler.GapObservationStdDev` | [doc](../../mcp/tools/alignment/gap_observation_std_dev.md) |
+| `general_gap_align` | `SequenceAligner.GlobalAlignGeneralGap` | [doc](../../mcp/tools/alignment/general_gap_align.md) |
 | `global_align` | `SequenceAligner.GlobalAlign` | [doc](../../mcp/tools/alignment/global_align.md) |
+| `global_align_affine` | `SequenceAligner.GlobalAlignAffine` | [doc](../../mcp/tools/alignment/global_align_affine.md) |
+| `global_align_co_optimal` | `SequenceAligner.GlobalAlignCoOptimal` | [doc](../../mcp/tools/alignment/global_align_co_optimal.md) |
 | `kmer_multiplicity_histogram` | `SequenceAssembler.BuildKmerMultiplicityHistogram` | [doc](../../mcp/tools/alignment/kmer_multiplicity_histogram.md) |
+| `ksw2_extend` | `Ksw2Aligner` | [doc](../../mcp/tools/alignment/ksw2_extend.md) |
 | `local_align` | `SequenceAligner.LocalAlign` | [doc](../../mcp/tools/alignment/local_align.md) |
+| `local_align_affine` | `SequenceAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/local_align_affine.md) |
+| `local_align_co_optimal` | `SequenceAligner.LocalAlignCoOptimal` | [doc](../../mcp/tools/alignment/local_align_co_optimal.md) |
+| `local_align_top_n` | `SequenceAligner.LocalAlignTopN` | [doc](../../mcp/tools/alignment/local_align_top_n.md) |
+| `local_align_zscore` | `AlignmentSignificance.ShuffleZScore` | [doc](../../mcp/tools/alignment/local_align_zscore.md) |
+| `mafft_command` | `MafftProgram.Run` | [doc](../../mcp/tools/alignment/mafft_command.md) |
 | `mate_edge_length` | `SequenceAssembler.MateEdgeLength` | [doc](../../mcp/tools/alignment/mate_edge_length.md) |
 | `merge_contigs` | `SequenceAssembler.MergeContigs` | [doc](../../mcp/tools/alignment/merge_contigs.md) |
 | `merge_sequences` | `SequenceAssembler.MergeSequences` | [doc](../../mcp/tools/alignment/merge_sequences.md) |
+| `minimap2_chains` | `Minimap2Chaining.MapChains` | [doc](../../mcp/tools/alignment/minimap2_chains.md) |
+| `minimap2_map` | `Minimap2Program.Run` | [doc](../../mcp/tools/alignment/minimap2_map.md) |
+| `msa_accuracy` | `MsaAccuracy.Compare` | [doc](../../mcp/tools/alignment/msa_accuracy.md) |
 | `multiple_align` | `SequenceAligner.MultipleAlign` | [doc](../../mcp/tools/alignment/multiple_align.md) |
+| `multiple_align_anchored` | `SequenceAligner.MultipleAlignAnchored` | [doc](../../mcp/tools/alignment/multiple_align_anchored.md) |
+| `multiple_align_exact` | `SequenceAligner.MultipleAlignExact` | [doc](../../mcp/tools/alignment/multiple_align_exact.md) |
+| `multiple_align_mafft` | `SequenceAligner.MultipleAlignMafft` | [doc](../../mcp/tools/alignment/multiple_align_mafft.md) |
+| `multiple_align_muscle` | `SequenceAligner.MultipleAlignMuscle` | [doc](../../mcp/tools/alignment/multiple_align_muscle.md) |
+| `multiple_seq_alignment` | `MultipleSeqAlignment` | [doc](../../mcp/tools/alignment/multiple_seq_alignment.md) |
+| `muscle_msa_command` | `SequenceAligner.MuscleProfileAlign` | [doc](../../mcp/tools/alignment/muscle_msa_command.md) |
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
+| `pairwise_aligner` | `PairwiseAligner.Align` | [doc](../../mcp/tools/alignment/pairwise_aligner.md) |
+| `parasail_align` | `ParasailFunction.Run` | [doc](../../mcp/tools/alignment/parasail_align.md) |
+| `parasail_aligner_command` | `ParasailAlignerProgram.Run` | [doc](../../mcp/tools/alignment/parasail_aligner_command.md) |
+| `parasail_score` | `ParasailAligner.Run` | [doc](../../mcp/tools/alignment/parasail_score.md) |
+| `parasail_ssw` | `ParasailSsw.Align` | [doc](../../mcp/tools/alignment/parasail_ssw.md) |
+| `parasail_stats_command` | `ParasailStatsProgram.Run` | [doc](../../mcp/tools/alignment/parasail_stats_command.md) |
+| `parse_alignment_text` | `AlignmentFormats.Parse` | [doc](../../mcp/tools/alignment/parse_alignment_text.md) |
+| `parse_big_alignment` | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../mcp/tools/alignment/parse_big_alignment.md) |
+| `parse_coordinate_alignment` | `AlignmentCoordinateFormats.Parse` | [doc](../../mcp/tools/alignment/parse_coordinate_alignment.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
 | `process_sga_asqg` | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../mcp/tools/alignment/process_sga_asqg.md) |
@@ -100,21 +138,34 @@
 | `resolve_repeats_with_read_pairs` | `SequenceAssembler.ResolveRepeatsWithReadPairs` | [doc](../../mcp/tools/alignment/resolve_repeats_with_read_pairs.md) |
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
+| `semi_global_align_affine` | `SequenceAligner.SemiGlobalAlignAffine` | [doc](../../mcp/tools/alignment/semi_global_align_affine.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
 | `sga_preprocess` | `SequenceAssembler.SgaPreprocess` | [doc](../../mcp/tools/alignment/sga_preprocess.md) |
+| `spoa_command` | `SpoaProgram.Run` | [doc](../../mcp/tools/alignment/spoa_command.md) |
 | `sspace_scaffold` | `SequenceAssembler.RunSspace` | [doc](../../mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
+| `sum_of_pairs_score` | `SequenceAligner.SumOfPairsScore` | [doc](../../mcp/tools/alignment/sum_of_pairs_score.md) |
+| `tblastn_sum_statistics` | `AlignmentSignificance.SumStatistics` | [doc](../../mcp/tools/alignment/tblastn_sum_statistics.md) |
 | `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
+| `write_big_alignment` | `AlignmentCoordinateFormats.WriteBigBed / WriteBigMaf / WriteBigPsl` | [doc](../../mcp/tools/alignment/write_big_alignment.md) |
+| `write_coordinate_alignment` | `AlignmentCoordinateFormats.Write` | [doc](../../mcp/tools/alignment/write_coordinate_alignment.md) |
 
-## Analysis (167 tools)
+## AlignmentConsensus (1 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `generate_decipher_consensus` | `Seqeron.Genomics.AlignmentConsensus.DecipherConsensus.GenerateDecipherConsensus` | [doc](../../mcp/tools/alignmentconsensus/generate_decipher_consensus.md) |
+
+## Analysis (197 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `alignment_summary_info` | `SummaryInfo` | [doc](../../mcp/tools/analysis/alignment_summary_info.md) |
 | `alphabet_pwm_score_pvalue` | `MotifFinder.AlphabetPwmScorePValue` | [doc](../../mcp/tools/analysis/alphabet_pwm_score_pvalue.md) |
 | `alphabet_pwm_score_thresholds` | `AlphabetPositionWeightMatrix.ScoreDistribution` | [doc](../../mcp/tools/analysis/alphabet_pwm_score_thresholds.md) |
 | `analyze_gc_content` | `GcSkewCalculator.AnalyzeGcContent` | [doc](../../mcp/tools/analysis/analyze_gc_content.md) |
@@ -128,6 +179,7 @@
 | `classify_disorder_flavor` | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | [doc](../../mcp/tools/analysis/classify_disorder_flavor.md) |
 | `codon_frequencies` | `SequenceStatistics.CalculateCodonFrequencies` | [doc](../../mcp/tools/analysis/codon_frequencies.md) |
 | `coiled_coil_profile` | `ProteinMotifFinder.PredictCoiledCoilProfile` | [doc](../../mcp/tools/analysis/coiled_coil_profile.md) |
+| `combine_mums` | `MummerCombineMums.Run` | [doc](../../mcp/tools/analysis/combine_mums.md) |
 | `compare_genomes` | `ComparativeGenomics.CompareGenomes` | [doc](../../mcp/tools/analysis/compare_genomes.md) |
 | `compression_ratio` | `SequenceComplexity.EstimateCompressionRatio` | [doc](../../mcp/tools/analysis/compression_ratio.md) |
 | `count_kmers` | `KmerAnalyzer.CountKmers` | [doc](../../mcp/tools/analysis/count_kmers.md) |
@@ -137,6 +189,9 @@
 | `cumulative_gc_skew` | `GcSkewCalculator.CalculateCumulativeGcSkew` | [doc](../../mcp/tools/analysis/cumulative_gc_skew.md) |
 | `dangling_end_energy` | `RnaSecondaryStructure.GetDanglingEndEnergy` | [doc](../../mcp/tools/analysis/dangling_end_energy.md) |
 | `dcj_distance` | `ComparativeGenomics.CalculateDcjDistance` | [doc](../../mcp/tools/analysis/dcj_distance.md) |
+| `delta2blocks` | `MummerDelta2Blocks.Run` | [doc](../../mcp/tools/analysis/delta2blocks.md) |
+| `delta2maf` | `MummerDelta2Maf.Run` | [doc](../../mcp/tools/analysis/delta2maf.md) |
+| `delta_filter` | `MummerDeltaFilter.Run` | [doc](../../mcp/tools/analysis/delta_filter.md) |
 | `detect_pseudoknots` | `RnaSecondaryStructure.DetectPseudoknots` | [doc](../../mcp/tools/analysis/detect_pseudoknots.md) |
 | `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | [doc](../../mcp/tools/analysis/detect_rearrangements.md) |
 | `dinucleotide_frequencies` | `SequenceStatistics.CalculateDinucleotideFrequencies` | [doc](../../mcp/tools/analysis/dinucleotide_frequencies.md) |
@@ -144,9 +199,11 @@
 | `discover_motifs` | `MotifFinder.DiscoverMotifs` | [doc](../../mcp/tools/analysis/discover_motifs.md) |
 | `disorder_flavor_subregions` | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | [doc](../../mcp/tools/analysis/disorder_flavor_subregions.md) |
 | `disorder_propensity` | `DisorderPredictor.GetDisorderPropensity` | [doc](../../mcp/tools/analysis/disorder_propensity.md) |
+| `dnadiff` | `GenomicAnalyzer.Dnadiff` | [doc](../../mcp/tools/analysis/dnadiff.md) |
 | `dust_score` | `SequenceComplexity.CalculateDustScore` | [doc](../../mcp/tools/analysis/dust_score.md) |
-| `dyad_analysis` | `MotifFinder.AnalyzeDyads` | [doc](../../mcp/tools/analysis/dyad_analysis.md) |
 | `entropy_profile` | `SequenceStatistics.CalculateEntropyProfile` | [doc](../../mcp/tools/analysis/entropy_profile.md) |
+| `exact_tandems` | `MummerExactTandems.Run` | [doc](../../mcp/tools/analysis/exact_tandems.md) |
+| `find_all_longest_repeats` | `GenomicAnalyzer.FindAllLongestRepeats` | [doc](../../mcp/tools/analysis/find_all_longest_repeats.md) |
 | `find_approximate_direct_repeats` | `RepeatFinder.FindApproximateDirectRepeats` | [doc](../../mcp/tools/analysis/find_approximate_direct_repeats.md) |
 | `find_approximate_tandem_repeats` | `RepeatFinder.FindApproximateTandemRepeats` | [doc](../../mcp/tools/analysis/find_approximate_tandem_repeats.md) |
 | `find_clump_windows` | `KmerAnalyzer.FindClumpWindows` | [doc](../../mcp/tools/analysis/find_clump_windows.md) |
@@ -161,12 +218,12 @@
 | `find_inparanoid_groups` | `ComparativeGenomics.FindInParanoidGroups / FindInParanoidGroupsFromHits` | [doc](../../mcp/tools/analysis/find_inparanoid_groups.md) |
 | `find_inverted_repeats` | `RepeatFinder.FindInvertedRepeats` | [doc](../../mcp/tools/analysis/find_inverted_repeats.md) |
 | `find_inverted_repeats_scored` | `RepeatFinder.FindInvertedRepeatsScored` | [doc](../../mcp/tools/analysis/find_inverted_repeats_scored.md) |
-| `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/analysis/find_known_motifs.md) |
 | `find_longdust_regions` | `SequenceComplexity.FindLongdustRegions` | [doc](../../mcp/tools/analysis/find_longdust_regions.md) |
+| `find_longest_common_region_mismatches` | `GenomicAnalyzer.FindLongestCommonRegionWithMismatches` | [doc](../../mcp/tools/analysis/find_longest_common_region_mismatches.md) |
+| `find_longest_common_region_multi` | `GenomicAnalyzer.FindLongestCommonRegion` | [doc](../../mcp/tools/analysis/find_longest_common_region_multi.md) |
 | `find_low_complexity_intervals` | `SequenceComplexity.FindLowComplexityIntervals` | [doc](../../mcp/tools/analysis/find_low_complexity_intervals.md) |
 | `find_low_complexity_regions` | `SequenceComplexity.FindLowComplexityRegions` | [doc](../../mcp/tools/analysis/find_low_complexity_regions.md) |
 | `find_microsatellites` | `RepeatFinder.FindMicrosatellites` | [doc](../../mcp/tools/analysis/find_microsatellites.md) |
-| `find_motif` | `GenomicAnalyzer.FindMotif` | [doc](../../mcp/tools/analysis/find_motif.md) |
 | `find_motif_by_pattern` | `ProteinMotifFinder.FindMotifByPattern` | [doc](../../mcp/tools/analysis/find_motif_by_pattern.md) |
 | `find_motif_by_prosite` | `ProteinMotifFinder.FindMotifByProsite` | [doc](../../mcp/tools/analysis/find_motif_by_prosite.md) |
 | `find_open_reading_frames` | `GenomicAnalyzer.FindOpenReadingFrames` | [doc](../../mcp/tools/analysis/find_open_reading_frames.md) |
@@ -181,6 +238,7 @@
 | `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | [doc](../../mcp/tools/analysis/find_reciprocal_best_hits.md) |
 | `find_regulatory_elements` | `MotifFinder.FindRegulatoryElements` | [doc](../../mcp/tools/analysis/find_regulatory_elements.md) |
 | `find_regulatory_elements_both_strands` | `MotifFinder.FindRegulatoryElements` | [doc](../../mcp/tools/analysis/find_regulatory_elements_both_strands.md) |
+| `find_repeat_pairs` | `GenomicAnalyzer.FindRepeatPairs` | [doc](../../mcp/tools/analysis/find_repeat_pairs.md) |
 | `find_repeats` | `GenomicAnalyzer.FindRepeats` | [doc](../../mcp/tools/analysis/find_repeats.md) |
 | `find_reverse_complement_repeats` | `RepeatFinder.FindReverseComplementRepeats` | [doc](../../mcp/tools/analysis/find_reverse_complement_repeats.md) |
 | `find_rna_inverted_repeats` | `RnaSecondaryStructure.FindInvertedRepeats` | [doc](../../mcp/tools/analysis/find_rna_inverted_repeats.md) |
@@ -197,10 +255,8 @@
 | `generate_all_kmers` | `KmerAnalyzer.GenerateAllKmers` | [doc](../../mcp/tools/analysis/generate_all_kmers.md) |
 | `generate_cavener_consensus` | `MotifFinder.GenerateCavenerConsensus` | [doc](../../mcp/tools/analysis/generate_cavener_consensus.md) |
 | `generate_consensus` | `MotifFinder.GenerateConsensus` | [doc](../../mcp/tools/analysis/generate_consensus.md) |
-| `generate_decipher_consensus` | `MotifFinder.GenerateDecipherConsensus` | [doc](../../mcp/tools/analysis/generate_decipher_consensus.md) |
 | `generate_dot_plot` | `ComparativeGenomics.GenerateDotPlot` | [doc](../../mcp/tools/analysis/generate_dot_plot.md) |
 | `generate_dumb_consensus` | `MotifFinder.GenerateDumbConsensus` | [doc](../../mcp/tools/analysis/generate_dumb_consensus.md) |
-| `generate_emboss_consensus` | `MotifFinder.GenerateEmbossConsensus` | [doc](../../mcp/tools/analysis/generate_emboss_consensus.md) |
 | `generate_random_rna` | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../mcp/tools/analysis/hairpin_loop_energy.md) |
 | `hmmalign` | `Plan7ProfileHmm.AlignSequence` | [doc](../../mcp/tools/analysis/hmmalign.md) |
@@ -217,13 +273,29 @@
 | `kmers_with_min_count` | `KmerAnalyzer.FindKmersWithMinCount` | [doc](../../mcp/tools/analysis/kmers_with_min_count.md) |
 | `lempel_ziv_complexity` | `SequenceComplexity.CalculateLempelZivComplexity` | [doc](../../mcp/tools/analysis/lempel_ziv_complexity.md) |
 | `longdust_score` | `SequenceComplexity.CalculateLongdustScore` | [doc](../../mcp/tools/analysis/longdust_score.md) |
+| `mapview` | `MummerMapview.Run` | [doc](../../mcp/tools/analysis/mapview.md) |
+| `mash_bounds` | `MashCommands.Bounds` | [doc](../../mcp/tools/analysis/mash_bounds.md) |
+| `mash_dist` | `MashCommands.Dist` | [doc](../../mcp/tools/analysis/mash_dist.md) |
+| `mash_info` | `MashCommands.Info` | [doc](../../mcp/tools/analysis/mash_info.md) |
+| `mash_paste` | `MashCommands.Paste` | [doc](../../mcp/tools/analysis/mash_paste.md) |
+| `mash_screen` | `MashCommands.Screen` | [doc](../../mcp/tools/analysis/mash_screen.md) |
+| `mash_sketch` | `MashCommands.Sketch` | [doc](../../mcp/tools/analysis/mash_sketch.md) |
+| `mash_taxscreen` | `MashTaxScreen.Run` | [doc](../../mcp/tools/analysis/mash_taxscreen.md) |
+| `mash_triangle` | `MashCommands.Triangle` | [doc](../../mcp/tools/analysis/mash_triangle.md) |
 | `mask_approximate_tandem_repeats` | `RepeatFinder.MaskApproximateTandemRepeats` | [doc](../../mcp/tools/analysis/mask_approximate_tandem_repeats.md) |
 | `mask_low_complexity` | `SequenceComplexity.MaskLowComplexity` | [doc](../../mcp/tools/analysis/mask_low_complexity.md) |
 | `minimum_free_energy` | `RnaSecondaryStructure.CalculateMinimumFreeEnergy` | [doc](../../mcp/tools/analysis/minimum_free_energy.md) |
 | `mismatch_coaxial_stacking` | `RnaSecondaryStructure.CalculateMismatchCoaxialStacking` | [doc](../../mcp/tools/analysis/mismatch_coaxial_stacking.md) |
 | `most_frequent_kmers` | `KmerAnalyzer.FindMostFrequentKmers` | [doc](../../mcp/tools/analysis/most_frequent_kmers.md) |
+| `msa_conservation` | `ConservationScores` | [doc](../../mcp/tools/analysis/msa_conservation.md) |
 | `multibranch_loop_energy` | `RnaSecondaryStructure.CalculateMultibranchLoopEnergy` | [doc](../../mcp/tools/analysis/multibranch_loop_energy.md) |
-| `oligo_analysis` | `MotifFinder.DiscoverMotifs` | [doc](../../mcp/tools/analysis/oligo_analysis.md) |
+| `mummer` | `MummerProgram.Run` | [doc](../../mcp/tools/analysis/mummer.md) |
+| `mummer_annotate` | `MummerAnnotate.Run` | [doc](../../mcp/tools/analysis/mummer_annotate.md) |
+| `mummer_gaps` | `MummerGaps.Run` | [doc](../../mcp/tools/analysis/mummer_gaps.md) |
+| `mummerplot` | `MummerPlot.Run` | [doc](../../mcp/tools/analysis/mummerplot.md) |
+| `nucmer` | `GenomicAnalyzer.Nucmer` | [doc](../../mcp/tools/analysis/nucmer.md) |
+| `nucmer2xfig` | `MummerNucmer2Xfig.Run` | [doc](../../mcp/tools/analysis/nucmer2xfig.md) |
+| `nucmer_clusters` | `GenomicAnalyzer.FindNucmerClusters` | [doc](../../mcp/tools/analysis/nucmer_clusters.md) |
 | `parse_dot_bracket` | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../mcp/tools/analysis/parse_dot_bracket.md) |
 | `predict_anchor2` | `DisorderPredictor.PredictAnchor2` | [doc](../../mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../mcp/tools/analysis/predict_chou_fasman.md) |
@@ -248,11 +320,13 @@
 | `predict_sigma70_promoters` | `MotifFinder.PredictSigma70Promoters` | [doc](../../mcp/tools/analysis/predict_sigma70_promoters.md) |
 | `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../mcp/tools/analysis/predict_transmembrane_helices.md) |
+| `promer` | `PromerProgram.Run` | [doc](../../mcp/tools/analysis/promer.md) |
 | `prosite_expected_matches` | `ProteinMotifFinder.ExpectedRandomMatches` | [doc](../../mcp/tools/analysis/prosite_expected_matches.md) |
 | `prosite_to_regex` | `ProteinMotifFinder.ConvertPrositeToRegex` | [doc](../../mcp/tools/analysis/prosite_to_regex.md) |
 | `pseudoknot_orders` | `RnaSecondaryStructure.AssignPseudoknotOrders` | [doc](../../mcp/tools/analysis/pseudoknot_orders.md) |
 | `pwm_score_pvalue` | `MotifFinder.PwmScorePValue` | [doc](../../mcp/tools/analysis/pwm_score_pvalue.md) |
 | `pwm_score_thresholds` | `PositionWeightMatrix.ScoreDistribution` | [doc](../../mcp/tools/analysis/pwm_score_thresholds.md) |
+| `repeat_match` | `MummerRepeatMatch.Run` | [doc](../../mcp/tools/analysis/repeat_match.md) |
 | `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | `RnaSecondaryStructure.GetComplement` | [doc](../../mcp/tools/analysis/rna_complement_base.md) |
 | `rna_loop_energy` | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../mcp/tools/analysis/rna_loop_energy.md) |
@@ -265,13 +339,19 @@
 | `rna_to_dot_bracket` | `RnaSecondaryStructure.ToDotBracket` | [doc](../../mcp/tools/analysis/rna_to_dot_bracket.md) |
 | `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
+| `run_mummer1` | `MummerRunPrograms.RunMummer1` | [doc](../../mcp/tools/analysis/run_mummer1.md) |
+| `run_mummer3` | `MummerRunPrograms.RunMummer3` | [doc](../../mcp/tools/analysis/run_mummer3.md) |
 | `scan_prosite_database` | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../mcp/tools/analysis/scan_prosite_database.md) |
 | `scan_prosite_profile` | `ProteinMotifFinder.ReadPrositeProfile` | [doc](../../mcp/tools/analysis/scan_prosite_profile.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../mcp/tools/analysis/scan_with_pwm_both_strands.md) |
 | `search_homology_hits` | `ComparativeGenomics.SearchProteinHits / SearchNucleotideHits` | [doc](../../mcp/tools/analysis/search_homology_hits.md) |
-| `shared_motifs_significance` | `MotifFinder.FindSharedMotifs` | [doc](../../mcp/tools/analysis/shared_motifs_significance.md) |
+| `show_aligns` | `MummerShowAligns.Run` | [doc](../../mcp/tools/analysis/show_aligns.md) |
+| `show_coords` | `MummerShowCoords.Run` | [doc](../../mcp/tools/analysis/show_coords.md) |
+| `show_diff` | `MummerShowDiff.Run` | [doc](../../mcp/tools/analysis/show_diff.md) |
+| `show_snps` | `MummerShowSnps.Run` | [doc](../../mcp/tools/analysis/show_snps.md) |
+| `show_tiling` | `MummerShowTiling.Run` | [doc](../../mcp/tools/analysis/show_tiling.md) |
 | `spaced_word_distance` | `KmerAnalyzer.SpacedWordDistance` | [doc](../../mcp/tools/analysis/spaced_word_distance.md) |
 | `standardize_repeat_motif` | `RepeatFinder.GetStandardMotif` | [doc](../../mcp/tools/analysis/standardize_repeat_motif.md) |
 | `stem_energy` | `RnaSecondaryStructure.CalculateStemEnergy` | [doc](../../mcp/tools/analysis/stem_energy.md) |
@@ -588,6 +668,161 @@
 | `suffix_tree_maximal_repeats` | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | `SuffixTree.Properties` | [doc](../../mcp/tools/core/suffix_tree_stats.md) |
 
+## EmbossFeatureTools (10 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `coderet` | `EmbossCoderetProgram.Coderet` | [doc](../../mcp/tools/embossfeaturetools/coderet.md) |
+| `emboss_feature_command` | `EmbossFeatureToolsProgramRunner.Run` | [doc](../../mcp/tools/embossfeaturetools/emboss_feature_command.md) |
+| `extractfeat` | `EmbossExtractfeatProgram.Extractfeat` | [doc](../../mcp/tools/embossfeaturetools/extractfeat.md) |
+| `featcopy` | `EmbossFeaturePrograms.Featcopy` | [doc](../../mcp/tools/embossfeaturetools/featcopy.md) |
+| `featmerge` | `EmbossFeaturePrograms.Featmerge` | [doc](../../mcp/tools/embossfeaturetools/featmerge.md) |
+| `featreport` | `EmbossFeatreportProgram.Featreport` | [doc](../../mcp/tools/embossfeaturetools/featreport.md) |
+| `feattext` | `EmbossFeaturePrograms.Feattext` | [doc](../../mcp/tools/embossfeaturetools/feattext.md) |
+| `maskfeat` | `EmbossMaskfeatPrograms.Maskfeat` | [doc](../../mcp/tools/embossfeaturetools/maskfeat.md) |
+| `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
+| `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
+
+## EmbossMotifs (19 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `consambig` | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../mcp/tools/embossmotifs/consambig.md) |
+| `consambig_program` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../mcp/tools/embossmotifs/consambig_program.md) |
+| `dreg` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/dreg.md) |
+| `emboss_pattern_command` | `EmbossMotifProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/emboss_pattern_command.md) |
+| `emboss_report_file` | `EmbossReportPrograms.Fuzznuc` | [doc](../../mcp/tools/embossmotifs/emboss_report_file.md) |
+| `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/embossmotifs/find_known_motifs.md) |
+| `find_motif` | `GenomicAnalyzer.FindMotif` | [doc](../../mcp/tools/embossmotifs/find_motif.md) |
+| `find_pattern_hits` | `GenomicAnalyzer.FindPatternHits` | [doc](../../mcp/tools/embossmotifs/find_pattern_hits.md) |
+| `fuzzpro` | `GenomicAnalyzer.FindProteinPatternHits` | [doc](../../mcp/tools/embossmotifs/fuzzpro.md) |
+| `fuzztran` | `GenomicAnalyzer.FindTranslatedPatternHits` | [doc](../../mcp/tools/embossmotifs/fuzztran.md) |
+| `generate_emboss_consensus` | `MotifFinder.GenerateEmbossConsensus` | [doc](../../mcp/tools/embossmotifs/generate_emboss_consensus.md) |
+| `marscan` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/marscan.md) |
+| `patmatdb` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatdb.md) |
+| `patmatmotifs` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/patmatmotifs.md) |
+| `preg` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/preg.md) |
+| `prosextract` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossmotifs/prosextract.md) |
+| `showseq` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("showseq")` | [doc](../../mcp/tools/embossmotifs/showseq.md) |
+| `tfscan` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("tfscan")` | [doc](../../mcp/tools/embossmotifs/tfscan.md) |
+| `vectorstrip` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifProgramRunner.Run("vectorstrip")` | [doc](../../mcp/tools/embossmotifs/vectorstrip.md) |
+
+## EmbossOpenReadingFrames (5 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `checktrans` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/checktrans.md) |
+| `getorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/getorf.md) |
+| `plotorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/plotorf.md) |
+| `sixpack` | `Seqeron.Genomics.Emboss.OpenReadingFrames.EmbossOrfProgramRunner.Run("sixpack")` | [doc](../../mcp/tools/embossopenreadingframes/sixpack.md) |
+| `tcode` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/tcode.md) |
+
+## EmbossPairwiseAlignment (27 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `aligncopy` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy` | [doc](../../mcp/tools/embosspairwisealignment/aligncopy.md) |
+| `aligncopypair` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair` | [doc](../../mcp/tools/embosspairwisealignment/aligncopypair.md) |
+| `alignment_distance_matrix` | `MultipleAlignmentStatistics.CalculateDistanceMatrix` | [doc](../../mcp/tools/embosspairwisealignment/alignment_distance_matrix.md) |
+| `cons` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons` | [doc](../../mcp/tools/embosspairwisealignment/cons.md) |
+| `diffseq` | `GenomicAnalyzer.Diffseq` | [doc](../../mcp/tools/embosspairwisealignment/diffseq.md) |
+| `dotmatcher` | `DotMatcher.Compute` | [doc](../../mcp/tools/embosspairwisealignment/dotmatcher.md) |
+| `emboss_pairwise_command` | `EmbossPairwiseProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/emboss_pairwise_command.md) |
+| `est2genome` | `EmbossEst2genomePrograms.Run` | [doc](../../mcp/tools/embosspairwisealignment/est2genome.md) |
+| `infoalign` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign` | [doc](../../mcp/tools/embosspairwisealignment/infoalign.md) |
+| `matcher_align` | `SequenceAligner.LocalAlignTopN` | [doc](../../mcp/tools/embosspairwisealignment/matcher_align.md) |
+| `matcher_program` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` | [doc](../../mcp/tools/embosspairwisealignment/matcher_program.md) |
+| `megamerger` | `GenomicAnalyzer.MegaMerge` | [doc](../../mcp/tools/embosspairwisealignment/megamerger.md) |
+| `merger` | `SequenceAligner.Merger` | [doc](../../mcp/tools/embosspairwisealignment/merger.md) |
+| `multiple_alignment_statistics` | `MultipleAlignmentStatistics.Calculate` | [doc](../../mcp/tools/embosspairwisealignment/multiple_alignment_statistics.md) |
+| `needle_align` | `SequenceAligner.NeedleAlign` | [doc](../../mcp/tools/embosspairwisealignment/needle_align.md) |
+| `needleall_align` | `SequenceAligner.NeedleAll` | [doc](../../mcp/tools/embosspairwisealignment/needleall_align.md) |
+| `plotcon` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/plotcon.md) |
+| `prettyplot` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prettyplot")` | [doc](../../mcp/tools/embosspairwisealignment/prettyplot.md) |
+| `profit` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("profit")` | [doc](../../mcp/tools/embosspairwisealignment/profit.md) |
+| `prophecy` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prophecy")` | [doc](../../mcp/tools/embosspairwisealignment/prophecy.md) |
+| `prophet` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwiseProgramRunner.Run("prophet")` | [doc](../../mcp/tools/embosspairwisealignment/prophet.md) |
+| `showalign` | `MultipleAlignmentDisplay.ShowAlign` | [doc](../../mcp/tools/embosspairwisealignment/showalign.md) |
+| `stretcher_align` | `SequenceAligner.StretcherAlign` | [doc](../../mcp/tools/embosspairwisealignment/stretcher_align.md) |
+| `supermatcher_align` | `SequenceAligner.Supermatcher` | [doc](../../mcp/tools/embosspairwisealignment/supermatcher_align.md) |
+| `tranalign` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Tranalign` | [doc](../../mcp/tools/embosspairwisealignment/tranalign.md) |
+| `water_align` | `SequenceAligner.WaterAlign` | [doc](../../mcp/tools/embosspairwisealignment/water_align.md) |
+| `wordfinder` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/wordfinder.md) |
+
+## EmbossRepeats (9 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `dotpath` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../mcp/tools/embossrepeats/dotpath.md) |
+| `dottup` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../mcp/tools/embossrepeats/dottup.md) |
+| `einverted` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted")` | [doc](../../mcp/tools/embossrepeats/einverted.md) |
+| `emboss_tandem_command` | `EmbossRepeatProgramRunner.Run` | [doc](../../mcp/tools/embossrepeats/emboss_tandem_command.md) |
+| `find_tandem_repeats_emboss` | `GenomicAnalyzer.FindTandemRepeatsEtandem` | [doc](../../mcp/tools/embossrepeats/find_tandem_repeats_emboss.md) |
+| `palindrome` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome")` | [doc](../../mcp/tools/embossrepeats/palindrome.md) |
+| `polydot` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot")` | [doc](../../mcp/tools/embossrepeats/polydot.md) |
+| `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
+| `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
+
+## EmbossSequenceFormats (47 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `cutseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/cutseq.md) |
+| `dbtell` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/dbtell.md) |
+| `degapseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/degapseq.md) |
+| `descseq` | `EmbossDescseqPrograms.Descseq` | [doc](../../mcp/tools/embosssequenceformats/descseq.md) |
+| `drfinddata` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/drfinddata.md) |
+| `emboss_retrieval_command` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/emboss_retrieval_command.md) |
+| `entret` | `EmbossEntretProgram.Entret` | [doc](../../mcp/tools/embosssequenceformats/entret.md) |
+| `extractalign` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign` | [doc](../../mcp/tools/embosssequenceformats/extractalign.md) |
+| `extractseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/extractseq.md) |
+| `infoseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/infoseq.md) |
+| `listor` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/listor.md) |
+| `makenucseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/makenucseq.md) |
+| `makeprotseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/makeprotseq.md) |
+| `maskambignuc` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/maskambignuc.md) |
+| `maskambigprot` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/maskambigprot.md) |
+| `maskseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/maskseq.md) |
+| `msbar` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/msbar.md) |
+| `newseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/newseq.md) |
+| `noreturn` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/noreturn.md) |
+| `nospace` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/nospace.md) |
+| `notab` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/notab.md) |
+| `notseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/notseq.md) |
+| `nthseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/nthseq.md) |
+| `nthseqset` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/nthseqset.md) |
+| `pasteseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/pasteseq.md) |
+| `prettyseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/prettyseq.md) |
+| `revseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/revseq.md) |
+| `seqcount` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/seqcount.md) |
+| `seqret` | `EmbossSeqretPrograms.Seqret` | [doc](../../mcp/tools/embosssequenceformats/seqret.md) |
+| `seqretsetall` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Seqretsetall` | [doc](../../mcp/tools/embosssequenceformats/seqretsetall.md) |
+| `seqretsplit` | `EmbossSeqretPrograms.Seqretsplit` | [doc](../../mcp/tools/embosssequenceformats/seqretsplit.md) |
+| `seqxref` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/seqxref.md) |
+| `showdb` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/showdb.md) |
+| `showorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/showorf.md) |
+| `shuffleseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/shuffleseq.md) |
+| `sizeseq` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Sizeseq` | [doc](../../mcp/tools/embosssequenceformats/sizeseq.md) |
+| `skipseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/skipseq.md) |
+| `splitsource` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Splitsource` | [doc](../../mcp/tools/embosssequenceformats/splitsource.md) |
+| `splitter` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/splitter.md) |
+| `transeq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/transeq.md) |
+| `trimest` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/trimest.md) |
+| `trimseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/trimseq.md) |
+| `trimspace` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/trimspace.md) |
+| `union` | `EmbossUnionProgram.Union` | [doc](../../mcp/tools/embosssequenceformats/union.md) |
+| `wordcount` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/wordcount.md) |
+| `write_alignment` | `EmbossAlignmentWriter.Format` | [doc](../../mcp/tools/embosssequenceformats/write_alignment.md) |
+| `yank` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/yank.md) |
+
+## Last (3 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `lastal` | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../mcp/tools/last/lastal.md) |
+| `lastdb` | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../mcp/tools/last/lastdb.md) |
+| `mafft_command_last` | `Seqeron.Genomics.Alignment.MafftProgram.Run` | [doc](../../mcp/tools/last/mafft_command_last.md) |
+
 ## Metagenomics (37 tools)
 
 | tool | Method ID | doc |
@@ -630,11 +865,10 @@
 | `tetranucleotide_correlation` | `MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation` | [doc](../../mcp/tools/metagenomics/tetranucleotide_correlation.md) |
 | `tetranucleotide_zscores` | `MetagenomicsAnalyzer.CalculateTetranucleotideZScores` | [doc](../../mcp/tools/metagenomics/tetranucleotide_zscores.md) |
 
-## MolTools (94 tools)
+## MolTools (83 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
-| `analyze_oligo` | `ProbeDesigner.AnalyzeOligo` | [doc](../../mcp/tools/moltools/analyze_oligo.md) |
 | `blunt_cutters` | `RestrictionAnalyzer.GetBluntCutters` | [doc](../../mcp/tools/moltools/blunt_cutters.md) |
 | `build_codon_table` | `CodonOptimizer.CreateCodonTableFromSequence` | [doc](../../mcp/tools/moltools/build_codon_table.md) |
 | `cai_from_organism_table` | `CodonOptimizer.CalculateCAI` | [doc](../../mcp/tools/moltools/cai_from_organism_table.md) |
@@ -650,19 +884,12 @@
 | `crispr_mit_specificity_score` | `CrisprDesigner.CalculateMitSpecificityScore` | [doc](../../mcp/tools/moltools/crispr_mit_specificity_score.md) |
 | `crispr_specificity_score` | `CrisprDesigner.CalculateHeuristicSpecificityScore` | [doc](../../mcp/tools/moltools/crispr_specificity_score.md) |
 | `crispr_system_info` | `CrisprDesigner.GetSystem` | [doc](../../mcp/tools/moltools/crispr_system_info.md) |
-| `design_antisense_probes` | `ProbeDesigner.DesignAntisenseProbes` | [doc](../../mcp/tools/moltools/design_antisense_probes.md) |
 | `design_guide_rnas` | `CrisprDesigner.DesignGuideRnas` | [doc](../../mcp/tools/moltools/design_guide_rnas.md) |
-| `design_molecular_beacon` | `ProbeDesigner.DesignMolecularBeacon` | [doc](../../mcp/tools/moltools/design_molecular_beacon.md) |
-| `design_primers` | `PrimerDesigner.DesignPrimers` | [doc](../../mcp/tools/moltools/design_primers.md) |
-| `design_probes` | `ProbeDesigner.DesignProbes` | [doc](../../mcp/tools/moltools/design_probes.md) |
-| `design_probes_primer3` | `ProbeDesigner.DesignProbesPrimer3` | [doc](../../mcp/tools/moltools/design_probes_primer3.md) |
-| `design_tiling_probes` | `ProbeDesigner.DesignTilingProbes` | [doc](../../mcp/tools/moltools/design_tiling_probes.md) |
 | `digest_summary` | `RestrictionAnalyzer.GetDigestSummary` | [doc](../../mcp/tools/moltools/digest_summary.md) |
 | `effective_number_of_codons` | `CodonUsageAnalyzer.CalculateEnc` | [doc](../../mcp/tools/moltools/effective_number_of_codons.md) |
 | `enzymes_by_cut_length` | `RestrictionAnalyzer.GetEnzymesByCutLength` | [doc](../../mcp/tools/moltools/enzymes_by_cut_length.md) |
 | `enzymes_compatible` | `RestrictionAnalyzer.AreCompatible` | [doc](../../mcp/tools/moltools/enzymes_compatible.md) |
 | `evaluate_guide_rna` | `CrisprDesigner.EvaluateGuideRna` | [doc](../../mcp/tools/moltools/evaluate_guide_rna.md) |
-| `evaluate_primer` | `PrimerDesigner.EvaluatePrimer` | [doc](../../mcp/tools/moltools/evaluate_primer.md) |
 | `find_all_restriction_sites` | `RestrictionAnalyzer.FindAllSites` | [doc](../../mcp/tools/moltools/find_all_restriction_sites.md) |
 | `find_conserved_rare_codon_clusters` | `CodonOptimizer.FindConservedRareCodonClusters` | [doc](../../mcp/tools/moltools/find_conserved_rare_codon_clusters.md) |
 | `find_off_targets` | `CrisprDesigner.FindOffTargets` | [doc](../../mcp/tools/moltools/find_off_targets.md) |
@@ -672,7 +899,6 @@
 | `find_rare_codons` | `CodonOptimizer.FindRareCodons` | [doc](../../mcp/tools/moltools/find_rare_codons.md) |
 | `find_restriction_sites` | `RestrictionAnalyzer.FindSites` | [doc](../../mcp/tools/moltools/find_restriction_sites.md) |
 | `find_sites_custom_enzyme` | `RestrictionAnalyzer.FindSites` | [doc](../../mcp/tools/moltools/find_sites_custom_enzyme.md) |
-| `generate_primer_candidates` | `PrimerDesigner.GeneratePrimerCandidates` | [doc](../../mcp/tools/moltools/generate_primer_candidates.md) |
 | `get_enzyme` | `RestrictionAnalyzer.GetEnzyme` | [doc](../../mcp/tools/moltools/get_enzyme.md) |
 | `hairpin_potential` | `PrimerDesigner.HasHairpinPotential` | [doc](../../mcp/tools/moltools/hairpin_potential.md) |
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
@@ -716,7 +942,6 @@
 | `oligo_extinction_coefficient` | `ProbeDesigner.CalculateExtinctionCoefficient` | [doc](../../mcp/tools/moltools/oligo_extinction_coefficient.md) |
 | `optimize_codons` | `CodonOptimizer.OptimizeSequence` | [doc](../../mcp/tools/moltools/optimize_codons.md) |
 | `partial_digest` | `RestrictionAnalyzer.PartialDigest` | [doc](../../mcp/tools/moltools/partial_digest.md) |
-| `primer_dimer` | `PrimerDesigner.HasPrimerDimer` | [doc](../../mcp/tools/moltools/primer_dimer.md) |
 | `primer_melting_temperature` | `PrimerDesigner.CalculateMeltingTemperature` | [doc](../../mcp/tools/moltools/primer_melting_temperature.md) |
 | `primer_melting_temperature_salt` | `PrimerDesigner.CalculateMeltingTemperatureWithSalt` | [doc](../../mcp/tools/moltools/primer_melting_temperature_salt.md) |
 | `reduce_secondary_structure` | `CodonOptimizer.ReduceSecondaryStructure` | [doc](../../mcp/tools/moltools/reduce_secondary_structure.md) |
@@ -727,7 +952,65 @@
 | `rscu` | `CodonUsageAnalyzer.CalculateRscu` | [doc](../../mcp/tools/moltools/rscu.md) |
 | `sticky_cutters` | `RestrictionAnalyzer.GetStickyCutters` | [doc](../../mcp/tools/moltools/sticky_cutters.md) |
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
-| `validate_probe` | `ProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/moltools/validate_probe.md) |
+
+## MultipleAlignment (30 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `clustalw_command` | `ClustalWProgram.Run` | [doc](../../mcp/tools/multiplealignment/clustalw_command.md) |
+| `clustalw_guide_tree` | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWGuideTreeText` | [doc](../../mcp/tools/multiplealignment/clustalw_guide_tree.md) |
+| `clustalw_pairwise_align` | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWPairwiseAlign` | [doc](../../mcp/tools/multiplealignment/clustalw_pairwise_align.md) |
+| `clustalw_profile_align` | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWProfiles` | [doc](../../mcp/tools/multiplealignment/clustalw_profile_align.md) |
+| `clustalw_quick_pairwise_align` | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWQuickPairwiseAlign` | [doc](../../mcp/tools/multiplealignment/clustalw_quick_pairwise_align.md) |
+| `clustalw_sequences_to_profile` | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWSequencesToProfile` | [doc](../../mcp/tools/multiplealignment/clustalw_sequences_to_profile.md) |
+| `emma` | `Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma` | [doc](../../mcp/tools/multiplealignment/emma.md) |
+| `kalign_command` | `KalignProgram.Run` | [doc](../../mcp/tools/multiplealignment/kalign_command.md) |
+| `multiple_align_clustalw` | `Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignClustalW` | [doc](../../mcp/tools/multiplealignment/multiple_align_clustalw.md) |
+| `multiple_align_consistency` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignConsistency` | [doc](../../mcp/tools/multiplealignment/multiple_align_consistency.md) |
+| `multiple_align_iterative` | `Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignIterative` | [doc](../../mcp/tools/multiplealignment/multiple_align_iterative.md) |
+| `multiple_align_kalign` | `Seqeron.Genomics.Kalign.KalignAligner.KalignRun` | [doc](../../mcp/tools/multiplealignment/multiple_align_kalign.md) |
+| `multiple_align_poa` | `Seqeron.Genomics.PartialOrderAlignment.PoaAligner.PoaRun` | [doc](../../mcp/tools/multiplealignment/multiple_align_poa.md) |
+| `multiple_align_probcons` | `Seqeron.Genomics.TCoffee.ProbConsAligner.ProbConsRun` | [doc](../../mcp/tools/multiplealignment/multiple_align_probcons.md) |
+| `multiple_align_progressive` | `Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignProgressive` | [doc](../../mcp/tools/multiplealignment/multiple_align_progressive.md) |
+| `multiple_align_tcoffee` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram` | [doc](../../mcp/tools/multiplealignment/multiple_align_tcoffee.md) |
+| `poa_command` | `PoaProgram.Run` | [doc](../../mcp/tools/multiplealignment/poa_command.md) |
+| `probcons_command` | `ProbConsProgram.Run` | [doc](../../mcp/tools/multiplealignment/probcons_command.md) |
+| `probcons_compare` | `ProbConsProgram.RunCompare` | [doc](../../mcp/tools/multiplealignment/probcons_compare.md) |
+| `probcons_makegnuplot` | `ProbConsProgram.RunMakeGnuPlot` | [doc](../../mcp/tools/multiplealignment/probcons_makegnuplot.md) |
+| `probcons_project` | `ProbConsProgram.RunProject` | [doc](../../mcp/tools/multiplealignment/probcons_project.md) |
+| `tcoffee_aln_compare` | `TCoffeeAligner.TCoffeeAlnCompare` | [doc](../../mcp/tools/multiplealignment/tcoffee_aln_compare.md) |
+| `tcoffee_blast_msa_library` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeBlastMsaLibraryEntries` | [doc](../../mcp/tools/multiplealignment/tcoffee_blast_msa_library.md) |
+| `tcoffee_evaluate` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeEvaluate` | [doc](../../mcp/tools/multiplealignment/tcoffee_evaluate.md) |
+| `tcoffee_guide_tree` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeGuideTree` | [doc](../../mcp/tools/multiplealignment/tcoffee_guide_tree.md) |
+| `tcoffee_ktup_similarity` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeKtupSimilarity` | [doc](../../mcp/tools/multiplealignment/tcoffee_ktup_similarity.md) |
+| `tcoffee_lalign_top_alignments` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeLalignTopAlignments` | [doc](../../mcp/tools/multiplealignment/tcoffee_lalign_top_alignments.md) |
+| `tcoffee_primary_library` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeePrimaryLibraryEntries` | [doc](../../mcp/tools/multiplealignment/tcoffee_primary_library.md) |
+| `tcoffee_slow_pair_align` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeSlowPairAlign` | [doc](../../mcp/tools/multiplealignment/tcoffee_slow_pair_align.md) |
+| `tcoffee_tblastx_library` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeTblastxLibraryEntries` | [doc](../../mcp/tools/multiplealignment/tcoffee_tblastx_library.md) |
+
+## OligoThermodynamics (11 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `analyze_oligo` | `ThermodynamicProbeDesigner.AnalyzeOligo` | [doc](../../mcp/tools/oligothermodynamics/analyze_oligo.md) |
+| `design_antisense_probes` | `ThermodynamicProbeDesigner.DesignAntisenseProbes` | [doc](../../mcp/tools/oligothermodynamics/design_antisense_probes.md) |
+| `design_molecular_beacon` | `ThermodynamicProbeDesigner.DesignMolecularBeacon` | [doc](../../mcp/tools/oligothermodynamics/design_molecular_beacon.md) |
+| `design_primers` | `ThermodynamicPrimerDesigner.DesignPrimers` | [doc](../../mcp/tools/oligothermodynamics/design_primers.md) |
+| `design_probes` | `ThermodynamicProbeDesigner.DesignProbes` | [doc](../../mcp/tools/oligothermodynamics/design_probes.md) |
+| `design_probes_primer3` | `ThermodynamicProbeDesigner.DesignProbesPrimer3` | [doc](../../mcp/tools/oligothermodynamics/design_probes_primer3.md) |
+| `design_tiling_probes` | `ThermodynamicProbeDesigner.DesignTilingProbes` | [doc](../../mcp/tools/oligothermodynamics/design_tiling_probes.md) |
+| `evaluate_primer` | `ThermodynamicPrimerDesigner.EvaluatePrimer` | [doc](../../mcp/tools/oligothermodynamics/evaluate_primer.md) |
+| `generate_primer_candidates` | `ThermodynamicPrimerDesigner.GeneratePrimerCandidates` | [doc](../../mcp/tools/oligothermodynamics/generate_primer_candidates.md) |
+| `primer_dimer` | `PrimerDesigner.HasPrimerDimer` | [doc](../../mcp/tools/oligothermodynamics/primer_dimer.md) |
+| `validate_probe` | `ThermodynamicProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/oligothermodynamics/validate_probe.md) |
+
+## OverrepresentedWords (3 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `dyad_analysis` | `OverrepresentedWordAnalyzer.AnalyzeDyads` | [doc](../../mcp/tools/overrepresentedwords/dyad_analysis.md) |
+| `oligo_analysis` | `OverrepresentedWordAnalyzer.DiscoverMotifs` | [doc](../../mcp/tools/overrepresentedwords/oligo_analysis.md) |
+| `shared_motifs_significance` | `OverrepresentedWordAnalyzer.FindSharedMotifs` | [doc](../../mcp/tools/overrepresentedwords/shared_motifs_significance.md) |
 
 ## Parsers (62 tools)
 

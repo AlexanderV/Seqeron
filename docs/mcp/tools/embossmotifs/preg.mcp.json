@@ -1,0 +1,108 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "toolName": "preg",
+ "serverName": "EmbossMotifs",
+ "version": "1.0.0",
+ "stability": "stable",
+ "methodId": "EmbossProgramRunner.Run",
+ "docRef": "Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.Regexp.cs",
+ "description": "EMBOSS 6.6.0 preg: the matches of a regular expression in protein sequences. The expression is a PCRE 7.9 expression (the library of the installed EMBOSS: classes, quantifiers, lazy and possessive items, anchors, alternation, groups, look-around, options; the pattern is put in upper case before it is compiled); it is searched with the DFA matcher (pcre_dfa_exec: all matches of the first start position that has one, the longest first; back references, \\K, \\C and conditions on groups are refused by that matcher and give no match; more than 14 matches at one start are not reported), then again behind the first character of the match. An expression PCRE refuses is reported with its message and offset and left out of the search. pattern is the expression, or patternFile the text of a file of expressions (one per line, or FASTA style with names; patternFormat simple | fasta, patternName the default name). The matches are the features of the report out.txt (default format seqtable; every report format of EMBOSS, the report qualifiers of reportQualifiers). Equals the installed program on the rows of its oracle (standard output, error stream, exit status and written files byte for byte). B09 WP113, F489.",
+ "inputSchema": {
+  "type": "object",
+  "properties": {
+   "sequence": {
+    "type": "string",
+    "description": "The text of the protein sequence file (any input format of seqret), or a sequence as letters."
+   },
+   "pattern": {
+    "type": "string",
+    "description": "The regular expression (PCRE), searched in upper case; not used when patternFile is given."
+   },
+   "patternFile": {
+    "type": "string",
+    "description": "The text of a file of regular expressions: one per line (-pformat simple), or FASTA style, '>name' lines followed by the expression (-pformat fasta); default: the first line decides."
+   },
+   "patternFormat": {
+    "type": "string",
+    "description": "The format of the file of expressions (-pformat): simple or fasta."
+   },
+   "patternName": {
+    "type": "string",
+    "description": "The default name of the expressions (-pname, default 'regex')."
+   },
+   "reportFormat": {
+    "type": "string",
+    "description": "The report format (-rformat, default seqtable): simple, embl, genbank, gff, gff3, pir, swiss, dasgff, debug, listfile, dbmotif, diffseq, draw, restrict, excel, feattable, motif, nametable, regions, seqtable, srs, summary, table, tagseq."
+   },
+   "reportQualifiers": {
+    "type": "string",
+    "description": "Report qualifiers as typed on the command line: -raccshow -rdesshow -rusashow -norscoreshow -norstrandshow -rmaxall N -rmaxseq N (-rformat is the parameter reportFormat)."
+   },
+   "sequenceFormat": {
+    "type": "string",
+    "description": "The input format (-sformat1); default: the program finds the format."
+   },
+   "qualifiers": {
+    "type": "string",
+    "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin1 -send1, -slower1 -supper1 -sprotein1, -sid1 name, -sdbname1 db, -squick1, -iquery1 query, -ioffset1 bytes."
+   },
+   "files": {
+    "type": "object",
+    "description": "More files by name (file name -> text) that the program may read (a file named by a USA)."
+   }
+  },
+  "required": [
+   "sequence"
+  ]
+ },
+ "outputSchema": {
+  "type": "object",
+  "properties": {
+   "text": {
+    "type": "string",
+    "description": "The text of the main output of the program (the report, or its standard output)."
+   },
+   "files": {
+    "type": "object",
+    "description": "The other files the program wrote (sequences, features, graph data), by name."
+   },
+   "messages": {
+    "type": "string[]",
+    "description": "What the library printed on the error stream (warnings and errors)."
+   }
+  },
+  "required": [
+   "text",
+   "files",
+   "messages"
+  ]
+ },
+ "errors": [
+  {
+   "code": 1001,
+   "message": "The sequence cannot be empty"
+  },
+  {
+   "code": 1001,
+   "message": "The program died: the messages of the library (a value it refuses, an input no reader reads, a sequence of the wrong kind)"
+  },
+  {
+   "code": 1001,
+   "message": "An input on which the reference program never stops or dies by a fault is refused"
+  }
+ ],
+ "examples": [
+  {
+   "name": "A run on a small input",
+   "input": {
+    "sequence": ">p1 test\nMAAAAKKCAGGCLLAKKC\n",
+    "pattern": "A.{2}C"
+   },
+   "output": {
+    "text": "########################################\n# Program: preg\n# Rundate: Tue 14 Nov 2023 22:13:20\n# Commandline: preg\n#    -auto\n#    -sequence p.fa\n#    -pattern \"A.{2}C\"\n#    -outfile stdout\n# Report_format: seqtable\n# Report_file: stdout\n########################################\n\n#=======================================\n#\n# Sequence: p1     from: 1   to: 18\n# HitCount: 3\n#\n# Pattern: A.{2}C\n#\n#=======================================\n\n  Start     End Pattern      Sequence\n      5       8 regex:A.{2}C AKKC\n      9      12 regex:A.{2}C AGGC\n     15      18 regex:A.{2}C AKKC\n\n#---------------------------------------\n#---------------------------------------\n\n#---------------------------------------\n# Total_sequences: 1\n# Total_length: 18\n# Reported_sequences: 1\n# Reported_hitcount: 3\n#---------------------------------------\n",
+    "files": {},
+    "messages": []
+   }
+  }
+ ]
+}

@@ -14,7 +14,7 @@ public class FindLongestRepeatTests
     {
         Assert.Throws<ArgumentException>(() => SuffixTreeGenomicsTools.FindLongestRepeat(""));
         Assert.Throws<ArgumentException>(() => SuffixTreeGenomicsTools.FindLongestRepeat(null!));
-        Assert.Throws<ArgumentException>(() => SuffixTreeGenomicsTools.FindLongestRepeat("ATGN")); // invalid DNA symbol
+        Assert.DoesNotThrow(() => SuffixTreeGenomicsTools.FindLongestRepeat("ATGN")); // R14-17: N / IUPAC codes are accepted (they never repeat)
     }
 
     [Test]
@@ -48,5 +48,14 @@ public class FindLongestRepeatTests
                 $"sequence={sequence}: positions");
         }
     }
-}
 
+    [Test]
+    public void FindLongestRepeat_LengthTie_ReturnsTheLeftmostFirstOccurrence()
+    {
+        // TTGG@{0,15} and ACGT@{5,10} both repeat with length 4 and nothing longer does (brute force);
+        // the contract picks the tie whose first occurrence is leftmost, not the suffix-tree child order (A before T).
+        var result = SuffixTreeGenomicsTools.FindLongestRepeat("TTGGCACGTAACGTCTTGG");
+        Assert.That(result.Repeat, Is.EqualTo("TTGG"));
+        Assert.That(result.Positions, Is.EqualTo(new[] { 0, 15 }));
+    }
+}

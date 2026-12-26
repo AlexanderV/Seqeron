@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.Alignment;

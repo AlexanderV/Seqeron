@@ -20,71 +20,88 @@
       },
       "errorRate": {
         "type": "number",
-        "description": "ASQG header ER: error rate (single-precision rounded). (default: 0.0)"
+        "description": "ASQG header ER: error rate (single-precision rounded).",
+        "default": 0
       },
       "minOverlap": {
         "type": "integer",
-        "description": "ASQG header OL: minimum overlap used when remodelling. (default: 0)"
+        "description": "ASQG header OL: minimum overlap used when remodelling.",
+        "default": 0
       },
       "hasTransitive": {
         "type": "boolean",
-        "description": "ASQG header HT: the overlap set still holds transitive edges (no remodelling). (default: false)"
+        "description": "ASQG header HT: the overlap set still holds transitive edges (no remodelling).",
+        "default": false
       },
       "exactMode": {
         "type": "boolean",
-        "description": "No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). (default: true)"
+        "description": "No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15).",
+        "default": true
       },
       "loadMinOverlap": {
         "type": "integer",
-        "description": "loadASQG -m: overlaps with a smaller match are not loaded. (default: 0)"
+        "description": "loadASQG -m: overlaps with a smaller match are not loaded.",
+        "default": 0
       },
       "maxEdges": {
         "type": "integer",
-        "description": "--max-edges (default 128): super-repeat threshold. (default: 128)"
+        "description": "--max-edges (default 128): super-repeat threshold.",
+        "default": 128
       },
       "removeIdentical": {
         "type": "boolean",
-        "description": "Run SGIdenticalRemoveVisitor first (default false). (default: false)"
+        "description": "Run SGIdenticalRemoveVisitor first (default false).",
+        "default": false
       },
       "removeContained": {
         "type": "boolean",
-        "description": "Run the SGContainRemoveVisitor rounds (default true). (default: true)"
+        "description": "Run the SGContainRemoveVisitor rounds (default true).",
+        "default": true
       },
       "simplify": {
         "type": "boolean",
-        "description": "sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble). (default: true)"
+        "description": "sga assemble Bigraph::simplify: merge unbranched chains into single vertices (default true; always run with fullAssemble).",
+        "default": true
       },
       "smoothingRounds": {
         "type": "integer",
-        "description": "sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 3 as sga assemble, 0 = off). (default: 3)"
+        "description": "sga assemble --bubble: SGSmoothingVisitor rounds after the first simplify (implies simplify; default 3 as sga assemble, 0 = off).",
+        "default": 3
       },
       "maxBubbleDivergence": {
         "type": "number",
-        "description": "-d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f). (default: 0.05)"
+        "description": "-d maximum fraction of differing alignment columns between a removed and the kept walk (default 0.05f).",
+        "default": 0.05000000074505806
       },
       "maxBubbleGapDivergence": {
         "type": "number",
-        "description": "-g maximum fraction of gap columns (default 0.01f). (default: 0.01)"
+        "description": "-g maximum fraction of gap columns (default 0.01f).",
+        "default": 0.009999999776482582
       },
       "maxBubbleIndelLength": {
         "type": "integer",
-        "description": "--max-indel maximum cumulative gap length (default 20). (default: 20)"
+        "description": "--max-indel maximum cumulative gap length (default 20).",
+        "default": 20
       },
       "hashOrder": {
         "type": "boolean",
-        "description": "Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention). (default: true)"
+        "description": "Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention).",
+        "default": true
       },
       "fullAssemble": {
         "type": "boolean",
-        "description": "Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. (default: true)"
+        "description": "Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive.",
+        "default": true
       },
       "trimRounds": {
         "type": "integer",
-        "description": "-x trim rounds with fullAssemble (default 10). (default: 10)"
+        "description": "-x trim rounds with fullAssemble (default 10).",
+        "default": 10
       },
       "trimLength": {
         "type": "integer",
-        "description": "-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300)"
+        "description": "-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).",
+        "default": 300
       }
     },
     "required": [
@@ -97,7 +114,7 @@
     "properties": {
       "vertices": {
         "type": "array",
-        "description": "Remaining vertices {id, contained, edges[{to, antisense, reverseComplement, matchStart, matchEnd, seqLength}]} in SGA hash-table order (hashOrder = false: ascending id order), edges in SGA adjacency order."
+        "description": "Remaining vertices {id, contained, edges[{to, antisense, reverseComplement, matchStart, matchEnd, seqLength}]} in ascending id order, edges in SGA adjacency order."
       },
       "hasContainment": {
         "type": "boolean",
@@ -118,18 +135,6 @@
       "duplicateEdgesRemoved": {
         "type": "integer",
         "description": "Edges removed by SGDuplicateVisitor at load."
-      },
-      "simpleBubblesRemoved": {
-        "type": "integer",
-        "description": "SGSmoothingVisitor: bubbles of two walks removed over all rounds."
-      },
-      "complexBubblesRemoved": {
-        "type": "integer",
-        "description": "SGSmoothingVisitor: bubbles of 3-10 walks removed."
-      },
-      "variantsFasta": {
-        "type": "string",
-        "description": "Text of the -variants.fa file of sga assemble --bubble: variant-N/0 (kept walk) and variant-N/i IGD ITD MID InternalCigar records of every removed bubble; empty when nothing was removed."
       }
     }
   }

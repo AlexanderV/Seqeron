@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "infoalign",
+  "serverName": "EmbossPairwiseAlignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign",
+  "docRef": "Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Infoalign.cs",
+  "description": "EMBOSS 6.6.0 infoalign: one line for each sequence of an alignment with its USA, name, sequence length, alignment length, number of gap positions and of gaps, the number of residues identical to, similar to and different from the reference sequence (refseq: 0 = the consensus of the alignment built with plurality / identity and the matrix, or the number or the name of a sequence), the percentage of change and the weight of the sequence, and the description; only = true prints only the columns that are named, html writes an HTML table. A heading line is printed unless heading is false. Returns the text of out.txt. VERIFICATION: standard output, error stream, exit status and written files equal to the installed infoalign 6.6.0 on 298 of 300 recorded runs (2 end in a signal of the program: refused), every input format of seqret, all column switches, matrices. B09 WP109, F411.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "string",
+        "description": "The text of the alignment (any input format of seqret, e.g. aligned FASTA, Clustal, MSF, Phylip, Stockholm), or sequences as text; the sequences of a set are padded with gaps to the longest one."
+      },
+      "refSeq": {
+        "type": "string",
+        "description": "The reference sequence (-refseq): 0 (the consensus, default), the number of a sequence in the set or its name."
+      },
+      "matrix": {
+        "type": "string",
+        "description": "The scoring matrix (-matrix): an EMBOSS matrix name (EBLOSUM62 default for protein, EDNAFULL for nucleic acids) or the name of a matrix file given in files."
+      },
+      "html": {
+        "type": "boolean",
+        "description": "Write an HTML table (-html)."
+      },
+      "plurality": {
+        "type": "number",
+        "description": "The plurality of the consensus (-plurality; default half of the total weight)."
+      },
+      "identity": {
+        "type": "number",
+        "description": "The identity needed for a consensus residue (-identity)."
+      },
+      "only": {
+        "type": "boolean",
+        "description": "Only the columns that are switched on explicitly (-only)."
+      },
+      "heading": {
+        "type": "boolean",
+        "description": "The heading line (-heading)."
+      },
+      "usa": {
+        "type": "boolean",
+        "description": "The USA of the sequence (-usa)."
+      },
+      "name": {
+        "type": "boolean",
+        "description": "The name of the sequence (-name)."
+      },
+      "seqLength": {
+        "type": "boolean",
+        "description": "The length of the sequence (-seqlength)."
+      },
+      "alignLength": {
+        "type": "boolean",
+        "description": "The length of the alignment (-alignlength)."
+      },
+      "gaps": {
+        "type": "boolean",
+        "description": "The number of gap positions (-gaps)."
+      },
+      "gapCount": {
+        "type": "boolean",
+        "description": "The number of gaps (-gapcount)."
+      },
+      "idCount": {
+        "type": "boolean",
+        "description": "The number of identical residues (-idcount)."
+      },
+      "simCount": {
+        "type": "boolean",
+        "description": "The number of similar residues (-simcount)."
+      },
+      "diffCount": {
+        "type": "boolean",
+        "description": "The number of different residues (-diffcount)."
+      },
+      "change": {
+        "type": "boolean",
+        "description": "The percentage of change (-change)."
+      },
+      "weight": {
+        "type": "boolean",
+        "description": "The weight of the sequence (-weight)."
+      },
+      "description": {
+        "type": "boolean",
+        "description": "The description of the sequence (-description)."
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format (-sformat); default: the program finds the format."
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper -snucleotide -sprotein -scircular, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes."
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that the program may read (a matrix file, a file named by a USA, @file)."
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text of the main output of the program."
+      },
+      "files": {
+        "type": "object",
+        "description": "The other files the program wrote, by name."
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the library printed on the error stream (warnings and errors)."
+      }
+    },
+    "required": [
+      "text",
+      "files",
+      "messages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequences cannot be empty"
+    },
+    {
+      "code": 1002,
+      "message": "The program died: the messages of the library, or an input on which the reference program ends in a signal (refused)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three aligned proteins",
+      "input": {
+        "sequences": ">a first\nMKV-LAAGIV\n>b second\nMKVALAAGIV\n>c third\nMRV-LSAGIL\n"
+      },
+      "output": {
+        "text": "# USA             Name        SeqLen\tAlignLen\tGaps\tGapLen\tIdent\tSimilar\tDiffer\t% Change\tWeight\tDescription\nfasta::sequence.dat:a\ta             9\t10\t1\t1\t9\t0\t0\t10.000000\t1.000000\tfirst\nfasta::sequence.dat:b\tb             10\t10\t0\t0\t9\t0\t1\t10.000000\t1.000000\tsecond\nfasta::sequence.dat:c\tc             9\t10\t1\t1\t6\t3\t0\t40.000000\t1.000000\tthird\n",
+        "files": {},
+        "messages": []
+      }
+    }
+  ]
+}

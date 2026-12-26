@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Alignment;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -13,7 +14,8 @@ public static partial class MotifFinder
 
     /// <summary>
     /// Finds all occurrences of an exact motif in a sequence.
-    /// Uses SuffixTree for O(m+k) pattern matching where m=motif length, k=occurrences.
+    /// Uses the SuffixTree of the sequence for O(m+k) pattern matching where m=motif length, k=occurrences when that tree is already built
+    /// (<see cref="DnaSequence.HasSuffixTree"/>); otherwise the linear KMP scan <see cref="KmerAnalyzer.FindKmerPositions"/> (same positions, ascending), so a one-off query does not build the index (R14-3).
     /// </summary>
     /// <param name="sequence">DNA sequence to search.</param>
     /// <param name="motif">Motif pattern to find.</param>
@@ -29,6 +31,15 @@ public static partial class MotifFinder
         if (string.IsNullOrEmpty(motif)) yield break;
 
         string motifUpper = SequenceCase.ToUpperAscii(motif);
+
+        // R14-3: a sequence whose suffix tree is not built yet is searched by the linear scan (KMP, 92 ms at 2 Mbp, no index): the first suffix-tree query costs 4.4 s / 540 MB at 2 Mbp for one answer.
+        // The same positions in the same ascending order; a caller that wants the index reads DnaSequence.SuffixTree once and every later query takes the O(m + occ) route.
+        if (!sequence.HasSuffixTree)
+        {
+            foreach (int pos in KmerAnalyzer.FindKmerPositions(sequence.Sequence, motifUpper))
+                yield return pos;
+            yield break;
+        }
 
         // Use SuffixTree for efficient pattern matching
         var positions = sequence.SuffixTree.FindAllOccurrences(motifUpper);
@@ -49,19 +60,7 @@ public static partial class MotifFinder
     /// </summary>
     /// <param name="motif">The motif pattern to validate (expected already uppercased).</param>
     /// <exception cref="ArgumentException">Thrown when the pattern contains non-IUPAC characters.</exception>
-    private static void ValidateIupacPattern(string motif)
-    {
-        for (int i = 0; i < motif.Length; i++)
-        {
-            if (!IupacHelper.IsNucleotideCode(motif[i]))
-            {
-                throw new ArgumentException(
-                    $"Invalid IUPAC code '{motif[i]}' at position {i} in motif pattern. " +
-                    "Valid codes: A, C, G, T, N, R, Y, S, W, K, M, B, D, H, V.",
-                    nameof(motif));
-            }
-        }
-    }
+    internal static void ValidateIupacPattern(string motif) => IupacHelper.ValidatePattern(motif, "motif pattern", nameof(motif));
 
     /// <summary>
     /// Finds all occurrences of a degenerate motif using IUPAC codes.
@@ -139,33 +138,23 @@ public static partial class MotifFinder
     }
 
     /// <summary>
-    /// Single O(n·m) window scan shared by all <c>FindDegenerateMotif</c> overloads; per-position
-    /// membership is the canonical <see cref="IupacHelper.MatchesIupac"/> (no private code table).
+    /// The window scan shared by all <c>FindDegenerateMotif</c> overloads: the zero-mismatch packed scan of the canonical Hamming matcher
+    /// (<see cref="ApproximateMatcher.FindExactPositions"/>: one nibble per motif position, one word operation per window for m ≤ 16, a per-position
+    /// base-set table above; B09 WP108, R14-18b); per-position membership is the canonical <see cref="IupacHelper.MatchesIupac"/> (no private code table).
+    /// Same windows, positions (ascending, overlapping) and matches as the former character loop.
     /// </summary>
     private static IEnumerable<MotifMatch> ScanDegenerate(
         string seq,
         string motifUpper,
         CancellationToken cancellationToken)
     {
-        const int checkInterval = 1000;
-
-        for (int i = 0; i <= seq.Length - motifUpper.Length; i++)
+        foreach (int i in ApproximateMatcher.FindExactPositions(seq, motifUpper, iupacPattern: true, cancellationToken))
         {
-            if (i % checkInterval == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-
-            bool matches = true;
-            for (int j = 0; j < motifUpper.Length && matches; j++)
-                matches = IupacHelper.MatchesIupac(seq[i + j], motifUpper[j]);
-
-            if (matches)
-            {
-                yield return new MotifMatch(
-                    Position: i,
-                    MatchedSequence: seq.Substring(i, motifUpper.Length),
-                    Pattern: motifUpper,
-                    Score: 1.0);
-            }
+            yield return new MotifMatch(
+                Position: i,
+                MatchedSequence: seq.Substring(i, motifUpper.Length),
+                Pattern: motifUpper,
+                Score: 1.0);
         }
     }
 
@@ -174,7 +163,8 @@ public static partial class MotifFinder
     #region Position Weight Matrix
 
     /// <summary>Number of rows of a DNA PWM (A, C, G, T).</summary>
-    private const int PwmAlphabetSize = 4;
+    /// <summary>Alphabet size of the DNA position weight matrix (A, C, G, T).</summary>
+    public const int PwmAlphabetSize = 4;
 
     /// <summary>
     /// Creates a log-odds Position Weight Matrix (PWM) from aligned sequences against a
@@ -327,7 +317,8 @@ public static partial class MotifFinder
         return matrix;
     }
 
-    internal static double[] NormalizeBackground(IReadOnlyList<double> background)
+    /// <summary>Background of exactly 4 finite, strictly positive probabilities (A, C, G, T) normalised to sum 1.</summary>
+    public static double[] NormalizeBackground(IReadOnlyList<double> background)
         => NormalizeBackground(background, PwmAlphabetSize, "Background must have exactly 4 probabilities (A, C, G, T).");
 
     /// <summary>
@@ -356,7 +347,7 @@ public static partial class MotifFinder
     }
 
     /// <summary>Row index of a PWM for an upper-case base (A=0, C=1, G=2, T=3), or −1.</summary>
-    internal static int AcgtIndex(char c) => c switch
+    public static int AcgtIndex(char c) => c switch
     {
         'A' => 0,
         'C' => 1,
@@ -366,7 +357,7 @@ public static partial class MotifFinder
     };
 
     /// <summary>Upper-case bases in PWM row order (inverse of <see cref="AcgtIndex"/>); shared with <see cref="PositionWeightMatrix"/>.</summary>
-    internal static readonly char[] AcgtBases = { 'A', 'C', 'G', 'T' };
+    public static readonly char[] AcgtBases = { 'A', 'C', 'G', 'T' };
 
     /// <summary>
     /// Materialises an aligned-sequence collection and enforces the shared alignment contract of
@@ -389,7 +380,7 @@ public static partial class MotifFinder
 
     /// <summary>Materialises the rows of an alignment, rejecting a null element (checked while enumerating).</summary>
     /// <exception cref="ArgumentException">Null element.</exception>
-    private static List<string> MaterializeRows(IEnumerable<string> sequences, string paramName)
+    public static List<string> MaterializeRows(IEnumerable<string> sequences, string paramName)
     {
         var rows = new List<string>();
         foreach (var s in sequences)
@@ -500,7 +491,7 @@ public static partial class MotifFinder
     /// any other cut is available through <see cref="GenerateConsensus(IEnumerable{string}, double)"/>.
     /// It is not the Cavener (1987) / TRANSFAC / Biopython <c>degenerate_consensus</c> rule (use
     /// <see cref="GenerateCavenerConsensus"/>) nor DECIPHER's <c>ConsensusSequence</c> (use
-    /// <see cref="GenerateDecipherConsensus"/>).
+    /// <c>GenerateDecipherConsensus</c> (assembly Seqeron.Genomics.AlignmentConsensus)).
     /// Characters other than A/C/G/T (gaps, N, IUPAC codes) are not counted but still count
     /// towards the number of sequences <c>n</c>. Case-insensitive.
     /// </remarks>
@@ -665,7 +656,7 @@ public static partial class MotifFinder
     /// NC-IUB 1984 (Cornish-Bowden, NAR 13(9):3021). The per-base 0.25 cut with a strict '&gt;'
     /// boundary is the default of the parameterless overload: it belongs to the threshold-consensus
     /// family but is NOT Bioconductor DECIPHER's rule (implemented as
-    /// <see cref="GenerateDecipherConsensus"/>) nor the Cavener 1987 rule (implemented as
+    /// <c>GenerateDecipherConsensus</c> (assembly Seqeron.Genomics.AlignmentConsensus)) nor the Cavener 1987 rule (implemented as
     /// <see cref="GenerateCavenerConsensus"/>). Any other cut is available through
     /// <see cref="GenerateConsensus(IEnumerable{string}, double)"/> (MCP <c>generate_consensus</c>
     /// parameter <c>inclusionThreshold</c>). See docs/Evidence/MOTIF-GENERATE-001-Evidence.md.
@@ -722,9 +713,8 @@ public static partial class MotifFinder
     /// "equiprobable" model of RSAT <c>oligo-analysis</c> (van Helden et al. 1998); use
     /// <see cref="DiscoverMotifs(DnaSequence, int, int, IReadOnlyList{double})"/> for a
     /// non-uniform (Bernoulli) background. Occurrences overlap (every window is counted).
-    /// Results are yielded in order of each k-mer's first occurrence. For RSAT binomial significance
-    /// (occ_P / occ_E / occ_sig), Markov backgrounds and both-strand counting use
-    /// <see cref="DiscoverMotifs(DnaSequence, int, int, OligoBackgroundModel, OligoStrandMode, bool)"/>.
+    /// Results are yielded in order of each k-mer's first occurrence. Binomial significance
+    /// (occ_P / occ_E / occ_sig), Markov backgrounds and both-strand counting are not part of this method.
     /// </remarks>
     /// <param name="sequence">DNA sequence to analyze.</param>
     /// <param name="k">K-mer length (default: 6).</param>
@@ -801,7 +791,7 @@ public static partial class MotifFinder
     /// then 0-based start positions (ascending) collected only for k-mers with count ≥
     /// <paramref name="minCount"/>. Insertion order = order of first occurrence.
     /// </summary>
-    private static Dictionary<string, List<int>> CollectKmerPositions(string seq, int k, int minCount)
+    public static Dictionary<string, List<int>> CollectKmerPositions(string seq, int k, int minCount)
     {
         Dictionary<string, int> counts = seq.AsSpan().CountKmersSpan(k);
 
@@ -873,8 +863,7 @@ public static partial class MotifFinder
     /// </summary>
     /// <remarks>
     /// Equals the RSAT <c>oligo-analysis</c> <c>mseq</c> column for <c>-1str -ovlp</c> (single strand;
-    /// the reverse complement is not merged; RSAT ms_P / ms_E / ms_sig, background models and <c>-2str</c> are provided by
-    /// <see cref="FindSharedMotifs(IEnumerable{DnaSequence}, int, int, OligoBackgroundModel, OligoStrandMode)"/>). Words are enumerated with the canonical
+    /// the reverse complement is not merged; ms_P / ms_E / ms_sig, background models and <c>-2str</c> are not part of this method). Words are enumerated with the canonical
     /// <see cref="SequenceExtensions.CountKmersSpan"/>. Results are yielded in order of each word's
     /// first occurrence (lowest sequence index, then lowest position); <see cref="SharedMotif.SequenceIndices"/>
     /// is strictly ascending. This is not the longest-common-substring (Rosalind LCSM) problem:

@@ -14,7 +14,7 @@ Prefer code? The same algorithms are a normal C# API. Prefer your own agent? The
 [![Status](https://img.shields.io/badge/status-beta-f5a623)](#project-status--validation)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-22k%2B%20green-3fb950)](#build--test)
-[![MCP](https://img.shields.io/badge/MCP-818%20tools-6f42c1)](#3-mcp-integration)
+[![MCP](https://img.shields.io/badge/MCP-1080%20tools-6f42c1)](#3-mcp-integration)
 
 > 🧪 **Beta — research-grade software, not for clinical or diagnostic use.**
 > Seqeron is feature-complete with a stabilizing public API on the road to 1.0, and every algorithm
@@ -54,7 +54,7 @@ calculator or drowning in schemas.
 
 | What you gain | Why it matters |
 |---|---|
-| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **818 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
+| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **1080 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
 | ⚙️ **Executable answers, not plausible prose** | The LLM orchestrates; Seqeron computes. Alignments, variants, trees, structures, scores, and primer properties come from tested code — never model arithmetic. |
 | 🧭 **One question, an end-to-end workflow** | Move from parsing and QC through alignment, assembly, annotation, RNA, oncology, or assay design. More than 250 algorithms share models and conventions instead of behaving like unrelated utilities. |
 | 🔁 **Conversation today, production code tomorrow** | Skills, MCP tools, and C# reach the same implementations. Explore interactively, then embed the pipeline without rewriting the biology. |
@@ -207,7 +207,7 @@ biological tasks — not just single tool calls. The [Agent Skills](https://docs
 live under [`.claude/skills/`](.claude/skills) (Claude Code) with a byte-identical mirror under
 [`.github/skills/`](.github/skills) (Copilot / VS Code).
 
-**Why a skill layer at all?** With **818 tools**, an LLM drowns if you attach every schema. The
+**Why a skill layer at all?** With **1080 tools**, an LLM drowns if you attach every schema. The
 skills keep tool descriptions **out of the model's context** and instead teach it to **discover** the
 right tool, **orchestrate** a correct multi-step pipeline, and stay **scientifically honest** (compute
 with tools — never guess; respect each algorithm's validated envelope; carry provenance). Every recipe
@@ -217,7 +217,7 @@ don't need MCP at all; the algorithms are identical either way.
 **The 21 skills:**
 
 - **Cross-cutting** — `seqeron-setup` (one-command install for a fresh clone) · `seqeron-discovery`
-  (find the right tool among 818 without loading schemas) · `bio-rigor` (tool-only computation,
+  (find the right tool among 1080 without loading schemas) · `bio-rigor` (tool-only computation,
   provenance, envelope STOP rules) · `seqeron-dev` (the C# API path: namespaces, `LimitationPolicy`,
   `TryCreate`) · `seqeron-python-client` (wrap any tool in a small Python script).
 - **Domains** — `bio-qc` · `bio-alignment` · `bio-assembly` · `bio-annotation` · `bio-moldesign` ·
@@ -454,6 +454,7 @@ src/
     │                        #   Oncology, Reports) + the Seqeron.Genomics meta-package
     └── Mcp/                 # One MCP server per domain (Sequence, Parsers, Alignment, Analysis,
                              #   Annotation, Phylogenetics, Population, Metagenomics, Chromosome, MolTools)
+                             #   + the servers of the separately licensed assemblies (MultipleAlignment, ...)
 tests/                       # Per-module + per-server test suites (the bulk of the codebase)
 apps/                        # Benchmarks, stress/verification harness, genome demo
 docs/                        # Algorithms, MCP guide, skills strategy, validation ledger
@@ -776,7 +777,9 @@ full test suite runs on every push/PR, so run `dotnet build` and `dotnet test` b
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+**MIT for the main assemblies** — see [LICENSE](LICENSE). That covers every project under `src/` and `tests/` that is not listed below,
+including the ports of permissive programs (MAFFT, MUSCLE, SPOA, minimap2 / ksw2, Mash, parasail, Biopython behaviour, ...). Their
+copyright notices and licence texts are retained in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Exception: the Turner 1999 parameter file `rna_turner1999.par` of the [ViennaRNA Package](https://www.tbi.univie.ac.at/RNA/)
 (Ivo Hofacker and co-authors, University of Vienna), bundled unchanged in `Seqeron.Genomics.Analysis`, is **not** MIT: it
@@ -785,3 +788,31 @@ stays under the [ViennaRNA licence](src/Seqeron/Algorithms/Seqeron.Genomics.Anal
 details: [NOTICE](src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Resources/ViennaRNA/NOTICE.md). Other bundled third-party
 data: [docs/THIRD_PARTY_DATA.md](docs/THIRD_PARTY_DATA.md).
 | `idba_contig_graph_reachability.py <idba-src-dir>` | ASSEMBLY-DBG-001 (R6-WP2, F692) | which `ContigGraph` methods `idba_ud` reaches (transitive closure over the text of `contig_graph.cpp`) and whether each is ported: 20 reachable, 0 unported |
+
+**Separate assemblies under their own licences.** Code that was derived from the source of GPL / LGPL programs lives in assemblies of its
+own, named by their subject, each with its own `LICENSE` file, an SPDX header in every source file, its own test project and (for the MCP
+tools) its own MCP server. The MIT assemblies never reference them; they reference the MIT assemblies. The full list, the licence of each
+assembly, the inventory of every third-party program the repository was built from or checked against, and the items that still need a
+licensing decision are in [docs/Validation/review-2026-09/LICENSES.md](docs/Validation/review-2026-09/LICENSES.md). The guard
+`LicenceSeparationTests` fails the build of the test suite if an MIT project, assembly or source file references one of them.
+
+| Assembly | Licence | Holds |
+|---|---|---|
+| `Seqeron.Genomics.Kalign` | GPL-3.0-or-later | Kalign 3.3.5 |
+| `Seqeron.Genomics.PartialOrderAlignment` | GPL-2.0-or-later | POA 2.0 |
+| `Seqeron.Genomics.ClustalW` | LGPL-3.0-or-later | ClustalW 2.1 and the guide-tree progressive / iterative MSA family |
+| `Seqeron.Genomics.TCoffee` | GPL-2.0-or-later | T-Coffee 13.41, the consistency aligner, ProbCons 1.12 |
+| `Seqeron.Mcp.MultipleAlignment` | GPL-3.0-or-later | the MCP tools of the four assemblies above |
+| `Seqeron.Genomics.AlignmentConsensus` | GPL-3.0-only | DECIPHER 3.9.4 `ConsensusSequence` |
+| `Seqeron.Mcp.AlignmentConsensus` | GPL-3.0-only | its MCP tool |
+| `Seqeron.Genomics.Last` | GPL-3.0-or-later | LAST 1256 (`lastdb`, `lastal`) |
+| `Seqeron.Mcp.Last` | GPL-3.0-or-later | its MCP tools (`mafft_command_last`, `lastdb`, `lastal`) |
+| `Seqeron.Genomics.Emboss.SequenceFormats`, `.FeatureTools`, `.Repeats`, `.PairwiseAlignment`, `.Motifs`, `.OpenReadingFrames` | GPL-2.0-or-later (library files LGPL-2.1-or-later) | EMBOSS 6.6.0 by subject area |
+| `Seqeron.Mcp.EmbossSequenceFormats`, `.EmbossFeatureTools`, `.EmbossRepeats`, `.EmbossPairwiseAlignment`, `.EmbossMotifs`, `.EmbossOpenReadingFrames` | GPL-2.0-or-later | the 110 EMBOSS MCP tools |
+| `Seqeron.Genomics.OptimalClustering` | LGPL-3.0-or-later | Ckmeans.1d.dp 4.3.6 |
+| `Seqeron.Genomics.AlleleSpecificCopyNumber` | GPL-3.0-only | ASCAT 3.2.0, Battenberg 3.0.0 |
+| `Seqeron.Genomics.PurityPeakQc` | GPL-3.0-or-later | CNAqc 1.1.5, BMix 1.0.0, R kmeans |
+| `Seqeron.Genomics.OverrepresentedWords`, `Seqeron.Mcp.OverrepresentedWords` | AGPL-3.0-only | RSAT oligo-analysis / dyad-analysis (3 MCP tools) |
+| `Seqeron.Genomics.OligoThermodynamics`, `Seqeron.Mcp.OligoThermodynamics` | GPL-2.0-or-later | Primer3 ntthal / dpal / masker / libprimer3 (11 MCP tools) |
+
+(See LICENSES.md for the complete, generated list — further assemblies are added there as ports are separated.)

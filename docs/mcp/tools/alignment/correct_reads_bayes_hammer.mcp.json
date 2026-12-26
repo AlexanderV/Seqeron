@@ -111,8 +111,7 @@
         "description": "corrected FASTQ output (spades.py --only-error-correction: corrected/*.cor.fastq): true adds fastq = N-padded corrected reads and their quality lines in the input offset (per library with libraries).",
         "default": false
       }
-    },
-    "required": []
+    }
   },
   "outputSchema": {
     "type": "object",

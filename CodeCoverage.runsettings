@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RunSettings>
+  <!-- see Tests.runsettings: without this a filtered run of more than 2000 tests runs the whole assembly -->
+  <NUnit>
+    <AssemblySelectLimit>2147483647</AssemblySelectLimit>
+  </NUnit>
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="Code Coverage">
