@@ -24,7 +24,11 @@ internal static class MrnaCodonStructure_OracleRows
 
     internal static double Num(JsonElement row, string name) => row.GetProperty(name).GetDouble();
 
-    /// <summary>Builds the tool's own codon table (64 codons, stop codons under "*") from the oracle <c>table</c> row.</summary>
+    /// <summary>
+    /// Builds a codon table (64 codons, stop codons under "*") from the oracle <c>table</c> row. The two tables of the corpus are the
+    /// Kazusa Codon Usage Database entries species=9606 and species=4932 (the same entries <c>CodonOptimizer.Human</c> /
+    /// <c>CodonOptimizer.Yeast</c> cite); the oracle runs the reference tool with them, not with the tables inside its own archive.
+    /// </summary>
     internal static CodonUsageTable Table(string name)
     {
         JsonElement row = OfKind("table").Single(r => Str(r, "name") == name);
@@ -38,7 +42,7 @@ internal static class MrnaCodonStructure_OracleRows
         return new CodonUsageTable(name, freq, aa);
     }
 
-    /// <summary>The oracle's relative adaptiveness w of every codon of a table (the tool's <c>w = f / f_max</c>).</summary>
+    /// <summary>The oracle's relative adaptiveness w of every codon of a table (<c>w = f / f_max</c> of the synonymous family).</summary>
     internal static IEnumerable<(string Codon, string Aa, double Freq, double W)> Codons(string name) =>
         OfKind("table").Single(r => Str(r, "name") == name).GetProperty("codons").EnumerateArray()
             .Select(c => (Str(c, "codon"), Str(c, "aa"), Num(c, "freq"), Num(c, "w")));
