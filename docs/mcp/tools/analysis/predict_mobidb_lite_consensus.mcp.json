@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictMobiDbLiteConsensus",
   "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteConsensus.cs#L93",
-  "description": "MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.",
+  "description": "MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; ESpritz-D/-N/-X when the caller's ESpritz directory (MobiDB-lite bin/ESpritz: model_definition, models, atchley) is given or the server variable is set; every score vector can be supplied. Without all eight, force = true is required.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -112,6 +112,14 @@
       },
       "disEmblDirectory": {
         "description": "Server-side DisEMBL source directory; default: environment variable SEQERON_DISEMBL_DATA (optional).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "espritzDirectory": {
+        "description": "Server-side ESpritz directory (MobiDB-lite bin/ESpritz: model_definition/ensembleD, ensembleN, ensembleX, models, atchley); default: environment variable SEQERON_ESPRITZ_DATA (optional).",
         "type": [
           "string",
           "null"

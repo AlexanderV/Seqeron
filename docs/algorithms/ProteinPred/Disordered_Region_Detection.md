@@ -5,7 +5,7 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-REGION-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Implemented (sourced defaults: TOP-IDP 0.542 cut, MobiDB-lite flavor; ESpritz members of the consensus are caller-supplied scores) |
+| Implementation Status | Implemented (sourced defaults: TOP-IDP 0.542 cut, MobiDB-lite flavor; ESpritz members of the consensus are computed from the caller's ESpritz model files, conventions partly unconfirmed) |
 | Last Reviewed | 2026-12-25 (campaign review B15, audit R2-A11) |
 
 ## 1. Overview
@@ -119,7 +119,7 @@ The repository computes region boundaries from the `IsDisordered` flag already s
 
 **Not implemented:**
 
-- Learned or probabilistic IDR subtype classifiers; the three ESpritz predictors of the MobiDB-lite consensus (closed-source BRNN binaries, undocumented model files, non-commercial licence: their per-residue scores are supplied to `PredictMobiDbLiteConsensus`). `PredictFlavorSubregionsMobiDbLite` may take the IDRs from the caller (e.g. TOP-IDP) or from `PredictMobiDbLiteConsensus`; its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
+- Learned or probabilistic IDR subtype classifiers; (the three ESpritz predictors of the MobiDB-lite consensus are implemented as `PredictEspritz`: the BRNN 3.01 forward pass of the caller's model files; the files are non-commercial and not bundled; the Atchley scale and the zero vector for non-standard letters follow the published values / are unconfirmed against the closed `disbin` programs, and the first p53 region differs from `mobidb_lite`, 33–97 against 47–95; B15 F118). `PredictFlavorSubregionsMobiDbLite` may take the IDRs from the caller (e.g. TOP-IDP) or from `PredictMobiDbLiteConsensus`; its default low-complexity track is the in-library SEG (`PredictLowComplexityRegions`, see DISORDER-LC-001) unless an exact `seg -x` mask is supplied.
 
 **MobiDB-lite consensus (A22).** `PredictMobiDbLiteConsensus` is `consensus.py:predict` of MobiDB-lite 4.0: state = score ≥ per-predictor threshold (DisEMBL hot loops 0.086, REM465 0.5, ESpritz-D 0.5072, -N 0.3089, -X 0.1434, GlobPlot 0, IUPred long 0.5, short 0.5); agreement ≥ 0.625 (5/8); `dilate(3)`/`erode(3)`; repeated `1{21,}0{1,10}1{21,}` merge; regions ≥ 20 residues; flavor sub-regions (≥ 10). Members implemented from their open algorithms with caller-supplied parameter files (licences forbid bundling): `PredictIupred1` (`iupred_string.c`, files `ss`, `histo`, `ss_casp`, `histo_casp`), `PredictGlobPlot` (Russell/Linding scale, TISEAN `sav_gol -D1 -n10,10`), `PredictDisEmbl` (DisEMBL 1.4 `disembl.c`, weights parsed from `russel.h`/`bfactor.h`/`missing.h`, `sav_gol -n8,8`, clip ≥ 0). On the real files the three members equal the MobiDB-lite programs exactly (difference 0.0 on α-synuclein, p53 and a 40-mer), and with the real ESpritz scores the consensus regions and sub-regions equal `mobidb_lite` (α-synuclein 100–140 + Negative Polyelectrolyte 112–140; p53 47–95, 282–325, 351–393 + Proline-rich 69–90, Polyampholyte 282–299, Positive Polyelectrolyte 365–384).
 

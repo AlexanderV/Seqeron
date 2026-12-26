@@ -269,13 +269,18 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 - `MergeBinary` (`-t binary|signal`, row splitting) and `ConvertGeneTable` (RefSeq-style and bigGenePred tables; TSS, TES, Gene, Exon, TSS window files
   and TSS/TES anchors; `-w`, `-nobin`, `-noheader`, `-biggenepred`; the chromosome-length table is an explicit argument).
 - `StatePruning` (Euclidean or `-correlation`; nested `elim_N_<model>` initialization files, `Double.toString` number format) and `EvalSubset` (hard
-  states, segments or posterior input; the confusion file with `NumberFormat` rounding).
+  states, segments or posterior input; the confusion file with `NumberFormat` rounding). `ChromHmmEvalSubsetOptions` maps the jar's numerical switches to
+  its code paths: `Many` (`-many`: emission products rescaled to maximum 1 after every mark, backward emission terms divided by their maximum),
+  `ScaleBeta` (`-scalebeta`: backward variables normalised by their sum, alpha/beta floored at 1e-300) and `LowMemory` (`-lowmem`: one sequence's table of
+  emission rows at a time, as `makeSegmentationConfusionWithLoad`; the numbers are those of the default path). Without options `EvalSubset` follows the jar's
+  default path (emission products used directly, floored at 1e-300 when no state reaches it), which differs from `-many` only when the products underflow
+  (hundreds of marks): `ChromHmmModel.Posterior(bins, scaleEmissions, scaleBeta)` is the one engine (`EmissionRow` + `ScaledForwardBackward`, shared with `LearnModel`);
+  `Posterior(bins)`, `DecodeStates(bins)` and `SegmentChromatinStates(model, bins, binSize)` use the jar's default path, and the overloads with `scaleEmissions`/`scaleBeta`
+  are `MakeSegmentation -many` / `-scalebeta` (MCP `segment_chromatin_states` `many`, `scaleBeta`; `eval_chromatin_subset` `many`, `scaleBeta`, `lowMemory`).
 - MCP: `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset`.
 
 **Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
-named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
-`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the posterior used here is the scaled forward-backward of `LearnModel`, `ScaledForwardBackward`, with per-bin emission scaling and both options off, so it needs
-none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
+named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.
 

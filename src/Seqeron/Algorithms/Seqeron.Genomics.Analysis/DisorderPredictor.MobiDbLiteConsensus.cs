@@ -171,15 +171,19 @@ public static partial class DisorderPredictor
 
     /// <summary>
     /// Scores of the MobiDB-lite consensus members that this library can compute: GlobPlot always, DisEMBL when
-    /// <paramref name="disEmbl"/> is given, IUPred long/short when <paramref name="iupred1"/> is given. ESpritz-D/-N/-X are not
-    /// included (supply them to <see cref="PredictMobiDbLiteConsensus"/> from the ESpritz program).
+    /// <paramref name="disEmbl"/> is given, IUPred long/short when <paramref name="iupred1"/> is given, ESpritz-D/-N/-X when the
+    /// matching ensemble is given (<see cref="EspritzEnsemble.LoadFromDirectory"/>; the ESpritz model files are the caller's).
     /// </summary>
     /// <param name="sequence">Protein sequence.</param>
     /// <param name="iupred1">IUPred 1.0 tables or null.</param>
     /// <param name="disEmbl">DisEMBL weights or null.</param>
+    /// <param name="espritzD">ESpritz-D networks or null.</param>
+    /// <param name="espritzN">ESpritz-N networks or null.</param>
+    /// <param name="espritzX">ESpritz-X networks or null.</param>
     /// <exception cref="ArgumentException"><paramref name="sequence"/> is null or empty.</exception>
     public static IReadOnlyDictionary<MobiDbLitePredictor, IReadOnlyList<double>?> ComputeMobiDbLiteMemberScores(
-        string sequence, Iupred1Parameters? iupred1 = null, DisEmblParameters? disEmbl = null)
+        string sequence, Iupred1Parameters? iupred1 = null, DisEmblParameters? disEmbl = null,
+        EspritzEnsemble? espritzD = null, EspritzEnsemble? espritzN = null, EspritzEnsemble? espritzX = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
@@ -198,6 +202,9 @@ public static partial class DisorderPredictor
             result[MobiDbLitePredictor.DisEmblHotLoops] = hotLoops;
             result[MobiDbLitePredictor.DisEmblRem465] = remark465;
         }
+        if (espritzD is not null) result[MobiDbLitePredictor.EspritzD] = PredictEspritz(sequence, espritzD);
+        if (espritzN is not null) result[MobiDbLitePredictor.EspritzN] = PredictEspritz(sequence, espritzN);
+        if (espritzX is not null) result[MobiDbLitePredictor.EspritzX] = PredictEspritz(sequence, espritzX);
         return result;
     }
 }
