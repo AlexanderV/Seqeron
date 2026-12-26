@@ -176,17 +176,18 @@ public static partial class SequenceAssembler
         SpadesSimplificationOptions? options, SpadesPairInfoOptions pairOptions, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
         IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution)
     {
-        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions) : null;
+        var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
             return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
 
-        return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries);
+        return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions);
     }
 
     /// <summary><c>HybridLibrariesAligning</c> + <c>PairInfoCount</c> on the graph of <paramref name="run"/>.</summary>
     private static SpadesPairInfoResult SpadesPairInfoOfRun(SpadesRun run, AssemblyResult assembly, IReadOnlyList<SpadesPairedLibrary> libraries,
-        SpadesPairInfoOptions pairOptions, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
+        SpadesPairInfoOptions pairOptions, IReadOnlyList<SpadesContigLibrary>? contigLibraries, IReadOnlyList<IReadOnlyDictionary<int, long>?>? previousDistributions = null)
     {
         var graph = run.Graph!;
         var random = new BwaLrand48();       // the lrand48 stream of the process: one value per read the BWA-mem mapper aligns
@@ -200,7 +201,8 @@ public static partial class SequenceAssembler
         bool onlyMatePairs = run.SingleLibraries.Count == 0 && contigLibraries is not { Count: > 0 } && paired.All(l => IsSpadesMatePair(l.Type));        // HasOnlyMP
         for (int li = 0; li < paired.Count; li++)
         {
-            var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa);
+            var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa,
+                previousDistributions != null && li < previousDistributions.Count ? previousDistributions[li] : null);
             // PairInfoCount::run: a library whose insert size could not be estimated is skipped altogether (`continue`)
             if (onlyMatePairs && info.Usable)
             {
@@ -260,7 +262,8 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>One library of <c>PairInfoCount::run</c>: <c>CollectLibInformation</c>, the <c>DEFilter</c> pass and the <c>LatePairedIndexFiller</c> pass.</summary>
-        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o, Lazy<SpadesBwaMapper> bwaMapper)
+        public SpadesLibraryPairInfo CountPairInfo(int libraryIndex, SpadesPairedLibrary library, SpadesReadPairs readPairs, int edgeLengthThreshold, SpadesPairInfoOptions o, Lazy<SpadesBwaMapper> bwaMapper,
+            IReadOnlyDictionary<int, long>? previousDistribution = null)
         {
             int k1 = _k + 1;
             // data.unmerged_read_length / total_nucls of the read converter: the pairs and the library's single reads
@@ -316,7 +319,7 @@ public static partial class SequenceAssembler
             var empty = Array.Empty<SpadesRawPairedPoint>();
             if (counted == 0)
                 return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
-            var estimate = EstimateInsertSize(hist);
+            var estimate = EstimateInsertSize(hist, previousDistribution);
             if (estimate.Median < _k + 2 || estimate.Distribution.Count == 0)
                 return new SpadesLibraryPairInfo(libraryIndex, false, null, total, counted, negative, distinctEdgePairs, empty) { ReadLength = maxReadLength, TotalNucleotides = totalNucleotides, Type = library.Type };
 
@@ -384,7 +387,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary><c>find_median</c> + <c>find_mean</c> + <c>GetISInterval(0.8, ...)</c> of <c>insert_size_refiner.hpp</c> on an insert size histogram.</summary>
-    private static SpadesInsertSizeEstimate EstimateInsertSize(SortedDictionary<int, long> hist)
+    private static SpadesInsertSizeEstimate EstimateInsertSize(SortedDictionary<int, long> hist, IReadOnlyDictionary<int, long>? previousDistribution = null)
     {
         double MedianOf(SortedDictionary<int, long> h)
         {
@@ -432,9 +435,11 @@ public static partial class SequenceAssembler
         (mean, delta) = Moments(mean - 5 * delta, mean + 5 * delta);
 
         // find_median: crop to median +- 5 * 1.4826 * MAD, then median and MAD of the crop
-        var cropped = new SortedDictionary<int, long>();
+        // hist_crop inserts into the library's insert_size_distribution with std::map::insert: what an earlier estimation of the same library left there (the first phase of --meta) stays,
+        // only new insert sizes are added, and the median, MAD and quantiles are those of the merged map
+        var cropped = previousDistribution == null ? new SortedDictionary<int, long>() : new SortedDictionary<int, long>(previousDistribution.ToDictionary(kv => kv.Key, kv => kv.Value));
         foreach (var kv in hist)
-            if (kv.Key >= low && kv.Key <= high) cropped[kv.Key] = kv.Value;
+            if (kv.Key >= low && kv.Key <= high) cropped.TryAdd(kv.Key, kv.Value);
         double median = MedianOf(cropped);
         double croppedMad = Mad(cropped, median);
 

@@ -103,10 +103,12 @@ public static partial class SequenceAssembler
     /// The first phase of <c>two_step_rr</c> at the last k, on the preliminarily simplified graph: <c>PairInfoCount</c>, <c>DistanceEstimation</c> and <c>RepeatResolution</c> with the <c>prelim_pe</c>
     /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase.
     /// </summary>
-    private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions)
+    private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions,
+        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions)
     {
         var assembly = new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
+        insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
         return ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true)).Contigs.Select(c => c.Sequence).ToList();
     }
