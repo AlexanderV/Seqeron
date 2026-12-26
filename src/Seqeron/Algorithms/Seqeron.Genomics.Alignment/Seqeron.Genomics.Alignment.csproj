@@ -11,6 +11,12 @@
     <ProjectReference Include="..\..\..\SuffixTree\Algorithms\SuffixTree\SuffixTree.csproj" />
     <ProjectReference Include="..\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
     <ProjectReference Include="..\Seqeron.Genomics.Core\Seqeron.Genomics.Core.csproj" />
+    <ProjectReference Include="..\Seqeron.Genomics.IO\Seqeron.Genomics.IO.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- EMBOSS 6.6.0 EBLOSUM* / EPAM* data files (comments removed), see EmbossSubstitutionMatrices. -->
+    <EmbeddedResource Include="Data\emboss_protein_matrices.txt.gz" LogicalName="Seqeron.Genomics.Alignment.Data.emboss_protein_matrices.txt.gz" />
   </ItemGroup>
 
   <ItemGroup>

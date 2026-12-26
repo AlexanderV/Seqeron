@@ -43,6 +43,7 @@
 | `estimate_completeness_from_kmers` | Chromosome | `GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers` | [doc](../../../../docs/mcp/tools/chromosome/estimate_completeness_from_kmers.md) |
 | `estimate_ploidy_from_segmented_depth` | Chromosome | `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth` | [doc](../../../../docs/mcp/tools/chromosome/estimate_ploidy_from_segmented_depth.md) |
 | `estimate_telomere_length_from_ts_ratio` | Chromosome | `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio` | [doc](../../../../docs/mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md) |
+| `evaluate_assembly_metaquast` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences` | [doc](../../../../docs/mcp/tools/chromosome/evaluate_assembly_metaquast.md) |
 | `evaluate_assembly_reference` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` | [doc](../../../../docs/mcp/tools/chromosome/evaluate_assembly_reference.md) |
 | `extract_contigs` | Chromosome | `GenomeAssemblyAnalyzer.ExtractContigs` | [doc](../../../../docs/mcp/tools/chromosome/extract_contigs.md) |
 | `filter_by_length` | Chromosome | `GenomeAssemblyAnalyzer.FilterByLength` | [doc](../../../../docs/mcp/tools/chromosome/filter_by_length.md) |

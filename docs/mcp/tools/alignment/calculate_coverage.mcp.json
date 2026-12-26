@@ -123,7 +123,7 @@
       },
       "scoreMin": {
         "type": "string",
-        "description": "Gapped modes: --score-min function 'T,constant,coefficient', T = C/L/S/G (constant, linear, sqrt, natural log), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default)."
+        "description": "Gapped modes: --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default), T = C/L/S/G (constant, linear, sqrt, natural log), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default)."
       },
       "includeDeletions": {
         "type": "boolean",

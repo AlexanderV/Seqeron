@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (102 tools)
+## Alignment (106 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -35,6 +35,7 @@
 | `assemble_idba_ud` | `SequenceAssembler.AssembleIdbaUd` | [doc](../../mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
 | `assemble_sga_asqg` | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../mcp/tools/alignment/assemble_sga_asqg.md) |
+| `assemble_spades_rna` | `SequenceAssembler.AssembleDeBruijnSpadesRna` | [doc](../../mcp/tools/alignment/assemble_spades_rna.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
 | `blast_evalue` | `BlastStatistics.SpougeEValue` | [doc](../../mcp/tools/alignment/blast_evalue.md) |
@@ -45,7 +46,9 @@
 | `build_scaffold_links` | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | `SequenceAssembler.BundleMateEdges` | [doc](../../mcp/tools/alignment/bundle_mate_edges.md) |
+| `bwa_aln` | `BwaMemIndex.Samse` | [doc](../../mcp/tools/alignment/bwa_aln.md) |
 | `bwa_bwasw` | `BwaMemIndex.AlignBwaSw` | [doc](../../mcp/tools/alignment/bwa_bwasw.md) |
+| `bwa_index` | `BwaMemIndex.Save` | [doc](../../mcp/tools/alignment/bwa_index.md) |
 | `bwa_mem` | `BwaMemIndex.AlignSingleEnd` | [doc](../../mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | `SequenceAssembler.CleanStringGraph` | [doc](../../mcp/tools/alignment/clean_string_graph.md) |
@@ -102,6 +105,7 @@
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
+| `sga_overlap_asqg` | `SequenceAssembler.SgaOverlapAsqg` | [doc](../../mcp/tools/alignment/sga_overlap_asqg.md) |
 | `sga_preprocess` | `SequenceAssembler.SgaPreprocess` | [doc](../../mcp/tools/alignment/sga_preprocess.md) |
 | `sspace_scaffold` | `SequenceAssembler.RunSspace` | [doc](../../mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
@@ -473,7 +477,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (87 tools)
+## Chromosome (88 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -514,6 +518,7 @@
 | `estimate_completeness_from_kmers` | `GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers` | [doc](../../mcp/tools/chromosome/estimate_completeness_from_kmers.md) |
 | `estimate_ploidy_from_segmented_depth` | `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth` | [doc](../../mcp/tools/chromosome/estimate_ploidy_from_segmented_depth.md) |
 | `estimate_telomere_length_from_ts_ratio` | `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio` | [doc](../../mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md) |
+| `evaluate_assembly_metaquast` | `GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences` | [doc](../../mcp/tools/chromosome/evaluate_assembly_metaquast.md) |
 | `evaluate_assembly_reference` | `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` | [doc](../../mcp/tools/chromosome/evaluate_assembly_reference.md) |
 | `extract_contigs` | `GenomeAssemblyAnalyzer.ExtractContigs` | [doc](../../mcp/tools/chromosome/extract_contigs.md) |
 | `filter_by_length` | `GenomeAssemblyAnalyzer.FilterByLength` | [doc](../../mcp/tools/chromosome/filter_by_length.md) |

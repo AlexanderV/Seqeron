@@ -116,7 +116,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignRead",
     "docPath": "docs/mcp/tools/alignment/align_read.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L325"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L350"
   },
   {
     "tool": "align_read_multi",
@@ -189,6 +189,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L212"
   },
   {
+    "tool": "assemble_spades_rna",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AssembleDeBruijnSpadesRna",
+    "docPath": "docs/mcp/tools/alignment/assemble_spades_rna.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs"
+  },
+  {
     "tool": "assemble_string_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleStringGraph",
@@ -259,11 +266,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2272"
   },
   {
+    "tool": "bwa_aln",
+    "server": "Alignment",
+    "methodId": "BwaMemIndex.Samse",
+    "docPath": "docs/mcp/tools/alignment/bwa_aln.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaSamsePe.cs"
+  },
+  {
     "tool": "bwa_bwasw",
     "server": "Alignment",
     "methodId": "BwaMemIndex.AlignBwaSw",
     "docPath": "docs/mcp/tools/alignment/bwa_bwasw.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaSw.cs"
+  },
+  {
+    "tool": "bwa_index",
+    "server": "Alignment",
+    "methodId": "BwaMemIndex.Save",
+    "docPath": "docs/mcp/tools/alignment/bwa_index.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaMemIndexFiles.cs"
   },
   {
     "tool": "bwa_mem",
@@ -550,7 +571,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.MergeSequences",
     "docPath": "docs/mcp/tools/alignment/merge_sequences.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147"
   },
   {
     "tool": "multiple_align",
@@ -658,11 +679,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68"
   },
   {
+    "tool": "sga_overlap_asqg",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaOverlapAsqg",
+    "docPath": "docs/mcp/tools/alignment/sga_overlap_asqg.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L329"
+  },
+  {
     "tool": "sga_preprocess",
     "server": "Alignment",
     "methodId": "SequenceAssembler.SgaPreprocess",
     "docPath": "docs/mcp/tools/alignment/sga_preprocess.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L76"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L100"
   },
   {
     "tool": "sspace_scaffold",
@@ -2020,7 +2048,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
     "docPath": "docs/mcp/tools/annotation/binarize_read_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L582"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L543"
   },
   {
     "tool": "bisulfite_mbias",
@@ -2286,7 +2314,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
     "docPath": "docs/mcp/tools/annotation/convert_gene_table.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L934"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L928"
   },
   {
     "tool": "count_model_likelihood_ratio_test",
@@ -2391,7 +2419,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
     "docPath": "docs/mcp/tools/annotation/epigenetic_age.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1661"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1608"
   },
   {
     "tool": "epigenetic_age_cohort",
@@ -2734,7 +2762,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.HorvathAntiTransform",
     "docPath": "docs/mcp/tools/annotation/horvath_anti_transform.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1747"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1694"
   },
   {
     "tool": "hybrid_impute_clock_matrix",
@@ -2818,7 +2846,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeBinary",
     "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L785"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779"
   },
   {
     "tool": "merge_methylation_strands",
@@ -2979,7 +3007,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts",
     "docPath": "docs/mcp/tools/annotation/predict_imprinted_genes_from_allele_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1474"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1421"
   },
   {
     "tool": "predict_introns",
@@ -3042,7 +3070,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ChromHmmModel.ReorderStates",
     "docPath": "docs/mcp/tools/annotation/reorder_chromatin_model.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L943"
   },
   {
     "tool": "rna_reverse_complement",
@@ -3091,7 +3119,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.SegmentChromatinStates",
     "docPath": "docs/mcp/tools/annotation/segment_chromatin_states.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L431"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L392"
   },
   {
     "tool": "segment_copy_number",
@@ -3217,7 +3245,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/analyze_reference_alignments.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305"
   },
   {
     "tool": "analyze_scaffolds",
@@ -3350,7 +3378,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/convert_windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L904"
   },
   {
     "tool": "decompose_alpha_satellite",
@@ -3437,11 +3465,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L649"
   },
   {
+    "tool": "evaluate_assembly_metaquast",
+    "server": "Chromosome",
+    "methodId": "GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences",
+    "docPath": "docs/mcp/tools/chromosome/evaluate_assembly_metaquast.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MetaQuast.cs#L71"
+  },
+  {
     "tool": "evaluate_assembly_reference",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/evaluate_assembly_reference.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305"
   },
   {
     "tool": "extract_contigs",
@@ -3539,7 +3574,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/find_reference_alignments.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L221"
   },
   {
     "tool": "find_repetitive_regions",
@@ -3784,7 +3819,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L389"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L505"
   },
   {
     "tool": "calculate_similarity",

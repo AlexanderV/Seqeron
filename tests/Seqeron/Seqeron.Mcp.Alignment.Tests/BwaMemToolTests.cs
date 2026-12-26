@@ -27,7 +27,7 @@ public class BwaMemToolTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:g\tLN:3000" }));
+            Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:g\tLN:3000", "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188" }));
             Assert.That(result.InsertSizes, Is.Null);
             Assert.That(result.Records.Select(r => r.Sam), Is.EqualTo(expected.Select(r => r.ToSamLine())));
             Assert.That((result.Records[0].Position, result.Records[0].Cigar, result.Records[0].EditDistance), Is.EqualTo((101L, "40M1D40M", 1)));
@@ -75,7 +75,7 @@ public class BwaMemToolTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:g\tLN:3000", "@SQ\tSN:g_alt\tLN:400\tAH:*", "@CO\thello" }));
+            Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:g\tLN:3000", "@SQ\tSN:g_alt\tLN:400\tAH:*", "@CO\thello", "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188" }));
             var primary = result.Records[0];
             Assert.That((primary.ReferenceName, primary.Position, primary.Flag), Is.EqualTo(("g", 651L, 0)));
             Assert.That(primary.Sam, Does.Contain("\tpa:f:0.950\t").And.EndsWith("\tXR:Z:main"));
@@ -112,7 +112,7 @@ public class BwaMemToolTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:r\tLN:42" }));
+                Assert.That(result.Header, Is.EqualTo(new[] { "@SQ\tSN:r\tLN:42", "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188" }));
                 Assert.That(result.Records.Single().Sam, Is.EqualTo("read1\t0\tr\t1\t60\t31M\t*\t0\t0\tACGTTGCAGGATCCAGTACGATTTACGCAGG\t*\tNM:i:0\tMD:Z:31\tAS:i:31\tXS:i:0\tXR:Z:first"));
                 Assert.Throws<ArgumentException>(() => AlignmentTools.BwaMem(new[] { "g" }, new[] { Genome }, new[] { "ACGT" }, indexPrefix: prefix));
                 Assert.Throws<ArgumentException>(() => AlignmentTools.BwaMem(new[] { "g" }, new[] { Genome }, new[] { "ACGT" }, smartPairing: true));

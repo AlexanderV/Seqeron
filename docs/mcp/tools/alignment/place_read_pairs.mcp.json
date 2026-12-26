@@ -64,7 +64,7 @@
       },
       "scoreMin": {
         "type": "string",
-        "description": "--score-min function 'T,constant,coefficient'; omit for the mode default. (default: null)"
+        "description": "--score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default); omit for the mode default. (default: null)"
       },
       "nCeilFraction": {
         "type": "number",

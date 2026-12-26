@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_spades_rna",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpadesRna",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L177",
+  "description": "De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`spades.py --rna`): returns transcripts.fasta, soft_filtered_transcripts.fasta and hard_filtered_transcripts.fasta with the SPAdes record names NODE_i_length_L_cov_C_gG_iI (gene G: transcripts sharing an edge longer than 300 bases; isoform I). Stages: k from the read length (about one third and one half of it, e.g. 33 and 49 for 100 bp), poly-A/T removers, the RNA graph simplification, gap closing, mismatch correction, pair info and isoform-resolving multi-path repeat resolution; BayesHammer does not run. Verified record for record (names, sequences, strand, order) against the real program run with one thread. In memory and single-threaded: meant for small to medium datasets.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T."
+      },
+      "libraries": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna.",
+        "default": null
+      },
+      "kSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Strictly increasing odd k sizes (each >= 3); omitted = the rnaSPAdes choice from the read length.",
+        "default": null
+      },
+      "strandSpecificity": {
+        "type": "string",
+        "description": "spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript.",
+        "default": null
+      },
+      "coverageCutoff": {
+        "type": "string",
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value.",
+        "default": null
+      },
+      "contigLibraries": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output).",
+        "default": null
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "transcripts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "gene": {
+              "type": "integer"
+            },
+            "isoform": {
+              "type": "integer"
+            },
+            "coverage": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "softFilteredTranscripts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "gene": {
+              "type": "integer"
+            },
+            "isoform": {
+              "type": "integer"
+            },
+            "coverage": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "hardFilteredTranscripts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "gene": {
+              "type": "integer"
+            },
+            "isoform": {
+              "type": "integer"
+            },
+            "coverage": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "kSizes": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "--careful-like input that rnaSPAdes refuses (mate-pair library), an unknown strandSpecificity or contig library type, invalid k sizes or libraries"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Paired-end reads of one gene",
+      "input": {
+        "reads": [
+          "ACGT... (mate 1)",
+          "... (mate 2)"
+        ],
+        "libraries": [
+          {
+            "insertSize": 250
+          }
+        ],
+        "strandSpecificity": "none"
+      },
+      "output": {
+        "transcripts": [
+          {
+            "name": "NODE_1_length_1099_cov_26.183810_g0_i0",
+            "sequence": "...",
+            "gene": 0,
+            "isoform": 0,
+            "coverage": 26.18381
+          }
+        ],
+        "softFilteredTranscripts": [
+          "..."
+        ],
+        "hardFilteredTranscripts": [
+          "..."
+        ],
+        "kSizes": [
+          33,
+          49
+        ]
+      }
+    }
+  ]
+}
