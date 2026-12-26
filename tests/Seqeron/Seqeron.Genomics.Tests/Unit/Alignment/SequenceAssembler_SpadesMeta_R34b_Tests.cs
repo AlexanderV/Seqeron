@@ -21,7 +21,8 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
 
     private static List<string> Strings(JsonElement row, string name) => row.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToList();
 
-    private static readonly JsonElement[] Rows = OracleData.ReadRows("spades_r34b_meta_real.jsonl").ToArray();
+    // spades_r36_meta_real.jsonl (round 16, spades_r36_sweep.py): communities whose first repeat resolution has no usable library (F4051)
+    private static readonly JsonElement[] Rows = OracleData.ReadRows("spades_r34b_meta_real.jsonl").Concat(OracleData.ReadRows("spades_r36_meta_real.jsonl")).ToArray();
 
     private static IEnumerable<TestCaseData> Cases()
         => Rows.Select(r => r.GetProperty("name").GetString()!).Select(n => new TestCaseData(n).SetName($"RealMeta_{n}"));
@@ -89,6 +90,32 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
             Assert.That(SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Default).MaxRepeatLength, Is.EqualTo(8000));
             Assert.That(Canon(explicitThreshold.Contigs.Select(c => c.Sequence)), Is.Not.EqualTo(Canon(Strings(row, "contigs"))));
         });
+    }
+
+    // F4051: RepeatResolution::run returns before restoring pe_params when the first resolution has no usable library; the second one then runs with prelim_pe
+    [TestCase("skipped2031")]
+    [TestCase("skipped2038")]
+    [TestCase("skipped2042")]
+    public void Meta_AfterASkippedFirstResolution_TheSecondKeepsThePreliminarySettings_TheMainPresetIsAnExplicitOption(string name)
+    {
+        var row = Rows.Single(r => r.GetProperty("name").GetString() == name);
+        var (reads, library) = Dataset(row);
+        var result = AssembleDeBruijnSpadesPathExtend(reads, null, new[] { library }, mode: SpadesAssemblyMode.Meta);
+        var main = AssembleDeBruijnSpadesPathExtend(reads, null, new[] { library }, mode: SpadesAssemblyMode.Meta,
+            pathExtendOptions: SpadesPathExtendOptions.ForMode(SpadesAssemblyMode.Meta) with { KeepPreliminarySettings = false });
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Distances.PairInfo.PreliminaryRepeatResolutionSkipped, Is.True);
+            Assert.That(Canon(result.Contigs.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "contigs"))));
+            Assert.That(Canon(main.Contigs.Select(c => c.Sequence)), Is.Not.EqualTo(Canon(Strings(row, "contigs"))));
+        });
+    }
+
+    [Test]
+    public void Meta_WithAUsableFirstResolution_DoesNotReportASkip()
+    {
+        var (reads, library) = Dataset(Rows.Single(r => r.GetProperty("name").GetString() == "fork900"));
+        Assert.That(AssembleDeBruijnSpadesPairInfo(reads, null, new[] { library }, mode: SpadesAssemblyMode.Meta).PreliminaryRepeatResolutionSkipped, Is.False);
     }
 
     [Test]

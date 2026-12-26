@@ -53,6 +53,38 @@ public class SequenceAssembler_VelvetFiles_R15b_Tests
         });
     }
 
+    /// <summary>F3806 against real velvetg 1.2.10 (tools/review/oracles/B10/velvet_clean_real_oracle.py, the same 36 assemblies, plus -exportFiltered and -unused_reads): the files
+    /// each switch leaves, and every left file except Log byte-identical to the run without a switch.</summary>
+    [Test]
+    public void Cleanup_EqualsRealVelvetgFileListing()
+    {
+        var expected = OracleData.ReadRows("velvet_clean_real_oracle.jsonl").ToDictionary(r => r.GetProperty("name").GetString()!);
+        Assert.That(expected, Has.Count.EqualTo(36));
+        Assert.Multiple(() =>
+        {
+            foreach (var row in Rows())
+            {
+                string name = row.GetProperty("name").GetString()!;
+                var real = expected[name];
+                var plain = Run(row);
+                foreach (var (mode, key) in new[] { (VelvetCleanup.Clean, "clean"), (VelvetCleanup.VeryClean, "very_clean") })
+                {
+                    Assert.That(Strings(real.GetProperty("differ").GetProperty(key)), Is.EqualTo(new[] { "Log" }), name);
+                    var files = Strings(real.GetProperty("files").GetProperty(key));
+                    var report = Run(row, mode);
+                    foreach (var (file, text, plainText) in new[]
+                    {
+                        ("stats.txt", report.StatsText, plain.StatsText), ("LastGraph", report.LastGraphText, plain.LastGraphText), ("Graph2", report.Graph2Text, plain.Graph2Text),
+                        ("velvet_asm.afg", report.AmosText, plain.AmosText), ("contig-alignments.psa", report.AlignmentsText, plain.AlignmentsText),
+                    })
+                        Assert.That(text, Is.EqualTo(files.Contains(file) ? plainText : null), $"{name} -{key} {file}");
+                    Assert.That(report.LowCoverageContigs, Is.EqualTo(plain.LowCoverageContigs), $"{name} -{key} lowCoverageContigs.fa");
+                    Assert.That(report.UnusedReadIds, Is.EqualTo(plain.UnusedReadIds), $"{name} -{key} UnusedReads.fa");
+                }
+            }
+        });
+    }
+
     [Test]
     public void Corpus_HasTheDocumentedShape()
     {

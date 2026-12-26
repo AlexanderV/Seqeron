@@ -42,7 +42,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired (-s). As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
-| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
+| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). As spades.py, a k not smaller than the read length is also dropped from an explicit list (none left = empty result; driverIterationSettings false or mode rna keep the list). |
 | `libraries` | array<object> | Yes | Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default\\|rf\\|ff\\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\\|`hq-mate-pairs`)}. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted by the k-mer coverage model per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
@@ -89,6 +89,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `ambiguousHaplomeThreshold` | number | No | amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter. |
 | `scaffoldGraph` | boolean | No | scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change. |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
+| `keepPreliminarySettings` | boolean | No | mode meta only (default true = spades.py 3.15.5): when the first of the two repeat resolutions has no usable library (no insert size estimate, no PacBio / Nanopore reads), RepeatResolution returns before restoring pe_params and the second one runs with prelim_pe (scaffolding_mode old, no overlap removal, no coordinated coverage); false = the second one always runs with the meta pe.params. |
 
 ## Output Schema
 
@@ -108,6 +109,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 | Code | Message |
 |------|---------|
+| — | ArgumentException: "Invalid kmer coverage histogram", as SPAdes (`CHECK_FATAL_ERROR` in `kmer_coverage_model.cpp`): in a k iteration no (k+1)-mer occurs more than 10 times (default, isolate, plasmid and careful runs, with any `coverageCutoff`; not `mode` sc / meta / rna), unless both `coverageBound` and `meanCoverage` replace the model and no coverage cut-off is used |
 | — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); also ArgumentException (paths): a dataset whose only reads belong to `mate-pairs` (`--mp`) libraries (`spades.py`: "you should specify at least one unpaired, paired-end, or high-quality mate-pairs library!", R22b F1842); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; a library whose insert size + deviation does not exceed k + 2 (SPAdes aborts) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range |
 

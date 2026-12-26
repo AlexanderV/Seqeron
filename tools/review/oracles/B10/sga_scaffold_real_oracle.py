@@ -193,4 +193,5 @@ def main():
     for t, (eq, df, fl) in res.items():
         print(f"{t}: equal {eq}, different {df}, real program failed {fl}")
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1433,3 +1433,29 @@ Oracle: apt spades 3.15.5 `-t 1`. Comparison port before / port after / binary o
 - default / `--sc` of repeat-rich simulated transcript sets: `default big_3`, `default big_7`, `sc big_3`, `sc err_4` had strand/order differences before, equal after.
 - `--rna` (F3456): 182 short-read sets and 260 long-read / contig sets, all three transcript files byte-equal (before R35a two short-read sets, `big 9` / `big 10`, and `fl par 10` differed).
 - Final sweep: 56 default / `--sc` cases with corrected nucleotides, contigs, scaffolds and aligned-pair counts all equal the binary. Existing `Spades|BayesHammer` tests 332/332.
+
+## Audit round 16 (F3900-F3902): unfittable coverage histogram, k list, mode of the two-step stages
+
+Source (v3.15.5, read as text): `coverage_model/kmer_coverage_model.cpp` (`CHECK_FATAL_ERROR(cov_.size() > 10, ...)`; `nlopt::opt::optimize` with only `roundoff_limited` caught), `stages/genomic_info_filler.cpp` (the model runs unless `uneven_depth`), `projects/spades/pipeline.cpp` (`GenomicInfoFiller` not added for metagenomic pipelines), `spades_pipeline/stages/spades_stage.py` (`generateK`: `RL <= max(K)` keeps `k < RL`, explicit lists included).
+
+Oracle: apt spades 3.15.5 `--only-assembler -t 1`, `tools/review/oracles/B10/spades_coverage_abort_real.py` -> `spades_coverage_abort_real.jsonl.gz`:
+- one read repeated n times (maximal (k+1)-mer coverage n): n = 1, 3, 9, 10 exit 21 "Invalid kmer coverage histogram"; n = 11, 12, 20 exit 0 (no contigs);
+- n = 10 aborts with `--careful`, `--isolate`, `--plasmid`, `--disable-rr`, `--cov-cutoff 2`, `--cov-cutoff auto`; `--sc` exits 0; 200 bp genome with 3 reads of 100 bp: the same;
+- coverage deep enough at k = 21 but not at k = 41 (4 sets): abort in the K41 stage;
+- 50-base reads with `-k 21,55`: "K-mer sizes were set to [21]"; `-k 55`, and 21-base reads with `-k 21`: exit 0, no contigs.
+Port: abort / no abort and the contig set equal on every row of the fixture.
+
+## Round 16 (p4): held-out sweeps after F3700-F3703; F4051 (`--meta` second repeat resolution)
+
+Real `spades.py` 3.15.5 (apt, `-t 1`), `tools/review/oracles/B10/spades_r36_sweep.py`, port compared stage by stage.
+
+| sweep | cases | equal |
+|---|---|---|
+| `--meta` (seeds 2000-2047) | 48 | 45 before F4051, 48 after |
+| `--meta` (seeds 3000-3059, run after the fix) | 60 | 60 |
+| `--meta --nanopore` with error-bearing long reads (seeds 2101-2112) | 12 | 12 |
+| `--meta` with BayesHammer (seeds 2201-2208) | 8 | 8 |
+| `--plasmid --only-assembler` (seeds 2000-2119; headers, sequences, order, k list) | 114 completed by the binary | 114 |
+| BayesHammer before `--plasmid` (seeds 2301-2340, paired-end cases; contigs) | 28 | 28 |
+
+**F4051 (defect, meta default changes).** Seeds 2031, 2038, 2042: `before_rr` and `first_pe_contigs` equal, `contigs` / `scaffolds` fragmented in the port (seed 2031: real 1699 / 1699 / 950, port 1262 / 950 / 376 / 376 / 171). The same three differ with the tree before F3700. Cause, read in `projects/spades/repeat_resolving.cpp`: for the preliminary stage `pe_params = *prelim_pe_params`, then `if (no_valid_libs && !use_single_reads) return;` before the restoring assignment. The real log of the second phase shows "Will not use new long read scaffolding algorithm in this mode" and "Overlaps will not be removed". The insert size itself is equal (299.314 / 25.191, 229 pairs). The older `meta` corpus had no row with a skipped first phase. Rows frozen in `spades_r36_meta_real.jsonl.gz`.
