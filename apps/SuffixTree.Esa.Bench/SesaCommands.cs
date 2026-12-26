@@ -87,7 +87,7 @@ internal static class SesaCommands
         }
     }
 
-    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null, IngestConfig? Ingest = null, bool Internal = false, string? CancelPhase = null, int CancelAfterMs = 0, bool ProgressRows = false)
+    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null, IngestConfig? Ingest = null, bool Internal = false, string? CancelPhase = null, int CancelAfterMs = 0, bool ProgressRows = false, CollectionSections Derived = CollectionSections.None)
     {
         /// <summary>
         /// Work package S2.12: <c>sesa build</c> builds through the public <see cref="EsaIndexBuilder"/>, so that the gates measure the facade, for everything that the facade can express (threads, PSI, RMQ, fsync, the scratch directory, the input kinds). The experiment-only flags have no
@@ -129,7 +129,7 @@ internal static class SesaCommands
         string device = "vda";
         int threads = 4, pairs = 3;
         long scaleN = 0;
-        bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false, internalPath = false, progressRows = false;
+        bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false, internalPath = false, progressRows = false, docArray = false, docCount = false, docBits = false;
         string? cancelPhase = null;
         int cancelAfterMs = 0;
         int? lcpTupleBytes = null;
@@ -159,6 +159,9 @@ internal static class SesaCommands
                 case "--scale-n": scaleN = long.Parse(value, Inv); break;
                 case "--psi": psi = bool.Parse(value); break;
                 case "--rmq": rmq = bool.Parse(value); break;
+                case "--doc-array": docArray = bool.Parse(value); break; // S3.8: the derived document sections of a separated FASTA collection
+                case "--doc-count": docCount = bool.Parse(value); break;
+                case "--doc-bits": docBits = bool.Parse(value); break;
                 case "--fsync": fsync = bool.Parse(value); break;
                 case "--sparse": sparse = bool.Parse(value); break;
                 case "--cold": cold = bool.Parse(value); break;
@@ -186,7 +189,7 @@ internal static class SesaCommands
         if (input is null || work is null) throw new ArgumentException("--input and --work are required");
         Directory.CreateDirectory(work);
         var ingest = new IngestConfig(format, new FastaOptions { CaseFold = caseFold, NPolicy = nPolicy, Records = records, RecordTable = recordTable }, stream, chunk);
-        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest, internalPath, cancelPhase, cancelAfterMs, progressRows);
+        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest, internalPath, cancelPhase, cancelAfterMs, progressRows, (docArray ? CollectionSections.DocArray : 0) | (docCount ? CollectionSections.DocCount : 0) | (docBits ? CollectionSections.DocBits : 0));
         if (scratch is not null)
         {
             if (scratch != "none") Directory.CreateDirectory(scratch);
@@ -373,6 +376,7 @@ internal static class SesaCommands
             ScaleN = c.ScaleN,
             IncludePsi = c.Psi,
             IncludeRmq = c.Rmq,
+            DerivedSections = c.Derived,
             Fsync = c.Fsync,
             MeasureRss = c.MeasureRss,
             // the lean settings of the cache tests of E7 (section 8 of RESULTS-E7.md: --budget-mb 64 --ph5-budget-mb 24 --spill-kb 16 --tuple-kb 8 --b2-workers 2), which cut RssAnon by more than half
@@ -439,7 +443,7 @@ internal static class SesaCommands
                         }, null, c.CancelAfterMs, Timeout.Infinite);
                     }
                 });
-                var build = new EsaBuildOptions { Threads = c.Threads, IncludePsi = c.Psi, IncludeRmq = c.Rmq, Fsync = c.Fsync, ScratchDirectory = c.ScratchOrWork };
+                var build = new EsaBuildOptions { Threads = c.Threads, IncludePsi = c.Psi, IncludeRmq = c.Rmq, IncludeDocArray = (c.Derived & CollectionSections.DocArray) != 0, IncludeDocCount = (c.Derived & CollectionSections.DocCount) != 0, IncludeDocBits = (c.Derived & CollectionSections.DocBits) != 0, Fsync = c.Fsync, ScratchDirectory = c.ScratchOrWork };
                 try
                 {
                     pub = EsaIndexBuilder.Build(input!, target, build, progress, cts.Token);

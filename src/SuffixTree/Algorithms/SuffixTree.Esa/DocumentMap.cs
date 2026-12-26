@@ -18,13 +18,15 @@ public sealed class DocumentMap
     private readonly EsaSuffixTree _tree;
     private readonly DocMapReader _docs;
     private readonly char? _separator;
+    private readonly DocBitsView? _bits;
 
-    /// <summary>The map over a record table: <paramref name="tree"/> is what guards the memory that <paramref name="docs"/> reads.</summary>
-    internal DocumentMap(EsaSuffixTree tree, DocMapReader docs, char? separator)
+    /// <summary>The map over a record table: <paramref name="tree"/> is what guards the memory that <paramref name="docs"/> reads; <paramref name="bits"/> is the section <c>DOCBITS</c> of the container, or null.</summary>
+    internal DocumentMap(EsaSuffixTree tree, DocMapReader docs, char? separator, DocBitsView? bits = null)
     {
         _tree = tree;
         _docs = docs;
         _separator = separator;
+        _bits = bits;
     }
 
     /// <summary>The document map of a tree over a container, or null when there is none (an in-memory tree, or a container built without a record table).</summary>
@@ -41,7 +43,7 @@ public sealed class DocumentMap
         if (file is null) return null;
         CollectionSection? collection = CollectionSection.Open(file);
         DocMapReader? docs = DocMapReader.Open(file);
-        return docs is null ? null : new DocumentMap(tree, docs, collection?.Separator);
+        return docs is null ? null : new DocumentMap(tree, docs, collection?.Separator, DerivedViews.OpenBits(file));
     }
 
     /// <summary>The number of documents (at least 1).</summary>
@@ -68,6 +70,9 @@ public sealed class DocumentMap
 
     /// <summary>The separator letter between two consecutive documents, or null for a container built without one (the legacy form).</summary>
     public char? Separator => _separator;
+
+    /// <summary>True when the container holds the section <c>DOCBITS</c> (work package S3.8): <see cref="DocumentOf(long)"/> and <see cref="DocumentOf(long, out long)"/> are then one rank in the bit vector of the starts, read in place, instead of a binary search over the starts; the answers are the same. Does not throw.</summary>
+    public bool HasDocBits => _bits is not null;
 
     /// <summary>The name of document <paramref name="document"/> (the header of its record, after <c>&gt;</c>; any text, the separator letter included).</summary>
     /// <param name="document">The index, 0 to <see cref="Count"/> - 1.</param>
@@ -116,7 +121,7 @@ public sealed class DocumentMap
     public long DocumentOf(long position)
     {
         using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
-        return Find(position, out _);
+        return _bits is null ? Find(position, out _) : FindByBits(position, needOffset: false, out _);
     }
 
     /// <summary>The document that owns the letter at <paramref name="position"/> and the offset of the letter in it, or -1 (and offset -1) when no document does (a separator position): a binary search over the starts.</summary>
@@ -128,7 +133,7 @@ public sealed class DocumentMap
     public long DocumentOf(long position, out long offset)
     {
         using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
-        return Find(position, out offset);
+        return _bits is null ? Find(position, out offset) : FindByBits(position, needOffset: true, out offset);
     }
 
     /// <summary>The position in the text of the letter at <paramref name="offset"/> of document <paramref name="document"/>.</summary>
@@ -157,6 +162,25 @@ public sealed class DocumentMap
         long start = _docs.Start(document);
         if (document + 1 >= _docs.Count) return _docs.TextLength - start;
         return _docs.Start(document + 1) - start - (_separator is null ? 0 : 1);
+    }
+
+    /// <summary>The document of a position by the rank bit vector <c>DOCBITS</c> (O(1)): -1 for a separator position (the bit after it is a start), else the number of starts at or before the position less one; the offset costs one read of the record table.</summary>
+    private long FindByBits(long position, bool needOffset, out long offset)
+    {
+        long n = _docs.TextLength;
+        if ((ulong)position >= (ulong)n) throw new ArgumentOutOfRangeException(nameof(position), position, string.Create(CultureInfo.InvariantCulture, $"the position is outside the text of {n} letters"));
+        long document = _bits!.Colour(position);
+        if (document < 0)
+        {
+            offset = -1;
+            return -1;
+        }
+
+        offset = 0;
+        if (!needOffset) return document;
+        offset = position - _docs.Start(document);
+        if (offset < 0) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the DOCBITS section puts the position {position} in document {document}, which starts at {_docs.Start(document)}: the file is damaged"));
+        return document;
     }
 
     /// <summary>The last document whose start is at or before the position, and the offset in it when the position is one of its letters.</summary>

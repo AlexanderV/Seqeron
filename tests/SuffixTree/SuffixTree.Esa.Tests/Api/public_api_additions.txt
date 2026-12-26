@@ -20,6 +20,11 @@
 [SuffixTree.Esa] C SuffixTree.Esa.WideMatch(System.Int64 PositionInText, System.Int64 PositionInQuery, System.Int64 Length)
 [SuffixTree.Esa] F SuffixTree.Esa.CollectionIndex.DefaultCountingBudgetBytes : System.Int64 = 280000000 const
 [SuffixTree.Esa] F SuffixTree.Esa.CollectionIndex.MaxListedDocuments : System.Int64 = 8388608 const
+[SuffixTree.Esa] F SuffixTree.Esa.CollectionSections.DocArray : SuffixTree.Esa.CollectionSections = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.CollectionSections.DocBits : SuffixTree.Esa.CollectionSections = 4 const
+[SuffixTree.Esa] F SuffixTree.Esa.CollectionSections.DocCount : SuffixTree.Esa.CollectionSections = 2 const
+[SuffixTree.Esa] F SuffixTree.Esa.CollectionSections.None : SuffixTree.Esa.CollectionSections = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.CollectionSections.value__ : System.Int32
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Bwt : SuffixTree.Esa.EsaBuildPhase = 6 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Checksums : SuffixTree.Esa.EsaBuildPhase = 9 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Create : SuffixTree.Esa.EsaBuildPhase = 1 const
@@ -35,6 +40,8 @@
 [SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.Packed : SuffixTree.Esa.EsaChildCodec = 1 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.Tagged : SuffixTree.Esa.EsaChildCodec = 0 const
 [SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.EsaDerivedSections.DefaultBuildBudgetBytes : System.Int64 = 280000000 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaDerivedSections.MaxDocuments : System.Int64 = 4294967294 const
 [SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.Keep : SuffixTree.Esa.FastaNPolicy = 0 const
 [SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.Reject : SuffixTree.Esa.FastaNPolicy = 1 const
 [SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.value__ : System.Int32
@@ -72,6 +79,10 @@
 [SuffixTree.Esa] F SuffixTree.Esa.WideMatching.MaxSortedHitsPerStart : System.Int64 = 8388608 const
 [SuffixTree.Esa] I SuffixTree.Esa.CollectionHit : System.IEquatable`1[SuffixTree.Esa.CollectionHit]
 [SuffixTree.Esa] I SuffixTree.Esa.CollectionMatch : System.IEquatable`1[SuffixTree.Esa.CollectionMatch]
+[SuffixTree.Esa] I SuffixTree.Esa.CollectionSections : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.CollectionSections : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.CollectionSections : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.CollectionSections : System.ISpanFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildOptions : System.IEquatable`1[SuffixTree.Esa.EsaBuildOptions]
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IComparable
 [SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IConvertible
@@ -163,6 +174,13 @@
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.Equals(System.Object obj) : System.Boolean virtual
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.GetHashCode() : System.Int32 virtual
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.AddDocArraySection(System.String path, System.Boolean fsync = True, System.Int64 budgetBytes = 280000000, System.Threading.CancellationToken cancellation = null) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.AddDocBitsSection(System.String path, System.Boolean fsync = True, System.Threading.CancellationToken cancellation = null) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.AddDocCountSection(System.String path, System.Boolean fsync = True, System.Int64 budgetBytes = 280000000, System.Threading.CancellationToken cancellation = null) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.DocArrayBuildBytes(System.Int64 textLength) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.DocCountBuildBytes(System.Int64 textLength, System.Int64 documents) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.MaxDocArrayTextLength(System.Int64 budgetBytes = 280000000) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaDerivedSections.MaxDocCountBuildDocuments(System.Int64 textLength, System.Int64 budgetBytes = 280000000) : System.Int64 static
 [SuffixTree.Esa] M SuffixTree.Esa.EsaIndexBuilder.Build(SuffixTree.Esa.IIndexInput input, System.String target, SuffixTree.Esa.EsaBuildOptions options = null, System.IProgress`1[SuffixTree.Esa.EsaBuildProgress] progress = null, System.Threading.CancellationToken cancellation = null) : SuffixTree.Esa.EsaBuildResult static
 [SuffixTree.Esa] M SuffixTree.Esa.EsaRmqWriter.AddRmqSection(System.String path, System.Boolean fsync = True, System.Threading.CancellationToken cancellation = null) : System.Int64 static
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64]
@@ -291,6 +309,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionHit.StrandOffset : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionIndex.Documents : SuffixTree.Esa.DocumentMap { get }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionIndex.IsLegacy : System.Boolean { get }
+[SuffixTree.Esa] P SuffixTree.Esa.CollectionIndex.Sections : SuffixTree.Esa.CollectionSections { get }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionIndex.Separator : System.Nullable`1[System.Char] { get }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.Document : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.ForwardQueryStart : System.Int64 { get init }
@@ -300,10 +319,14 @@
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionMatch.Strand : SuffixTree.Esa.Strand { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionSeedFinder.Options : SuffixTree.Esa.SeedOptions { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Count : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.HasDocBits : System.Boolean { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Separator : System.Nullable`1[System.Char] { get }
 [SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.TextLength : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.ChildCodec : System.Nullable`1[SuffixTree.Esa.EsaChildCodec] { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Fsync : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludeDocArray : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludeDocBits : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludeDocCount : System.Boolean { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludePsi : System.Boolean { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludeRmq : System.Boolean { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Resume : System.Boolean { get init }
@@ -402,6 +425,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionHit : struct readonly
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionIndex : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionMatch : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.CollectionSections : enum
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionSeedFinder : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.DocumentMap : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildOptions : class sealed
@@ -410,6 +434,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildResult : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildSeconds : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaChildCodec : enum
+[SuffixTree.Esa] T SuffixTree.Esa.EsaDerivedSections : class static
 [SuffixTree.Esa] T SuffixTree.Esa.EsaIndexBuilder : class static
 [SuffixTree.Esa] T SuffixTree.Esa.EsaRmqWriter : class static
 [SuffixTree.Esa] T SuffixTree.Esa.FastaNPolicy : enum

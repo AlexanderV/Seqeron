@@ -261,6 +261,13 @@ internal sealed unsafe class SesaFile : IDisposable
     /// <exception cref="InvalidDataException">The section does not describe a collection of this container.</exception>
     internal void CheckCollectionEntry() => _ = CollectionSection.Open(this);
 
+    /// <summary>
+    /// The entries of the derived sections (<c>DOCARRAY</c>, <c>DOCCOUNT</c>, <c>DOCBITS</c>; work package S3.8) checked as <see cref="DerivedEntries.Open"/> checks them: at most one of each kind, optional, with a CRC, the counts, widths, parameters and length that the layout of the kind gives for this text and this number of
+    /// documents, and a <c>COLLECTION</c> section beside them. The Sections level calls it, as it calls <see cref="CheckCollectionEntry"/>; the Structure level also checks the content (<see cref="DerivedSectionChecks.Verify"/>); a reader that attaches a section checks the entry again. A container without them passes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">An entry does not describe a derived section of this container.</exception>
+    internal void CheckDerivedEntries() => _ = DerivedEntries.Open(this);
+
     private SesaSection? RmqEntry()
     {
         SesaSection? rmq = null;

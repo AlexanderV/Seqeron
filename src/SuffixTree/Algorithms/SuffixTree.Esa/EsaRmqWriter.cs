@@ -110,7 +110,7 @@ public static class EsaRmqWriter
         return sectionLength;
     }
 
-    private static void Rollback(SafeFileHandle file, long size)
+    internal static void Rollback(SafeFileHandle file, long size)
     {
         try
         {
@@ -122,7 +122,7 @@ public static class EsaRmqWriter
         }
     }
 
-    private static void WriteBackup(string backup, byte[] page, bool fsync)
+    internal static void WriteBackup(string backup, byte[] page, bool fsync)
     {
         using var stream = new FileStream(backup, FileMode.Create, FileAccess.Write, FileShare.None);
         stream.Write(page);
@@ -131,7 +131,7 @@ public static class EsaRmqWriter
 
     /// <summary>The header page that a crash left unreadable in the write of the page is put back from its copy (the data that the interrupted call appended are cut off by the caller); null when the copy is not a page either, or when it does not
     /// describe this file (<see cref="SectionsMatch"/>).</summary>
-    private static (SesaHeader, List<SesaSection>)? Restore(SafeFileHandle file, string backup, byte[] page, bool fsync)
+    internal static (SesaHeader, List<SesaSection>)? Restore(SafeFileHandle file, string backup, byte[] page, bool fsync)
     {
         byte[] old = File.ReadAllBytes(backup);
         if (old.Length != SesaFormat.PageBytes) return null;
@@ -167,7 +167,7 @@ public static class EsaRmqWriter
         return true;
     }
 
-    private static void ReadExactly(SafeFileHandle file, Span<byte> buffer, long offset)
+    internal static void ReadExactly(SafeFileHandle file, Span<byte> buffer, long offset)
     {
         int done = 0;
         while (done < buffer.Length)
@@ -178,7 +178,7 @@ public static class EsaRmqWriter
         }
     }
 
-    private static void WriteZeros(SafeFileHandle file, long from, long count)
+    internal static void WriteZeros(SafeFileHandle file, long from, long count)
     {
         if (count <= 0) return;
         RandomAccess.Write(file, new byte[count], from);
@@ -188,7 +188,7 @@ public static class EsaRmqWriter
     /// The header and the table of a header page, or null (with the reason) when the page is not one that this writer reproduces byte for byte: the magic, the version, the table and the CRC-32C as the reader validates them, then the page encoded again
     /// from what was read must be the page itself (so that no field that the writer does not know is lost by the rewrite).
     /// </summary>
-    private static (SesaHeader, List<SesaSection>)? TryParse(byte[] page, out string? why)
+    internal static (SesaHeader, List<SesaSection>)? TryParse(byte[] page, out string? why)
     {
         ReadOnlySpan<byte> p = page;
         why = null;
@@ -259,7 +259,7 @@ public static class EsaRmqWriter
     }
 
     /// <summary>The sections lie inside the file, after the header page, and the last one ends at the file size of the header (so that what lies past it is not described by the table).</summary>
-    private static void CheckLayout(List<SesaSection> sections, long fileSize)
+    internal static void CheckLayout(List<SesaSection> sections, long fileSize)
     {
         long end = SesaFormat.PageBytes;
         foreach (SesaSection s in sections)

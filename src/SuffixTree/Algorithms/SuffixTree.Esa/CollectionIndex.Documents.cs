@@ -1,4 +1,5 @@
 using System.Globalization;
+using SuffixTree.Esa.External;
 
 namespace SuffixTree.Esa;
 
@@ -75,7 +76,8 @@ public sealed partial class CollectionIndex
             return Distinct(pattern, mode, alphabet, 0, default, out _);
         }
 
-        PackedCounts counts = Counts();
+        DocCountView? stored = _derived?.Count;
+        PackedCounts? counts = stored is null ? Counts() : null; // with the section DOCCOUNT the pass is not run and its budget does not apply
         char[]? rented = null;
         try
         {
@@ -91,8 +93,8 @@ public sealed partial class CollectionIndex
                 return Distinct(pattern, mode, alphabet, 0, default, out _);
             }
 
-            if (hasForward) return StoredCount(counts, forwardLo, forwardHi);
-            return hasBackward ? StoredCount(counts, backwardLo, backwardHi) : 0;
+            if (hasForward) return StoredCount(counts, stored, forwardLo, forwardHi);
+            return hasBackward ? StoredCount(counts, stored, backwardLo, backwardHi) : 0;
         }
         finally
         {
@@ -112,7 +114,7 @@ public sealed partial class CollectionIndex
     {
         using EsaSuffixTree.WideReadScope scope = _tree.EnterReaders();
         RequireSeparated("Counting the documents of a pattern by the colour-counting pass");
-        _ = Counts();
+        if (_derived?.Count is null) _ = Counts(); // the section DOCCOUNT holds the counts: there is no pass to run
     }
 
     /// <summary>
@@ -212,6 +214,7 @@ public sealed partial class CollectionIndex
     {
         EsaIndex index = _tree.Index;
         if (!index.TryMatch(searched, out long lo, out long hi)) return true;
+        if (_derived?.Array is { } array) return ScanArray(array, lo, hi, marks, epoch, skip, output, ref distinct, ref written);
         DocumentLocator? locator = Locator();
         bool filter = _separator is null;
         long m = searched.Length;
@@ -225,6 +228,28 @@ public sealed partial class CollectionIndex
             {
                 long document = DocumentOf(chunk[i], locator, out long offset, out long length);
                 if (filter && offset + m > length) continue;
+                if (marks[document] == epoch) continue;
+                marks[document] = epoch;
+                if (distinct++ < skip || output.IsEmpty) continue;
+                output[written++] = document;
+                if (written == output.Length) return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Reads the slice <c>[lo, hi]</c> of the section <c>DOCARRAY</c>: the documents of the ranks, in the order of the slice, which is the order in which <see cref="ScanSlice"/> meets them; false when <paramref name="output"/> is full.</summary>
+    private static bool ScanArray(DocArrayView array, long lo, long hi, uint[] marks, uint epoch, long skip, Span<long> output, ref long distinct, ref int written)
+    {
+        Span<uint> chunk = stackalloc uint[(int)Math.Min(Chunk, hi - lo + 1)];
+        for (long rank = lo; rank <= hi;)
+        {
+            Span<uint> part = chunk[..(int)Math.Min(chunk.Length, hi - rank + 1)];
+            array.CopyTo(rank, part);
+            rank += part.Length;
+            foreach (uint document in part)
+            {
                 if (marks[document] == epoch) continue;
                 marks[document] = epoch;
                 if (distinct++ < skip || output.IsEmpty) continue;
@@ -264,7 +289,7 @@ public sealed partial class CollectionIndex
     private NotSupportedException CountingRefused(long n, long r, long bytes)
         => new(string.Create(CultureInfo.InvariantCulture, $"counting the documents of a pattern for {r} documents over {n} letters needs {bytes} bytes (the counts take {PackedCounts.BitsFor(r)} bits a rank, the pass 0.133 bytes a letter and 8 bytes a document), more than the {_budget} bytes that this CollectionIndex may use; the largest number of documents at this length is {MaxCountingDocuments(n, _budget)}: list the documents with ListDocuments, or split the collection"));
 
-    private long StoredCount(PackedCounts counts, long lo, long hi)
+    private long StoredCount(PackedCounts? counts, DocCountView? stored, long lo, long hi)
     {
         if (lo == hi) return 1;
         EsaIndex index = _tree.Index;
@@ -272,7 +297,7 @@ public sealed partial class CollectionIndex
         bool lastChild = after < index.Lcp[lo];
         long first = index.Child.FirstLIndex(lo, hi, lastChild);
         if (first <= lo || first > hi) throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"the first l-index {first} of the interval [{lo}, {hi}] is not inside it: the child table is damaged"));
-        return counts.Get(first);
+        return stored is not null ? stored.Get(first) : counts!.Get(first);
     }
 
     private readonly struct StoreCounts(PackedCounts counts) : IColourSink

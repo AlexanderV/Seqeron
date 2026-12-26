@@ -11,7 +11,7 @@ public enum EsaChildCodec
 }
 
 /// <summary>
-/// The options of <see cref="EsaIndexBuilder.Build"/>. Every property has a default that is right for a build on a machine of four cores; none of them changes the container that is built, except <see cref="IncludePsi"/>, <see cref="IncludeRmq"/> and <see cref="ChildCodec"/>,
+/// The options of <see cref="EsaIndexBuilder.Build"/>. Every property has a default that is right for a build on a machine of four cores; none of them changes the container that is built, except <see cref="IncludePsi"/>, <see cref="IncludeRmq"/>, <see cref="IncludeDocArray"/>, <see cref="IncludeDocCount"/>, <see cref="IncludeDocBits"/> and <see cref="ChildCodec"/>,
 /// which say what the container holds (the same input and the same three give the same bytes whatever the threads, the resume or the scratch directory).
 /// </summary>
 public sealed record EsaBuildOptions
@@ -56,6 +56,15 @@ public sealed record EsaBuildOptions
 
     /// <summary>The default (false): no RMQ section. True: the container holds the pyramid of the LCP array (the optional section kind 9, about 0.13 bytes per letter) so that a reader serves <c>Parent</c>, <c>Lcp</c>, <c>Lca</c> and the suffix link without building it. Not combined with <see cref="Resume"/>.</summary>
     public bool IncludeRmq { get; init; }
+
+    /// <summary>The default (false): no <c>DOCARRAY</c> section. True: the container of a <i>separated collection</i> (a FASTA input with <see cref="FastaOptions.Separator"/>) holds the document of the suffix at every rank, <c>ceil(log2 r)</c> bits a rank (work package S3.8), written by the build before it publishes the container, so that <see cref="CollectionIndex.ListDocuments"/> reads a slice of it. A legacy input (no separator) and <see cref="Resume"/> are refused by name; the container is the same bytes that <see cref="EsaDerivedSections.AddDocArraySection"/> gives a finished container.</summary>
+    public bool IncludeDocArray { get; init; }
+
+    /// <summary>The default (false): no <c>DOCCOUNT</c> section. True: the container of a separated collection holds the number of distinct documents of every lcp-interval (<c>ceil(log2 (r + 1))</c> bits a rank), so that <see cref="CollectionIndex.CountDocuments"/> reads it in place and runs no pass. A collection with more documents than <see cref="EsaDerivedSections.MaxDocCountBuildDocuments"/> allows, a legacy input and <see cref="Resume"/> are refused by name, before the container is created.</summary>
+    public bool IncludeDocCount { get; init; }
+
+    /// <summary>The default (false): no <c>DOCBITS</c> section. True: the container of a separated collection holds the rank bit vector of the starts of the documents (0.133 bytes a letter), so that <see cref="DocumentMap.DocumentOf(long)"/> is one rank instead of a binary search. A legacy input and <see cref="Resume"/> are refused by name.</summary>
+    public bool IncludeDocBits { get; init; }
 
     /// <summary>The codec of the child table; null (the default) takes <see cref="EsaChildCodec.Tagged"/> up to 2^30 - 1 letters and <see cref="EsaChildCodec.Packed"/> above. <see cref="EsaChildCodec.Tagged"/> for a longer text is refused (<see cref="NotSupportedException"/>).</summary>
     public EsaChildCodec? ChildCodec { get; init; }

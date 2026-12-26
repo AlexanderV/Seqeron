@@ -58,6 +58,12 @@ internal sealed record SesaBuildOptions
     /// </summary>
     internal bool IncludeRmq { get; init; }
 
+    /// <summary>
+    /// The derived document sections to write (work package S3.8: <c>DOCARRAY</c>, <c>DOCCOUNT</c>, <c>DOCBITS</c>; optional, <c>REQUIRED</c> clear): after the container is complete and before it is published the build appends them to the temporary container with <see cref="DerivedSectionWriter"/>
+    /// (the same bytes that <see cref="EsaDerivedSections"/> gives a finished container). They need a FASTA input with a separator and are refused by name, right after pass 1, when the collection is too large for the budget; not combined with <see cref="Resume"/>. None by default: the container is then byte for byte what the build wrote before.
+    /// </summary>
+    internal CollectionSections DerivedSections { get; init; }
+
     /// <summary>X of the difference cover (nominal; a Singer period nearby is used unless <see cref="ExactPeriod"/>: 993 for the default 1024).</summary>
     internal int Period { get; init; } = 1024;
 
@@ -406,6 +412,7 @@ internal static class SesaBuilder
         ArgumentOutOfRangeException.ThrowIfNegative(options.RssAnonCapMb);
         if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("the file layouts are little endian");
         if (options.IncludeRmq && options.Resume) throw new ArgumentException("the RMQ section is not written by a resumable build (the stage records know nothing of it)", nameof(options));
+        if (options.DerivedSections != CollectionSections.None && options.Resume) throw new ArgumentException("the derived document sections are not written by a resumable build (the stage records know nothing of them)", nameof(options));
         string target = Path.GetFullPath(targetPath);
         string directory = Path.GetDirectoryName(target) ?? ".";
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException($"the directory of {targetPath} does not exist");
@@ -477,6 +484,7 @@ internal static class SesaBuilder
         long docMapRecords = table?.Count ?? 0, docMapNames = table?.NamesBytes ?? 0, docMapLength = table?.PayloadLength ?? 0;
         uint docMapCrc = table?.Crc ?? 0;
         CollectionInfo? collection = ingest.Collection; // a FASTA input with a separator (work package S3.6): the COLLECTION section behind DOCMAP
+        if (options.DerivedSections != CollectionSections.None) CheckDerived(options, n, collection); // S3.8: refused by name before the container is created, whatever the size of the collection
         Hook(SesaHooks.Scanned);
         options.BetweenPasses?.Invoke();
         ChildCodec childCodec = ChildCodecFor(n, options.ChildCodec);
@@ -730,6 +738,16 @@ internal static class SesaBuilder
             cancellation.ThrowIfCancellationRequested(); // the last place at which a request is honoured: from here the container is published
             container.Dispose();
             container = null;
+            long finalSize = placed.FinalLength;
+            IReadOnlyList<SesaSection> finalSections = sections;
+            if (options.DerivedSections != CollectionSections.None)
+            {
+                // S3.8: the derived sections are appended to the complete temporary container and the header page is rewritten, before the rename publishes it (the lock of the target is held)
+                DerivedSectionWriter.Outcome derived = DerivedSectionWriter.Add(tmp, options.DerivedSections, options.Fsync, EsaDerivedSections.DefaultBuildBudgetBytes, cancellation);
+                finalSize = derived.FileSize;
+                finalSections = derived.Sections;
+            }
+
             File.Move(tmp, target, overwrite: true);
             published = true;
             DeleteDirectoryQuietly(scratch);
@@ -746,9 +764,9 @@ internal static class SesaBuilder
                 N = n,
                 Sigma = info.Sigma,
                 Bits = info.Bits,
-                FileSize = placed.FinalLength,
-                Header = header,
-                Sections = sections,
+                FileSize = finalSize,
+                Header = header with { FileSize = finalSize },
+                Sections = finalSections,
                 LcpKind = placed.Kind,
                 OverflowCount = placed.OverflowCount,
                 NodeCount = lcp.Scan.NodeCount,
@@ -1036,6 +1054,19 @@ internal static class SesaBuilder
         }
         _ = infoLength;
         return sections;
+    }
+
+    /// <summary>
+    /// The pre-flight of the derived sections (work package S3.8), right after pass 1 of the input and before the container is created: the input must be a separated collection (a FASTA input with <see cref="FastaOptions.Separator"/> and at least one record), and
+    /// the collection must fit the budget of the passes (<see cref="EsaDerivedSections.CheckBuild"/>), refused by name.
+    /// </summary>
+    /// <exception cref="ArgumentException">The input is no separated collection.</exception>
+    /// <exception cref="NotSupportedException">The collection needs more than the budget.</exception>
+    internal static void CheckDerived(SesaBuildOptions options, long textLength, CollectionInfo? collection)
+    {
+        CollectionSections kinds = options.DerivedSections;
+        if (collection is not { } info) throw new ArgumentException("the derived document sections describe a separated collection: the input has no documents to separate (a FASTA input read with FastaOptions.Separator and with at least one record is needed)", nameof(options));
+        EsaDerivedSections.CheckBuild(kinds, textLength, info.Documents, EsaDerivedSections.DefaultBuildBudgetBytes, (kinds & CollectionSections.DocBits) != 0);
     }
 
     /// <summary>BUILD_INFO is written into a room of fixed size that the layout reserved before it was known (4,096 bytes); a text that would overrun it would overwrite the next section, so it is refused.</summary>

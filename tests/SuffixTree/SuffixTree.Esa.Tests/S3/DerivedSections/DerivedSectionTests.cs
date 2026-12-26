@@ -181,6 +181,13 @@ public class DerivedSectionTests
         Assert.That(SesaOracle.FromBytes(DerivedBuild.Of(dir, Known, null, CollectionSections.None, tag: "l").Container).VersionMinor, Is.EqualTo(1), "a record table and no separator: 1.1");
     }
 
+    private static string Scratch(TempDir dir)
+    {
+        string path = dir.Sub("scratch");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
     private static EsaSuffixTree Open(TempDir dir, byte[] image, EsaValidationLevel level)
     {
         string path = dir.File("x" + Guid.NewGuid().ToString("N")[..8] + ".sesa");
@@ -217,18 +224,23 @@ public class DerivedSectionTests
 
         // refused by name, before any allocation of the pass: a budget of exactly the bytes is accepted, one byte less is refused
         using var dir = new TempDir();
-        string[] docs = [new string('A', 40_000), "ACGT", "CGT", new string('C', 40_000)];
-        IngestBuild.Built plain = CollectionSupport.Build(dir, docs, '#', tag: "p");
-        long text = SesaOracle.FromBytes(plain.Container).TextLen;
+        var rng = new SplitMix64(0x5338_0099UL);
+        string Letters(int count) => string.Create(count, rng, static (span, g) => { for (int i = 0; i < span.Length; i++) span[i] = "ACGT"[g.NextInt(4)]; });
+        string[] docs = [Letters(500_000), Letters(500_000)];
+        string input = dir.File("big.fa"), plainTarget = dir.File("plain.sesa");
+        File.WriteAllBytes(input, CollectionSupport.Fasta(docs));
+        _ = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), plainTarget, new EsaBuildOptions { Fsync = false, ScratchDirectory = Scratch(dir) });
+        byte[] plainBytes = File.ReadAllBytes(plainTarget);
+        long text = SesaOracle.FromBytes(plainBytes).TextLen;
         long needArray = EsaDerivedSections.DocArrayBuildBytes(text), needCount = EsaDerivedSections.DocCountBuildBytes(text, docs.Length);
         string copy = dir.File("copy.sesa");
-        File.Copy(plain.Target, copy);
+        File.Copy(plainTarget, copy);
         long before = GC.GetAllocatedBytesForCurrentThread();
         NotSupportedException refused = Assert.Throws<NotSupportedException>(() => EsaDerivedSections.AddDocArraySection(copy, fsync: false, budgetBytes: needArray - 1))!;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.That(allocated, Is.LessThan(needArray / 2), "the refusal comes before the bit vector of the pass is allocated");
         Assert.That(refused.Message, Does.Contain(text.ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Contain(needArray.ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Contain((needArray - 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Contain("DOCBITS"), "names n, the bytes, the budget and the way out");
-        Assert.That(File.ReadAllBytes(copy), Is.EqualTo(plain.Container), "a refused call leaves the container as it was");
+        Assert.That(File.ReadAllBytes(copy), Is.EqualTo(plainBytes), "a refused call leaves the container as it was");
         Assert.That(File.Exists(copy + ".header.bak"), Is.False);
         Assert.That(EsaDerivedSections.AddDocArraySection(copy, fsync: false, budgetBytes: needArray), Is.GreaterThan(0), "a budget of exactly the bytes is accepted");
 
@@ -417,7 +429,7 @@ public class DerivedSectionTests
         Assert.That(Directory.EnumerateFileSystemEntries(dir.Path).Select(Path.GetFileName).Order(), Is.EqualTo(new[] { "in.fa", "index.sesa", "t.txt" }), "no lock, temporary file, staging file or scratch directory is left");
 
         // the same options on a separated input build the container with the sections, through the public builder
-        EsaBuildResult result = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), target, new EsaBuildOptions { IncludeDocArray = true, IncludeDocCount = true, IncludeDocBits = true, Fsync = false, ScratchDirectory = dir.Sub("scratch") });
+        EsaBuildResult result = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), target, new EsaBuildOptions { IncludeDocArray = true, IncludeDocCount = true, IncludeDocBits = true, Fsync = false, ScratchDirectory = Scratch(dir) });
         Assert.That(result.FormatMinor, Is.EqualTo(2));
         Assert.That(result.ContainerBytes, Is.EqualTo(new FileInfo(target).Length), "the result describes the container that was published, the sections included");
         using EsaSuffixTree tree = CollectionSupport.Open(target);

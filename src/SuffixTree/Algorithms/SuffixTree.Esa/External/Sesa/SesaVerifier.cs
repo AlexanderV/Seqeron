@@ -83,6 +83,7 @@ internal static unsafe class SesaVerifier
         file.CheckRmqEntry(); // S2.5b: an RMQ entry that does not describe the pyramid of the container is damage that this level sees, not a surprise of the first navigation call
         file.CheckDocMapEntry(); // S2.11: so is a DOCMAP entry that does not describe the record table of the container
         file.CheckCollectionEntry(); // S3.6: and a COLLECTION entry (and payload) that does not describe the collection of the container
+        file.CheckDerivedEntries(); // S3.8: and an entry of a derived document section that does not describe the section of this container
         file.SetReport(file.Report with { SectionsSeconds = Seconds(t0), SectionBytesChecksummed = bytes, HardwareCrc = hardware });
     }
 
@@ -123,6 +124,9 @@ internal static unsafe class SesaVerifier
         SesaFormat.KindCounts => "COUNTS",
         SesaFormat.KindDocMap => "DOCMAP",
         SesaFormat.KindCollection => "COLLECTION",
+        SesaFormat.KindDocArray => "DOCARRAY",
+        SesaFormat.KindDocCount => "DOCCOUNT",
+        SesaFormat.KindDocBits => "DOCBITS",
         _ => $"kind {kind}",
     };
 
@@ -135,6 +139,7 @@ internal static unsafe class SesaVerifier
         DocMapReader? docMap = DocMapReader.Open(file);
         docMap?.Verify(); // S2.11: the record table is O(records + names) and independent of the text: checked first, so that a damaged table is refused before the pass over the arrays begins
         if (docMap is not null) CollectionSection.Open(file)?.Verify(file, docMap); // S3.6: the collection is O(documents) random reads of the text, checked before the pass over the arrays as the table is
+        if (docMap is not null) DerivedSectionChecks.Verify(file, docMap); // S3.8: the derived sections: one sequential pass over each payload and O(documents) reads of the record table
         StructureResult result = file.Parsed.Header.PosWidth == 5 ? RunStructure<Pos40<TrustedAccess>>(file) : RunStructure<Pos32<TrustedAccess>>(file);
         file.SetReport(file.Report with { StructureSeconds = Seconds(t0), BitmapBytes = result.BitmapBytes, BufferBytes = result.BufferBytes, SaScans = result.SaScans, ScratchPeakBytes = result.ScratchPeakBytes });
     }

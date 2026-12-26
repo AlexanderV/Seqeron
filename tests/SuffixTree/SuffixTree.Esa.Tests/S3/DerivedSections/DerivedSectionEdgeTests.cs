@@ -164,8 +164,8 @@ public class DerivedSectionEdgeTests
         Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => EsaDerivedSections.MaxDocArrayTextLength(-5))!.ParamName, Is.EqualTo("budgetBytes"));
         using var dir = new TempDir();
         string path = Path(dir, CollectionSupport.Build(dir, Known, '#', tag: "b").Container);
-        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => EsaDerivedSections.AddDocArraySection(path, false, default, 0))!.ParamName, Is.EqualTo("budgetBytes"));
-        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => EsaDerivedSections.AddDocCountSection(path, false, default, -1))!.ParamName, Is.EqualTo("budgetBytes"));
+        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => EsaDerivedSections.AddDocArraySection(path, false, budgetBytes: 0))!.ParamName, Is.EqualTo("budgetBytes"));
+        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => EsaDerivedSections.AddDocCountSection(path, false, budgetBytes: -1))!.ParamName, Is.EqualTo("budgetBytes"));
         Assert.That(EsaDerivedSections.DocArrayBuildBytes(0), Is.EqualTo(StartsBitVector.BytesFor(0)), "an empty text is accepted");
         Assert.That(EsaDerivedSections.MaxDocCountBuildDocuments(long.MaxValue / 4), Is.Zero, "a text that no budget holds");
     }
@@ -280,8 +280,8 @@ public class DerivedSectionEdgeTests
         byte[] plain = File.ReadAllBytes(path);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        Assert.Throws<OperationCanceledException>(() => EsaDerivedSections.AddDocArraySection(path, false, cancelled.Token));
-        Assert.Throws<OperationCanceledException>(() => EsaDerivedSections.AddDocCountSection(path, false, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => EsaDerivedSections.AddDocArraySection(path, false, cancellation: cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => EsaDerivedSections.AddDocCountSection(path, false, cancellation: cancelled.Token));
         Assert.That(File.ReadAllBytes(path), Is.EqualTo(plain), "a cancelled call leaves the container as it was");
         Assert.That(Directory.EnumerateFiles(dir.Path).Select(System.IO.Path.GetFileName).Where(f => f!.StartsWith("e", StringComparison.Ordinal) || f.Contains(".bak") || f.Contains(".stage")).Count(), Is.EqualTo(1), "and no copy of the header page and no staging file");
         long first = EsaDerivedSections.AddDocBitsSection(path, false);
@@ -373,8 +373,7 @@ public class DerivedSectionEdgeTests
         IngestBuild.Built built = DerivedBuild.Of(dir, Known, '#', CollectionSections.DocCount, tag: "x");
         byte[] image = built.Container;
         OracleSection s = SesaOracle.FromBytes(image).Get(DerivedKinds.DocCount);
-        image[(int)s.Offset + 0] = 0xFF; // entries 0 .. 2 of three bits become 7, 7, 3: above r = 4 at entry 0 and 1
-        image[(int)s.Offset + 1] |= 0x01;
+        image[(int)s.Offset + 2] |= 0xE0; // the entry 7 (bits 21 to 23: the first l-index of the interval of "B", which held 2) becomes 7, above r = 4
         string path = Path(dir, image); // the CRC of the section no longer matches: the Header level opens it all the same
         using EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Header);
         CollectionIndex index = CollectionIndex.Open(tree);
@@ -391,7 +390,7 @@ public class DerivedSectionEdgeTests
         Assert.That(legacy.Message, Does.Contain("COLLECTION").Or.Contain("separat"));
         Assert.That(legacy.Message, Does.Contain("FastaOptions.Separator"));
         string separated = Path(dir, CollectionSupport.Build(dir, Known, '#', tag: "n").Container);
-        NotSupportedException budget = Assert.Throws<NotSupportedException>(() => EsaDerivedSections.AddDocCountSection(separated, false, default, 100))!;
+        NotSupportedException budget = Assert.Throws<NotSupportedException>(() => EsaDerivedSections.AddDocCountSection(separated, false, budgetBytes: 100))!;
         string m = budget.Message;
         Assert.That(m, Does.Contain("4 documents").And.Contain("9 letters").And.Contain("100").And.Contain("ListDocuments"));
         Assert.That(m, Does.Contain(EsaDerivedSections.DocCountBuildBytes(9, 4).ToString(System.Globalization.CultureInfo.InvariantCulture)));
