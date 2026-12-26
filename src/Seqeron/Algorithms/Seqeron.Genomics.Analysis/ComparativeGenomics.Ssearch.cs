@@ -283,11 +283,14 @@ public static partial class ComparativeGenomics
             }
         }
 
-        // calc_fpercent_id(): single-precision arithmetic (it decides the second decimal of ties); -100 without pairs.
-        double percent = pairs == 0 ? -100.0 : 100f * ((float)identical / pairs);
+        double percent = FastaPercentIdentity(identical, pairs);
         return new SsearchAlignment(queryId, subjectId, percent, pairs, pairs - identical, gaps,
             a.QueryStart + 1, a.QueryEnd, a.SubjectStart + 1, a.SubjectEnd, score, eValue, bitScore);
     }
+
+    // calc_fpercent_id(): single-precision arithmetic (it decides the second decimal of ties); -100 without aligned pairs.
+    private static double FastaPercentIdentity(int identical, int length) =>
+        length == 0 ? -100.0 : 100f * ((float)identical / length);
 
     // FASTA 36.3.8i also counts U against * as an identity (observed on ssearch36 for every pair of B Z X J O U * and
     // residues; the two are the only unequal letters it does so for).

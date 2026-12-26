@@ -300,7 +300,7 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 - `Alignment/SequenceAssembler.cs:1140` — **resolved by B10 F63** (2026-12-03): `KmerEnumerator`/`CountKmersSpan`; new Substring k-mer loops added later in `SequenceAssembler.Pebble.cs:~83`, `.MultiK.cs:~108/111`, `.Quake.cs:~165` are tracked in §23 (A19-9)
 - `Alignment/ApproximateMatcher.cs:342`
 - `Annotation/GenomeAnnotator.cs:798`
-- `Analysis/ComparativeGenomics.cs:527,1291`
+- `Analysis/ComparativeGenomics.cs:527,1291` — **closed by B18 sweep** (2026-12-26): similarity delegates to `KmerAnalyzer.JaccardSimilarity`/`ContainmentIndex`; the remaining loops build a word → position index (`IsSignificantSimilarity`, no canonical position index) and feed the `SuffixTree` (dot plot): **LEGIT** (B18.md "Duplication sweep")
 - ~~`Analysis/SequenceComplexity.cs:169,375`~~ — **resolved** (verified 2026-12-22, B04 R6-WP4): no `Substring(i,k)` k-mer loop remains in `SequenceComplexity*.cs`; LC, k-mer entropy and DUST count through `KmerAnalyzer.CountKmers` (:145, :393, :883; B04 dedup sweep 1)
 - `Analysis/SequenceStatistics.cs:776`
 - `Metagenomics/MetagenomicsAnalyzer.cs:223,380` (canonical k-mers, ACGT filter)

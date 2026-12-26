@@ -146,12 +146,17 @@ public static partial class ComparativeGenomics
         return codes;
     }
 
-    // revcomp(): gc_nt complement of the codes.
+    // gc_nt: the code of the IUPAC complement (SequenceExtensions.GetComplementBase) of every residue code.
+    private static readonly byte[] FastaDnaComplement =
+    [
+        0, .. FastaDnaAlphabet.Select(c => (byte)(FastaDnaAlphabet.IndexOf(SequenceExtensions.GetComplementBase(c)) + 1)),
+    ];
+
+    // revcomp()
     private static byte[] ReverseComplementFastaDna(byte[] sequence)
     {
-        ReadOnlySpan<byte> complement = [0, 4, 3, 2, 1, 1, 7, 6, 11, 9, 10, 8, 13, 12, 15, 14, 16];
         var reversed = new byte[sequence.Length];
-        for (int i = 0; i < sequence.Length; i++) reversed[i] = complement[sequence[sequence.Length - 1 - i]];
+        for (int i = 0; i < sequence.Length; i++) reversed[i] = FastaDnaComplement[sequence[sequence.Length - 1 - i]];
         return reversed;
     }
 
@@ -364,8 +369,7 @@ public static partial class ComparativeGenomics
         }
 
         int length = columns - gaps;
-        // calc_fpercent_id(): single-precision arithmetic; -100 without aligned pairs.
-        double percent = length == 0 ? -100.0 : 100f * ((float)identical / length);
+        double percent = FastaPercentIdentity(identical, length);
         int n0 = query.Length;
         int queryStart = reverse ? n0 - a.QueryStart : a.QueryStart + 1;
         int queryEnd = reverse ? n0 - a.QueryEnd + 1 : a.QueryEnd;
