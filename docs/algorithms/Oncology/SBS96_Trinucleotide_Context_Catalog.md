@@ -88,7 +88,7 @@ C>A) [3].
 | threePrime | char | required | reference base 3' of the mutation | A/C/G/T, case-insensitive |
 | variants | IEnumerable<(char,char,char,char)> | required | SBS variants (5', ref, alt, 3') | each a valid substitution |
 | variants | IEnumerable<(string Contig, int Position, string ReferenceAllele, string AlternateAllele)> | required | called variants for the overload of §4.4 (contig, 1-based position, alleles) | non-null; alleles non-null |
-| referenceSequence | Func<string, long, long, string?> | required | reference bases of (contig, start, end), 1-based inclusive, null for an unknown contig (§4.4) | non-null |
+| referenceSequence | Func<string, long, long, string?> | required | reference bases of (contig, start, end), 1-based inclusive; null or a `KeyNotFoundException` for an unknown contig, fewer bases at the end of a contig (§4.4) | non-null |
 
 ### 3.2 Output / Return Value
 
@@ -147,15 +147,23 @@ indels, doublet (DBS), and multi-base substitutions belong to other catalogues a
 
 | Step | Rule of the original | Reported as |
 |------|----------------------|-------------|
-| Contig | unknown contig → "is not supported by the selected reference genome" | `UnsupportedContig` |
+| Contig | unknown contig → "is not supported by the selected reference genome"; looked up first, whatever the position is | `UnsupportedContig` |
 | Alleles | one upper-case A/C/G/T on both sides is a substitution; two bases on both sides are split into two substitutions at `position` and `position + 1`; anything else (indel, `-`, multi-allelic `A,T`, longer alleles) goes to the indel catalog and is **not** counted as skipped | `NotASingleBaseSubstitution` |
 | Alleles | lower case or `N` → "The ref/mutation base is not recognized" | `UnrecognisedReferenceAllele`, `UnrecognisedAlternateAllele` |
 | Alleles | reference equals alternate | `ReferenceEqualsAlternate` |
 | Duplicates | a record identical to the previous accepted record → "duplicate single base substitution" (only immediate repetitions) | `DuplicateSubstitution` |
-| Context | the five bases `position − 2 … position + 2` must be readable, so the first two and the last two bases of a contig are never counted | `PositionOutOfRange` |
+| Context | the five bases `position − 2 … position + 2` must be readable, so the first two and the last two bases of a contig are never counted; the same for positions outside of the contig, e.g. 0 (a telomere in VCF) | `PositionOutOfRange` |
 | Context | the reference base must equal the genome base | `ReferenceMismatch` |
 | Context | every base of the pentanucleotide must be A/C/G/T — the outer two included, although the 96-channel label does not contain them (the original fails to find its 6144-channel key and logs "There appears to be an error in this line") | `AmbiguousContext` |
 | Doublets | substitutions at adjacent positions are counted in the DBS catalog **and** stay in the SBS catalog (both of them) | counted |
+
+The reference can be an indexed FASTA file. `IndexedFasta.Fetch` has a fourth, optional parameter and therefore goes into a lambda:
+
+```csharp
+using FileStream file = File.OpenRead("genome.fa");
+var fasta = new IndexedFasta(file, IndexedFasta.ReadFai(File.ReadAllText("genome.fa.fai")));
+var build = OncologyAnalyzer.Build96ContextCatalog(variants, (contig, start, end) => fasta.Fetch(contig, start, end));
+```
 
 `Classified` has the channel of every counted substitution, as the `seqInfo` files of the original
 (`output/vcf_files/SNV/<contig>_seqinfo.txt`). The original can stop with an `IndexError` while it writes these files, when two
@@ -250,7 +258,7 @@ the repository suffix tree is not applicable to this unit.
 
 Single-base substitutions only. The four-character overload takes the flanking bases from the caller; the
 variant overload (§4.4) resolves them through a reference callback, which the caller backs with a FASTA index
-(`IndexedFasta.Fetch`) or any other source. Neither reads a file itself. Doublet (DBS) and indel (ID) catalogs
+(`IndexedFasta`, example in §4.4) or any other source. Neither reads a file itself. Doublet (DBS) and indel (ID) catalogs
 are not built.
 The catalog is unnormalised counts, not genome-frequency-normalised proportions; pass it to
 `NormalizeToTrinucleotideFrequencies` (deconstructSigs semantics) before direct comparison against COSMIC reference

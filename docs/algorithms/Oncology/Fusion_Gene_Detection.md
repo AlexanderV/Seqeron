@@ -367,6 +367,7 @@ Behaviour of the reference that looks unintended, reproduced and locked by the e
 | `get_boundaries_of_biggest_gene` | Lowest start and highest end of all genes, not the bounds of the biggest one | `read_through` looks at a larger region where genes overlap |
 | `calculate_intronic_fraction` | The bases behind the last exon do not count, and a gene without exons has the fraction 0 | A dummy gene counts as fully exonic |
 | `filter_marginal_read_through` | Read-through events between two intergenic regions are skipped before they are counted | The printed number of remaining events is too low; so is the returned one |
+| `filter_marginal_read_through` | The positions in the donor and in the acceptor are set in one `else if` chain, so only one of them is computed; the other keeps its start value 1, which counts as marginal | One breakpoint within the outer 1 % of its gene is enough. The comment in the source asks for both |
 
 Check: 9 000 random cases (GTF files with overlapping genes on both strands, several isoforms, genes with one identifier on two strands, coordinate-sorted and gene-sorted files; split reads, pairs and single-end fragments on known, viral and intergenic regions), all steps in the order of `main()`, from the GTF file and the alignments only:
 34 074 134 compared values (genes, exons, genes and strands of the alignments, filters, fragment length, every field and list of the events in their order), no difference. 52 of the cases are stored in `arriba_find_fusions_oracle.txt.gz`. The iteration order was also compared with a C++ program for up to 100 000 elements.
@@ -634,8 +635,10 @@ calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDe
 OncologyAnalyzer.StarChimericJunctionFile file = OncologyAnalyzer.ReadStarChimericJunctions(File.ReadLines("Chimeric.out.junction"));
 OncologyAnalyzer.FusionGeneAnnotation genes = OncologyAnalyzer.BuildFusionGeneAnnotation(GffParser.ParseFile("ref_annot.gtf"));
 IReadOnlyDictionary<string, OncologyAnalyzer.GeneSpan> spans = OncologyAnalyzer.GetFusionGeneSpans(genes);
+using FileStream genome = File.OpenRead("ref_genome.fa");
+var fasta = new IndexedFasta(genome, IndexedFasta.ReadFai(File.ReadAllText("ref_genome.fa.fai")));
 OncologyAnalyzer.StarFusionPrediction prediction = OncologyAnalyzer.PredictStarFusionCandidates(file.Junctions, genes,
-    new OncologyAnalyzer.StarFusionPredictOptions(ReferenceSequence: (contig, start, end) => /* bases start..end, 1-based; null = unknown contig */));
+    new OncologyAnalyzer.StarFusionPredictOptions(ReferenceSequence: (contig, start, end) => fasta.Fetch(contig, start, end)));
 IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(prediction.Candidates, options: new OncologyAnalyzer.FusionFilterOptions(
     TotalRnaSeqFragments: file.TotalFragments ?? 0, GeneSpanLookup: gene => spans[gene]));
 ```

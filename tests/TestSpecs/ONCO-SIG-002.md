@@ -539,3 +539,7 @@ F194: `SingularValueDecomposition` (start values of the `Nndsvd` start) had two 
 change). For 96 channels the two limits leave no gap. Found by the property test in one of its later runs, not in the run with ten times the cases; `SingularValueDecomposition_Tests.Compute_ValueBelowTheLimitOfTheRotations_IsZeroWithoutVectors` holds it.
 
 The mutation check of WP36 is described in ONCO-FUSION-001.
+
+## Addendum 2026-12-26 (B23 WP37)
+
+`NameDeNovoSignatures_CountsInLetters` also has a signature that is null, in the first and in a later place and for the overload with a prefix: `ArgumentException` (F197). Before the change the first place gave a `NullReferenceException` and a later one a named signature without weights.

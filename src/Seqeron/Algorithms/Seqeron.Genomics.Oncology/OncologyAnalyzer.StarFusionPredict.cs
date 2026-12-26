@@ -57,7 +57,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Options of <see cref="PredictStarFusionCandidates"/>; the defaults are those of STAR-Fusion.</summary>
     /// <param name="ReferenceSequence">
     /// Returns the forward-strand bases of <c>(chromosome, start, end)</c> (1-based, inclusive, chromosome as in the junction file) for the breakpoint dinucleotides and entropies. At the end of a contig it returns
-    /// the bases that exist (the start is never below 1, but can lie behind the end of the contig); <see langword="null"/> = unknown contig. Without it the four columns stay empty and <c>DetectFusions</c> cannot apply the RT-artifact filter.
+    /// the bases that exist (the start is never below 1, but can lie behind the end of the contig); <see langword="null"/> or a <see cref="KeyNotFoundException"/> = unknown contig. Without it the four columns stay empty and <c>DetectFusions</c> cannot apply the RT-artifact filter.
     /// </param>
     /// <param name="AreGenesSimilar">Stands for <c>blast_pairs.idx</c> of the genome library: whether two gene symbols are listed as similar. Asked in both orders. <see langword="null"/> = no pair is.</param>
     /// <param name="SimilarRegions">
@@ -740,7 +740,7 @@ public static partial class OncologyAnalyzer
             // 15 exonic and 2 intronic bases in genome order. `samtools faidx` returns nothing for a region that starts at 0 and fails for a negative start.
             bool exonFirst = left == side.Forward;
             long start = exonFirst ? side.Position - StarBreakpointAnchorLength + 1 : side.Position - 2, end = start + StarBreakpointAnchorLength + 1;
-            string bases = start < 1 ? string.Empty : reference(side.Chromosome, start, end)
+            string bases = start < 1 ? string.Empty : FetchReferenceBases(reference, side.Chromosome, start, end)
                 ?? throw new ArgumentException($"The reference callback does not know the contig {side.Chromosome}.");
             if (bases.Length > end - start + 1)
             {

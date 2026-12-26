@@ -18,7 +18,7 @@ public static partial class OncologyAnalyzer
     {
         /// <summary>
         /// The reference has no such contig ("… is not supported by the selected reference genome. Skipping this
-        /// mutation."): the reference callback returned <see langword="null"/>.
+        /// mutation."): the reference callback returned <see langword="null"/> or threw <see cref="KeyNotFoundException"/>.
         /// </summary>
         UnsupportedContig = 0,
 
@@ -175,11 +175,12 @@ public static partial class OncologyAnalyzer
     /// Order only matters for the duplicate rule.
     /// </param>
     /// <param name="referenceSequence">
-    /// Returns the forward-strand reference bases of <c>(contig, start, end)</c>, 1-based and inclusive, or
-    /// <see langword="null"/> when the contig is unknown — the delegate of
-    /// <c>FusionTranscriptOptions.ReferenceSequence</c> and of <c>IndexedFasta.Fetch</c>. A shorter string
-    /// than asked for means the contig ends there. Lower-case (soft-masked) bases are read as upper case, which is
-    /// what the reference files of SigProfilerMatrixGenerator contain.
+    /// Returns the forward-strand reference bases of <c>(contig, start, end)</c>, 1-based and inclusive. For an unknown contig it
+    /// returns <see langword="null"/> or throws <see cref="KeyNotFoundException"/>. A shorter string than asked for means the contig
+    /// ends there; the start is never below 1, but can lie behind the end of the contig. So an indexed FASTA file is given as
+    /// <c>(contig, start, end) =&gt; fasta.Fetch(contig, start, end)</c>
+    /// (<see cref="Seqeron.Genomics.IO.IndexedFasta.Fetch(string, long, long, bool)"/>); because of its optional parameter the method itself is no such delegate.
+    /// Lower-case (soft-masked) bases are read as upper case, which is what the reference files of SigProfilerMatrixGenerator contain.
     /// </param>
     /// <returns>The catalog and the report of what was skipped.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -286,7 +287,8 @@ public static partial class OncologyAnalyzer
 
             // convertVCF: the contig is looked up in the genome manifest before anything else, and a record on an
             // unknown contig still becomes the "previous line" of the duplicate rule.
-            if (referenceSequence(contig, position, position) is null)
+            int known = Math.Max(position, 1);
+            if (FetchReferenceBases(referenceSequence, contig, known, known) is null)
             {
                 Skip(Sbs96SkipReason.UnsupportedContig);
                 previous = variant;
@@ -327,7 +329,7 @@ public static partial class OncologyAnalyzer
             for (int b = 0; b < bases; b++)
             {
                 string? channel = Sbs1536Channel(
-                    contig, position + b, reference[b], alternate[b], referenceSequence, out Sbs96SkipReason why);
+                    contig, (long)position + b, reference[b], alternate[b], referenceSequence, out Sbs96SkipReason why);
                 if (channel is null)
                 {
                     Skip(why);
@@ -362,19 +364,19 @@ public static partial class OncologyAnalyzer
     // bases is N.
     private static string? Sbs1536Channel(
         string contig,
-        int position,
+        long position,
         char reference,
         char alternate,
         Func<string, long, long, string?> referenceSequence,
         out Sbs96SkipReason reason)
     {
         reason = Sbs96SkipReason.PositionOutOfRange;
-        if (position < 3)
+        if (position is < 3 or > int.MaxValue)
         {
             return null;
         }
 
-        string? window = referenceSequence(contig, position - 2, position + 2);
+        string? window = FetchReferenceBases(referenceSequence, contig, position - 2, position + 2);
         if (window is null)
         {
             reason = Sbs96SkipReason.UnsupportedContig;

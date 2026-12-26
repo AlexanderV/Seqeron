@@ -456,3 +456,8 @@ All of them are heavy-tier tests (`Category=Property`, `Fuzzing`, `Metamorphic`)
 | `OncologyArribaFuzzTests` (7 tests), `StarFusionChain_DamagedJunctions_…`, `WriteStarFusionOutputByCell_DamagedTable_…` | damaged annotation, alignments, lists, tables and positions give a complete result or the documented exception | 150 to 3 000 each |
 
 Sensitivity: 16 single changes in the library for the units ONCO-SIG-001, ONCO-SIG-002 and ONCO-FUSION-001 to 003, tested with the 172 heavy-tier cases of WP36 alone; 11 were found at once. Three more needed a stronger assertion: the filters that `recover_genomic_support` brings back, the order of candidates with the same score, and a channel that occurs twice in a signature matrix. With them all three are found. The other two undo F190 and F193: such input is too rare for the number of cases here, and only the unit tests find them. It was not checked which of the changes the unit tests find as well.
+
+## Review 2026-12 (B23 WP37, A6-1, A6-3)
+
+- F195: `PredictStarFusionCandidates_ReferenceCallbackFails_Throws` and `PredictStarFusionCodingEffects_InvalidArguments_Throw` also use a callback that throws `KeyNotFoundException`, as `IndexedFasta.Fetch` does for an unknown contig: `ArgumentException`. Both assertions failed before the change.
+- A6-3 is a text: `IsMarginalReadThrough` was already equal to the original, which looks at one breakpoint only.

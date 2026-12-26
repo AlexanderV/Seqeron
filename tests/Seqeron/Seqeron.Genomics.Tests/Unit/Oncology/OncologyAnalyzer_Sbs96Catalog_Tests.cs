@@ -7,6 +7,8 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
+using Seqeron.Genomics.IO;
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -310,6 +312,91 @@ public class OncologyAnalyzer_Sbs96Catalog_Tests
             ReferenceOf(reference));
         Assert.That(build.Catalog["G[T>C]A"], Is.EqualTo(1));
         Assert.That(build.Substitutions, Is.EqualTo(1));
+    }
+
+    private static IndexedFasta Fasta(params string[] contigs)
+    {
+        byte[] file = Encoding.ASCII.GetBytes(string.Concat(contigs.Select((bases, i) => $">chr{i + 1}\n{bases}\n")));
+        return new IndexedFasta(new MemoryStream(file), IndexedFasta.BuildIndex(new MemoryStream(file)));
+    }
+
+    /// <summary>
+    /// The reference of the documentation, an indexed FASTA file (F195): it throws for an unknown contig and for a start below 1. The reasons are those of SigProfilerMatrixGenerator: the contig is looked up first, then the alleles
+    /// are checked, then <c>start &lt; 3</c> and an index behind the end of the contig give "The position is out of range".
+    /// </summary>
+    [TestCase("chr1", 7, "G", "A", null)]
+    [TestCase("chr1", 3, "A", "G", null)]
+    [TestCase("chr1", 10, "T", "A", null)]
+    [TestCase("chrUn", 7, "G", "A", OncologyAnalyzer.Sbs96SkipReason.UnsupportedContig)]
+    [TestCase("chrUn", 0, "G", "A", OncologyAnalyzer.Sbs96SkipReason.UnsupportedContig)]
+    [TestCase("chr1", 2, "G", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", 1, "G", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", 0, "G", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)] // POS 0 is the telomere in VCF
+    [TestCase("chr1", 0, "G", "G", OncologyAnalyzer.Sbs96SkipReason.ReferenceEqualsAlternate)]
+    [TestCase("chr1", 0, "G", "GA", OncologyAnalyzer.Sbs96SkipReason.NotASingleBaseSubstitution)]
+    [TestCase("chr1", -5, "G", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", int.MinValue, "G", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", 11, "T", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", 13, "T", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", int.MaxValue - 1, "T", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    [TestCase("chr1", int.MaxValue, "T", "A", OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange)]
+    public void ContextCatalogs_WithIndexedFasta_SkipWhatTheReferenceDoesNotHave(string contig, int position, string reference, string alternate, OncologyAnalyzer.Sbs96SkipReason? reason)
+    {
+        IndexedFasta fasta = Fasta("CGATTAGCCTGA");
+        (string, int, string, string)[] variants = [("chr1", 5, "T", "C"), (contig, position, reference, alternate), ("chr1", 9, "C", "A")];
+
+        OncologyAnalyzer.Sbs96CatalogBuild build = OncologyAnalyzer.Build96ContextCatalog(variants, (name, start, end) => fasta.Fetch(name, start, end));
+        OncologyAnalyzer.Sbs1536CatalogBuild build1536 = OncologyAnalyzer.Build1536ContextCatalog(variants, (name, start, end) => fasta.Fetch(name, start, end));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(build.Skipped.Select(s => (s.Contig, s.Position, s.Reason)), Is.EqualTo(reason is { } why ? [(contig, position, why)] : Array.Empty<(string, int, OncologyAnalyzer.Sbs96SkipReason)>()));
+            Assert.That(build.Substitutions, Is.EqualTo(reason is null ? 3 : 2));
+            Assert.That(build.Classified.Select(c => c.PentanucleotideChannel), Does.Contain("AT[T>C]AG").And.Contains("GC[C>A]TG"));
+            Assert.That(build1536.Classified, Is.EqualTo(build.Classified));
+            Assert.That(build1536.Skipped, Is.EqualTo(build.Skipped));
+        });
+    }
+
+    /// <summary>The two halves of a two-base substitution are looked at one by one, also at the ends of a contig and of the numbers.</summary>
+    [TestCase(2, "GA", "CC", new[] { 3 })]
+    [TestCase(0, "GA", "CC", new int[0])]
+    [TestCase(10, "TG", "AA", new[] { 10 })]
+    [TestCase(int.MaxValue, "TG", "AA", new int[0])]
+    public void Build96ContextCatalog_TwoBaseSubstitutionAtTheEnds(int position, string reference, string alternate, int[] counted)
+    {
+        IndexedFasta fasta = Fasta("CGATTAGCCTGA");
+        OncologyAnalyzer.Sbs96CatalogBuild build = OncologyAnalyzer.Build96ContextCatalog([("chr1", position, reference, alternate)], (name, start, end) => fasta.Fetch(name, start, end));
+        Assert.That(build.Classified.Select(c => c.Position), Is.EqualTo(counted));
+        Assert.That(build.Skipped.Select(s => (s.Position, s.Reason)), Is.EqualTo(Enumerable.Repeat((position, OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange), 2 - counted.Length)));
+    }
+
+    /// <summary>The callback is never asked for a start below 1; a failure that does not mean "no such contig" reaches the caller.</summary>
+    [Test]
+    public void Build96ContextCatalog_AsksForPositionsOfTheContigOnly()
+    {
+        var asked = new List<(long Start, long End)>();
+        OncologyAnalyzer.Build96ContextCatalog([("1", -1, "A", "G"), ("1", 0, "A", "G"), ("1", 2, "A", "G"), ("1", 3, "A", "G"), ("1", int.MaxValue, "A", "G")], (_, start, end) =>
+        {
+            asked.Add((start, end));
+            return start > 5 ? "" : "ACATA"[((int)start - 1)..(int)Math.Min(end, 5)];
+        });
+        Assert.That(asked, Has.All.Matches<(long Start, long End)>(a => a.Start >= 1 && a.Start <= a.End));
+        Assert.That(asked, Does.Contain((1L, 5L)).And.Contains((int.MaxValue - 2L, int.MaxValue + 2L)));
+        Assert.Throws<InvalidDataException>(() => OncologyAnalyzer.Build96ContextCatalog([("1", 5, "A", "G")], (_, _, _) => throw new InvalidDataException()));
+    }
+
+    [Test]
+    public void Build96ContextCatalog_ReferenceWithUnusualAnswers_SkipsWithReason()
+    {
+        // bases behind every position: the second half of a two-base substitution would lie behind the largest position a variant can have
+        OncologyAnalyzer.Sbs96CatalogBuild endless = OncologyAnalyzer.Build96ContextCatalog([("1", int.MaxValue, "CC", "TT")], (_, start, end) => new string('C', (int)(end - start + 1)));
+        Assert.That(endless.Classified.Select(v => v.Position), Is.EqualTo(new[] { int.MaxValue }));
+        Assert.That(endless.Skipped.Select(v => v.Reason), Is.EqualTo(new[] { OncologyAnalyzer.Sbs96SkipReason.PositionOutOfRange }));
+
+        // the contig is found at first and not for the context
+        OncologyAnalyzer.Sbs96CatalogBuild lost = OncologyAnalyzer.Build96ContextCatalog([("1", 5, "C", "T")], (_, start, end) => start == end ? "C" : throw new KeyNotFoundException());
+        Assert.That(lost.Skipped.Select(v => v.Reason), Is.EqualTo(new[] { OncologyAnalyzer.Sbs96SkipReason.UnsupportedContig }));
     }
 
     [Test]

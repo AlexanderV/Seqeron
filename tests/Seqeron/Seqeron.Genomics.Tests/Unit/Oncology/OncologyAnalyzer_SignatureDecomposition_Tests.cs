@@ -353,6 +353,9 @@ public class OncologyAnalyzer_SignatureDecomposition_Tests
             Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([.. signatures, new double[96]]));
             Assert.Throws<ArgumentNullException>(() => NameDeNovoSignatures(null!));
             Assert.Throws<ArgumentNullException>(() => NameDeNovoSignatures([], null!));
+            Assert.That(Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([null!]))!.ParamName, Is.EqualTo("signatures"));
+            Assert.That(Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([new double[96], null!]))!.ParamName, Is.EqualTo("signatures"));
+            Assert.That(Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([[1.0], null!], "X"))!.ParamName, Is.EqualTo("signatures"));
         });
     }
 

@@ -113,8 +113,8 @@ All expected values are outputs of the executed originals unless noted.
 | ID | Test Case | Expected Outcome | Evidence |
 |----|-----------|------------------|----------|
 | T1 | 523 synthetic fusions (both strands, antisense, non-template bases, overlapping non-coding genes; 160 random, the others chosen to cover isoform choices, in-frame results and location pairs) | sites, reported isoforms, `reading_frame`, domain column identical | Source 4 |
-| T2 | 3 207 isoform pairs with transcribed 3' bases | sites, `reading_frame`, `peptide_sequence` identical | Source 4 |
-| T3 | 3 240 isoform pairs, 1 254 with coding potential, 99 of the 100 location pairs AGFusion can assign to transcripts with start and stop codon | location classes, coding potential, CDS junctions, effect, CDS and protein identical except the two documented deviations (edge base, last residue), which are checked for their exact size and position | Source 5 |
+| T2 | 3 210 isoform pairs with transcribed 3' bases | sites, `reading_frame`, `peptide_sequence` identical | Source 4 |
+| T3 | 3 246 isoform pairs, 1 256 with coding potential, 99 of the 100 location pairs AGFusion can assign to transcripts with start and stop codon | location classes, coding potential, CDS junctions, effect, CDS and protein identical except the two documented deviations (edge base, last residue), which are checked for their exact size and position | Source 5 |
 | T4 | `Breakpoint` / `CdsBreakpoint` fed to `AnalyzeBreakpoint` / `PredictFusionProtein` | same frame / same protein | API contract |
 | T5 | EML4-ALK E2, E6, E13, E18, E20 ; A20 | InFrame, 5' coding bases 208 / 667 / 1489 / 2056 / 2242, 3' offset 3172 | Source 4 on Ensembl 116, GRCh38 |
 | T6 | EML4-ALK E14, E15, E17 ; A20 | OutOfFrame | Source 4 on Ensembl 116, GRCh38 |
@@ -248,7 +248,7 @@ All expected values are outputs of the executed originals unless noted.
 - F144: `AnalyzeBreakpoint` refuses a site that is no value of `BreakpointSite` (`AnalyzeBreakpoint_UndefinedSite_Throws`).
 
 ## Review 2026-12 (B23 WP33)
-- F174: `FusionTranscriptPair.FusionCdna`, `RetainedFivePrimeCdna`, `RetainedThreePrimeCdna`. Test `ResolveFusionTranscripts_EveryIsoformPairHasTheCdnaOfExecutedAgFusion`: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 240 pairs of isoforms. 269 of them have a breakpoint outside of a transcript (no cDNA
+- F174: `FusionTranscriptPair.FusionCdna`, `RetainedFivePrimeCdna`, `RetainedThreePrimeCdna`. Test `ResolveFusionTranscripts_EveryIsoformPairHasTheCdnaOfExecutedAgFusion`: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 246 pairs of isoforms. 272 of them have a breakpoint outside of a transcript (no cDNA
   in AGFusion, `null` here). The rest is equal, except for the base at the junction that AGFusion loses when the breakpoint is the first base of an exon of the 5' transcript or the last base of an exon of the 3' transcript; the test adds this base to the value of AGFusion and counts the cases.
   `ResolveFusionTranscripts_WithoutReferenceSequence_HasNoCdna`: contract.
 
@@ -282,3 +282,15 @@ All expected values are outputs of the executed originals unless noted.
 | `BuildFusionGeneAnnotation_StopCodonOfMillionsOfBases_IsIgnoredWithoutMemoryForThem` (same class) | F192: a `stop_codon` record with a wrong end is no codon. By hand; Arriba reads no `stop_codon` records | failed before the change (280 MB for 5 000 000 bases) |
 
 200 000 further damaged annotations were resolved in a run outside the test project: no exception, with the heap limited to 1.5 GB. The first run of this scan, before F192, was killed by the system at 10 GB and does not count; the cause is a `stop_codon` record with the end 2147483647 (seeds 112409 and 115014 of `RandomFusionGenes` with 20 % damaged lines: `OutOfMemoryException` at a limit of 2 GB before the change, 0.3 MB after it).
+
+## Review 2026-12 (B23 WP37, A6-1, A6-2, A6-6)
+
+| Tests (`OncologyAnalyzer_FusionTranscripts_Tests`) | Invariant | Source |
+|-------|-----------|-------|
+| `ResolveFusionTranscripts_ReadingFrameToTheLastBaseOfTheIsoform_EqualsArriba` (13 cases) | F196: the 3' part is translated up to the last base of the isoform; the closing `*`, the last residue, and the frame when the 3' part is only the stop codon | executed `harness13.cpp`; 10 cases failed before the change |
+| `ResolveFusionTranscripts_ReadsWithoutIsoform_LeaveOutTheLastBaseAsArriba` (2 cases) | without a 3' isoform the last base of the reads is not translated | executed `harness13.cpp` |
+| `..._EveryIsoformPairHasSiteFrameAndPeptideOfExecutedArriba`, `..._ReportsIsoformsFrameAndDomainsOfExecutedArriba`, `..._WithTranscribedStrands_EqualsExecutedArriba` | the stored values, made again with the corrected driver | 228 peptides, 4 frames of pairs and 2 frames of events changed; the tests failed before the change |
+| `FusionTranscripts_WithIndexedFasta_UnknownContigHasNoSequence` | F195: a real `IndexedFasta` as reference of `ResolveFusionTranscripts` and `BuildFusionGeneAnnotation`; an unknown contig is the same as `null` | contract; failed before the change (`KeyNotFoundException`) |
+| `ResolveFusionTranscripts_CdsStartsAtTheEndOfTheContig_NeedsThreeBasesForTheStartCodon` (6 cases) | F195: a first coding exon of one or two bases at the end of a contig has no start codon; with three bases it has one | executed `harness13.cpp`; with one or two bases on the reverse strand the original stops. The cases with fewer than three bases failed before the change (`ArgumentException`); those with three bases were added for a mutant that survived |
+
+The callbacks of `PredictStarFusionCodingEffects` and `PredictStarFusionCandidates` (ONCO-FUSION-001) report a `KeyNotFoundException` as the documented `ArgumentException` for an unknown contig: one assertion each in `PredictStarFusionCodingEffects_InvalidArguments_Throw` and `PredictStarFusionCandidates_ReferenceCallbackFails_Throws`.

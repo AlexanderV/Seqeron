@@ -250,3 +250,12 @@ Heavy tier; fixed seeds in the fuzz tests, new seeds in every run in the propert
 | `OncologySignatureGreedyFuzzTests.NormalizeToTrinucleotideFrequencies_AnyLabelsAndFactors_…`, `ReadSignatureMatrix_DamagedLines_…` | fractions, or a column entry for every line of the file, or the documented exception | 3 000 each |
 
 F191: the documentation of `ReadSignatureMatrix` (a line that is null) and `Build96ContextCatalog` (a contig or an allele that is null) named `ArgumentNullException`; the code throws `ArgumentException`. The documentation is corrected.
+
+## 13. Addendum 2026-12-26 (B23 WP37): reference from an indexed FASTA file
+
+| Test (`OncologyAnalyzer_Sbs96Catalog_Tests`) | Invariant | Source |
+|------|-----------|--------|
+| `ContextCatalogs_WithIndexedFasta_SkipWhatTheReferenceDoesNotHave` (16 cases, SBS-96 and SBS-1536) | F195: with a real `IndexedFasta` an unknown contig and positions outside of the contig (0, negative, behind the end, the limits of `int`) are skipped with their reason, and the variants before and behind them count | order of the checks and `start < 3` of SigProfilerMatrixGenerator 1.6.0 (source); 9 cases failed before the change |
+| `Build96ContextCatalog_TwoBaseSubstitutionAtTheEnds` (4 cases) | the two halves of a two-base substitution are looked at one by one | same rules; 2 cases failed before the change |
+| `Build96ContextCatalog_ReferenceWithUnusualAnswers_SkipsWithReason` | a position above `int.MaxValue` is out of range also when the callback has bases there; a contig that is lost at the second question is unsupported | contract; added for two mutants that survived |
+| `Build96ContextCatalog_AsksForPositionsOfTheContigOnly` | the callback gets no start below 1 and no end before the start; other exceptions than `KeyNotFoundException` reach the caller | contract |
