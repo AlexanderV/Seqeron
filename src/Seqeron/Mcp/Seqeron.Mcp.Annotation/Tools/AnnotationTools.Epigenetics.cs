@@ -438,7 +438,7 @@ public partial class AnnotationTools
 
     /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
     [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
-    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).")]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Not provided: FRAG/binary BAM input (use parse_alignment_reads for BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text and BAMPE SAM text).")]
     public static CallPeaksResult CallPeaks(
         [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
         [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
@@ -470,7 +470,9 @@ public partial class AnnotationTools
         [Description("Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1")] double broadCutoff = 0.1,
         [Description("Return the cutoff analysis table (--cutoff-analysis); default false")] bool cutoffAnalysis = false,
         [Description("Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false")] bool downSample = false,
-        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null)
+        [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null,
+        [Description("Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes)")] double? ratio = null,
+        [Description("Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false")] bool spmr = false)
     {
         ArgumentNullException.ThrowIfNull(treatment);
 
@@ -504,6 +506,8 @@ public partial class AnnotationTools
             CutoffAnalysis = cutoffAnalysis,
             DownSample = downSample,
             Seed = seed,
+            ScalingRatio = ratio,
+            Spmr = spmr,
         };
 
         var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
@@ -524,12 +528,12 @@ public partial class AnnotationTools
             result.UsedTreatmentTotal, result.UsedControlTotal);
     }
 
-    /// <summary>Parse BED / BEDPE / SAM text into call_peaks intervals (MACS3 parsers).</summary>
-    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse BED/BEDPE/SAM Reads (MACS3)", ReadOnly = true)]
-    [Description("Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.")]
+    /// <summary>Parse BED / BEDPE / SAM / ELAND / ELANDMULTI / ELANDEXPORT / BOWTIE / BAMPE text into call_peaks intervals (MACS3 parsers).</summary>
+    [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse Alignment Reads (MACS3 -f formats)", ReadOnly = true)]
+    [Description("Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments from SAM text records: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary BAM is not parsed here.")]
     public static ParsedAlignmentReadsResult ParseAlignmentReads(
-        [Description("File text (BED, BEDPE or SAM)")] string text,
-        [Description("Format: BED, BEDPE or SAM")] string format = "BED")
+        [Description("File text (in the given format; for BAMPE the SAM text of a paired-end BAM)")] string text,
+        [Description("Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE (SAM text)")] string format = "BED")
     {
         ArgumentNullException.ThrowIfNull(text);
         var parsed = (format ?? "").ToUpperInvariant() switch
@@ -537,7 +541,12 @@ public partial class AnnotationTools
             "BED" => EpigeneticsAnalyzer.ParseBedReads(text),
             "BEDPE" => EpigeneticsAnalyzer.ParseBedpeFragments(text),
             "SAM" => EpigeneticsAnalyzer.ParseSamReads(text),
-            _ => throw new ArgumentException("format must be BED, BEDPE or SAM.", nameof(format)),
+            "ELAND" => EpigeneticsAnalyzer.ParseElandReads(text),
+            "ELANDMULTI" => EpigeneticsAnalyzer.ParseElandMultiReads(text),
+            "ELANDEXPORT" => EpigeneticsAnalyzer.ParseElandExportReads(text),
+            "BOWTIE" => EpigeneticsAnalyzer.ParseBowtieReads(text),
+            "BAMPE" => EpigeneticsAnalyzer.ParseSamFragments(text),
+            _ => throw new ArgumentException("format must be BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE.", nameof(format)),
         };
         return new ParsedAlignmentReadsResult(
             parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList(),

@@ -243,7 +243,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
 | `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | `call_peaks` | A | MACS3 callpeak peaks (narrow, summits, broad) from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
-| `parse_alignment_reads` | A | MACS3 BED/BEDPE/SAM text parsers for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
+| `parse_alignment_reads` | A | MACS3 -f text parsers (BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE, BAMPE on SAM text) for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
 | `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
 | `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |

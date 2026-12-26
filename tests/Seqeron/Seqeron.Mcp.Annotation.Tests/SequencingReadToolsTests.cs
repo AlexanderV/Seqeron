@@ -88,6 +88,22 @@ public class SequencingReadToolsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, noLambda: true, broad: true, callSummits: true));
     }
 
+    // macs3 callpeak --ratio / --SPMR: 3 treatment reads vs 1 control read, so the treatment is scaled to the control (pile 3 x 1/ratio).
+    [Test]
+    public void CallPeaks_RatioAndSpmr_Delegate()
+    {
+        var treatment = Enumerable.Range(0, 3).Select(_ => new ReadIntervalDto("chr1", 1000, 1036)).ToList();
+        var control = new[] { new ReadIntervalDto("chr1", 1000, 1036) };
+        double MaxTreatment(double? ratio = null, bool spmr = false) =>
+            AnnotationTools.CallPeaks(treatment, control, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100, pValueCutoff: 0.5,
+                keepAllDuplicates: true, includeTrack: true, ratio: ratio, spmr: spmr).Track!.Max(s => s.Treatment);
+
+        Assert.That(MaxTreatment(), Is.EqualTo(1.0).Within(1e-6));              // library-size ratio 3
+        Assert.That(MaxTreatment(ratio: 1.5), Is.EqualTo(2.0).Within(1e-6));    // 3 / 1.5
+        Assert.That(MaxTreatment(spmr: true), Is.EqualTo(1.0 / 1e-6).Within(1.0)); // control depth 1e-6 million reads
+        Assert.Throws<ArgumentOutOfRangeException>(() => MaxTreatment(ratio: 0));
+    }
+
     [Test]
     public void ParseAlignmentReads_Bed_Bedpe_Sam()
     {
@@ -101,6 +117,30 @@ public class SequencingReadToolsTests
         var sam = AnnotationTools.ParseAlignmentReads("@SQ\tSN:chr1\tLN:1000\nr1\t0\tchr1\t101\t60\t4M\t*\t0\t0\tACGT\tIIII\n", "SAM");
         Assert.That(sam.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr1", 100, 104)));
         Assert.Throws<ArgumentException>(() => AnnotationTools.ParseAlignmentReads("x", "BAM"));
+    }
+
+    [Test]
+    public void ParseAlignmentReads_ElandBowtieAndBampeFormats_DelegateToTheParsers()
+    {
+        const string seq = "ACGTACGTAC"; // 10
+        var eland = AnnotationTools.ParseAlignmentReads($"# h\na\t{seq}\tU0\t1\t0\t0\tchr1.fa\t100\tF\nb\t{seq}\tU1\t0\t1\t0\tchr1.fa\t200\tR\nc\t{seq}\tNM\n", "eland");
+        Assert.That(eland.Reads, Is.EqualTo(new[] { new ReadIntervalDto("chr1", 99, 109), new ReadIntervalDto("chr1", 199, 209, true) }));
+        Assert.That((eland.TagSize, eland.PairedEnd), Is.EqualTo((10, false)));
+
+        var multi = AnnotationTools.ParseAlignmentReads($"a\t{seq}\t1:0:0\tchr2.fa:50F0\nb\t{seq}\t2:0:0\tchr2.fa:5F0,chr2.fa:9R1\n", "ELANDMULTI");
+        Assert.That(multi.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr2", 49, 59)));
+
+        string head = "M\t1\t1\t1\t1\t1\t0\t1\t" + seq + "\tIIIIIIIIII\t";
+        var export = AnnotationTools.ParseAlignmentReads(head + "chr3\tctg\t300\tR\n", "ELANDEXPORT");
+        Assert.That(export.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr3", 299, 309, true)));
+
+        var bowtie = AnnotationTools.ParseAlignmentReads($"r\t-\tchr4\t40\t{seq}\tIIIIIIIIII\t0\t\n", "BOWTIE");
+        Assert.That(bowtie.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr4", 40, 50, true)));
+
+        var bampe = AnnotationTools.ParseAlignmentReads(
+            $"r\t99\tchr1\t101\t60\t10M\t=\t251\t160\t{seq}\t*\nr\t147\tchr1\t251\t60\t10M\t=\t101\t-160\t{seq}\t*\n", "BAMPE");
+        Assert.That(bampe.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr1", 100, 260)));
+        Assert.That((bampe.PairedEnd, bampe.TagSize, bampe.Count), Is.EqualTo((true, 160, 1)));
     }
 
     [Test]

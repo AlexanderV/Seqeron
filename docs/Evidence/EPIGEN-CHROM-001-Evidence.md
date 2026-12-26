@@ -246,6 +246,17 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
   semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
 
+## Audit R3-A1 (B15): `callpeak --ratio` and `--SPMR`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources; compiled objects were not inspected): `Signal/PeakDetect.py` (`__call_peaks_w_control`: `if self.opt.ratio != 1.0:
+  self.ratio_treat2control = self.opt.ratio`, then `treat_scale = 1/ratio` / the control window scales; `__call_peaks_wo_control` ignores it), `Signal/CallPeakUnit.py`
+  (`__write_bedGraph_for_a_chromosome`: `denominator = treat.total/1e6` if `treat_scaling_factor == 1` else `ctrl.total/1e6` when `save_SPMR`; float32 divisor),
+  `Commands/callpeak_cmd.py` (`tocontrol`), `Utilities/OptValidator.py`, the `macs3` CLI script (argparse groups), `macs3 callpeak --help` and `macs3 bdgcmp --help` (`-S`).
+- Finding: `--ratio` is listed under "Obsolete options ... now it won't have any effect" in `--help`, but `PeakDetect.py` applies it and every output changes
+  (checked: `--ratio 2` 16 -> 12 peaks, `--ratio 0.5` -> 75 peaks on one simulated set); the library follows the code and the output.
+- Oracle: `macs3 callpeak -B` on 32 simulated sets (19 `--ratio`, 16 `--SPMR`) and `macs3 bdgcmp -m ppois -S depth` on the 12 SPMR sets with a control;
+  generator `macs3_callpeak_scaling_simulate.py`, data `macs3_callpeak_scaling_oracle.tsv.gz` under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+
 ## Audit R2-A3.6 (B15): `macs3 hmmratac`
 
 - MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
@@ -288,8 +299,18 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Oracle: the jar **built from its Java source** with `javac` (image/BAM libraries replaced by empty stubs; `-noimage`, text input) - no downloaded binary was executed. Sanity: it reproduces the earlier unmodified-jar outputs of the 4-mask/3-mode corpus byte for byte (12 files) and gives the same file for all 8 flag combinations there (96 runs). A new stress corpus (`evalsubset_flags_simulate.py`: 5 states x 300 marks, log-uniform emissions down to 1e-12, noisy bins) makes the full-mark emission products underflow, so the default, `-many` and `-scalebeta` paths give three different confusion matrices; `-lowmem` equals its non-lowmem twin in all 96 runs; `MakeSegmentation` default / `-scalebeta` / `-many` give different state paths.
 - Library result: 96 `EvalSubset` runs (3 modes x 4 masks x 8 combinations) and 4 `MakeSegmentation` flag sets (states and segments of two chromosomes) are byte-/state-equal to the oracle.
 
+## 10c2. Audit R3-A2 (B15): `callpeak -f ELAND | ELANDMULTI | ELANDEXPORT | BOWTIE` and the `-f BAMPE` rule on SAM text
+
+- Sources opened: MACS3 3.1.0 installed `IO/Parser.py` (`ELANDResultParser`, `ELANDMultiParser`, `ELANDExportParser`, `BowtieParser`, `GenericParser.tsize`, `_bam_load_petrack`, `BAMPEParser`), MACS2 2.2.9.1 `IO/Parser.pyx` (`raw.githubusercontent.com/macs3-project/MACS/v2.2.9.1`, ELAND multi format description), `macs3 filterdup --help`.
+- Tag size = MACS3 `tsize()`: the mean of the first 10 positive `tlen_parse_line` results within the first 10000 lines (ELAND/ELANDMULTI: sequence field not all digits, aligned or not; ELANDEXPORT: lines with a position; BOWTIE: every line), integer part; BAMPE: mean fragment length (float32).
+- MACS3 3.1.0 defects observed and not copied: `ELANDMultiParser` raises `TypeError` on every line with 4 or more fields (and compares an int with bytes for the strand); `BowtieParser` aborts on a reference name containing `.fa` and on files with fewer than 10 lines; `_bam_load_petrack` stores `(-1,-1)`-like fragments for single-end / `TLEN 0` records.
+- Oracle: `macs3_callpeak_formats_oracle.tsv.gz` (generator `macs3_callpeak_formats_simulate.py`): 8 cases (ELAND with/without `.fa`, ELANDEXPORT, BOWTIE, ELANDMULTI x2, BAMPE x2), each with the narrowPeak file, tag size, treatment/control totals and the `filterdup --keep-dup all` 5' ends of the treatment file. ELANDMULTI runs MACS3's `-f BED` on the file the documented format denotes; BAMPE runs on a BAM made from the SAM text by samtools.
+- Library result: every case equal (peaks, tag size, totals, all 5' ends / fragments).
+
 ## Change History
 
+- **2026-12-26 (B15 audit R3-A2)**: `callpeak -f ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE` parsers and the BAMPE rule on SAM text (`ParseSamFragments`).
+- **2026-12-26 (B15 audit R3-A1)**: `callpeak --ratio` (`ScalingRatio`) and `--SPMR` (`Spmr`).
 - **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.
 - **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
 - **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.

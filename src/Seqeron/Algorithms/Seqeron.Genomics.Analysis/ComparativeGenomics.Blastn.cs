@@ -75,24 +75,20 @@ public static partial class ComparativeGenomics
         });
 
     /// <summary>NCBI4NA bit mask (A 1, C 2, G 4, T 8) of an IUPAC nucleotide code.</summary>
-    private static int BlastnBaseMask(char c) => c switch
+    private static int BlastnBaseMask(char c)
     {
-        'A' => 1,
-        'C' => 2,
-        'G' => 4,
-        'T' => 8,
-        'R' => 5,
-        'Y' => 10,
-        'M' => 3,
-        'K' => 12,
-        'W' => 9,
-        'S' => 6,
-        'B' => 14,
-        'D' => 13,
-        'H' => 11,
-        'V' => 7,
-        _ => 15,
-    };
+        if (!IupacHelper.IsNucleotideCode(c))
+            return 15;
+
+        int mask = 0;
+        for (int bit = 0; bit < 4; bit++)
+        {
+            if (IupacHelper.MatchesIupac("ACGT"[bit], c))
+                mask |= 1 << bit;
+        }
+
+        return mask;
+    }
 
     /// <summary>
     /// BLASTN column score (<c>blast_stat.c</c> <c>BlastScoreBlkNuclMatrixCreate</c>): non-overlapping codes score the

@@ -89,6 +89,23 @@ public static partial class EpigeneticsAnalyzer
         /// <summary>Also return the pileup, lambda and score track (<c>-B</c> plus <c>bdgcmp -m ppois qpois</c>).</summary>
         public bool IncludeTrack { get; init; }
 
+        /// <summary>
+        /// Signal per million reads (<c>--SPMR</c>): the treatment pileup and control lambda of the <see cref="IncludeTrack"/> track are divided by the
+        /// depth, in millions of reads (fragments), of the library the two tracks were scaled to — the control when the treatment was scaled down to
+        /// it, else the treatment (MACS3 <c>CallerFromAlignments.__write_bedGraph_for_a_chromosome</c>). Only the track values change: the p-/q-scores,
+        /// the peaks and every statistic keep the raw pileup, as in MACS3. No effect without <see cref="IncludeTrack"/>.
+        /// </summary>
+        public bool Spmr { get; init; }
+
+        /// <summary>
+        /// Custom treatment-to-control scaling ratio (<c>--ratio</c>): replaces the library-size ratio (treatment sum / control sum of the pileup
+        /// lengths) that scales the control lambda to the treatment, or the treatment to the control; which of the two is scaled and the background
+        /// lambda still follow the library sizes (<c>--scale-to</c>). <c>null</c> or exactly 1 = the library-size ratio (MACS3 treats 1.0 as "not set").
+        /// No effect without a control. Note: <c>macs3 callpeak --help</c> (3.1.0) lists <c>--ratio</c> as "obsolete ... won't have any effect", but
+        /// <c>PeakDetect.__call_peaks_w_control</c> applies it and the 3.1.0 output changes with it; this follows the code and the output.
+        /// </summary>
+        public double? ScalingRatio { get; init; }
+
         /// <summary>Split every peak at its sub-peak summits (<c>--call-summits</c>); the smoothing length is the minimum peak length.</summary>
         public bool CallSummits { get; init; }
 
@@ -165,7 +182,10 @@ public static partial class EpigeneticsAnalyzer
     public readonly record struct CutoffAnalysisRow(
         double PValueScore, float QValueScore, long PeakCount, long TotalLength, double AverageLength);
 
-    /// <summary>One segment of the treatment / control-lambda track with its scores.</summary>
+    /// <summary>
+    /// One segment of the treatment / control-lambda track with its scores. With <see cref="PeakCallingOptions.Spmr"/> the treatment and lambda values are
+    /// signal per million reads; the p-/q-scores are always those of the raw pileup.
+    /// </summary>
     public readonly record struct PeakTrackSegment(
         string Chromosome, int Start, int End, float Treatment, float Lambda, float PValueScore, float QValueScore);
 
@@ -220,8 +240,9 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Matches <c>macs3 callpeak</c> 3.1.0 with BED / BEDPE input, including <c>--call-summits</c> (sub-peak summits by Savitzky–Golay
     /// smoothing), <c>--broad</c> (strong regions linked through weak ones), <c>--cutoff-analysis</c> and <c>--down-sample --seed</c>
-    /// (<see cref="PeakCallingOptions"/>). Alignment files are parsed by <see cref="ParseBedReads"/>, <see cref="ParseBedpeFragments"/> and
-    /// <see cref="ParseSamReads"/>. Not covered: <c>--ratio</c>, <c>--SPMR</c>, ELAND/Bowtie/FRAG formats; BAM is parsed elsewhere.
+    /// (<see cref="PeakCallingOptions"/>). Alignment text is parsed by the <c>Parse*</c> methods (BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE,
+    /// <see cref="ParseSamFragments(IEnumerable{string})"/> = the BAMPE rule on SAM text). <c>--ratio</c> (<see cref="PeakCallingOptions.ScalingRatio"/>) and <c>--SPMR</c> (<see cref="PeakCallingOptions.Spmr"/>)
+    /// are covered. Not covered: the FRAG format; binary BAM/BAMPE is parsed by the BAM reader of the IO library.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="treatment"/> is null.</exception>
     /// <exception cref="ArgumentException">No treatment or control reads, an invalid interval, or windows inconsistent with d.</exception>
@@ -336,13 +357,19 @@ public static partial class EpigeneticsAnalyzer
         var segments = new List<PeakTrackSegment>();
         if (options.IncludeTrack)
         {
+            // --SPMR: the depth (millions) of the library both tracks were scaled to; a float32 divisor as in MACS3 (treat_scaling_factor == 1 in float32).
+            float depth = 1f;
+            if (options.Spmr)
+                depth = (float)((treatScale == 1f ? usedTreatTotal : usedControlTotal) / 1e6);
             for (int c = 0; c < tracks.Count; c++)
             {
                 var (chromosome, ends, treatValues, lambdaValues) = tracks[c];
                 for (int i = 0; i < ends.Length; i++)
                 {
                     int segmentStart = i == 0 ? 0 : ends[i - 1];
-                    segments.Add(new PeakTrackSegment(chromosome, segmentStart, ends[i], treatValues[i], lambdaValues[i], pScores[c][i], qTable[pScores[c][i]]));
+                    float treatValue = options.Spmr ? treatValues[i] / depth : treatValues[i];
+                    float lambdaValue = options.Spmr ? lambdaValues[i] / depth : lambdaValues[i];
+                    segments.Add(new PeakTrackSegment(chromosome, segmentStart, ends[i], treatValue, lambdaValue, pScores[c][i], qTable[pScores[c][i]]));
                 }
             }
         }
@@ -424,6 +451,8 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentOutOfRangeException(nameof(o), "BroadCutoff must be positive.");
         if (o.Seed is < 0)
             throw new ArgumentOutOfRangeException(nameof(o), "Seed must be >= 0 (or null).");
+        if (o.ScalingRatio is { } ratio && !(ratio > 0 && double.IsFinite(ratio)))
+            throw new ArgumentOutOfRangeException(nameof(o), "ScalingRatio must be a positive finite number (or null).");
     }
 
     private static Dictionary<string, TagSet> BuildTags(List<ReadInterval> reads, bool pairedEnd, string parameterName)
@@ -541,7 +570,8 @@ public static partial class EpigeneticsAnalyzer
         double treatSum = o.PairedEnd ? fragmentLength : treatTotal * d;
         // MACS keeps the control sum in an integer (`control_sum: cython.long`): the paired-end product is truncated.
         double controlSum = o.PairedEnd ? Math.Floor(controlReads * (double)(float)(fragmentLength / treatTotal)) : controlTotal * d;
-        double ratio = treatSum / controlSum;
+        // --ratio replaces the library-size ratio (PeakDetect: `if self.opt.ratio != 1.0: self.ratio_treat2control = self.opt.ratio`).
+        double ratio = o.ScalingRatio is { } custom && custom != 1.0 ? custom : treatSum / controlSum;
         bool toControl = !scaleToTreatment && (o.ScaleToLarge ? treatTotal <= controlReads : treatTotal > controlReads);
 
         float lambdaBg = (float)((toControl ? controlSum : treatSum) / o.EffectiveGenomeSize);
