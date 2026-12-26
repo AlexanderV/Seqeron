@@ -1971,7 +1971,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.AnnotateSVs",
     "docPath": "docs/mcp/tools/annotation/annotate_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1706"
   },
   {
     "tool": "annotate_variant_on_transcripts",
@@ -2216,7 +2216,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.ClusterDiscordantPairs",
     "docPath": "docs/mcp/tools/annotation/cluster_discordant_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L480"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L665"
   },
   {
     "tool": "cluster_genes_by_expression",
@@ -2387,6 +2387,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1106"
   },
   {
+    "tool": "detect_svs",
+    "server": "Annotation",
+    "methodId": "StructuralVariantAnalyzer.DetectSVs",
+    "docPath": "docs/mcp/tools/annotation/detect_svs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs"
+  },
+  {
     "tool": "differential_expression",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
@@ -2468,7 +2475,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FilterSVs",
     "docPath": "docs/mcp/tools/annotation/filter_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1223"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1662"
   },
   {
     "tool": "find_acceptor_branch_point",
@@ -2545,7 +2552,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FindDiscordantPairs",
     "docPath": "docs/mcp/tools/annotation/find_discordant_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L236"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L323"
   },
   {
     "tool": "find_dmrs",
@@ -2748,7 +2755,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.GenotypeSV",
     "docPath": "docs/mcp/tools/annotation/genotype_sv.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1428"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1844"
   },
   {
     "tool": "get_methylation_context",
@@ -2874,7 +2881,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.MergeOverlappingSVs",
     "docPath": "docs/mcp/tools/annotation/merge_overlapping_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1146"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1523"
   },
   {
     "tool": "methylation_from_bisulfite",

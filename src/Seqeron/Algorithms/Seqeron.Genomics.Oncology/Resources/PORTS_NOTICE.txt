@@ -1,0 +1,464 @@
+This product contains C# ports of program code of the projects below: the code was rewritten in C#, and changed where
+the comments and docs/algorithms/Oncology say so. Each section names what was ported, from which file and version,
+into which file of Seqeron.Genomics.Oncology, and gives the licence text of the original. Only sources under BSD and
+MIT licences are listed, so this is not a complete list of what the library follows; programs that were only run or
+read for comparison are left out. LIBSVM_NOTICE.txt, ARRIBA_NOTICE.txt, BIMAS_NOTICE.txt and MHCFLURRY_NOTICE.txt
+cover other parts of this library.
+
+  - Arriba v2.5.1
+  - STAR-Fusion
+  - FusionFilter (submodule of STAR-Fusion)
+  - ctat-genome-lib-builder (submodule of STAR-Fusion)
+  - FusionAnnotator (submodule of STAR-Fusion)
+  - AGFusion 1.5.0
+  - SigProfilerExtractor 1.6.1
+  - SigProfilerAssignment 1.1.6
+  - SigProfilerMatrixGenerator 1.6.0
+  - SciPy 1.18.1, 1.17.1 and 1.5.0
+  - scikit-learn 1.10.0
+  - sigminer 2.4.1
+
+================================================================================
+Arriba v2.5.1
+================================================================================
+
+Source: https://github.com/suhrig/arriba, commit 02bfd7d359130f653bbdad8563bcf3d03ee4b029
+Ported: source/*.cpp and *.hpp (annotation, chimeric alignments, fusion events, filters and recovery stages, coverage,
+  assembly, output, tags, protein domains), scripts/annotate_exon_numbers.sh, convert_fusions_to_vcf.sh,
+  quantify_virus_expression.sh, extract_fusion-supporting_alignments.sh.
+Into: OncologyAnalyzer.Arriba*.cs, OncologyAnalyzer.FusionTranscripts.cs, OncologyAnalyzer.Fusions.cs (reading frame,
+  regression coefficients and rules shared with the filters).
+Licence: The licence of the program code (first part of the LICENSE file). draw_fusions.R, which has another licence,
+  is not ported. The data files of Arriba are named in ARRIBA_NOTICE.txt.
+
+Licence text (unmodified):
+
+The MIT/Expat License
+
+Copyright (C) 2016-2025 Sebastian Uhrig (s.uhrig@dkfz.de)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+STAR-Fusion
+================================================================================
+
+Source: https://github.com/STAR-Fusion/STAR-Fusion, commit b200123caed65bc861ec8d1028b88853ff554ce3
+Ported: util/STAR-Fusion.map_chimeric_reads_to_genes, STAR-Fusion.handle_multimapping_reads, STAR-Fusion.predict,
+  STAR-Fusion.filter, append_breakpoint_junction_info.pl, incorporate_FFPM_into_final_report.pl,
+  filter_by_min_FFPM.pl, filter_likely_RT_artifacts.pl, column_exclusions.pl, sc/starF_partition_final_by_sc.pl; the
+  Perl modules FusionEM.pm, Gene_overlap_check.pm, DelimParser.pm.
+Into: OncologyAnalyzer.Fusions.cs, OncologyAnalyzer.StarFusionPredict.cs, OncologyAnalyzer.StarFusionOutput.cs.
+
+Licence text (unmodified):
+
+Copyright (c) 2015, STAR-Fusion, Broad Institute
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the Broad Institute nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+FusionFilter (submodule of STAR-Fusion)
+================================================================================
+
+Source: https://github.com/FusionFilter/FusionFilter, commit acc3b31efca4e990d11001b58cb0151eb2184f09
+Ported: util/blast_filter.pl, util/promiscuity_filter.pl, util/filter_by_annotation_rules.pl,
+  AnnotFilterRuleLib/AnnotFilterRule.pm (gene and annotation lists in the version of the CTAT human library,
+  Dec152026).
+Into: OncologyAnalyzer.Fusions.cs.
+
+Licence text (unmodified):
+
+Copyright (c) 2016, FusionFilter
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the {organization} nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+ctat-genome-lib-builder (submodule of STAR-Fusion)
+================================================================================
+
+Source: https://github.com/TrinityCTAT/ctat-genome-lib-builder, commit c1efb86081c35d49d37ee212ca7c95cd3fac5544
+Ported: util/gtf_to_gene_spans.pl, gtf_to_exon_gene_records.pl, build_fusion_annot_db_index.pl, index_blast_pairs.pl,
+  build_prot_info_db.pl, index_pfam_domain_info.pl; the Perl modules Longest_orf.pm and GTF_utils.pm.
+Into: OncologyAnalyzer.StarFusionAnnotation.cs, OncologyAnalyzer.StarFusionCodingEffect.cs,
+  OncologyAnalyzer.StarFusionPredict.cs, OncologyAnalyzer.FusionTranscripts.cs.
+
+Licence text (unmodified):
+
+Copyright (c) 2016, FusionFilter
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the {organization} nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+FusionAnnotator (submodule of STAR-Fusion)
+================================================================================
+
+Source: https://github.com/FusionAnnotator/FusionAnnotator, commit 99f0118b9491a05971e78e750a892cf0d59ed214
+Ported: FusionAnnotator, util/fusion_to_coding_region_effect.pl, FusionCodingEffect.pm.
+Into: OncologyAnalyzer.StarFusionAnnotation.cs, OncologyAnalyzer.StarFusionCodingEffect.cs.
+
+Licence text (unmodified):
+
+Copyright (c) 2015, The Broad Institute, Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+·         Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+·         Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+·         Neither the name of the Broad Institute nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.**
+
+THIS SOFTWARE IS PROVIDED BY THE BROAD INSTITUTE  ''AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, 
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE BROAD INSTITUTE 
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES(INCLUDING, BUT NOT LIMITED TO, 
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, 
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+AGFusion 1.5.0
+================================================================================
+
+Source: https://github.com/murphycj/AGFusion, source distribution agfusion-1.5.0.tar.gz of PyPI
+Ported: agfusion/model.py and agfusion/utils.py: junction location classes, table of the coding combinations, spliced
+  coding sequences of an isoform pair.
+Into: OncologyAnalyzer.FusionTranscripts.cs, OncologyAnalyzer.Fusions.cs.
+
+Licence text (unmodified):
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Charlie Murphy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+SigProfilerExtractor 1.6.1
+================================================================================
+
+Source: https://github.com/AlexandrovLab/SigProfilerExtractor, wheel sigprofilerextractor-1.6.1 of PyPI
+Ported: SigProfilerExtractor/subroutines.py (replicate matrices, normalisation and its cutoff, clustering of the
+  replicate signatures, sample statistics, choice of the rank), the parts of SigProfilerExtractor/sigpro.py that
+  select samples, rank range and random streams, and the start values of the NMF (SigProfilerExtractor/nndsvd.py,
+  _initialise_wh of SigProfilerExtractor/nmf_cpu.py).
+Into: OncologyAnalyzer.Signatures.cs, OncologyAnalyzer.SignatureNormalizationCutoff.cs, OncologyAnalyzer.NmfInitialization.cs.
+
+Licence text (unmodified):
+
+BSD 2-Clause License
+
+Copyright (c) 2019, S M Ashiqul Islam (Mishu) [Alexandrov Lab]
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+SigProfilerAssignment 1.1.6
+================================================================================
+
+Source: https://github.com/AlexandrovLab/SigProfilerAssignment, wheel sigprofilerassignment-1.1.6 of PyPI
+Ported: SigProfilerAssignment/decompose_subroutines.py: cos_sim, fit_signatures_pool, signature_decomposition,
+  process_sample; SigProfilerAssignment/single_sample.py: add_signatures, remove_all_single_signatures,
+  add_remove_signatures, roundConserveSum, add_connected_sigs; the calls of these in spa_analyze of
+  SigProfilerAssignment/decomposition.py.
+Into: OncologyAnalyzer.Signatures.cs, OncologyAnalyzer.SignatureDecomposition.cs.
+
+Licence text (unmodified):
+
+BSD 2-Clause License
+
+Copyright (c) 2022, Raviteja Vangara [Alexandrov Lab]
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+SigProfilerMatrixGenerator 1.6.0
+================================================================================
+
+Source: https://github.com/AlexandrovLab/SigProfilerMatrixGenerator, wheel sigprofilermatrixgenerator-1.6.0 of PyPI
+Ported: SigProfilerMatrixGenerator/scripts/convert_input_to_simple_files.py (convertVCF) and
+  MutationMatrixGenerator.py (catalogue_generator_single): acceptance and classification of single base substitutions.
+Into: OncologyAnalyzer.SignatureCatalogs.cs, OncologyAnalyzer.Signatures.cs.
+
+Licence text (unmodified):
+
+BSD 2-Clause License
+
+Copyright (c) 2019, Erik Bergstrom [Alexandrov Lab]
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+SciPy 1.18.1, 1.17.1 and 1.5.0
+================================================================================
+
+Source: https://github.com/scipy/scipy
+Ported: scipy/optimize/rectangular_lsap/rectangular_lsap.cpp (linear_sum_assignment, version 1.18.1; its header names
+  the author PM Larsen) and nnls: scipy/optimize/__nnls.c (version 1.17.1) and scipy/optimize/__nnls/nnls.f (version
+  1.5.0), the subroutines NNLS, H12, G1 and G2 of C. L. Lawson and R. J. Hanson.
+Into: OncologyAnalyzer.Signatures.cs.
+Licence: The licence of the program code (first part of LICENSE.txt); version 1.18.1. Version 1.17.1 has the same
+  text; that of version 1.5.0 differs only in the copyright line, Copyright (c) 2001-2002 Enthought, Inc.  2003-2019,
+  SciPy Developers. The bundled libraries that the file goes on to name are not used.
+
+Licence text (unmodified):
+
+Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+scikit-learn 1.10.0
+================================================================================
+
+Source: https://github.com/scikit-learn/scikit-learn
+Ported: sklearn/mixture/_base.py, _gaussian_mixture.py, sklearn/cluster/_kmeans.py, _k_means_common.pyx,
+  _k_means_lloyd.pyx, each for one-dimensional data and two components.
+Into: OncologyAnalyzer.SignatureNormalizationCutoff.cs.
+Licence: The licence of the program code (first part of COPYING); the bundled library that the file goes on to name is
+  not used.
+
+Licence text (unmodified):
+
+BSD 3-Clause License
+
+Copyright (c) 2007-2026 The scikit-learn developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+sigminer 2.4.1
+================================================================================
+
+Source: https://github.com/ShixiangWang/sigminer
+Ported: R/sig_fit.R, R/sig_fit_refit.R, R/sig_fit_bootstrap.R.
+Into: OncologyAnalyzer.SigminerFits.cs, OncologyAnalyzer.SignatureBootstrapStatistics.cs,
+  OncologyAnalyzer.Signatures.cs.
+
+Licence text (unmodified):
+
+# MIT License
+
+Copyright (c) 2019 Shixiang Wang, Xue-Song Liu
+
+Copyright (c) 2018 Geoffrey Macintyre, Anand Mayakonda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

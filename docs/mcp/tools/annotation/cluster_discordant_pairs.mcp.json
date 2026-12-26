@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.ClusterDiscordantPairs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L480",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L665",
   "description": "Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax algorithm.",
   "inputSchema": {
     "type": "object",

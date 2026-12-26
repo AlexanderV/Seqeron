@@ -3062,7 +3062,7 @@ public partial class AnnotationTools
     #endregion
 
     // ================================================================
-    // StructuralVariantAnalyzer tools (12)
+    // StructuralVariantAnalyzer tools
     // ================================================================
 
     #region StructuralVariantAnalyzer
@@ -3113,6 +3113,42 @@ public partial class AnnotationTools
             .Select(ToDto)
             .ToList();
         return new ClusterDiscordantPairsResult(variants);
+    }
+
+    /// <summary>Paired-end SV calling (BreakDancerMax) over one or several libraries.</summary>
+    [McpServerTool(Name = "detect_svs", Title = "SV — Detect SVs From Read Pairs", ReadOnly = true)]
+    [Description("Call structural variants (deletion, insertion, inversion, duplication, translocation) from ALL mapped read pairs of one or several libraries with the BreakDancerMax algorithm (concordant pairs set the score background and copy number). Returns position, size estimate, score, supporting pairs, per-library (or per-BAM) support and copy number, and allele frequency. With mapq1/mapq2 a mate is used only if its quality is greater than minMappingQuality.")]
+    public static DetectSvsResult DetectSvs(
+        [Description("Libraries: read pairs (all mapped pairs) with mean insert size and standard deviation; optional name, bamFile (libraries sharing it are reported together) and minMappingQuality")] IReadOnlyList<PairedEndLibraryDto> libraries,
+        [Description("Insert-size cutoff in standard deviations (-c)")] double cutoffSd = 3.0,
+        [Description("BreakDancer window d (nt); omitted = derived as BreakDancer does")] int? clusterDistance = null,
+        [Description("Minimum supporting read pairs (-r)")] int minSupport = 2,
+        [Description("Report only calls with a score above this (-y); negative keeps all")] int minScore = 30,
+        [Description("Read length (nt), 0 if unknown")] int readLength = 0,
+        [Description("Reference length covered by the libraries; derived from the reads when omitted")] long? coveredReferenceLength = null,
+        [Description("Minimum anchoring-region length (-s)")] int minRegionLength = 7,
+        [Description("Combine the libraries' P-values with Fisher's method (-f)")] bool useFisher = false,
+        [Description("Minimum mapping quality (-q), applied to pairs that give mapq1 and mapq2")] int minMappingQuality = 35,
+        [Description("Only interchromosomal pairs are analysed (-t)")] bool transchromosomalOnly = false,
+        [Description("Report support and copy number per library (-a) instead of per bamFile")] bool perLibraryCopyNumber = false)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+
+        var input = libraries.Select(ToPairedEndLibrary).ToList();
+
+        var variants = StructuralVariantAnalyzer
+            .DetectSVs(input, cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength,
+                minRegionLength, useFisher, minMappingQuality, transchromosomalOnly, perLibraryCopyNumber)
+            .Select(v => new DetectedSvDto(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
+                v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+            {
+                Chromosome2 = v.Chromosome2,
+                SizeEstimate = v.SizeEstimate,
+                Libraries = v.Libraries!.Select(l => new LibrarySupportDto(l.Library, l.SupportingPairs, l.CopyNumber)).ToList(),
+                AlleleFrequency = v.AlleleFrequency
+            })
+            .ToList();
+        return new DetectSvsResult(variants);
     }
 
     /// <summary>Find split reads from soft-clipped CIGAR alignments.</summary>
@@ -3394,6 +3430,27 @@ public partial class AnnotationTools
     // ================================
     // StructuralVariantAnalyzer mapping helpers
     // ================================
+
+    private static StructuralVariantAnalyzer.PairedEndLibrary ToPairedEndLibrary(PairedEndLibraryDto library)
+    {
+        if (library?.ReadPairs is null)
+            throw new ArgumentException("A library has no readPairs.", nameof(library));
+
+        var pairs = library.ReadPairs;
+        bool hasQualities = pairs.Any(p => p.Mapq1 is not null || p.Mapq2 is not null);
+        if (hasQualities && pairs.Any(p => p.Mapq1 is null || p.Mapq2 is null))
+            throw new ArgumentException("Give mapq1 and mapq2 for every read pair of a library, or for none.", nameof(library));
+
+        return new StructuralVariantAnalyzer.PairedEndLibrary(
+            pairs.Select(p => (p.ReadId, p.Chr1, p.Pos1, p.Strand1, p.Chr2, p.Pos2, p.Strand2, p.InsertSize)),
+            library.MeanInsertSize, library.InsertSizeStdDev, library.MatePair)
+        {
+            Name = library.Name,
+            BamFile = library.BamFile,
+            MinMappingQuality = library.MinMappingQuality,
+            MappingQualities = hasQualities ? pairs.Select(p => (p.Mapq1!.Value, p.Mapq2!.Value)).ToList() : null
+        };
+    }
 
     private static StructuralVariantDto ToDto(StructuralVariantAnalyzer.StructuralVariant v) =>
         new(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),

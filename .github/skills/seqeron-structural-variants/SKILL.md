@@ -60,6 +60,7 @@ Three boundaries to draw:
 |---|---|
 | Flag discordant read pairs (SV signatures) | `find_discordant_pairs` / `StructuralVariantAnalyzer.FindDiscordantPairs` |
 | Cluster discordant pairs → SV candidates | `cluster_discordant_pairs` / `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
+| Call SVs from all read pairs, one or several libraries (copy number, AF) | `detect_svs` / `StructuralVariantAnalyzer.DetectSVs` |
 | Find split reads (soft-clip CIGAR) | `find_split_reads` / `StructuralVariantAnalyzer.FindSplitReads` |
 | Cluster split reads → breakpoints | `cluster_split_reads` / `StructuralVariantAnalyzer.ClusterSplitReads` |
 | Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints`; base-exact with `referenceSequences` + SEQ (`AssembleSplitReadBreakpoints`) |

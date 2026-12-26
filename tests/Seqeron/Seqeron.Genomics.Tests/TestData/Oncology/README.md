@@ -110,19 +110,38 @@ It writes `deconstructsigs_signatures_cosmic_v2.tsv` and `deconstructsigs_whichs
 ## SigProfilerExtractor
 
     pip download --no-deps SigProfilerExtractor==1.6.1 SigProfilerAssignment==1.1.6 sigProfilerPlotting==1.6.0    # unpack the three wheels into <site>
-    python3 -I sigprofiler_selectrank_oracle.py <site> <work>/sigprofiler_selectrank_oracle.jsonl.gz 5 10 27 37 39 53 56 61 73 78 82 86 89 90 101 107 110 114 118 119 127 129 130 137 139 142 144 150 174 178 184 187 192 193 203 204 208 213 216 225 229 231 235 237 248 266 279 292 515 561 609 765 1013 1022 1153 1213 10191
+    python3 -I sigprofiler_selectrank_oracle.py <site> <work>/sigprofiler_selectrank_oracle.jsonl.gz 5 10 27 37 39 53 56 61 73 78 82 86 89 90 101 107 110 114 118 119 127 129 130 137 139 142 144 150 174 178 184 187 192 193 203 204 208 213 216 225 229 231 235 237 248 266 279 292 515 561 609 765 1013 1022 1153 1213 10191 20036 20052 20059 20061 20078 20092 20102
 
 It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.5.3, scipy 1.18.1, scikit-learn 1.10.0 and pandas 3.0.5 (about a minute) and writes one JSON object per case: the
 input, the factors `w` (rank, replicate, signature, channel) and `h` (rank, replicate, signature, sample), the last replicate matrix, the solution of every rank, the selected rank, and
 
 - `spread`, per rank: the standard errors of `signatures` and `exposures` (what `*_SEM_Error.txt` prints with 3 digits) and `replicates`, the rows of `*_NMF_Convergence_Information.txt` before they
-  are rounded. The last value of a row is the number of iterations of the stand-in for the factorisation;
+  are rounded. The last value of a row is the number of iterations of the stand-in for the factorisation. `samples` has one row per sample with the eight columns of `calculate_similarities`
+  (`Total Mutations` to `Correlation`), `summary` the ten columns `Mean Sample L1%` to `Minimum Correlation` of `stabVsRError` without the percent signs; `null` stands for NaN;
 - `choices`: rank and `P-value` column of `stabVsRError` for the defaults, `allow_stability_drop=True`, `exome=True`, and both (`null` if it raises). These are four calls on the tables of one
   run; for ten cases the whole program was run with each of the four settings and gave the same.
 
 The header of the script lists what is replaced; PyTorch is not needed. The first 48 cases were chosen from the cases 0 to 299 so that every normalisation, with and without resampling, and every branch of the
 rank choice occurs at least three times (as often as there are, if fewer). In the cases 515 to 1213 one of the two options changes the rank or the ranks that are compared. Case 10191 has eight signatures,
-and its average stability has another second decimal when the eight values are added from left to right. Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. Any other case numbers or ranges (`300:900`) can be given.
+and its average stability has another second decimal when the eight values are added from left to right. Cases in which two signatures have the same number of mutations were left out: `np.argsort` does not define their order. The cases from 20000 on use `clustering_distance="correlation"` (`distance` in the
+JSON object). Any other case numbers or ranges (`300:900`) can be given.
+
+    python3 -I sigprofiler_nndsvd_oracle.py <site> <work>/sigprofiler_nndsvd_oracle.jsonl.gz 1 7 11 13 18 31 37 38 46 47 52 53 68 79 80 96 98 131 144 191
+
+It runs `NMF._initialise_wh` and `Nndsvd.initialize` alone: matrix `v`, `rank`, and `starts` with W and H for each of the four `nmf_init` values that use the singular value decomposition. `floor` tells whether the
+matrix is raised to 1e-4 like the replicates. Matrices for which rounding noise decides in the reference (equal products of norms, rank below the number of components, a channel without mutations) are not stored.
+
+    python3 -I sigprofiler_assignment_oracle.py <site> ../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt <work>/sigprofiler_assignment_oracle.jsonl.gz 100 143 155 167 210 232 307 362 620 690 734 882 967 1075 1169 1267 1416 1503 1516 1527 1552 1605 1640 1687 1706 1730 1743 1757 1773 1949 2053 2147 2196 2292 2333 2354 2428 2639 2699 2709 2794 2886 2891 2970
+
+It runs the unmodified `spa_analyze()` of SigProfilerAssignment with `decompose_fit_option` and `denovo_refit_option`, as `sigProfilerExtractor()` does after the extraction, on random mixtures of COSMIC or artificial
+signatures (3 000 cases take 7 minutes). A case has the `references` (COSMIC names, or the weights by channel), the signatures `denovo` (weights times 1e5), the samples `v`, the `options`, and
+
+- `compositions`, per de-novo signature: what `add_remove_signatures` returned (exposures by position in the references after the exclusion; `cosine4` is the similarity it had with four signatures);
+- `decomposition`: the result of `signature_decomposition`; `global` and `novel` are the signatures of the last refit;
+- `exposures` and `fits`: activities and `calculate_similarities` of the refit to the de-novo signatures and of the refit to `global` and `novel`.
+
+`error` is set when the program stops (no channel in common, no signature to add, a negative exposure); such cases are not stored. The stored cases were chosen so that every option, size of a composition and special
+value occurs at least five times; in 100, 167, 307 and 362 the penalty for the mouse genome changes the result. From case 5000 on all totals end in .5, where the program often stops. Cases in which the order of a Python `set` decides between two trials with equal errors were left out.
 
 ## SigProfilerMatrixGenerator
 

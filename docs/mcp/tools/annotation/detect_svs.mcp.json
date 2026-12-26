@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_svs",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "StructuralVariantAnalyzer.DetectSVs",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L534",
+  "description": "Call structural variants from all mapped read pairs of one or several libraries with the BreakDancerMax algorithm, with per-library support, copy number and allele frequency.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "libraries": {
+        "type": "array",
+        "description": "Paired-end libraries",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readPairs": {
+              "type": "array",
+              "description": "All mapped read pairs, concordant ones included",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "readId": {
+                    "type": "string"
+                  },
+                  "chr1": {
+                    "type": "string"
+                  },
+                  "pos1": {
+                    "type": "integer"
+                  },
+                  "strand1": {
+                    "type": "string"
+                  },
+                  "chr2": {
+                    "type": "string"
+                  },
+                  "pos2": {
+                    "type": "integer"
+                  },
+                  "strand2": {
+                    "type": "string"
+                  },
+                  "insertSize": {
+                    "type": "integer"
+                  },
+                  "mapq1": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mapq2": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "readId",
+                  "chr1",
+                  "pos1",
+                  "strand1",
+                  "chr2",
+                  "pos2",
+                  "strand2",
+                  "insertSize"
+                ]
+              }
+            },
+            "meanInsertSize": {
+              "type": "integer",
+              "default": 400
+            },
+            "insertSizeStdDev": {
+              "type": "integer",
+              "default": 50
+            },
+            "matePair": {
+              "type": "boolean",
+              "default": false
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "bamFile": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "minMappingQuality": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "readPairs"
+          ]
+        }
+      },
+      "cutoffSd": {
+        "type": "number",
+        "description": "Insert-size cutoff in standard deviations (-c)",
+        "default": 3.0
+      },
+      "clusterDistance": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Window d; omitted = derived as BreakDancer does",
+        "default": null
+      },
+      "minSupport": {
+        "type": "integer",
+        "description": "Minimum supporting read pairs (-r)",
+        "default": 2
+      },
+      "minScore": {
+        "type": "integer",
+        "description": "Report only scores above this (-y); negative keeps all",
+        "default": 30
+      },
+      "readLength": {
+        "type": "integer",
+        "description": "Read length, 0 if unknown",
+        "default": 0
+      },
+      "coveredReferenceLength": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Covered reference length; derived when omitted",
+        "default": null
+      },
+      "minRegionLength": {
+        "type": "integer",
+        "description": "Minimum anchoring-region length (-s)",
+        "default": 7
+      },
+      "useFisher": {
+        "type": "boolean",
+        "description": "Fisher combination across libraries (-f)",
+        "default": false
+      },
+      "minMappingQuality": {
+        "type": "integer",
+        "description": "A mate is used only if its quality is greater (-q)",
+        "default": 35
+      },
+      "transchromosomalOnly": {
+        "type": "boolean",
+        "description": "Only interchromosomal pairs (-t)",
+        "default": false
+      },
+      "perLibraryCopyNumber": {
+        "type": "boolean",
+        "description": "Columns per library (-a) instead of per bamFile",
+        "default": false
+      }
+    },
+    "required": [
+      "libraries"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "quality": {
+              "type": "number"
+            },
+            "supportingReads": {
+              "type": "integer"
+            },
+            "insertedSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "chromosome2": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sizeEstimate": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "libraries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "library": {
+                    "type": "string"
+                  },
+                  "supportingPairs": {
+                    "type": "integer"
+                  },
+                  "copyNumber": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "library",
+                  "supportingPairs"
+                ]
+              }
+            },
+            "alleleFrequency": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "libraries cannot be null"
+    },
+    {
+      "code": 1001,
+      "message": "A library has no readPairs"
+    },
+    {
+      "code": 1001,
+      "message": "Give mapq1 and mapq2 for every read pair of a library, or for none"
+    },
+    {
+      "code": 1001,
+      "message": "Two libraries are named alike"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One deletion, three pairs",
+      "input": {
+        "libraries": [
+          {
+            "readPairs": [
+              {
+                "readId": "r0",
+                "chr1": "chr1",
+                "pos1": 1000,
+                "strand1": "+",
+                "chr2": "chr1",
+                "pos2": 6000,
+                "strand2": "-",
+                "insertSize": 5000
+              },
+              {
+                "readId": "r1",
+                "chr1": "chr1",
+                "pos1": 1010,
+                "strand1": "+",
+                "chr2": "chr1",
+                "pos2": 6010,
+                "strand2": "-",
+                "insertSize": 5000
+              },
+              {
+                "readId": "r2",
+                "chr1": "chr1",
+                "pos1": 1020,
+                "strand1": "+",
+                "chr2": "chr1",
+                "pos2": 6020,
+                "strand2": "-",
+                "insertSize": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "variants": [
+          {
+            "id": "SV1",
+            "chromosome": "chr1",
+            "start": 1020,
+            "end": 6000,
+            "type": "Deletion",
+            "length": 4600,
+            "quality": 66,
+            "supportingReads": 3,
+            "insertedSequence": null,
+            "chromosome2": null,
+            "sizeEstimate": 4600,
+            "libraries": [
+              {
+                "library": "lib1",
+                "supportingPairs": 3,
+                "copyNumber": null
+              }
+            ],
+            "alleleFrequency": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "No libraries",
+      "input": {
+        "libraries": []
+      },
+      "output": {
+        "variants": []
+      }
+    }
+  ]
+}

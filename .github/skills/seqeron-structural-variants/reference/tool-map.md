@@ -20,6 +20,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
+| `detect_svs` | `StructuralVariantAnalyzer.DetectSVs` | BreakDancerMax on ALL read pairs of one or several libraries: score against the concordant background, per-library (or per-BAM) support and copy number, allele frequency; optional MAPQ filter and translocation-only mode. | `detect_svs.md` |
 | `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | Parse CIGAR soft-clips (`S`) ≥ `minClipLength`; emit alignment start, junction coordinate, clip side, clip length, clipped sequence. | `find_split_reads.md` |
 | `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | Group split reads by chromosome, clip side and junction (gap ≤ `clusterDistance`); breakpoint per cluster ≥ `minSupport`; position = mean junction, quality = supporting reads. | `cluster_split_reads.md` |
 | `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | DELLY split-read method: typed two-sided breakpoints (DEL/DUP/INV/INS/TRA) from primary + supplementary alignment records; quality = mean MAPQ. With `referenceSequences` (and record `sequence`): DELLY consensus assembly, base-exact calls + `assemblies[]`, quality = median MAPQ. | `find_split_read_breakpoints.md` |

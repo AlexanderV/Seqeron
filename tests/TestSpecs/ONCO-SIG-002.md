@@ -438,3 +438,51 @@ The oracle of WP21 now also stores H, the standard errors, the convergence table
 | `SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy` (8 matrices) | executed `scipy.optimize.linear_sum_assignment` 1.18.1 |
 | `MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference` (7 cases) | executed `cdist(cosine)` and `linear_sum_assignment` |
 | `MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns` | executed `rename_nmf_signatures` |
+
+## Review 2026-12 (B23, WP31) - the fit of the samples
+
+The oracle now also stores the statistics of every sample and their summary per rank (57 cases, 111 ranks: 4 280 and 1 110 values).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_SampleFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `calculate_similarities` of the solution, the columns `Mean Sample L1%` to `Minimum Correlation` of `stabVsRError` |
+| `MeasureSample_NegativeReconstruction_AsInCalculateSimilarities` | executed `calculate_similarities`: divergence 1000 |
+| `SummarizeSampleFits_UndefinedAndInfiniteValues_AsInStabVsRError` | executed `stabVsRError`: undefined values are left out, all undefined gives NaN |
+| `SummarizeSampleFits_EightSamples_MeansAreThoseOfPandas` | executed `stabVsRError`: 0.641 and 0.496; the plain sum gives 0.640 and 0.497 |
+| `SelectRank_SampleWithoutMutations_IsLeftOut` | one `SampleFit` per sample kept |
+
+| Test (other classes) | Expected value from |
+|------|---------------------|
+| `MeasureSolution_RelativeL2Norms_Match_SigProfilerAssignment` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`) | as before under the name `RelativeErrors_Match_SigProfilerAssignment` |
+| `CosineSimilarity_NonFiniteOrOverflowingValues_AreThoseOfSigProfilerExtractor` (`OncologyAnalyzer_FitSignatures_Tests`, 9 cases) | executed `cos_sim`: NaN or 0.0 |
+| `CosineSimilarity_SquaresBelowTheSmallestDouble_CountAsZeroVector` | documented behaviour of the library; the reference gives NaN or infinity |
+
+## Review 2026-12 (B23, WP32) - decomposition, penalised refit, start values, correlation distance
+
+| Test (class `OncologyAnalyzer_SignatureDecomposition_Tests`) | Expected value from |
+|------|---------------------|
+| `DecomposeSignatures_GivesTheMixturesOfSigProfilerAssignment` (44 cases, 92 signatures) | executed `spa_analyze()`: list of signatures, novel ones, shares, L1 %, L2 %, cosine, divergence, correlation |
+| `AssignSignatures_GivesTheActivitiesOfSigProfilerAssignment` (44 cases, 168 refitted samples) | the same: activities and the eight values of `calculate_similarities` for both refits |
+| `DecomposeAndAssignSignatures_IsTheChainOfTheThreeSteps` (the cases without mouse genome) | the two tests above: same results in one call |
+| `DecomposeSignatures_SmallContribution_IsNotWorthTheAddPenalty`, `DecomposeSignatures_HinderedSignature_NeedsMoreEvidence` | by hand: references that are single channels |
+| `DecomposeSignatures_NoCommonChannel_IsNovelWithoutContributions`, `DecomposeSignatures_OnlyBackgroundReferences_GivesTheirFit`, `AssignSignatures_SampleWithoutMutationsOrOverlap_HasNoExposure` | contract; the reference stops |
+| `AssignSignatures_NovelSignatureNamedLikeABackgroundSignature_IsNoBackground` | contract (declared deviation) |
+| `RoundConservingSum_LargestGainsGiveOneBack` (3 cases) | executed `roundConserveSum` |
+| `NameDeNovoSignatures_CountsInLetters` | `make_letter_ids`: A to Z, AA to ZZ |
+| `DecomposeSignatures_InvalidInput_Throws` (18 cases), `AssignSignatures_InvalidInput_Throws` | contract |
+
+| Test (class `OncologyAnalyzer_NmfInitialization_Tests`) | Expected value from |
+|------|---------------------|
+| `NndsvdFactors_AreThoseOfSigProfilerExtractor` (20 matrices, 4 starts) | executed `_initialise_wh` |
+| `NndsvdFactors_ChannelWithoutMutations_KeepsTheFirstComponent` | declared deviation from `nndsvd.py` |
+| `ExtractSignatures_SvdStart_DoesNotDependOnTheSeedUnlessItDrawsNumbers`, `SelectRank_StartWithoutRandomNumbers_GivesIdenticalReplicatesWithoutResampling` | definition of the starts |
+| `ExtractSignatures_SvdStart_ReachesTheOptimum` (5 starts), `ExtractSignatures_ZerosOfTheSvdStart_CanGrow`, `ExtractSignatures_ZerosOfTheSvdStart_AreAwaitedByTheTolerance` | a matrix with a known optimum; exact factorisation |
+| `SelectRank_ConstantSignature_HasNoCorrelationAndCountsAsUnrelated` | declared deviation; the reference stops |
+| `Options_Undefined_Throw` | contract |
+
+| Test (other classes) | Expected value from |
+|------|---------------------|
+| all oracle tests of `OncologyAnalyzer_SigProfilerSolutions_Tests` for 7 more cases (64 in all) | `sigProfilerExtractor(clustering_distance="correlation")` |
+| `SelectRank_CorrelationDistance_IsNotTheCosineDistance` | the same cases with the default distance have other stabilities |
+| `Oracle_CoversTheBranches` | counts of the stored cases, now 64: samples without mutations 25, range lowered 39, both limits 19, manual cutoff 18, no stable rank 6, another rank for exomes 7, with the stability drop 2 |
+| `SingularValueDecomposition_Tests` | by hand (values √45 and √5); orthonormal vectors and U·S·Vᵀ = A for five shapes; zero, empty and rank-deficient matrices |
