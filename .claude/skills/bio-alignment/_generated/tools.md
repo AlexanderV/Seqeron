@@ -102,9 +102,15 @@
 | `scaffold_contigs` | Alignment | `SequenceAssembler.Scaffold` | [doc](../../../../docs/mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
+| `sga_correct` | Alignment | `SequenceAssembler.SgaCorrect` | [doc](../../../../docs/mcp/tools/alignment/sga_correct.md) |
 | `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
+| `sga_fm_merge` | Alignment | `SequenceAssembler.SgaFmMerge` | [doc](../../../../docs/mcp/tools/alignment/sga_fm_merge.md) |
 | `sga_overlap_asqg` | Alignment | `SequenceAssembler.SgaOverlapAsqg` | [doc](../../../../docs/mcp/tools/alignment/sga_overlap_asqg.md) |
 | `sga_preprocess` | Alignment | `SequenceAssembler.SgaPreprocess` | [doc](../../../../docs/mcp/tools/alignment/sga_preprocess.md) |
+| `sga_preqc` | Alignment | `SequenceAssembler.SgaPreqc` | [doc](../../../../docs/mcp/tools/alignment/sga_preqc.md) |
+| `sga_rmdup` | Alignment | `SequenceAssembler.SgaRmdup` | [doc](../../../../docs/mcp/tools/alignment/sga_rmdup.md) |
+| `sga_scaffold` | Alignment | `SequenceAssembler.SgaScaffold` | [doc](../../../../docs/mcp/tools/alignment/sga_scaffold.md) |
+| `sga_scaffold2fasta` | Alignment | `SequenceAssembler.SgaScaffoldToFasta` | [doc](../../../../docs/mcp/tools/alignment/sga_scaffold2fasta.md) |
 | `sspace_scaffold` | Alignment | `SequenceAssembler.RunSspace` | [doc](../../../../docs/mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |

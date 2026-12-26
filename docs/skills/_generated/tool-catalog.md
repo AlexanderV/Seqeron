@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (106 tools)
+## Alignment (112 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -104,9 +104,15 @@
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
+| `sga_correct` | `SequenceAssembler.SgaCorrect` | [doc](../../mcp/tools/alignment/sga_correct.md) |
 | `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
+| `sga_fm_merge` | `SequenceAssembler.SgaFmMerge` | [doc](../../mcp/tools/alignment/sga_fm_merge.md) |
 | `sga_overlap_asqg` | `SequenceAssembler.SgaOverlapAsqg` | [doc](../../mcp/tools/alignment/sga_overlap_asqg.md) |
 | `sga_preprocess` | `SequenceAssembler.SgaPreprocess` | [doc](../../mcp/tools/alignment/sga_preprocess.md) |
+| `sga_preqc` | `SequenceAssembler.SgaPreqc` | [doc](../../mcp/tools/alignment/sga_preqc.md) |
+| `sga_rmdup` | `SequenceAssembler.SgaRmdup` | [doc](../../mcp/tools/alignment/sga_rmdup.md) |
+| `sga_scaffold` | `SequenceAssembler.SgaScaffold` | [doc](../../mcp/tools/alignment/sga_scaffold.md) |
+| `sga_scaffold2fasta` | `SequenceAssembler.SgaScaffoldToFasta` | [doc](../../mcp/tools/alignment/sga_scaffold2fasta.md) |
 | `sspace_scaffold` | `SequenceAssembler.RunSspace` | [doc](../../mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |

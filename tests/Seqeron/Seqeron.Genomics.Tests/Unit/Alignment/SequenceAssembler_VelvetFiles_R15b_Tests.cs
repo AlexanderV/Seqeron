@@ -13,7 +13,7 @@ public class SequenceAssembler_VelvetFiles_R15b_Tests
 
     private static List<string> Strings(JsonElement e) => e.EnumerateArray().Select(x => x.GetString()!).ToList();
 
-    private static VelvetRunReport Run(JsonElement r)
+    private static VelvetRunReport Run(JsonElement r, VelvetCleanup cleanup = VelvetCleanup.None)
     {
         var reads = Strings(r.GetProperty("reads"));
         int n1 = 2 * r.GetProperty("pairs1").GetInt32(), n2 = 2 * r.GetProperty("pairs2").GetInt32();
@@ -25,11 +25,32 @@ public class SequenceAssembler_VelvetFiles_R15b_Tests
         var refs = Strings(r.GetProperty("refs"));
         var longs = Strings(r.GetProperty("longs"));
         string cut = r.GetProperty("cut").GetString()!;
-        var report = new VelvetRunReport { ExportFiles = true, ReferenceHeaders = refs.Count > 0 ? Strings(r.GetProperty("refheaders")) : null };
+        var report = new VelvetRunReport { ExportFiles = true, Cleanup = cleanup, ReferenceHeaders = refs.Count > 0 ? Strings(r.GetProperty("refheaders")) : null };
         SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, minContigLength: r.GetProperty("minlen").GetInt32(),
             coverageCutoff: cut == "auto" ? null : double.Parse(cut), autoCoverageCutoff: cut == "auto", references: refs.Count > 0 ? refs : null, longReads: longs.Count > 0 ? longs : null,
             report: report, emulatePackagedVelvetgUnguardedRead: true);
         return report;
+    }
+
+    /// <summary>velvetg -clean yes removes Roadmaps and LastGraph, -very_clean yes also Sequences, Graph2 and Graph (run2.c); stats.txt and the other outputs are kept unchanged.</summary>
+    [Test]
+    public void Cleanup_DropsOnlyTheFilesVelvetgRemoves()
+    {
+        var row = Rows()[0];
+        var all = Run(row);
+        var clean = Run(row, VelvetCleanup.Clean);
+        var veryClean = Run(row, VelvetCleanup.VeryClean);
+        Assert.Multiple(() =>
+        {
+            Assert.That(all.LastGraphText, Is.Not.Null);
+            Assert.That(clean.LastGraphText, Is.Null);
+            Assert.That(clean.Graph2Text, Is.EqualTo(all.Graph2Text));
+            Assert.That(clean.StatsText, Is.EqualTo(all.StatsText));
+            Assert.That(veryClean.LastGraphText, Is.Null);
+            Assert.That(veryClean.Graph2Text, Is.Null);
+            Assert.That(veryClean.StatsText, Is.EqualTo(all.StatsText));
+            Assert.That(veryClean.AmosText, Is.EqualTo(all.AmosText));
+        });
     }
 
     [Test]

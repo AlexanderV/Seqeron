@@ -59,7 +59,6 @@ public static partial class MetagenomicsAnalyzer
         var sam = new StringBuilder();
         foreach (string line in index.SamHeader(samOptions))
             sam.Append(line).Append('\n');
-        sam.Append("@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188\n");
 
         if (second is null)
         {
