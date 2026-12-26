@@ -13,7 +13,7 @@ public partial class MetagenomicsTools
     public static BinQualityResult EstimateBinQuality(
         [Description("The bin's predicted proteins (unique gene id + amino-acid sequence).")] IReadOnlyList<ProteinInput>? genes = null,
         [Description("Copy number of each marker found in the bin.")] IReadOnlyList<MarkerCountItem>? markerCounts = null,
-        [Description("Bundled set: \"bacteria\" (default), \"archaea\" or \"ribosomal\". Ignored when hmmProfiles (genes) or markerSets (markerCounts) is given.")] string markerSet = "bacteria",
+        [Description("Bundled set: \"bacteria\" (default), \"archaea\" or \"ribosomal\". Rejected (other than \"bacteria\") when hmmProfiles (genes) or markerSets / checkmMarkerFile (markerCounts) is given.")] string markerSet = "bacteria",
         [Description("genes only: HMMER3 ASCII profile files (contents; each may hold several profiles), replacing the bundled HMMs. Marker id = accession, else name.")] IReadOnlyList<string>? hmmProfiles = null,
         [Description("Collocated marker sets (lists of marker ids). Default: one set per marker.")] IReadOnlyList<IReadOnlyList<string>>? markerSets = null,
         [Description("genes only: merge hits to one marker on consecutive genes (CheckM default true).")] bool mergeAdjacentGenes = true,
@@ -41,10 +41,16 @@ public partial class MetagenomicsTools
             throw new ArgumentException("checkmBinId and checkmSelectedMarkerSets need checkmMarkerFile.", nameof(checkmMarkerFile));
         }
 
+        bool bundledSetUnused = genes is null ? markerSets is not null || checkmSets is not null : hmmProfiles is not null;
+        RejectUnused(bundledSetUnused && !string.Equals(markerSet, "bacteria", StringComparison.OrdinalIgnoreCase), nameof(markerSet),
+            "selects a bundled set, which the given profiles or marker sets replace");
+
         if (genes is null)
         {
             if (hmmProfiles is not null || pfamClansText is not null)
                 throw new ArgumentException("hmmProfiles and pfamClansText need genes.", nameof(hmmProfiles));
+            RejectUnused(!mergeAdjacentGenes, nameof(mergeAdjacentGenes), "needs genes");
+            RejectUnused(aaiStrainThreshold != 0.9, nameof(aaiStrainThreshold), "needs genes");
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var c in markerCounts!)
             {
@@ -119,6 +125,12 @@ public partial class MetagenomicsTools
 
         using var reader = new StringReader(markerFile);
         var file = MetagenomicsAnalyzer.ParseCheckMMarkerSets(reader, selected);
+        if (file.Type != MetagenomicsAnalyzer.CheckMMarkerFileType.Lineage)
+        {
+            RejectUnused(binId is not null, "checkmBinId", "needs a lineage marker file");
+            RejectUnused(selectedMarkerSets is not null, "checkmSelectedMarkerSets", "needs a lineage marker file");
+        }
+
         var bin = file.Type == MetagenomicsAnalyzer.CheckMMarkerFileType.Lineage
             ? file.Bins.FirstOrDefault(b => b.BinId == binId)
               ?? throw new ArgumentException($"The lineage marker file has no bin '{binId}' (checkmBinId).", nameof(binId))

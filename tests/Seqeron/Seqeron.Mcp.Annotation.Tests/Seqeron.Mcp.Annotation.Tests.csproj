@@ -27,4 +27,9 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\chromhmm_binarize_oracle.tsv" Link="TestData\chromhmm_binarize_oracle.tsv" LogicalName="chromhmm_binarize_oracle.tsv" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- DELLY-checked paired-end sample, shared with the library tests -->
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Annotation\StructuralVariantAnalyzer_DellyCall_Scenario.cs" Link="StructuralVariantAnalyzer_DellyCall_Scenario.cs" />
+  </ItemGroup>
+
 </Project>

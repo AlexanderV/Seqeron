@@ -390,6 +390,64 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
     [TestCase("L", "chr1:6:+", "R", "chr2:19:+")] // the last one: nothing behind it
     public void PredictStarFusionCodingEffects_NoCodingPart_IsEmpty(string left, string? leftBreakpoint, string right, string rightBreakpoint) => Assert.That(Predict(left, leftBreakpoint!, right, rightBreakpoint), Is.Empty);
 
+    // ---- the same calls by the rules of Arriba and AGFusion
+
+    private static OncologyAnalyzer.FusionTranscriptResolution? Resolve(string left, string? leftBreakpoint, string right, string? rightBreakpoint, bool noJunctionReads = false) =>
+        OncologyAnalyzer.ResolveFusionTranscripts(CallOf(new Candidate(left, right, 1, 0, 0, NoJunctionReadsIdentified: noJunctionReads, LeftBreakpoint: leftBreakpoint, RightBreakpoint: rightBreakpoint)), CodingGenes, new OncologyAnalyzer.FusionTranscriptOptions(Bases));
+
+    private static string Transcripts(OncologyAnalyzer.FusionTranscriptResolution? resolution) => string.Join(", ", resolution!.Pairs.Select(p => $"{p.FivePrime.TranscriptId}+{p.ThreePrime?.TranscriptId}"));
+
+    // Exons 1-6 of L and 11-19 of R, as in the test of the coding effect. The reverse strand of the 3' part means that the part lies below the breakpoint.
+    [TestCase("R", "chr2:11:+", "T1+T3, T2+T3")]
+    [TestCase("RM", "chr3:29:-", "T1+T4, T2+T4")]
+    [TestCase("RM", "3:29:-", "T1+T4, T2+T4")] // contig names are compared without chr
+    public void ResolveFusionTranscripts_CallOfStarFusion_ReadsTheBreakpointsFromTheText(string right, string rightBreakpoint, string expected)
+    {
+        OncologyAnalyzer.FusionTranscriptResolution? resolution = Resolve("L", "chr1:6:+", right, rightBreakpoint);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Transcripts(resolution), Is.EqualTo(expected));
+            Assert.That(resolution!.IsJunctionExact, Is.True);
+            Assert.That(resolution.Pairs.Select(p => p.FusionCdna), Is.All.EqualTo("ATGGCTTGTGATTAG"));
+        });
+    }
+
+    // STAR-Fusion gives no strand to a fusion with spanning fragments only: that of the gene counts, and no frame is given.
+    [Test]
+    public void ResolveFusionTranscripts_CallWithoutJunctionReads_HasTheStrandOfTheGeneAndNoFrame()
+    {
+        OncologyAnalyzer.FusionTranscriptResolution? resolution = Resolve("L", "chr1:6", "RM", "chr3:29", noJunctionReads: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Transcripts(resolution), Is.EqualTo("T1+T4, T2+T4"));
+            Assert.That(resolution!.IsJunctionExact, Is.False);
+            Assert.That(resolution.Pairs.Select(p => p.FusionCdna), Is.All.EqualTo("ATGGCTTGTGATTAG"));
+            Assert.That(resolution.Pairs.Select(p => p.FrameStatus), Is.All.EqualTo(OncologyAnalyzer.BreakpointFrameStatus.NotPredicted));
+        });
+    }
+
+    // Here the contig of the breakpoint decides, for the identifier as well as for the symbol.
+    [TestCase("W^ID_W", "chr6:6:+", "T6+T3, T8+T3")]
+    [TestCase("W^ID_W", "chr7:8:+", "T7+T3")]
+    [TestCase("W", "chr6:6:+", "T6+T3, T8+T3")]
+    [TestCase("W", "chr7:8:+", "T7+T3")]
+    public void ResolveFusionTranscripts_CallWithGeneOnTwoContigs_TheContigDecides(string gene, string breakpoint, string expected) => Assert.That(Transcripts(Resolve(gene, breakpoint, "R", "chr2:11:+")), Is.EqualTo(expected));
+
+    [Test]
+    public void ResolveFusionTranscripts_CallWithTheOtherStrandTranscribed_HasNoPairs() => Assert.That(Resolve("L", "chr1:6:-", "R", "chr2:11:+")!.Pairs, Is.Empty);
+
+    [TestCase("GONE", "chr1:6:+", "R", "chr2:11:+")]
+    [TestCase("L", "chr1:6:+", "GONE", "chr2:11:+")]
+    [TestCase("L", "chr2:6:+", "R", "chr2:11:+")] // no L on chr2
+    [TestCase("L", "chr1:x:+", "R", "chr2:11:+")]
+    [TestCase("L", "chr1", "R", "chr2:11:+")]
+    [TestCase("L", null, "R", "chr2:11:+")]
+    [TestCase("L", "chr1:6:+", "R", null)]
+    public void ResolveFusionTranscripts_CallWithoutGeneModelOrPosition_IsNull(string left, string? leftBreakpoint, string right, string? rightBreakpoint) => Assert.That(Resolve(left, leftBreakpoint, right, rightBreakpoint), Is.Null);
+
+    [Test]
+    public void ResolveFusionTranscripts_CallWithoutAnnotation_Throws() => Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.ResolveFusionTranscripts(CallOf(Fusion), null!));
+
     [Test]
     public void PredictStarFusionCodingEffects_InvalidArguments_Throw()
     {
@@ -397,6 +455,7 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, null!, Bases));
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, null!));
         Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (c, a, b) => c == "chr1" ? Bases(c, a, b) : null))!.Message, Does.Contain("chr2"));
+        Assert.That(Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (c, a, b) => c == "chr1" ? Bases(c, a, b) : throw new KeyNotFoundException()))!.Message, Does.Contain("chr2"), "IndexedFasta.Fetch");
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCodingEffects(call, CodingGenes, (_, _, _) => "ACGT"));
         Assert.That(OncologyAnalyzer.PredictStarFusionCodingEffects(call with { Candidate = null }, CodingGenes, Bases)[0], Is.EqualTo(InFrame), "without a candidate the symbols of the call count");
     }
@@ -436,6 +495,19 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
         Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.ReadPfamDomainTable(null!));
         Assert.Throws<ArgumentException>(() => OncologyAnalyzer.ReadPfamDomainTable([null!]));
         Assert.Throws<FormatException>(() => OncologyAnalyzer.ReadPfamDomainTable([Line.Replace(" 126 ", " x ", StringComparison.Ordinal)]));
+    }
+
+    /// <summary>Expected: <c>parse_pfam</c> of <c>index_pfam_domain_info.pl</c>, executed on the same lines. Perl's <c>split</c> drops empty fields at the end of a line, but keeps the one before leading white space.</summary>
+    [Test]
+    public void ReadPfamDomainTable_CountsTheColumnsAsPerlDoes()
+    {
+        const string Columns21 = "SH2 PF00017.27 77 T1 - 158 3.8e-42 142.7 0.0 1 1 2.8e-46 4.5e-42 142.4 0.0 1 115 12 126 9 122", Columns22 = Columns21 + " 0.99";
+        string withoutWord = string.Join(' ', Enumerable.Repeat("-", 22));
+        IReadOnlyDictionary<string, IReadOnlyList<PfamHit>> domains = OncologyAnalyzer.ReadPfamDomainTable(
+            [Columns22, Columns21, Columns21 + " ", Columns21 + " \t  ", " " + Columns21, " " + Columns22.Replace("SH2", "LEAD", StringComparison.Ordinal), withoutWord, Columns22 + "  ", "\t" + Columns21.Replace("T1", "T9", StringComparison.Ordinal) + " \t", "   #" + Columns22]);
+        Assert.That(domains.Keys, Is.EquivalentTo(new[] { "T1", "77" }));
+        Assert.That(domains["T1"], Is.EqualTo(new[] { new PfamHit("SH2", 12, 126, "2.8e-46"), new PfamHit("SH2", 12, 126, "2.8e-46") }));
+        Assert.That(domains["77"], Is.EqualTo(Enumerable.Repeat(new PfamHit("", 115, 12, "1"), 4)));
     }
 
     #endregion

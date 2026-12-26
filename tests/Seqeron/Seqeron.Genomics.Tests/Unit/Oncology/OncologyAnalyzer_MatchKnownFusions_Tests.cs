@@ -275,6 +275,80 @@ public class OncologyAnalyzer_MatchKnownFusions_Tests
 
     #endregion
 
+    #region Events and rows of RunArriba
+
+    private static OncologyAnalyzer.ArribaFusionEvent MakeEvent(OncologyAnalyzer.ArribaGene gene1, OncologyAnalyzer.ArribaGene gene2, bool startsInGene1 = true, bool ambiguous = false, int contig2 = 1, int breakpoint2 = 1000) => new()
+    {
+        Gene1 = gene1, Gene2 = gene2, Contig1 = 0, Contig2 = contig2, Breakpoint1 = 1000, Breakpoint2 = breakpoint2, Direction1 = OncologyAnalyzer.BreakpointDirection.Downstream,
+        Direction2 = OncologyAnalyzer.BreakpointDirection.Upstream, TranscriptStartsInGene1 = startsInGene1, TranscriptStartAmbiguous = ambiguous
+    };
+
+    [Test]
+    public void MatchKnownFusions_ArribaEvent_TakesOrderAndAmbiguityFromTheEvent()
+    {
+        OncologyAnalyzer.ArribaGene bcr = new() { Name = "BCR" }, abl = new() { Name = "ABL1", Contig = 1 }, between = new() { IsDummy = true, Contig = 1 };
+        var known = new Dictionary<string, string> { ["bcr::abl1"] = "CML", ["BCR-ABL1"] = "read-through" };
+        OncologyAnalyzer.KnownFusionMatch direct = new("BCR::ABL1", true, "CML"), swapped = new("ABL1::BCR", true, "CML", IsReciprocalMatch: true), unknown = new("ABL1::BCR", false, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(bcr, abl), known), Is.EqualTo(direct));
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(abl, bcr, startsInGene1: false), known), Is.EqualTo(direct), "the transcript starts in gene 2");
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(abl, bcr), known), Is.EqualTo(unknown), "directional");
+
+            // recover_known_fusions.cpp: transcript_start_ambiguous && !(contig1 == contig2 && abs(breakpoint2 - breakpoint1) < 1000000)
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(abl, bcr, ambiguous: true), known), Is.EqualTo(swapped));
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(abl, bcr, ambiguous: true, contig2: 0, breakpoint2: 1_000_999), known), Is.EqualTo(unknown), "close to each other");
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(abl, bcr, ambiguous: true, contig2: 0, breakpoint2: 1_001_000), known), Is.EqualTo(swapped));
+
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(bcr, between), known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("BCR::?", false, null)));
+            Assert.That(OncologyAnalyzer.MatchKnownFusions(MakeEvent(bcr, between, startsInGene1: false), new Dictionary<string, string> { ["?::BCR"] = "x" }), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("?::BCR", true, "x")));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.MatchKnownFusions(MakeEvent(bcr, new OncologyAnalyzer.ArribaGene()), known), "a gene without name");
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.MatchKnownFusions((OncologyAnalyzer.ArribaFusionEvent)null!, known));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.MatchKnownFusions((OncologyAnalyzer.ArribaOutputRow)null!, known));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.MatchKnownFusions(MakeEvent(bcr, abl), null!));
+        });
+    }
+
+    [Test]
+    public void MatchKnownFusions_ArribaEvent_ReadThroughEntryNeedsAReadThrough()
+    {
+        // INS and IGF2 as above; IsReadThrough: a deletion shorter than 400 kb
+        OncologyAnalyzer.ArribaGene ins = new() { Name = "INS" }, igf2 = new() { Name = "IGF2" };
+        var known = new Dictionary<string, string> { ["INS-IGF2"] = "read-through" };
+        OncologyAnalyzer.ArribaFusionEvent near = MakeEvent(ins, igf2, contig2: 0, breakpoint2: 21_000), far = MakeEvent(ins, igf2, contig2: 0, breakpoint2: 2_001_000);
+        Assert.That((near.IsReadThrough, far.IsReadThrough), Is.EqualTo((true, false)));
+        Assert.That(OncologyAnalyzer.MatchKnownFusions(near, known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("INS-IGF2", true, "read-through")));
+        Assert.That(OncologyAnalyzer.MatchKnownFusions(far, known), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch("INS::IGF2", false, null)));
+    }
+
+    /// <summary>The first two columns that executed Arriba v2.5.1 has written (5' gene first) are the designation, for all rows of the stored runs. A partner without gene, for which Arriba names the genes on both sides, has the gene strand <c>.</c> in the file and is <c>?</c> here.</summary>
+    [Test]
+    public void MatchKnownFusions_ArribaRows_HaveTheGenesOfFusionsTsv()
+    {
+        int genes = 0, intergenic = 0, swapped = 0;
+        foreach (ILookup<string, string> byKind in OncologyAnalyzer_ArribaOutput_Tests.StoredOutputCases.Value.Where(c => c.Contains("ROW")))
+        {
+            ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(byKind);
+            IReadOnlyList<OncologyAnalyzer.ArribaOutputRow> rows = OncologyAnalyzer.GetArribaOutputRows(OncologyAnalyzer.RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options));
+            string[][] written = [.. byKind["ROW"].Where(l => !l.StartsWith("#gene1", StringComparison.Ordinal)).Select(l => l.Split('\t'))];
+            Assert.That(written, Has.Length.EqualTo(rows.Count));
+            for (int i = 0; i < written.Length; i++)
+            {
+                (string five, string three) = (written[i][2][0] == '.' ? "?" : written[i][0], written[i][3][0] == '.' ? "?" : written[i][1]);
+                Assert.That(OncologyAnalyzer.MatchKnownFusions(rows[i], new Dictionary<string, string> { [$"{five}::{three}"] = "x" }), Is.EqualTo(new OncologyAnalyzer.KnownFusionMatch($"{five}::{three}", true, "x")));
+                genes += five != "?" && three != "?" ? 1 : 0;
+                intergenic += five == "?" || three == "?" ? 1 : 0;
+                swapped += rows[i].Event.TranscriptStartsInGene1 ? 0 : 1;
+            }
+        }
+
+        Assert.That((genes, intergenic), Is.EqualTo((44, 18)));
+        Assert.That(swapped, Is.GreaterThan(0));
+    }
+
+    #endregion
+
     #region Orientation ambiguity (Arriba known_fusions semantics)
 
     // Arriba 04-Input-files: "The order of the given regions is important ... If Arriba cannot determine with confidence which

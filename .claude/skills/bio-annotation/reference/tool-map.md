@@ -52,6 +52,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `classify_mutation` | A | Transition/transversion/other | `VariantCaller.ClassifyMutation` |
 | `normalize_variant` | A | Trim + classify | `VariantAnnotator.NormalizeVariant` |
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
+| `predict_sift` | A | SIFT score from a supplied homolog alignment | `VariantAnnotator.PredictSift` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
 | `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
@@ -70,8 +71,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 |---|---|---|---|
 | `find_discordant_pairs` | A | Discordant read-pair SV signatures | `StructuralVariantAnalyzer.FindDiscordantPairs` |
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
+| `detect_svs` | A | Paired-end SV calling, multi-library (BreakDancerMax) | `StructuralVariantAnalyzer.DetectSVs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `call_structural_variants` | A | Genotyped SV calls from paired reads (DELLY) | `StructuralVariantAnalyzer.CallStructuralVariants` |
 | `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
@@ -243,9 +246,21 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `aimer_bin_extension` | A | AIMER merge of adjacent differentially methylated bins into regions | `EpigeneticsAnalyzer.ExtendAimerBins` |
 | `aimer_get_amr` | A | AIMER imprinting-like AMR probability + gene/known-DMR/tissue annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | `call_peaks` | A | MACS3 callpeak peaks (narrow, summits, broad) from aligned reads | `EpigeneticsAnalyzer.CallPeaks` |
-| `parse_alignment_reads` | A | MACS3 BED/BEDPE/SAM text parsers for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
+| `parse_alignment_reads` | A | MACS3 -f text parsers (BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE, BAMPE on SAM text) for call_peaks | `EpigeneticsAnalyzer.ParseBedReads` |
 | `compare_bedgraphs` | A | MACS3 bdgcmp (ppois/qpois/subtract/logFE/FE/logLR/slogLR/max) | `EpigeneticsAnalyzer.CompareBedGraphs` |
 | `refine_peak_summits` | A | MACS3 refinepeak strand-balance summit refinement | `EpigeneticsAnalyzer.RefinePeakSummits` |
+| `filter_duplicate_reads` | A | MACS3 filterdup duplicate removal (keep N/auto/all) | `EpigeneticsAnalyzer.FilterDuplicateReads` |
+| `random_sample_reads` | A | MACS3 randsample seeded random read subset | `EpigeneticsAnalyzer.RandomSampleReads` |
+| `predict_fragment_size` | A | MACS3 predictd fragment-size model | `EpigeneticsAnalyzer.PredictFragmentSize` |
+| `pileup_reads` | A | MACS3 pileup of extended reads/fragments to bedGraph | `EpigeneticsAnalyzer.PileupReads` |
+| `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
+| `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
+| `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| `deduplicate_bisulfite_alignments` | A | Bismark deduplicate_bismark: duplicate bisulfite alignment removal | `EpigeneticsAnalyzer.DeduplicateBismark` |
+| `filter_non_converted_reads` | A | Bismark filter_non_conversion from XM:Z strings | `EpigeneticsAnalyzer.FilterNonConversion` |
+| `bismark_bedgraph` | A | Bismark bismark2bedGraph from methylation-extractor files | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
+| `bismark_cytosine_report` | A | Bismark coverage2cytosine cytosine report (CX / NOMe-seq / merge CpG / DRACH) | `EpigeneticsAnalyzer.GenerateCytosineReport` |
+| `call_variants_in_peaks` | A | MACS3 callvar (--fermi auto|on|off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
 | `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |

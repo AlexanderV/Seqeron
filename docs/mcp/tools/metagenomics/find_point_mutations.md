@@ -27,7 +27,7 @@ Each gene of `genes.txt` is searched with blastn (megablast, both strands, the `
 | `contigs` | object[] | Yes | Assembled contigs (id + nucleotide sequence). |
 | `database` | object | Yes | One species directory as file contents: `genesTxt`, `mutationTable` (phenotypes.txt), `geneFasta` (`gene` + `fasta` for every gene), optional `rnaGenesTxt`, `antibioticClassesTxt` and `tableFormat` (`phenotypes` default, or `resistens-overview`). |
 | `identityThreshold` | number | No | Minimum identity 0-1 of a hit (ResFinder `-t_p`; default 0.80). |
-| `coverageThreshold` | number | No | Minimum coverage 0-1 of a gene (ResFinder `-l_p`; default 0.60). |
+| `coverageThreshold` | number | No | Minimum coverage 0-1 of a gene (ResFinder `-l_p`; default here 0.60, the 4.7.3 command line applies 0.01 when it is not given). |
 | `includeUnknownMutations` | boolean | No | Also report mutations the database does not list (`-u`). |
 | `ignoreIndels` | boolean | No | `--ignore_indels`. |
 | `ignoreStopCodons` | boolean | No | `--ignore_stop_codons`. |
@@ -51,7 +51,7 @@ A missing contig or database, an unknown tableFormat, a repeated or missing refe
 
 ## Limitations
 
-Assembled contigs only: ResFinder's KMA read mapping and its HTML/JSON file layout are not provided. Databases are caller-supplied; none is bundled.
+Assembled contigs; for sequencing reads use `find_point_mutations_in_reads`. ResFinder's JSON file and phenotype tables: `run_resfinder`. Databases are caller-supplied; none is bundled.
 
 ## Example
 

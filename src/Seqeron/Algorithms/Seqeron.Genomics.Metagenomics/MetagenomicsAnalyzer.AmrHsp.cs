@@ -50,6 +50,46 @@ public static partial class MetagenomicsAnalyzer
                 return Math.Max(q.Stop - q.Start, (s.Stop - s.Start) / 3);
             }
         }
+
+        /// <summary>Disruption::sStopCodon: a translated stop inside one HSP (not an intron).</summary>
+        public readonly bool SStopCodon
+            => ReferenceEquals(Prev, Next) && !Intron
+                && Array.IndexOf(Prev.SSeq, '*', PrevStart, Math.Max(NextStop - PrevStart, 0)) >= 0;
+
+        /// <summary>Disruption::genesymbol_raw: <c>{fs|del|ins}_qstart_qstop_sstart_sstop_strand[_STOP]</c>.</summary>
+        public readonly string GeneSymbolRaw()
+        {
+            var type = Type;
+            var (qStart, qStop) = QInt;
+            var (sStart, sStop) = SInt;
+            switch (type)
+            {
+                case AmrDisruptionType.Frameshift:
+                    qStop = qStart + 1;
+                    if (Prev.Strand == 1)
+                        sStop = Prev.SLen;
+                    else
+                        sStart = 0;
+                    break;
+                case AmrDisruptionType.Insertion:
+                    qStart--;
+                    if (Prev.Strand == -1)
+                        sStop += 3;
+                    else
+                        sStart -= 3;
+                    break;
+            }
+
+            string name = type switch
+            {
+                AmrDisruptionType.Frameshift => "fs",
+                AmrDisruptionType.Deletion => "del",
+                AmrDisruptionType.Insertion => "ins",
+                _ => "smooth",
+            };
+            string raw = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}_{qStart}_{qStop}_{sStart}_{sStop}_{(Prev.Strand == 1 ? 1 : 0)}");
+            return SStopCodon ? raw + "_STOP" : raw;
+        }
     }
 
     /// <summary>seq.cpp Hsp: query = reference protein, subject = target protein or contig. Intervals are 0-based, end exclusive.</summary>
@@ -57,6 +97,7 @@ public static partial class MetagenomicsAnalyzer
     {
         public bool Merged;
         public bool SProt;
+        public bool AProt = true; // false: nucleotide alignment of dna_mutation (blastn)
         public int QStart, QStop, SStart, SStop;
         public int Strand; // 0: protein subject
         public int QLen, SLen;
@@ -69,7 +110,7 @@ public static partial class MetagenomicsAnalyzer
         private int[] _pos2q = [];
         private int[] _pos2s = [];
 
-        public int A2S => SProt ? 1 : 3;
+        public int A2S => SProt || !AProt ? 1 : 3;
 
         public AmrHsp Clone()
         {
@@ -102,19 +143,56 @@ public static partial class MetagenomicsAnalyzer
         public int Pos2Q(int pos) => _pos2q[pos < QSeq.Length ? RealQ(pos, true) : pos];
         public int Pos2S(int pos) => _pos2s[RealS(pos, true)];
 
-        // Hsp::q2pos: column of query position qPos (binary search over pos2q).
+        // Hsp::q2pos: column of query position qPos, Vector::binSearch over pos2q (common.hpp): up to 7 entries the first column of the
+        // value, otherwise the last one (the search keeps at(lo) <= value < at(hi)); a gap column shares its value with the next residue.
         public int Q2Pos(int qPos, bool forward)
         {
-            int lo = 0, hi = _pos2q.Length - 1;
-            while (lo <= hi)
+            int n = _pos2q.Length;
+            int found = -1;
+            if (n < 8)
             {
-                int mid = (lo + hi) / 2;
-                if (_pos2q[mid] < qPos) lo = mid + 1;
-                else if (_pos2q[mid] > qPos) hi = mid - 1;
-                else
-                    return mid < QSeq.Length ? RealQ(mid, forward) : mid;
+                for (int i = 0; i < n; i++)
+                {
+                    if (_pos2q[i] == qPos)
+                    {
+                        found = i;
+                        break;
+                    }
+
+                    if (qPos < _pos2q[i])
+                        break;
+                }
             }
-            throw new InvalidOperationException("Query position outside the alignment.");
+            else
+            {
+                int lo = 0, hi = n - 1;
+                if (qPos >= _pos2q[lo] && qPos <= _pos2q[hi])
+                {
+                    while (true)
+                    {
+                        int mid = (lo + hi) / 2;
+                        if (_pos2q[mid] <= qPos)
+                        {
+                            if (lo == mid)
+                                break;
+                            lo = mid;
+                        }
+                        else
+                        {
+                            hi = mid;
+                        }
+                    }
+
+                    if (_pos2q[lo] == qPos)
+                        found = lo;
+                    else if (_pos2q[hi] == qPos)
+                        found = hi;
+                }
+            }
+
+            if (found < 0)
+                throw new InvalidOperationException("Query position outside the alignment.");
+            return found < QSeq.Length ? RealQ(found, forward) : found;
         }
 
         /// <summary>Hsp::finishHsp.</summary>
@@ -150,12 +228,12 @@ public static partial class MetagenomicsAnalyzer
             NIdent = 0;
             for (int i = 0; i < Length; i++)
             {
-                // aaMatch() on upper-cased residues is equality.
-                if (QSeq[i] != '-' && SSeq[i] != '-' && QSeq[i] == SSeq[i])
+                // aaMatch() on upper-cased residues is equality; nucleotideMatch() intersects the IUPAC sets.
+                if (QSeq[i] != '-' && SSeq[i] != '-' && (AProt ? QSeq[i] == SSeq[i] : NucleotideMatch(QSeq[i], SSeq[i])))
                     NIdent++;
             }
 
-            SInternalStop = Array.IndexOf(SSeq, '*') >= 0;
+            SInternalStop = AProt && Array.IndexOf(SSeq, '*') >= 0;
             _pos2q = [];
             _pos2s = [];
             if (Merged)
@@ -177,7 +255,7 @@ public static partial class MetagenomicsAnalyzer
                     j += Strand == -1 ? -A2S : A2S;
             }
 
-            if (SProt)
+            if (SProt || !AProt)
                 return;
 
             for (int i = 0; i < Length; i++)
@@ -192,6 +270,18 @@ public static partial class MetagenomicsAnalyzer
                 Disruptions.Add(new AmrDisruption { Prev = this, Next = this, PrevStart = previous, NextStop = next });
             }
         }
+
+        // IUPAC sets of seq.cpp wild2nucleotides (upper case); nucleotideMatch: the sets intersect.
+        private static int NucleotideBits(char c) => char.ToUpperInvariant(c) switch
+        {
+            'A' => 1, 'C' => 2, 'G' => 4, 'T' => 8,
+            'M' => 3, 'R' => 5, 'W' => 9, 'S' => 6, 'Y' => 10, 'K' => 12,
+            'V' => 7, 'H' => 11, 'D' => 13, 'B' => 14, 'N' => 15,
+            _ => 0,
+        };
+
+        internal static bool NucleotideMatch(char a, char b)
+            => char.ToUpperInvariant(a) == char.ToUpperInvariant(b) || (NucleotideBits(a) & NucleotideBits(b)) != 0;
 
         private void MoveDashesRight()
         {
@@ -289,6 +379,7 @@ public static partial class MetagenomicsAnalyzer
 
     private const double AmrIntronScore = 20;
     private const int AmrIntronMax = 50;             // nt, bacteria without a broken gene
+    private const int AmrBrokenGeneIntronMax = 5000; // nt, bacteria with a broken gene (transposon length)
     private const int AmrPeptideSizeMin = 20;        // Cds::peptideSize_min, aa
 
     private sealed class AmrExon
@@ -309,7 +400,8 @@ public static partial class MetagenomicsAnalyzer
         public int QCenter => (QStart + QStop) / 2;
         public int SCenter => (SStart + SStop) / 2;
 
-        public bool Arcable(AmrExon next)
+        // stxTyper: the seq.cpp of StxTyper 1.0.45 has an intron of up to 5000 nt for every bacterial merge and no repeated-domain test
+        public bool Arcable(AmrExon next, bool brokenGene, bool stxTyper = false)
         {
             if (ReferenceEquals(this, next))
                 return false;
@@ -321,10 +413,13 @@ public static partial class MetagenomicsAnalyzer
                 return false;
             if (QStop >= next.QStart + 50)
                 return false;
-            if (Hsp.Strand == 1 && SStop + AmrIntronMax < next.SStart)
+            int intronMax = brokenGene || stxTyper ? AmrBrokenGeneIntronMax : AmrIntronMax;
+            if (Hsp.Strand == 1 && SStop + intronMax < next.SStart)
                 return false;
-            if (Hsp.Strand == -1 && next.SStart + AmrIntronMax < SStop)
+            if (Hsp.Strand == -1 && next.SStart + intronMax < SStop)
                 return false;
+            if (stxTyper)
+                return true;
             var a = SInt;
             var b = next.SInt;
             return !(a.Stop > b.Start + AmrPeptideSizeMin && a.Start + AmrPeptideSizeMin < b.Stop); // repeated domain
@@ -596,7 +691,8 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>Hsp::Merge: merged HSPs, best first; each with the original HSP it starts in.</summary>
-    private static IEnumerable<(AmrHsp Hsp, AmrHsp Origin)> MergeAmrHsps(IReadOnlyList<AmrHsp> originals)
+    private static IEnumerable<(AmrHsp Hsp, AmrHsp Origin)> MergeAmrHsps(IReadOnlyList<AmrHsp> originals, bool brokenGene = false,
+        bool stxTyper = false)
     {
         var nodes = new List<AmrExon>();
         foreach (var hsp in originals)
@@ -605,7 +701,7 @@ public static partial class MetagenomicsAnalyzer
         {
             foreach (var prev in nodes)
             {
-                if (prev.Arcable(next))
+                if (prev.Arcable(next, brokenGene, stxTyper))
                     prev.Out.Add(CreateAmrIntron(prev, next));
             }
         }

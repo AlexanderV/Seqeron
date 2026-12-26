@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.HybridImputeClockMatrix",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L77",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L84",
   "description": "Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.",
   "inputSchema": {
     "type": "object",

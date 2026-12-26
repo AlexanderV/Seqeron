@@ -222,7 +222,7 @@ class Graph:
     def st(self, e): return self.E[e]['s']
     def en(self, e): return self.E[e]['e']
     def outs(self, v): return sorted(self.out.get(v, ()))
-    def ins(self, v): return sorted(self.inc.get(v, ()))
+    def ins(self, v): return sorted(self.inc.get(v, ()), key=self.conj)    # graph_core.hpp IncomingEdges: by conjugate id (F3120)
     def related(self, a, b): return a == b or a == rc(b)
 
     # ---- raw graph edits (no events)
@@ -1026,7 +1026,7 @@ class BulgeRemover(PAlgo):
             if v == start and state['cur_len'] >= min_len:
                 handle(list(state['rev']))
             inc = [x for x in g.ins(v) if g.st(x) in dist]
-            inc.sort(key=lambda x: (dist[g.st(x)], -g.cov(x), x))
+            inc.sort(key=lambda x: (dist[g.st(x)], -g.cov(x)))
             for x in inc:
                 sv = g.st(x)
                 if dist[sv] + g.length(x) + state['cur_len'] > max_len:

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bedgraph_operate",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.OperateBedGraph",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L385",
+  "description": "macs3 bdgopt: modify the score column of a bedGraph track with multiply, add, max (larger of value and parameter), min, or p2q (-log10 p-values to -log10 Benjamini-Hochberg q-values over the length-weighted scores; no parameter). Arithmetic in double, stored as float32; multiply/add/max/min do not merge rows, p2q does. MACS3 3.1.0 has the BH rank update of p2q commented out (q = p - log10(N)); this tool implements the documented rank version of MACS2 2.2.9.1 / MACS3 3.0.2, against which it is verified.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "bedGraph": {
+        "description": "bedGraph text (chrom start end value; track/#/browse lines skipped)",
+        "type": "string"
+      },
+      "method": {
+        "description": "Method: multiply, add, max, min or p2q",
+        "type": "string"
+      },
+      "parameter": {
+        "description": "The parameter of multiply/add/max/min (-p); ignored by p2q; default 0",
+        "type": "number",
+        "default": 0
+      }
+    },
+    "required": [
+      "bedGraph",
+      "method"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "bedGraph is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown method, or a malformed bedGraph row"
+    }
+  ],
+  "examples": [
+    {
+      "name": "p2q on two segments (p = 2 over 10 bp, p = 1 over 10 bp)",
+      "input": {
+        "bedGraph": "chr1\t0\t10\t2\nchr1\t10\t20\t1\n",
+        "method": "p2q"
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "start": 0,
+          "end": 20,
+          "value": 0.6989699602127075
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "combine_bedgraph_replicates",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CombineBedGraphReplicates",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507",
+  "description": "macs3 cmbreps: combine the score tracks of replicates (at least two) over the chromosomes they all contain: method fisher (Fisher's combined probability test of -log10 p-value tracks: -log10 of the chi-square upper tail with 2n degrees of freedom at 2*sum/log10(e)), max or mean. The tracks are cut at the union of their breakpoints up to the end of the shortest track; neighbouring rows of equal value merge. Verified against macs3 3.1.0 on 11 replicate sets.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "replicates": {
+        "description": "bedGraph text of each replicate (at least two)",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "method": {
+        "description": "Method: fisher, max or mean; default fisher",
+        "type": "string",
+        "default": "fisher"
+      }
+    },
+    "required": [
+      "replicates"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "replicates is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Fewer than two replicates, unknown method, malformed bedGraph row or no chromosome common to all replicates"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Max of two replicates",
+      "input": {
+        "replicates": [
+          "chr1\t0\t10\t1\nchr1\t10\t20\t3\n",
+          "chr1\t0\t20\t2\n"
+        ],
+        "method": "max"
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "start": 0,
+          "end": 10,
+          "value": 2
+        },
+        {
+          "chromosome": "chr1",
+          "start": 10,
+          "end": 20,
+          "value": 3
+        }
+      ]
+    }
+  ]
+}

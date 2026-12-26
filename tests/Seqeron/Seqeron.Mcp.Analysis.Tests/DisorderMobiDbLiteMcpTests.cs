@@ -107,6 +107,45 @@ public class DisorderMobiDbLiteMcpTests
     }
 
     [Test]
+    public void PredictDisorderMetapredict_MatchesTorchReference_ForEveryGeneration()
+    {
+        // metapredict_synth_oracle.tsv: unmodified metapredict architectures.py (torch) on the synthetic networks; the tool clips to [0,1]
+        var rows = Encoding.UTF8.GetString(Mc2SyntheticFiles.ResourceBytes("metapredict_synth_oracle.tsv"))
+            .Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToArray();
+        Assert.That(rows, Has.Length.EqualTo(18));
+        foreach (var row in rows)
+        {
+            var expected = row[3].Split(',').Select(s => Math.Clamp(double.Parse(s, CultureInfo.InvariantCulture), 0, 1)).ToArray();
+            var result = AnalysisTools.PredictDisorderMetapredict(row[2], row[1].ToLowerInvariant(), _tables!.Metapredict);
+            Assert.That(result.Scores, Has.Length.EqualTo(expected.Length), row[1] + row[0]);
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(result.Scores[i], Is.EqualTo(expected[i]).Within(1e-6), $"{row[1]}:{row[0]}[{i}]");
+            Assert.That(result.DefaultThreshold, Is.EqualTo(row[1] == "V1" ? 0.42 : 0.5));
+        }
+    }
+
+    [Test]
+    public void PredictDisorderMetapredict_RawAndErrors()
+    {
+        var raw = AnalysisTools.PredictDisorderMetapredict("GSAK", "V1", _tables!.Metapredict, normalized: false).Scores;
+        Assert.That(raw[0], Is.EqualTo(-0.0944311619).Within(1e-6));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("", "V1", _tables.Metapredict));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV", "V9", _tables.Metapredict));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV", "V3", Path.Combine(_tables.Metapredict, "absent")));
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKX", "V3", _tables.Metapredict));
+        string? previous = Environment.GetEnvironmentVariable("SEQERON_METAPREDICT_DATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", null);
+            var e = Assert.Throws<ArgumentException>(() => AnalysisTools.PredictDisorderMetapredict("MKV"));
+            Assert.That(e!.Message, Does.Contain("SEQERON_METAPREDICT_DATA"));
+            Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", _tables.Metapredict);
+            Assert.That(AnalysisTools.PredictDisorderMetapredict("MKV").Scores, Has.Length.EqualTo(3));
+        }
+        finally { Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", previous); }
+    }
+
+    [Test]
     public void PredictGlobPlot_MatchesReference()
     {
         var scores = AnalysisTools.PredictGlobPlot(AlphaSynuclein).Scores;
@@ -199,6 +238,53 @@ public class DisorderMobiDbLiteMcpTests
         Assert.That(forced.PredictorsUsed, Is.EqualTo(4)); // + GlobPlot (computed), ESpritz x3
         Assert.Throws<ArgumentException>(() => AnalysisTools.PredictMobiDbLiteConsensus("", force: true));
         Assert.Throws<ArgumentException>(() => AnalysisTools.PredictMobiDbLiteConsensus(ConsensusSeq, force: true, release: "V5"));
+    }
+
+    [Test]
+    public void PredictMobiDbLiteConsensus_EspritzDirectory_ComputesTheThreeEspritzTracks()
+    {
+        // ESpritz layout of MobiDB-lite bin/ESpritz built from the synthetic networks; scores locked to the BRNN 3.01 driver.
+        string src = Path.Combine(AppContext.BaseDirectory, "TestData", "Disorder", "espritz");
+        string root = Path.Combine(Path.GetTempPath(), "seqeron-espritz-mcp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "model_definition"));
+            File.Copy(Path.Combine(src, "synA.model"), Path.Combine(root, "a.model"));
+            File.Copy(Path.Combine(src, "synB.model"), Path.Combine(root, "b.model"));
+            File.Copy(Path.Combine(src, "atchley.txt"), Path.Combine(root, "atchley"));
+            foreach (var f in new[] { "D", "N", "X" })
+                File.WriteAllText(Path.Combine(root, "model_definition", "ensemble" + f), "2\n./a.model\n./b.model\n");
+
+            string seq = string.Concat(Enumerable.Repeat("GSGSPPQQEEKKSSGGPPSSQQEEGSGSKKPPSSEEQQGGSPSP", 2));
+            var oracle = File.ReadLines(Path.Combine(src, "espritz_driver_oracle.tsv"))
+                .Where(l => l.StartsWith("synthetic\tdisorderedMix\t")).Select(l => l.Split('\t'))
+                .OrderBy(r => int.Parse(r[2])).Select(r => double.Parse(r[4], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.That(oracle, Has.Length.EqualTo(seq.Length));
+            var glob = DisorderPredictor.PredictGlobPlot(seq);
+
+            var result = AnalysisTools.PredictMobiDbLiteConsensus(seq, espritzDirectory: root, force: true, lowComplexityMask: new bool[seq.Length]);
+            Assert.That(result.PredictorsUsed, Is.EqualTo(4)); // GlobPlot + three ESpritz flavours
+            for (int i = 0; i < seq.Length; i++)
+            {
+                double votes = (oracle[i] > 0.5072 ? 1 : 0) + (oracle[i] > 0.3089 ? 1 : 0) + (oracle[i] > 0.1434 ? 1 : 0) + (glob![i] > 0 ? 1 : 0);
+                Assert.That(result.Agreement[i], Is.EqualTo(votes / 4.0).Within(1e-12), $"residue {i}");
+            }
+
+            // a supplied vector replaces the computed one: all-zero ESpritz-D/-N/-X leave only GlobPlot
+            var zeros = new double[seq.Length];
+            var overridden = AnalysisTools.PredictMobiDbLiteConsensus(seq, espritzD: zeros, espritzN: zeros, espritzX: zeros,
+                espritzDirectory: root, force: true, lowComplexityMask: new bool[seq.Length]);
+            Assert.That(overridden.PredictorsUsed, Is.EqualTo(4));
+            Assert.That(overridden.Agreement.Max(), Is.LessThanOrEqualTo(0.25 + 1e-12));
+
+            var ex = Assert.Throws<ArgumentException>(() => AnalysisTools.PredictMobiDbLiteConsensus(
+                seq, espritzDirectory: Path.Combine(root, "missing"), force: true));
+            Assert.That(ex!.ParamName, Is.EqualTo("espritzDirectory"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Test]

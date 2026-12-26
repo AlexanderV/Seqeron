@@ -73,7 +73,7 @@ public static partial class OncologyAnalyzer
         /// <summary>k.</summary>
         public int KmerLength { get; }
 
-        /// <summary>The indexed positions of a k-mer on a contig (ascending; empty when there are none). Every character other than <c>T</c>, <c>G</c>, <c>C</c> counts as <c>A</c>; case is ignored.</summary>
+        /// <summary>The indexed positions of a k-mer on a contig (0-based, ascending; empty when there are none). Every character other than <c>T</c>, <c>G</c>, <c>C</c> counts as <c>A</c>; case is ignored.</summary>
         public IReadOnlyList<int> GetPositions(int contig, string kmer)
         {
             ArgumentNullException.ThrowIfNull(kmer);

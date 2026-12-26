@@ -1,10 +1,11 @@
 // Port of the classification of NCBI AMRFinderPlus 4.2.22 amr_report.cpp (BlastAlignment, HmmAlignment, Batch::process,
-// BlastAlignment::report) for a run without --organism, and of the sorting of amrfinder.cpp postprocessOutput.
+// BlastAlignment::report) including the --organism handling (point mutations, susceptible proteins, suppression), and of the sorting of amrfinder.cpp postprocessOutput.
 // Public domain, National Center for Biotechnology Information.
 namespace Seqeron.Genomics.Metagenomics;
 
 public static partial class MetagenomicsAnalyzer
 {
+    private const string AmrDisruptionDelimiter = "_@"; // columns.hpp disruption_delim
     private const double AmrFracDelta = 1e-5;
     private const double AmrDefaultIdentity = 0.9;
     private const double AmrCompleteCoverage = 0.9;
@@ -29,6 +30,7 @@ public static partial class MetagenomicsAnalyzer
         public required AmrFinderDatabase Database;
         public required AmrFinderOptions Options;
         public AmrRule DefaultComplete, DefaultPartial;
+        public AmrOrganismState? Organism;
 
         public AmrRule Rule(AmrFamily family, bool partial)
         {
@@ -57,9 +59,16 @@ public static partial class MetagenomicsAnalyzer
         public AmrHmm? Hmm;
         public List<AmrBlast> Fusions = [];
         public bool FusionRedundant;
+        public AmrMutation? RefMutation;       // declarative mutation of the reference
+        public List<AmrSeqChange> SeqChanges = [];
+        public AmrSusceptible? Susceptible;    // only for the organism of the run
 
         public bool SProt => Hsp.SProt;
-        public bool InFam => Resistance != "mutation" && Resistance != "susceptible";
+        public bool IsMutationProt => Resistance == "mutation";
+        public bool IsSusceptibleProt => Resistance == "susceptible";
+        public bool IsStrongSusceptible => Susceptible is { Cutoff: 0 };
+        public bool InFam => !IsMutationProt && !IsSusceptibleProt;
+        public bool HasMutation => SeqChanges.Any(c => c.HasMutation);
         public bool Allele => FamilyId != Gene && Parts == 1;
         public int ReferenceEffectiveLength => PartialDna ? Hsp.QStop - Hsp.QStart : Hsp.QLen;
         public bool Partial => Hsp.QRelCoverage < Context.DefaultComplete.ReferenceCoverage - AmrFracDelta;
@@ -70,6 +79,7 @@ public static partial class MetagenomicsAnalyzer
             copy.Hsp = hsp;
             copy.Loci = [];
             copy.Fusions = [];
+            copy.SeqChanges = [.. SeqChanges.Select(c => c.Clone())];
             return copy;
         }
 
@@ -126,9 +136,25 @@ public static partial class MetagenomicsAnalyzer
         public bool AlleleMatch => ExactlyMatched(true) && Allele;
 
         public int Reportable => AlleleMatch ? ReportableFlag : MatchFamily?.Reportable ?? 0;
-        public int FusionReportable => Fusions.Count == 0 ? Reportable : Fusions.Max(f => f.Reportable);
+        public int FusionReportable
+        {
+            get
+            {
+                if (Susceptible is not null)
+                    return 2;
+                return Fusions.Count == 0 ? Reportable : Fusions.Max(f => f.Reportable);
+            }
+        }
 
-        private string GeneSymbol => AlleleMatch ? FamilyId : NotEmpty(MatchFamily!.GeneSymbol);
+        private string GeneSymbol
+        {
+            get
+            {
+                if (Susceptible is not null)
+                    return Susceptible.GeneSymbol;
+                return AlleleMatch ? FamilyId : NotEmpty(MatchFamily!.GeneSymbol);
+            }
+        }
 
         public string FusionGeneSymbols => Fusions.Count == 0 ? GeneSymbol : string.Join('/', Fusions.Select(f => f.GeneSymbol));
         public string FusionFamilyIds => Fusions.Count == 0 ? FamilyId : string.Join("::", Fusions.Select(f => f.FamilyId));
@@ -152,16 +178,21 @@ public static partial class MetagenomicsAnalyzer
             return string.Join('/', values);
         }
 
-        public string FusionType => FamilyColumn(f => f.MatchFamily!.Type);
-        public string FusionSubtype => FamilyColumn(f => f.MatchFamily!.Subtype);
-        public string FusionClass => SplitColumn(f => f.AlleleMatch && f.Subclass.Length > 0 ? f.Class : f.MatchFamily!.Class);
-        public string FusionSubclass => SplitColumn(f => f.AlleleMatch && f.Subclass.Length > 0 ? f.Subclass : f.MatchFamily!.Subclass);
+        public string FusionType => FamilyColumn(f => f.Susceptible is not null ? "AMR" : f.MatchFamily!.Type);
+        public string FusionSubtype => FamilyColumn(f => f.Susceptible is not null ? "AMR" : f.MatchFamily!.Subtype);
+        public string FusionClass => SplitColumn(f => f.AlleleMatch && f.Subclass.Length > 0 ? f.Class : f.FallbackClass);
+        public string FusionSubclass => SplitColumn(f => f.AlleleMatch && f.Subclass.Length > 0 ? f.Subclass : f.FallbackSubclass);
+
+        private string FallbackClass => Susceptible?.Class ?? MatchFamily!.Class;
+        private string FallbackSubclass => Susceptible?.Subclass ?? MatchFamily!.Subclass;
         public AmrHmm? FusionHmm => Fusions.Count == 0 ? Hmm : Fusions.FirstOrDefault(f => f.Hmm is not null)?.Hmm;
 
         public string Method(AmrLocus? locus)
         {
             if (FromHmm)
                 return "HMM";
+            if (IsMutationProt || IsStrongSusceptible)
+                return SProt ? "POINTP" : "POINTX";
             string method = BaseMethod(locus);
             if (method == "BLAST" && !SProt && Hsp.Disruptions.Any(d => d.Type == AmrDisruptionType.Frameshift))
                 return "FRAMESHIFT";
@@ -179,14 +210,35 @@ public static partial class MetagenomicsAnalyzer
             return Truncated(locus) ? "PARTIAL_CONTIG_END" : "PARTIAL";
         }
 
-        /// <summary>BlastAlignment::good (without an organism, mutation and susceptibility references are never good).</summary>
+        /// <summary>BlastAlignment::good.</summary>
         public bool Good()
         {
-            if (!InFam)
-                return false;
+            if (Accession.Length == 0)
+                return true;
+            if (IsMutationProt && SeqChanges.Count == 0)
+                return false; // PD-4981
+            if (IsSusceptibleProt && Susceptible is null)
+                return false; // alien organism
+            if (Susceptible is { } susceptible)
+            {
+                if (susceptible.Cutoff != 0)
+                {
+                    if (Hsp.RelIdentity > susceptible.Cutoff + AmrFracDelta)
+                        return false;
+                }
+                else if (Hsp.Disruptions.Count == 0)
+                {
+                    return false;
+                }
+            }
+
             if (Partial && (Parts > 1 || (!TruncatedCds && Hsp.QStop - Hsp.QStart <= 35)))
+                return false; // PD-1032
+            if (RuleFamily is not null)
+                return true;
+            if (InFam)
                 return false;
-            return RuleFamily is not null;
+            return Passes(Partial ? Context.DefaultPartial : Context.DefaultComplete);
         }
 
         private bool PartialPseudogene => Partial && Loci.Count > 0 && !TruncatedCds;
@@ -198,7 +250,7 @@ public static partial class MetagenomicsAnalyzer
             if (Hsp.SStart + AmrMismatchTailAa * Hsp.A2S >= other.Hsp.SStart
                 && Hsp.SStop <= other.Hsp.SStop + AmrMismatchTailAa * Hsp.A2S)
                 return true;
-            if (!PartialPseudogene || FusionGeneSymbols != other.FusionGeneSymbols)
+            if (!PartialPseudogene || IsMutationProt || other.IsMutationProt || FusionGeneSymbols != other.FusionGeneSymbols)
                 return false;
             int overlap = AmrMismatchTailAa * Hsp.A2S * 2; // a repeat protein
             return (Hsp.SStart < other.Hsp.SStart && Hsp.SStop >= other.Hsp.SStart + overlap)
@@ -244,6 +296,10 @@ public static partial class MetagenomicsAnalyzer
         {
             if (ReferenceEquals(this, other))
                 return true;
+            // PD-4981
+            if (IsMutationProt != other.IsMutationProt || (RefMutation is null) != (other.RefMutation is null)
+                || IsSusceptibleProt != other.IsSusceptibleProt)
+                return false;
             if (SProt == other.SProt)
             {
                 if (TargetId != other.TargetId)
@@ -261,6 +317,7 @@ public static partial class MetagenomicsAnalyzer
                 }
                 else
                 {
+                    if (Larger(HasMutation, other.HasMutation) is { } m) return m;
                     if (FusionOverrides(other))
                         return true;
                     if (other.FusionOverrides(this))
@@ -272,6 +329,8 @@ public static partial class MetagenomicsAnalyzer
             }
             else
             {
+                if (IsMutationProt)
+                    return false; // identical point mutations are deredundified afterwards (PD-5393)
                 if (SProt && !MatchesCds(other))
                     return false;
                 if (!SProt && !other.MatchesCds(this))
@@ -280,13 +339,40 @@ public static partial class MetagenomicsAnalyzer
                 if (Larger(AlleleMatch, other.AlleleMatch) is { } b) return b;
             }
 
+            if (IsMutationProt && other.IsMutationProt)
+            {
+                var mine = MutationSymbols();
+                var theirs = other.MutationSymbols();
+                if (mine.SetEquals(theirs) && SProt != other.SProt)
+                    return SProt;
+                if (mine.IsSupersetOf(theirs) && !theirs.IsSupersetOf(mine))
+                    return true;
+                if (theirs.IsSupersetOf(mine) && !mine.IsSupersetOf(theirs))
+                    return false;
+            }
+
             return Larger(SProt, other.SProt) ?? true;
+        }
+
+        private HashSet<string> MutationSymbols()
+        {
+            var symbols = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var change in SeqChanges)
+            {
+                if (!change.IsEmpty)
+                {
+                    foreach (var mutation in change.Mutations)
+                        symbols.Add(mutation.GeneMutation);
+                }
+            }
+
+            return symbols;
         }
 
         public bool Better(AmrBlast other)
             => BetterEq(other)
                 && (!other.BetterEq(this)
-                    || (!Context.Options.ReportAllEqual && string.CompareOrdinal(Accession, other.Accession) < 0));
+                    || (!IsMutationProt && !Context.Options.ReportAllEqual && string.CompareOrdinal(Accession, other.Accession) < 0));
 
         public bool Better(AmrHmm other)
         {
@@ -334,6 +420,41 @@ public static partial class MetagenomicsAnalyzer
                 && Family.DescendantOf(other.MatchFamily);
     }
 
+    /// <summary>The <c>Hsp</c> of a BLAST row: query = reference protein (ending with its stop codon), subject = protein or six-frame contig.</summary>
+    private static AmrHsp CreateAmrHsp(AmrAlignment a, bool sProt)
+    {
+        if (a.ReferenceAligned.Length != a.TargetAligned.Length || a.ReferenceAligned.Length == 0)
+            throw new ArgumentException("The aligned rows of an alignment must be non-empty and of equal length.");
+        int sStart = a.TargetStart, sStop = a.TargetEnd, strand = 0;
+        if (!sProt)
+        {
+            strand = 1;
+            if (sStart > sStop)
+            {
+                (sStart, sStop) = (sStop, sStart);
+                strand = -1;
+            }
+        }
+
+        if (a.ReferenceStart < 1 || sStart < 1 || a.ReferenceEnd > a.ReferenceLength || sStop > a.TargetLength)
+            throw new ArgumentException($"Alignment coordinates of '{a.ReferenceId}' and '{a.TargetId}' are out of range.");
+        var hsp = new AmrHsp
+        {
+            SProt = sProt,
+            QStart = a.ReferenceStart - 1,
+            QStop = a.ReferenceEnd,
+            QLen = a.ReferenceLength,
+            SStart = sStart - 1,
+            SStop = sStop,
+            SLen = a.TargetLength,
+            Strand = strand,
+            QSeq = [.. a.ReferenceAligned.Select(char.ToUpperInvariant)],
+            SSeq = [.. a.TargetAligned.Select(char.ToUpperInvariant)],
+        };
+        hsp.Finish(queryStopCodon: true, bacterialStartCodon: true);
+        return hsp;
+    }
+
     private sealed class AmrBatch
     {
         public required AmrContext Context;
@@ -346,35 +467,7 @@ public static partial class MetagenomicsAnalyzer
         {
             ArgumentNullException.ThrowIfNull(a);
             var reference = Context.Database.Reference(a.ReferenceId);
-            if (a.ReferenceAligned.Length != a.TargetAligned.Length || a.ReferenceAligned.Length == 0)
-                throw new ArgumentException("The aligned rows of an alignment must be non-empty and of equal length.");
-            int sStart = a.TargetStart, sStop = a.TargetEnd, strand = 0;
-            if (!sProt)
-            {
-                strand = 1;
-                if (sStart > sStop)
-                {
-                    (sStart, sStop) = (sStop, sStart);
-                    strand = -1;
-                }
-            }
-
-            if (a.ReferenceStart < 1 || sStart < 1 || a.ReferenceEnd > a.ReferenceLength || sStop > a.TargetLength)
-                throw new ArgumentException($"Alignment coordinates of '{a.ReferenceId}' and '{a.TargetId}' are out of range.");
-            var hsp = new AmrHsp
-            {
-                SProt = sProt,
-                QStart = a.ReferenceStart - 1,
-                QStop = a.ReferenceEnd,
-                QLen = a.ReferenceLength,
-                SStart = sStart - 1,
-                SStop = sStop,
-                SLen = a.TargetLength,
-                Strand = strand,
-                QSeq = [.. a.ReferenceAligned.Select(char.ToUpperInvariant)],
-                SSeq = [.. a.TargetAligned.Select(char.ToUpperInvariant)],
-            };
-            hsp.Finish(queryStopCodon: true, bacterialStartCodon: true);
+            var hsp = CreateAmrHsp(a, sProt);
             var blast = new AmrBlast
             {
                 Context = Context,
@@ -393,6 +486,20 @@ public static partial class MetagenomicsAnalyzer
                 Subclass = reference.Subclass,
                 Product = reference.ProductName,
             };
+            if (blast.IsSusceptibleProt && Context.Organism is { } organism)
+                organism.Susceptible.TryGetValue(blast.Accession, out blast.Susceptible);
+            if (blast.IsMutationProt)
+            {
+                if (reference.DeclarativeMutation.Length > 0)
+                {
+                    blast.RefMutation = AmrMutation.Parse(true, reference.DeclarativeMutation, reference.DeclarativeMutation);
+                    blast.RefMutation.PosReal = reference.DeclarativePosition - 1;
+                }
+
+                if (Context.Organism is { } org && org.Mutations.TryGetValue(blast.Accession, out var mutations))
+                    blast.SeqChanges = AmrSetSeqChanges(hsp, ref blast.RefMutation, mutations, 0);
+            }
+
             if (sProt)
                 blast.Finish();
             return blast;
@@ -465,16 +572,41 @@ public static partial class MetagenomicsAnalyzer
 
         private static IEnumerable<AmrBlast> ProcessDisruptions(List<AmrBlast> group)
         {
-            var originals = group.Where(a => !a.SProt).ToList();
-            if (originals.Count <= 1)
+            var originals = group.Where(a => !a.SProt && a.RefMutation is null).ToList();
+            bool strongSusceptible = originals.Any(a => a.IsStrongSusceptible);
+            if (originals.Count <= 1 && !strongSusceptible)
                 return group;
-            var result = group.Where(a => a.SProt).ToList();
+            var result = group.Where(a => a.SProt || a.RefMutation is not null).ToList();
             var owner = new Dictionary<AmrHsp, AmrBlast>(ReferenceEqualityComparer.Instance);
             foreach (var a in originals)
                 owner[a.Hsp] = a;
-            foreach (var (hsp, origin) in MergeAmrHsps([.. originals.Select(a => a.Hsp)]))
+            foreach (var (hsp, origin) in MergeAmrHsps([.. originals.Select(a => a.Hsp)], strongSusceptible))
                 result.Add(owner[origin].Borrow(hsp));
             return result;
+        }
+
+        // The pass after blastParetoBetter (cf. dna_mutation.cpp): a better sequence change at the same target position replaces another.
+        private static void ReplaceSeqChanges(SortedDictionary<string, List<AmrBlast>> good)
+        {
+            foreach (var list in good.Values)
+            {
+                foreach (var a1 in list)
+                {
+                    foreach (var c1 in a1.SeqChanges)
+                    {
+                        foreach (var a2 in list)
+                        {
+                            if (a2.SProt != a1.SProt || a2.TargetId != a1.TargetId || a2.Hsp.Strand != a1.Hsp.Strand || ReferenceEquals(a1, a2))
+                                continue;
+                            foreach (var c2 in a2.SeqChanges)
+                            {
+                                if (c1.StartTarget == c2.StartTarget && c1.HasFrameshift == c2.HasFrameshift && c1.Better(c2))
+                                    c2.Replacement = c1;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         private static int SubjectOrder(AmrBlast x, AmrBlast y)
@@ -575,6 +707,13 @@ public static partial class MetagenomicsAnalyzer
 
                 merged.AddRange(ProcessDisruptions(group));
                 targets[key] = merged;
+                foreach (var a in merged)
+                {
+                    if (!a.IsStrongSusceptible)
+                        continue;
+                    if (a.Hsp.Disruptions.Count > 0) // PD-5394: the first disruption only
+                        a.SeqChanges.Add(new AmrSeqChange { Al = a.Hsp, Disruption = a.Hsp.Disruptions[0] });
+                }
             }
 
             foreach (var list in targets.Values)
@@ -585,6 +724,8 @@ public static partial class MetagenomicsAnalyzer
                         a.Finish();
                 }
 
+                if (Context.Organism is { } organism)
+                    list.RemoveAll(a => organism.Alien.Contains(a.Accession));
                 list.RemoveAll(a => !a.Good());
             }
 
@@ -604,6 +745,7 @@ public static partial class MetagenomicsAnalyzer
             var good = new SortedDictionary<string, List<AmrBlast>>(StringComparer.Ordinal);
             foreach (var (key, list) in targets)
                 good[key] = Pareto(list);
+            ReplaceSeqChanges(good);
             List<AmrBlast> Good(string target)
             {
                 if (!good.TryGetValue(target, out var list))
@@ -736,53 +878,96 @@ public static partial class MetagenomicsAnalyzer
 
     private static char StrandSymbol(bool forward) => forward ? '+' : '-';
 
-    /// <summary>BlastAlignment::report: one row per locus.</summary>
-    private static IEnumerable<AmrFinderHit> AmrRows(string target, AmrBlast a, bool withContigs, bool translated)
+    /// <summary>BlastAlignment::report: one row per locus, sequence change and mutation.</summary>
+    private static IEnumerable<AmrFinderHit> AmrRows(string target, AmrBlast a, bool withContigs, bool translated, bool mutationAll)
     {
+        // PD-736, PD-774, PD-780, PD-799
+        string proteinName = a.Susceptible?.Name
+            ?? (a.IsMutationProt || a.ExactlyMatched(true) || a.Parts >= 2 || a.Accession.Length == 0 ? a.Product : a.MatchFamily!.Name);
         var loci = a.Loci.Count == 0 ? [null] : a.Loci.Select(l => (AmrLocus?)l).ToList();
+        var changes = a.SeqChanges.Count == 0 ? [new AmrSeqChange()] : a.SeqChanges;
         foreach (var locus in loci)
         {
             if (a.SProt && translated && locus?.Contig != target)
                 continue;
-            // element name: the product of an exact, fused or reference-less hit, else the matched family
-            string name = a.ExactlyMatched(true) || a.Parts >= 2 || a.Accession.Length == 0
-                ? a.Product
-                : a.MatchFamily!.Name;
-            var hmm = a.FusionHmm;
-            var hsp = a.Hsp;
-            bool hasReference = a.Accession.Length > 0;
-            yield return new AmrFinderHit
+            foreach (var change in changes)
             {
-                ProteinId = a.SProt ? a.TargetId : null,
-                ContigId = withContigs ? locus?.Contig ?? a.TargetId : null,
-                Start = withContigs ? (locus?.Start ?? hsp.SStart) + 1 : null,
-                Stop = withContigs ? locus?.Stop ?? hsp.SStop : null,
-                Strand = withContigs ? StrandSymbol(locus?.Forward ?? hsp.Strand != -1) : null,
-                ElementSymbol = a.FusionGeneSymbols,
-                ElementName = name,
-                Scope = a.FusionReportable >= 2 ? "core" : "plus",
-                Type = a.FusionType,
-                Subtype = a.FusionSubtype,
-                Class = a.FusionClass,
-                Subclass = a.FusionSubclass,
-                Method = a.Method(locus),
-                TargetLength = a.SProt ? hsp.SLen : hsp.SAbsCoverage / 3,
-                ReferenceLength = hasReference ? hsp.QLen : null,
-                Coverage = hasReference ? hsp.QRelCoverage * 100.0 : null,
-                Identity = hasReference ? hsp.RelIdentity * 100.0 : null,
-                AlignmentLength = hasReference ? hsp.SSeq.Length : null,
-                ReferenceAccession = hasReference ? a.Accession : null,
-                ReferenceName = hasReference ? a.Product : null,
-                HmmAccession = hmm?.Family.HmmAccession,
-                HmmDescription = hmm?.Family.Name,
-                // --print_node: a non-exact allele match is reported at the gene node
-                HierarchyNode = a.Allele && !a.ExactlyMatched(true) ? a.Gene : a.FusionFamilyIds,
-            };
+                IReadOnlyList<AmrMutation?> mutations = change.Mutations.Count == 0 ? [null] : [.. change.Mutations];
+                foreach (var mutation in mutations)
+                {
+                    bool isMutation = !change.IsEmpty && mutation is not null && change.Replacement is null;
+                    if (mutationAll)
+                    {
+                        if (!a.IsMutationProt)
+                            continue;
+                    }
+                    else if (a.IsMutationProt && !isMutation)
+                    {
+                        continue;
+                    }
+
+                    yield return AmrRow(a, locus, change, mutation, proteinName, withContigs);
+                }
+            }
         }
     }
 
+    private static string AmrSubtype(AmrBlast a)
+    {
+        if (a.IsMutationProt)
+            return "POINT";
+        return a.IsStrongSusceptible ? "POINT_DISRUPT" : a.FusionSubtype;
+    }
+
+    private static AmrFinderHit AmrRow(AmrBlast a, AmrLocus? locus, AmrSeqChange change, AmrMutation? mutation, string proteinName,
+        bool withContigs)
+    {
+        var hmm = a.FusionHmm;
+        var hsp = a.Hsp;
+        bool hasReference = a.Accession.Length > 0;
+        string symbol;
+        string name;
+        if (a.IsMutationProt)
+        {
+            (symbol, name) = AmrMutationLabel(change, mutation, a.Gene, proteinName);
+        }
+        else
+        {
+            symbol = change.IsEmpty ? a.FusionGeneSymbols : a.Gene + AmrDisruptionDelimiter + change.MutationString();
+            name = proteinName;
+        }
+
+        return new AmrFinderHit
+        {
+            ProteinId = a.SProt ? a.TargetId : null,
+            ContigId = withContigs ? locus?.Contig ?? a.TargetId : null,
+            Start = withContigs ? (locus?.Start ?? hsp.SStart) + 1 : null,
+            Stop = withContigs ? locus?.Stop ?? hsp.SStop : null,
+            Strand = withContigs ? StrandSymbol(locus?.Forward ?? hsp.Strand != -1) : null,
+            ElementSymbol = symbol,
+            ElementName = name,
+            Scope = a.IsMutationProt || a.FusionReportable >= 2 ? "core" : "plus", // PD-2825
+            Type = a.IsMutationProt ? "AMR" : a.FusionType,
+            Subtype = AmrSubtype(a),
+            Class = a.IsMutationProt ? mutation?.Class ?? string.Empty : a.FusionClass,
+            Subclass = a.IsMutationProt ? mutation?.Subclass ?? string.Empty : a.FusionSubclass,
+            Method = a.Method(locus),
+            TargetLength = a.SProt ? hsp.SLen : hsp.SAbsCoverage / 3,
+            ReferenceLength = hasReference ? hsp.QLen : null,
+            Coverage = hasReference ? hsp.QRelCoverage * 100.0 : null,
+            Identity = hasReference ? hsp.RelIdentity * 100.0 : null,
+            AlignmentLength = hasReference ? hsp.SSeq.Length : null,
+            ReferenceAccession = hasReference ? a.Accession : null,
+            ReferenceName = hasReference ? a.Product : null,
+            HmmAccession = a.IsMutationProt ? null : hmm?.Family.HmmAccession, // PD-775
+            HmmDescription = a.IsMutationProt ? null : hmm?.Family.Name,
+            // --print_node: a non-exact allele match is reported at the gene node
+            HierarchyNode = a.Allele && !a.ExactlyMatched(true) ? a.Gene : a.FusionFamilyIds,
+        };
+    }
+
     /// <summary>
-    /// The AMRFinderPlus classification of precomputed search results, as <c>amr_report</c> (without <c>--organism</c>) and the
+    /// The AMRFinderPlus classification of precomputed search results, as <c>amr_report</c> and the
     /// ordering of <c>amrfinder</c>: BLAST rules of the family hierarchy, HMM trusted cutoffs, best-hit selection, merging of
     /// translated HSPs (frameshifts), fusion proteins and method names.
     /// </summary>
@@ -799,10 +984,35 @@ public static partial class MetagenomicsAnalyzer
         IEnumerable<AmrAlignment>? proteinAlignments, IEnumerable<AmrAlignment>? translatedAlignments,
         IEnumerable<AmrHmmHit>? hmmHits, AmrFinderOptions? options = null,
         IReadOnlyList<AmrCodingSequence>? annotation = null, IReadOnlyDictionary<string, int>? contigLengths = null)
+        => ClassifyAmrReport(database, proteinAlignments, translatedAlignments, hmmHits, options, annotation, contigLengths).Hits;
+
+    /// <summary>
+    /// <see cref="ClassifyAmrHits"/> with the options of <c>--organism</c> (point mutations, susceptible proteins, suppression,
+    /// <c>--mutation_all</c>), the <c>blastn</c> alignments of the nucleotide references and the contig sequences.
+    /// </summary>
+    /// <param name="database">The AMRFinderPlus database (with the organism tables when an organism is given).</param>
+    /// <param name="proteinAlignments"><c>blastp</c> HSPs of the target proteins, or null.</param>
+    /// <param name="translatedAlignments"><c>tblastn</c> HSPs against contigs (including those of <c>AMRProt-susceptible.fa</c>), or null.</param>
+    /// <param name="hmmHits"><c>hmmsearch</c> hits, or null.</param>
+    /// <param name="options">Options.</param>
+    /// <param name="annotation">Locations of the proteins on the contigs.</param>
+    /// <param name="contigLengths">Contig lengths for the annotated loci.</param>
+    /// <param name="nucleotideAlignments"><c>blastn</c> HSPs of the contigs against the organism's <c>AMR_DNA</c> references, or null.</param>
+    /// <param name="contigs">The contig sequences (the disruption gene symbols and the nucleotide mutations need them).</param>
+    /// <param name="stxTyperHits">Rows of the StxTyper, appended to the report.</param>
+    /// <exception cref="ArgumentNullException">If <paramref name="database"/> is null.</exception>
+    /// <exception cref="ArgumentException">If an alignment, HMM accession, organism or annotation is inconsistent.</exception>
+    public static AmrFinderReport ClassifyAmrReport(AmrFinderDatabase database,
+        IEnumerable<AmrAlignment>? proteinAlignments, IEnumerable<AmrAlignment>? translatedAlignments,
+        IEnumerable<AmrHmmHit>? hmmHits, AmrFinderOptions? options = null,
+        IReadOnlyList<AmrCodingSequence>? annotation = null, IReadOnlyDictionary<string, int>? contigLengths = null,
+        IEnumerable<AmrAlignment>? nucleotideAlignments = null, IReadOnlyList<(string Id, string Sequence)>? contigs = null,
+        IEnumerable<AmrFinderHit>? stxTyperHits = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         options ??= new AmrFinderOptions();
         ValidateAmrOptions(options);
+        string? organism = ResolveAmrOrganism(options, database.Organisms);
         bool translated = translatedAlignments is not null;
         if (translated && proteinAlignments is not null && annotation is null)
             throw new ArgumentException("Protein and nucleotide input together need the annotation of the proteins.", nameof(annotation));
@@ -814,6 +1024,7 @@ public static partial class MetagenomicsAnalyzer
             Options = options,
             DefaultComplete = new AmrRule(identity, AmrCompleteCoverage),
             DefaultPartial = new AmrRule(identity, options.MinPartialCoverage),
+            Organism = organism is null ? null : AmrOrganismState.Create(database.Organisms!, organism, !options.ReportCommon),
         };
         var batch = new AmrBatch { Context = context, HmmsSearched = hmmHits is not null };
         if (proteinAlignments is not null)
@@ -829,12 +1040,48 @@ public static partial class MetagenomicsAnalyzer
 
         bool withContigs = translated || annotation is not null;
         int reportableMin = options.Plus ? 1 : 2;
-        var rows = new List<AmrFinderHit>();
+        var reports = new List<(string Target, AmrBlast Alignment)>();
         foreach (var (target, a) in batch.Process(proteinAlignments is null ? null : annotation,
             contigLengths ?? new Dictionary<string, int>(), translated))
         {
-            if (a.FusionReportable >= reportableMin && !a.FusionRedundant)
-                rows.AddRange(AmrRows(target, a, withContigs, translated));
+            // BlastAlignment::getTargetReports
+            if (a.SeqChanges.Count > 0
+                || (a.FusionReportable >= reportableMin && !(context.Organism?.Suppress.Contains(a.Accession) ?? false) && !a.FusionRedundant))
+                reports.Add((target, a));
+        }
+
+        var rows = new List<AmrFinderHit>();
+        var mutationRows = new List<AmrFinderHit>();
+        foreach (var (target, a) in reports)
+        {
+            rows.AddRange(AmrRows(target, a, withContigs, translated, mutationAll: false));
+            if (options.MutationAll && context.Organism is not null)
+                mutationRows.AddRange(AmrRows(target, a, withContigs, translated, mutationAll: true));
+        }
+
+        if (nucleotideAlignments is not null && context.Organism?.Nucleotides is { } references)
+        {
+            var dna = DnaMutations(context.Organism, references, nucleotideAlignments, options.MutationAll);
+            rows.AddRange(dna.Rows);
+            mutationRows.AddRange(dna.AllMutations);
+        }
+
+        if (stxTyperHits is not null)
+            rows.AddRange(stxTyperHits);
+
+        bool nucleotide = translated;
+        return new AmrFinderReport(PostprocessAmrRows(rows, withContigs, nucleotide, database, contigs, options.TranslationTable),
+            PostprocessAmrRows(mutationRows, withContigs, nucleotide, database, contigs, options.TranslationTable));
+    }
+
+    // postprocessOutput of amrfinder.cpp: gene symbols of the disruptions and deredundify for nucleotide input, then sort and uniq.
+    private static List<AmrFinderHit> PostprocessAmrRows(List<AmrFinderHit> rows, bool withContigs, bool nucleotide,
+        AmrFinderDatabase database, IReadOnlyList<(string Id, string Sequence)>? contigs, int translationTable)
+    {
+        if (nucleotide)
+        {
+            rows = AmrDisruptionSymbols(rows, database, contigs, translationTable);
+            rows = DeredundifyAmrRows(rows);
         }
 
         return SortAmrRows(rows, withContigs);

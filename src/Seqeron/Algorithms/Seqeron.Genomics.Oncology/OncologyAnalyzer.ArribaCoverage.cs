@@ -18,13 +18,13 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public interface IArribaCoverage
     {
-        /// <summary><c>coverage_t::fragment_starts_here</c>.</summary>
+        /// <summary><c>coverage_t::fragment_starts_here</c>; 0-based positions.</summary>
         bool FragmentStartsHere(int contig, int start, int end);
 
-        /// <summary><c>coverage_t::fragment_ends_here</c>.</summary>
+        /// <summary><c>coverage_t::fragment_ends_here</c>; 0-based positions.</summary>
         bool FragmentEndsHere(int contig, int start, int end);
 
-        /// <summary><c>coverage_t::get_coverage</c>.</summary>
+        /// <summary><c>coverage_t::get_coverage</c>; the position is 0-based.</summary>
         int GetCoverage(int contig, int position, BreakpointDirection direction);
     }
 

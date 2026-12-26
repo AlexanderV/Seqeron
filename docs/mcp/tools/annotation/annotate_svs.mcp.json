@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.AnnotateSVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1706",
   "description": "Annotate structural variants with genes, exons, VEP structural-variant consequences and IMPACT; pathogenicity is not assessed.",
   "inputSchema": {
     "type": "object",

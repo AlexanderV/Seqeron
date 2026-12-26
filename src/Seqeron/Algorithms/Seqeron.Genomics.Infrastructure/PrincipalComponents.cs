@@ -5,10 +5,9 @@ namespace Seqeron.Genomics.Infrastructure;
 /// scikit-learn <c>PCA</c>).
 /// </summary>
 /// <remarks>
-/// The decomposition X = U·S·Vᵀ is computed by one-sided Jacobi rotations (Hestenes 1958) on the smaller dimension of X, which
-/// keeps the relative accuracy of small singular values. The sign of a component is arbitrary; here the loading of largest
-/// magnitude is positive, as in scikit-learn ≥ 1.5 (<c>svd_flip</c>), the first one in column order when several are equally
-/// large.
+/// The decomposition X = U·S·Vᵀ is computed with the Jacobi rotations of <see cref="SingularValueDecomposition"/>. The sign of a
+/// component is arbitrary; here the loading of largest magnitude is positive, as in scikit-learn ≥ 1.5 (<c>svd_flip</c>), the
+/// first one in column order when several are equally large.
 /// </remarks>
 public static class PrincipalComponents
 {
@@ -22,9 +21,6 @@ public static class PrincipalComponents
         IReadOnlyList<double[]> Loadings,
         IReadOnlyList<double> ExplainedVariance,
         IReadOnlyList<double> ExplainedVarianceRatio);
-
-    private const int MaxSweeps = 60;
-    private const double RotationTolerance = 1e-15;
 
     /// <summary>Computes the first <paramref name="componentCount"/> components (fewer if the matrix is smaller).</summary>
     /// <param name="observations">One row per observation, all of the same length, finite values.</param>
@@ -48,7 +44,7 @@ public static class PrincipalComponents
         // Orthogonalise the vectors of the smaller dimension: rows (observations) or columns (variables).
         bool byRow = n <= p;
         double[][] vectors = Centre(observations, n, p, byRow);
-        double[][] rotation = Orthogonalise(vectors);
+        double[][] rotation = SingularValueDecomposition.Orthogonalise(vectors);
 
         double[] singular = vectors.Select(v => Math.Sqrt(StatisticsHelper.DotProduct(v, v))).ToArray();
         int[] order = Enumerable.Range(0, singular.Length).OrderByDescending(k => singular[k]).ToArray();
@@ -95,47 +91,6 @@ public static class PrincipalComponents
         }
 
         return vectors;
-    }
-
-    // Rotates the vectors in place until they are mutually orthogonal; returns the accumulated rotation, one row per vector.
-    private static double[][] Orthogonalise(double[][] vectors)
-    {
-        int m = vectors.Length;
-        var rotation = Enumerable.Range(0, m).Select(k => { var row = new double[m]; row[k] = 1; return row; }).ToArray();
-        double noise = 1e-30 * vectors.Sum(v => StatisticsHelper.DotProduct(v, v));
-
-        bool rotated = true;
-        for (int sweep = 0; rotated && sweep < MaxSweeps; sweep++)
-        {
-            rotated = false;
-            for (int a = 0; a < m - 1; a++)
-            {
-                for (int b = a + 1; b < m; b++)
-                {
-                    double normA = StatisticsHelper.DotProduct(vectors[a], vectors[a]), normB = StatisticsHelper.DotProduct(vectors[b], vectors[b]);
-                    double inner = StatisticsHelper.DotProduct(vectors[a], vectors[b]);
-                    if (normA <= noise || normB <= noise || Math.Abs(inner) <= RotationTolerance * Math.Sqrt(normA * normB))
-                        continue;
-
-                    double zeta = (normB - normA) / (2 * inner);
-                    double tangent = (zeta >= 0 ? 1 : -1) / (Math.Abs(zeta) + Math.Sqrt(1 + zeta * zeta));
-                    double cosine = 1 / Math.Sqrt(1 + tangent * tangent);
-                    Rotate(vectors[a], vectors[b], cosine, cosine * tangent);
-                    Rotate(rotation[a], rotation[b], cosine, cosine * tangent);
-                    rotated = true;
-                }
-            }
-        }
-
-        return rotation;
-    }
-
-    private static void Rotate(double[] a, double[] b, double cosine, double sine)
-    {
-        for (int i = 0; i < a.Length; i++)
-        {
-            (a[i], b[i]) = (cosine * a[i] - sine * b[i], sine * a[i] + cosine * b[i]);
-        }
     }
 
     private static double SignOfLargest(double[] loading)

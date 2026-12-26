@@ -1,0 +1,18 @@
+##gff-version 3
+c07	.	gene	1071	1340	12.5	+	0	ID=p10_stx
+c02	src	CDS	121	981	12.5	-	0	 Note = x;ID=p03_blast;
+##sequence-region c 1 2
+c01	Protein Homology	gene	1102	1506	.	-	0	 Note = x;ID=p02_exact
+c07	Protein Homology	CDS	101	1060	.	+	0	ID=p09_stx;gbkey=CDS
+c01	Protein Homology	CDS	1102	1506	.	-	0	 Note = x;ID=p02_exact
+c05	Protein Homology	gene	81	485	12.5	+	0	 Note = x;ID=p05_stop
+ c08	.	gene	101	961	.	+	0	note=a b;ID=p06_curated_parent;gbkey=CDS
+
+c06	src	gene	101	1540	.	+	0	note=a b;ID=p08_fusion;product=p q
+ c07	.	gene	1071	1340	12.5	+	0	ID=p10_stx
+c08	.	CDS	101	961	.	+	0	note=a b;ID=p06_curated_parent;gbkey=CDS
+c01	Protein Homology	gene	151	1011	12.5	+	0	note=a b;ID=p01_allele
+c05	Protein Homology	CDS	81	485	12.5	+	0	 Note = x;ID=p05_stop
+##FASTA
+>c01
+ACGT

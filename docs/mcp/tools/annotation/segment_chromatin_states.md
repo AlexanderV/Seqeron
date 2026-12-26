@@ -14,11 +14,11 @@ ChromHMM MakeSegmentation of one chromosome.
 
 ## Description
 
-Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools.
+Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools. `many` / `scaleBeta` are the jar's `-many` / `-scalebeta` numerical switches (default: neither, as the jar).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L392](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L392)
+- Source: [EpigeneticsAnalyzer.ChromHmm.cs#L486](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L486)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema
@@ -31,6 +31,8 @@ Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forwa
 | `binSize` | integer | No | Bin size in bp (ChromHMM default 200) |
 | `chromosome` | string | No | Chromosome name written on the segments (default "chr1") |
 | `includePosteriors` | boolean | No | Also return the posterior probability of every state for every bin (default false) |
+| `many` | boolean | No | `-many`: numerically stable emission procedure (several hundred marks); default false (the jar's default path) |
+| `scaleBeta` | boolean | No | `-scalebeta`: backward variables normalised by their sum, alpha/beta floored at 1e-300; default false |
 
 ## Output Schema
 

@@ -74,6 +74,7 @@ public static partial class OncologyAnalyzer
     /// breakpoint; <b>not</b> necessarily the 5' gene). Needed by the Arriba read-through rules
     /// (<c>is_read_through</c>, <c>breakpoint_overlaps_both_genes</c>, <c>filter_marginal_read_through</c>) which are
     /// defined in these terms. Source: arriba <c>source/common.hpp</c>, <c>source/filter_marginal_read_through.cpp</c>.
+    /// The rules only compare the positions with each other, so they can be 0-based or 1-based, but all of them must be the same.
     /// </summary>
     public readonly record struct FusionBreakpointGeometry(
         string Contig1,
@@ -131,8 +132,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ThreePrimeCodingBases">Coding bases (CDS without stop codon) the 3' partner retains downstream of the breakpoint; -1 = unknown. Fewer than 3 means no complete in-frame codon after the junction (Arriba: out-of-frame). See <see cref="FusionBreakpoint.ThreePrimeCodingBases"/>.</param>
     /// <param name="NonReferenceSplice">The breakpoint is a non-reference splice (STAR-Fusion <c>SpliceType = INCL_NON_REF_SPLICE</c>): needs <c>min_novel_junction_support</c> junction reads and its score is halved.</param>
     /// <param name="LargeAnchorSupport">STAR-Fusion <c>LargeAnchorSupport</c> column (<c>YES_LDAS</c> = true, <c>NO_LDAS</c> = false). <c>null</c> (not supplied) behaves as in the Perl tool, where an undefined value does not match <c>/YES/i</c>, i.e. as "no long double anchor support".</param>
-    /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string (e.g. <c>chr17:57161363:-</c>); with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
-    /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string.</param>
+    /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string <c>contig:position:strand</c> (e.g. <c>chr17:57161363:-</c>): the last base of the 5' gene in the fusion, 1-based, and the transcribed strand; with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
+    /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string: the first base of the 3' gene in the fusion, 1-based, and the transcribed strand.</param>
     /// <param name="Annotations">Optional FusionAnnotator <c>annots</c> column (e.g. <c>["Mitelman","INTRACHROMOSOMAL[chr17:22.16Mb]"]</c>); read by the annotation filter (<see cref="ExamineFusionPrediction"/>) and the RT-artifact free-pass rule. <c>null</c> = not annotated.</param>
     /// <param name="LeftBreakDinuc">STAR-Fusion <c>LeftBreakDinuc</c> (donor-side genomic dinucleotide at the breakpoint, e.g. <c>GT</c>; <c>?</c> when there are no junction reads); read by <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>. <c>null</c> = not supplied.</param>
     /// <param name="RightBreakDinuc">STAR-Fusion <c>RightBreakDinuc</c> (acceptor side, e.g. <c>AG</c>).</param>
@@ -206,8 +207,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Genomic span of a gene, used by STAR-Fusion's locus re-assessment of promiscuous genes.</summary>
     /// <param name="Chromosome">Chromosome / contig name.</param>
-    /// <param name="Start">Left coordinate (<c>lend</c>).</param>
-    /// <param name="End">Right coordinate (<c>rend</c>).</param>
+    /// <param name="Start">Left coordinate, 1-based (<c>lend</c>).</param>
+    /// <param name="End">Right coordinate, 1-based and inclusive (<c>rend</c>).</param>
     public readonly record struct GeneSpan(string Chromosome, long Start, long End);
 
     /// <summary>
@@ -467,7 +468,7 @@ public static partial class OncologyAnalyzer
     /// within <paramref name="minDistance"/> of the other mate's gene
     /// (<c>forward_mate-&gt;end &gt;= reverse_gene_start - min_distance || reverse_mate-&gt;start &lt;= forward_gene_end + min_distance</c>).
     /// Gene bounds are the lowest start and the highest end of the genes overlapped by each mate; -1 when the mate overlaps no gene (Arriba's
-    /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original).
+    /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original). The coordinates are compared with each other only: all 0-based (as in Arriba) or all 1-based.
     /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_proximal_read_through.cpp
     /// </summary>
     /// <param name="isSplitRead">True for a split read (supplementary alignment), false for discordant mates.</param>
@@ -502,9 +503,11 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Arriba <c>filter_marginal_read_through</c>: a read-through fusion (<see cref="FusionBreakpointGeometry.IsReadThrough"/>)
-    /// is discarded when both breakpoints lie within the outer 1 % margins of their genes (position &gt; 1 - 0.01 along the
-    /// donor and the acceptor) and the supporting reads make up less than 7 % of the coverage
-    /// (<c>supporting_reads &lt; 0.07 * max(coverage1, coverage2)</c>). Fusions with both breakpoints intergenic are never filtered.
+    /// is discarded when its breakpoint lies within the outer 1 % of a gene (more than 0.99 of the way along the donor to its end, or
+    /// along the acceptor to its start) and the supporting reads make up less than 7 % of the coverage
+    /// (<c>supporting_reads &lt; 0.07 * max(coverage1, coverage2)</c>). As in the original only one breakpoint is looked at: the first that fits
+    /// in the order donor (gene 1, then gene 2), acceptor (gene 1, then gene 2); the other one counts as marginal wherever it lies.
+    /// Fusions with both breakpoints intergenic are never filtered.
     /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_marginal_read_through.cpp
     /// </summary>
     public static bool IsMarginalReadThrough(FusionBreakpointGeometry g, int supportingReads)
@@ -1899,16 +1902,57 @@ public static partial class OncologyAnalyzer
         bool orientationAmbiguous = false)
     {
         ArgumentNullException.ThrowIfNull(knownFusions);
+        return MatchKnownFusion(fusion.Gene5Prime, fusion.Gene3Prime, fusion.IsReadThrough || fusion.Candidate is not { Geometry: not null }, orientationAmbiguous, knownFusions);
+    }
 
-        string designation = GetFusionAnnotation(fusion.Gene5Prime, fusion.Gene3Prime);
-        bool mayBeReadThrough = fusion.IsReadThrough || fusion.Candidate is not { Geometry: not null };
+    /// <summary>
+    /// <see cref="MatchKnownFusions(FusionCall, IReadOnlyDictionary{string, string}, bool)"/> for an event of <see cref="RunArriba"/>. What the caller states there follows from the event: the 5' gene from
+    /// <see cref="ArribaFusionEvent.TranscriptStartsInGene1"/>, a possible read-through transcript from <see cref="ArribaFusionEvent.IsReadThrough"/>, and the reciprocal key is tried when <c>recover_known_fusions</c> does it:
+    /// <see cref="ArribaFusionEvent.TranscriptStartAmbiguous"/>, and the breakpoints are on different contigs or at least 1 Mb apart.
+    /// </summary>
+    /// <remarks>
+    /// The set is searched by gene names. Arriba itself compares coordinates: with <see cref="ArribaOptions.Tags"/> = <see cref="GetBundledArribaKnownFusionLines"/> the column <see cref="ArribaOutputRow.Tags"/> says <c>Mitelman</c>
+    /// for a known pair, whatever name the annotation gives to the genes, but only in the given order of the genes.
+    /// </remarks>
+    /// <param name="fusion">The event. A breakpoint between genes has no gene and is written <c>?</c>, the HGNC notation of an unknown partner (<c>ABL1::?</c>).</param>
+    /// <param name="knownFusions">As for the overload with a <see cref="FusionCall"/>.</param>
+    /// <returns>The designation of the event and, if present, its annotation.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A gene has no name.</exception>
+    public static KnownFusionMatch MatchKnownFusions(ArribaFusionEvent fusion, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        ArgumentNullException.ThrowIfNull(fusion);
+        ArgumentNullException.ThrowIfNull(knownFusions);
+        (ArribaGene five, ArribaGene three) = fusion.TranscriptStartsInGene1 ? (fusion.Gene1, fusion.Gene2) : (fusion.Gene2, fusion.Gene1);
+        return MatchKnownFusion(NameOf(five), NameOf(three), fusion.IsReadThrough, MaySwapKnownFusion(fusion), knownFusions);
 
-        if (TryFindDesignation(fusion.Gene5Prime, fusion.Gene3Prime, out string matched, out string? annotation))
+        static string NameOf(ArribaGene gene) => gene.IsDummy ? UnknownFusionPartner : gene.Source?.GeneName ?? gene.Name!;
+    }
+
+    /// <summary>As the overload with an <see cref="ArribaFusionEvent"/>, for the event of a row of <c>fusions.tsv</c> (<see cref="GetArribaOutputRows"/>).</summary>
+    /// <param name="fusion">The row; <see cref="ArribaOutputRow.Event"/> is used.</param>
+    /// <param name="knownFusions">As for the overload with a <see cref="FusionCall"/>.</param>
+    /// <returns>The designation of the event and, if present, its annotation.</returns>
+    /// <exception cref="ArgumentNullException">An argument or the event is null.</exception>
+    /// <exception cref="ArgumentException">A gene has no name.</exception>
+    public static KnownFusionMatch MatchKnownFusions(ArribaOutputRow fusion, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        ArgumentNullException.ThrowIfNull(fusion);
+        return MatchKnownFusions(fusion.Event, knownFusions);
+    }
+
+    /// <summary>HGNC: a partner that is not known, <c>ABL1::?</c>.</summary>
+    private const string UnknownFusionPartner = "?";
+
+    private static KnownFusionMatch MatchKnownFusion(string gene5Prime, string gene3Prime, bool mayBeReadThrough, bool orientationAmbiguous, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        string designation = GetFusionAnnotation(gene5Prime, gene3Prime);
+        if (TryFindDesignation(gene5Prime, gene3Prime, out string matched, out string? annotation))
         {
             return new KnownFusionMatch(matched, IsKnown: true, annotation);
         }
 
-        if (orientationAmbiguous && TryFindDesignation(fusion.Gene3Prime, fusion.Gene5Prime, out _, out annotation))
+        if (orientationAmbiguous && TryFindDesignation(gene3Prime, gene5Prime, out _, out annotation))
         {
             return new KnownFusionMatch(designation, IsKnown: true, annotation, IsReciprocalMatch: true);
         }

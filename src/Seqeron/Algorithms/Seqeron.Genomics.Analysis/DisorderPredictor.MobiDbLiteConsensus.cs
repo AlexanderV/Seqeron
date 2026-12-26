@@ -74,8 +74,8 @@ public static partial class DisorderPredictor
     /// <remarks>
     /// <para>The scores of the eight predictors are inputs: DisEMBL (<see cref="PredictDisEmbl"/>), GlobPlot
     /// (<see cref="PredictGlobPlot"/>) and IUPred 1.0 (<see cref="PredictIupred1"/>) are implemented here from their open algorithms
-    /// with the caller's licensed parameter files; ESpritz-D/-N/-X are closed-source BRNN executables (no source, undocumented
-    /// model format) and must be supplied by running the program.
+    /// with the caller's licensed parameter files; ESpritz-D/-N/-X are computed by <see cref="PredictEspritz"/> (BRNN 3.01 forward
+    /// pass of the caller's non-commercial model files; conventions the closed <c>disbin</c> programs alone can confirm are listed there).
     /// The low-complexity track of the sub-regions is SEG (12, 2.2, 2.5) unless given.</para>
     /// <para>As in MobiDB-lite, a predictor whose score vector is missing or has the wrong length is excluded; unless
     /// <paramref name="force"/> is set (<c>--force</c>) all eight are required.</para>
@@ -171,15 +171,19 @@ public static partial class DisorderPredictor
 
     /// <summary>
     /// Scores of the MobiDB-lite consensus members that this library can compute: GlobPlot always, DisEMBL when
-    /// <paramref name="disEmbl"/> is given, IUPred long/short when <paramref name="iupred1"/> is given. ESpritz-D/-N/-X are not
-    /// included (supply them to <see cref="PredictMobiDbLiteConsensus"/> from the ESpritz program).
+    /// <paramref name="disEmbl"/> is given, IUPred long/short when <paramref name="iupred1"/> is given, ESpritz-D/-N/-X when the
+    /// matching ensemble is given (<see cref="EspritzEnsemble.LoadFromDirectory"/>; the ESpritz model files are the caller's).
     /// </summary>
     /// <param name="sequence">Protein sequence.</param>
     /// <param name="iupred1">IUPred 1.0 tables or null.</param>
     /// <param name="disEmbl">DisEMBL weights or null.</param>
+    /// <param name="espritzD">ESpritz-D networks or null.</param>
+    /// <param name="espritzN">ESpritz-N networks or null.</param>
+    /// <param name="espritzX">ESpritz-X networks or null.</param>
     /// <exception cref="ArgumentException"><paramref name="sequence"/> is null or empty.</exception>
     public static IReadOnlyDictionary<MobiDbLitePredictor, IReadOnlyList<double>?> ComputeMobiDbLiteMemberScores(
-        string sequence, Iupred1Parameters? iupred1 = null, DisEmblParameters? disEmbl = null)
+        string sequence, Iupred1Parameters? iupred1 = null, DisEmblParameters? disEmbl = null,
+        EspritzEnsemble? espritzD = null, EspritzEnsemble? espritzN = null, EspritzEnsemble? espritzX = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
@@ -198,6 +202,9 @@ public static partial class DisorderPredictor
             result[MobiDbLitePredictor.DisEmblHotLoops] = hotLoops;
             result[MobiDbLitePredictor.DisEmblRem465] = remark465;
         }
+        if (espritzD is not null) result[MobiDbLitePredictor.EspritzD] = PredictEspritz(sequence, espritzD);
+        if (espritzN is not null) result[MobiDbLitePredictor.EspritzN] = PredictEspritz(sequence, espritzN);
+        if (espritzX is not null) result[MobiDbLitePredictor.EspritzX] = PredictEspritz(sequence, espritzX);
         return result;
     }
 }

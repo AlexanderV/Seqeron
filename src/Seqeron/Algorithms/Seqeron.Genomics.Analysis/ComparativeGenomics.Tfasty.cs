@@ -70,6 +70,7 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(library);
         options ??= new TfastySearchOptions();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.ShuffleSeed);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.ShuffleSeed, FastaMaxShuffleSeed);
         if (options.MaxEValue is { } limit && !(limit > 0)) throw new ArgumentOutOfRangeException(nameof(options), "MaxEValue must be positive.");
 
         var subjects = library.Select(s => EncodeFastaDna(s, nameof(library))).ToArray();
@@ -193,8 +194,7 @@ public static partial class ComparativeGenomics
                 var a = alignments[h];
                 double z = h == 0 ? zScores[i] : fit?.ZScore(a.Opt, piece.Length) ?? 0;
                 var (length, identical, mismatched, gaps, queryEnd, lastCodon) = aligner.Columns(a);
-                // calc_fpercent_id(): single-precision arithmetic; -100 without aligned pairs.
-                double percent = length == 0 ? -100.0 : 100f * ((float)identical / length);
+                double percent = FastaPercentIdentity(identical, length);
                 int subjectStart = reverse ? piece.Offset + piece.Length - a.NucleotideStart : piece.Offset + a.NucleotideStart + 1;
                 int subjectEnd = reverse ? piece.Offset + piece.Length - lastCodon + 1 : piece.Offset + lastCodon;
                 results.Add(new SsearchAlignment(queryId, library[piece.Sequence].Id, percent, length, mismatched, gaps,

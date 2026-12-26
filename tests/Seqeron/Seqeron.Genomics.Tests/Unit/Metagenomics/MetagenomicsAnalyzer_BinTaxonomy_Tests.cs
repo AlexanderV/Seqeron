@@ -95,6 +95,27 @@ public class MetagenomicsAnalyzer_BinTaxonomy_Tests
     }
 
     [Test]
+    public void AssignBinTaxonomy_MinimizerDatabase_VotesOverTheMinimizerClassification()
+    {
+        var random = new Random(5);
+        string Sequence(int length) => new(Enumerable.Range(0, length).Select(_ => "ACGT"[random.Next(4)]).ToArray());
+        string s1 = Sequence(600), s3 = Sequence(600);
+        var options = new MetagenomicsAnalyzer.KrakenMinimizerOptions { K = 20, L = 12, MinimizerSpaces = 2 };
+        var database = MetagenomicsAnalyzer.BuildKmerDatabase(new[] { (5, s1), (7, s3) }, Tree, options);
+        var contigs = new[] { ("a", s1[..400]), ("b", s1[300..]), ("c", s3[..100]) };
+
+        var bins = MetagenomicsAnalyzer.AssignBinTaxonomy(new[] { Bin("bin.1", "a", "b", "c") }, contigs, database, Tree);
+
+        var votes = MetagenomicsAnalyzer.ClassifyReads(contigs, database, Tree).Select(c => (c.TaxonId, (long)c.RtlScore)).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(bins.Single().PredictedTaxonomy,
+                Is.EqualTo(string.Join(" | ", MetagenomicsAnalyzer.VoteBinTaxonomy(votes, Tree).Select(v => v.Lineage))));
+            Assert.That(bins.Single().PredictedTaxonomy, Is.EqualTo("Bacteria;G1;s1"));
+        });
+    }
+
+    [Test]
     public void ExpectedValue_DatabaseLongerThanInt32_DoesNotOverflow()
     {
         // E = K m n exp(-lambda S), ungapped BLOSUM62 K = 0.134, lambda = 0.3176 (NCBI blast_stat.c).

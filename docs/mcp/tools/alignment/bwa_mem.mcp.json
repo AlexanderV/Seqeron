@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BwaMemIndex.AlignSingleEnd",
   "docRef": "Seqeron.Genomics.Alignment/BwaMemSam.cs",
-  "description": "Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
+  "description": "Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header ends with the @PG line of bwa (CL only when commandLine is given). Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,160 +29,210 @@
         "items": {
           "type": "string"
         },
-        "description": "Reads (mate 1 when reads2 is given)."
+        "description": "Reads (mate 1 when reads2 is given); omit with readsFile.",
+        "default": null
       },
       "reads2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Mate 2 of each read (paired-end mode); omit for single-end. (default: null)"
+        "description": "Mate 2 of each read (paired-end mode); omit for single-end.",
+        "default": null
       },
       "readNames": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Read names (a trailing /digit is removed); default read1, read2, ... (default: null)"
+        "description": "Read names (a trailing /digit is removed); default read1, read2, ...",
+        "default": null
       },
       "qualities": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null)"
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *).",
+        "default": null
       },
       "qualities2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Phred+33 qualities of reads2. (default: null)"
+        "description": "Phred+33 qualities of reads2.",
+        "default": null
       },
       "readType": {
         "type": "string",
-        "description": "-x read type: omit, 'pacbio', 'ont2d' or 'intractg'. (default: null)"
+        "description": "-x read type: omit, 'pacbio', 'ont2d' or 'intractg'.",
+        "default": null
       },
       "matchScore": {
         "type": "integer",
-        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1. (default: 1)"
+        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1.",
+        "default": 1
       },
       "allAlignments": {
         "type": "boolean",
-        "description": "-a: also output secondary alignments as records. (default: false)"
+        "description": "-a: also output secondary alignments as records.",
+        "default": false
       },
       "softClipSupplementary": {
         "type": "boolean",
-        "description": "-Y: soft clipping for supplementary alignments (default hard clipping). (default: false)"
+        "description": "-Y: soft clipping for supplementary alignments (default hard clipping).",
+        "default": false
       },
       "markSplitAsSecondary": {
         "type": "boolean",
-        "description": "-M: mark shorter split hits as secondary. (default: false)"
+        "description": "-M: mark shorter split hits as secondary.",
+        "default": false
       },
       "primaryIsLeftmost": {
         "type": "boolean",
-        "description": "-5: the split alignment with the smallest read coordinate is primary. (default: false)"
+        "description": "-5: the split alignment with the smallest read coordinate is primary.",
+        "default": false
       },
       "noRescue": {
         "type": "boolean",
-        "description": "-S: skip mate rescue. (default: false)"
+        "description": "-S: skip mate rescue.",
+        "default": false
       },
       "noPairing": {
         "type": "boolean",
-        "description": "-P: skip pairing. (default: false)"
+        "description": "-P: skip pairing.",
+        "default": false
       },
       "minScore": {
         "type": "integer",
-        "description": "-T minimum score to output (omit for 30 times the match score). (default: null)"
+        "description": "-T minimum score to output (omit for 30 times the match score).",
+        "default": null
       },
       "insertMean": {
         "type": "number",
-        "description": "-I mean insert size (FR); omit to estimate it from the reads. (default: null)"
+        "description": "-I mean insert size (FR); omit to estimate it from the reads.",
+        "default": null
       },
       "insertStandardDeviation": {
         "type": "number",
-        "description": "-I standard deviation (10 % of the mean if omitted). (default: null)"
+        "description": "-I standard deviation (10 % of the mean if omitted).",
+        "default": null
       },
       "batchBases": {
         "type": "integer",
-        "description": "-K bases per batch for the insert-size estimate (default 10000000). (default: 10000000)"
+        "description": "-K bases per batch for the insert-size estimate (default 10000000).",
+        "default": 10000000
       },
       "readGroupLine": {
         "type": "string",
-        "description": "-R read group header line, e.g. '@RG\\tID:x'. (default: null)"
+        "description": "-R read group header line, e.g. '@RG\\tID:x'.",
+        "default": null
       },
       "indexPrefix": {
         "type": "string",
-        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences. (default: null)"
+        "description": "Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences.",
+        "default": null
       },
       "altContigs": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Names of the ALT contigs (in-memory index only). (default: null)"
+        "description": "Names of the ALT contigs (in-memory index only).",
+        "default": null
       },
       "altFile": {
         "type": "string",
-        "description": "Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only). (default: null)"
+        "description": "Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only).",
+        "default": null
       },
       "ignoreAlt": {
         "type": "boolean",
-        "description": "-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs). (default: false)"
+        "description": "-j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs).",
+        "default": false
       },
       "smartPairing": {
         "type": "boolean",
-        "description": "-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames. (default: false)"
+        "description": "-p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames.",
+        "default": false
       },
       "headerLines": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index. (default: null)"
+        "description": "-H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index.",
+        "default": null
       },
       "referenceCommentTag": {
         "type": "boolean",
-        "description": "-V: the reference FASTA header comment in the XR tag. (default: false)"
+        "description": "-V: the reference FASTA header comment in the XR tag.",
+        "default": false
       },
       "referenceComments": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own). (default: null)"
+        "description": "FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own).",
+        "default": null
       },
       "appendComment": {
         "type": "boolean",
-        "description": "-C: append the read comment to every record. (default: false)"
+        "description": "-C: append the read comment to every record.",
+        "default": false
       },
       "comments": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Read comments (text after the read name), for appendComment. (default: null)"
+        "description": "Read comments (text after the read name), for appendComment.",
+        "default": null
       },
       "comments2": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Comments of reads2. (default: null)"
+        "description": "Comments of reads2.",
+        "default": null
       },
       "maxXaHits": {
         "type": "integer",
-        "description": "-h INT: output all near-best hits in XA when there are at most this many (default 5). (default: null)"
+        "description": "-h INT: output all near-best hits in XA when there are at most this many (default 5).",
+        "default": null
       },
       "maxXaHitsAlt": {
         "type": "integer",
-        "description": "-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). (default: null)"
+        "description": "-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given).",
+        "default": null
+      },
+      "referenceFasta": {
+        "type": "string",
+        "description": "FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences / referenceComments.",
+        "default": null
+      },
+      "readsFile": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.",
+        "default": null
+      },
+      "reads2File": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.",
+        "default": null
+      },
+      "commandLine": {
+        "type": "string",
+        "description": "The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.",
+        "default": null
       }
     },
     "required": [
       "referenceNames",
-      "referenceSequences",
-      "reads"
+      "referenceSequences"
     ]
   },
   "outputSchema": {
@@ -313,7 +363,8 @@
       },
       "output": {
         "header": [
-          "@SQ\tSN:r\tLN:42"
+          "@SQ\tSN:r\tLN:42",
+          "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188"
         ],
         "records": [
           {

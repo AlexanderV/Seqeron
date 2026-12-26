@@ -49,6 +49,12 @@ public sealed record BwaMemSamOptions
     /// <summary>The lines of a <c>-H FILE</c>, for <see cref="HeaderLines"/>.</summary>
     public static IReadOnlyList<string> ReadHeaderFile(string path) => File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>The <c>CL</c> field of the <c>@PG</c> header line, e.g. <c>bwa mem ref.fa reads.fq</c> (<c>bwa</c> writes its own command line; <c>null</c> = no <c>CL</c> field).</summary>
+    public string? CommandLine { get; init; }
+
+    /// <summary>Do not write the <c>@PG</c> header line (the header of the library before <c>@PG</c> was ported).</summary>
+    public bool OmitProgramLine { get; init; }
+
     /// <summary><c>-K</c>: bases per batch (10000000 = the default of one thread); the insert-size distribution of paired reads is estimated per batch.</summary>
     public long BatchBases { get; init; } = 10_000_000;
 
@@ -146,8 +152,8 @@ public sealed partial class BwaMemIndex
     }
 
     /// <summary>
-    /// The SAM header of <c>bwa mem</c> without <c>@PG</c> (<c>bwa_print_sam_hdr</c>): the <c>@SQ</c> lines of the index (<c>AH:*</c> for ALT contigs) unless <c>-H</c> gives <c>@SQ</c> lines, then the
-    /// <c>-H</c> lines, then the <c>@RG</c> line.
+    /// The SAM header of <c>bwa mem</c> (<c>bwa_print_sam_hdr</c>): the <c>@SQ</c> lines of the index (<c>AH:*</c> for ALT contigs) unless <c>-H</c> gives <c>@SQ</c> lines, then the
+    /// <c>-H</c> lines, then the <c>@RG</c> line, then <c>@PG</c> (<c>ID:bwa PN:bwa VN:0.7.17-r1188</c>, with <c>CL</c> when <see cref="BwaMemSamOptions.CommandLine"/> is given).
     /// </summary>
     public IReadOnlyList<string> SamHeader(BwaMemSamOptions? samOptions = null)
     {
@@ -159,8 +165,12 @@ public sealed partial class BwaMemIndex
         if (!inserted.Exists(l => l.StartsWith("@SQ\t", StringComparison.Ordinal)))
             for (int i = 0; i < _names.Length; i++) lines.Add($"@SQ\tSN:{_names[i]}\tLN:{_lengths[i]}{(_isAlt[i] ? "\tAH:*" : "")}");
         lines.AddRange(inserted);
+        if (samOptions?.OmitProgramLine != true) lines.Add(ProgramLine(samOptions?.CommandLine));
         return lines;
     }
+
+    private static string ProgramLine(string? commandLine) =>
+        "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188" + (string.IsNullOrEmpty(commandLine) ? "" : "\tCL:" + commandLine);
 
     /// <summary><c>bwa_escape</c>: <c>\t</c>, <c>\n</c>, <c>\r</c> and <c>\\</c>; a backslash before any other character drops both.</summary>
     private static string Unescape(string s)

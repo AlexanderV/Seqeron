@@ -18,7 +18,7 @@ methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.DmrCoverage.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs)
+- Source: [EpigeneticsAnalyzer.DmrCoverage.cs#L64](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L64)
 - Algorithm: [Differentially_Methylated_Regions.md](../../../algorithms/Epigenetics/Differentially_Methylated_Regions.md)
 
 ## Input Schema

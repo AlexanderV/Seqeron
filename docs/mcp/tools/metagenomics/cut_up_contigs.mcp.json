@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "cut_up_contigs",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.CutUpContigs",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs",
+  "description": "Cut contigs into parts of equal length before CONCOCT binning, as CONCOCT 1.1.0 cut_up_fasta.py does. Parts are named <contig>.concoct_part_<n>; also returns the BED file of the script (input of concoct_coverage_table.py). Defaults are those of the script (chunkSize 1999, overlapSize 1900); the CONCOCT manual bins with chunkSize 10000, overlapSize 0, mergeLast true. Merge the clustering of the parts back with merge_cutup_clustering.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "description": "Contigs (contigId, sequence).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "contigId",
+            "sequence"
+          ]
+        }
+      },
+      "chunkSize": {
+        "description": "Part length (-c, default 1999).",
+        "type": "integer",
+        "default": 1999
+      },
+      "overlapSize": {
+        "description": "Overlap of consecutive parts (-o, default 1900), less than chunkSize.",
+        "type": "integer",
+        "default": 1900
+      },
+      "mergeLast": {
+        "description": "Append the remainder to the last part (-m); only contigs of at least 2*chunkSize are then cut.",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    "overlapSize >= chunkSize or chunkSize < 1 (the assertion of cut_up_fasta.py).",
+    "A null contig id or sequence."
+  ],
+  "examples": [
+    {
+      "input": {
+        "contigs": [
+          {
+            "contigId": "c3",
+            "sequence": "GGGGGGGGGGG"
+          }
+        ],
+        "chunkSize": 5,
+        "overlapSize": 0,
+        "mergeLast": true
+      },
+      "output": {
+        "items": [
+          {
+            "contigId": "c3.concoct_part_0",
+            "originalContigId": "c3",
+            "part": 0,
+            "sequence": "GGGGG",
+            "start": 0,
+            "bedStart": 0,
+            "bedEnd": 5
+          },
+          {
+            "contigId": "c3.concoct_part_1",
+            "originalContigId": "c3",
+            "part": 1,
+            "sequence": "GGGGGG",
+            "start": 5,
+            "bedStart": 5,
+            "bedEnd": 11
+          }
+        ],
+        "bed": "c3\t0\t5\tc3.concoct_part_0\nc3\t5\t11\tc3.concoct_part_1\n"
+      }
+    }
+  ]
+}

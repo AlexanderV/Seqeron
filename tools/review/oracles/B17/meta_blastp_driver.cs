@@ -15,7 +15,7 @@ var results = File.ReadLines(args[1]).Select(line =>
     {
         var contigs = c.GetProperty("contigs").EnumerateArray().Select(q => (q[0].GetString()!, q[1].GetString()!)).ToList();
         var genes = c.GetProperty("genes").EnumerateArray()
-            .Select(g => (g[0].GetString()!, g[1].GetString()!, g[0].GetString()!, "")).ToList();
+            .Select(g => (g[0].GetString()!, g[1].GetString()!, g[0].GetString()!, g.GetArrayLength() > 2 ? g[2].GetString()! : "")).ToList();
         return JsonSerializer.Serialize(new
         {
             hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, genes,

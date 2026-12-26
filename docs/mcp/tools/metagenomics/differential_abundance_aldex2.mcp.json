@@ -97,7 +97,7 @@
           "number",
           "null"
         ],
-        "description": "Scale uncertainty of ALDEx2's default scale model; omit for none. The denominator is then not used.",
+        "description": "Scale uncertainty of ALDEx2's default scale model; omit for none. No denominator is then used (denominator and denominatorTaxa are rejected).",
         "default": null
       },
       "denominatorTaxa": {
@@ -108,7 +108,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Taxa forming the denominator; overrides denominator.",
+        "description": "Taxa forming the denominator, instead of denominator (a non-default denominator is then rejected).",
         "default": null
       },
       "seed": {

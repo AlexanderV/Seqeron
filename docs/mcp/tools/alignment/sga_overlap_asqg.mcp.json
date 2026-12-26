@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_overlap_asqg",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaOverlapAsqg",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L329",
+  "description": "sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Preprocessed reads (A, C, G, T)."
+      },
+      "readIds": {
+        "type": "array",
+        "description": "Read identifiers, unique, without white space; default r0, r1, ..."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "-m/--min-overlap (default 45). (default: 45)"
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "-e/--error-rate (default 0 = exact overlaps). (default: 0.0)"
+      },
+      "exhaustive": {
+        "type": "boolean",
+        "description": "--exhaustive: also write transitive overlaps (default false = irreducible only). (default: false)"
+      },
+      "inputName": {
+        "type": "string",
+        "description": "Input file name written in the header tag IN:Z (default reads.pp.fa). (default: reads.pp.fa)"
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-l/--seed-length (0 = computed by SGA's rule). (default: 0)"
+      },
+      "seedStride": {
+        "type": "integer",
+        "description": "-s/--seed-stride (0 = computed). (default: 0)"
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "asqg": {
+        "type": "string",
+        "description": "the ASQG text of sga overlap"
+      },
+      "readCount": {
+        "type": "integer",
+        "description": "number of VT records"
+      },
+      "edgeCount": {
+        "type": "integer",
+        "description": "number of ED records"
+      }
+    }
+  }
+}

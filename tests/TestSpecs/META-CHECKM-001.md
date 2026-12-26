@@ -45,6 +45,8 @@
 - One copy per (marker, gene); optional Pfam clan filter; hits on consecutive genes `scaffold_n`, `scaffold_n+1` are one copy.
 - A repeated id within a marker set counts once.
 - Strain heterogeneity = 100 · (copy pairs with AAI > 0.9) / (copy pairs), 0 without pairs.
+- Copies are aligned as by `hmmalign` (`Plan7ProfileHmm.AlignSequence`; model columns, one final `*` removed per gene):
+  `EstimateBinQualityFromGenes_StrainHeterogeneityAlignsTheCopiesAsHmmalign` (100; the domain alignments would give 0).
 
 ## 4. Cross-check / Differential Oracle
 

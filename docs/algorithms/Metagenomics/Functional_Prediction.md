@@ -162,7 +162,7 @@ mode; best-hit transfer; COG category transferred from the database entry only.
 
 **Not implemented:**
 
-- Gene-length bias correction; **users should rely on:** applying their own procedure to the returned raw p-values.
+- (none; gene-length bias correction is `FindPathwayEnrichmentLengthBiased`, see Pathway_Enrichment_ORA.)
 
 ### 5.4 Deviations and Assumptions (Optional)
 

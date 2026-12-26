@@ -128,3 +128,7 @@ assembly 150 MB -> ~35 MB). Rules:
 R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, adapter index), `sspace_tab_real_oracle.py OUT [CASES]` (SSPACE TAB libraries, evidence, dot), `velvet_binary_real_oracle.py SEED CASES OUT` (`velveth -create_binary`); gzip with `gzip_corpora.py`.
 - `cutadapt44_kernel_real_oracle.py SEED N OUT.jsonl.gz` (R32b, F2840-F2842; `3201 1500`): real cutadapt 4.4 for every adapter class incl. `;rightmost`, error counts up to 2000.
 - `cutadapt_kmer_filter_oracle.py SEED N OUT.tsv` (R32b, F2841; seeds 1-4 x 25000): real 4.4 `KmerFinder` and a transcription of the 5.2 shift-and finder; the test corpus is 3000 rows of rate >= 1.
+- `bwa_aln_real_oracle.py cases SEED N DIR` / `freeze DIR OUT` (R33c, F3080-F3084): real `bwa index` + `aln` + `samse` / `sampe` 0.7.17 with random option sets; index files, `.sai` and SAM kept unchanged; corpus `bwa_aln_r33c.jsonl.gz` (seed 77, 56 cases).
+
+- `spades_hammer_filter_real.py SEED N OUT.jsonl [deep]` (R34d, F3600): real BayesHammer with `count_filter_singletons` (`--large-genome` / `--meta`, `--only-error-correction`); corpus `spades_r34d_hammer_filter_real.jsonl.gz` = rows 53, 108, 5, 38 of `2 150`, rows 16, 20, 3, 10, 19 of `7 30 ... deep`.
+

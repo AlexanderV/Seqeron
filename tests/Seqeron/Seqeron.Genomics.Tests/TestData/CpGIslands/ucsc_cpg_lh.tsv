@@ -1,5 +1,5 @@
-# Line-by-line Python transcription of kent src/utils/cpgIslandExt/cpg_lh.c (findspans/getstats, single-precision O/E). BED coordinates [imn+1, imx+2), 0-based half-open; ";"-joined, "-" = none.
-# id\tislands
+# Output of the original kent src/utils/cpgIslandExt/cpg_lh.c + readseq.c (gcc -O1, commit of master fetched 2026-12-25), run on sequences.tsv converted to FASTA. BED coordinates (start = $2-1, end = $3) as in the usage text of cpg_lh; ";"-joined, "-" = none.
+# id	islands
 s0	-
 s1	0..3556
 s2	0..3129
@@ -32,3 +32,5 @@ t_s8	-
 t_s9	1..1103
 t_s10	1..287
 t_s11	1..941
+cgrep	0..300
+cgtail	115..382

@@ -190,10 +190,24 @@ public static partial class ComparativeGenomics
     {
         int[] extended = RelativeExtendedPermutation(permutation1, permutation2, signed: false);
 
-        // Cutting a circle at a common gene keeps its breakpoints, whichever way it is then read.
-        if (circular && permutation1.Count > 0)
-            extended = Linearize(extended, CutPosition(extended), +1);
-        return BreakpointLowerBound(extended);
+        // The circle's own adjacencies are counted, not those of a linear reading of it: a circle cut at a gene and
+        // read against the mirrored target shows two frame breakpoints that the circle does not have.
+        return circular ? CircularBreakpointLowerBound(extended) : BreakpointLowerBound(extended);
+    }
+
+    /// <summary>⌈b/2⌉ over the n circularly adjacent pairs of the relative permutation (genes n and 1 are adjacent).</summary>
+    private static int CircularBreakpointLowerBound(int[] extended)
+    {
+        int n = extended.Length - 2;
+        int breakpoints = 0;
+        for (int i = 1; i <= n; i++)
+        {
+            int difference = Math.Abs(extended[i % n + 1] - extended[i]);
+            if (difference != 1 && difference != n - 1)
+                breakpoints++;
+        }
+
+        return (breakpoints + 1) / 2;
     }
 
     /// <summary>

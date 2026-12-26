@@ -156,3 +156,7 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 | `PrimerCheck_IsOnByDefault_AlsoInAssembleStringGraph` | primer-like read dropped by default, kept with the check off |
 | `SgaPreprocess_InvalidInput_Throws` | quality length / range, negative switches, NaN threshold |
 | `CleanStringGraph_ContainedReads_AreRemovedWithTheirEdges` (MCP) | containment removal before the clean-up |
+
+## R33b: remaining `sga preprocess` options and `sga_overlap_asqg`
+
+`SequenceAssembler_SgaPreprocessOptions_R33b_Tests`: `SgaPreprocess_AllOptions_EqualsRealSgaPreprocess` (600 real sga 0.10.15 runs: `-p 0/1/2`, orphans, `--phred64`, `--suffix`, `--discard-quality`, `-r/-c`, GC filter, `--permute-ambiguous`, `-s`, `--seed`; ids, sequences and qualities of both outputs equal), `GlibcRandom_SeedOne_IsTheCSequence`, `AdapterRemoval_CutsFirstForwardOccurrence_ElseReverse_WithQualities`, `Paired_EqualIds_GetSuffixAndMateNumbers_FailedMateMakesAnOrphan`, `SingleEnd_PermuteGcPhred64DiscardQuality`. MCP: `SgaPreprocess_PairedModes_OrphansAndRemainingOptions`, `SgaOverlapAsqg_ReadsToAsqg_FeedsSgaAssemble`.

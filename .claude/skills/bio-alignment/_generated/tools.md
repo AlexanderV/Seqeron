@@ -33,6 +33,7 @@
 | `assemble_idba_ud` | Alignment | `SequenceAssembler.AssembleIdbaUd` | [doc](../../../../docs/mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
 | `assemble_sga_asqg` | Alignment | `SequenceAssembler.AssembleSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/assemble_sga_asqg.md) |
+| `assemble_spades_rna` | Alignment | `SequenceAssembler.AssembleDeBruijnSpadesRna` | [doc](../../../../docs/mcp/tools/alignment/assemble_spades_rna.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
 | `blast_evalue` | Alignment | `BlastStatistics.SpougeEValue` | [doc](../../../../docs/mcp/tools/alignment/blast_evalue.md) |
@@ -43,7 +44,9 @@
 | `build_scaffold_links` | Alignment | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | Alignment | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | Alignment | `SequenceAssembler.BundleMateEdges` | [doc](../../../../docs/mcp/tools/alignment/bundle_mate_edges.md) |
+| `bwa_aln` | Alignment | `BwaMemIndex.Samse` | [doc](../../../../docs/mcp/tools/alignment/bwa_aln.md) |
 | `bwa_bwasw` | Alignment | `BwaMemIndex.AlignBwaSw` | [doc](../../../../docs/mcp/tools/alignment/bwa_bwasw.md) |
+| `bwa_index` | Alignment | `BwaMemIndex.Save` | [doc](../../../../docs/mcp/tools/alignment/bwa_index.md) |
 | `bwa_mem` | Alignment | `BwaMemIndex.AlignSingleEnd` | [doc](../../../../docs/mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | Alignment | `SequenceAssembler.CalculateCoverage` | [doc](../../../../docs/mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | Alignment | `SequenceAssembler.CleanStringGraph` | [doc](../../../../docs/mcp/tools/alignment/clean_string_graph.md) |
@@ -100,6 +103,7 @@
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
 | `sga_filter_reads` | Alignment | `SequenceAssembler.SgaFilterReads` | [doc](../../../../docs/mcp/tools/alignment/sga_filter_reads.md) |
+| `sga_overlap_asqg` | Alignment | `SequenceAssembler.SgaOverlapAsqg` | [doc](../../../../docs/mcp/tools/alignment/sga_overlap_asqg.md) |
 | `sga_preprocess` | Alignment | `SequenceAssembler.SgaPreprocess` | [doc](../../../../docs/mcp/tools/alignment/sga_preprocess.md) |
 | `sspace_scaffold` | Alignment | `SequenceAssembler.RunSspace` | [doc](../../../../docs/mcp/tools/alignment/sspace_scaffold.md) |
 | `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |

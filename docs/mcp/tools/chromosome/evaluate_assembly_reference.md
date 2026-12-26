@@ -18,7 +18,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293)
+- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305)
 
 ## Input Schema
 

@@ -89,6 +89,31 @@
 - Reference code opened in the 2026-12-25 review (B17 WP19, PointFinder): PyPI `resfinder` 4.7.3 `cge/pointfinder.py` (the GitHub `master` clone is the older 4.3.3 and differs: RNA genes, promoter renaming, indel end positions, the `n.` / `r.` known-mutation branches), `cge/phenotype2genotype/{res_profile,isolate,feature}.py`, `cge/output/{std_results,gene_result,seq_variation_result}.py`, `run_resfinder.py`, `cge/config.py`; `cgecore` 2.0.1 `blaster/blaster.py`; pointfinder_db 4.2.0 (README table format, `phenotypes.txt`, `resistens-overview.txt`, `genes.txt`, `RNA_genes.txt`). Oracle `tools/review/oracles/B17/pointfinder_oracle.py` runs the unmodified `resfinder` command line; `pointfinder_fixture.py` prints the unit-test values.
 - Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
 
+- B17 WP26 (2026-12-25): PyPI `resfinder` 4.7.3 `run_resfinder.py`, `cge/{resfinder,config,pointfinder}.py`, `cge/output/{std_results,gene_result,phenotype_result,seq_variation_result,table,exceptions}.py`, `cge/phenotype2genotype/{res_profile,isolate,feature,dbhit,abclassdef,phenodbpoint,res_sumtable}.py`, `amr_abbreviations.md`, `species_abbreviations.md`, `environment_variables.md`; `cgecore` 2.0.1 `blaster/blaster.py`, `cgefinder.py`; `cgelib` 0.7.5 `output/result.py`, `parserdict.py`, `valueparsers.py`, `templates_json/beone/beone.json`, `utils/loaders_mixin.py`; `tabulate` 0.10.0; databases resfinder_db (commit eb6c21ae), pointfinder_db (3bd7d5ef), disinfinder_db (bitbucket.org/genomicepidemiology). Oracles `resfinder_run_oracle.py`, `resfinder_run_fixture.py` run the unmodified command line.
+
+### RGI contig input (WP21)
+
+- arpcard/rgi commit c3b6446 (6.0.8): `app/ORF.py`, `RGI.py`, `Filter.py`, `HomologModel.py`, `Base.py`,
+  `RrnaModel.py`. Prodigal tag v2.6.3 source (hyattpd/Prodigal): `main.c`, `sequence.c`, `node.c`, `gene.c`.
+  NCBI `blast_setup.c`, `blast_stat.c` (only X is an ambiguous residue for protein queries).
+- Oracles: Debian `prodigal` 2.6.3, BLAST+ 2.12.0, `pyrodigal` 3.7.1 (imported by RGI; its gene calls differ from the
+  binary on some inputs, the binary is the reference). RGI is not on PyPI; it was run from the git clone.
+- `rgi_contig_oracle.py`: 40 cases for each of seeds 1-10, 0 differ after the fixes (for example seed 10: 1554 protein
+  hits, 11 rRNA hits). `prodigal_oracle.py`: seeds 2-4, 0 of 180 cases differ. `rgi_models_oracle.py` seeds 1, 2 with
+  30 % of queries ending in `*`: 600 cases (8276 hits), 0 differ.
+
+### Read input (WP22)
+
+- KMA 1.4.14 source (https://bitbucket.org/genomicepidemiology/kma, tag 1.4.14): `kma.c` (defaults, `-cge`, `-1t1`,
+  `-apm`, `-ont`), `runinput.c`, `savekmers.c`, `ankers.c`, `alnfrags.c`, `updatescores.c`, `align.c`, `chain.c`,
+  `nw.c`, `conclave.c`, `assembly.c`, `runkma.c`, `stdstat.c`, `printconsensus.c`.
+- ResFinder 4.7.3 (PyPI): `run_resfinder.py`, `cge/pointfinder.py`, `cge/output/std_results.py`; cgecore 2.0.1
+  `cgefinder.py`.
+- Oracles: Debian package `kma` 1.4.14-2; the ResFinder 4.7.3 command line with `-ifq` / `--nanopore`; resfinder_db and
+  pointfinder_db (bitbucket.org/genomicepidemiology, master).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Zankari et al. (2012)
@@ -154,10 +179,32 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
 
 ## Change History
 
+- **2026-12-25**: review B17 WP29: `rgi bwt -a bwa`. Opened: arpcard/rgi c3b6446 `app/BWT.py`
+  (`align_bwa_single_end_mapping`, `align_bwa_paired_end_mapping`, `create_index`, `run`); lh3/bwa v0.7.17 `bwamem.c`
+  (`mem_chain`, `test_and_merge`), `kbtree.h`, `fastmap.c` (batch size per thread). Reference binary: apt `bwa` 0.7.17-7.
+  Oracles `tools/review/oracles/B17/rgi_bwa_sam_oracle.py`, `rgi_bwt_oracle.py` (bwa mode); fixture `rgi_bwa_fixture.py`.
+
+- **2026-12-25**: review B17 WP27: `rgi bwt`. Opened: arpcard/rgi c3b6446 `app/BWT.py`, `app/MainBase.py`; KMA 1.4.14
+  sources (memory mode, k-mer mapping, ConClave, assembly, SAM, VCF); samtools 1.19.2, htslib 1.19.1, bedtools 2.31.1,
+  bamtools 2.5.2 sources. Oracles `tools/review/oracles/B17/kma_sam_oracle.py` (kma 1.4.14) and `rgi_bwt_oracle.py`
+  (unmodified `BWT.py`); fixture `kma_sam_fixture.py`.
+
+- **2026-12-25**: review B17 WP27: `amrfinder -g` / `--annotation_format` / `--pgap`. Opened: ncbi/amr tag
+  `amrfinder_v4.2.22` (`gff.cpp`, `gff.hpp`, `gff_check.cpp`, `amrfinder.cpp`, `amr_report.cpp`, `common.cpp/.hpp`;
+  cloned and built). Oracle `tools/review/oracles/B17/amrfinder_gff_oracle.py`.
+
+- **2026-12-25**: review B17 WP23: AMRFinderPlus `--organism` and StxTyper. Opened: ncbi/amr tag `amrfinder_v4.2.22`
+  (`amrfinder.cpp`, `amr_report.cpp`, `dna_mutation.cpp`, `disruption2genesymbol.cpp`, `alignment.cpp`, `seq.cpp`), ncbi/stxtyper
+  tag `v1.0.45` (`stxtyper.cpp`, `seq.cpp`, `common.hpp`), the packaged `amrfinder` 4.2.22 with `stxtyper` 1.0.45 and `stx.prot`,
+  AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0, HMMER 3.4. Oracles `tools/review/oracles/B17/amrfinder_organism_oracle.py`,
+  `stxtyper_oracle.py`, fixture `amrfinder_organism_fixture.py`.
+
 - **2026-12-25**: review B17 WP20: AMRFinderPlus classification. Opened: ncbi/amr tag `amrfinder_v4.2.22` (built from
   source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 loses exact words of the
   compressed lookup at `-threshold 100`), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,
   `blast_parameters.c`, `blast_setup.c`, `blast_engine.c`). Oracle `tools/review/oracles/B17/amrfinder_oracle.py`.
+
+- **2026-12-25**: review B17 WP21: RGI contig input (ORF calling and nudges); blastp query composition.
 
 - **2026-12-25**: review B17 WP19: PointFinder (chromosomal point mutations) as ResFinder 4.7.3 reports them.
 

@@ -30,6 +30,9 @@ Output (text, gzipped), one block per case:
     SKIPPED <n>                     skipped_count of convertVCF + catalogue_generator_single (not for ADJ)
     WHY <reason> <n>                skips by the message the original logs (not for ADJ cases)
     CAT <label>:<count> ...         the non-zero channels of the SBS96 matrix
+    PENTA <label>:<count> ...       the non-zero channels of the SBS1536 matrix
+    SEQ <contig>:<pos>:<label> ...  the lines of vcf_files/SNV/<contig>_seqinfo.txt, without the strand: every counted
+                                    substitution with its five-base context; missing where the original stops when it writes them
 """
 
 import gzip
@@ -124,7 +127,12 @@ def make_case(rng, contigs, allow_adjacent):
 
 
 def run_original(mat_gen, func, convert_in, names, reference, variants, work):
-    """convertVCF + catalogue_generator_single + matrix_generator on one sample."""
+    """The SBS96 catalog, total_analyzed, skipped_count and the skips by reason."""
+    return run_matrices(mat_gen, func, convert_in, names, reference, variants, work)[:4]
+
+
+def run_matrices(mat_gen, func, convert_in, names, reference, variants, work, seq_info=False):
+    """convertVCF + catalogue_generator_single + matrix_generator on one sample; also the SBS1536 catalog and the seqinfo lines."""
     sample = "S1"
     for directory in ("input", "temp", "tsb", "out"):
         shutil.rmtree(os.path.join(work, directory), ignore_errors=True)
@@ -162,7 +170,7 @@ def run_original(mat_gen, func, convert_in, names, reference, variants, work):
             mutation_pd, skipped_mut, total, _total_dinuc, dinuc = mat_gen.catalogue_generator_single(
                 lines, contig, mutation_pd, dinuc, names["mutation_types_tsb_context"], vcf_path, vcf_path,
                 [name], None, chrom_path, "P", os.path.join(work, "out") + "/", "6144", False, "GRCh37",
-                func.NCBI_CHROMOSOME_ALIASES, True, False, None, False, False, names["tsb_ref"], "", False, False,
+                func.NCBI_CHROMOSOME_ALIASES, True, False, None, False, False, names["tsb_ref"], "", False, seq_info,
                 False, log_file)
             skipped += skipped_mut
             analyzed += total
@@ -170,13 +178,19 @@ def run_original(mat_gen, func, convert_in, names, reference, variants, work):
     matrices = mat_gen.matrix_generator(
         "6144", os.path.join(work, "out") + "/", "P", samples, names["bias_sort"], mutation_pd, False,
         names["mut_types"], False, None, True, False, False)
-    catalog = {label: int(matrices["96"].at[label, sample]) for label in matrices["96"].index}
+    catalog, penta = ({label: int(matrices[context].at[label, sample]) for label in matrices[context].index} for context in ("96", "1536"))
+    sequences = []
+    folder = os.path.join(work, "out", "vcf_files", "SNV")
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        for line in open(os.path.join(folder, name)):
+            _sample, contig, position, label, _strand = line.rstrip("\n").split("\t")
+            sequences.append("%s:%s:%s" % (contig, position, label[2:]))
     why = {}
     for line in open(log_file):
         for needle, reason in REASONS:
             if needle in line:
                 why[reason] = why.get(reason, 0) + 1
-    return catalog, analyzed, skipped, why
+    return catalog, analyzed, skipped, why, penta, sequences
 
 
 def main():
@@ -196,8 +210,13 @@ def main():
                 if not variants:
                     continue
                 try:
-                    catalog, analyzed, skipped, why = run_original(
-                        mat_gen, func, convert_in, names, reference, variants, work)
+                    try:
+                        catalog, analyzed, skipped, why, penta, sequences = run_matrices(
+                            mat_gen, func, convert_in, names, reference, variants, work, seq_info=True)
+                    except IndexError:  # seqInfo reads the bases between neighbours, also beyond the end of the contig
+                        catalog, analyzed, skipped, why, penta, _ = run_matrices(
+                            mat_gen, func, convert_in, names, reference, variants, work)
+                        sequences = None
                 except UnboundLocalError:
                     # Defect of the original: when every substitution of the input is rejected by the allele
                     # checks, convertVCF closes `outFiles`, which it then never opened. Such a case cannot be
@@ -216,6 +235,9 @@ def main():
                             print("WHY", reason, why[reason], file=out)
                 print("CAT", " ".join(
                     f"{label}:{value}" for label, value in catalog.items() if value), file=out)
+                print("PENTA", " ".join(f"{label}:{value}" for label, value in penta.items() if value), file=out)
+                if sequences is not None:
+                    print("SEQ", *sequences, file=out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

@@ -1,0 +1,3 @@
+#Protein id	Contig id	Start	Stop	Strand	Element symbol	Element name	Scope	Type	Subtype	Class	Subclass	Method	Target length	Reference sequence length	% Coverage of reference	% Identity to reference	Alignment length	Closest reference accession	Closest reference name	HMM accession	HMM description	Hierarchy node
+NA	c08	121	1359	+	stx2a_operon	stx2a operon	plus	VIRULENCE	STX_TYPE	STX2	STX2A	COMPLETE	1239	NA	NA	100.00	408	AAM70045.1,AAT66011.1	Shiga toxin stx2a	NA	NA	stxA2a::stxB2a
+NA	c09	84	1317	-	stx2_operon	stx2 operon with frameshift	plus	VIRULENCE	STX_TYPE	STX2	STX2	FRAMESHIFT	1234	NA	NA	100.00	407	AAT66011.1,AAM70045.1	Shiga toxin stx2a	NA	NA	stxB2a::stxA2a

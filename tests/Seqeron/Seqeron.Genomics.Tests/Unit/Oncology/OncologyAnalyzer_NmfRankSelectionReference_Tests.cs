@@ -455,7 +455,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
 
     // Refit by NNLS, rescale to the sample total, round to integers (sum conserved), L2_Norm_% rounded to 3 decimals.
     [Test]
-    public void RelativeErrors_Match_SigProfilerAssignment()
+    public void MeasureSolution_RelativeL2Norms_Match_SigProfilerAssignment()
     {
         double[][] signatures = new double[][]
     {
@@ -477,7 +477,8 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         new[] { 64.0, 108.0, 45.0, 101.0, 130.0 }
     };
         double[] expected = new[] { 5.243, 9.371, 17.697, 7.52, 9.447 };
-        double[] actual = OncologyAnalyzer.RelativeErrors(signatures, OncologyAnalyzer.RefitSamples(signatures, v), v).Samples;
+        IEnumerable<double> actual = OncologyAnalyzer.MeasureSolution(signatures, OncologyAnalyzer.RefitSamples(signatures, v), v).Samples
+            .Select(fit => fit.RelativeL2Norm);
         Assert.That(actual, Is.EqualTo(expected).Within(1e-3));
     }
 

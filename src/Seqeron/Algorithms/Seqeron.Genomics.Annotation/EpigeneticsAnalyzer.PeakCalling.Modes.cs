@@ -475,15 +475,21 @@ public static partial class EpigeneticsAnalyzer
     private static void SampleTags(Dictionary<string, TagSet> tags, long sampleSize, long total, PeakCallingOptions o)
     {
         double percent = (float)sampleSize / (float)total;
-        int seed = o.Seed ?? Random.Shared.Next();
-        var rng = o.PairedEnd
+        SampleTagsByFraction(tags, percent, o.Seed ?? Random.Shared.Next(), o.PairedEnd);
+    }
+
+    // sample_percent with the fraction already fixed (a float32 in MACS3): per chromosome (ordinal order), the single-end reference seeds
+    // np.random.seed(seed), the paired-end one RandomState(MT19937(SeedSequence(seed))).
+    private static void SampleTagsByFraction(Dictionary<string, TagSet> tags, double percent, int seed, bool pairedEnd)
+    {
+        var rng = pairedEnd
             ? NumPyRandom.RandomState(new NumPySeedSequence(seed))
             : NumPyRandom.RandomState((uint)seed);
 
         foreach (string chromosome in tags.Keys.Order(StringComparer.Ordinal).ToList())
         {
             var t = tags[chromosome];
-            if (o.PairedEnd)
+            if (pairedEnd)
             {
                 var pairs = t.Plus.Zip(t.Minus).ToArray();
                 int keep = (int)StatisticsHelper.PythonRoundFiveDecimals(pairs.Length * percent);

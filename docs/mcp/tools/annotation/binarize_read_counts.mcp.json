@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L543",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L649",
   "description": "Binarize per-bin read counts of one mark with ChromHMM's Poisson background (BinarizeSignal/BinarizeBed): present when the count reaches the largest t with P(X >= t) >= poissonThreshold, X ~ Poisson(mean count, or the control-scaled mean). Output 0/1, 2 for missing bins (count -1).",
   "inputSchema": {
     "type": "object",

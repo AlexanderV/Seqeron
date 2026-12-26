@@ -37,7 +37,7 @@ mRNA stability (in-solution half-life) correlates with the structuredness of the
 | ASM-03 | The 5' leader option (first 15 nt unpaired as far as possible) is the unit's reading of the paper's "Additional design constraints" (a): design the rest, enumerate every coding of the first 5 codons, refold each, keep the most unpaired leader, ties by lowest objective then ordinal sequence (TestSpec A6) | Different tie-breaking would pick another leader among equals |
 | ASM-04 | `lambda = +infinity` means "restrict every codon to the most frequent synonymous codon(s), then minimise the MFE among those" (TestSpec A4); the reported `Objective` is then `Mfe` | A finite very large lambda gives the same coding when lambda exceeds the energy gap divided by the smallest non-zero `|ln w|` |
 | ASM-05 | Standard genetic code only; the table's stop codons form their own family (TestSpec A7) | Alternative genetic codes are not designed |
-| ASM-06 | Tie policy: at `lambda = 0` many codings share the minimum MFE; the design uses an internal weight of 1e-6 (total effect below one energy step of 0.01 kcal/mol), i.e. among the most stable codings it reports the most codon-optimal one (the lambda -> 0+ limit); the reported `Objective` is exact. The reference program's own choice among ties differs (insulin CAI 0.7344 vs tool 0.734 equal, GFP 0.7638 vs tool 0.753) | The CAI at lambda 0 is not comparable one-to-one with the tool's tied optimum; objective and MFE are |
+| ASM-06 | Tie policy: at `lambda = 0` many codings share the minimum MFE; the design uses an internal weight of 1e-6 (total effect below one energy step of 0.01 kcal/mol), i.e. among the most stable codings it reports the most codon-optimal one (the lambda -> 0+ limit); the reported `Objective` is exact. The reference program's own choice among ties differs (oracle `design`, lambda 0: insulin CAI 0.739, GFP 0.757 for the tool's tied optimum) | The CAI at lambda 0 is not comparable one-to-one with the tool's tied optimum; objective and MFE are |
 
 ### 2.4 Properties and Invariants
 
@@ -168,7 +168,7 @@ All other terms (stack matrix, bulge and interior initiation, 1x1/1x2/2x2 tables
 
 - The 33-bp helix limit; **users should rely on:** no current alternative.
 - Alternative genetic codes, adjacent-codon constraints, restriction-site avoidance, modified nucleotides (paper "Expressiveness"); **users should rely on:** `CodonOptimizer` for site removal after design (the design is then no longer jointly optimal).
-- The paper's reported spike runtimes/gaps (b = 500, 1.2% energy gap) are not reproduced; the exact spike-scale design of the unit's human table runs in about 6-7 minutes and 413 MB (MFE -2486.7 at lambda 0 for the first 1273 codons of the published spike CDS).
+- The paper's reported spike runtimes/gaps (b = 500, 1.2% energy gap) are not reproduced; the exact spike-scale design runs in about 6-7 minutes and 413 MB (MFE -2486.7 at lambda 0 for the first 1273 codons of the published spike CDS; at lambda 0 the objective does not depend on the codon table).
 
 ### 5.4 Deviations and Assumptions
 
@@ -177,6 +177,7 @@ All other terms (stack matrix, bulge and interior initiation, 1x1/1x2/2x2 tables
 | 1 | Energy reconciliation with ViennaRNA 2.8.0 (4.2) | Deviation | the repository's NNDB tables are not used where they differ from the oracle | accepted | TestSpec A2: the oracle decides |
 | 2 | Published MFE of gE-C (-932.3) vs ViennaRNA 2.8.0 d0 (-928.0) | Deviation | recorded, not explained (paper used ViennaRNA 2.4.14) | open | the unit asserts -928.0 |
 | 3 | Beam rule, leader step, +infinity lambda, tie policy | Assumption | ASM-02, ASM-03, ASM-04, ASM-06 | accepted | |
+| 4 | Codon tables of the oracle: the Kazusa Codon Usage Database entries species=9606 / species=4932, not the two tables shipped inside the LinearDesign archive (no stated provenance there; redistribution forbidden) | Deviation from the reference tool's defaults | the CAI values printed in the tool's README and the CAI column of Supp. Tables 2-3 are reproduced only to 0.012; every published MFE, GC% and U% is table-independent and still exact | accepted (owner decision 2026-12-25) | Evidence "Codon-frequency tables"; TestSpec M14, A8 |
 
 ## 6. Edge Cases and Limitations
 
@@ -209,7 +210,7 @@ JointDesignResult d = MrnaCodonStructure.Design("MPNTLACP", table, lambda: 3.0);
 double mfe = MrnaCodonStructure.CalculateMfeNoDangles(d.Sequence); // equals d.Mfe
 ```
 
-README of the reference tool (oracle `readme`): protein `MPNTLACP`, lambda 3 gives `AUGCCAAACACCCUGGCAUGCCCC`, structure `((((((.......)))))).....`, MFE -6.0, CAI 0.910 (with the tool's own human table).
+Reference tool (oracle `readme`, run with the Kazusa species=9606 table, i.e. the fractions of `CodonOptimizer.Human`): protein `MPNTLACP`, lambda 3 gives `AUGCCAAACACCCUGGCAUGCCCC`, structure `((((((.......)))))).....`, MFE -6.0, CAI 0.918. Its README prints CAI 0.910 for the same design because it was produced with the codon table shipped inside its archive, which this repository does not carry (Evidence, "Codon-frequency tables").
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -227,3 +228,4 @@ README of the reference tool (oracle `readme`): protein `MPNTLACP`, lambda 3 giv
 4. Lorenz R, et al. 2011. ViennaRNA Package 2.0. Algorithms for Molecular Biology 6:26. https://doi.org/10.1186/1748-7188-6-26
 5. Sharp PM, Li WH. 1987. The codon adaptation index. Nucleic Acids Research 15:1281-1295. https://doi.org/10.1093/nar/15.3.1281
 6. Mauger DM, et al. 2019. mRNA structure regulates protein expression through changes in functional half-life. PNAS 116:24075-24083. https://doi.org/10.1073/pnas.1908052116
+7. Nakamura Y, Gojobori T, Ikemura T. 2000. Codon usage tabulated from international DNA sequence databases: status for the year 2000. Nucleic Acids Research 28:292. https://doi.org/10.1093/nar/28.1.292 ; Kazusa Codon Usage Database https://www.kazusa.or.jp/codon/ - entries species=9606 and species=4932, the codon-frequency tables of this unit's oracle and of the `CodonOptimizer.Human` / `CodonOptimizer.Yeast` presets.

@@ -19,7 +19,8 @@
 - `AlignPairedEnd(pairs, options, samOptions)`: `bwa mem ref 1.fq 2.fq`; records of both ends per pair and the insert-size distributions per batch.
 - `BwaMemOptions.ForReadType("pacbio" | "ont2d" | "intractg")` (`-x`), `WithMatchScore` (`-A`); `BwaMemSamOptions`: `-a -Y -M -5 -q -P -S -R -C -K -I -V` (`ReferenceCommentTag`), `-H` (`HeaderLines`, `ReadHeaderFile`).
   `-h INT,INT` = `BwaMemOptions.MaxXaHits` / `MaxXaHitsAlt`.
-- `SamHeader(samOptions)`: the header of `bwa_print_sam_hdr` without the `@PG` line.
+- `SamHeader(samOptions)`: the header of `bwa_print_sam_hdr`, ending with `@PG ID:bwa PN:bwa VN:0.7.17-r1188`; `CL` is written when `CommandLine` is given (the program writes its own command line); `OmitProgramLine` drops the line.
+- Files: `FromFasta(path)`, `ReadReads(path)` (FASTA / FASTQ, plain or gzip, through `FastaParser` / `FastqParser`) and `Save(prefix)` (the files of `bwa index`), see [BWA-backtrack and bwa files](BWA_ALN.md).
 
 ## Steps
 
@@ -55,5 +56,5 @@ repeated names), `-H` strings and files, `-R`, `-V`, `-C`.
 
 ## Not implemented
 
-Multiple threads (the output equals `-t 1`; batches are set with `BatchBases`, as `-K`), reading FASTA / FASTQ files (reads are given as records), the `@PG` header line, writing index files,
-`bwa aln` (`AlignAlnSamse`, `abyss-pe aligner=bwa`); `bwa bwasw` is [BWA-SW](BWA_SW.md). The in-memory constructor builds the suffix array by prefix doubling and suits references of a few megabases; larger references are indexed with `bwa index` and read with `Load`.
+Multiple threads (the output equals `-t 1`; batches are set with `BatchBases`, as `-K`),
+`bwa aln` / `samse` / `sampe` are [BWA-backtrack](BWA_ALN.md); `bwa bwasw` is [BWA-SW](BWA_SW.md). The in-memory constructor builds the suffix array by prefix doubling and suits references of a few megabases; larger references are indexed with `bwa index` and read with `Load`.

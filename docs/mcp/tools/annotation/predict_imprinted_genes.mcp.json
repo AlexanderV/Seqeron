@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1307",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1315",
   "description": "Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion: Akbari2022Delta (default, |Δ| > 0.20) or Court2014 (|Δ| > 0.30 over >= 3 probes; probeCount required). imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.",
   "inputSchema": {
     "type": "object",

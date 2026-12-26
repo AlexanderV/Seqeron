@@ -24,7 +24,11 @@ internal static class MrnaCodonStructure_OracleRows
 
     internal static double Num(JsonElement row, string name) => row.GetProperty(name).GetDouble();
 
-    /// <summary>Builds the tool's own codon table (64 codons, stop codons under "*") from the oracle <c>table</c> row.</summary>
+    /// <summary>
+    /// Builds a codon table (64 codons, stop codons under "*") from the oracle <c>table</c> row. The two tables of the corpus are the
+    /// Kazusa Codon Usage Database entries species=9606 and species=4932 (the same entries <c>CodonOptimizer.Human</c> /
+    /// <c>CodonOptimizer.Yeast</c> cite); the oracle runs the reference tool with them, not with the tables inside its own archive.
+    /// </summary>
     internal static CodonUsageTable Table(string name)
     {
         JsonElement row = OfKind("table").Single(r => Str(r, "name") == name);
@@ -38,7 +42,7 @@ internal static class MrnaCodonStructure_OracleRows
         return new CodonUsageTable(name, freq, aa);
     }
 
-    /// <summary>The oracle's relative adaptiveness w of every codon of a table (the tool's <c>w = f / f_max</c>).</summary>
+    /// <summary>The oracle's relative adaptiveness w of every codon of a table (<c>w = f / f_max</c> of the synonymous family).</summary>
     internal static IEnumerable<(string Codon, string Aa, double Freq, double W)> Codons(string name) =>
         OfKind("table").Single(r => Str(r, "name") == name).GetProperty("codons").EnumerateArray()
             .Select(c => (Str(c, "codon"), Str(c, "aa"), Num(c, "freq"), Num(c, "w")));
@@ -62,6 +66,15 @@ internal static class MrnaCodonStructure_OracleRows
             .ToDictionary(g => g.Key[0], g => g.OrderByDescending(c => c.Freq).First().Codon);
         return string.Concat(protein.Select(p => best[p]));
     }
+
+    /// <summary>
+    /// Per amino acid, every codon that attains the maximum frequency of its synonymous family (the "most frequent codon" is not always
+    /// unique - in the Kazusa human table Arg has AGA and AGG both at 0.21, so the lambda = +infinity design is determined only up to
+    /// that tie, and <see cref="MaxCaiCoding"/> picks the first row of the corpus among equals).
+    /// </summary>
+    internal static IReadOnlyDictionary<char, string[]> MaxFrequencyCodons(string tableName) =>
+        Codons(tableName).GroupBy(c => c.Aa)
+            .ToDictionary(g => g.Key[0], g => g.Where(c => c.Freq >= g.Max(x => x.Freq) - 1e-12).Select(c => c.Codon).ToArray());
 
     /// <summary>
     /// INV-3 (translates back to the protein, length 3|p|, stop iff '*') and INV-4 (balanced dot-bracket, canonical A-U / G-C / G-U pairs,

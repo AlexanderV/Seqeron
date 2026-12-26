@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "random_sample_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.RandomSampleReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L167",
+  "description": "macs3 randsample: keep a random subset of the reads, percentage percent of them or number of them (converted to a percentage of the total). Every chromosome and strand is shuffled with numpy's RandomState seeded by seed, cut to int(round(n * fraction, 5)) and sorted again, so the result equals macs3's for the same seed (single-end: np.random.seed; paired-end: RandomState(MT19937(SeedSequence(seed)))). MACS3 3.1.0 visits single-end chromosomes in the order of a hash-randomised Python set; this tool uses ordinal order (what macs3 gives for the PYTHONHASHSEED values that produce that order). Verified against macs3 3.1.0 output.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads or, with pairedEnd, fragments",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end"
+          ]
+        }
+      },
+      "percentage": {
+        "description": "Percentage of the reads to keep (-p), in (0, 100]; exclusive with number",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "number": {
+        "description": "Number of reads to keep (-n), at most the total; exclusive with percentage",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "seed": {
+        "description": "Random seed (--seed), non-negative; omit for an unseeded run",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "pairedEnd": {
+        "description": "The intervals are sequenced fragments (-f BEDPE); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "tagSize": {
+        "description": "Tag size of the output; default the mean length of the first 10 reads",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "reverseStrand": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "tagSize": {
+        "type": "integer"
+      },
+      "pairedEnd": {
+        "type": "boolean"
+      },
+      "count": {
+        "type": "integer"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "reads is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Neither or both of percentage and number given; percentage outside (0, 100]; number above the total"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Half of ten alternating-strand reads, seed 1",
+      "input": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 36,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 10,
+            "end": 46,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 20,
+            "end": 56,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 30,
+            "end": 66,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 40,
+            "end": 76,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 50,
+            "end": 86,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 60,
+            "end": 96,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 70,
+            "end": 106,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 80,
+            "end": 116,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 90,
+            "end": 126,
+            "reverseStrand": true
+          }
+        ],
+        "percentage": 50,
+        "seed": 1
+      },
+      "output": {
+        "reads": [
+          {
+            "chromosome": "chr1",
+            "start": 20,
+            "end": 56,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 40,
+            "end": 76,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 10,
+            "end": 46,
+            "reverseStrand": true
+          },
+          {
+            "chromosome": "chr1",
+            "start": 50,
+            "end": 86,
+            "reverseStrand": true
+          }
+        ],
+        "tagSize": 36,
+        "pairedEnd": false,
+        "count": 4
+      }
+    }
+  ]
+}

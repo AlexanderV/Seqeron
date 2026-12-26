@@ -184,6 +184,7 @@ def extract(site, cases, channels, signatures):
         case["ranks"] = extractor.state["ranks"]
         case["solution"] = extractor.state["solution"]
         case["p"] = extractor.state["p"]
+        case["fits"] = [{key: rank[key] for key in ("samples", "summary")} for rank in extractor.state["spread"]]
 
         selected = next(rank for rank in case["ranks"] if rank["rank"] == case["solution"])
         case["match"] = []

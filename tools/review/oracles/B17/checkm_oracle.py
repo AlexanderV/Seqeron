@@ -7,7 +7,7 @@ TMP must be an empty scratch directory.
 
 Reference pipeline per bin: pyhmmer.hmmsearch(E=0.1, domE=0.1) table -> checkm HMMERParser -> ResultsManager.addHit
 (vetHit) -> PFAM.filterHitsFromSameClan -> identifyAdjacentMarkerGenes -> MarkerSet.genomeCheck; strain heterogeneity:
-pyhmmer.hmmalign(trim=False) -> HmmerAligner._maskAlignment -> AminoAcidIdentity.strainHetero. Plus random
+the hmmalign binary (HMMER 3.4, CheckM's command) -> HmmerAligner._maskAlignment -> AminoAcidIdentity.strainHetero. Plus random
 genomeCheck inputs (both bIndividualMarkers modes). The C# side is checkm_driver.cs.
 """
 import io, json, os, random, shutil, subprocess, sys
@@ -182,10 +182,12 @@ def checkm(bin_, models):
             seq = sequences[parts[0]] if len(parts) == 1 else "".join(sequences[p].rstrip("*") for p in parts)
             seqs.append(pyhmmer.easel.TextSequence(name="s%d" % i, sequence=seq.rstrip("*")).digitize(ABC))
         path = next(p for p in bin_["hmms"] if models_by_path[p] == marker)
-        msa = pyhmmer.hmmalign(load(path), pyhmmer.easel.DigitalSequenceBlock(ABC, seqs), cpus=1, trim=False)
-        sto, masked = os.path.join(tmp, "a.sto"), os.path.join(tmp, "a.faa")
+        sto, masked, fasta = (os.path.join(tmp, n) for n in ("a.sto", "a.faa", "u.faa"))
+        with open(fasta, "w") as f:
+            f.write("".join(">s%d\n%s\n" % (i, s.textize().sequence) for i, s in enumerate(seqs)))
+        # hmmer.py HMMERRunner.align(trim=False, outputFormat="Pfam"); HMMER 3.4 has no --allcol (CheckM retries without)
         with open(sto, "wb") as f:
-            msa.write(f, "pfam")
+            subprocess.run(["hmmalign", "--outformat", "Pfam", path, fasta], check=True, stdout=f)
         HmmerAligner._maskAlignment(None, sto, masked)
         rows = [line.strip() for line in open(masked) if not line.startswith(">")]
         for i in range(len(rows)):
@@ -274,7 +276,7 @@ def main():
             continue
         bad_quality += abs(got["completeness"] - exp["completeness"]) > 1e-9 or \
             abs(got["contamination"] - exp["contamination"]) > 1e-9
-        bad_domain += abs(got["heterogeneity"] - exp["domainHeterogeneity"]) > 1e-9
+        bad_domain += abs(exp["heterogeneity"] - exp["domainHeterogeneity"]) > 1e-9
         if abs(got["heterogeneity"] - exp["heterogeneity"]) > 1e-9:
             bad_hetero += 1
             if bad_hetero <= 3:
@@ -282,7 +284,7 @@ def main():
     print("bins", len(bins), "marker copies", total_hits, "merged", merged, "multi-copy markers", multi,
           "bins with heterogeneity > 0", nonzero)
     print("mismatching bins: hits", bad_hits, "quality", bad_quality, "heterogeneity (CheckM, hmmalign)", bad_hetero,
-          "heterogeneity (CheckM AAI on hmmsearch domain alignments)", bad_domain)
+          "(bins where the hmmsearch domain alignments would give another value:", bad_domain, ")")
 
 
 main()

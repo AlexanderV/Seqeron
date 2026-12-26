@@ -394,7 +394,7 @@ public static partial class PanGenomeAnalyzer
         var medians = new double[genomeCount];
         for (int n = 1; n <= genomeCount; n++)
         {
-            var sizes = new List<int>();
+            var sizes = new List<double>();
             bool all = CombinationCountAtMost(genomeCount, n, maxCombinations);
             var chosen = Enumerable.Range(0, n).ToArray();
             do
@@ -421,8 +421,7 @@ public static partial class PanGenomeAnalyzer
             }
             while (all ? NextCombination(chosen, genomeCount) : sizes.Count < maxCombinations);
 
-            sizes.Sort();
-            medians[n - 1] = (sizes[(sizes.Count - 1) / 2] + (double)sizes[sizes.Count / 2]) / 2;
+            medians[n - 1] = StatisticsHelper.Median(sizes);
         }
 
         return medians;
@@ -591,12 +590,9 @@ public static partial class PanGenomeAnalyzer
     private static IEnumerable<int> ClusterOccupancies(IReadOnlyList<GenePresenceRow> rows)
     {
         var presence = BinaryPresence(rows);
-        if (presence.Length == 0)
-            return Array.Empty<int>();
-
-        return Enumerable.Range(0, presence[0].Length)
-            .Select(c => presence.Count(row => row[c]))
-            .Where(k => k > 0);
+        return presence.Length == 0
+            ? Array.Empty<int>()
+            : ColumnOccupancies(presence).Where(k => k > 0);
     }
 
     #endregion

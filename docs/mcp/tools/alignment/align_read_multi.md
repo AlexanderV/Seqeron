@@ -47,7 +47,7 @@ Bowtie 2 2.5.2 prints neither an `NH` tag nor (without `--show-rand-seed`) `ZS:i
 | `nPenalty` | integer | No | --np (default 1). (default: 1) |
 | `gapBarrier` | integer | No | --gbar (default 4). (default: 4) |
 | `matchBonus` | integer | No | --ma (local only; default 2). (default: null) |
-| `scoreMin` | string | No | --score-min function 'T,constant,coefficient'; omit for the mode default. (default: null) |
+| `scoreMin` | string | No | --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default); omit for the mode default. (default: null) |
 | `nCeil` | string | No | --n-ceil function (see align_read); omit for L,0,0.15. (default: null) |
 | `ignoreQuals` | boolean | No | --ignore-quals (default false). (default: false) |
 | `seedLength` | integer | No | -L seed length 1..32 (omit for the preset). (default: null) |

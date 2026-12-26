@@ -6,6 +6,8 @@
 //         Sharp PM, Li WH (1987) NAR 15:1281 (CAI). https://doi.org/10.1093/nar/15.3.1281
 //         LinearDesign reference implementation, Codon::calc_cai: geometric mean over ALL codons incl. Met, Trp and stop.
 //         https://github.com/LinearDesignSoftware/LinearDesign
+//         Codon tables: Kazusa Codon Usage Database, species=9606 (human) and species=4932 (yeast) - Nakamura, Gojobori, Ikemura
+//         (2000) NAR 28:292, https://www.kazusa.or.jp/codon/ (the same two entries the CodonOptimizer presets cite).
 
 using System.Text.Json;
 using CodonUsageTable = Seqeron.Genomics.MolTools.CodonOptimizer.CodonUsageTable;
@@ -24,14 +26,15 @@ public class MrnaCodonStructure_CalculateCai_Tests
 
     #region CalculateSumLogAdaptiveness / relative adaptiveness w = f / f_max
 
-    // M1 - w of single codons from the human table (D2, D3): GCG 0.275, GAU 0.85185, ACG 0.33333, AAA 0.72414, AAG 1, UAA 0.53846, UAG 0.38462, UGA 1, AUG 1, UGG 1.
+    // M1 - w of single codons from the human table (Kazusa species=9606; D2, D3): GCG 0.11/0.40 = 0.275, GAU 0.46/0.54 = 0.85185,
+    // ACG 0.11/0.36 = 0.30556, AAA 0.43/0.57 = 0.75439, AAG 1, UAA 0.30/0.47 = 0.63830, UAG 0.24/0.47 = 0.51064, UGA 1, AUG 1, UGG 1.
     [TestCase("GCG", 0.275)]
     [TestCase("GAU", 0.85185)]
-    [TestCase("ACG", 0.33333)]
-    [TestCase("AAA", 0.72414)]
+    [TestCase("ACG", 0.30556)]
+    [TestCase("AAA", 0.75439)]
     [TestCase("AAG", 1.0)]
-    [TestCase("UAA", 0.53846)]
-    [TestCase("UAG", 0.38462)]
+    [TestCase("UAA", 0.63830)]
+    [TestCase("UAG", 0.51064)]
     [TestCase("UGA", 1.0)]
     [TestCase("AUG", 1.0)]
     [TestCase("UGG", 1.0)]
@@ -48,9 +51,27 @@ public class MrnaCodonStructure_CalculateCai_Tests
         CodonUsageTable table = Rows.Table(name);
         var codons = Rows.Codons(name).ToList();
 
-        Assert.That(codons, Has.Count.EqualTo(64), "the tool's table has exactly 64 codons (Ev-Impl#2)");
+        Assert.That(codons, Has.Count.EqualTo(64), "a codon-frequency table has exactly 64 codons (Ev-Impl#2)");
         foreach (var (codon, aa, _, w) in codons)
             Assert.That(W(codon, table), Is.EqualTo(w).Within(1e-9), $"{name} {codon} ({aa}): oracle table.w");
+    }
+
+    // M14 - provenance of the two corpus tables: they are the Kazusa Codon Usage Database entries species=9606 (Homo sapiens
+    // [gbpri], 93,487 CDS) and species=4932 (Saccharomyces cerevisiae [gbpln], 14,411 CDS), whose per-family fractions are the
+    // fractions of CodonOptimizer.Human / CodonOptimizer.Yeast - the repository's own presets, which cite the same two entries.
+    [TestCase("human", "Homo sapiens")]
+    [TestCase("yeast", "Saccharomyces cerevisiae")]
+    public void CorpusTable_IsTheKazusaTableOfTheRepositoryPreset(string name, string organism)
+    {
+        CodonUsageTable preset = name == "human" ? CodonOptimizer.Human : CodonOptimizer.Yeast;
+        Assert.That(preset.OrganismName, Is.EqualTo(organism), "preset organism");
+
+        foreach (var (codon, aa, freq, _) in Rows.Codons(name))
+        {
+            Assert.That(preset.CodonToAminoAcid[codon], Is.EqualTo(aa), $"{name} {codon}: amino acid (stop codons under \"*\")");
+            Assert.That(preset.CodonFrequencies[codon], Is.EqualTo(freq).Within(1e-12),
+                $"{name} {codon}: Kazusa family fraction of the corpus equals the fraction of the repository preset (same database entry)");
+        }
     }
 
     // M1 / INV-8 - Met and Trp are single-codon families: w = 1, ln w = 0 (Ev-Corner#7).
@@ -64,34 +85,39 @@ public class MrnaCodonStructure_CalculateCai_Tests
         }
     }
 
-    // M2 / D2 - AUGAACGAUACGGAGGCGAUC (human): sum ln w = ln 0.85185 + ln 0.33333 + ln 0.275 = -2.54994; CAI = exp(-2.54994 / 7) = 0.695.
+    // M2 / D2 - AUGAACGAUACGGAGGCGAUC (human = Kazusa 9606): sum ln w = ln 0.85185 + ln 0.30556 + ln 0.275 = -2.63695;
+    // CAI = exp(-2.63695 / 7) = 0.686 (the tool prints the same 0.686 for this sequence under this table, oracle readme row 0).
     [Test]
     public void ReadmeExample_SumLogAndCai_HandComputation()
     {
         CodonUsageTable human = Rows.Table("human");
         const string seq = "AUGAACGAUACGGAGGCGAUC";
 
-        Assert.That(MrnaCodonStructure.CalculateSumLogAdaptiveness(seq, human), Is.EqualTo(-2.54994).Within(1e-4), "D2: -0.16034 - 1.09861 - 1.29098");
-        Assert.That(MrnaCodonStructure.CalculateCai(seq, human), Is.EqualTo(0.695).Within(Cai3), "D2 / README printed CAI 0.695 (all 7 codons, Met included, A5)");
+        Assert.That(MrnaCodonStructure.CalculateSumLogAdaptiveness(seq, human), Is.EqualTo(-2.63695).Within(1e-4), "D2: -0.16034 - 1.18573 - 1.29098");
+        Assert.That(MrnaCodonStructure.CalculateCai(seq, human), Is.EqualTo(0.686).Within(Cai3), "D2 / oracle readme.cai_independent 0.686 (all 7 codons, Met included, A5)");
     }
 
-    // M2 - the four README sequences with their tables: CAI 0.695, 0.910, 0.979 (stop UGA scored), 0.670 (oracle readme.cai_independent).
+    // M2 - the four README proteins designed by the tool under the Kazusa tables: CAI 0.686, 0.918, 0.945 (stop codon scored), 0.677
+    // (oracle readme.cai_independent, equal to the CAI the tool itself prints). The CAIs printed in the README (0.695, 0.910, 0.979,
+    // 0.670) were produced with the codon table of the archive, which this corpus does not carry (Ev-Impl#9, Ev-Table).
     [Test]
-    public void ReadmeSequences_CaiEqualsPrintedAndIndependent()
+    public void ReadmeSequences_CaiEqualsOracleAndTool()
     {
-        double[] expected = [0.695, 0.910, 0.979, 0.670];
+        double[] expected = [0.686, 0.918, 0.945, 0.677];
         int i = 0;
         foreach (JsonElement r in Rows.OfKind("readme"))
         {
-            string seq = Rows.Str(r.GetProperty("printed"), "sequence");
+            string seq = Rows.Str(r.GetProperty("tool"), "sequence");
             double cai = MrnaCodonStructure.CalculateCai(seq, Rows.Table(Rows.Str(r, "table")));
-            Assert.That(cai, Is.EqualTo(expected[i]).Within(Cai3), $"README {i}: printed CAI (Ev-Impl#9)");
-            Assert.That(cai, Is.EqualTo(Rows.Num(r, "cai_independent")).Within(Cai3), $"README {i}: independent CAI (oracle readme.cai_independent)");
+            Assert.That(cai, Is.EqualTo(expected[i]).Within(Cai3), $"README protein {i}: CAI of the tool's design under the Kazusa table");
+            Assert.That(cai, Is.EqualTo(Rows.Num(r, "cai_independent")).Within(Cai3), $"README protein {i}: independent CAI (oracle readme.cai_independent)");
+            Assert.That(cai, Is.EqualTo(Rows.Num(r.GetProperty("tool"), "cai")).Within(Cai3), $"README protein {i}: the CAI the tool prints (oracle readme.tool.cai)");
             i++;
         }
     }
 
-    // M2 - the stop codon is scored: README example 3 ends in UGA (w = 1), replacing it by UAA (w = 0.53846) lowers sum ln w by 0.61904 (D3).
+    // M2 - the stop codon is scored: UGA is the most frequent human stop (w = 1), replacing it by UAA (0.30/0.47 = 0.63830)
+    // lowers sum ln w by 0.44895 (D3).
     [Test]
     public void StopCodon_IsScored()
     {
@@ -100,7 +126,7 @@ public class MrnaCodonStructure_CalculateCai_Tests
         double withUaa = MrnaCodonStructure.CalculateSumLogAdaptiveness("AAGUAA", human);
 
         Assert.That(withUga, Is.EqualTo(0.0).Within(1e-12), "D3: ln w(AAG) = ln w(UGA) = 0");
-        Assert.That(withUaa, Is.EqualTo(Math.Log(0.28 / 0.52)).Within(1e-9), "D3: ln w(UAA) = ln(0.28/0.52) = -0.61904");
+        Assert.That(withUaa, Is.EqualTo(Math.Log(0.30 / 0.47)).Within(1e-9), "D3: ln w(UAA) = ln(0.30/0.47) = -0.44895");
     }
 
     // INV-8 - 0 < CAI <= 1; CAI = 1 iff every codon is the most frequent of its family.
@@ -144,19 +170,26 @@ public class MrnaCodonStructure_CalculateCai_Tests
         Assert.That(MrnaCodonStructure.CalculateObjective(seq, human, 3.0),
             Is.EqualTo(MrnaCodonStructure.CalculateMfeNoDangles(seq) - 3.0 * MrnaCodonStructure.CalculateSumLogAdaptiveness(seq, human)).Within(1e-9),
             "Zhang eq. 5: MFE - lambda sum ln w");
-        Assert.That(MrnaCodonStructure.CalculateObjective(seq, human, 0.0), Is.EqualTo(-6.0).Within(0.005), "lambda 0: pure MFE (README -6.00)");
+        Assert.That(MrnaCodonStructure.CalculateObjective(seq, human, 0.0), Is.EqualTo(-6.0).Within(0.005), "lambda 0: pure MFE (README -6.00, table-independent)");
     }
 
-    // S9 - CAI of the 16 published sequences with the human table equals the published CAI to 3 decimals (Supp. Tables 2-3; BNT 0.946).
+    // S9 - CAI of the 16 published sequences with the human (Kazusa 9606) table equals the independently recomputed CAI of the oracle
+    // to 3 decimals. The CAI column of Supp. Tables 2-3 was computed with the codon table of the archive, which this corpus no longer
+    // carries, so the published value is not reproduced exactly; the measured difference is at most 0.012 (gE-WT, oracle
+    // published.caiPublishedDelta) and the test asserts that bound, not an invented tolerance.
     [Test]
-    public void Published_CaiEqualsPublishedValue()
+    public void Published_CaiEqualsOracle_AndIsWithinTwelveMilliOfPublished()
     {
         CodonUsageTable human = Rows.Table("human");
         foreach (JsonElement r in Rows.Published)
         {
             string id = Rows.Str(r, "id");
             double cai = MrnaCodonStructure.CalculateCai(Rows.Str(r, "sequence"), human);
-            Assert.That(cai, Is.EqualTo(Rows.Num(r, "publishedCai")).Within(Cai3), $"{id}: published CAI (Supp. Tables 2-3; human table, all codons scored)");
+            Assert.That(cai, Is.EqualTo(Rows.Num(r, "caiHumanTable")).Within(Cai3), $"{id}: CAI under the Kazusa 9606 table (oracle published.caiHumanTable, all codons scored)");
+            Assert.That(cai - Rows.Num(r, "publishedCai"), Is.EqualTo(Rows.Num(r, "caiPublishedDelta")).Within(Cai3 + 5e-4),
+                $"{id}: difference to the published CAI (oracle published.caiPublishedDelta)");
+            Assert.That(Math.Abs(cai - Rows.Num(r, "publishedCai")), Is.LessThanOrEqualTo(0.012 + Cai3),
+                $"{id}: the published CAI (Supp. Tables 2-3) is reproduced to 0.012 by the Kazusa table");
         }
     }
 

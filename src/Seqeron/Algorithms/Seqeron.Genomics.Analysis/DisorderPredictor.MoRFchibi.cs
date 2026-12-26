@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Numerics;
 using System.Text;
 
 namespace Seqeron.Genomics.Analysis;
@@ -376,6 +377,17 @@ public static partial class DisorderPredictor
 
         private static Dictionary<string, Tensor> ReadCore(Stream stream)
         {
+            if (!stream.CanSeek) throw new ArgumentException("The checkpoint stream must be seekable.", nameof(stream));
+            long origin = stream.Position;
+            int m0 = stream.ReadByte(), m1 = stream.ReadByte();
+            stream.Position = origin;
+            return m0 == 'P' && m1 == 'K' ? ReadZip(stream) : ReadLegacy(stream);
+        }
+
+        // Zip container (torch >= 1.6): data.pkl + data/<key> storages. A pytorch-lightning checkpoint nests the weights under
+        // 'state_dict' (the remaining entries -- optimizer state, loop counters, hyper-parameters -- are parsed and ignored).
+        private static Dictionary<string, Tensor> ReadZip(Stream stream)
+        {
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var pickleEntry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith("/data.pkl", StringComparison.Ordinal) || e.FullName == "data.pkl")
                 ?? throw new FormatException("Not a PyTorch zip checkpoint: data.pkl not found.");
@@ -389,32 +401,74 @@ public static partial class DisorderPredictor
                 pickle = ms.ToArray();
             }
 
-            var refs = new Dictionary<string, TensorRef>();
-            var top = Unpickle(pickle);
+            var refs = StateDictRefs(Unpickle(pickle, 0, out _));
+            var storages = new Dictionary<string, float[]>();
+            return BuildTensors(refs, key =>
+            {
+                if (storages.TryGetValue(key, out var cached)) return cached;
+                var entry = zip.GetEntry(root + "data/" + key)
+                    ?? throw new FormatException($"Storage '{key}' missing in checkpoint.");
+                using var s = entry.Open();
+                using var ms = new MemoryStream();
+                s.CopyTo(ms);
+                return storages[key] = ToFloats(ms.ToArray(), 0, (int)ms.Length);
+            });
+        }
+
+        // Legacy container (torch < 1.6, torch.save(..., _use_new_zipfile_serialization=False)): magic, protocol and system-info
+        // pickles, the state-dict pickle, the pickled list of storage keys, then per key an int64 element count and the raw floats.
+        private static Dictionary<string, Tensor> ReadLegacy(Stream stream)
+        {
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            byte[] data = ms.ToArray();
+            int p = 0;
+            object magic = Unpickle(data, p, out p);
+            if (magic is not BigInteger m || m != BigInteger.Parse("119547037146038801333356", CultureInfo.InvariantCulture))
+                throw new FormatException("Not a PyTorch checkpoint: bad magic number.");
+            Unpickle(data, p, out p);                                                            // protocol version
+            Unpickle(data, p, out p);                                                            // system info
+            var refs = StateDictRefs(Unpickle(data, p, out p));
+            if (Unpickle(data, p, out p) is not List<object> keys) throw new FormatException("Storage key list missing.");
+            var storages = new Dictionary<string, float[]>();
+            foreach (var k in keys)
+            {
+                long count = BitConverter.ToInt64(data, p);
+                p += 8;
+                if (count < 0 || p + count * 4 > data.Length) throw new FormatException("Storage exceeds the file.");
+                storages[(string)k] = ToFloats(data, p, checked((int)count * 4));
+                p += (int)count * 4;
+            }
+            return BuildTensors(refs, key => storages.TryGetValue(key, out var s) ? s : throw new FormatException($"Storage '{key}' missing in checkpoint."));
+        }
+
+        private static float[] ToFloats(byte[] bytes, int offset, int length)
+        {
+            if (length % 4 != 0) throw new FormatException("Storage size is not a multiple of 4.");
+            var storage = new float[length / 4];
+            Buffer.BlockCopy(bytes, offset, storage, 0, length);
+            return storage;
+        }
+
+        private static Dictionary<string, TensorRef> StateDictRefs(object top)
+        {
             if (top is not List<KeyValuePair<object, object>> items)
                 throw new FormatException("Checkpoint root is not a state dictionary.");
+            var nested = items.FirstOrDefault(kv => kv.Key is "state_dict" && kv.Value is List<KeyValuePair<object, object>>);
+            if (nested.Value is List<KeyValuePair<object, object>> inner) items = inner;
+            var refs = new Dictionary<string, TensorRef>();
             foreach (var (key, value) in items)
                 if (key is string name && value is TensorRef tensor)
                     refs[name] = tensor;
+            return refs;
+        }
 
+        private static Dictionary<string, Tensor> BuildTensors(Dictionary<string, TensorRef> refs, Func<string, float[]> storageOf)
+        {
             var result = new Dictionary<string, Tensor>();
-            var storages = new Dictionary<string, float[]>();
             foreach (var (name, r) in refs)
             {
-                if (!storages.TryGetValue(r.Storage.Key, out var storage))
-                {
-                    var entry = zip.GetEntry(root + "data/" + r.Storage.Key)
-                        ?? throw new FormatException($"Storage '{r.Storage.Key}' missing in checkpoint.");
-                    using var s = entry.Open();
-                    using var ms = new MemoryStream();
-                    s.CopyTo(ms);
-                    var bytes = ms.ToArray();
-                    if (bytes.Length % 4 != 0) throw new FormatException("Storage size is not a multiple of 4.");
-                    storage = new float[bytes.Length / 4];
-                    Buffer.BlockCopy(bytes, 0, storage, 0, bytes.Length);
-                    storages[r.Storage.Key] = storage;
-                }
-
+                var storage = storageOf(r.Storage.Key);
                 long count = r.Shape.Aggregate(1L, (a, b) => a * b);
                 // contiguous row-major layout expected (strides decreasing products of the trailing dimensions)
                 long expected = 1;
@@ -434,11 +488,11 @@ public static partial class DisorderPredictor
         }
 
         // Returns the final stack item. dicts are represented as List<KeyValuePair<object,object>> (insertion order).
-        private static object Unpickle(byte[] data)
+        private static object Unpickle(byte[] data, int start, out int end)
         {
             var stack = new List<object>();
             var memo = new Dictionary<int, object>();
-            int p = 0;
+            int p = start;
 
             int ReadInt(int n)
             {
@@ -488,6 +542,24 @@ public static partial class DisorderPredictor
                             p += n;
                             break;
                         }
+                    case 'G':                                                                    // BINFLOAT (big-endian double)
+                        {
+                            var b = new byte[8];
+                            Array.Copy(data, p, b, 0, 8);
+                            Array.Reverse(b);
+                            stack.Add(BitConverter.ToDouble(b, 0));
+                            p += 8;
+                            break;
+                        }
+                    case '\x8a':                                                                 // LONG1 (little-endian two's complement)
+                        {
+                            int n = data[p++];
+                            stack.Add(new BigInteger(data.AsSpan(p, n)));
+                            p += n;
+                            break;
+                        }
+                    case 'a': { var v = Pop(); ((List<object>)stack[^1]).Add(v); break; }          // APPEND
+                    case 'e': { var items = PopToMark(); ((List<object>)stack[^1]).AddRange(items); break; } // APPENDS
                     case 'N': stack.Add(new object()); break;                                    // NONE (opaque)
                     case '\x88': stack.Add(true); break;                                         // NEWTRUE
                     case '\x89': stack.Add(false); break;                                        // NEWFALSE
@@ -507,6 +579,8 @@ public static partial class DisorderPredictor
                             var pid = (object[])Pop();
                             if (pid.Length < 3 || pid[0] as string != "storage")
                                 throw new FormatException("Unsupported persistent id.");
+                            if (pid[1] is Global { Name: not "FloatStorage" } g)
+                                throw new FormatException($"Unsupported storage type torch.{g.Name} (float32 only).");
                             stack.Add(new StorageRef((string)pid[2]));
                             break;
                         }
@@ -524,7 +598,7 @@ public static partial class DisorderPredictor
                             break;
                         }
                     case 'b': Pop(); break;                                                      // BUILD: _metadata etc. ignored
-                    case '.': return stack[^1];                                                  // STOP
+                    case '.': end = p; return stack[^1];                                                  // STOP
                     default:
                         throw new FormatException($"Unsupported pickle opcode 0x{op:X2} at {p - 1}.");
                 }

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "merge_cutup_clustering",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.MergeCutupClustering",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CutUp.cs",
+  "description": "Merge the clustering of cut up contigs back to the original contigs, as CONCOCT 1.1.0 merge_cutup_clustering.py does: each contig takes the most frequent cluster of its parts <contig>.concoct_part_<n> (tie: the one seen first). Also returns the contigs whose parts disagreed.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assignments": {
+        "description": "Cluster of every contig part (contigId, clusterId), the lines of clustering_gt<L>.csv.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigId": {
+              "type": "string"
+            },
+            "clusterId": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "contigId",
+            "clusterId"
+          ]
+        }
+      }
+    },
+    "required": [
+      "assignments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    "A null contig id."
+  ],
+  "examples": [
+    {
+      "input": {
+        "assignments": [
+          {
+            "contigId": "a.concoct_part_0",
+            "clusterId": 3
+          },
+          {
+            "contigId": "a.concoct_part_1",
+            "clusterId": 5
+          },
+          {
+            "contigId": "a.concoct_part_2",
+            "clusterId": 5
+          },
+          {
+            "contigId": "b",
+            "clusterId": 1
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "contigId": "a",
+            "clusterId": 5
+          },
+          {
+            "contigId": "b",
+            "clusterId": 1
+          }
+        ],
+        "conflicts": [
+          {
+            "contigId": "a",
+            "votes": [
+              {
+                "clusterId": 3,
+                "parts": 1
+              },
+              {
+                "clusterId": 5,
+                "parts": 2
+              }
+            ],
+            "chosenClusterId": 5
+          }
+        ]
+      }
+    }
+  ]
+}

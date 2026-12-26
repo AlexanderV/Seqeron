@@ -36,27 +36,33 @@ def rc(s):
 
 
 def resfinder(cgecore, contigs, genes, min_cov=0.6, threshold=0.9, overlap=30):
-    """Hits of cgecore's Blaster: [contig, gene, qstart, qend, identity, coverage, sstart, send]."""
+    """Hits of cgecore's Blaster: [contig, gene, qstart, qend, identity, coverage, sstart, send].
+
+    A gene may carry a third element, its antibiotic class: ResFinder keeps one database file per class and Blaster
+    searches and selects each file separately (B17 A2-1)."""
     sys.path.insert(0, cgecore)
     from cgecore.blaster.blaster import Blaster
     with tempfile.TemporaryDirectory() as d:
-        with open(f"{d}/db.fsa", "w") as f:
-            for n, s in genes:
-                f.write(f">{n}\n{s}\n")
+        classes = {}
+        for n, s, *c in genes:
+            classes.setdefault(c[0] if c else "", []).append((n, s))
+        names = [f"db{i}" for i in range(len(classes))]
+        for name, members in zip(names, classes.values()):
+            with open(f"{d}/{name}.fsa", "w") as f:
+                for n, s in members:
+                    f.write(f">{n}\n{s}\n")
         with open(f"{d}/q.fa", "w") as f:
             for n, s in contigs:
                 f.write(f">{n}\n{s}\n")
         cwd = os.getcwd()
         os.chdir(d)
         try:
-            res = Blaster(f"{d}/q.fa", ["db"], d, f"{d}/out", min_cov=min_cov, threshold=threshold,
-                          blast="blastn", allowed_overlap=overlap).results["db"]
+            results = Blaster(f"{d}/q.fa", names, d, f"{d}/out", min_cov=min_cov, threshold=threshold,
+                              blast="blastn", allowed_overlap=overlap).results
         finally:
             os.chdir(cwd)
-    if res == "No hit found":
-        return []
     out = []
-    for h in res.values():
+    for h in (h for name in names if results[name] != "No hit found" for h in results[name].values()):
         cov = h["split_length"] / h["sbjct_length"] if "split_length" in h else h["coverage"]
         out.append([h["contig_name"], h["sbjct_header"], h["query_start"], h["query_end"],
                     h["perc_ident"] / 100, cov, h["sbjct_start"], h["sbjct_end"]])
@@ -91,11 +97,13 @@ def gen(n, seed):
                 if rng.random() < 0.4:
                     v = v[: int(len(v) * rng.uniform(0.6, 0.95))]
                 genes.append([f"gene{g}b", v])
+        classes = rng.randint(1, 3)      # database files
+        genes = [[n, s, f"class{rng.randrange(classes)}"] for n, s in genes]
         contigs = []
         for c in range(rng.randint(1, 3)):
             parts = [dna(rng, rng.randint(0, 200))]
             for _ in range(rng.randint(0, 3)):
-                name, s = rng.choice(genes)
+                name, s, _ = rng.choice(genes)
                 s = mutate(rng, s, rng.choice([0, 0, 0.01, 0.03, 0.07, 0.12]), rng.choice([0, 0, 0, 1, 2]))
                 mode = rng.random()
                 if mode < 0.2:  # truncated copy
@@ -266,3 +274,13 @@ if __name__ == "__main__":
             print(name, seq, blastp([[name, seq]], [["m", prot]]).get(name))
         allele = sub(gene, {5})
         print("alleles", resfinder(args[0], [["c", f1 + gene + f2]], [["exact", gene], ["allele", allele]]))
+        # B17 A2-1 (auditor repro): two classes with genes 98 % identical; one contig carrying the first.
+        arng = random.Random(21)
+        gene_a = dna(arng, 600)
+        gene_b = sub(gene_a, set(range(20, 600, 50)))
+        contig = dna(arng, 60) + gene_a + dna(arng, 60)
+        print("geneA(600)", gene_a)
+        print("contig", contig)
+        print("two classes", resfinder(args[0], [["c", contig]],
+                                       [["geneA", gene_a, "aminoglycoside"], ["geneB", gene_b, "quinolone"]]))
+        print("one file", resfinder(args[0], [["c", contig]], [["geneA", gene_a], ["geneB", gene_b]]))

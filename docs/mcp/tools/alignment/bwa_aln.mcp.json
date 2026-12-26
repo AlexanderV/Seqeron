@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bwa_aln",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BwaMemIndex.Samse",
+  "docRef": "Seqeron.Genomics.Alignment/BwaSamsePe.cs",
+  "description": "Aligns short reads as `bwa aln` followed by `bwa samse` (single end) or `bwa sampe` (give reads2 or reads2File) of bwa 0.7.17 does, and returns SAM records with the fields XT NM XN SM AM X0 X1 XM XO XG MD XA (and RG BC XC), the @SQ / @RG / @PG header and, paired-end, the insert-size estimate. Every line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference names (SN), one per sequence; [] with indexPrefix or referenceFasta."
+      },
+      "referenceSequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference sequences; [] with indexPrefix or referenceFasta."
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reads (mate 1 when reads2 is given); omit with readsFile or bamFile.",
+        "default": null
+      },
+      "reads2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Mate 2 of each read (runs sampe); omit for single-end.",
+        "default": null
+      },
+      "readNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read names (a trailing /1 or /2 is removed); default read1, read2, ...",
+        "default": null
+      },
+      "qualities": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of the reads; omit for FASTA input (QUAL *).",
+        "default": null
+      },
+      "qualities2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Phred+33 qualities of reads2.",
+        "default": null
+      },
+      "indexPrefix": {
+        "type": "string",
+        "description": "Prefix of an index written by `bwa index` / bwa_index; replaces the reference.",
+        "default": null
+      },
+      "referenceFasta": {
+        "type": "string",
+        "description": "FASTA file of the reference on the server (plain or gzip).",
+        "default": null
+      },
+      "readsFile": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of the reads (plain or gzip).",
+        "default": null
+      },
+      "reads2File": {
+        "type": "string",
+        "description": "FASTA or FASTQ file of mate 2.",
+        "default": null
+      },
+      "bamFile": {
+        "type": "string",
+        "description": "-b: BAM file of the reads.",
+        "default": null
+      },
+      "bamPaired": {
+        "type": "boolean",
+        "description": "-b -1 -2: take the first and second reads of the pairs of bamFile and run sampe (default: all reads, single-end).",
+        "default": false
+      },
+      "maxDifferences": {
+        "type": "integer",
+        "description": "aln -n INT: maximum differences; omit to derive it from the read length and missingProbability.",
+        "default": null
+      },
+      "missingProbability": {
+        "type": "number",
+        "description": "aln -n FLOAT: missing probability under a 0.02 error rate.",
+        "default": 0.04
+      },
+      "maxGapOpens": {
+        "type": "integer",
+        "description": "aln -o: maximum gap opens.",
+        "default": 1
+      },
+      "maxGapExtensions": {
+        "type": "integer",
+        "description": "aln -e: maximum gap extensions (-1 = k-difference mode).",
+        "default": -1
+      },
+      "indelEndSkip": {
+        "type": "integer",
+        "description": "aln -i: no indel within this many bases of the ends.",
+        "default": 5
+      },
+      "maxDeletionOccurrences": {
+        "type": "integer",
+        "description": "aln -d: maximum occurrences for extending a long deletion.",
+        "default": 10
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "aln -l: seed length.",
+        "default": 32
+      },
+      "maxSeedDifferences": {
+        "type": "integer",
+        "description": "aln -k: maximum differences in the seed.",
+        "default": 2
+      },
+      "maxEntries": {
+        "type": "integer",
+        "description": "aln -m: maximum queue entries.",
+        "default": 2000000
+      },
+      "mismatchPenalty": {
+        "type": "integer",
+        "description": "aln -M: mismatch penalty.",
+        "default": 3
+      },
+      "gapOpenPenalty": {
+        "type": "integer",
+        "description": "aln -O: gap open penalty.",
+        "default": 11
+      },
+      "gapExtensionPenalty": {
+        "type": "integer",
+        "description": "aln -E: gap extension penalty.",
+        "default": 4
+      },
+      "maxTop2": {
+        "type": "integer",
+        "description": "aln -R: stop when there are more equally best hits than this (default 30).",
+        "default": null
+      },
+      "trimQuality": {
+        "type": "integer",
+        "description": "aln -q: quality threshold for read trimming.",
+        "default": 0
+      },
+      "logGapPenalty": {
+        "type": "boolean",
+        "description": "aln -L: log-scaled gap penalty for long deletions.",
+        "default": false
+      },
+      "nonIterative": {
+        "type": "boolean",
+        "description": "aln -N: non-iterative mode.",
+        "default": false
+      },
+      "illumina13Qualities": {
+        "type": "boolean",
+        "description": "aln -I: Illumina 1.3+ (Phred+64) qualities.",
+        "default": false
+      },
+      "casavaFilter": {
+        "type": "boolean",
+        "description": "aln -Y: skip Casava-filtered reads (needs a read file).",
+        "default": false
+      },
+      "barcodeLength": {
+        "type": "integer",
+        "description": "aln -B: barcode length.",
+        "default": 0
+      },
+      "maxHits": {
+        "type": "integer",
+        "description": "samse / sampe -n: maximum further hits listed in XA (default 3).",
+        "default": 3
+      },
+      "maxHitsDiscordant": {
+        "type": "integer",
+        "description": "sampe -N: maximum XA hits for discordant pairs.",
+        "default": 10
+      },
+      "maxInsertSize": {
+        "type": "integer",
+        "description": "sampe -a: maximum insert size when it cannot be estimated.",
+        "default": 500
+      },
+      "maxOccurrences": {
+        "type": "integer",
+        "description": "sampe -o: maximum occurrences of one end for pairing.",
+        "default": 100000
+      },
+      "chimericPrior": {
+        "type": "number",
+        "description": "sampe -c: prior of the chimeric rate.",
+        "default": 1e-05
+      },
+      "noSmithWaterman": {
+        "type": "boolean",
+        "description": "sampe -s: no Smith-Waterman for the unmapped mate.",
+        "default": false
+      },
+      "noInsertSizeEstimate": {
+        "type": "boolean",
+        "description": "sampe -A: no insert-size estimate.",
+        "default": false
+      },
+      "readGroupLine": {
+        "type": "string",
+        "description": "samse / sampe -r: read group header line, e.g. '@RG\\tID:x'.",
+        "default": null
+      },
+      "commandLine": {
+        "type": "string",
+        "description": "The CL field of the @PG header line; omit for no CL field.",
+        "default": null
+      }
+    },
+    "required": [
+      "referenceNames",
+      "referenceSequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "header": {
+        "type": "array"
+      },
+      "records": {
+        "type": "array"
+      },
+      "insertSizes": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Empty read, quality length or per-read array length that differs, paired read names or counts that differ, invalid options (seedLength, penalties, barcodeLength, maxDifferences, missingProbability), a bad @RG line, both inline and file inputs for one argument, or unreadable / inconsistent files"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Single read (aln + samse)",
+      "input": {
+        "referenceNames": [
+          "c1"
+        ],
+        "referenceSequences": [
+          "ACGTACGGTCAGTTCAGGATCCATGACGATGACCAGTAGGACCAGTTAACGGATGCATGCCCGGGTTTAAACGATCGATCGTAGCTAGCTAGG"
+        ],
+        "reads": [
+          "ACGGTCAGTTCAGGATCCATGACGATGACCAGTAGGA"
+        ],
+        "readNames": [
+          "r1"
+        ]
+      },
+      "output": {
+        "header": [
+          "@SQ\tSN:c1\tLN:93",
+          "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188"
+        ],
+        "records": [
+          {
+            "readIndex": 0,
+            "mate": 0,
+            "flag": 0,
+            "referenceName": "c1",
+            "position": 5,
+            "mapq": 37,
+            "cigar": "37M",
+            "mateReferenceName": "*",
+            "matePosition": 0,
+            "templateLength": 0,
+            "sequence": "ACGGTCAGTTCAGGATCCATGACGATGACCAGTAGGA",
+            "quality": "*",
+            "editDistance": 0,
+            "mismatchString": "37",
+            "sam": "r1\t0\tc1\t5\t37\t37M\t*\t0\t0\tACGGTCAGTTCAGGATCCATGACGATGACCAGTAGGA\t*\tXT:A:U\tNM:i:0\tX0:i:1\tX1:i:0\tXM:i:0\tXO:i:0\tXG:i:0\tMD:Z:37"
+          }
+        ]
+      }
+    }
+  ]
+}

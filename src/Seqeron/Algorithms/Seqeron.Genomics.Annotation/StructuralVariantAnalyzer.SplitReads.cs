@@ -105,7 +105,11 @@ public static partial class StructuralVariantAnalyzer
     /// reference length for a right clip. When SEQ is "*" or empty the clipped sequence is empty.
     /// </remarks>
     /// <param name="alignments">Mapped reads (POS 1-based, CIGAR, SEQ); CIGAR "*" yields nothing.</param>
-    /// <param name="minClipLength">Minimum soft-clip length (default 20).</param>
+    /// <param name="minClipLength">
+    /// Minimum soft-clip length, inclusive. Default 20: samblaster's <c>--minClipSize</c> (Faust &amp; Hall 2014;
+    /// samblaster.cpp 0.1.26), also the <c>min_clip:20</c> split-read setting of LUMPY's <c>lumpyexpress</c> 0.3.1.
+    /// Other tools differ (the DELLY stage of <see cref="FindSplitReadBreakpoints"/> requires more than 25).
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="alignments"/> is null.</exception>
     /// <exception cref="ArgumentException">A CIGAR is invalid or does not match the SEQ length.</exception>
     public static IEnumerable<SplitRead> FindSplitReads(
@@ -173,16 +177,16 @@ public static partial class StructuralVariantAnalyzer
     }
 
     /// <summary>
-    /// Clusters split reads into breakpoints with <see cref="FindBreakpoints"/> (same junction clustering, wider
-    /// default tolerance).
+    /// Clusters split reads into breakpoints with <see cref="FindBreakpoints"/> (same junction clustering and
+    /// defaults).
     /// </summary>
     /// <param name="splitReads">Split reads.</param>
-    /// <param name="clusterDistance">Maximum gap between adjacent junctions (default 10).</param>
+    /// <param name="clusterDistance">Maximum gap between adjacent junctions (default 5, ClipCrop).</param>
     /// <param name="minSupport">Minimum supporting reads (default 2).</param>
     /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
     public static IEnumerable<Breakpoint> ClusterSplitReads(
         IEnumerable<SplitRead> splitReads,
-        int clusterDistance = 10,
+        int clusterDistance = DefaultBreakpointClusterTolerance,
         int minSupport = DefaultBreakpointMinSupport) =>
         FindBreakpoints(splitReads, clusterDistance, minSupport);
 
@@ -206,8 +210,9 @@ public static partial class StructuralVariantAnalyzer
     /// <item>A cluster is reported only when it contains at least <paramref name="minSupport"/> reads
     /// (SoftSearch: "at least x soft-clipped reads beginning at position y").</item>
     /// </list>
-    /// The reported coordinate is the rounded mean of the member junctions (the sources fix the junction and the
-    /// window, not the summary statistic). Position2 repeats Position1: clipped reads alone do not locate the
+    /// The reported coordinate is the mean of the member junctions rounded half up, as ClipCrop 0.1.7 reports a
+    /// cluster (<c>cluster_breaks.js</c>: <c>Math.floor(sum/num + 0.5)</c>); DELLY likewise averages the members of
+    /// a split-read cluster. <see cref="RefineBreakpoint"/> instead returns the most frequent junction. Position2 repeats Position1: clipped reads alone do not locate the
     /// partner breakend (use <see cref="FindSplitReadBreakpoints"/> with the split alignments for that).
     /// Strand1 is '+' when the aligned segment lies left of the junction (right clip) and '-' when it lies right
     /// of it (left clip); reads of unknown side give '+'. Strand2 is the opposite strand by convention.
@@ -276,7 +281,7 @@ public static partial class StructuralVariantAnalyzer
 
     private static Breakpoint CreateBreakpoint(List<SplitRead> cluster)
     {
-        int position = (int)Math.Round(cluster.Average(r => (double)r.SupplementaryPosition));
+        int position = RoundHalfUp(cluster.Average(r => (double)r.SupplementaryPosition));
         bool leftClip = cluster[0].ClipSide == ClipSide.Left;
 
         return new Breakpoint(
@@ -333,6 +338,8 @@ public static partial class StructuralVariantAnalyzer
         return (int)Math.Round(groups.Where(g => g.Count() == maxCount).Average(g => (double)g.Key));
     }
 
+    private static int RoundHalfUp(double value) => (int)Math.Floor(value + 0.5);
+
     #endregion
 
     #region Two-sided split-read breakpoints (DELLY)
@@ -373,7 +380,8 @@ public static partial class StructuralVariantAnalyzer
     /// (3'), '-' right of it (5'). For translocations Chromosome1 is the later chromosome in the order.
     /// <see cref="Breakpoint.Quality"/> is DELLY's SRMAPQ (mean mapping quality of the clique) and
     /// <see cref="Breakpoint.SupportingReads"/> its split-read support. Duplicate, QC-failed and unmapped records
-    /// are ignored. DELLY's later consensus re-alignment against the reference sequence is not part of this method.
+    /// are ignored. Consensus assembly and base-exact re-alignment against the reference are done by
+    /// <see cref="AssembleSplitReadBreakpoints"/>.
     /// One deliberate difference: a clip is "leading" when no aligned base precedes it, so a leading H followed by
     /// S is not mistaken for a trailing clip.
     /// </remarks>
@@ -398,6 +406,37 @@ public static partial class StructuralVariantAnalyzer
         IReadOnlyList<string>? chromosomeOrder = null)
     {
         ArgumentNullException.ThrowIfNull(alignments);
+        var (calls, chromosomeIndex, _) = DetectSplitReadCalls(alignments, minClipLength, minReferenceSeparation,
+            maxReadSeparation, minSupport, minMappingQuality, chromosomeOrder);
+
+        return calls
+            .Select(c => c.Breakpoint)
+            .OrderBy(b => chromosomeIndex[b.Chromosome1])
+            .ThenBy(b => b.Position1)
+            .ThenBy(b => chromosomeIndex[b.Chromosome2])
+            .ThenBy(b => b.Position2)
+            .ToList();
+    }
+
+    /// <summary>One clustered split-read breakpoint with the data the consensus stage needs.</summary>
+    private sealed record SplitReadCall(
+        Breakpoint Breakpoint, int SvClass, int Chromosome, int Chromosome2, int Start, int End, int InsertLength,
+        long QualitySum, int CliqueSize, List<(int Record, int Read, int ReadStart)> Reads);
+
+    /// <summary>The records used by the split-read stage, the chromosome order and the read ids.</summary>
+    private readonly record struct SplitReadInput(
+        List<SequenceIO.SamRecord> Records, List<string> Chromosomes, Dictionary<string, int> Templates)
+    {
+        // Ids 3t (first of pair) and 3t+1 (second / unpaired): consecutive only within a template.
+        public int ReadId(SequenceIO.SamRecord record) =>
+            3 * Templates[record.ReadName] + ((record.Flag & SamFirstOfPair) != 0 ? 0 : 1);
+    }
+
+    private static (List<SplitReadCall> Calls, Dictionary<string, int> ChromosomeIndex, SplitReadInput Input)
+        DetectSplitReadCalls(
+            IEnumerable<SequenceIO.SamRecord> alignments, int minClipLength, int minReferenceSeparation,
+            int maxReadSeparation, int minSupport, int minMappingQuality, IReadOnlyList<string>? chromosomeOrder)
+    {
         ArgumentOutOfRangeException.ThrowIfNegative(minClipLength);
         ArgumentOutOfRangeException.ThrowIfNegative(minReferenceSeparation);
         ArgumentOutOfRangeException.ThrowIfNegative(maxReadSeparation);
@@ -416,15 +455,12 @@ public static partial class StructuralVariantAnalyzer
         var chromosomeIndex = names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
 
         // Reads (template name, first/other mate) numbered so that the two mates of a template are adjacent.
-        var templates = new Dictionary<string, int>(StringComparer.Ordinal);
+        var input = new SplitReadInput(records, names, new Dictionary<string, int>(StringComparer.Ordinal));
         var junctions = new SortedDictionary<int, List<Junction>>();
         foreach (var record in records)
         {
-            if (!templates.TryGetValue(record.ReadName, out int template))
-                templates[record.ReadName] = template = templates.Count;
-
-            // Ids 3t (first of pair) and 3t+1 (second / unpaired): consecutive only within a template.
-            int read = 3 * template + ((record.Flag & SamFirstOfPair) != 0 ? 0 : 1);
+            input.Templates.TryAdd(record.ReadName, input.Templates.Count);
+            int read = input.ReadId(record);
             if (!junctions.TryGetValue(read, out var list))
                 junctions[read] = list = new List<Junction>();
             AddJunctions(record, chromosomeIndex[record.ReferenceName], minClipLength, minReferenceSeparation, list);
@@ -442,7 +478,7 @@ public static partial class StructuralVariantAnalyzer
             SelectTranslocations(read, list, maxReadSeparation, candidates);
         }
 
-        var result = new List<Breakpoint>();
+        var result = new List<SplitReadCall>();
         for (int svClass = 0; svClass < DellyClassCount; svClass++)
         {
             var sorted = candidates[svClass];
@@ -452,12 +488,7 @@ public static partial class StructuralVariantAnalyzer
             ClusterSplitRecords(sorted, svClass, maxReadSeparation, minSupport, names, result);
         }
 
-        return result
-            .OrderBy(b => chromosomeIndex[b.Chromosome1])
-            .ThenBy(b => b.Position1)
-            .ThenBy(b => chromosomeIndex[b.Chromosome2])
-            .ThenBy(b => b.Position2)
-            .ToList();
+        return (result, chromosomeIndex, input);
     }
 
     /// <summary>Junctions of one alignment record (DELLY <c>scanPEandSR</c> CIGAR walk and <c>_insertJunction</c>).</summary>
@@ -646,7 +677,7 @@ public static partial class StructuralVariantAnalyzer
     /// <summary>DELLY <c>cluster</c> for split-read records of one class (sorted).</summary>
     private static void ClusterSplitRecords(
         List<SplitRecord> records, int svClass, int maxReadSeparation, int minSupport,
-        IReadOnlyList<string> names, List<Breakpoint> result)
+        IReadOnlyList<string> names, List<SplitReadCall> result)
     {
         bool translocation = svClass >= DellyTranslocation;
         var component = new int[records.Count];
@@ -757,7 +788,7 @@ public static partial class StructuralVariantAnalyzer
         List<SplitRecord> records,
         SortedDictionary<int, List<(long Weight, int Source, int Target)>> components,
         int svClass, int maxReadSeparation, int minSupport,
-        IReadOnlyList<string> names, List<Breakpoint> result)
+        IReadOnlyList<string> names, List<SplitReadCall> result)
     {
         bool translocation = svClass >= DellyTranslocation;
         foreach (var edges in components.Values)
@@ -830,7 +861,7 @@ public static partial class StructuralVariantAnalyzer
                 _ => ('+', '-')                     // insertion
             };
 
-            result.Add(new Breakpoint(
+            var breakpoint = new Breakpoint(
                 Chromosome1: names[seed.Chromosome],
                 Position1: start,
                 Strand1: strand1,
@@ -849,7 +880,15 @@ public static partial class StructuralVariantAnalyzer
                     _ => SVType.Inversion
                 },
                 InsertionLength = svClass == DellyInsertion ? insertLength : null
-            });
+            };
+
+            // Reads kept for assembly: the clique's reads, the second mate of a doubly present template dropped.
+            var members = clique
+                .Where(v => !(records[v].Read % 3 == 1 && reads.Contains(records[v].Read - 1)))
+                .Select(v => (v, records[v].Read, records[v].ReadStart))
+                .ToList();
+            result.Add(new SplitReadCall(breakpoint, svClass, seed.Chromosome, seed.Chromosome2, start, end,
+                insertLength, quality, clique.Count, members));
         }
     }
 
@@ -866,6 +905,12 @@ public static partial class StructuralVariantAnalyzer
     /// longest contig, or <see langword="null"/> when there is no clipped sequence. Pass the reads of one
     /// junction (one chromosome, one clip side).
     /// </summary>
+    /// <remarks>
+    /// The default <paramref name="minOverlap"/> of 10 is a library choice, not a published value: a given 10-base
+    /// overlap arises by chance with probability 4⁻¹⁰ ≈ 10⁻⁶ under equal base frequencies, and soft clips of short
+    /// reads are often shorter than the overlap cutoffs of general-purpose assemblers (CAP3 <c>-o</c>, used by CREST,
+    /// defaults to tens of bases). Raise it for long clips.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> is below 1.</exception>
     public static string? AssembleBreakpointSequence(
@@ -892,12 +937,14 @@ public static partial class StructuralVariantAnalyzer
     /// <summary>
     /// Identifies microhomology at a breakpoint junction: the longest suffix of <paramref name="leftFlank"/>
     /// (up to <paramref name="maxLength"/> bases) that is also a prefix of <paramref name="rightFlank"/>, i.e. the
-    /// bases that both sides of the junction can claim. Case-insensitive; the result is upper-case.
+    /// bases that both sides of the junction can claim. Case-insensitive; the result is upper-case. By default the
+    /// search is bounded only by the flank lengths: a cap below the true homology length would report a shorter
+    /// chance overlap or none.
     /// </summary>
     public static (int MicrohomologyLength, string Sequence) FindMicrohomology(
         string leftFlank,
         string rightFlank,
-        int maxLength = 20)
+        int maxLength = int.MaxValue)
     {
         if (string.IsNullOrEmpty(leftFlank) || string.IsNullOrEmpty(rightFlank) || maxLength < 1)
             return (0, "");

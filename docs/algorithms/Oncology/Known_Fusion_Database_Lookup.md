@@ -78,6 +78,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 | `gene3p` | `string` | required | 3' partner symbol | non-empty, non-whitespace |
 | `isReadThrough` | `bool` | `false` | The event is an established read-through transcript of adjacent genes: emit the hyphen designation `A-B` [1]. Not the place for `FusionCall.IsReadThrough`, which also covers deletions | — |
 | `fusion` | `FusionCall` | required | Detected fusion; its `Gene5Prime`/`Gene3Prime` form the key | partners non-empty |
+| `fusion` | `ArribaFusionEvent` or `ArribaOutputRow` | required | Event or row of `RunArriba`; key, read-through and `orientationAmbiguous` follow from it, see 4.2 | genes have names |
 | `knownFusions` | `IReadOnlyDictionary<string,string>` | required | Map from `5'::3'` designation to annotation | non-null; case-insensitive comparer recommended |
 | `orientationAmbiguous` | `bool` | `false` | The call's 5'/3' assignment is unreliable (Arriba `transcript_start_ambiguous`): also try the reciprocal key | — |
 
@@ -113,6 +114,27 @@ The reference constants are the separators `::` and `-` ([1]). The known-fusion 
 dictionary. `GetBundledMitelmanFusions()` returns such a dictionary: 545 directional pairs, tag `Mitelman`, the union of
 Arriba's hg38 (542) and hg19 (545) lists [4].
 
+**Events of `RunArriba`** (`ArribaFusionEvent`, `ArribaOutputRow`; A4-5, WP33). The overloads take from the event what the caller states for a `FusionCall`:
+
+| Question | Rule | Source |
+|---|---|---|
+| 5' gene | `Gene1` if `TranscriptStartsInGene1`, else `Gene2`: the first column of `fusions.tsv` | `output_fusions.cpp` [3] |
+| Reciprocal key | tried when `TranscriptStartAmbiguous` and the breakpoints are on different contigs or at least 1 000 000 bases apart ("unless the breakpoints are close to each other") | `recover_known_fusions.cpp` [3] |
+| Hyphenated key | tried when `IsReadThrough` (deletion or read-through shorter than 400 kb) | 5.2 |
+| Breakpoint between genes | no gene, written `?`: `ABL1::?` | assumption 3 in 5.4 |
+
+The lookup compares gene names. Arriba itself compares coordinates, so it also finds a pair whose genes have other names in the annotation. For that rule give the bundled lines to the run and read the column `tags`:
+
+```csharp
+var options = new OncologyAnalyzer.ArribaOptions { Tags = OncologyAnalyzer.GetBundledArribaKnownFusionLines() };
+OncologyAnalyzer.ArribaRun run = OncologyAnalyzer.RunArriba(assembly, annotation, alignments, options: options);
+foreach (OncologyAnalyzer.ArribaOutputRow row in OncologyAnalyzer.GetArribaOutputRows(run))
+{
+    bool byCoordinates = row.Tags.Split(',').Contains("Mitelman");          // annotate_tags.cpp: in the order of the genes only
+    bool byName = OncologyAnalyzer.MatchKnownFusions(row, OncologyAnalyzer.GetBundledMitelmanFusions()).IsKnown;
+}
+```
+
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
@@ -129,6 +151,7 @@ Arriba's hg38 (542) and hg19 (545) lists [4].
 
 - `OncologyAnalyzer.GetFusionAnnotation(gene5p, gene3p, isReadThrough)`: formats the HGNC designation, `5'::3'` or `5'-3'`.
 - `OncologyAnalyzer.MatchKnownFusions(fusion, knownFusions, orientationAmbiguous)`: directional lookup against a caller-supplied set.
+- `OncologyAnalyzer.MatchKnownFusions(event, knownFusions)`, `MatchKnownFusions(row, knownFusions)`: the same for the results of `RunArriba`.
 - `OncologyAnalyzer.GetBundledMitelmanFusions()`: the bundled set (`OncologyAnalyzer.KnownFusionData.cs`).
 - `OncologyAnalyzer.GetBundledArribaKnownFusionLines(assembly)`: the unmodified coordinate lines (GRCh38 / GRCh37), the input of
   `RecoverArribaKnownFusions`.
@@ -170,6 +193,7 @@ the appropriate structure.
 |---|------|------|--------|--------|-------|
 | 1 | Case-insensitive symbol comparison | Assumption | Inputs vary in case; matching tolerates this | accepted | INV-04; HGNC symbols are case-defined but the source does not address case folding; Arriba itself matches gene names case-sensitively (`unordered_map<string,gene_t>`) |
 | 2 | One annotation per key | Assumption | Arriba tags concatenate all matching tags (sorted, comma-joined); here the caller's dictionary holds one annotation per designation (join tags in the value if several apply) | accepted | `annotate_tags.cpp` |
+| 3 | A breakpoint of an Arriba event that lies between genes is written `?` | Assumption | Arriba prints the neighbouring genes with their distances there (`A(120),B(3400)`), which is no designation; HGNC uses `?` for a partner that is not identified [1] | accepted | The entry `ABL1::?` of a caller's set is found |
 
 ## 6. Edge Cases and Limitations
 
@@ -184,6 +208,7 @@ the appropriate structure.
 | `GOPC::ROS1` in set, call with `IsReadThrough = true` | known, `GOPC::ROS1` | INV-05 |
 | `INS-IGF2` in set, call of `INS` and `IGF2` flagged read-through or without geometry | known, `INS-IGF2` | INV-05 |
 | `INS-IGF2` in set, geometry given and `IsReadThrough = false` | not known, `INS::IGF2` | INV-05 |
+| Arriba event with `TranscriptStartAmbiguous`, only the reciprocal key in the set, breakpoints 999 999 bases apart on one contig | not known; from 1 000 000 on known, `IsReciprocalMatch = true` | `recover_known_fusions.cpp` |
 | Null/empty partner | `ArgumentException` | Validation contract |
 | Null known-fusion map | `ArgumentNullException` | Validation contract |
 

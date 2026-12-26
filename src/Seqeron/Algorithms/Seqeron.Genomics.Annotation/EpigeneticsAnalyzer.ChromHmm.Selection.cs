@@ -327,12 +327,38 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
+    /// <summary>The numerical switches of ChromHMM <c>EvalSubset</c> (<c>-many</c>, <c>-scalebeta</c>, <c>-lowmem</c>).</summary>
+    public sealed record ChromHmmEvalSubsetOptions
+    {
+        /// <summary>
+        /// <c>-many</c>: "a slower, but more numerically stable procedure for evaluating the emission parameters"
+        /// (ChromHMM manual; only needed with at least several hundred marks): the emission product is rescaled to maximum 1 after
+        /// every mark and the backward emission terms by their maximum.
+        /// </summary>
+        public bool Many { get; init; }
+
+        /// <summary>
+        /// <c>-scalebeta</c>: the backward variables are rescaled by the sum of their values (instead of reusing the forward
+        /// scaling) and alpha/beta are floored at 1e-300 (prevents numerical overflow observed in specialised settings).
+        /// </summary>
+        public bool ScaleBeta { get; init; }
+
+        /// <summary>
+        /// <c>-lowmem</c>: "reduces the memory usage at the cost of additional run time": the table of emission rows holds only
+        /// the mark combinations of the sequence being evaluated instead of those of the whole data set (the jar reads one
+        /// chromosome at a time). The result is identical to the default path.
+        /// </summary>
+        public bool LowMemory { get; init; }
+    }
+
     /// <summary>
-    /// ChromHMM <c>EvalSubset</c> (v1.28): how well a subset of the marks reproduces the state assignment obtained with all
-    /// marks. The model is applied to the data with the excluded marks treated as missing; every bin's maximum-posterior
-    /// state with the subset is cross-tabulated against its full-data state (hard assignment), or — with a full-data posterior
-    /// — the posterior mass that the subset moves from states with a deficit to states with a surplus is accumulated
-    /// (ChromHMM's soft confusion).
+    /// ChromHMM <c>EvalSubset</c> (v1.28) with the jar's default numerics: how well a subset of the marks reproduces the state
+    /// assignment obtained with all marks. The model is applied to the data with the excluded marks treated as missing; every
+    /// bin's maximum-posterior state with the subset is cross-tabulated against its full-data state (hard assignment), or — with
+    /// a full-data posterior — the posterior mass that the subset moves from states with a deficit to states with a surplus is
+    /// accumulated (ChromHMM's soft confusion). The emission products are used directly (floored at 1e-300), as the jar does
+    /// without <c>-many</c>; use <see cref="EvalSubset(ChromHmmModel, IReadOnlyList{ChromHmmSubsetSequence}, string, ChromHmmEvalSubsetOptions)"/>
+    /// for <c>-many</c>, <c>-scalebeta</c> and <c>-lowmem</c>.
     /// </summary>
     /// <param name="model">The ChromHMM model.</param>
     /// <param name="sequences">The sequences with their full-data assignment (all hard or all soft).</param>
@@ -340,7 +366,23 @@ public static partial class EpigeneticsAnalyzer
     /// <exception cref="ArgumentException">Invalid mask, or a sequence without (or with both) assignments.</exception>
     public static ChromHmmEvalSubsetResult EvalSubset(
         ChromHmmModel model, IReadOnlyList<ChromHmmSubsetSequence> sequences, string includeMarks)
+        => EvalSubset(model, sequences, includeMarks, new ChromHmmEvalSubsetOptions());
+
+    /// <summary>
+    /// ChromHMM <c>EvalSubset</c> (v1.28) with its numerical switches; see
+    /// <see cref="EvalSubset(ChromHmmModel, IReadOnlyList{ChromHmmSubsetSequence}, string)"/> and
+    /// <see cref="ChromHmmEvalSubsetOptions"/>. Each switch is the jar's code path (<c>makeSegmentationConfusion</c>,
+    /// <c>makeSegmentationConfusionWithLoad</c> for <c>-lowmem</c>), reproduced bit for bit.
+    /// </summary>
+    /// <param name="model">The ChromHMM model.</param>
+    /// <param name="sequences">The sequences with their full-data assignment (all hard or all soft).</param>
+    /// <param name="includeMarks">One '0'/'1' per model mark, in model order.</param>
+    /// <param name="options">The jar's <c>-many</c>, <c>-scalebeta</c>, <c>-lowmem</c>.</param>
+    /// <exception cref="ArgumentException">Invalid mask, or a sequence without (or with both) assignments.</exception>
+    public static ChromHmmEvalSubsetResult EvalSubset(
+        ChromHmmModel model, IReadOnlyList<ChromHmmSubsetSequence> sequences, string includeMarks, ChromHmmEvalSubsetOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(sequences);
         ArgumentNullException.ThrowIfNull(includeMarks);
@@ -355,13 +397,15 @@ public static partial class EpigeneticsAnalyzer
         var agree = new double[states];
         var surplus = new double[states];
         var deficit = new double[states];
+        var rows = new Dictionary<string, (double[] Row, double Log)>(StringComparer.Ordinal);
         foreach (ChromHmmSubsetSequence seq in sequences)
         {
             if ((seq.States == null) == (seq.Posterior == null))
                 throw new ArgumentException("A sequence needs exactly one of States and Posterior.", nameof(sequences));
             var masked = seq.Bins.Select(row => (IReadOnlyList<int>)row
                 .Select((v, m) => includeMarks[m] == '1' ? v : ChromHmmModel.MissingObservation).ToArray()).ToArray();
-            double[][] partial = model.Posterior(masked);
+            if (options.LowMemory) rows.Clear();   // -lowmem: the emission rows of the current sequence only
+            double[][] partial = model.Posterior(masked, options.Many, options.ScaleBeta, rows);
             if (seq.States != null)
             {
                 for (int t = 0; t < partial.Length; t++)

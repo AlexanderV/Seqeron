@@ -75,15 +75,26 @@ public static partial class SequenceAssembler
         {
             int k1 = _k + 1;
             var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
+            var repeated = new List<string>();
             foreach (int e in EdgeIds)
             {
                 string s = _edges[e].Seq;
                 for (int off = 0; off + k1 <= s.Length; off++)
-                    index.TryAdd(s.Substring(off, k1), (e, off));
+                {
+                    string key = s.Substring(off, k1);
+                    if (!index.TryAdd(key, (e, off)) && UniqueKmerIndex) repeated.Add(key);
+                }
             }
 
+            foreach (string key in repeated) index.Remove(key);
             return index;
         }
+
+        /// <summary>
+        /// <c>KmerFreeEdgeIndex::PutInIndex</c>: a (k+1)-mer met twice (possible once corrected mismatches made two edges alike) is removed from the index. Set for <c>--rna</c>; the other modes of this port
+        /// keep the first occurrence.
+        /// </summary>
+        public bool UniqueKmerIndex { get; set; }
 
         /// <summary><c>KmerMapper::Normalize</c>: every key points to its root.</summary>
         public void NormalizeKmerMap()
@@ -98,7 +109,7 @@ public static partial class SequenceAssembler
         /// <c>MismatchStatistics</c> (potential mismatch positions from the k-mer map, reads and their reverse complements mapped by <c>BasicSequenceMapper</c>) and
         /// <c>MismatchShallNotPass(gp, 2).ParallelStopAllMismatches(1)</c>. 
         /// </summary>
-        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0)
+        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0, bool replayEdgeIds = false)
         {
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
@@ -157,20 +168,23 @@ public static partial class SequenceAssembler
             // MismatchShallNotPass::CorrectAllEdges: one edge of every conjugate pair, the first one ConstEdgeBegin meets (the vertices in id order, then their outgoing edges). The strand matters:
             // FindMismatches scans it forwards and skips k positions after a correction. Without reference vertex ids the lower edge id is taken.
             var positions = ReferenceVertexPositions();
-            foreach (int e in EdgeIds.ToList())
+            // the set is fixed before the first correction (a freed id may be taken by a new edge while the corrections are replayed)
+            var chosen = EdgeIds.Where(e =>
+            {
+                var d = _edges[e];
+                if (d.Conj == e) return true;
+                int own = positions?.GetValueOrDefault(d.Start, int.MaxValue) ?? int.MaxValue;
+                int other = positions?.GetValueOrDefault(_edges[d.Conj].Start, int.MaxValue) ?? int.MaxValue;
+                return own == other ? e <= d.Conj : own < other;
+            }).ToList();
+            foreach (int e in chosen)
             {
                 if (!_edges.TryGetValue(e, out var edge)) continue;
-                if (edge.Conj != e)
-                {
-                    int own = positions?.GetValueOrDefault(edge.Start, int.MaxValue) ?? int.MaxValue;
-                    int other = positions?.GetValueOrDefault(_edges[edge.Conj].Start, int.MaxValue) ?? int.MaxValue;
-                    if (own == other ? e > edge.Conj : own > other) continue;
-                }
-
                 if (!stats.TryGetValue(e, out var perEdge) || Related(edge.Start, edge.End)) continue;
                 var chars = edge.Seq.ToCharArray();
                 int length = Length(e);
                 bool any = false;
+                var positionsToCorrect = new List<int>();
                 int next = _k;
                 while (next < length)
                 {
@@ -183,12 +197,19 @@ public static partial class SequenceAssembler
                     {
                         chars[i] = "ACGT"[best];
                         any = true;
+                        positionsToCorrect.Add(i);
                         next = i + 1 + _k;
                     }
                 }
 
                 // CorrectNucl splits the edge around the mismatch, glues the corrected piece and compresses the chain again: the net effect is the substituted edge
                 if (!any) continue;
+                if (replayEdgeIds)
+                {
+                    CorrectNucls(e, positionsToCorrect, chars);
+                    continue;
+                }
+
                 string fixedSeq = new string(chars);
                 edge.Seq = fixedSeq;
                 if (edge.Conj != e) _edges[edge.Conj].Seq = ReverseComplement(fixedSeq);

@@ -10,11 +10,11 @@ public record BwaSwResult(string[] Header, BwaMemRecordDto[] Records);
 public partial class AlignmentTools
 {
     [McpServerTool(Name = "bwa_bwasw", Title = "Reads — BWA-SW (bwa 0.7.17 bwasw), long reads and contigs, SAM", ReadOnly = true)]
-    [Description("Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.")]
+    [Description("Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header has no @PG line, as bwa bwasw writes none. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.")]
     public static BwaSwResult BwaSw(
         [Description("Reference names (SN), one per sequence; [] with indexPrefix.")] string[] referenceNames,
         [Description("Reference sequences; [] with indexPrefix.")] string[] referenceSequences,
-        [Description("Reads (mate 1 when reads2 is given).")] string[] reads,
+        [Description("Reads (mate 1 when reads2 is given); omit with readsFile.")] string[]? reads = null,
         [Description("Mate 2 of each read (paired-end mode); omit for single-end.")] string[]? reads2 = null,
         [Description("Read names (a trailing /digit is removed); default read1, read2, ...")] string[]? readNames = null,
         [Description("Phred+33 qualities of the reads; omit for FASTA input (QUAL *).")] string[]? qualities = null,
@@ -38,8 +38,14 @@ public partial class AlignmentTools
         [Description("-S: no Smith-Waterman mate rescue (paired-end).")] bool skipMateRescue = false,
         [Description("-C: append a read comment of the form XX:t:value to the record.")] bool appendComment = false,
         [Description("Read comments (text after the read name), for appendComment.")] string[]? comments = null,
-        [Description("Comments of reads2.")] string[]? comments2 = null)
+        [Description("Comments of reads2.")] string[]? comments2 = null,
+        [Description("FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences.")] string? referenceFasta = null,
+        [Description("FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.")] string? readsFile = null,
+        [Description("FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.")] string? reads2File = null)
     {
+        ReadBwaFile(readsFile, nameof(readsFile), ref reads, ref readNames, ref qualities, ref comments);
+        string[]? names2 = null;
+        ReadBwaFile(reads2File, nameof(reads2File), ref reads2, ref names2, ref qualities2, ref comments2);
         ArgumentNullException.ThrowIfNull(reads);
         if (reads.Any(string.IsNullOrEmpty) || (reads2?.Any(string.IsNullOrEmpty) ?? false))
             throw new ArgumentException("Reads must not be empty.", nameof(reads));
@@ -69,7 +75,7 @@ public partial class AlignmentTools
             SkipMateRescue = skipMateRescue,
             CopyComment = appendComment,
         };
-        var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, null, null, false, null);
+        var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, null, null, false, null, referenceFasta);
         BwaMemRead Read(string[] seqs, string[]? quals, string[]? notes, int i) => new(readNames?[i] ?? $"read{i + 1}", seqs[i], quals?[i], notes?[i]);
         var records = new List<BwaMemRecordDto>();
         if (reads2 is null)

@@ -125,6 +125,49 @@ public static partial class MetagenomicsAnalyzer
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(k);
         ThrowIfInvalidSupport(minSupport);
 
+        return VoteBins(bins, contigs, members => ClassifyReads(members, kmerDatabase, taxonomy, k), taxonomy, minSupport);
+    }
+
+    /// <summary>
+    /// <see cref="AssignBinTaxonomy(IEnumerable{GenomeBin}, IEnumerable{ValueTuple{string, string}}, IReadOnlyDictionary{string, int}, TaxonomyTree, int, double)"/>
+    /// with the contigs classified against a Kraken 2 minimizer database.
+    /// </summary>
+    /// <param name="bins">Bins to annotate.</param>
+    /// <param name="contigs">Sequences of (at least) every contig named by the bins, ids unique.</param>
+    /// <param name="database">Minimizer database (<see cref="BuildKmerDatabase(IEnumerable{ValueTuple{int, string}}, TaxonomyTree, KrakenMinimizerOptions)"/>).</param>
+    /// <param name="taxonomy">Taxonomy tree.</param>
+    /// <param name="minSupport">BAT's <c>f</c>, in [0, 1) (default 0.3).</param>
+    /// <param name="minimumHitGroups">kraken2 <c>--minimum-hit-groups</c> (default 2).</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">Duplicate contig id, or a bin names a contig that was not supplied.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minSupport"/> or <paramref name="minimumHitGroups"/> is out of range.</exception>
+    public static IReadOnlyList<GenomeBin> AssignBinTaxonomy(
+        IEnumerable<GenomeBin> bins,
+        IEnumerable<(string ContigId, string Sequence)> contigs,
+        KrakenMinimizerDatabase database,
+        TaxonomyTree taxonomy,
+        double minSupport = DefaultBinTaxonomySupport,
+        int minimumHitGroups = 2)
+    {
+        ArgumentNullException.ThrowIfNull(bins);
+        ArgumentNullException.ThrowIfNull(contigs);
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(taxonomy);
+        ThrowIfInvalidSupport(minSupport);
+        ArgumentOutOfRangeException.ThrowIfNegative(minimumHitGroups);
+
+        return VoteBins(bins, contigs,
+            members => ClassifyReads(members, database, taxonomy, confidenceThreshold: 0, minimumHitGroups),
+            taxonomy, minSupport);
+    }
+
+    private static List<GenomeBin> VoteBins(
+        IEnumerable<GenomeBin> bins,
+        IEnumerable<(string ContigId, string Sequence)> contigs,
+        Func<List<(string Id, string Sequence)>, IEnumerable<TaxonomicClassification>> classify,
+        TaxonomyTree taxonomy,
+        double minSupport)
+    {
         var sequences = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (contigId, sequence) in contigs)
         {
@@ -143,8 +186,7 @@ public static partial class MetagenomicsAnalyzer
                 members.Add((id, sequence));
             }
 
-            var votes = ClassifyReads(members, kmerDatabase, taxonomy, k)
-                .Select(c => (c.TaxonId, (long)c.RtlScore));
+            var votes = classify(members).Select(c => (c.TaxonId, (long)c.RtlScore));
             string predicted = string.Join(" | ", VoteBinTaxonomy(votes, taxonomy, minSupport).Select(a => a.Lineage));
             result.Add(bin with { PredictedTaxonomy = predicted });
         }

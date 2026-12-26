@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.EvalSubset",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341",
-  "description": "ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367",
+  "description": "ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text. many, scaleBeta, lowMemory are the jar's -many, -scalebeta, -lowmem switches.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,6 +29,18 @@
       "stateLabel": {
         "type": "string",
         "description": "State label letter, default E"
+      },
+      "many": {
+        "type": "boolean",
+        "description": "-many: emission products rescaled mark by mark (several hundred marks); default false"
+      },
+      "scaleBeta": {
+        "type": "boolean",
+        "description": "-scalebeta: backward variables normalised by their sum, alpha/beta floored at 1e-300; default false"
+      },
+      "lowMemory": {
+        "type": "boolean",
+        "description": "-lowmem: one sequence's emission table at a time (same numbers); default false"
       }
     },
     "required": [

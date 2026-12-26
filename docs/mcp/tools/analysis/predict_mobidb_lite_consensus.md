@@ -14,9 +14,9 @@ MobiDB-lite Consensus.
 
 ## Description
 
-MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.
+MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; ESpritz-D/-N/-X when the caller's ESpritz directory (MobiDB-lite bin/ESpritz: model_definition, models, atchley) is given or the server variable is set; every score vector can be supplied. Without all eight, force = true is required.
 
-Scores of the eight predictors enter as arrays or are computed (GlobPlot always; IUPred 1.0 and DisEMBL when their directories are configured). The three ESpritz predictors are closed-source programs and must be supplied. Supplying fewer than eight needs `force`. Locked against `consensus.py` of MobiDB-lite 4.0 (agreement, morphology, merge, regions, sub-regions); on real tool output (alpha-synuclein, p53) the regions are identical to `mobidb_lite`.
+Scores of the eight predictors enter as arrays or are computed (GlobPlot always; IUPred 1.0 and DisEMBL when their directories are configured). The three ESpritz predictors are computed from the caller's copy of the ESpritz model files (`espritzDirectory` or `SEQERON_ESPRITZ_DATA`; BRNN 3.01 forward pass, `DisorderPredictor.PredictEspritz`) unless their scores are supplied. Supplying fewer than eight needs `force`. Locked against `consensus.py` of MobiDB-lite 4.0 (agreement, morphology, merge, regions, sub-regions); on real tool output (alpha-synuclein, p53) the regions are identical to `mobidb_lite`.
 
 ## Core Documentation Reference
 
@@ -38,6 +38,7 @@ Scores of the eight predictors enter as arrays or are computed (GlobPlot always;
 | `globplot` | array or null | No | Override the GlobPlot scores (threshold 0). |
 | `iupred1Directory` | string or null | No | Server-side IUPred 1.0 directory; default: environment variable SEQERON_IUPRED1_DATA (optional). |
 | `disEmblDirectory` | string or null | No | Server-side DisEMBL source directory; default: environment variable SEQERON_DISEMBL_DATA (optional). |
+| `espritzDirectory` | string or null | No | Server-side ESpritz directory (MobiDB-lite bin/ESpritz: model_definition/ensembleD, ensembleN, ensembleX, models, atchley); default: environment variable SEQERON_ESPRITZ_DATA (optional). |
 | `force` | boolean | No | Use the available subset of predictors (MobiDB-lite --force). (default false) |
 | `threshold` | number | No | Agreement threshold (default 0.625 = 5/8). (default 0.625) |
 | `roundScores` | boolean | No | Round scores to 3 decimals before thresholding (MobiDB-lite --round). (default false) |

@@ -15,6 +15,9 @@
     <!-- AMRFinderPlus fixture: a few records of the NCBI database (US government work) and the reports of amrfinder
          4.2.22 on them; built by tools/review/oracles/B17/amrfinder_fixture.py. -->
     <EmbeddedResource Include="TestData\AmrFinder\*" />
+    <EmbeddedResource Include="TestData\AmrFinderOrganism\*" />
+    <!-- amrfinder -g in the ten annotation formats: tools/review/oracles/B17/amrfinder_gff_oracle.py fixtures. -->
+    <EmbeddedResource Include="TestData\AmrGff\*" />
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Orthology\*.jsonl.gz" />
     <!-- PROTMOTIF-PROSITE-001: prosite.dat excerpt (attribution in the file) and the ps_scan.pl hits on it. -->
@@ -45,6 +48,12 @@
     <EmbeddedResource Include="TestData\Disorder\mdb_member_seqs.tsv" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\metapredict_synth_*" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_driver_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
@@ -65,6 +74,18 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_calls_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_options_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_reads_2.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_dedup_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_xm_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_filter_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_extractor_cpg_head.txt" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_cytosine_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
     <!-- EPIGEN-AGE-001 (B15 A12): 450K beta values of GEO sample GSM4137709 (GSE139307) on the 21,368 BMIQ gold-standard probes, 6 dp. -->
     <EmbeddedResource Include="TestData\Epigenetics\bmiq_gse139307_gsm4137709.csv.gz" />
@@ -95,8 +116,14 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_modes_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_hmmratac_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_formats_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_scaling_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_commands_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_fermi_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\fermi_lite_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
@@ -141,6 +168,7 @@
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\abyss_r29a_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_sw_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_aln_r33c.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_bwasw_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_bowtie_db_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl.gz" />
@@ -148,6 +176,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_corrector_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_careful_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r30a_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34a_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34b_meta_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34c_rna_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_libs_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
@@ -311,6 +342,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 R16-WP10 (F1390-F1399): real spades 3.15.5 rows of the driver options k auto, cov-cutoff, sc, isolate, disable-rr (tools/review/oracles/B10/spades_modes_real.py, kinds preset 16031 24, careful 16035 8, autok 16032 26, cov 16023 16, norr 16034 10, concatenated in this order). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r16_modes_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34d_hammer_filter_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />
@@ -323,6 +355,7 @@
     <EmbeddedResource Include="TestData\Assembly\blast_prelim_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\windowmasker_counts_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\quast_meta_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle_unbiased.jsonl.gz" />
     <!-- ASSEMBLY-OLC-001 (B10 R4-WP11b, A21-42): OLC tip-pruning oracle rows (tools/review/oracles/B10/olc_tip_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\olc_tip_oracle.jsonl.gz" />
@@ -459,6 +492,10 @@
     <!-- ASSEMBLY-DBG-001 (B10 R8-WP3, F750-F754): SPAdes BayesHammer rows (tools/review/oracles/B10/bayeshammer_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\bayeshammer_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_preprocess_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_preprocess_options_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_scoremin_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\emboss_merger_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt_length_tag_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_short_ties_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_seg_marker_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
@@ -581,6 +618,9 @@
     <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
+    <!-- ONCO-FUSION-003 (B23 WP35): AGFusion 1.5.0 on the lines of arriba_output_oracle.txt.gz (arriba_rows_agfusion_oracle.py). -->
+    <EmbeddedResource Include="TestData\Oncology\arriba_rows_agfusion_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Oncology\fusion_scripts_oracle.jsonl.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />
@@ -590,6 +630,9 @@
     <EmbeddedResource Include="TestData\Oncology\starfusion_eml4_alk_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_coding_effect_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\sigprofiler_selectrank_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_assignment_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_assignment_classes_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_nndsvd_oracle.jsonl.gz" />
     <!-- ONCO-SIG-003 (B23 WP23): the unmodified bootstrap functions of MSA run_NNLS.py, sig_fit / sig_fit_bootstrap of sigminer 2.4.1, and
          NumPy 2.5.3 / R 4.3.3 random numbers; see the README of the directory. -->
     <EmbeddedResource Include="TestData\Oncology\msa_bootstrap_oracle.jsonl.gz" />
@@ -639,6 +682,9 @@
     <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
          (tools/review/oracles/B29/data_resources_oracle.py). -->
     <EmbeddedResource Include="TestData\RnaStructure\*.gz" />
+    <EmbeddedResource Include="TestData\Rgi\rgi_contig_cases.json.gz" />
+    <!-- META-RESIST-001 (B17): KMA 1.4.14 and RGI app/BWT.py outputs (tools/review/oracles/B17/kma_sam_fixture.py). -->
+    <EmbeddedResource Include="TestData\RgiBwt\*.json.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->

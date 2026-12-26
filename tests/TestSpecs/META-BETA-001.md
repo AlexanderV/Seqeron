@@ -122,11 +122,12 @@
 | CaseInsensitiveDictionary_TaxaAreOrdinal | union of keys is ordinal | scikit-bio unique taxa |
 | WithoutTree_UniFracIsNotComputed | NaN, not 0 | UniFrac needs a tree |
 | WithTree_MatchesScikitBioUniFrac (4 cases) | unweighted, weighted, normalized | scikit-bio 0.7.4 (oracle) |
-| InvalidTree_Throws (4 cases) | unrooted, duplicate tip, missing taxon, no lengths | scikit-bio `_validate_taxa_and_tree` |
+| InvalidTree_Throws (7 cases) | unrooted, duplicate tip, missing taxon, any non-root node without a length | scikit-bio `_validate_taxa_and_tree` |
+| ExplicitZeroAndRootLengths_MatchScikitBio (3 cases) | explicit `:0` accepted, all zeros give 0 / 0 / NaN, root length | scikit-bio 0.7.4 (oracle) |
 
 ## Deviations and Assumptions
 
-Two documented deviations from scikit-bio (missing branch lengths, fractional abundances in UniFrac; see the algorithm doc §5.4). Expected values of the original tests are derived from:
+One documented deviation from scikit-bio (fractional abundances in UniFrac; see the algorithm doc §5.4). Expected values of the original tests are derived from:
 - The published Wikipedia Bray-Curtis worked example (Tank 1/Tank 2)
 - Hand computation from the source formulas (Bray-Curtis: `1 - 2*C/(S_j+S_k)`; Jaccard: `1 - |A∩B|/|A∪B|`)
 

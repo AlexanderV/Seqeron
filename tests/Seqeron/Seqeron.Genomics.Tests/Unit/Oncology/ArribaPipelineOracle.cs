@@ -53,6 +53,28 @@ internal static class ArribaPipelineOracle
         return (Replay(pipeline).ToList(), Replay(output.Where(c => c.Key >= FirstOutputCase).SelectMany(c => c)).ToList());
     });
 
+    /// <summary>The inputs of both files that Arriba finishes, without the two that repeat their reads many times; for tests that compare the library with itself.</summary>
+    public static readonly Lazy<IReadOnlyList<(string Name, Input Input)>> StoredInputs = new(() =>
+    [
+        .. new[] { "arriba_pipeline_oracle.txt.gz", "arriba_output_oracle.txt.gz" }.SelectMany(file => Blocks(Resource(file))).Select(block => (Name: block[0], Lines: ByKind(block)))
+            .Where(c => c.Lines.Contains("GTF") && !c.Lines.Contains("REPEAT") && !c.Lines.Contains("ABORT") && !c.Lines["ERR"].Any(l => l.StartsWith("ERROR", StringComparison.Ordinal)))
+            .Select(c => (c.Name, Input.Parse(c.Lines)))
+    ]);
+
+    private static IEnumerable<List<string>> Blocks(IEnumerable<string> lines)
+    {
+        var block = new List<string>();
+        foreach (string line in lines)
+        {
+            block.Add(line);
+            if (line == "ENDCASE")
+            {
+                yield return block;
+                block = [];
+            }
+        }
+    }
+
     /// <summary>The lines of a file of TestData/Oncology without comments.</summary>
     public static string[] Resource(string name)
     {
@@ -64,16 +86,7 @@ internal static class ArribaPipelineOracle
     /// <param name="lines">Output of the harness.</param>
     public static IEnumerable<ArribaFindFusionsOracle.CaseResult> Replay(IEnumerable<string> lines)
     {
-        var block = new List<string>();
-        foreach (string line in lines.Where(l => !l.StartsWith('#')))
-        {
-            block.Add(line);
-            if (line == "ENDCASE")
-            {
-                yield return ReplayCase(block);
-                block.Clear();
-            }
-        }
+        return Blocks(lines.Where(l => !l.StartsWith('#'))).Select(ReplayCase);
     }
 
     /// <summary>The input of a case.</summary>
@@ -89,7 +102,9 @@ internal static class ArribaPipelineOracle
 
         public required ArribaOptions Options { get; init; }
 
-        public FusionGeneAnnotation Annotation => BuildFusionGeneAnnotation(GffParser.Parse(Gtf, GffParser.GffFormat.GTF));
+        public IEnumerable<GffParser.GffRecord> AnnotationRecords => GffParser.Parse(Gtf, GffParser.GffFormat.GTF);
+
+        public FusionGeneAnnotation Annotation => BuildFusionGeneAnnotation(AnnotationRecords, null, null, Options.GtfFeatures ?? GtfFeatureNames.Default);
 
         public (SequenceIO.SamHeader, IEnumerable<SequenceIO.SamRecord>) Records => SequenceIO.ReadSam(new StringReader(Alignments));
 
@@ -149,6 +164,7 @@ internal static class ArribaPipelineOracle
                     "-l" => options with { MaxItdLength = I(value) },
                     "-z" => options with { MinItdAlleleFraction = F(value) },
                     "-Z" => options with { MinItdSupport = I(value) },
+                    "-G" => options with { GtfFeatures = GtfFeatureNames.Parse(value) },
                     _ => throw new InvalidDataException(name)
                 };
             }
@@ -195,7 +211,7 @@ internal static class ArribaPipelineOracle
         string[] rows, discarded;
         try
         {
-            run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
+            run = RunArriba(input.Assembly, input.AnnotationRecords, input.Records, input.ChimericRecords, input.Options);
             rows = byKind.Contains("ROW") || errors.Length > 0 ? OutputLines(run, false) : [];
             discarded = byKind.Contains("DROW") ? OutputLines(run, true) : [];
         }

@@ -29,7 +29,7 @@ the clipped sequence is empty. A malformed CIGAR, or one that does not match the
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `alignments` | array | Yes | Reads `{ readId, chromosome, position, cigar, sequence }` |
-| `minClipLength` | integer | No | Minimum soft-clip length to call a split read (default 20) |
+| `minClipLength` | integer | No | Minimum soft-clip length to call a split read (default 20, samblaster `--minClipSize`) |
 
 ## Output Schema
 

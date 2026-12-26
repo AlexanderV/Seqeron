@@ -1,6 +1,6 @@
 # bwa_bwasw
 
-Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
+Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header has no @PG line, as bwa bwasw writes none. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (
 
 ## Description
 
-Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
+Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, AS, XS, XF, XE, NM, XN, XT, split (chimeric) hits; give reads2 for paired-end mode (insert-size estimate, Smith-Waterman mate rescue). Every record line was compared unchanged with the real binary. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header has no @PG line, as bwa bwasw writes none. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Core Documentation Reference
 
@@ -27,7 +27,7 @@ Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (
 |-----------|------|----------|-------------|
 | `referenceNames` | array | Yes | Reference names (SN), one per sequence; [] with indexPrefix. |
 | `referenceSequences` | array | Yes | Reference sequences; [] with indexPrefix. |
-| `reads` | array | Yes | Reads (mate 1 when reads2 is given). |
+| `reads` | array | No | Reads (mate 1 when reads2 is given); omit with readsFile. (default: null) |
 | `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. (default: null) |
 | `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... (default: null) |
 | `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null) |
@@ -52,12 +52,15 @@ Aligns long reads or contigs to reference sequences as `bwa bwasw` 0.7.17 does (
 | `appendComment` | boolean | No | -C: append a read comment of the form XX:t:value to the record. (default: false) |
 | `comments` | array | No | Read comments (text after the read name), for appendComment. (default: null) |
 | `comments2` | array | No | Comments of reads2. (default: null) |
+| `referenceFasta` | string | No | FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences. (default: null) |
+| `readsFile` | string | No | FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments. (default: null) |
+| `reads2File` | string | No | FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2. (default: null) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `header` | array | One @SQ line per reference sequence (no @PG). |
+| `header` | array | One @SQ line per reference sequence (bwa bwasw writes no @PG). |
 | `records` | array | One object per SAM record in bwa order: readIndex, mate (0 single end, 1 / 2 paired), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, alignmentScore, suboptimalScore, sam (the whole line). |
 
 ## Errors

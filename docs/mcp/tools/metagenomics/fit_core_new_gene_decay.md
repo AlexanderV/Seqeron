@@ -48,6 +48,8 @@ presence/absence matrix. Definitions and reference checks:
 
 None. Without a finite least-squares exponential (core G < 3, new genes G < 4, or no interior minimum) `converged` is false and the parameters are null.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): With `presenceAbsence` (already clustered) a non-default `identityThreshold`, `sequenceType`, `emulateCdHitWordFilter` or `compareBothStrands`.
+
 ## See Also
 
 - [fit_heaps_law](fit_heaps_law.md)

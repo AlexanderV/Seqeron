@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceIO.ReadSam",
-  "docRef": "Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Sam.cs#L209",
   "description": "Parse SAM text (SAMv1): header lines, @SQ reference dictionary, and alignment records with all 11 mandatory fields and optional TAG:TYPE:VALUE fields. Every line is validated; a violation is an error naming the line. BAM is not read.",
   "inputSchema": {
     "type": "object",

@@ -1,0 +1,20 @@
+   SW   perc perc perc  query     position in query        matching     repeat             position in repeat
+score   div. del. ins.  sequence  begin  end      (left)   repeat       class/family     begin  end    (left)  ID
+
+  245   19.9  3.0  2.6  planted     3635   3726 (124056) C HERV-Fc2_LTR LTR/ERV1           (92)    282    204   1  
+  665   26.4  5.6  1.5  planted     8016   8265 (119517) + L1PA16       LINE/L1            5677   5936  (230)   2  
+  426   26.6  1.7  6.7  planted    11653  11825 (115957) + LTR14        LTR/ERVK             57    221  (327)   3  
+  225   29.7  0.0  0.0  planted    16166  16229 (111553) + LTR14        LTR/ERVK            175    238  (310)   3  
+ 1766   17.9  3.2  0.3  planted    19351  19692 (108090) C L1PA7        LINE/L1           (178)   5976   5625   4  
+ 3063   18.8  2.9  0.8  planted    53276  53888  (73894) C Tigger1      DNA/TcMar-Tigger  (412)   2006   1381   5  
+ 3348   23.2  4.0  2.9  planted    61011  61920  (65862) + Tigger1      DNA/TcMar-Tigger    754   1672  (746)   6  
+ 2802   10.7  0.5  1.2  planted    68217  68624  (59158) + MER63B       DNA/hAT-Tip100        7    411   (25)   7  
+  816   19.9  2.8  2.4  planted    78064  78274  (49508) + MER63B       DNA/hAT-Tip100       36    247  (189)   8  
+  557   27.2  0.5  0.5  planted    83203  83387  (44395) + L1PB4        LINE/L1            5746   5930  (226)   9  
+ 1818   11.5  1.6  4.0  planted    87189  87495  (40287) C LTR10A       LTR/ERV1          (102)    507    208  10  
+  504   30.5  4.7  5.6  planted    88810  89257  (38525) C L1ME1        LINE/L1           (275)   5890   5447  11  
+ 1236   23.9  0.0  0.0  planted    98803  99020  (28762) C AluYf1       SINE/Alu           (70)    241     24  12  
+  811   21.5  0.0  8.2  planted   102047 102244  (25538) + AluY         SINE/Alu             86    268   (43)  13  
+ 1311    5.3  9.9  1.4  planted   110435 110625  (17157) + LTR10A       LTR/ERV1            210    416  (193)  14  
+ 2504   21.4  1.2  4.0  planted   115041 115633  (12149) + L1PA8        LINE/L1            5537   6113   (59)  15  
+  423   33.0  2.7  6.4  planted   123437 123840   (3942) C L1PREC2      LINE/L1          (1282)   4864   4469  16  

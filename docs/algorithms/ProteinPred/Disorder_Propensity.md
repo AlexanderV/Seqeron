@@ -123,7 +123,7 @@ The TOP-IDP scale is held in a `Dictionary<char,double>` and the three Dunker cl
 
 **Not implemented:**
 
-- The TOP-IDP windowed prediction / 0.542 cutoff is out of scope here; **users should rely on:** [Disorder_Prediction.md](Disorder_Prediction.md) (`PredictDisorder`).
+- (none) See also: the TOP-IDP windowed prediction / 0.542 cutoff is the separate unit [Disorder_Prediction.md](Disorder_Prediction.md) (`PredictDisorder`).
 
 ### 5.4 Deviations and Assumptions
 

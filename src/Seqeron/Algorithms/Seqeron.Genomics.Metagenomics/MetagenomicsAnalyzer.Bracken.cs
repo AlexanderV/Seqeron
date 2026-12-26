@@ -147,7 +147,7 @@ public static partial class MetagenomicsAnalyzer
     /// <c>mapped_taxid&lt;TAB&gt;genome_taxid:kmers_mapped:total_genome_kmers …</c>).
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
-    /// <exception cref="FormatException">A line does not have that form.</exception>
+    /// <exception cref="FormatException">A line does not have that form, or a number does not fit its type.</exception>
     public static IReadOnlyList<BrackenKmerDistributionEntry> ParseBrackenKmerDistribution(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -160,7 +160,7 @@ public static partial class MetagenomicsAnalyzer
             var columns = line.Trim().Split('\t');
             if (columns.Length != 2)
                 throw new FormatException($"Invalid k-mer distribution line: '{line}'.");
-            int mapped = int.Parse(columns[0], CultureInfo.InvariantCulture);
+            int mapped = Number<int>(columns[0], line);
             foreach (var genome in columns[1].Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = genome.Split(':');
@@ -168,12 +168,18 @@ public static partial class MetagenomicsAnalyzer
                     throw new FormatException($"Invalid k-mer distribution record: '{genome}'.");
                 entries.Add(new BrackenKmerDistributionEntry(
                     mapped,
-                    int.Parse(parts[0], CultureInfo.InvariantCulture),
-                    long.Parse(parts[1], CultureInfo.InvariantCulture),
-                    long.Parse(parts[2], CultureInfo.InvariantCulture)));
+                    Number<int>(parts[0], line),
+                    Number<long>(parts[1], line),
+                    Number<long>(parts[2], line)));
             }
         }
         return entries;
+
+        // Parse<T> raises OverflowException for a value out of range: it is a line without that form as well.
+        static T Number<T>(string text, string line) where T : System.Numerics.IBinaryInteger<T>
+            => T.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new FormatException($"Invalid number '{text}' in k-mer distribution line: '{line}'.");
     }
 
     private sealed class BrackenNode

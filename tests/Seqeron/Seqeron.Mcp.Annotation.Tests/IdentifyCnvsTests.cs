@@ -55,4 +55,18 @@ public class IdentifyCnvsTests
         // No size filter by default (CNVkit export vcf).
         Assert.That(AnnotationTools.IdentifyCnvs(segs).Variants.Single().Length, Is.EqualTo(1001));
     }
+
+    [Test]
+    public void IdentifyCnvs_PloidyAndSex_UsesExpectedCopies()
+    {
+        // CNVkit export vcf (absolute_expect): male diploid expects 1 copy of X; female expects 0 of Y.
+        var segs = new List<CopyNumberSegmentDto> { Seg("chrX", 0, 999, 0.0, 1), Seg("chrY", 0, 999, 0.0, 1) };
+
+        Assert.That(AnnotationTools.IdentifyCnvs(segs, sampleSex: "male").Variants, Is.Empty);
+        Assert.That(AnnotationTools.IdentifyCnvs(segs, sampleSex: "female").Variants.Select(v => v.Type),
+            Is.EqualTo(new[] { "Deletion", "Duplication" }));
+        Assert.That(AnnotationTools.IdentifyCnvs(Segments(), ploidy: 4).Variants.Select(v => v.Type),
+            Is.EqualTo(new[] { "Deletion", "Deletion", "Deletion" }));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.IdentifyCnvs(segs, normalCopyNumber: 1, ploidy: 2));
+    }
 }

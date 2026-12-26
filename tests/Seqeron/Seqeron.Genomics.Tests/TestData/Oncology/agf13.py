@@ -32,7 +32,8 @@ for line in open(f"{d}/cases.tsv"):
             inside = t1.contains(t1.contig, p5, p5) and t2.contains(t2.contig, p3, p3)      # Fusion.__init__
             try: f = model.FusionTranscript(transcript1=t1, transcript2=t2, gene5prime=ga, gene3prime=gb, db=db, predict_effect=inside)
             except Exception as e: err[type(e).__name__ + ": " + str(e)[:80]] += 1; print("A", i, t1.id, t2.id, "ERROR", sep="\t"); continue
-            if not inside: print("A", i, t1.id, t2.id, "outside", sep="\t"); continue
+            if not inside: print("A", i, t1.id, t2.id, "outside", sep="\t"); print("C", i, t1.id, t2.id, "outside", sep="\t"); continue
+            print("C", i, t1.id, t2.id, f.transcript_cdna_junction_5prime, f.transcript_cdna_junction_3prime, str(f.cdna.seq), sep="\t")
             r = [f.effect_5prime, f.effect_3prime, int(f.has_coding_potential)]
             if f.has_coding_potential: r += [f.transcript_cds_junction_5prime, f.transcript_cds_junction_3prime, f.effect, str(f.protein.seq), str(f.cds.seq)]
             print("A", i, t1.id, t2.id, *r, sep="\t")

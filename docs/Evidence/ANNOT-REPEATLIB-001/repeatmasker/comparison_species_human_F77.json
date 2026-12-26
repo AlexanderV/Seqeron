@@ -1,0 +1,313 @@
+{
+ "note": "F77: RepeatMasker 4.1.9 -species human -nolow -no_is (Dfam 3.9 FamDB root + partition 7) vs Seqeron RepeatLibraryAnnotator with Dfam-RepeatMasker.lib (26,292 consensuses). DIFFERENT FAMILY SETS. RepeatMasker is the reference tool, not ground truth.",
+ "planted_seed1": {
+  "family_sets": {
+   "repeatmasker_species": "human",
+   "seqeron_library": "Dfam-RepeatMasker.lib",
+   "library_consensi": 26292,
+   "distinct_names_in_rm_hits": 13,
+   "rm_hit_names_present_in_library": 7
+  },
+  "seconds": {
+   "repeatmasker": 40.5
+  },
+  "hits": {
+   "repeatmasker": 17,
+   "seqeron": 75
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 5607,
+   "test_bp": 33374,
+   "inter_bp": 5073,
+   "test_precision": 0.152,
+   "test_recall": 0.9048,
+   "jaccard": 0.1496
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 5073,
+   "class_family_label_agree": 1.0,
+   "top_level_class_agree": 1.0,
+   "family_name_agree": 0.1409
+  },
+  "hit_level_repeatmasker_as_reference": {
+   "ref_hits": 17,
+   "matched": 16,
+   "label_agree": "16/16",
+   "name_agree": "2/16",
+   "strand_agree": "16/16",
+   "median_abs_start_err": 2.0,
+   "median_abs_end_err": 2.0,
+   "p90_abs_start_err": 92,
+   "p90_abs_end_err": 688
+  },
+  "hit_level_seqeron_as_reference": {
+   "ref_hits": 75,
+   "matched": 13,
+   "label_agree": "13/13",
+   "name_agree": "2/13",
+   "strand_agree": "13/13",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 79,
+   "p90_abs_end_err": 9
+  },
+  "vs_truth": {
+   "repeatmasker": {
+    "hits": 17,
+    "recall": "14/90",
+    "recall_by_div": {
+     "0.05": "2/10",
+     "0.10": "3/13",
+     "0.15": "1/13",
+     "0.20": "4/18",
+     "0.25": "4/24",
+     "0.30": "0/12"
+    },
+    "best_hit_label_correct": "14/14",
+    "best_hit_name_correct": "2/14",
+    "base_precision": 0.9934,
+    "hits_outside_truth": 0,
+    "median_abs_start_err": 1.5,
+    "median_abs_end_err": 1.5
+   },
+   "seqeron": {
+    "hits": 75,
+    "recall": "73/90",
+    "recall_by_div": {
+     "0.05": "10/10",
+     "0.10": "13/13",
+     "0.15": "13/13",
+     "0.20": "18/18",
+     "0.25": "15/24",
+     "0.30": "4/12"
+    },
+    "best_hit_label_correct": "73/73",
+    "best_hit_name_correct": "57/73",
+    "base_precision": 0.9949,
+    "hits_outside_truth": 0,
+    "median_abs_start_err": 1,
+    "median_abs_end_err": 1
+   }
+  }
+ },
+ "planted_seed2": {
+  "family_sets": {
+   "repeatmasker_species": "human",
+   "seqeron_library": "Dfam-RepeatMasker.lib",
+   "library_consensi": 26292,
+   "distinct_names_in_rm_hits": 12,
+   "rm_hit_names_present_in_library": 11
+  },
+  "seconds": {
+   "repeatmasker": 7.5
+  },
+  "hits": {
+   "repeatmasker": 20,
+   "seqeron": 80
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 4631,
+   "test_bp": 32685,
+   "inter_bp": 3538,
+   "test_precision": 0.1082,
+   "test_recall": 0.764,
+   "jaccard": 0.1047
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 3538,
+   "class_family_label_agree": 0.8937,
+   "top_level_class_agree": 0.9389,
+   "family_name_agree": 0.0432
+  },
+  "hit_level_repeatmasker_as_reference": {
+   "ref_hits": 20,
+   "matched": 17,
+   "label_agree": "13/17",
+   "name_agree": "1/17",
+   "strand_agree": "16/17",
+   "median_abs_start_err": 94,
+   "median_abs_end_err": 6,
+   "p90_abs_start_err": 432,
+   "p90_abs_end_err": 327
+  },
+  "hit_level_seqeron_as_reference": {
+   "ref_hits": 80,
+   "matched": 9,
+   "label_agree": "9/9",
+   "name_agree": "1/9",
+   "strand_agree": "9/9",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 454,
+   "p90_abs_end_err": 262
+  },
+  "vs_truth": {
+   "repeatmasker": {
+    "hits": 20,
+    "recall": "11/90",
+    "recall_by_div": {
+     "0.05": "1/14",
+     "0.10": "3/14",
+     "0.15": "2/17",
+     "0.20": "1/13",
+     "0.25": "2/16",
+     "0.30": "2/16"
+    },
+    "best_hit_label_correct": "11/11",
+    "best_hit_name_correct": "2/11",
+    "base_precision": 0.9836,
+    "hits_outside_truth": 1,
+    "median_abs_start_err": 1,
+    "median_abs_end_err": 8
+   },
+   "seqeron": {
+    "hits": 80,
+    "recall": "76/90",
+    "recall_by_div": {
+     "0.05": "14/14",
+     "0.10": "14/14",
+     "0.15": "17/17",
+     "0.20": "11/13",
+     "0.25": "10/16",
+     "0.30": "10/16"
+    },
+    "best_hit_label_correct": "75/76",
+    "best_hit_name_correct": "63/76",
+    "base_precision": 0.9956,
+    "hits_outside_truth": 0,
+    "median_abs_start_err": 2.0,
+    "median_abs_end_err": 1.0
+   }
+  }
+ },
+ "brca1": {
+  "family_sets": {
+   "repeatmasker_species": "human",
+   "seqeron_library": "Dfam-RepeatMasker.lib",
+   "library_consensi": 26292,
+   "distinct_names_in_rm_hits": 60,
+   "rm_hit_names_present_in_library": 45
+  },
+  "seconds": {
+   "repeatmasker": 8.6
+  },
+  "hits": {
+   "repeatmasker": 225,
+   "seqeron": 224
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 51929,
+   "test_bp": 45794,
+   "inter_bp": 44231,
+   "test_precision": 0.9659,
+   "test_recall": 0.8518,
+   "jaccard": 0.8269
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 44231,
+   "class_family_label_agree": 0.9877,
+   "top_level_class_agree": 0.988,
+   "family_name_agree": 0.277
+  },
+  "hit_level_repeatmasker_as_reference": {
+   "ref_hits": 225,
+   "matched": 175,
+   "label_agree": "171/175",
+   "name_agree": "47/175",
+   "strand_agree": "174/175",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 19,
+   "p90_abs_end_err": 26
+  },
+  "hit_level_seqeron_as_reference": {
+   "ref_hits": 224,
+   "matched": 195,
+   "label_agree": "183/195",
+   "name_agree": "50/195",
+   "strand_agree": "186/195",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 61,
+   "p90_abs_end_err": 39
+  }
+ },
+ "brca1_s": {
+  "family_sets": {
+   "repeatmasker_species": "human",
+   "seqeron_library": "Dfam-RepeatMasker.lib",
+   "library_consensi": 26292,
+   "distinct_names_in_rm_hits": 62,
+   "rm_hit_names_present_in_library": 46
+  },
+  "seconds": {
+   "repeatmasker": 9.1
+  },
+  "hits": {
+   "repeatmasker": 227,
+   "seqeron": 224
+  },
+  "base_level_repeatmasker_as_reference": {
+   "ref_bp": 52387,
+   "test_bp": 45794,
+   "inter_bp": 44231,
+   "test_precision": 0.9659,
+   "test_recall": 0.8443,
+   "jaccard": 0.8199
+  },
+  "base_label_agreement_best_hit_per_base": {
+   "shared_bp": 44231,
+   "class_family_label_agree": 0.9877,
+   "top_level_class_agree": 0.988,
+   "family_name_agree": 0.277
+  },
+  "hit_level_repeatmasker_as_reference": {
+   "ref_hits": 227,
+   "matched": 175,
+   "label_agree": "171/175",
+   "name_agree": "47/175",
+   "strand_agree": "174/175",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 19,
+   "p90_abs_end_err": 26
+  },
+  "hit_level_seqeron_as_reference": {
+   "ref_hits": 224,
+   "matched": 195,
+   "label_agree": "183/195",
+   "name_agree": "50/195",
+   "strand_agree": "186/195",
+   "median_abs_start_err": 0,
+   "median_abs_end_err": 0,
+   "p90_abs_start_err": 61,
+   "p90_abs_end_err": 39
+  }
+ },
+ "brca1_vs_ensembl_softmask": {
+  "RepeatMasker_species_human_nolow": {
+   "ref_bp": 54772,
+   "test_bp": 51929,
+   "inter_bp": 51523,
+   "test_precision": 0.9922,
+   "test_recall": 0.9407,
+   "jaccard": 0.9338
+  },
+  "RepeatMasker_species_human_nolow_s": {
+   "ref_bp": 54772,
+   "test_bp": 52387,
+   "inter_bp": 51797,
+   "test_precision": 0.9887,
+   "test_recall": 0.9457,
+   "jaccard": 0.9356
+  },
+  "Seqeron": {
+   "ref_bp": 54772,
+   "test_bp": 45794,
+   "inter_bp": 45344,
+   "test_precision": 0.9902,
+   "test_recall": 0.8279,
+   "jaccard": 0.8211
+  }
+ }
+}

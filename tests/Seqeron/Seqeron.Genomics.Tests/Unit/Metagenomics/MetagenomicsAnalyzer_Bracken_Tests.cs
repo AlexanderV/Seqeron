@@ -112,4 +112,12 @@ public class MetagenomicsAnalyzer_Bracken_Tests
                 MetagenomicsAnalyzer.ParseBrackenKmerDistribution(new StringReader("h\n10 100:1:2\n")));
         });
     }
+
+    // A value that does not fit its integer type is a malformed line, not an OverflowException (found by fuzzing).
+    [TestCase("99999999999999999999\t100:3:100\n")]
+    [TestCase("10\t2147483648:3:100\n")]
+    [TestCase("10\t100:9223372036854775808:100\n")]
+    [TestCase("10\t100:3:x\n")]
+    public void ParseBrackenKmerDistribution_NumberOutOfRange_IsAFormatError(string line)
+        => Assert.Throws<FormatException>(() => MetagenomicsAnalyzer.ParseBrackenKmerDistribution(new StringReader("h\n" + line)));
 }

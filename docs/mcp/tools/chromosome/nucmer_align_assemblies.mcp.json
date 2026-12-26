@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.NucmerAlign",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L159",
-  "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels. maxMatch = nucmer --maxmatch (all maximal exact matches regardless of uniqueness; conflicts with uniqueInBoth). samFormat = 'short' / 'long' (nucmer --sam-short / --sam-long) also returns the SAM text of printSAMAlignments in the sam field.",
+  "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters, then postnuc anchor extension (anti-diagonal affine-gap aligner, match +3 / mismatch -7 / gap open -10 / extend -7, break length -b 200) producing delta alignment records with real block identity, similarity, error counts and delta-encoded indels. Coordinates 1-based inclusive; queryStart > queryEnd = reverse strand. Defaults of nucmer: -l 20, -c 65, -g 90, -d 0.12, -D 5, -b 200, extension on. maxMatch = nucmer --maxmatch (all maximal exact matches regardless of uniqueness; conflicts with uniqueInBoth). samFormat = 'short' / 'long' (nucmer --sam-short / --sam-long) also returns the SAM text of printSAMAlignments (flag 0x10 reverse, 0x800 hard-clipped secondary alignments, MAPQ 30 or 10, CIGAR from the delta, NM tag; long adds SEQ and the MD tag) in the sam field.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -129,6 +129,11 @@
         "type": "boolean",
         "description": "false (default) = MUMmer 4.0.1 isShadowedCluster (backwards scan never visits the first alignment); true = MUMmer 3.23 behaviour (scan includes it).",
         "default": false
+      },
+      "includeAnchors": {
+        "type": "boolean",
+        "description": "Also return the exact-match anchors nucmer finds before clustering (anchors field): reference, query, referenceStart and queryStart (1-based; queryStart on the searched strand, i.e. on the reverse complement when reverse is true), length, reverse; match type and strands follow uniqueInBoth / maxMatch / forwardOnly / reverseOnly and minMatch.",
+        "default": false
       }
     },
     "required": [
@@ -196,6 +201,16 @@
               "type": "number"
             }
           }
+        }
+      },
+      "anchors": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Nucmer anchors when includeAnchors is true.",
+        "items": {
+          "type": "object"
         }
       }
     },

@@ -13,7 +13,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 - `find_split_reads`: `minClipLength` = 20 · `cluster_split_reads`: `clusterDistance` = 10, `minSupport` = 2.
 - `assemble_breakpoint_sequence`: `minOverlap` = 10 (minimum overlap of the overlap-layout-consensus assembler).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
-- `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 0.
+- `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 0 · purity / ploidy: `ploidy` = 2, `purity` = 1, no `sampleSex`.
 - `filter_svs`: `minQuality` = 0, `minSupport` = 0 (both off; set per caller scale), `minLength` = 50, `maxLength` = 1e8 · `merge_overlapping_svs`: `overlapFraction` = 0.5.
 - `genotype_sv`: SVTyper Bayesian model; GQ capped 200; no reads → `./.`.
 
@@ -47,7 +47,7 @@ Caveat: alpha — validate before use.
    supplementaryPosition = junction, clipLength, clippedSequence, clipSide). Only soft-clips (`S`) ≥ `minClipLength` count.
 2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]`
    (position = mean junction, per chromosome and clip side; quality = supporting reads). For typed two-sided calls
-   from all alignment records use `find_split_read_breakpoints` (DELLY split-read method).
+   from all alignment records use `find_split_read_breakpoints` (DELLY split-read method; pass `referenceSequences` and record `sequence` for base-exact, assembly-confirmed calls).
 3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence`
    (overlap-layout-consensus of the clipped sequences, longest contig; `null` without sequences).
 4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → longest shared suffix/prefix
@@ -61,7 +61,7 @@ Provenance
 2) cluster_split_reads(splitReads,clusterDistance=10,minSupport=2) → breakpoints (single-base)
 3) assemble_breakpoint_sequence(splitReads,minOverlap=10) → junction sequence (OLC)
 4) find_microhomology(leftFlank,rightFlank,maxLength=20) → microhomology length + sequence
-Envelope: NO guarded unit. Model floor: no consensus re-alignment against the reference (SV-BREAKPOINT-001).
+Envelope: NO guarded unit. Model floor: consensus re-alignment against the reference only with `referenceSequences` (SV-BREAKPOINT-001).
 Caveat: alpha.
 ```
 

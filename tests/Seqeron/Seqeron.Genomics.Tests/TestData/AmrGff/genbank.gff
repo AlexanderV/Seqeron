@@ -1,0 +1,14 @@
+##gff-version 3
+c02	Protein Homology	gene	121	981	.	-	0	product=beta%2Dlactamase;Name=PRJ:p03_blast;gbkey=CDS
+ c07	.	CDS	101	1060	.	+	0	Name=PRJ:p09_stx
+# comment
+c08	.	CDS	101	961	12.5	+	0	note=a b;Name=p06_curated_parent;gbkey=CDS
+c01	Protein Homology	gene	151	1011	12.5	+	0	 Note = x;Name=PRJ:p01_allele
+ c06	Protein Homology	CDS	101	1540	12.5	+	0	gene=abc; Name=p08_fusion;product=p q
+c05	Protein Homology	CDS	81	485	.	+	0	note=a b;Name=p05_stop;
+c07	.	gene	1071	1340	.	+	0	Name="p10_stx"
+ c07	.	CDS	1071	1340	.	+	0	Name="p10_stx"
+c08	.	gene	101	961	12.5	+	0	note=a b;Name=p06_curated_parent;gbkey=CDS
+c01	src	tRNA	x	y	.	?	.	Name=ignored
+c02	Protein Homology	gene	121	981	.	-	0	product=beta%2Dlactamase;Name=PRJ:p03_blast;gbkey=CDS
+c01	src	CDS	1102	1506	.	-	0	product=beta%2Dlactamase;Name=PRJ:p02_exact;

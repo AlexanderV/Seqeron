@@ -106,10 +106,20 @@ public static partial class SequenceAssembler
         return result;
     }
 
+    // The EMBOSS sequence reader: only letters and '*' survive; X of a nucleotide sequence is N.
+    private static string ReadAsEmboss(string sequence, bool protein)
+    {
+        var kept = new StringBuilder(sequence.Length);
+        foreach (char c in sequence)
+            if (char.IsAsciiLetter(c) || c == '*')
+                kept.Append(protein ? c : c switch { 'X' => 'N', 'x' => 'n', _ => c });
+        return kept.ToString();
+    }
+
     /// <summary>
     /// Merges two overlapping sequences like EMBOSS <c>merger</c> (<c>emboss/merger.c</c>): the overlap is
     /// <b>found</b> by an end-gaps-free global alignment (<see cref="OverlapAlignment.OverlapMode.AllEndsFree"/>;
-    /// EMBOSS <c>embAlignPathCalc</c>, default matrix <c>EDNAFULL</c>, gap open 50, gap extend 5, a gap of n costs
+    /// EMBOSS <c>embAlignPathCalc</c>, default matrix <c>EDNAFULL</c> for nucleotide and <c>EBLOSUM62</c> for protein input, gap open 50, gap extend 5, a gap of n costs
     /// open + (n − 1)·extend), then the merged sequence is walked column by column with the
     /// <see cref="MergeContigs(string, string, int, bool)"/> conflict rule extended to gap columns (a column with a
     /// gap takes the base of the better-quality sequence, or nothing when that sequence has the gap). The
@@ -121,9 +131,13 @@ public static partial class SequenceAssembler
     /// <param name="gapOpen">Gap-opening <b>penalty</b> (positive, EMBOSS <c>-gapopen</c>, default 50).</param>
     /// <param name="gapExtend">Gap-extension <b>penalty</b> (positive, EMBOSS <c>-gapextend</c>, default 5).</param>
     /// <param name="substitution">Substitution score; null = the matrix named by <paramref name="matrix"/> (default <c>EDNAFULL</c>).</param>
-    /// <param name="matrix">EMBOSS <c>-datafile</c> matrix name (<see cref="EmbossSubstitutionMatrices.Names"/>: <c>EDNAFULL</c> (default), <c>EDNAMAT</c>, <c>EDNASIMPLE</c>); null = <c>EDNAFULL</c>. Not combinable with <paramref name="substitution"/>.</param>
+    /// <param name="matrix">EMBOSS <c>-datafile</c> matrix name (<see cref="EmbossSubstitutionMatrices.Names"/> or <see cref="EmbossSubstitutionMatrices.ProteinNames"/>);
+    /// null (default) = as <c>merger</c> picks it from the type of <paramref name="seq1"/>: <c>EBLOSUM62</c> for a protein (a letter E, F, I, J, L, O, P, Q, Z or <c>*</c>),
+    /// else <c>EDNAFULL</c>. Not combinable with <paramref name="substitution"/>.</param>
     /// <remarks>
-    /// The two sequences need not share a long overlap: as in EMBOSS the best-scoring alignment is used however
+    /// Without a <paramref name="substitution"/> function the inputs are read as EMBOSS reads them: characters other than letters and <c>*</c> (gaps,
+    /// digits, blanks) are removed and, in a nucleotide sequence, <c>X</c> becomes <c>N</c>. A nucleotide first sequence needs a nucleotide second one
+    /// whatever the matrix (<c>merger</c> refuses it: "Sequence is not nucleic"). The two sequences need not share a long overlap: as in EMBOSS the best-scoring alignment is used however
     /// short, so unrelated inputs are joined at the best 1-column "overlap". Memory O(|seq1|·|seq2|) like EMBOSS.
     /// The right-flank rule of <c>merger_Merge</c> (both flanks non-empty) cannot occur, because the alignment ends
     /// in the last row or column.
@@ -138,10 +152,20 @@ public static partial class SequenceAssembler
     {
         ArgumentNullException.ThrowIfNull(seq1);
         ArgumentNullException.ThrowIfNull(seq2);
-        if (matrix is not null && substitution is not null)
+        if (substitution is null)
+        {
+            bool protein = EmbossSubstitutionMatrices.IsProtein(seq1);
+            if (!protein && EmbossSubstitutionMatrices.IsProtein(seq2))
+                throw new ArgumentException("seq2 is a protein but seq1 is a nucleotide sequence (EMBOSS merger: sequence is not nucleic).", nameof(seq2));
+            seq1 = ReadAsEmboss(seq1, protein);
+            seq2 = ReadAsEmboss(seq2, protein || EmbossSubstitutionMatrices.IsProtein(seq2));
+            if (matrix is not null || protein)
+                substitution = EmbossSubstitutionMatrices.Get(matrix ?? "EBLOSUM62");
+        }
+        else if (matrix is not null)
+        {
             throw new ArgumentException("Give either a substitution function or a matrix name, not both.", nameof(matrix));
-        if (matrix is not null)
-            substitution = EmbossSubstitutionMatrices.Get(matrix);
+        }
         if (!double.IsFinite(gapOpen) || gapOpen < 0)
             throw new ArgumentOutOfRangeException(nameof(gapOpen), gapOpen, "Gap open penalty must be finite and ≥ 0.");
         if (!double.IsFinite(gapExtend) || gapExtend < 0)

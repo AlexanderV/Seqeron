@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>

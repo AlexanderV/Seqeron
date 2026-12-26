@@ -15,7 +15,7 @@ public static partial class OncologyAnalyzer
     /// <param name="LeftCdsId"><c>CDS_LEFT_ID</c>: transcript of the left gene.</param>
     /// <param name="LeftCdsEnd">Last base of the left CDS (1-based, stop codon included) that the fusion keeps; <c>CDS_LEFT_RANGE</c> is <c>1-LeftCdsEnd</c>.</param>
     /// <param name="RightCdsId"><c>CDS_RIGHT_ID</c>.</param>
-    /// <param name="RightCdsStart">First base of the right CDS that the fusion keeps; <c>CDS_RIGHT_RANGE</c> is <c>RightCdsStart-RightCdsLength</c>.</param>
+    /// <param name="RightCdsStart">First base of the right CDS that the fusion keeps (1-based); <c>CDS_RIGHT_RANGE</c> is <c>RightCdsStart-RightCdsLength</c>.</param>
     /// <param name="RightCdsLength">Length of the right CDS.</param>
     /// <param name="IsInFrame"><c>PROT_FUSION_TYPE</c>: <c>INFRAME</c> or <c>FRAMESHIFT</c>, from the codon positions at the junction. A stop codon before the junction does not matter. (The third value <c>NA</c> of the original cannot occur.)</param>
     /// <param name="Model"><c>FUSION_MODEL</c>: contig, strand and coding segments of both parts, <c>[codon position]start-end[codon position]</c> in genome order, codon positions 0 to 2.</param>
@@ -28,8 +28,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>A Pfam domain of a protein (<see cref="ReadPfamDomainTable"/>).</summary>
     /// <param name="Name">Name of the model, column 1.</param>
-    /// <param name="Start">First amino acid of the alignment, column 18.</param>
-    /// <param name="End">Last amino acid, column 19.</param>
+    /// <param name="Start">First amino acid of the alignment, column 18 (1-based).</param>
+    /// <param name="End">Last amino acid, column 19 (1-based, inclusive).</param>
     /// <param name="EValue">Column 12 (conditional E-value of the domain) as text.</param>
     public readonly record struct PfamDomainHit(string Name, long Start, long End, string EValue);
 
@@ -41,7 +41,7 @@ public static partial class OncologyAnalyzer
     /// </param>
     public sealed record StarFusionCodingEffectOptions(IReadOnlyDictionary<string, IReadOnlyList<PfamDomainHit>>? PfamDomains = null, bool ConvertDomainPositions = false);
 
-    /// <summary>Reads the table that <c>hmmscan --domtblout</c> writes for the proteins of the annotation (<c>PFAM.domtblout.dat.gz</c> of the CTAT genome library). Comments, empty lines and lines with less than 22 columns are left out, as in the original.</summary>
+    /// <summary>Reads the table that <c>hmmscan --domtblout</c> writes for the proteins of the annotation (<c>PFAM.domtblout.dat.gz</c> of the CTAT genome library). Comments, lines without a letter, digit or underscore and lines with less than 22 columns are left out, as in the original; white space at the end of a line does not count as a column.</summary>
     /// <param name="lines">Lines of the file.</param>
     /// <returns>The domains by query name (transcript identifier), in the order of the file.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
@@ -53,8 +53,9 @@ public static partial class OncologyAnalyzer
         var domains = new Dictionary<string, List<PfamDomainHit>>(StringComparer.Ordinal);
         foreach (string line in lines)
         {
-            string[] x = WhiteSpaceRegex().Split(line ?? throw new ArgumentException("A line is null.", nameof(lines)));
-            if (line.StartsWith('#') || x.Length < 22)
+            // Perl's split drops empty fields at the end and keeps one at the start.
+            string[] x = WhiteSpaceRegex().Split((line ?? throw new ArgumentException("A line is null.", nameof(lines))).TrimEnd(' ', '\t', '\n', '\v', '\f', '\r'));
+            if (line.StartsWith('#') || x.Length < 22 || !line.Any(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
             {
                 continue;
             }
@@ -72,7 +73,7 @@ public static partial class OncologyAnalyzer
         static long Position(string text) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ? value : throw new FormatException($"'{text}' is not a position in a protein.");
     }
 
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[ \t\n\v\f\r]+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpaceRegex();
 
     /// <summary>
@@ -94,7 +95,7 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     /// <param name="call">A call of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.</param>
     /// <param name="annotation">Gene models.</param>
-    /// <param name="referenceSequence">Returns the forward-strand bases of (contig, start, end), 1-based and inclusive, or <see langword="null"/> for an unknown contig; the contig is written as in the annotation.</param>
+    /// <param name="referenceSequence">Returns the forward-strand bases of (contig, start, end), 1-based and inclusive, or <see langword="null"/> (or a <see cref="KeyNotFoundException"/>) for an unknown contig; the contig is written as in the annotation.</param>
     /// <param name="options">Options; <see langword="null"/> = defaults.</param>
     /// <returns>The effects, in-frame ones first, then by length of the translation. Empty when a gene or a breakpoint is not known, or no breakpoint lies in a coding segment.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="annotation"/> or <paramref name="referenceSequence"/> is null.</exception>
@@ -110,11 +111,10 @@ public static partial class OncologyAnalyzer
 
         List<StarCds> CutAtBreakpoint(string gene, string? breakpoint, bool isLeft)
         {
-            string[] x = (breakpoint ?? string.Empty).Split(':');
-            return x.Length < 2 || !long.TryParse(x[1], NumberStyles.None, CultureInfo.InvariantCulture, out long position)
+            return ParseStarBreakpoint(breakpoint) is not { } at
                 ? []
-                : [.. FindStarCodingTranscripts(annotation, gene[(gene.LastIndexOf('^') + 1)..])
-                    .Select(t => StarCds.Create(t.Gene, t.Transcript, referenceSequence)?.Cut(position, x.Length > 2 ? x[2] == "+" : t.Gene.OnForwardStrand, isLeft)).OfType<StarCds>()];
+                : [.. FindStarCodingTranscripts(annotation, StarGeneIdentifier(gene))
+                    .Select(t => StarCds.Create(t.Gene, t.Transcript, referenceSequence)?.Cut(at.Position, at.Forward ?? t.Gene.OnForwardStrand, isLeft)).OfType<StarCds>()];
         }
 
         StarFusionCodingEffect Join(StarCds a, StarCds b)
@@ -158,6 +158,81 @@ public static partial class OncologyAnalyzer
         }
     }
 
+    /// <summary>The part of <c>LeftGene</c> or <c>RightGene</c> behind the caret; the whole name when it has none.</summary>
+    private static string StarGeneIdentifier(string gene) => gene[(gene.LastIndexOf('^') + 1)..];
+
+    /// <summary>A breakpoint as STAR-Fusion writes it, <c>contig:position:strand</c>. Every strand other than <c>+</c> is the reverse one; a fusion with spanning fragments only has none.</summary>
+    /// <returns><see langword="null"/> when the text has no position.</returns>
+    private static (string Contig, long Position, bool? Forward)? ParseStarBreakpoint(string? text)
+    {
+        string[] x = (text ?? string.Empty).Split(':');
+        if (x.Length < 2 || !long.TryParse(x[1], NumberStyles.None, CultureInfo.InvariantCulture, out long position))
+        {
+            return null;
+        }
+
+        return (x[0], position, x.Length > 2 ? x[2] == "+" : null);
+    }
+
+    /// <summary>
+    /// The isoforms, coding sequences, cDNA and proteins of a call of the STAR-Fusion path, by the rules of Arriba and AGFusion
+    /// (<see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene, FusionGenomicBreakpoint, FusionGene, FusionGenomicBreakpoint, FusionTranscriptOptions)"/>). <see cref="PredictStarFusionCodingEffects"/> gives the effect as STAR-Fusion reports it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Position and transcribed strand are read from the text of the breakpoints as <see cref="PredictStarFusionCodingEffects"/> reads them: the left part ends at its breakpoint and the right part begins there, in the direction of the strand. A breakpoint
+    /// without strand has the strand of its gene.
+    /// </para>
+    /// <para>
+    /// The genes are found on the contig of the breakpoint by the identifier behind the caret in <see cref="FusionCandidate.LeftGene"/> and <see cref="FusionCandidate.RightGene"/>, otherwise by symbol. If a name has several loci there, the one around
+    /// the breakpoint counts.
+    /// </para>
+    /// <para>
+    /// Differences between the two functions for the same call: here a gene whose other strand is transcribed has no pairs, STAR-Fusion joins its coding segments in reverse order; here a breakpoint outside of the coding segments counts too; here the base at a
+    /// breakpoint is always kept, STAR-Fusion drops it on the first base of a left and on the last base of a right coding segment; and here the frame comes from the annotation, in STAR-Fusion from the longest open reading frame.
+    /// </para>
+    /// </remarks>
+    /// <param name="call">A call of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.</param>
+    /// <param name="annotation">The gene models that the candidates were made with.</param>
+    /// <param name="options">Reference sequence, transcribed segments, non-template bases; <see langword="null"/>: none.</param>
+    /// <returns>
+    /// The isoforms; <see langword="null"/> when a breakpoint has no position or a gene has no model on the contig of its breakpoint. For a call without junction reads (<see cref="FusionCandidate.NoJunctionReadsIdentified"/>) the positions are only the
+    /// ends of a pair of mates: <see cref="FusionTranscriptResolution.IsJunctionExact"/> is <see langword="false"/> and no frame is given.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="annotation"/> is null.</exception>
+    /// <exception cref="ArgumentException">A transcribed segment is not on the retained side of the breakpoint, or the reference callback returns a sequence of the wrong length.</exception>
+    public static FusionTranscriptResolution? ResolveFusionTranscripts(FusionCall call, FusionGeneAnnotation annotation, FusionTranscriptOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        if (Find(call.Candidate?.LeftGene ?? call.Gene5Prime, call.LeftBreakpoint, isFivePrime: true) is not { } five
+            || Find(call.Candidate?.RightGene ?? call.Gene3Prime, call.RightBreakpoint, isFivePrime: false) is not { } three)
+        {
+            return null;
+        }
+
+        return ResolveFusionTranscripts(annotation, five, three, options ?? new FusionTranscriptOptions(), isJunctionExact: call.Candidate is not { NoJunctionReadsIdentified: true });
+
+        FusionPartner? Find(string? name, string? breakpoint, bool isFivePrime)
+        {
+            if (name is null || ParseStarBreakpoint(breakpoint) is not { } at)
+            {
+                return null;
+            }
+
+            string identifier = StarGeneIdentifier(name);
+            FusionGene[] onContig = [.. annotation.Genes.Where(g => NormalizeContig(g.Chromosome) == NormalizeContig(at.Contig))];
+            FusionGene[] named = Array.FindAll(onContig, g => g.GeneId == identifier) is { Length: > 0 } byIdentifier ? byIdentifier : Array.FindAll(onContig, g => g.StarSymbol == identifier);
+            if ((Array.Find(named, g => g.Start <= at.Position && at.Position <= g.End) ?? named.FirstOrDefault()) is not { } gene)
+            {
+                return null;
+            }
+
+            bool forward = at.Forward ?? gene.OnForwardStrand;
+            return new FusionPartner(gene, new FusionGenomicBreakpoint(gene.Chromosome, at.Position, forward == isFivePrime ? BreakpointDirection.Downstream : BreakpointDirection.Upstream),
+                forward ? FusionTranscribedStrand.Forward : FusionTranscribedStrand.Reverse);
+        }
+    }
+
     /// <summary><c>get_translation_phase</c>: bases before the first complete codon when the first base has this position in its codon.</summary>
     private static int SkippedBases(int codonPosition) => (CodonLength - codonPosition) % CodonLength;
 
@@ -178,7 +253,7 @@ public static partial class OncologyAnalyzer
     /// <summary>The entry of <c>ref_annot.prot_info.dbm</c>, by identifier or else by symbol. One identifier on several contigs: the first contig counts (<c>GTF_utils.pm</c>).</summary>
     private static IEnumerable<(FusionGene Gene, FusionTranscript Transcript)> FindStarCodingTranscripts(FusionGeneAnnotation annotation, string gene)
     {
-        FusionGene? found = annotation.Genes.FirstOrDefault(g => g.GeneId == gene) ?? annotation.Genes.LastOrDefault(g => g.HasSymbol && g.GeneName == gene && g.IsProteinCoding);
+        FusionGene? found = annotation.Genes.FirstOrDefault(g => g.GeneId == gene) ?? annotation.Genes.LastOrDefault(g => g.StarSymbol == gene && g.IsProteinCoding);
         return found is null ? [] : annotation.Genes.Where(g => g.GeneId == found.GeneId && g.Chromosome == found.Chromosome).SelectMany(g => g.Transcripts.Select(t => (g, t)));
     }
 
@@ -234,7 +309,7 @@ public static partial class OncologyAnalyzer
         }
 
         /// <summary><c>split_cds_at_breakpoint</c>: the segments on the side of the breakpoint that the fusion keeps; the base at the breakpoint belongs to both sides when it lies inside a segment.</summary>
-        /// <param name="position">Breakpoint.</param>
+        /// <param name="position">Breakpoint, 1-based.</param>
         /// <param name="forward">Strand of the breakpoint.</param>
         /// <param name="isLeft">Left partner of the fusion.</param>
         /// <returns><see langword="null"/> when the breakpoint lies in no segment, or no segment is left.</returns>

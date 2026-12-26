@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_resistance_genes_in_reads",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs",
+  "description": "Detect acquired antibiotic-resistance genes directly in sequencing reads with the ResFinder 4.7.3 read method: every antibiotic class of referenceGenes is one KMA database, reads are mapped as by KMA 1.4.14 (-e 1.0 -apm p -cge -1t1; nanopore: -ont -md 5), and genes whose template coverage and identity reach the thresholds are reported with KMA's depth, alignment and consensus.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Single-end reads, or the first reads of the pairs (sequence + FASTQ qualities; omit qualities for FASTA).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        }
+      },
+      "referenceGenes": {
+        "description": "Reference resistance genes (geneId = FASTA header, nucleotide sequence, name, antibioticClass), e.g. ResFinder, class by class in file order.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "geneId",
+            "sequence",
+            "name",
+            "antibioticClass"
+          ]
+        }
+      },
+      "mates": {
+        "description": "Second reads of the pairs, in the same order (omit for single-end).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "identityThreshold": {
+        "description": "Minimum template identity 0-1 (ResFinder -t; default 0.90).",
+        "type": "number",
+        "default": 0.9
+      },
+      "coverageThreshold": {
+        "description": "Minimum template coverage 0-1 (ResFinder -l; default 0.60).",
+        "type": "number",
+        "default": 0.6
+      },
+      "nanopore": {
+        "description": "Long third-generation reads (ResFinder --nanopore).",
+        "type": "boolean",
+        "default": false
+      },
+      "correctReferenceDefects": {
+        "description": "Correct two KMA 1.4.14 read-pair defects; default false = identical to KMA.",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "reads",
+      "referenceGenes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    "A missing reads or referenceGenes list, mates of another number than reads, a quality string of another length than its read or a threshold outside 0-1 is rejected."
+  ],
+  "examples": [
+    {
+      "input": {
+        "reads": [
+          {
+            "sequence": "CTACTGCATGCTCTTGTGGTGGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTAAGAGTATGTATACCACTGG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "CTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTAAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "AGTCCGAGGAGAGGGTGCTTAAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACGGTTCAATGCCTCATCTGCATGGAGAGGGTG",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          }
+        ],
+        "referenceGenes": [
+          {
+            "geneId": "qnrX_1_FIX010",
+            "sequence": "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTCAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACGGTTCAATGCC",
+            "name": "qnrX",
+            "antibioticClass": "quinolone"
+          }
+        ]
+      },
+      "output": {
+        "hits": [
+          {
+            "gene": "qnrX",
+            "antibioticClass": "quinolone",
+            "referenceId": "qnrX_1_FIX010",
+            "identity": 0.9917,
+            "coverage": 1,
+            "depth": 2.17,
+            "referenceLength": 120,
+            "referenceStart": 1,
+            "referenceEnd": 121,
+            "alignmentLength": 120,
+            "gaps": 0,
+            "score": 251,
+            "qValue": 251,
+            "pValue": 1e-26,
+            "consensus": "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTAAGAGTATGTATACCACTGGGTAGGATACGGCGGAGGGCACGTCAATACGGTTCAATGCC"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -126,7 +126,7 @@ public static partial class BlastNucleotideSearch
                 minus[i] = Complement(plus[plus.Length - 1 - i]);
             byte[][] strands = [plus, minus];
 
-            var words = new QueryWords(strands, _wordSize, options.QueryMask);
+            var words = new BlastnStages.Query(ToBlastna(plus), ToBlastna(minus), _wordSize, options.QueryMask);
 
             Statistics parameters = Statistics.Instance;
             // The subjects form the database of the statistics (effective lengths as BLAST+ computes them for -subject).
@@ -139,8 +139,8 @@ public static partial class BlastNucleotideSearch
             var bySubject = new List<List<Hit>>();
             for (int subject = 0; subject < _subjects.Length; subject++)
             {
-                byte[] packed = PackSubject(_subjects[subject]);
-                var ungapped = FindUngapped(words, packed, cutoff, parameters);
+                byte[] packed = BlastnStages.PackSubject(_subjects[subject]);
+                var ungapped = FindUngapped(words, packed, cutoff);
                 if (ungapped.Count == 0)
                     continue;
                 var hits = SearchSubject(strands, _subjects[subject], packed, subject, ungapped, cutoff, searchSpace, options, parameters);
@@ -183,21 +183,12 @@ public static partial class BlastNucleotideSearch
         int queryLength = strands[0].Length;
         var parameters = statistics.Gapped;
 
-        // Preliminary gapped stage.
+        // Preliminary gapped stage (the initial hits are in score order).
         var preliminary = new List<Hsp>();
-        var tree = new List<Hsp>();
-        foreach (var initial in ungapped.Order(Comparer<Hsp>.Create(static (a, b) =>
-                 {
-                     int c = b.Score.CompareTo(a.Score);
-                     if (c == 0) c = a.SStart.CompareTo(b.SStart);
-                     if (c == 0) c = (b.SEnd - b.SStart).CompareTo(a.SEnd - a.SStart);
-                     // Initial hits carry positions in the concatenation of the two query strands.
-                     if (c == 0) c = a.Strand.CompareTo(b.Strand);
-                     if (c == 0) c = a.QStart.CompareTo(b.QStart);
-                     return c;
-                 })))
+        var trees = new StrandTrees();
+        foreach (var initial in ungapped)
         {
-            if (IsContained(tree, initial))
+            if (trees.Contains(initial))
                 continue;
             int half = (initial.QEnd - initial.QStart) / 2;
             Hsp gapped = ExtendGreedy(strands[initial.Strand], packed, initial.QStart + half, initial.SStart + half,
@@ -206,46 +197,46 @@ public static partial class BlastNucleotideSearch
             if (gapped.Score >= cutoff)
             {
                 preliminary.Add(gapped);
-                AddToTree(tree, gapped);
+                trees.Add(gapped);
             }
         }
 
-        Purge(preliminary, cut: false);
+        preliminary = Purge(preliminary, cut: false);
         preliminary = preliminary.Order(ScoreOrder).ToList();
         preliminary.RemoveAll(h => Expect(h.Score, parameters, searchSpace) > options.MaxEValue);
 
         // Traceback stage.
         var traced = new List<Hsp>();
-        tree.Clear();
+        trees = new StrandTrees();
         foreach (var hsp in preliminary)
         {
-            if (IsContained(tree, hsp))
+            if (trees.Contains(hsp))
                 continue;
             byte[] q = strands[hsp.Strand];
             AdjustGappedStart(q, subject, hsp);
             Hsp final = ExtendGreedy(q, subject, hsp.QSeed, hsp.SSeed, statistics.FinalGapXDrop, traceback: true);
             final.Strand = hsp.Strand;
             traced.Add(final);
-            AddToTree(tree, final);
+            trees.Add(final);
         }
 
-        Purge(traced, cut: true);
+        traced = Purge(traced, cut: true);
         traced.RemoveAll(h => !Reevaluate(h, strands[h.Strand], subject, cutoff));
         traced.RemoveAll(h =>
         {
             var (identities, _, columns) = Count(h, strands[h.Strand], subject);
             return identities * 100.0 / columns < options.PercentIdentity;
         });
-        Purge(traced, cut: false);
+        traced = Purge(traced, cut: false);
 
         var kept = new List<Hsp>();
-        tree.Clear();
+        trees = new StrandTrees();
         foreach (var hsp in traced.Order(ScoreOrder))
         {
-            if (IsContained(tree, hsp))
+            if (trees.Contains(hsp))
                 continue;
             kept.Add(hsp);
-            AddToTree(tree, hsp);
+            trees.Add(hsp);
         }
 
         var hits = new List<Hit>();
@@ -284,129 +275,38 @@ public static partial class BlastNucleotideSearch
         return c;
     });
 
-    // blast_itree.c BlastIntervalTreeAddHSP: of two alignments with a common start or end only the better one (higher
-    // score, then shorter) stays available for containment tests.
-    private static void AddToTree(List<Hsp> tree, Hsp hsp)
-    {
-        foreach (bool start in new[] { true, false })
-        {
-            for (int i = tree.Count - 1; i >= 0; i--)
-            {
-                Hsp other = tree[i];
-                bool common = other.Strand == hsp.Strand && (start
-                    ? other.QStart == hsp.QStart && other.SStart == hsp.SStart
-                    : other.QEnd == hsp.QEnd && other.SEnd == hsp.SEnd);
-                if (!common)
-                    continue;
-                if (!IsBetter(hsp, other))
-                    return;
-                tree.RemoveAt(i);
-            }
-        }
+    private static BlastnExtent Extent(Hsp h) => new(h.Score, h.QStart, h.QEnd, h.SStart, h.SEnd);
 
-        tree.Add(hsp);
+    // The interval tree (blast_itree.c) of one subject: one per query strand.
+    private sealed class StrandTrees
+    {
+        private readonly BlastnStages.ContainmentTree[] _trees =
+            [new(MinDiagonalSeparation), new(MinDiagonalSeparation)];
+
+        public bool Contains(Hsp hsp) => _trees[hsp.Strand].Contains(Extent(hsp));
+
+        public void Add(Hsp hsp) => _trees[hsp.Strand].Add(Extent(hsp));
     }
 
-    private static bool IsBetter(Hsp added, Hsp present)
+    // Blast_HSPListPurgeHSPsWithCommonEndpoints (blastn) per query strand: of the alignments sharing a start (then an end)
+    // the best one stays; the others are dropped or, after traceback (cut), trimmed to the part beyond the better one.
+    private static List<Hsp> Purge(List<Hsp> hsps, bool cut)
     {
-        if (added.Score != present.Score)
-            return added.Score > present.Score;
-        int queryLength = added.QEnd - added.QStart, presentQueryLength = present.QEnd - present.QStart;
-        if (queryLength != presentQueryLength)
-            return queryLength < presentQueryLength;
-        return added.SEnd - added.SStart < present.SEnd - present.SStart;
-    }
-
-    // blast_itree.c s_HSPIsContained: both ends inside an at least as good alignment of the same strand and close to
-    // its diagonal at one end.
-    private static bool IsContained(List<Hsp> saved, Hsp hsp)
-    {
-        foreach (var t in saved)
-        {
-            if (t.Strand != hsp.Strand || hsp.Score > t.Score
-                || t.QStart > hsp.QStart || t.QEnd < hsp.QStart || t.SStart > hsp.SStart || t.SEnd < hsp.SStart
-                || t.QStart > hsp.QEnd || t.QEnd < hsp.QEnd || t.SStart > hsp.SEnd || t.SEnd < hsp.SEnd)
-            {
-                continue;
-            }
-
-            if (Math.Abs(t.QStart - t.SStart - (hsp.QStart - hsp.SStart)) < MinDiagonalSeparation
-                || Math.Abs(t.QEnd - t.SEnd - (hsp.QEnd - hsp.SEnd)) < MinDiagonalSeparation)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // Blast_HSPListPurgeHSPsWithCommonEndpoints (blastn): of the alignments sharing a start (then an end) the best one
-    // stays; the others are dropped or, after traceback (cut), trimmed to the part beyond the better one.
-    private static void Purge(List<Hsp> hsps, bool cut)
-    {
-        // As in the NCBI array, the alignments trimmed by the first pass take no part in the second one.
-        var (byStartKept, byStartTrimmed) = PurgeEnds(hsps, cut, byStart: true);
-        var (kept, trimmed) = PurgeEnds(byStartKept, cut, byStart: false);
-        hsps.Clear();
-        hsps.AddRange(kept);
-        hsps.AddRange(trimmed);
-        hsps.AddRange(byStartTrimmed);
-    }
-
-    private static (List<Hsp> Kept, List<Hsp> Trimmed) PurgeEnds(List<Hsp> hsps, bool cut, bool byStart)
-    {
-        var comparer = byStart
-            ? Comparer<Hsp>.Create(static (a, b) =>
-            {
-                int c = a.Strand.CompareTo(b.Strand);
-                if (c == 0) c = a.QStart.CompareTo(b.QStart);
-                if (c == 0) c = a.SStart.CompareTo(b.SStart);
-                if (c == 0) c = b.Score.CompareTo(a.Score);
-                if (c == 0) c = b.QEnd.CompareTo(a.QEnd);
-                if (c == 0) c = b.SEnd.CompareTo(a.SEnd);
-                return c;
-            })
-            : Comparer<Hsp>.Create(static (a, b) =>
-            {
-                int c = a.Strand.CompareTo(b.Strand);
-                if (c == 0) c = a.QEnd.CompareTo(b.QEnd);
-                if (c == 0) c = a.SEnd.CompareTo(b.SEnd);
-                if (c == 0) c = b.Score.CompareTo(a.Score);
-                if (c == 0) c = b.QStart.CompareTo(a.QStart);
-                if (c == 0) c = b.SStart.CompareTo(a.SStart);
-                return c;
-            });
-
-        var sorted = hsps.Order(comparer).ToList();
-        var survivors = new List<Hsp>(sorted.Count);
+        var kept = new List<Hsp>(hsps.Count);
         var trimmed = new List<Hsp>();
-        for (int i = 0; i < sorted.Count;)
+        for (int strand = 0; strand < 2; strand++)
         {
-            Hsp best = sorted[i];
-            survivors.Add(best);
-            int j = i + 1;
-            while (j < sorted.Count)
-            {
-                Hsp other = sorted[j];
-                bool same = other.Strand == best.Strand && (byStart
-                    ? other.QStart == best.QStart && other.SStart == best.SStart
-                    : other.QEnd == best.QEnd && other.SEnd == best.SEnd);
-                if (!same)
-                    break;
-                if (cut && (byStart ? other.QEnd > best.QEnd : other.QStart < best.QStart))
+            kept.AddRange(BlastnStages.PurgeCommonEndpoints(hsps.Where(h => h.Strand == strand), Extent,
+                !cut ? null : (other, best, atStart) =>
                 {
-                    CutScript(other, byStart ? best.QEnd : best.QStart, byStart ? best.SEnd : best.SStart, byStart);
+                    CutScript(other, atStart ? best.QueryEnd : best.QueryStart,
+                        atStart ? best.SubjectEnd : best.SubjectStart, atStart);
                     trimmed.Add(other);
-                }
-
-                j++;
-            }
-
-            i = j;
+                }));
         }
 
-        trimmed.Reverse();
-        return (survivors, trimmed);
+        kept.AddRange(trimmed);
+        return kept;
     }
 
     // blast_hits.c s_CutOffGapEditScript.
@@ -649,47 +549,6 @@ public static partial class BlastNucleotideSearch
         }
 
         return (Text(queryRow), Text(subjectRow));
-    }
-
-    // na_ungapped.c s_NuclUngappedExtendExact.
-    private static Hsp ExtendUngapped(byte[] query, byte[] subject, int qOffset, int sOffset, int xDrop)
-    {
-        int score = 0, sum = 0, begin = qOffset, end = qOffset;
-        for (int q = qOffset - 1, s = sOffset - 1; q >= 0 && s >= 0; q--, s--)
-        {
-            sum += Score(query[q], subject[s]);
-            if (sum > 0)
-            {
-                begin = q;
-                score += sum;
-                sum = 0;
-            }
-            else if (sum < xDrop)
-            {
-                break;
-            }
-        }
-
-        sum = 0;
-        int current = xDrop;
-        for (int q = qOffset, s = sOffset; q < query.Length && s < subject.Length; q++, s++)
-        {
-            sum += Score(query[q], subject[s]);
-            if (sum > 0)
-            {
-                end = q + 1;
-                score += sum;
-                current = -score > xDrop ? -score : xDrop;
-                sum = 0;
-            }
-            else if (sum < current)
-            {
-                break;
-            }
-        }
-
-        int sStart = sOffset - (qOffset - begin);
-        return new Hsp { Score = score, QStart = begin, QEnd = end, SStart = sStart, SEnd = sStart + end - begin };
     }
 
     // blast_gapalign.c BlastGetStartForGappedAlignmentNucl: keep the estimated start when it lies in an exact run of

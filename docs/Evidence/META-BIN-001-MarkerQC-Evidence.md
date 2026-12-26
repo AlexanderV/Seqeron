@@ -201,7 +201,7 @@ sets; `bIndividualMarkers`), `aminoAcidIdentity.py` (`aai`, `strainHetero`, thre
 `tools/review/oracles/B17/checkm_oracle.py` runs CheckM's own classes: 4831 random `genomeCheck` inputs and 250 random
 bins (2094 marker copies, 547 merged) identical; strain heterogeneity identical to CheckM's AAI on hmmsearch domain
 alignments in all 250 bins, and differs from CheckM's `hmmalign` input in 30 of them (bins built with fragments, split
-and fused genes).
+and fused genes; closed on 2026-12-25, below).
 
 ---
 
@@ -312,3 +312,10 @@ specificity (GrpE matches only PF01025; uS8 matches only PF00410).
   (CC BY-SA 4.0) deliberately NOT bundled — caller-supplied. 9-marker ribosomal set + defaults
   unchanged.
 - **2026-12-23**: DetectMarkers switched from glocal Viterbi to `hmmsearch` parity and CheckM hit vetting.
+
+**2026-12-25 (B17 WP29, A1-34).** Marker copies are now aligned by `Plan7ProfileHmm.AlignSequence` (B14: HMMER 3.4
+`hmmalign`) and masked to the model columns, as `hmmerAligner.py` (v1.2.3 `_alignMarker` / `_maskAlignment`: `hmmalign`
+without `--trim`, Pfam output, columns with `GC RF` = x; `tracealign.c` `annotate_rf` marks every match column). Oracle
+`checkm_oracle.py 300 1` with the `hmmalign` binary (HMMER 3.4): 300 bins, 2431 copies (653 merged), 663 multi-copy
+markers: hits, completeness, contamination and strain heterogeneity 0 mismatches (on the earlier `hmmsearch` domain
+alignments 34 bins would differ).

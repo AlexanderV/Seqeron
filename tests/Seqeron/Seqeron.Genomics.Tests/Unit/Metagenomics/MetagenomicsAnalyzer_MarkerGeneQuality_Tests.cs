@@ -613,5 +613,31 @@ public class MetagenomicsAnalyzer_MarkerGeneQuality_Tests
         });
     }
 
+    // CheckM aligns the copies of a multi-copy marker with hmmalign (HMMER 3.4), not by the hmmsearch domain alignment.
+    // S19 copies: one gene, and a gene split in two equal halves (each a full copy, merged by CheckM). CheckM's chain
+    // (vetting, merging, hmmalign, mask, aai) gives AAI > 0.9 and heterogeneity 100; on the domain alignments it would be 0.
+    // Values: tools/review/oracles/B17/checkm_oracle.py.
+    [Test]
+    public void EstimateBinQualityFromGenes_StrainHeterogeneityAlignsTheCopiesAsHmmalign()
+    {
+        const string half = "HRSLKKGPFVDELLLGNVQQAKEHQMKKVIVTHSRHDPILDLDVGLTIAVYNAKKFVPVLDITEEMVGHKLGEFSPTRKFVKH";
+        var s19 = MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms().Single(m => m.MarkerId == "PF00203");
+        (string, string)[] genes =
+        [
+            ("scaffold1_14", "LDTKPFHSTSHMMCSARSLKKGPFVDEKLLKKVRKAKEEKKKVIKTHSRSSTILPEMVGLTIAVYNGKKFVPVEITEEMVGHLGEFSPTRKFVKH"),
+            ("scaffold1_19", half),
+            ("scaffold1_20", half + "*"),
+        ];
+
+        var quality = MetagenomicsAnalyzer.EstimateBinQualityFromGenes(genes, [new(["PF00203"])], [s19]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(quality.Completeness, Is.EqualTo(100.0));
+            Assert.That(quality.Contamination, Is.EqualTo(100.0));
+            Assert.That(quality.StrainHeterogeneity, Is.EqualTo(100.0));
+        });
+    }
+
     #endregion
 }

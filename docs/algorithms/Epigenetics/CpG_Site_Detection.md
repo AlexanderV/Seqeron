@@ -159,9 +159,9 @@ program's own awk pipeline).
 
 **Validation.** EMBOSS: the apt package `emboss 6.6.0` executed on 200 random island-bearing sequences and 183
 truncated/lower-case variants with 6 parameter sets (window 100/60/200, shift 1/3/5, minlen 150–300, minoe 0.5–0.6,
-minpc 45–50) and two window-10/20 tail cases: 1 774 islands, 0 mismatches. UCSC: statement-by-statement
-transcription of `cpg_lh.c` (Python, single-precision O/E) on the same 200 sequences: 182 islands, 0 mismatches
-(the original program was not compiled — building downloaded source was refused by the environment; see B15 R2-A8).
+minpc 45–50) and two window-10/20 tail cases: 1 774 islands, 0 mismatches. UCSC: the original `cpg_lh`
+program (built with gcc from the kent source) on a 32-sequence corpus: 29 islands, 0 mismatches in start, end, GC percent
+and obs/exp (B15 F117; an earlier Python transcription of the source gave the same islands).
 
 ## 6. Edge Cases and Limitations
 

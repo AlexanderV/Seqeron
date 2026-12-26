@@ -40,7 +40,7 @@ public static partial class OncologyAnalyzer
     };
 
     /// <summary>
-    /// The gene pairs of the bundled lists (union of both assemblies, 545 pairs) as a map for <see cref="MatchKnownFusions"/>: HGNC designation
+    /// The gene pairs of the bundled lists (union of both assemblies, 545 pairs) as a map for <c>MatchKnownFusions</c>: HGNC designation
     /// <c>5'::3'</c> → tag (<c>"Mitelman"</c>). Keys compare case-insensitively. The order of the partners is that of the
     /// list (5' first), so the lookup stays directional. Membership means "recorded in the Mitelman Database (2020 selection
     /// by Arriba)", not clinical significance; the list is a snapshot and uses the gene symbols of that release.

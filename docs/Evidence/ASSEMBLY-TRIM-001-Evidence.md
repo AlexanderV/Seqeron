@@ -311,3 +311,7 @@ Cross-checks (`tools/review/oracles/B10/`):
 - `PhredToErrorProbability(q)` equals the `expected_errors.h` table bit for bit for q = 0..93.
 
 Timing: `errorRate: 1e9`, one 13-nt read, was about 10 s (B20 A2-4); with the bounded chunk count the test limit of 5 s covers adapter compilation and matching.
+
+## R33b: `--length-tag` group references
+
+`modifiers.py` `LengthTagModifier` is `re.sub(r"\b" + tag + r"[0-9]*\b", tag + str(len), name)` when the tag occurs literally in the name; the template is parsed by CPython `re/_parser.py` `parse_template` (read from the installed Python). Oracle `tools/review/oracles/B10/cutadapt_length_tag_real_oracle.py` (apt cutadapt 4.4 run with `/usr/bin/python3.12`), corpus `cutadapt_length_tag_real_oracle.jsonl.gz`. Example: tag `(a)\101`, name `r (a)\101 aA`, length 7 gives `r (a)\101 (a)A7`. Not covered: differences between the Python and .NET pattern dialects other than named groups, backreferences and group numbering.

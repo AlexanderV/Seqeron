@@ -331,6 +331,29 @@ public class EpigeneticsAnalyzer_ClockReference_Tests
         });
     }
 
+    /// <summary>
+    /// Origin of the embedded values (R3-A12): biolearn's <c>sesame_450k_median.csv</c> equals
+    /// <c>round(Blood$median, 3)</c> of sesameData v1.17.1 <c>HM450.imputationDefault</c> (ExperimentHub EH8067) on
+    /// 486,425 / 486,425 probes; the 1,119 embedded rows were compared in full (1,119 / 1,119). The unrounded
+    /// sesameData values below were read with R 4.3.3 from that .rda.
+    /// </summary>
+    [TestCase("cg00017842", 0.742317513835338, 0.742)]
+    [TestCase("cg02328239", 0.240269270428706, 0.240)]
+    [TestCase("cg05365729", 0.349279301163213, 0.349)]
+    [TestCase("cg10920957", 0.0659946150448345, 0.066)]
+    [TestCase("cg16419235", 0.124689195691072, 0.125)]
+    [TestCase("cg24674703", 0.454116291046189, 0.454)]
+    public void Sesame450kClockMedians_AreSesameDataBloodMediansRoundedToThreeDecimals(
+        string probe, double sesameDataBloodMedian, double expected)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Math.Round(sesameDataBloodMedian, 3, MidpointRounding.AwayFromZero),
+                Is.EqualTo(expected).Within(1e-12), "oracle rounding");
+            Assert.That(EpigeneticsAnalyzer.Sesame450kClockMedians[probe], Is.EqualTo(expected).Within(1e-12));
+        });
+    }
+
     [Test]
     public void SkinBlood_PartialProfile_DefaultImputesSesameMedians_MatchesBiolearn()
     {

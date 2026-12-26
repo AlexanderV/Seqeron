@@ -14,7 +14,7 @@ Cluster split reads into breakpoint candidates.
 
 ## Description
 
-Calls `FindBreakpoints` with a wider default window: reads on the same chromosome, clipped on the same side
+Calls `FindBreakpoints` with the same default window (5, ClipCrop): reads on the same chromosome, clipped on the same side
 (`clipSide`), whose junctions (`supplementaryPosition`) are at most `clusterDistance` from their neighbour form
 one breakpoint when there are at least `minSupport` of them. Position1 = Position2 = the rounded mean junction
 (clipped reads alone do not locate the partner breakend; see `find_split_read_breakpoints`). `strand1` is `+`
@@ -29,7 +29,7 @@ for right clips, `-` for left clips. `quality` is the number of supporting reads
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `splitReads` | array | Yes | Split reads to cluster |
-| `clusterDistance` | integer | No | Max gap between adjacent junctions in a cluster (default 10) |
+| `clusterDistance` | integer | No | Max gap between adjacent junctions in a cluster (default 5) |
 | `minSupport` | integer | No | Minimum supporting reads per cluster (default 2) |
 
 ## Output Schema

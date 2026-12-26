@@ -120,7 +120,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ClassifySbsContext_Tests.cs` —
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifySbsContext_Tests.cs` —
   all cases for the three methods, `#region` per method.
 - **Remove:** nothing (no prior tests).
 
@@ -221,3 +221,41 @@
 | Test | Part of this unit that it covers | Expected value from |
 |------|----------------------------------|---------------------|
 | `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 1 and 2 of the chain: called variants to the SBS96 catalog with `total_analyzed`, and the exome-to-genome normalisation of the catalog. The catalog is the input of the extraction, the refit and the bootstrap in the same test | SigProfilerMatrixGenerator 1.6.0 and deconstructSigs 1.9.0, executed |
+
+## 10. Addendum 2026-12-26 (B23 WP33): labelled catalogs through the chain
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` | the dictionary of `Build96ContextCatalog` goes to every later step without a conversion (F176) | as in section 9 |
+| `Chain_WithChannelLabels_IsThatOfTheVectorsInFileOrder`, `LabelledOverloads_RefuseOtherChannels` | see section 9 of ONCO-SIG-002 | the overloads for vectors; contract |
+
+## 11. Addendum 2026-12-26 (B23 WP34): SBS-1536 and the channel of every substitution
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Build1536ContextCatalog_FromVariants_MatchesSigProfilerMatrixGenerator` | 1 130 cases: the 1 536 channels; the sum to 96 channels is the catalog of `Build96ContextCatalog`; the same skipped variants; `Classified` in 1 129 cases | executed SigProfilerMatrixGenerator 1.6.0 (records `PENTA` and `SEQ` of `sigprofiler_sbs96_oracle.txt.gz`) |
+| `Build1536ContextCatalog_AcceptsVariantRecordsAndRejectsNull` | the overload for `VariantAnnotator.Variant`; null arguments | by hand; contract |
+| `EnumerateSbs1536Channels_IsTheOrderOfTheMatrixFiles` in `OncologyAnalyzer_SignatureClasses_Tests` | order of the 1 536 and of the 96 labels | `reference_formats` of sigProfilerPlotting 1.6.0 |
+| `CollapseToSbs96_AddsUpTheChannelsOfOneTrinucleotide` (same class) | SBS-1536 and SBS-288 to SBS-96; other channels are refused | grouping by the label, as `groupby(index.str[1:8])` and `str[2:9]` of the original |
+
+## 12. Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+Heavy tier; fixed seeds in the fuzz tests, new seeds in every run in the properties; tried once with ten times these cases.
+
+| Test | Invariant | Cases |
+|------|-----------|-------|
+| `OncologySignatureProperties.BuildContextCatalogs_BothStrands_GiveTheSameCatalogs` | variants on the reverse-complemented contig give the same SBS-96 and SBS-1536 catalogs; the sum over the outer bases is the SBS-96 catalog | 200 |
+| `OncologySignatureProperties.NormalizeToTrinucleotideFrequencies_ExomeToGenomeAndBack_IsTheCatalog` | the two factors cancel | 200 |
+| `OncologySignatureGreedyFuzzTests.BuildContextCatalogs_AnyVariants_CountOrReportEveryBase` | every substituted base is counted or reported as skipped | 3 000 |
+| `OncologySignatureGreedyFuzzTests.NormalizeToTrinucleotideFrequencies_AnyLabelsAndFactors_…`, `ReadSignatureMatrix_DamagedLines_…` | fractions, or a column entry for every line of the file, or the documented exception | 3 000 each |
+
+F191: the documentation of `ReadSignatureMatrix` (a line that is null) and `Build96ContextCatalog` (a contig or an allele that is null) named `ArgumentNullException`; the code throws `ArgumentException`. The documentation is corrected.
+
+## 13. Addendum 2026-12-26 (B23 WP37): reference from an indexed FASTA file
+
+| Test (`OncologyAnalyzer_Sbs96Catalog_Tests`) | Invariant | Source |
+|------|-----------|--------|
+| `ContextCatalogs_WithIndexedFasta_SkipWhatTheReferenceDoesNotHave` (16 cases, SBS-96 and SBS-1536) | F195: with a real `IndexedFasta` an unknown contig and positions outside of the contig (0, negative, behind the end, the limits of `int`) are skipped with their reason, and the variants before and behind them count | order of the checks and `start < 3` of SigProfilerMatrixGenerator 1.6.0 (source); 9 cases failed before the change |
+| `Build96ContextCatalog_TwoBaseSubstitutionAtTheEnds` (4 cases) | the two halves of a two-base substitution are looked at one by one | same rules; 2 cases failed before the change |
+| `Build96ContextCatalog_ReferenceWithUnusualAnswers_SkipsWithReason` | a position above `int.MaxValue` is out of range also when the callback has bases there; a contig that is lost at the second question is unsupported | contract; added for two mutants that survived |
+| `Build96ContextCatalog_AsksForPositionsOfTheContigOnly` | the callback gets no start below 1 and no end before the start; other exceptions than `KeyNotFoundException` reach the caller | contract |

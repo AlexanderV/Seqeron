@@ -18,7 +18,7 @@ Reads SAM text with the `sam_parse` rules and writes header and alignment lines 
 
 ## Core Documentation Reference
 
-- Source: [SequenceIO.Sam.cs#L392](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392)
+- Source: [SequenceIO.Sam.cs#L416](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L416)
 
 ## Input Schema
 

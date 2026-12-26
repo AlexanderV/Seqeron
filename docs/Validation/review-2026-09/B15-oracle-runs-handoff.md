@@ -13,6 +13,11 @@ dotnet test tests/Seqeron/Seqeron.Genomics.Tests -c Debug --no-build --filter "F
 dotnet test tests/Seqeron/Seqeron.Mcp.Annotation.Tests -c Debug --no-build
 ```
 
+## STATUS (updated after the owner authorised building public oracle sources, B15 F117 / F118)
+- H3 DONE: original `cpg_lh` built with gcc, 0 mismatches (F117).
+- H1 DONE except the residual in F118: engine implemented and locked to the Porter5 BRNN library; the Atchley scale, X/U/B/Z handling and the first p53 region need the original `disbinD/N/X`: owner Docker package `tools/review/docker/B15/espritz/`.
+- H2 NOT done: the black-box `import AIMER` was refused by the classifier; owner Docker package `tools/review/docker/B15/aimer/` (B15 F119).
+
 ## H1 (R2-A2): ESpritz-D / -N / -X forward pass (members 3-5 of the MobiDB-lite consensus)
 
 Today: `DisorderPredictor.MobiDbLiteConsensus.cs` (`MobiDbLitePredictor.EspritzD/N/X`, thresholds 0.5072 / 0.3089 / 0.1434)

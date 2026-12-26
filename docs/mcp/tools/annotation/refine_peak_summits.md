@@ -18,7 +18,7 @@ Ports `macs3 refinepeak` (`refinepeak_cmd.find_summit`, `FWTrack.compute_region_
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BedGraphTools.cs#L326](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326)
+- Source: [EpigeneticsAnalyzer.BedGraphTools.cs#L333](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L333)
 
 ## Input Schema
 

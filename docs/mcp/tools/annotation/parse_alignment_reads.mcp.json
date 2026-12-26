@@ -6,16 +6,16 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ParseBedReads",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40",
-  "description": "Parse alignment text the way macs3 callpeak reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns) or SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads; mean fragment length for BEDPE) and whether the intervals are fragments (pass that as pairedEnd). BAM (binary) is not parsed here.",
+  "description": "Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments from SAM text records: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary BAM is not parsed here.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "text": {
-        "description": "File text (BED, BEDPE or SAM)",
+        "description": "File text (in the given format; for BAMPE the SAM text of a paired-end BAM)",
         "type": "string"
       },
       "format": {
-        "description": "Format: BED, BEDPE or SAM",
+        "description": "Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE (SAM text)",
         "type": "string",
         "default": "BED"
       }

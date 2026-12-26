@@ -169,6 +169,15 @@
               "items": {
                 "type": "string"
               }
+            },
+            "dnaSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "isPartial": {
+              "type": "boolean"
             }
           },
           "required": [

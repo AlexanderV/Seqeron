@@ -150,13 +150,16 @@ public partial class AnnotationTools
 
     /// <summary>ChromHMM EvalSubset.</summary>
     [McpServerTool(Name = "eval_chromatin_subset", Title = "Epigenetics — Evaluate a Mark Subset", ReadOnly = true)]
-    [Description("ChromHMM EvalSubset (v1.28): applies the model to the data with the excluded marks treated as missing and cross-tabulates each bin's state against its state with all marks (hard: states or segments; soft: posterior). includeMarks is a 0/1 string in the model's mark order; data columns must be in the model's mark order. Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text.")]
+    [Description("ChromHMM EvalSubset (v1.28): applies the model to the data with the excluded marks treated as missing and cross-tabulates each bin's state against its state with all marks (hard: states or segments; soft: posterior). includeMarks is a 0/1 string in the model's mark order; data columns must be in the model's mark order. Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text. many / scaleBeta / lowMemory are the jar's -many (emission products rescaled mark by mark; for hundreds of marks), -scalebeta (backward variables normalised, alpha/beta floored at 1e-300) and -lowmem (one sequence's emission table at a time; same numbers) switches.")]
     public static EvalChromatinSubsetResult EvalChromatinSubset(
         [Description("ChromHMM model file text")] string model,
         [Description("Sequences: bins (0/1/2 per model mark) and the all-marks assignment: states (1-based per bin), segments (1-based state; with binSize) or posterior")] IReadOnlyList<ChromatinSubsetSequenceDto> sequences,
         [Description("0/1 per model mark: marks to keep")] string includeMarks,
         [Description("Bin size of the segments (-b)")] int binSize = 200,
-        [Description("State label letter of the model header (E for emission order)")] string stateLabel = "E")
+        [Description("State label letter of the model header (E for emission order)")] string stateLabel = "E",
+        [Description("-many: numerically stable emission procedure (needed with several hundred marks)")] bool many = false,
+        [Description("-scalebeta: rescale the backward variables by their sum and floor alpha/beta at 1e-300")] bool scaleBeta = false,
+        [Description("-lowmem: hold the emission table of one sequence at a time (identical result)")] bool lowMemory = false)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (stateLabel is not { Length: 1 })
@@ -175,7 +178,8 @@ public partial class AnnotationTools
                 Posterior = s.Posterior?.Select(r => (IReadOnlyList<double>)r).ToArray()
             };
         }).ToList();
-        var result = EpigeneticsAnalyzer.EvalSubset(parsed, converted, includeMarks);
+        var result = EpigeneticsAnalyzer.EvalSubset(parsed, converted, includeMarks,
+            new EpigeneticsAnalyzer.ChromHmmEvalSubsetOptions { Many = many, ScaleBeta = scaleBeta, LowMemory = lowMemory });
         return new EvalChromatinSubsetResult(result.IncludeMarks, result.MarkNames, result.Confusion,
             result.Normalized.Select(r => r.Select(v => double.IsNaN(v) ? (double?)null : v).ToArray()).ToArray(),
             result.ToText(stateLabel[0]));

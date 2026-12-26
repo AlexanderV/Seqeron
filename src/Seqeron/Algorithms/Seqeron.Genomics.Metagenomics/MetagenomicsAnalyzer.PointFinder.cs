@@ -6,14 +6,17 @@ namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
 /// Chromosomal point mutations conferring resistance (META-RESIST-001): PointFinder as run by ResFinder 4.7.3 with
-/// BLAST on an assembly (<c>run_resfinder.py --point -ifa</c>).
+/// BLAST on an assembly (<c>run_resfinder.py --point -ifa</c>); the read-input path is in
+/// <see cref="FindPointMutationsInReads"/>.
 /// </summary>
 public static partial class MetagenomicsAnalyzer
 {
     /// <summary>ResFinder 4 command-line default minimum identity (<c>-t</c>), which PointFinder inherits.</summary>
     public const double DefaultPointFinderIdentityThreshold = 0.80;
 
-    /// <summary>ResFinder 4 command-line default minimum coverage (<c>-l</c>), which PointFinder inherits.</summary>
+    /// <summary>Minimum coverage of a PointFinder gene: the value of ResFinder's environment-variable table
+    /// (<c>CGE_RESFINDER_POINT_COV</c> 0.60). The 4.7.3 command line itself applies 0.01 when <c>-l_p</c> is not
+    /// given (<c>config.py</c>); pass 0.01 to reproduce such a run.</summary>
     public const double DefaultPointFinderCoverageThreshold = 0.60;
 
     /// <summary>Settings of <see cref="FindPointMutations"/>.</summary>
@@ -53,6 +56,10 @@ public static partial class MetagenomicsAnalyzer
         /// before it, in report order); (3) <see cref="Genes"/> keeps the "excluded" section.
         /// </summary>
         public bool CorrectReferenceDefects { get; init; }
+
+        /// <summary><c>--nanopore</c>, read input only (<see cref="FindPointMutationsInReads"/>):
+        /// see <see cref="KmaOptions.Nanopore"/>.</summary>
+        public bool Nanopore { get; init; }
     }
 
     /// <summary>One alignment of a reference gene on a contig (ResFinder <c>seq_regions</c>).</summary>
@@ -69,7 +76,14 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="QueryEnd">1-based end on the contig.</param>
     public sealed record PointFinderRegion(
         string Gene, string ReferenceId, string ContigId, double PercentIdentity, double Coverage, int AlignmentLength,
-        int ReferenceLength, int ReferenceStart, int ReferenceEnd, int QueryStart, int QueryEnd);
+        int ReferenceLength, int ReferenceStart, int ReferenceEnd, int QueryStart, int QueryEnd)
+    {
+        /// <summary>Mean read depth (read input only; see <see cref="FindPointMutationsInReads"/>).</summary>
+        public double? Depth { get; init; }
+
+        // Key of the region in ResFinder's result file.
+        internal string Key { get; init; } = string.Empty;
+    }
 
     /// <summary>One sequence variation (ResFinder <c>seq_variations</c>).</summary>
     /// <param name="Gene">Gene of <c>genes.txt</c>.</param>
@@ -87,7 +101,11 @@ public static partial class MetagenomicsAnalyzer
     public sealed record PointFinderVariant(
         string Gene, string ReferenceId, string Name, string Type, int ReferenceStart, int ReferenceEnd,
         string ReferenceCodon, string VariantCodon, string NucleotideChange, string? ReferenceAa, string? VariantAa,
-        bool IsKnown);
+        bool IsKnown)
+    {
+        // Keys of the gene's regions found up to this variation.
+        internal IReadOnlyList<string> RegionKeys { get; init; } = [];
+    }
 
     /// <summary>Predicted phenotype for one antibiotic of the database.</summary>
     /// <param name="Antibiotic">Antibiotic, lower case.</param>
@@ -111,7 +129,11 @@ public static partial class MetagenomicsAnalyzer
         IReadOnlyList<PointFinderVariant> Variants,
         IReadOnlyList<PointFinderPhenotype> Phenotypes,
         string Results,
-        string Table);
+        string Table)
+    {
+        // The isolate's mutations, for the combined ResFinder phenotype.
+        internal IReadOnlyList<ResFinderFeature> Features { get; init; } = [];
+    }
 
     /// <summary>
     /// Detects chromosomal point mutations conferring antibiotic resistance with the PointFinder method.
@@ -125,7 +147,8 @@ public static partial class MetagenomicsAnalyzer
     /// nucleotide by nucleotide for the genes of <c>RNA_genes.txt</c> and for the promoter part of
     /// <c>…-promoter-size-Nbp</c> genes.</para>
     /// <para>The output is ResFinder 4.7.3's, defects included (see <see cref="PointFinderOptions.CorrectReferenceDefects"/>
-    /// to correct them). Read mapping (KMA) and the HTML/JSON file layout are not provided.</para>
+    /// to correct them). For sequencing reads use <see cref="FindPointMutationsInReads"/>. ResFinder's JSON file and the
+    /// phenotype tables are written by <see cref="RunResFinder"/>.</para>
     /// </remarks>
     /// <param name="contigs">Assembled contigs (id, nucleotide sequence).</param>
     /// <param name="database">Species database (<see cref="PointFinderDatabase.Parse"/>).</param>
@@ -186,7 +209,10 @@ public static partial class MetagenomicsAnalyzer
             collector.Gene(gene, hits, queries);
         }
 
-        return new PointFinderResult(collector.Regions, collector.Variants, collector.Phenotypes(), report.Results, report.Table);
+        return new PointFinderResult(collector.Regions, collector.Variants, collector.Phenotypes(), report.Results, report.Table)
+        {
+            Features = collector.Features(),
+        };
     }
 
     private sealed class PointFinderHit(ResistanceHsp hsp, string header, int referenceLength)
@@ -198,6 +224,13 @@ public static partial class MetagenomicsAnalyzer
         public int ReferenceLength { get; } = referenceLength;
 
         public List<PointMismatch> Mismatches { get; set; } = [];
+
+        // Read input: the values KMA prints (the BLAST ones are derived from the HSP).
+        public double? PercentIdentity { get; init; }
+
+        public double? PercentCoverage { get; init; }
+
+        public double? Depth { get; init; }
     }
 
     // Blaster with cut_off = False, min_cov = 1 % and allowed_overlap = 0, one database per gene.
@@ -313,14 +346,16 @@ public static partial class MetagenomicsAnalyzer
         private readonly StringBuilder _table;
         private readonly StringBuilder _unknown = new();
 
-        public PointFinderReport(PointFinderDatabase database, PointFinderOptions options, List<string> genes)
+        public PointFinderReport(PointFinderDatabase database, PointFinderOptions options, List<string> genes,
+            string method = "blast")
         {
             _database = database;
             _options = options;
             _table = new StringBuilder("Chromosomal point mutations - Results\nSpecies: ").Append(options.Species)
                 .Append("\nGenes: ").AppendJoin(", ", genes)
-                .Append("\nMapping methode: blast\n\n\nKnown Mutations\n");
-            if (options.Genes is null || options.CorrectReferenceDefects)
+                .Append("\nMapping methode: ").Append(method).Append("\n\n\nKnown Mutations\n");
+            // With reads the "excluded" heading stands where the entry does in ResFinder's result dictionary.
+            if (method == "blast" && (options.Genes is null || options.CorrectReferenceDefects))
                 _table.Append("\nexcluded\n");
         }
 
@@ -329,6 +364,12 @@ public static partial class MetagenomicsAnalyzer
         public string Table => _options.IncludeUnknownMutations
             ? _table + "\n\nUnknown Mutations \n" + _unknown
             : _table.ToString();
+
+        // With reads ResFinder looks the whole template name up in the RNA gene list, which never matches a
+        // "gene_copy_accession" name: RNA genes get the protein table layout.
+        public bool RnaByWholeName { get; init; }
+
+        public void Heading(string name) => _table.Append('\n').Append(name).Append('\n');
 
         public void Excluded(string gene, string reason)
             => _table.Append('\n').Append(gene.Split('_')[0]).Append('\n').Append(reason).Append('\n');
@@ -356,7 +397,7 @@ public static partial class MetagenomicsAnalyzer
 
         private void Mutations(string gene, string name, List<PointMismatch> mismatches, int referenceLength)
         {
-            bool rna = _database.RnaGeneSet.Contains(gene.Split('_')[0]);
+            bool rna = _database.RnaGeneSet.Contains(RnaByWholeName ? gene : gene.Split('_')[0]);
             var known = new List<string>();
             var unknown = new List<string>();
             var all = new List<string>();
@@ -542,10 +583,10 @@ public static partial class MetagenomicsAnalyzer
         private readonly HashSet<string> _regionKeys = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (int Contig, int Start, int End)> _regionPositions = new(StringComparer.Ordinal);
 
-        // Variation key → (PhenoDB id, the ResMutation fields a required mutation is compared with).
-        private readonly OrderedDictionary<string, Feature> _features = new(StringComparer.Ordinal);
+        // Variation key → the ResMutation of the isolate.
+        private readonly OrderedDictionary<string, ResFinderFeature> _features = new(StringComparer.Ordinal);
 
-        private sealed record Feature(string Id, string Variant, string Region, string? RefAa, int Position, string? VarAa);
+        public List<ResFinderFeature> Features() => [.. _features.Values];
 
         public List<PointFinderRegion> Regions { get; } = new();
 
@@ -579,18 +620,23 @@ public static partial class MetagenomicsAnalyzer
                 _regionKeys.Add(key);
                 geneRegions.Add((key, header));
                 Regions.Add(new PointFinderRegion(gene, header, contigs[h.Contig].ContigId,
-                    100.0 * h.Identities / h.Length, 100.0 * h.Coverage, h.Length, hit.ReferenceLength,
-                    h.SubjectStart, h.SubjectEnd, h.QueryStart, h.QueryEnd));
+                    hit.PercentIdentity ?? 100.0 * h.Identities / h.Length, hit.PercentCoverage ?? 100.0 * h.Coverage,
+                    h.Length, hit.ReferenceLength, h.SubjectStart, h.SubjectEnd, h.QueryStart, h.QueryEnd)
+                {
+                    Depth = hit.Depth,
+                    Key = key,
+                });
 
                 string regionName = PointFinderPhenotypeTable.RenamePromoter(geneRegions[0].Header.Replace("_", ";;"));
                 string regionIds = string.Join(";;", geneRegions.Select(r => r.Key));
+                var regionKeys = geneRegions.Select(r => r.Key).ToList();
 
                 foreach (var mismatch in hit.Mismatches)
                 {
                     bool known = IsListed(hit.Header, mismatch);
                     if (!options.IncludeUnknownMutations && !known)
                         continue;
-                    Add(gene, regionName, geneRegions[0].Key, regionIds, mismatch, known);
+                    Add(gene, regionName, geneRegions[0].Key, regionIds, regionKeys, mismatch, known);
                 }
             }
         }
@@ -621,7 +667,8 @@ public static partial class MetagenomicsAnalyzer
         }
 
         // SeqVariationResult + Isolate.get_phenodb_id / get_phenotypes.
-        private void Add(string gene, string regionName, string region, string regionIds, PointMismatch mismatch, bool known)
+        private void Add(string gene, string regionName, string region, string regionIds, List<string> regionKeys,
+            PointMismatch mismatch, bool known)
         {
             var table = database.Phenotypes;
             string referenceCodon = mismatch.Ref.ToLowerInvariant();
@@ -634,7 +681,10 @@ public static partial class MetagenomicsAnalyzer
                 : $"{regionName}_{mismatch.EndPosition}_{change}";
 
             Variants.Add(new PointFinderVariant(gene, variant, mismatch.Name, mismatch.Type, mismatch.Position,
-                mismatch.EndPosition, referenceCodon, variantCodon, change, refAa, varAa, known));
+                mismatch.EndPosition, referenceCodon, variantCodon, change, refAa, varAa, known)
+            {
+                RegionKeys = regionKeys,
+            });
 
             string nucleotideId = string.Empty, aminoAcidId = string.Empty;
             if (variantCodon.Length == 1 && referenceCodon.Length != 3)
@@ -659,81 +709,26 @@ public static partial class MetagenomicsAnalyzer
             }
 
             string id = table.Find(nucleotideId) is not null ? nucleotideId : aminoAcidId;
-            _features[key] = new Feature(id, variant, regionIds, refAa, mismatch.Position, varAa);
+            _features[key] = new ResFinderFeature
+            {
+                Id = id, RefId = key, Variant = variant, IsMutation = true, SeqRegion = regionIds, RefAa = refAa,
+                Position = mismatch.Position, VarAa = varAa,
+            };
         }
 
-        // ResProfile.add_phenotype.
+        // ResProfile over the point mutations alone.
         public IReadOnlyList<PointFinderPhenotype> Phenotypes()
         {
             var table = database.Phenotypes;
-            var seen = new List<Feature>();
-            if (options.CorrectReferenceDefects)
-                seen.AddRange(_features.Values.Where(f => table.Find(f.Id) is not null));
-
-            var support = new Dictionary<string, (List<string> Variants, List<string> Pmids)>(StringComparer.Ordinal);
-            foreach (var feature in _features.Values)
-            {
-                var rows = table.Find(feature.Id);
-                if (rows is null)
-                    continue;
-                if (!options.CorrectReferenceDefects)
-                    seen.Add(feature);
-
-                foreach (var row in rows)
-                {
-                    var features = new List<Feature> { feature };
-                    if (row.Required is not null && !TryRequired(row, seen, features))
-                        continue;
-
-                    foreach (var antibiotic in row.Antibiotics)
-                    {
-                        if (!support.TryGetValue(antibiotic, out var s))
-                            support[antibiotic] = s = (new(), new());
-                        foreach (var f in features)
-                        {
-                            if (!s.Variants.Contains(f.Variant))
-                                s.Variants.Add(f.Variant);
-                        }
-
-                        foreach (var pmid in row.Pmids)
-                        {
-                            if (!s.Pmids.Contains(pmid))
-                                s.Pmids.Add(pmid);
-                        }
-                    }
-                }
-            }
-
+            var profile = ResFinderProfile.Build(Features(), table.Find, options.CorrectReferenceDefects);
             return table.Antibiotics
-                .Select(a => support.TryGetValue(a.Key, out var s)
-                    ? new PointFinderPhenotype(a.Key, a.Value, true, s.Variants, s.Pmids)
+                .Select(a => profile.Resistance.TryGetValue(a.Key, out var evidence)
+                    ? new PointFinderPhenotype(a.Key, a.Value, true,
+                        evidence.Entries.Values.SelectMany(e => e).SelectMany(e => e.Features)
+                            .Select(f => f.Variant).Distinct(StringComparer.Ordinal).ToList(),
+                        evidence.Pmids)
                     : new PointFinderPhenotype(a.Key, a.Value, false, [], []))
                 .ToList();
-        }
-
-        // The first group of required mutations that is complete.
-        private static bool TryRequired(PointFinderPhenotypeRow row, List<Feature> seen, List<Feature> features)
-        {
-            foreach (var group in row.Required!)
-            {
-                var found = new List<Feature>();
-                foreach (var required in group)
-                {
-                    var match = seen.FirstOrDefault(f => f.Region == required.Region && f.RefAa == required.RefAa
-                        && f.Position == required.Position && f.VarAa is not null && required.Alternatives.Contains(f.VarAa));
-                    if (match is null)
-                        break;
-                    found.Add(match);
-                }
-
-                if (found.Count == group.Count)
-                {
-                    features.AddRange(found);
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }

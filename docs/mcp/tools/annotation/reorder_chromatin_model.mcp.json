@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ChromHmmModel.ReorderStates",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L943",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L957",
   "description": "Reorder the states of a ChromHMM model (ChromHMM Reorder): by an explicit order (stateOrder[newPosition] = old 1-based state) or by the emission-correlation / transition ordering. Returns the reordered model text, emissions and transitions; an optional segmentation of the old model is relabelled with the new state numbers.",
   "inputSchema": {
     "type": "object",

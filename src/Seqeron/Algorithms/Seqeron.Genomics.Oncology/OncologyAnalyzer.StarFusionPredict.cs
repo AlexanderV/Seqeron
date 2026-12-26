@@ -29,13 +29,13 @@ public static partial class OncologyAnalyzer
     /// <param name="DonorIntronBase">Column 2: first base of the intron on the donor side (1-based), i.e. the base after the last aligned one in the direction of the read.</param>
     /// <param name="DonorStrand">Column 3, <c>+</c> or <c>-</c>.</param>
     /// <param name="AcceptorChromosome">Column 4.</param>
-    /// <param name="AcceptorIntronBase">Column 5: first base of the intron on the acceptor side.</param>
+    /// <param name="AcceptorIntronBase">Column 5: first base of the intron on the acceptor side (1-based).</param>
     /// <param name="AcceptorStrand">Column 6.</param>
     /// <param name="JunctionType">Column 7: -1 = the junction lies between the mates (spanning fragment), otherwise a junction read (1 = GT/AG, 2 = CT/AC, 0 = other).</param>
     /// <param name="ReadName">Column 10.</param>
-    /// <param name="DonorStart">Column 11: first aligned base of the donor segment on the forward strand.</param>
+    /// <param name="DonorStart">Column 11: first aligned base of the donor segment on the forward strand (1-based).</param>
     /// <param name="DonorCigar">Column 12. STAR writes the gap between the mates as <c>p</c>, with a minus sign when the mates overlap.</param>
-    /// <param name="AcceptorStart">Column 13.</param>
+    /// <param name="AcceptorStart">Column 13 (1-based).</param>
     /// <param name="AcceptorCigar">Column 14.</param>
     /// <param name="ReadGroup">Last column (<c>readgrp</c>); <see langword="null"/> when the file has none.</param>
     public readonly record struct StarChimericJunction(
@@ -57,7 +57,7 @@ public static partial class OncologyAnalyzer
     /// <summary>Options of <see cref="PredictStarFusionCandidates"/>; the defaults are those of STAR-Fusion.</summary>
     /// <param name="ReferenceSequence">
     /// Returns the forward-strand bases of <c>(chromosome, start, end)</c> (1-based, inclusive, chromosome as in the junction file) for the breakpoint dinucleotides and entropies. At the end of a contig it returns
-    /// the bases that exist (the start is never below 1, but can lie behind the end of the contig); <see langword="null"/> = unknown contig. Without it the four columns stay empty and <c>DetectFusions</c> cannot apply the RT-artifact filter.
+    /// the bases that exist (the start is never below 1, but can lie behind the end of the contig); <see langword="null"/> or a <see cref="KeyNotFoundException"/> = unknown contig. Without it the four columns stay empty and <c>DetectFusions</c> cannot apply the RT-artifact filter.
     /// </param>
     /// <param name="AreGenesSimilar">Stands for <c>blast_pairs.idx</c> of the genome library: whether two gene symbols are listed as similar. Asked in both orders. <see langword="null"/> = no pair is.</param>
     /// <param name="SimilarRegions">
@@ -169,9 +169,9 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>The identifier of the CTAT genome library, <c>SYMBOL^GENE_ID</c>; the identifier alone when the annotation has no symbol.</summary>
-    private static string StarGeneKey(FusionGene gene) => gene.HasSymbol ? gene.GeneName + "^" + gene.GeneId : gene.GeneId;
+    private static string StarGeneKey(FusionGene gene) => gene.StarSymbol is { } symbol ? symbol + "^" + gene.GeneId : gene.GeneId;
 
-    private static string StarGeneSymbol(FusionGene gene) => gene.HasSymbol ? gene.GeneName : gene.GeneId; // gene_name "" is no symbol
+    private static string StarGeneSymbol(FusionGene gene) => gene.StarSymbol ?? gene.GeneId;
 
     /// <summary>
     /// Makes the fusion candidates of STAR-Fusion from the chimeric alignments of STAR. The result is the input of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.
@@ -740,7 +740,7 @@ public static partial class OncologyAnalyzer
             // 15 exonic and 2 intronic bases in genome order. `samtools faidx` returns nothing for a region that starts at 0 and fails for a negative start.
             bool exonFirst = left == side.Forward;
             long start = exonFirst ? side.Position - StarBreakpointAnchorLength + 1 : side.Position - 2, end = start + StarBreakpointAnchorLength + 1;
-            string bases = start < 1 ? string.Empty : reference(side.Chromosome, start, end)
+            string bases = start < 1 ? string.Empty : FetchReferenceBases(reference, side.Chromosome, start, end)
                 ?? throw new ArgumentException($"The reference callback does not know the contig {side.Chromosome}.");
             if (bases.Length > end - start + 1)
             {

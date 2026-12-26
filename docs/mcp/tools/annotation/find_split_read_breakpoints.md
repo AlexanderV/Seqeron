@@ -18,31 +18,40 @@ Port of the split-read stage of DELLY 2.8.5 (Rausch et al. 2012). Every alignmen
 junctions (soft/hard clips and large CIGAR indels); the junctions of one read are paired by read offset, clip
 side and strand, and the pairs of each class are clustered. Positions are VCF-style (the base left of the
 breakend). `quality` is the mean mapping quality, `supportingReads` the number of templates. Duplicate,
-QC-failed and unmapped records are ignored. DELLY's later consensus re-alignment against the reference is not
-part of this tool.
+QC-failed and unmapped records are ignored.
+
+With `referenceSequences` (and `sequence` on the primary records) DELLY's consensus assembly and re-alignment
+follow (`StructuralVariantAnalyzer.AssembleSplitReadBreakpoints`): the split reads of each cluster are multiply
+aligned, the consensus is split-aligned to the reference, and only confirmed breakpoints are returned, at base
+resolution, with `assemblies[]` (consensus, homology, inserted bases, REF/ALT of indels up to 1000 bp).
+`quality` is then the median MAPQ, `supportingReads` the number of distinct assembled sequences, and positions are
+DELLY's `POS` / precise end (for a deletion, `position2` is the first reference base after the deleted segment).
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.SplitReads.cs#L391](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391)
+- Source: [StructuralVariantAnalyzer.SplitReads.cs#L399](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L399)
 - Algorithm: [Breakpoint_Detection.md](../../../algorithms/StructuralVar/Breakpoint_Detection.md)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `alignments` | array | Yes | Records `{ readName, flag, chromosome, position, mappingQuality, cigar }` |
+| `alignments` | array | Yes | Records `{ readName, flag, chromosome, position, mappingQuality, cigar, sequence? }` |
 | `minClipLength` | integer | No | Clips must be longer than this (default 25) |
 | `minReferenceSeparation` | integer | No | CIGAR indels and breakend separation must exceed this (default 25) |
 | `maxReadSeparation` | integer | No | Maximum read-offset gap between paired junctions (default 40) |
 | `minSupport` | integer | No | Minimum supporting templates (default and floor 2) |
 | `minMappingQuality` | integer | No | Minimum mapping quality (default 1) |
 | `chromosomeOrder` | array | No | Reference order; unlisted chromosomes follow in ordinal order |
+| `referenceSequences` | object | No | Chromosome name to sequence; enables assembly |
+| `maxReadsPerBreakpoint` | integer | No | Reads assembled per breakpoint (default 20, DELLY `-p`) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `breakpoints[]` | object | chromosome1/2, position1/2, strand1/2, supportingReads, quality, type, insertionLength |
+| `assemblies[]` | object or null | homologyLength, insertionLength, confidenceInterval, alignmentQuality, consensus, consensusBreakpoint, referenceAllele, alternateAllele |
 
 ## Errors
 
@@ -50,6 +59,7 @@ part of this tool.
 |------|---------|
 | 1001 | alignments cannot be null |
 | 1001 | Invalid CIGAR |
+| 1001 | No reference sequence for a chromosome of the records |
 
 ## Examples
 
@@ -67,7 +77,7 @@ part of this tool.
 ## Performance
 
 - **Time Complexity:** O(n log n) for the junction sort; clique growth is quadratic within a cluster
-- **Space Complexity:** O(n)
+- **Space Complexity:** O(n); assembly adds O(reads² x length²) time and O(consensus x window) memory per breakpoint
 
 ## See Also
 

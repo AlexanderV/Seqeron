@@ -5,14 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.IdentifyCNVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L878",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1196",
   "description": "Convert non-baseline copy-number segments into deletion / duplication structural variants.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "segments": { "type": "array", "description": "Copy-number segments", "items": { "type": "object" } },
       "normalCopyNumber": { "type": "integer", "description": "Diploid baseline copy number", "default": 2 },
-      "minLength": { "type": "integer", "description": "Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all", "default": 0 }
+      "minLength": { "type": "integer", "description": "Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all", "default": 0 },
+      "ploidy": { "type": "number", "description": "Ploidy of the sample cells (>= 1); replaces normalCopyNumber" },
+      "sampleSex": { "type": "string", "description": "female or male; sets the expected copies of chrX / chrY" },
+      "diploidParXGenome": { "type": "string", "description": "grch37 or grch38; requires sampleSex" }
     },
     "required": ["segments"]
   },
@@ -39,7 +42,8 @@
     "required": ["variants"]
   },
   "errors": [
-    { "code": 1001, "message": "segments cannot be null" }
+    { "code": 1001, "message": "segments cannot be null" },
+    { "code": 1002, "message": "invalid or conflicting baseline options" }
   ],
   "examples": [
     {

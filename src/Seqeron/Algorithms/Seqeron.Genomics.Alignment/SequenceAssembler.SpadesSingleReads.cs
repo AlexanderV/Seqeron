@@ -12,7 +12,11 @@ public sealed record SpadesReadPath(IReadOnlyList<int> Edges, int Weight);
 /// <param name="Paths">Distinct read paths, ordered by their edge ids.</param>
 /// <param name="TotalNucleotides">Sum of the read lengths.</param>
 /// <param name="ReadLength">Longest read.</param>
-public sealed record SpadesSingleReadLibrary(IReadOnlyList<SpadesReadPath> Paths, long TotalNucleotides, int ReadLength);
+public sealed record SpadesSingleReadLibrary(IReadOnlyList<SpadesReadPath> Paths, long TotalNucleotides, int ReadLength)
+{
+    /// <summary><c>SSCoverageContainer</c> of the library when it is the first library of an <c>--rna</c> dataset without paired libraries; null otherwise.</summary>
+    public IReadOnlyDictionary<int, double>? StrandCoverage { get; init; }
+}
 
 public static partial class SequenceAssembler
 {

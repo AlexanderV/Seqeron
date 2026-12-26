@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_point_mutations_in_reads",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.FindPointMutationsInReads",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.ReadResistance.cs",
+  "description": "Detect chromosomal point mutations that confer antibiotic resistance directly in sequencing reads with PointFinder (ResFinder 4.7.3, read input): the reads are mapped to one species database as by KMA 1.4.14, the mutations are read from the alignment of each gene's consensus, and the resistance per antibiotic is derived. Returns the genes found (with depth), the variations, the phenotypes and ResFinder's two text reports.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Single-end reads, or the first reads of the pairs (sequence + FASTQ qualities; omit qualities for FASTA).",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        }
+      },
+      "database": {
+        "description": "One species database as file contents.",
+        "type": "object",
+        "properties": {
+          "genesTxt": {
+            "type": "string"
+          },
+          "mutationTable": {
+            "type": "string"
+          },
+          "geneFasta": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gene": {
+                  "type": "string"
+                },
+                "fasta": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "gene",
+                "fasta"
+              ]
+            }
+          },
+          "rnaGenesTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "antibioticClassesTxt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "tableFormat": {
+            "type": "string",
+            "default": "phenotypes"
+          }
+        },
+        "required": [
+          "genesTxt",
+          "mutationTable",
+          "geneFasta"
+        ]
+      },
+      "mates": {
+        "description": "Second reads of the pairs, in the same order (omit for single-end).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "default": null
+      },
+      "identityThreshold": {
+        "description": "Minimum template identity 0-1 (ResFinder -t_p; default 0.80).",
+        "type": "number",
+        "default": 0.8
+      },
+      "coverageThreshold": {
+        "description": "Minimum template coverage 0-1; applied only with correctReferenceDefects, as ResFinder ignores it for reads.",
+        "type": "number",
+        "default": 0.6
+      },
+      "includeUnknownMutations": {
+        "description": "Report mutations the database does not list as well (ResFinder -u).",
+        "type": "boolean",
+        "default": false
+      },
+      "ignoreIndels": {
+        "description": "Ignore indels (ResFinder --ignore_indels).",
+        "type": "boolean",
+        "default": false
+      },
+      "ignoreStopCodons": {
+        "description": "Keep comparing after a premature stop codon (ResFinder --ignore_stop_codons).",
+        "type": "boolean",
+        "default": false
+      },
+      "genes": {
+        "description": "Report only these genes of genes.txt (default all).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "species": {
+        "description": "Species name printed in the text report (default empty).",
+        "type": "string",
+        "default": ""
+      },
+      "nanopore": {
+        "description": "Long third-generation reads (ResFinder --nanopore).",
+        "type": "boolean",
+        "default": false
+      },
+      "correctReferenceDefects": {
+        "description": "Correct the ResFinder and KMA defects (see the options of MetagenomicsAnalyzer.FindPointMutationsInReads); default false = identical to ResFinder.",
+        "type": "boolean",
+        "default": false
+      },
+      "templateFasta": {
+        "description": "Content of every *.fsa file of the species directory in file-name order, to reproduce the KMA index of the database's INSTALL.py (which includes the combined <species>.fsa). Omitted: the genes of genes.txt in file-name order.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      }
+    },
+    "required": [
+      "reads",
+      "database"
+    ]
+  },
+  "outputSchema": {
+    "type": "object"
+  },
+  "errors": [
+    "A missing reads list or database, an invalid database, mates of another number than reads, a quality string of another length than its read, a threshold outside 0-1 or a gene that genes.txt lacks is rejected."
+  ],
+  "examples": [
+    {
+      "input": {
+        "reads": [
+          {
+            "sequence": "GGCATGGGTGGGGGTGCTGGATGAAAACCGTGCTGCAGGCGATCCGTAACATGCTGGACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGC",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "ATGAAAACCGTGCTGCAGGCGATCCGTAACATGCTGGACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "GATCCGTAACATGCTGGACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAACCC",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          },
+          {
+            "sequence": "ACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAACCCGTGATCTGGACCTCCCA",
+            "qualities": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII"
+          }
+        ],
+        "database": {
+          "genesTxt": "geneA\n",
+          "mutationTable": "#Gene_accession\tTypeGene\tMutation ID\tCodon_pos\tRef_nuc\tRef_codon\tRes_codon\tClass\tPhenotype\tPMID\tMechanism of resistance\tNotes\tRequired mutation\ngeneA_1_FIX001.1\tAA\tSER-12\t12\tTCG\tS\tL\tQuinolone\tCiprofloxacin\t111\tTarget modification\t\t\n",
+          "geneFasta": [
+            {
+              "gene": "geneA",
+              "fasta": ">geneA_1_FIX001.1\nATGAAAACCGTGCTGCAGGCGATCCGTAACATGTCGGACAAAACCCTGGTGGAAATCCGTGGTCACCAGAACCCGTGGGCGTGCTACTTCGTGCTGTCGACCGACGGTAACAAAGAA\n"
+            }
+          ],
+          "antibioticClassesTxt": "Quinolone\tUnknown Quinolone\tCiprofloxacin\n"
+        },
+        "species": "fixture"
+      },
+      "output": {
+        "regions": [
+          {
+            "gene": "geneA",
+            "referenceId": "geneA_1_FIX001.1",
+            "identity": 98.29,
+            "coverage": 100,
+            "depth": 3.05,
+            "alignmentLength": 117,
+            "referenceLength": 117,
+            "referenceStart": 1,
+            "referenceEnd": 118
+          }
+        ],
+        "variants": [
+          {
+            "gene": "geneA",
+            "referenceId": "geneA;;1;;FIX001.1_12_l",
+            "name": "p.S12L",
+            "type": "sub",
+            "position": 12,
+            "endPosition": 12,
+            "referenceCodon": "tcg",
+            "variantCodon": "ctg",
+            "change": "l",
+            "referenceAa": "s",
+            "variantAa": "l",
+            "known": true
+          }
+        ],
+        "phenotypes": [
+          {
+            "antibiotic": "ciprofloxacin",
+            "classes": [
+              "quinolone"
+            ],
+            "resistant": true,
+            "variants": [
+              "geneA;;1;;FIX001.1_12_l"
+            ],
+            "pmids": [
+              "111"
+            ]
+          }
+        ],
+        "results": "Mutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tCiprofloxacin\t111",
+        "table": "Chromosomal point mutations - Results\nSpecies: fixture\nGenes: geneA\nMapping methode: kma\n\n\nKnown Mutations\n\ngeneA\nMutation\tNucleotide change\tAmino acid change\tResistance\tPMID\ngeneA p.S12L\tTCG -> CTG\tS -> L\tCiprofloxacin\t111\n\nexcluded\n"
+      }
+    }
+  ]
+}

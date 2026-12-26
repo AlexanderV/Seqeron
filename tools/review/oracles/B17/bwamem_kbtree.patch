@@ -1,0 +1,208 @@
+diff --git a/src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaMem.cs b/src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaMem.cs
+index 80bb53e64..86d5f12cb 100644
+--- a/src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaMem.cs
++++ b/src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/BwaMem.cs
+@@ -190,9 +190,9 @@ public sealed record BwaMemRegion(
+ /// every value (<c>bwt_sa</c> returns the same values); <see cref="Load"/> reads the files. An ambiguous reference base becomes the random base <c>lrand48() &amp; 3</c> after
+ /// <c>srand48(11)</c> as in <c>bns_fasta2bntseq</c>.</para>
+ /// <para><b>ALT contigs</b> (<c>.alt</c>) are handled as in <c>bwa</c>, and an index written by <c>bwa index</c> can be read with <see cref="Load"/>.</para>
+-/// <para><b>Declared deviations:</b> the chain tree (<c>kbtree</c>) is an ordered list with the same lower-bound semantics (equal keys: the first of them is used as the neighbour); the region list of
++/// <para><b>Declared deviations:</b> the region list of
+ /// <see cref="BwaMemIndex.Align"/> stops at <c>mem_align1</c> (CIGAR / MD and mate rescue are applied by the SAM methods).</para>
+-/// Sources read as text: lh3/bwa tag v0.7.17 <c>bwamem.c</c>, <c>bwt.c</c>, <c>bntseq.c</c>, <c>ksw.c</c>, <c>kbtree.h</c>, <c>ksort.h</c>, <c>bwa.c</c> (<c>bwa_gen_cigar2</c>).
++/// Sources read as text: lh3/bwa tag v0.7.17 <c>bwamem.c</c>, <c>bwt.c</c>, <c>bntseq.c</c>, <c>ksw.c</c>, <c>kbtree.h</c> (ported in <c>ChainTree</c>), <c>ksort.h</c>, <c>bwa.c</c> (<c>bwa_gen_cigar2</c>).
+ /// </summary>
+ public sealed partial class BwaMemIndex
+ {
+@@ -742,7 +742,7 @@ public sealed partial class BwaMemIndex
+         }
+ 
+         lRep += e - b;
+-        var tree = new List<Chain>();       // ordered by Pos (kbtree)
++        var tree = new ChainTree();         // ordered by Pos
+         foreach (var p in memList)
+         {
+             int slen = (int)((uint)p.Info - (p.Info >> 32));
+@@ -754,42 +754,125 @@ public sealed partial class BwaMemIndex
+                 long tmpPos = s.Rbeg;
+                 int rid = Intv2Rid(s.Rbeg, s.Rbeg + s.Len);
+                 if (rid < 0) continue;
+-                bool toAdd = false;
+-                int j = LowerBound(tree, tmpPos);       // first index with Pos >= tmpPos
+-                bool equal = j < tree.Count && tree[j].Pos == tmpPos;
+-                int lower = equal ? j : j - 1;
+-                if (tree.Count > 0)
+-                {
+-                    if (lower < 0 || !TestAndMerge(opt, tree[lower], s, rid)) toAdd = true;
+-                }
+-                else
+-                {
+-                    toAdd = true;
+-                }
+-
+-                if (toAdd)
++                var lower = tree.Lower(tmpPos);         // kb_intervalp: the closest chain at or before the seed
++                if (lower is null || !TestAndMerge(opt, lower, s, rid))
+                 {
+                     var c = new Chain { Pos = tmpPos, Rid = rid, IsAlt = _isAlt[rid] };
+                     c.Seeds.Add(s);
+-                    tree.Insert(equal ? j + 1 : j, c);
++                    tree.Put(c);
+                 }
+             }
+         }
+ 
+-        foreach (var c in tree) c.FracRep = (float)lRep / len;
+-        return tree;
++        var chainsByPos = tree.InOrder();
++        foreach (var c in chainsByPos) c.FracRep = (float)lRep / len;
++        return chainsByPos;
+     }
+ 
+-    private static int LowerBound(List<Chain> tree, long pos)
++    /// <summary>
++    /// The B-tree of <c>kbtree.h</c> (MIT, Attractive Chaos) as <c>mem_chain</c> instantiates it: minimum degree 5
++    /// (<c>KB_DEFAULT_SIZE</c> 512 bytes, 40-byte <c>mem_chain_t</c> keys). Chains with equal positions are neighbours whose
++    /// order, and which of them a new seed is compared with, depend on the node layout.
++    /// </summary>
++    private sealed class ChainTree
+     {
+-        int lo = 0, hi = tree.Count;
+-        while (lo < hi)
++        private const int Degree = 5, MaxKeys = 2 * Degree - 1;
++
++        private sealed class Node
++        {
++            public readonly List<Chain> Keys = new(MaxKeys);
++            public List<Node>? Children;
++        }
++
++        private Node _root = new();
++
++        // __kb_getp_aux: the first key equal to pos (equal = true), else the last key before it (-1: none).
++        private static int Find(Node x, long pos, out bool equal)
++        {
++            int begin = 0, end = x.Keys.Count;
++            while (begin < end)
++            {
++                int mid = (begin + end) >> 1;
++                if (x.Keys[mid].Pos < pos) begin = mid + 1; else end = mid;
++            }
++
++            equal = begin < x.Keys.Count && x.Keys[begin].Pos == pos;
++            return equal ? begin : begin - 1;
++        }
++
++        public Chain? Lower(long pos)
++        {
++            Chain? lower = null;
++            for (Node? x = _root; x != null;)
++            {
++                int i = Find(x, pos, out bool equal);
++                if (i >= 0) lower = x.Keys[i];
++                if (equal) break;
++                x = x.Children?[i + 1];
++            }
++
++            return lower;
++        }
++
++        public void Put(Chain chain)
++        {
++            var x = _root;
++            if (x.Keys.Count == MaxKeys)
++            {
++                _root = new Node { Children = new List<Node> { x } };
++                Split(_root, 0);
++                x = _root;
++            }
++
++            while (x.Children != null)
++            {
++                int i = Find(x, chain.Pos, out _) + 1;
++                if (x.Children[i].Keys.Count == MaxKeys)
++                {
++                    Split(x, i);
++                    if (chain.Pos > x.Keys[i].Pos) ++i;
++                }
++
++                x = x.Children[i];
++            }
++
++            x.Keys.Insert(Find(x, chain.Pos, out _) + 1, chain);
++        }
++
++        private static void Split(Node parent, int i)
+         {
+-            int mid = (lo + hi) >> 1;
+-            if (tree[mid].Pos < pos) lo = mid + 1; else hi = mid;
++            var y = parent.Children![i];
++            var z = new Node();
++            z.Keys.AddRange(y.Keys.GetRange(Degree, Degree - 1));
++            var median = y.Keys[Degree - 1];
++            y.Keys.RemoveRange(Degree - 1, Degree);
++            if (y.Children != null)
++            {
++                z.Children = y.Children.GetRange(Degree, Degree);
++                y.Children.RemoveRange(Degree, Degree);
++            }
++
++            parent.Children.Insert(i + 1, z);
++            parent.Keys.Insert(i, median);
+         }
+ 
+-        return lo;
++        public List<Chain> InOrder()
++        {
++            var result = new List<Chain>();
++            Walk(_root);
++            return result;
++
++            void Walk(Node x)
++            {
++                for (int i = 0; i < x.Keys.Count; i++)
++                {
++                    if (x.Children != null) Walk(x.Children[i]);
++                    result.Add(x.Keys[i]);
++                }
++
++                if (x.Children != null) Walk(x.Children[x.Keys.Count]);
++            }
++        }
+     }
+ 
+     private static int ChainBeg(Chain c) => c.Seeds[0].Qbeg;
+diff --git a/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiBwtBwa_Tests.cs b/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiBwtBwa_Tests.cs
+index 18dd483ef..c4dbb697d 100644
+--- a/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiBwtBwa_Tests.cs
++++ b/tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_RgiBwtBwa_Tests.cs
+@@ -95,6 +95,29 @@ public class MetagenomicsAnalyzer_RgiBwtBwa_Tests
+         });
+     }
+ 
++    // bwa 0.7.17-r1188 "bwa mem -M" on a read against (ATT)62: the chains of the repeat share reference positions, and the
++    // suboptimal score (XS) depends on which of them mem_chain's B-tree (kbtree.h) hands to a new seed.
++    [Test]
++    public void BwaMapReadsToSam_TandemRepeatReference_GivesTheSuboptimalScoreOfBwa()
++    {
++        const string read =
++            "TACNCTTACTNTAATTAGTGTTATTATTATGGTTANTATTATTATNATAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATANTAATAATAATAA" +
++            "TAATAATAATANTAATAATAATNATAATAATAATAATAATAATAATAANAATAATAATAATAATAATAATAATAATAATAATAATAATAATAATNATAATAATAATAATA" +
++            "ATAATAATAAT";
++        string reference = string.Concat(Enumerable.Repeat("ATT", 62));
++
++        var record = MetagenomicsAnalyzer.BwaMapReadsToSam([("ref", reference)], [new MetagenomicsAnalyzer.KmaRead(read)])
++            .Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].Split('\t');
++
++        Assert.Multiple(() =>
++        {
++            Assert.That(record[1], Is.EqualTo("16"));
++            Assert.That(record[3], Is.EqualTo("1"));
++            Assert.That(record[5], Is.EqualTo("185M46S"));
++            Assert.That(record[13..], Is.EqualTo(new[] { "AS:i:175", "XS:i:55" }));
++        });
++    }
++
+     [Test]
+     public void BwaMapReadsToSam_WrongInput_Throws()
+     {

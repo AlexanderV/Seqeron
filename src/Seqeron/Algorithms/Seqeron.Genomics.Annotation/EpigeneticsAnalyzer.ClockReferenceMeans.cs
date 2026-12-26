@@ -1,5 +1,6 @@
 // Reference means for imputing missing clock CpGs.
-// Source: biolearn 0.9.1 (BSD-3) data/sesame_450k_median.csv — the default imputation reference of every biolearn
+// Source: biolearn 0.9.1 (BSD-3) data/sesame_450k_median.csv, which is round(Blood$median, 3) of sesameData v1.17.1
+//   HM450.imputationDefault (ExperimentHub EH8067, Zhou Lab; 2,000 blood samples per probe) — the default imputation reference of every biolearn
 //   clock without an explicit override (model_gallery.py: global_default = "sesame_450k", hybrid_impute,
 //   threshold 0.8). Only the 1,119 CpGs of the three embedded clocks are bundled; provenance, sha256 and licence in
 //   Data/sesame_450k_clock_medians.LICENSE.md. Upstream pipeline: SeSAMe, Zhou W et al. (2018) NAR 46(20):e123.
@@ -29,7 +30,13 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// These medians are a tool-default reference of the biolearn/SeSAMe ecosystem, not values published in the
-    /// clock papers; the clock authors publish only the Horvath 2013 gold standard.
+    /// clock papers; the clock authors publish only the Horvath 2013 gold standard. Origin (traced 2026-12-26):
+    /// biolearn's file is the <c>median</c> column of the <c>Blood</c> table of the Bioconductor ExperimentHub
+    /// resource <c>HM450.imputationDefault</c> (package sesameData v1.17.1, EH8067; per probe <c>mean, median, cnt,
+    /// sd</c> over cnt = 2000 blood arrays, Artistic-2.0) rounded to 3 decimals: 486,425 of 486,425 non-NaN rows
+    /// equal (the two <c>ctl_*</c> rows are NaN in both). They are therefore peripheral-blood medians on the 450K
+    /// platform; the sibling EPIC table (same sampling, 866,553 probes) differs on the clock CpGs by 0.020 on
+    /// average (max 0.357), so pass it as <c>referenceMeans</c> for EPIC data if that matters.
     /// </remarks>
     public static IReadOnlyDictionary<string, double> Sesame450kClockMedians => Sesame450kClockMediansTable.Value;
 

@@ -18,7 +18,7 @@ Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L221](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L221)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md)
 
 ## Input Schema

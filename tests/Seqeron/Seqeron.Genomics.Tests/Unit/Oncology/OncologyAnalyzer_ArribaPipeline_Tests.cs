@@ -241,6 +241,7 @@ public class OncologyAnalyzer_ArribaPipeline_Tests
             Assert.That((o.MinSplicedEvents, o.MinAnchorLength, o.MaxHomologIdentity, o.MaxMismapperFraction, o.ExternalDuplicateMarking), Is.EqualTo((4, 23, 0.3f, 0.8f, false)));
             Assert.That(o.Strandedness, Is.Null);
             Assert.That(o.DisabledFilters, Is.Empty);
+            Assert.That(o.GtfFeatures, Is.Null, "GtfFeatureNames.Default");
             Assert.That(new[] { o.Blacklist, o.KnownFusions, o.StructuralVariants, o.Tags, o.ProteinDomains }, Is.All.Null);
             Assert.That((o.PrintExtraInfoForDiscardedFusions, o.FillSequenceGaps), Is.EqualTo((false, false)));
         });

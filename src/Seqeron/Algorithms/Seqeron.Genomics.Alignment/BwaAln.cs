@@ -1,25 +1,262 @@
-using System.Globalization;
-using System.Numerics;
 using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
 
-// BWA 0.7.17 `bwa aln` + `bwa samse` (bwtaln.c, bwtgap.c, bwase.c, bwaseqio.c; read as text only) over the FM-index of BwaMemIndex (the same .bwt/.sa/.pac
-// as `bwa index`), as `abyss-pe aligner=bwa` runs them with the default options. Verified against the real binaries (apt bwa 0.7.17) by
-// tools/review/oracles/B10/abyss_aligners_real_oracle.py.
+// BWA 0.7.17 `bwa aln`, `bwa samse` and `bwa sampe` (bwtaln.c, bwtgap.c, bwase.c, bwape.c, bwaseqio.c; read as text only) over the FM-index of BwaMemIndex
+// (the same .bwt/.sa/.pac as `bwa index`). Verified against the real binary (apt bwa 0.7.17-r1188) by tools/review/oracles/B10/bwa_aln_real_oracle.py.
+
+/// <summary>The options of <c>bwa aln</c> (<c>gap_opt_t</c>); the defaults are those of the program.</summary>
+public sealed record BwaAlnOptions
+{
+    /// <summary><c>-n FLOAT</c>: missing probability under a 0.02 error rate (0.04). Used when <see cref="MaxDifferences"/> is <c>null</c>.</summary>
+    public double MissingProbability { get; init; } = 0.04;
+
+    /// <summary><c>-n INT</c>: maximum number of differences (<c>null</c> = derived from the read length and <see cref="MissingProbability"/>).</summary>
+    public int? MaxDifferences { get; init; }
+
+    /// <summary><c>-o</c>: maximum number of gap opens.</summary>
+    public int MaxGapOpens { get; init; } = 1;
+
+    /// <summary><c>-e</c>: maximum number of gap extensions; 0 or negative (-1, the default) is the k-difference mode in which extensions count as differences (at most 6).</summary>
+    public int MaxGapExtensions { get; init; } = -1;
+
+    /// <summary><c>-i</c>: no indel within this many bases of the ends.</summary>
+    public int IndelEndSkip { get; init; } = 5;
+
+    /// <summary><c>-d</c>: maximum occurrences for extending a long deletion.</summary>
+    public int MaxDeletionOccurrences { get; init; } = 10;
+
+    /// <summary><c>-l</c>: seed length.</summary>
+    public int SeedLength { get; init; } = 32;
+
+    /// <summary><c>-k</c>: maximum differences in the seed.</summary>
+    public int MaxSeedDifferences { get; init; } = 2;
+
+    /// <summary><c>-m</c>: maximum entries in the search queue.</summary>
+    public int MaxEntries { get; init; } = 2000000;
+
+    /// <summary><c>-M</c>: mismatch penalty.</summary>
+    public int MismatchPenalty { get; init; } = 3;
+
+    /// <summary><c>-O</c>: gap open penalty.</summary>
+    public int GapOpenPenalty { get; init; } = 11;
+
+    /// <summary><c>-E</c>: gap extension penalty.</summary>
+    public int GapExtensionPenalty { get; init; } = 4;
+
+    /// <summary><c>-R</c>: stop searching when there are more than this many equally best hits (also the <c>X1</c> limit of <c>samse</c>/<c>sampe</c>);
+    /// <c>null</c> = 30, or unlimited with <see cref="NonIterative"/>.</summary>
+    public int? MaxTop2 { get; init; }
+
+    /// <summary><c>-q</c>: quality threshold for read trimming down to 35 bases.</summary>
+    public int TrimQuality { get; init; }
+
+    /// <summary><c>-L</c>: log-scaled gap penalty for long deletions.</summary>
+    public bool LogGapPenalty { get; init; }
+
+    /// <summary><c>-N</c>: non-iterative mode, all n-difference hits.</summary>
+    public bool NonIterative { get; init; }
+
+    /// <summary><c>-I</c>: the qualities are Illumina 1.3+ (Phred+64).</summary>
+    public bool Illumina13Qualities { get; init; }
+
+    /// <summary><c>-Y</c>: skip reads that Casava marked as filtered (<c>:Y</c> in the read comment).</summary>
+    public bool CasavaFilter { get; init; }
+
+    /// <summary><c>-B</c>: length of the barcode at the start of every read (<c>BC</c> tag).</summary>
+    public int BarcodeLength { get; init; }
+
+    /// <summary><c>-t</c>: number of threads; it has no effect on the alignments and is only recorded in the <c>.sai</c> file.</summary>
+    public int Threads { get; init; } = 1;
+
+    /// <summary><c>-b</c> (with <c>-0</c>, <c>-1</c>, <c>-2</c>): the reads came from a BAM file. Only recorded in the <c>.sai</c> file; see <see cref="BwaMemIndex.ReadBamReads"/>.</summary>
+    public BwaBamReads? Bam { get; init; }
+
+    internal int Mode =>
+        (MaxGapExtensions > 0 ? 0 : 1) | 2 | (LogGapPenalty ? 4 : 0) | (CasavaFilter ? 8 : 0) | (NonIterative ? 16 : 0)
+        | BamMode | (Illumina13Qualities ? 512 : 0) | (BarcodeLength << 24);
+
+    // BWA_MODE_BAM with BAM_SE (-0), BAM_READ1 (-1) and BAM_READ2 (-2); the BwaBamReads values are 4, 1 and 2
+    private int BamMode => Bam is { } b ? 32 | (((int)b & 4) << 4) | (((int)b & 3) << 7) : 0;
+
+    internal int EffectiveMaxGapExtensions => MaxGapExtensions > 0 ? MaxGapExtensions : 6;
+
+    internal int EffectiveMaxTop2 => MaxTop2 ?? (NonIterative ? int.MaxValue : 30);
+
+    internal void Validate()
+    {
+        if (MaxDifferences is < 0 || MaxDifferences is > 250) throw new ArgumentException("MaxDifferences must be between 0 and 250.");
+        if (MaxDifferences == null && !(MissingProbability > 0 && MissingProbability < 1)) throw new ArgumentException("MissingProbability must be between 0 and 1.");
+        if (MaxGapOpens < 0 || MaxGapOpens > 250 || MaxGapExtensions > 250) throw new ArgumentException("MaxGapOpens and MaxGapExtensions must be at most 250.");
+        if (MismatchPenalty < 0 || GapOpenPenalty < 0 || GapExtensionPenalty < 0 || MismatchPenalty + GapOpenPenalty + GapExtensionPenalty == 0
+            || MismatchPenalty > 1000 || GapOpenPenalty > 1000 || GapExtensionPenalty > 1000)
+            throw new ArgumentException("The penalties must be between 0 and 1000 and not all zero.");
+        if (SeedLength < 1) throw new ArgumentException("SeedLength must be positive.");
+        if (BarcodeLength is < 0 or > 63) throw new ArgumentException("the maximum barcode length is 63.");
+    }
+}
+
+/// <summary>One hit in the suffix array (<c>bwt_aln1_t</c>): differences and the row interval [<paramref name="K"/>, <paramref name="L"/>].</summary>
+public sealed record BwaAlnHit(int Mismatches, int GapOpens, int GapExtensions, int Insertions, int Deletions, long K, long L, int Score);
+
+/// <summary>The output of <c>bwa aln</c> (a <c>.sai</c> file): the options and the hits of every read that was read, in order.</summary>
+public sealed record BwaSai(BwaAlnOptions Options, IReadOnlyList<IReadOnlyList<BwaAlnHit>> Hits)
+{
+    /// <summary>Writes the <c>.sai</c> file of <c>bwa aln</c> 0.7.17 (byte for byte).</summary>
+    public void Write(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var w = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
+        var o = Options;
+        w.Write("SAI\u0001"u8);
+        foreach (int v in new[] { o.MismatchPenalty, o.GapOpenPenalty, o.GapExtensionPenalty, o.Mode, o.IndelEndSkip, o.MaxDeletionOccurrences, o.MaxEntries }) w.Write(v);
+        w.Write(o.MaxDifferences == null ? (float)o.MissingProbability : -1.0f);
+        foreach (int v in new[] { o.MaxDifferences ?? -1, o.MaxGapOpens, o.EffectiveMaxGapExtensions, o.MaxSeedDifferences, o.SeedLength, o.Threads, o.EffectiveMaxTop2, o.TrimQuality }) w.Write(v);
+        foreach (var hits in Hits)
+        {
+            w.Write(hits.Count);
+            foreach (var h in hits)
+            {
+                w.Write((byte)h.Mismatches | (ulong)(byte)h.GapOpens << 8 | (ulong)(byte)h.GapExtensions << 16
+                    | (ulong)(uint)(h.Score & 0xfffff) << 24 | (ulong)(uint)(h.Insertions & 0x3ff) << 44 | (ulong)(uint)(h.Deletions & 0x3ff) << 54);
+                w.Write(h.K);
+                w.Write(h.L);
+            }
+        }
+    }
+
+    /// <summary>Reads a <c>.sai</c> file of <c>bwa aln</c> 0.7.17.</summary>
+    /// <exception cref="InvalidDataException">Not a <c>.sai</c> file, or truncated.</exception>
+    public static BwaSai Read(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var r = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
+        try
+        {
+            if (!r.ReadBytes(4).AsSpan().SequenceEqual("SAI\u0001"u8)) throw new InvalidDataException("Unmatched SAI magic.");
+            var head = new int[7];
+            for (int i = 0; i < head.Length; i++) head[i] = r.ReadInt32();
+            float fnr = r.ReadSingle();
+            var tail = new int[8];
+            for (int i = 0; i < tail.Length; i++) tail[i] = r.ReadInt32();
+            int mode = head[3];
+            var options = new BwaAlnOptions
+            {
+                MismatchPenalty = head[0],
+                GapOpenPenalty = head[1],
+                GapExtensionPenalty = head[2],
+                IndelEndSkip = head[4],
+                MaxDeletionOccurrences = head[5],
+                MaxEntries = head[6],
+                MissingProbability = fnr > 0 ? fnr : 0.04,
+                MaxDifferences = fnr > 0 ? null : tail[0],
+                MaxGapOpens = tail[1],
+                MaxGapExtensions = (mode & 1) != 0 ? -1 : tail[2],
+                MaxSeedDifferences = tail[3],
+                SeedLength = tail[4],
+                Threads = tail[5],
+                MaxTop2 = tail[6],
+                TrimQuality = tail[7],
+                LogGapPenalty = (mode & 4) != 0,
+                CasavaFilter = (mode & 8) != 0,
+                NonIterative = (mode & 16) != 0,
+                Bam = (mode & 32) == 0 ? null : (BwaBamReads)(((mode >> 4) & 4) | ((mode >> 7) & 3)),
+                Illumina13Qualities = (mode & 512) != 0,
+                BarcodeLength = (int)((uint)mode >> 24),
+            };
+            var all = new List<IReadOnlyList<BwaAlnHit>>();
+            while (stream.Position < stream.Length)
+            {
+                int n = r.ReadInt32();
+                if (n < 0 || n > (stream.Length - stream.Position) / 24) throw new InvalidDataException("Truncated .sai file.");
+                var hits = new BwaAlnHit[n];
+                for (int i = 0; i < n; i++)
+                {
+                    ulong v = r.ReadUInt64();
+                    long k = r.ReadInt64(), l = r.ReadInt64();
+                    hits[i] = new BwaAlnHit((int)(v & 0xff), (int)(v >> 8 & 0xff), (int)(v >> 16 & 0xff), (int)(v >> 44 & 0x3ff), (int)(v >> 54), k, l, (int)(v >> 24 & 0xfffff));
+                }
+
+                all.Add(hits);
+            }
+
+            return new BwaSai(options, all);
+        }
+        catch (EndOfStreamException e)
+        {
+            throw new InvalidDataException("Truncated .sai file.", e);
+        }
+    }
+}
+
+/// <summary>The options of <c>bwa samse</c>.</summary>
+public sealed record BwaSamseOptions
+{
+    /// <summary><c>-n</c>: hits are listed in <c>XA</c> when there are at most this many further ones.</summary>
+    public int MaxHits { get; init; } = 3;
+
+    /// <summary><c>-r</c>: the <c>@RG</c> header line (tabs written as <c>\t</c>); its ID becomes the <c>RG</c> tag.</summary>
+    public string? ReadGroupLine { get; init; }
+
+    /// <summary>The <c>CL</c> field of the <c>@PG</c> header line (<c>null</c> = no <c>CL</c> field).</summary>
+    public string? CommandLine { get; init; }
+
+    /// <summary>Write the eleven mandatory SAM fields only (the output of the library before the optional fields were ported).</summary>
+    public bool OmitOptionalFields { get; init; }
+}
+
+/// <summary>The options of <c>bwa sampe</c>.</summary>
+public sealed record BwaSampeOptions
+{
+    /// <summary><c>-a</c>: maximum insert size when it cannot be estimated.</summary>
+    public int MaxInsertSize { get; init; } = 500;
+
+    /// <summary><c>-o</c>: maximum occurrences of one end for pairing.</summary>
+    public int MaxOccurrences { get; init; } = 100000;
+
+    /// <summary><c>-n</c>: maximum hits in <c>XA</c> for properly paired reads.</summary>
+    public int MaxHits { get; init; } = 3;
+
+    /// <summary><c>-N</c>: maximum hits in <c>XA</c> for discordant pairs.</summary>
+    public int MaxHitsDiscordant { get; init; } = 10;
+
+    /// <summary><c>-c</c>: prior of the chimeric rate (lower bound).</summary>
+    public double ChimericPrior { get; init; } = 1e-5;
+
+    /// <summary><c>false</c> is <c>-s</c>: no Smith-Waterman for the unmapped or discordant mate.</summary>
+    public bool SmithWaterman { get; init; } = true;
+
+    /// <summary><c>-A</c>: discard the insert-size estimate (implies no Smith-Waterman).</summary>
+    public bool DisableInsertSizeEstimate { get; init; }
+
+    /// <summary><c>-r</c>: the <c>@RG</c> header line.</summary>
+    public string? ReadGroupLine { get; init; }
+
+    /// <summary>The <c>CL</c> field of the <c>@PG</c> header line (<c>null</c> = no <c>CL</c> field).</summary>
+    public string? CommandLine { get; init; }
+
+    /// <summary>Write the eleven mandatory SAM fields only.</summary>
+    public bool OmitOptionalFields { get; init; }
+}
+
+/// <summary>The insert-size estimate of one batch of 262144 pairs of <c>bwa sampe</c> (<c>infer_isize</c>); <paramref name="Failed"/> when the mean is not defined.</summary>
+public sealed record BwaSampeInsertSize(int Batch, bool Failed, long Low, long High, long HighBayesian, double Mean, double StandardDeviation, double ChimericPrior);
+
+/// <summary>The records of <c>bwa sampe</c>: two per pair, and the insert-size estimate of every batch.</summary>
+public sealed record BwaSampeResult(IReadOnlyList<(BwaMemSamRecord First, BwaMemSamRecord Second)> Pairs, IReadOnlyList<BwaSampeInsertSize> BatchStatistics);
 
 public sealed partial class BwaMemIndex
 {
-    private const int AlnMismatch = 3, AlnGapOpen = 11, AlnGapExtend = 4, AlnMaxGapOpen = 1, AlnMaxGapExtend = 6, AlnIndelEndSkip = 5, AlnMaxDelOcc = 10;
-    private const int AlnMaxEntries = 2000000, AlnMaxSeedDiff = 2, AlnSeedLength = 32, AlnMaxTop2 = 30, AlnChunk = 0x40000;
-    private const double AlnMissingProbability = (double)0.04f, AlnErrorRate = 0.02;
+    private const int AlnChunk = 0x40000, AlnMinTrimmedLength = 35;
+    private const double AlnErrorRate = 0.02;
+    private const int SamFpd = 1, SamFpp = 2, SamFsu = 4, SamFmu = 8, SamFsr = 16, SamFmr = 32, SamFr1 = 64, SamFr2 = 128;
+    private const int TypeNoMatch = 0, TypeUnique = 1, TypeRepeat = 2, TypeMateSw = 3;
 
-    private readonly record struct AlnHit(int Mismatches, int GapOpens, int GapExtensions, int Insertions, int Deletions, long K, long L, int Score);
-
+    /// <summary>One entry of the priority stacks (<c>gap_entry_t</c>).</summary>
     private readonly record struct AlnEntry(int Score, int I, long K, long L, int Mismatches, int GapOpens, int GapExtensions, int Insertions, int Deletions, int State, int LastDiff);
 
     /// <summary><c>bwa_cal_maxdiff</c> (the factorial overflows as the C <c>int</c> does).</summary>
-    private static int AlnMaxDiff(int length)
+    private static int AlnMaxDiff(int length, double threshold)
     {
         double lambda = Math.Exp(-length * AlnErrorRate), sum = lambda, y = 1.0;
         int x = 1;
@@ -28,11 +265,13 @@ public sealed partial class BwaMemIndex
             y *= length * AlnErrorRate;
             x = unchecked(x * k);
             sum += lambda * y / x;
-            if (1.0 - sum < AlnMissingProbability) return k;
+            if (1.0 - sum < threshold) return k;
         }
 
         return 2;
     }
+
+    private static int AlnReadMaxDiff(BwaAlnOptions o, int length) => o.MaxDifferences ?? AlnMaxDiff(length, (float)o.MissingProbability);
 
     private void Occ2(long k, long l, Span<long> ck, Span<long> cl)
     {
@@ -91,19 +330,20 @@ public sealed partial class BwaMemIndex
     }
 
     /// <summary><c>bwt_match_gap</c>: best-first search of the alignments of <paramref name="seq"/> with mismatches and gaps.</summary>
-    private List<AlnHit> AlnMatchGap(byte[] seq, long[] width, int[] bid, long[]? seedWidth, int[]? seedBid, int maxDiffOption, int maxGapOpen, Stack<AlnEntry>[] stacks)
+    private List<BwaAlnHit> AlnMatchGap(byte[] seq, long[] width, int[] bid, long[]? seedWidth, int[]? seedBid, BwaAlnOptions o, int maxDiffOption, int maxGapOpen,
+        int seedLength, Stack<AlnEntry>[] stacks)
     {
-        int len = seq.Length;
-        static int Score(int m, int o, int e) => m * AlnMismatch + o * AlnGapOpen + e * AlnGapExtend;
-        var hits = new List<AlnHit>();
-        int bestScore = Score(maxDiffOption + 1, maxGapOpen + 1, AlnMaxGapExtend + 1), bestDiff, maxDiff = maxDiffOption, bestCount = 0;
+        int len = seq.Length, sMm = o.MismatchPenalty, sGapo = o.GapOpenPenalty, sGape = o.GapExtensionPenalty, maxGape = o.EffectiveMaxGapExtensions;
+        bool gapE = o.MaxGapExtensions <= 0, nonStop = o.NonIterative;
+        int Score(int m, int go, int ge) => m * sMm + go * sGapo + ge * sGape;
+        var hits = new List<BwaAlnHit>();
+        int bestScore = Score(maxDiffOption + 1, maxGapOpen + 1, maxGape + 1), bestDiff, maxDiff = maxDiffOption, bestCount = 0;
         int ambiguous = 0;
         foreach (byte c in seq)
             if (c > 3) ++ambiguous;
         if (ambiguous > maxDiff) return hits;
         foreach (var s in stacks) s.Clear();
         int best = stacks.Length, entries = 0;
-        int seedLength = len > AlnSeedLength ? AlnSeedLength : int.MaxValue;
 
         void Push(int i, long k, long l, int nMm, int nGapo, int nGape, int nIns, int nDel, int state, bool isDiff)
         {
@@ -119,7 +359,7 @@ public sealed partial class BwaMemIndex
         Span<long> cntL = stackalloc long[4];
         while (entries > 0)
         {
-            if (entries > AlnMaxEntries) break;
+            if (entries > o.MaxEntries) break;
             var e = stacks[best].Pop();
             --entries;
             if (entries == 0) best = stacks.Length;
@@ -132,16 +372,22 @@ public sealed partial class BwaMemIndex
 
             long k = e.K, l = e.L;
             int i = e.I;
-            if (e.Score > bestScore + AlnMismatch) break;
-            int m = maxDiff - (e.Mismatches + e.GapOpens) - e.GapExtensions;
+            if (!nonStop && e.Score > bestScore + sMm) break;
+            int m = maxDiff - (e.Mismatches + e.GapOpens);
+            if (gapE) m -= e.GapExtensions;
             if (m < 0) continue;
             int mSeed = 0;
-            if (seedWidth != null) mSeed = AlnMaxSeedDiff - (e.Mismatches + e.GapOpens) - e.GapExtensions;
+            if (seedWidth != null)
+            {
+                mSeed = o.MaxSeedDifferences - (e.Mismatches + e.GapOpens);
+                if (gapE) mSeed -= e.GapExtensions;
+            }
+
             if (i > 0 && m < bid[i - 1]) continue;
 
             bool found = false;
             if (i == 0) found = true;
-            else if (m == 0)
+            else if (m == 0 && (e.State == StateM || gapE || e.GapExtensions == maxGape))
             {
                 if (AlnMatchExact(i, seq, ref k, ref l)) found = true;
                 else continue;
@@ -153,12 +399,13 @@ public sealed partial class BwaMemIndex
                 if (hits.Count == 0)
                 {
                     bestScore = score;
-                    bestDiff = e.Mismatches + e.GapOpens + e.GapExtensions;
-                    maxDiff = bestDiff + 1 > maxDiffOption ? maxDiffOption : bestDiff + 1;
+                    bestDiff = e.Mismatches + e.GapOpens;
+                    if (gapE) bestDiff += e.GapExtensions;
+                    if (!nonStop) maxDiff = bestDiff + 1 > maxDiffOption ? maxDiffOption : bestDiff + 1;
                 }
 
                 if (score == bestScore) bestCount = unchecked(bestCount + (int)(l - k + 1));
-                else if (bestCount > AlnMaxTop2) break;
+                else if (bestCount > o.EffectiveMaxTop2) break;
                 bool add = true;
                 if (e.GapOpens != 0)
                     foreach (var h in hits)
@@ -166,7 +413,7 @@ public sealed partial class BwaMemIndex
                 if (add)
                 {
                     // gap_shadow
-                    long x = l - k + 1, max = 2 * _lPac;
+                    long x = unchecked((int)(l - k + 1)), max = 2 * _lPac;
                     for (int a = 0, j = 0; a < e.LastDiff; ++a)
                     {
                         if (width[a] > x) width[a] -= x;
@@ -177,7 +424,7 @@ public sealed partial class BwaMemIndex
                         }
                     }
 
-                    hits.Add(new AlnHit(e.Mismatches, e.GapOpens, e.GapExtensions, e.Insertions, e.Deletions, k, l, score));
+                    hits.Add(new BwaAlnHit(e.Mismatches, e.GapOpens, e.GapExtensions, e.Insertions, e.Deletions, k, l, score));
                 }
 
                 continue;
@@ -189,18 +436,21 @@ public sealed partial class BwaMemIndex
             bool allowDiff = true, allowM = true;
             if (i > 0)
             {
-                int ii = unchecked(i - (len - seedLength));
                 if (bid[i - 1] > m - 1) allowDiff = false;
                 else if (bid[i - 1] == m - 1 && bid[i] == m - 1 && width[i - 1] == width[i]) allowM = false;
-                if (seedWidth != null && ii > 0)
+                if (seedWidth != null)
                 {
-                    if (seedBid![ii - 1] > mSeed - 1) allowDiff = false;
-                    else if (seedBid[ii - 1] == mSeed - 1 && seedBid[ii] == mSeed - 1 && seedWidth[ii - 1] == seedWidth[ii]) allowM = false;
+                    int ii = i - (len - seedLength);
+                    if (ii > 0)
+                    {
+                        if (seedBid![ii - 1] > mSeed - 1) allowDiff = false;
+                        else if (seedBid[ii - 1] == mSeed - 1 && seedBid[ii] == mSeed - 1 && seedWidth[ii - 1] == seedWidth[ii]) allowM = false;
+                    }
                 }
             }
 
-            int tmp = e.GapOpens + e.GapExtensions;
-            if (allowDiff && i >= AlnIndelEndSkip + tmp && len - i >= AlnIndelEndSkip + tmp)
+            int tmp = o.LogGapPenalty ? System.Numerics.BitOperations.Log2((uint)Math.Max(1, e.GapExtensions + e.GapOpens)) / 2 + 1 : e.GapOpens + e.GapExtensions;
+            if (allowDiff && i >= o.IndelEndSkip + tmp && len - i >= o.IndelEndSkip + tmp)
             {
                 if (e.State == StateM)
                 {
@@ -217,10 +467,10 @@ public sealed partial class BwaMemIndex
                 }
                 else if (e.State == StateI)
                 {
-                    if (e.GapExtensions < AlnMaxGapExtend)
+                    if (e.GapExtensions < maxGape)
                         Push(i, k, l, e.Mismatches, e.GapOpens, e.GapExtensions + 1, e.Insertions + 1, e.Deletions, StateI, true);
                 }
-                else if (e.GapExtensions < AlnMaxGapExtend && (e.GapExtensions + e.GapOpens < maxDiff || occ < AlnMaxDelOcc))
+                else if (e.GapExtensions < maxGape && (e.GapExtensions + e.GapOpens < maxDiff || occ < o.MaxDeletionOccurrences))
                 {
                     for (int j = 0; j != 4; ++j)
                     {
@@ -254,191 +504,145 @@ public sealed partial class BwaMemIndex
         return hits;
     }
 
-    private sealed class AlnRead
+    // ------------------------------------------------------------------ reads (bwa_read_seq)
+
+    /// <summary><c>bwt_multi1_t</c>.</summary>
+    private sealed class AlnMulti
     {
-        public required string Name;
-        public required byte[] Forward;
-        public string? Quality;
-        public List<AlnHit> Hits = [];
-        public bool Mapped;
-        public int Mismatches, GapOpens, RefShift, Mapq;
-        public int Top1, Top2;
-        public long Row, Position;
+        public long Position;
         public bool Reverse;
+        public int Gaps, Mismatches, RefShift;
+        public List<(int Length, int Op)>? Cigar;
     }
 
-    /// <summary>
-    /// <c>bwa aln target - | bwa samse target - reads</c> (BWA 0.7.17, default options: <c>-n 0.04 -o 1 -e -1 -i 5 -d 10 -l 32 -k 2 -M 3 -O 11 -E 4</c>, <c>samse -n 3</c>)
-    /// for single-end reads: the SAM records (no header; see <see cref="SamHeader"/>) with <c>QNAME FLAG RNAME POS MAPQ CIGAR * 0 0 SEQ QUAL</c>, without the optional fields
-    /// (<c>XT NM X0 X1 XM XO XG MD XA</c>). A trailing <c>/1</c> or <c>/2</c> of a name is removed, as <c>bwa</c> does.
-    /// </summary>
-    /// <param name="reads">Name, bases and FASTQ quality (null = FASTA), in file order (the <c>drand48</c> choice among equally good hits depends on it).</param>
-    public IReadOnlyList<string> AlignAlnSamse(IReadOnlyList<(string Name, string Sequence, string? Quality)> reads)
+    /// <summary><c>bwa_seq_t</c>.</summary>
+    private sealed class AlnSeq
+    {
+        public required string Name;
+        public required byte[] Bases;       // the whole read (after the barcode), forward, nt4
+        public string? Quality;
+        public string Barcode = "";
+        public int Length, FullLength, ClipLength;
+        public int Type, Mismatches, GapOpens, GapExtensions, RefShift, Mapq, SeQ, ExtraFlag, Top1, Top2, Edit;
+        public long Row, Position;
+        public bool Reverse;
+        public List<(int Length, int Op)>? Cigar;
+        public string Md = "";
+        public List<AlnMulti> Multi = [];
+
+        /// <summary>The first <see cref="Length"/> bases, reverse-complemented when <paramref name="reverse"/>.</summary>
+        public byte[] Oriented(bool reverse)
+        {
+            var s = Bases[..Length];
+            if (reverse)
+            {
+                Array.Reverse(s);
+                for (int i = 0; i < s.Length; i++) s[i] = (byte)(s[i] > 3 ? 4 : 3 - s[i]);
+            }
+
+            return s;
+        }
+    }
+
+    private static List<AlnSeq> AlnReadSequences(IReadOnlyList<BwaMemRead> reads, BwaAlnOptions o)
     {
         ArgumentNullException.ThrowIfNull(reads);
-        var list = new List<AlnRead>(reads.Count);
-        foreach (var (name, sequence, quality) in reads)
+        var list = new List<AlnSeq>(reads.Count);
+        foreach (var read in reads)
         {
-            if (string.IsNullOrEmpty(sequence)) throw new ArgumentException("reads: empty sequence.", nameof(reads));
-            var forward = new byte[sequence.Length];
-            for (int i = 0; i < sequence.Length; i++) forward[i] = (byte)Nt4(sequence[i]);
-            string n = name.Length > 2 && name[^2] == '/' && name[^1] is '1' or '2' ? name[..^2] : name;
-            list.Add(new AlnRead { Name = n, Forward = forward, Quality = quality });
+            ArgumentNullException.ThrowIfNull(read);
+            ArgumentNullException.ThrowIfNull(read.Name);
+            if (string.IsNullOrEmpty(read.Sequence)) throw new ArgumentException("reads: empty sequence.", nameof(reads));
+            string sequence = read.Sequence;
+            string? quality = string.IsNullOrEmpty(read.Quality) ? null : read.Quality;
+            if (quality != null && quality.Length != sequence.Length) throw new ArgumentException($"reads: the quality of '{read.Name}' has another length than its sequence.", nameof(reads));
+            bool fastx = o.Bam == null; // bwa_read_bam applies none of -Y, -I, -B and keeps the names
+            if (fastx && o.CasavaFilter && read.Comment is { Length: > 0 } comment)
+            {
+                int colon = comment.IndexOf(':');
+                if (colon >= 0 && colon + 1 < comment.Length && comment[colon + 1] == 'Y') continue;
+            }
+
+            if (fastx && o.Illumina13Qualities && quality != null) quality = string.Concat(quality.Select(c => (char)(c - 31)));
+            int barcodeLength = fastx ? o.BarcodeLength : 0;
+            if (sequence.Length <= barcodeLength) continue;
+            string barcode = "";
+            if (barcodeLength > 0)
+            {
+                barcode = string.Create(barcodeLength, (sequence, quality), static (chars, x) =>
+                {
+                    for (int i = 0; i < chars.Length; i++)
+                        chars[i] = x.quality != null && x.quality[i] - 33 < 13 ? char.ToLowerInvariant(x.sequence[i]) : char.ToUpperInvariant(x.sequence[i]);
+                });
+                sequence = sequence[barcodeLength..];
+                quality = quality?[barcodeLength..];
+            }
+
+            var bases = new byte[sequence.Length];
+            for (int i = 0; i < sequence.Length; i++) bases[i] = (byte)Nt4(sequence[i]);
+            string name = fastx && read.Name.Length > 2 && read.Name[^2] == '/' && read.Name[^1] is '1' or '2' ? read.Name[..^2] : read.Name;
+            var seq = new AlnSeq { Name = name, Bases = bases, Quality = quality, Barcode = barcode, Length = bases.Length, FullLength = bases.Length, ClipLength = bases.Length };
+            if (o.TrimQuality >= 1 && quality != null)
+            {
+                // bwa_trim_read
+                int s = 0, max = 0, maxLength = seq.Length;
+                for (int l = seq.Length - 1; l >= AlnMinTrimmedLength; --l)
+                {
+                    s += o.TrimQuality - (quality[l] - 33);
+                    if (s < 0) break;
+                    if (s > max) { max = s; maxLength = l; }
+                }
+
+                seq.Length = seq.ClipLength = maxLength;
+            }
+
+            list.Add(seq);
         }
 
-        // bwa aln: per chunk, the stacks are sized for the longest read
+        return list;
+    }
+
+    // ------------------------------------------------------------------ bwa aln
+
+    /// <summary>
+    /// <c>bwa aln</c> (BWA 0.7.17): the suffix array intervals of the best hits of every read. Reads that <c>-B</c> or <c>-Y</c> drop have no entry.
+    /// </summary>
+    /// <param name="reads">Name, bases, FASTQ quality (<c>null</c> = FASTA) and comment, in file order.</param>
+    /// <param name="options">Options (<c>null</c> = the defaults of the program).</param>
+    public BwaSai AlignAln(IReadOnlyList<BwaMemRead> reads, BwaAlnOptions? options = null)
+    {
+        var o = options ?? new BwaAlnOptions();
+        o.Validate();
+        var list = AlnReadSequences(reads, o);
+        var result = new List<IReadOnlyList<BwaAlnHit>>(list.Count);
+        var seedWidth = new long[o.SeedLength + 1];
+        var seedBid = new int[o.SeedLength + 1];
         for (int from = 0; from < list.Count; from += AlnChunk)
         {
+            // the stacks are sized for the longest read of the chunk
             int to = Math.Min(list.Count, from + AlnChunk);
             int maxLength = 0;
-            for (int r = from; r < to; r++) maxLength = Math.Max(maxLength, list[r].Forward.Length);
-            int chunkDiff = AlnMaxDiff(maxLength), maxGapOpen = Math.Min(AlnMaxGapOpen, chunkDiff);
-            var stacks = new Stack<AlnEntry>[(chunkDiff + 1) * AlnMismatch + (maxGapOpen + 1) * AlnGapOpen + (AlnMaxGapExtend + 1) * AlnGapExtend];
+            for (int r = from; r < to; r++) maxLength = Math.Max(maxLength, list[r].Length);
+            int chunkDiff = AlnReadMaxDiff(o, maxLength), maxGapOpen = Math.Min(o.MaxGapOpens, chunkDiff);
+            long size = (long)(chunkDiff + 1) * o.MismatchPenalty + (long)(maxGapOpen + 1) * o.GapOpenPenalty + (long)(o.EffectiveMaxGapExtensions + 1) * o.GapExtensionPenalty;
+            var stacks = new Stack<AlnEntry>[checked((int)size)];
             for (int i = 0; i < stacks.Length; i++) stacks[i] = new Stack<AlnEntry>();
-            var seedWidth = new long[AlnSeedLength + 1];
-            var seedBid = new int[AlnSeedLength + 1];
             for (int r = from; r < to; r++)
             {
                 var read = list[r];
-                int len = read.Forward.Length;
-                var reversed = (byte[])read.Forward.Clone();
+                int len = read.Length;
+                var reversed = read.Bases[..len];
                 Array.Reverse(reversed);
                 var width = new long[len + 1];
                 var bid = new int[len + 1];
                 AlnWidth(reversed, width, bid);
-                bool seeded = len > AlnSeedLength;
-                if (seeded) AlnWidth(reversed.AsSpan(len - AlnSeedLength, AlnSeedLength), seedWidth, seedBid);
-                for (int i = 0; i < len; i++) reversed[i] = (byte)(reversed[i] > 3 ? 4 : 3 - reversed[i]);
-                read.Hits = AlnMatchGap(reversed, width, bid, seeded ? seedWidth : null, seeded ? seedBid : null, AlnMaxDiff(len), maxGapOpen, stacks);
+                bool seeded = len > o.SeedLength;
+                if (seeded) AlnWidth(reversed.AsSpan(len - o.SeedLength, o.SeedLength), seedWidth, seedBid);
+                result.Add(AlnMatchGap(read.Oriented(true), width, bid, seeded ? seedWidth : null, seeded ? seedBid : null, o, AlnReadMaxDiff(o, len), maxGapOpen,
+                    o.SeedLength, stacks));
             }
         }
 
-        // bwa samse: srand48(bns->seed = 11), bwa_aln2seq_core in read order
-        ulong random = (11UL << 16) | 0x330EUL;
-        double Drand48()
-        {
-            random = (random * 0x5DEECE66DUL + 0xBUL) & 0xFFFFFFFFFFFFUL;
-            return random / 281474976710656.0;
-        }
-
-        foreach (var read in list)
-        {
-            if (read.Hits.Count == 0) continue;
-            int best = read.Hits[0].Score, count = 0, i;
-            for (i = 0; i < read.Hits.Count; ++i)
-            {
-                var p = read.Hits[i];
-                if (p.Score > best) break;
-                if (Drand48() * (p.L - p.K + 1 + count) > count)
-                {
-                    read.Mismatches = p.Mismatches;
-                    read.GapOpens = p.GapOpens;
-                    read.RefShift = p.Deletions - p.Insertions;
-                    read.Row = p.K + (long)((p.L - p.K + 1) * Drand48());
-                }
-
-                count = unchecked(count + (int)(p.L - p.K + 1));
-            }
-
-            read.Top1 = count;
-            for (; i < read.Hits.Count; ++i) count = unchecked(count + (int)(read.Hits[i].L - read.Hits[i].K + 1));
-            read.Top2 = count - read.Top1;
-            read.Mapped = true;
-        }
-
-        var lines = new List<string>(list.Count);
-        var matrix = BwaMemKsw.FillScoreMatrix(1, 3);
-        foreach (var read in list)
-        {
-            int len = read.Forward.Length;
-            var cigar = new List<(int Length, int Op)>();
-            var reverseStrand = new byte[len];
-            for (int i = 0; i < len; i++) reverseStrand[i] = (byte)(read.Forward[len - 1 - i] > 3 ? 4 : 3 - read.Forward[len - 1 - i]);
-            if (read.Mapped)
-            {
-                // bwa_approx_mapQ and bwa_sa2pos
-                int maxDiff = AlnMaxDiff(len);
-                if (read.Top1 == 0) read.Mapq = 23;
-                else if (read.Top1 > 1) read.Mapq = 0;
-                else if (read.Mismatches == maxDiff) read.Mapq = 25;
-                else if (read.Top2 == 0) read.Mapq = 37;
-                else
-                {
-                    int log = (int)(4.343 * Math.Log(Math.Min(read.Top2, 255)) + 0.5);
-                    read.Mapq = 23 < log ? 0 : 23 - log;
-                }
-
-                int refLength = len + read.RefShift;
-                long position = SuffixArrayAt(read.Row);
-                if (position < _lPac && _lPac < position + refLength) read.Mapped = false; // bridges the two strands
-                else
-                {
-                    bool isReverseHalf = position >= _lPac;
-                    if (isReverseHalf) position = 2 * _lPac - 1 - position;
-                    read.Reverse = !isReverseHalf;
-                    if (isReverseHalf) position = position + 1 < refLength ? 0 : position - refLength + 1;
-                    read.Position = position;
-                    if (read.GapOpens != 0) AlnRefine(read, read.Reverse ? reverseStrand : read.Forward, matrix, cigar);
-                }
-            }
-
-            var sb = new StringBuilder(read.Name);
-            string Sequence(bool reverse)
-            {
-                var s = reverse ? reverseStrand : read.Forward;
-                return string.Create(len, s, static (chars, bases) =>
-                {
-                    for (int i = 0; i < chars.Length; i++) chars[i] = "ACGTN"[Math.Min((int)bases[i], 4)];
-                });
-            }
-
-            if (read.Mapped)
-            {
-                long end = read.Position;
-                if (cigar.Count == 0) end += len;
-                else
-                    foreach (var (length, op) in cigar)
-                        if (op is 0 or 2) end += length;
-                int rid = Pos2Rid(read.Position);
-                int flag = 0;
-                if (end - _offsets[rid] > _lengths[rid]) flag |= 4; // the alignment bridges two reference sequences
-                if (read.Reverse) flag |= 16;
-                sb.Append('\t').Append(flag).Append('\t').Append(_names[rid]).Append('\t').Append((int)(read.Position - _offsets[rid] + 1)).Append('\t').Append(read.Mapq).Append('\t');
-                if (cigar.Count == 0) sb.Append(len).Append('M');
-                else
-                    foreach (var (length, op) in cigar) sb.Append(length).Append("MIDS"[op]);
-                sb.Append("\t*\t0\t0\t");
-            }
-            else sb.Append("\t4\t*\t0\t0\t*\t*\t0\t0\t");
-
-            bool flip = read.Mapped && read.Reverse;
-            sb.Append(Sequence(flip)).Append('\t');
-            if (read.Quality == null) sb.Append('*');
-            else if (flip) sb.Append(read.Quality.Reverse().ToArray());
-            else sb.Append(read.Quality);
-            lines.Add(sb.ToString());
-        }
-
-        return lines;
-    }
-
-    /// <summary><c>bwa_refine_gapped_core</c>: the CIGAR of a gapped hit by global alignment (1/3/5/1), terminal insertions soft-clipped, terminal deletions removed.</summary>
-    private void AlnRefine(AlnRead read, byte[] query, sbyte[] matrix, List<(int Length, int Op)> cigar)
-    {
-        int len = query.Length;
-        long begin = read.Position, end = begin + len + read.RefShift;
-        if (end > _lPac || end <= begin) throw new InvalidOperationException("bwa samse: a gapped alignment runs past the end of the reference.");
-        var target = new byte[end - begin];
-        for (long k = begin; k < end; k++) target[k - begin] = PacBase(k);
-        int w = (int)(Math.Abs(target.Length - len) * 1.5);
-        BwaMemKswAlign.Global(len, query, target.Length, target, 5, matrix, 5, 1, 5, 1, Math.Max(50, w), cigar);
-        if (cigar[^1].Op == 1) cigar[^1] = (cigar[^1].Length, 3);
-        if (cigar[0].Op == 1) cigar[0] = (cigar[0].Length, 3);
-        if (cigar[^1].Op == 2) cigar.RemoveAt(cigar.Count - 1);
-        if (cigar[0].Op == 2)
-        {
-            read.Position += cigar[0].Length;
-            cigar.RemoveAt(0);
-        }
+        return new BwaSai(o, result);
     }
 }

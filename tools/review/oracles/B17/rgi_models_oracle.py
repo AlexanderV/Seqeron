@@ -83,7 +83,8 @@ def case():
             seq = model["seq"]
         else:
             seq = derive(model, AA, [0, 0.01, 0.04, 0.15, 0.35], [0, 0, 0.01, 0.04])
-        proteins.append([f"q{j}", seq])
+        # a trailing stop, as Prodigal writes it: part of the blastp query (query composition and length).
+        proteins.append([f"q{j}", seq + ("*" if random.random() < 0.3 else "")])
 
     for i in range(random.randint(1, 3)):
         seq = rnd(random.randint(100, 700), "ACGT")

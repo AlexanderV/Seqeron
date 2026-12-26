@@ -31,8 +31,8 @@ seed; they agree with the R package within its own run-to-run spread.
 | `monteCarloSamples` | Monte-Carlo Dirichlet instances per sample (default 128). |
 | `denominator` | Log-ratio denominator (default all = CLR). |
 | `paired` | Paired design: sample i of condition 1 pairs with sample i of condition 2. |
-| `gamma` | Scale uncertainty of ALDEx2's default scale model; omit for none. The denominator is then not used. |
-| `denominatorTaxa` | Taxa forming the denominator; overrides denominator. |
+| `gamma` | Scale uncertainty of ALDEx2's default scale model; omit for none. No denominator is then used (denominator and denominatorTaxa are rejected). |
+| `denominatorTaxa` | Taxa forming the denominator, instead of denominator (a non-default denominator is then rejected). |
 | `seed` | Seed of the Monte-Carlo draws (default 1). |
 
 Each `AbundanceSample` wraps an `items` array of `{ name, fraction }`; `fraction` holds the integer read count.
@@ -63,6 +63,8 @@ The C# API additionally takes own scale samples (`Aldex2Options.ScaleSamples`, A
 Fewer than 2 samples in a condition, unequal sample numbers in a paired design, non-integer or negative
 counts, fewer than 2 taxa with reads, an unknown denominator, and (as ALDEx2) an `iqlr` / `lvha`
 selection of 5 or fewer taxa are rejected.
+
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `denominatorTaxa` with `gamma`; a non-default `denominator` with `gamma` or `denominatorTaxa`.
 
 ## References
 

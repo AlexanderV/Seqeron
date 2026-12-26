@@ -6,6 +6,9 @@ namespace Seqeron.Genomics.Alignment;
 /// statistics (<see cref="BlastCompositionRedo.RedoOneProteinMatch"/>), optional SEG filtering of the query
 /// (<see cref="BlastSeg"/>) and Spouge E-values over the whole database (<see cref="BlastStatistics.SpougeEValue"/>).
 /// All HSPs of every subject are returned.
+/// As <c>blastp</c>, a search with <c>-evalue</c> at most 10 runs the preliminary gapped stage in its restricted form
+/// (<c>restricted_align</c>), so the HSPs reported for a small <see cref="Options.MaxEValue"/> are not always those of a
+/// larger one filtered by E-value.
 /// </summary>
 /// <remarks>
 /// The defaults are those of the <c>blastp</c> command line: <c>-evalue 10 -threshold 11 -window_size 40 -comp_based_stats 2
@@ -24,6 +27,16 @@ public static class BlastProteinSearch
         /// <summary><c>-seg yes</c>: the low-complexity segments of the query (SEG 12 2.2 2.5) are replaced by X and
         /// not seeded (default no).</summary>
         public bool SegFilterQuery { get; init; }
+
+        /// <summary><c>-soft_masking true</c>: the segments found by <see cref="SegFilterQuery"/> are only left out of the word
+        /// lookup table; the statistics, extensions and alignments use the unmasked query (default false: hard masking, as
+        /// <c>blastp</c>). Without <see cref="SegFilterQuery"/> it has no effect.</summary>
+        public bool SoftMasking { get; init; }
+
+        /// <summary><c>-use_sw_tback</c>: the final alignments of a subject selected by the word-seeded preliminary search are
+        /// Smith-Waterman alignments (<see cref="BlastCompositionRedo.ProteinQuery"/>): one if the subject has one preliminary
+        /// HSP, else successive non-overlapping ones (default no).</summary>
+        public bool SmithWatermanTraceback { get; init; }
 
         /// <summary><c>-evalue</c>: largest reported E-value (default 10).</summary>
         public double MaxEValue { get; init; } = 10.0;
@@ -136,8 +149,10 @@ public static class BlastProteinSearch
                     new SegOptions { Compatibility = SegCompatibility.BlastPlus })
                 : [];
             char[] residues = query.ToCharArray();
-            foreach (var (begin, end) in segments)
-                Array.Fill(residues, 'X', begin, end - begin + 1);
+            if (!options.SoftMasking)
+                foreach (var (begin, end) in segments)
+                    Array.Fill(residues, 'X', begin, end - begin + 1);
+            // blast_setup.c BLAST_MainSetUp: with mask_at_hash the query keeps its residues and only the lookup segments shrink
             string masked = segments.Count == 0 ? query : new string(residues);
             var excluded = new bool[query.Length];
             foreach (var (begin, end) in segments)
@@ -147,12 +162,14 @@ public static class BlastProteinSearch
             // BlastHitSavingParametersUpdate: comp_based_stats 2/3 stretch the preliminary E-value by 5
             double stretch = mode is BlastCompositionAdjustment.Mode.Conditional or BlastCompositionAdjustment.Mode.Unconditional ? 5.0 : 1.0;
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, BlastProteinExtension.BlastSeqSrcMinLength,
-                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked), stretch);
+                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked, onlyStandardResidues: false), stretch);
             var index = wordLength == BlastProteinExtension.WordSize ? BuildLookup(masked, excluded, options.NeighborhoodThreshold) : null;
             var compressed = index is null ? BlastCompressedWords.BuildLookup(masked, excluded, options.CompressedThreshold) : null;
             var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             byte[] queryCodes = BlastProteinExtension.Codes(query);
+
+            var smithWaterman = options.SmithWatermanTraceback ? new BlastCompositionRedo.ProteinQuery(masked, mode) : null;
 
             var subjects = new List<(double EValue, int Score, int Index, List<Hit> Hits)>();
             for (int s = 0; s < _sequences.Length; s++)
@@ -163,14 +180,40 @@ public static class BlastProteinSearch
 
                 var wordHits = index is null ? BlastCompressedWords.WordHits(subject, compressed!) : WordHits(subject, index);
                 var preliminary = BlastProteinExtension.PreliminaryFrame(masked, subject, 0, wordHits,
-                    options.TwoHitWindow, parameters, wordLength);
+                    options.TwoHitWindow, parameters, wordLength,
+                    restrictedAlignment: options.MaxEValue <= BlastProteinExtension.RestrictedAlignmentWorstEValue);
                 preliminary.RemoveAll(h => BlastStatistics.SpougeEValue(h.Score, spouge, query.Length, subject.Length, databaseLength)
                     > options.MaxEValue * stretch);
                 if (preliminary.Count == 0)
                     continue;
 
                 var hits = new List<Hit>();
-                if (mode == BlastCompositionAdjustment.Mode.None)
+                if (smithWaterman is not null)
+                {
+                    var best = preliminary.Order(Comparer<BlastProteinExtension.Hsp>.Create(BlastProteinExtension.CompareByScore)).First();
+                    var seed = new BlastCompositionRedo.ProteinAlignmentResult(best.Score, best.QStart, best.QEnd - 1,
+                        best.SStart, best.SEnd - 1, 0, 0);
+                    // Blast_RedoOneMatchSmithWaterman: the Karlin-Altschul E-value over the effective search space
+                    foreach (var (a, operations) in smithWaterman.Traceback(subject, seed,
+                        score => BlastStatistics.EValue(score, gapped, query.Length, databaseLength, _sequences.Length) < options.MaxEValue,
+                        preliminary.Count > 1))
+                    {
+                        double eValue = BlastStatistics.SpougeEValue(a.Score, spouge, query.Length, subject.Length, databaseLength);
+                        if (eValue > options.MaxEValue)
+                            continue;
+                        var h = new BlastProteinExtension.Hsp
+                        {
+                            QStart = a.QueryStart,
+                            QEnd = a.QueryEnd + 1,
+                            SStart = a.SubjectStart,
+                            SEnd = a.SubjectEnd + 1,
+                            Subject = BlastProteinExtension.Codes(subject),
+                            Script = RunLengths(operations),
+                        };
+                        Add(h, a.ReportedScore, eValue);
+                    }
+                }
+                else if (mode == BlastCompositionAdjustment.Mode.None)
                 {
                     foreach (var h in BlastProteinExtension.Traceback(masked, preliminary, parameters))
                     {
@@ -227,6 +270,20 @@ public static class BlastProteinSearch
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
         }
 
+        private static List<(byte Op, int Count)> RunLengths(List<byte> operations)
+        {
+            var script = new List<(byte Op, int Count)>();
+            foreach (byte op in operations)
+            {
+                if (script.Count > 0 && script[^1].Op == op)
+                    script[^1] = (op, script[^1].Count + 1);
+                else
+                    script.Add((op, 1));
+            }
+
+            return script;
+        }
+
         private static void Validate(Options options)
         {
             if (!(options.MaxEValue > 0))
@@ -248,7 +305,7 @@ public static class BlastProteinSearch
         // blast_aalookup.c: every subject word that scores at least T against a query word points to the query offset; a query
         // word whose self-score is below T is also indexed for its exact matches. Words overlapping a filtered segment are not
         // indexed (BLAST_ComplementMaskLocations).
-        private static List<int>?[] BuildLookup(string query, bool[] excluded, int threshold)
+        internal static List<int>?[] BuildLookup(string query, bool[] excluded, int threshold)
         {
             int letters = ProteinAligner.Labels.Length;
             var index = new List<int>?[letters * letters * letters];

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FilterByCoverage",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L37",
   "description": "methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with coverage >= loCount and < hiCount; loPerc / hiPerc (0..100, R quantile type 7 of the sample's coverage) override the count cut-offs. Use hiPerc (e.g. 99.9) to remove PCR-duplicate artefacts and loCount (e.g. 10) for better statistics. Sites of coverage 0 are dropped when any cut-off is given.",
   "inputSchema": {
     "type": "object",

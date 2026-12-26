@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bwa_index",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BwaMemIndex.Save",
+  "docRef": "Seqeron.Genomics.Alignment/BwaMemIndexFiles.cs",
+  "description": "Builds the index of `bwa index` 0.7.17 and writes PREFIX.amb, .ann, .bwt, .pac and .sa on the server, byte for byte as the program does (existing files are overwritten). The reference is referenceFasta or referenceNames / referenceSequences. The index is built in memory: intended for references up to a few hundred megabases at most.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "prefix": {
+        "type": "string",
+        "description": "Index prefix to write (bwa index -p)."
+      },
+      "referenceFasta": {
+        "type": "string",
+        "description": "FASTA file of the reference on the server (plain or gzip); omit with inline sequences.",
+        "default": null
+      },
+      "referenceNames": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference names, one per sequence.",
+        "default": null
+      },
+      "referenceSequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Reference sequences.",
+        "default": null
+      },
+      "referenceComments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "FASTA header comment of each sequence (inline sequences only).",
+        "default": null
+      }
+    },
+    "required": [
+      "prefix"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array"
+      },
+      "sequences": {
+        "type": "integer"
+      },
+      "length": {
+        "type": "integer"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "No reference, both inline sequences and referenceFasta, an empty sequence, a name with white space, or a path that cannot be read or written"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Index one sequence",
+      "input": {
+        "prefix": "ref",
+        "referenceNames": [
+          "c1"
+        ],
+        "referenceSequences": [
+          "ACGTACGGTCAGTTCAGGATCCATGACGATGACCAGTAGGACCAGTTAACGGATGCATGCCCGGGTTTAAACGATCGATCGTAGCTAGCTAGG"
+        ]
+      },
+      "output": {
+        "files": [
+          "ref.amb",
+          "ref.ann",
+          "ref.bwt",
+          "ref.pac",
+          "ref.sa"
+        ],
+        "sequences": 1,
+        "length": 93
+      }
+    }
+  ]
+}

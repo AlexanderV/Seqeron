@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -172,11 +173,17 @@ public static partial class SequenceIO
     /// Parses the alignment lines of a SAM file. The header is validated and not returned
     /// (use <see cref="ReadSam"/> to get it).
     /// </summary>
+    /// <returns>The records, read once from <paramref name="reader"/> as they are enumerated (see <see cref="ReadSam"/>).</returns>
     /// <exception cref="FormatException">A header or alignment line violates SAMv1 (nothing is skipped silently).</exception>
     public static IEnumerable<SamRecord> ParseSam(TextReader reader)
     {
-        foreach (var record in ReadSam(reader).Records)
-            yield return record;
+        return new SamRecordStream(HeaderAndRecords());
+
+        IEnumerable<SamRecord> HeaderAndRecords()
+        {
+            foreach (var record in ReadSam(reader).Records)
+                yield return record;
+        }
     }
 
     /// <summary>
@@ -194,6 +201,10 @@ public static partial class SequenceIO
     /// Every line is validated against the SAMv1 field grammar and ranges; if the header has @SQ lines,
     /// RNAME and RNEXT must name one of them.
     /// </summary>
+    /// <returns>
+    /// The header and the records. The records can be enumerated once, because the reader cannot go back; a second
+    /// enumeration throws <see cref="InvalidOperationException"/>. <c>ToList()</c> keeps them for repeated use.
+    /// </returns>
     /// <exception cref="FormatException">A line violates SAMv1; the message gives the line number.</exception>
     public static (SamHeader Header, IEnumerable<SamRecord> Records) ReadSam(TextReader reader)
     {
@@ -213,7 +224,19 @@ public static partial class SequenceIO
             lines.Add(header);
         }
 
-        return (new SamHeader(lines), ReadSamRecords(reader, line, lineNumber, check.References));
+        return (new SamHeader(lines), new SamRecordStream(ReadSamRecords(reader, line, lineNumber, check.References)));
+    }
+
+    /// <summary>Records that come from a reader: a second enumeration would find the reader at its end.</summary>
+    private sealed class SamRecordStream(IEnumerable<SamRecord> records) : IEnumerable<SamRecord>
+    {
+        private int _isStarted;
+
+        public IEnumerator<SamRecord> GetEnumerator() => Interlocked.Exchange(ref _isStarted, 1) == 0
+            ? records.GetEnumerator()
+            : throw new InvalidOperationException("The SAM records are read once from the reader; call ToList() on them to use them more than once.");
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static IEnumerable<SamRecord> ReadSamRecords(

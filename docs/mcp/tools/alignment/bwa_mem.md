@@ -1,6 +1,6 @@
 # bwa_mem
 
-Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
+Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header ends with the @PG line of bwa (CL only when commandLine is given). Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 
 ## Description
 
-Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
+Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header ends with the @PG line of bwa (CL only when commandLine is given). Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Core Documentation Reference
 
@@ -27,7 +27,7 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 |-----------|------|----------|-------------|
 | `referenceNames` | array | Yes | Reference names (SN), one per sequence; [] with indexPrefix. |
 | `referenceSequences` | array | Yes | Reference sequences; [] with indexPrefix. |
-| `reads` | array | Yes | Reads (mate 1 when reads2 is given). |
+| `reads` | array | No | Reads (mate 1 when reads2 is given); omit with readsFile. (default: null) |
 | `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. (default: null) |
 | `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... (default: null) |
 | `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null) |
@@ -58,6 +58,10 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 | `comments2` | array | No | Comments of reads2. (default: null) |
 | `maxXaHits` | integer | No | -h INT: output all near-best hits in XA when there are at most this many (default 5). (default: null) |
 | `maxXaHitsAlt` | integer | No | -h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). (default: null) |
+| `referenceFasta` | string | No | FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences / referenceComments. (default: null) |
+| `readsFile` | string | No | FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments. (default: null) |
+| `reads2File` | string | No | FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2. (default: null) |
+| `commandLine` | string | No | The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field. (default: null) |
 
 ## Output Schema
 
@@ -86,5 +90,5 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 **Output**
 
 ```json
-{"header": ["@SQ\tSN:r\tLN:42"], "records": [{"readIndex": 0, "mate": 0, "flag": 4, "referenceName": "*", "position": 0, "mapq": 0, "cigar": "*", "mateReferenceName": "*", "matePosition": 0, "templateLength": 0, "sequence": "ACGTACGTNN", "quality": "*", "alignmentScore": 0, "suboptimalScore": 0, "sam": "read1\t4\t*\t0\t0\t*\t*\t0\t0\tACGTACGTNN\t*\tAS:i:0\tXS:i:0"}]}
+{"header": ["@SQ\tSN:r\tLN:42", "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188"], "records": [{"readIndex": 0, "mate": 0, "flag": 4, "referenceName": "*", "position": 0, "mapq": 0, "cigar": "*", "mateReferenceName": "*", "matePosition": 0, "templateLength": 0, "sequence": "ACGTACGTNN", "quality": "*", "alignmentScore": 0, "suboptimalScore": 0, "sam": "read1\t4\t*\t0\t0\t*\t*\t0\t0\tACGTACGTNN\t*\tAS:i:0\tXS:i:0"}]}
 ```

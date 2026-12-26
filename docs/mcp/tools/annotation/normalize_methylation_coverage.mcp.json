@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.NormalizeCoverage",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L64",
   "description": "methylKit normalizeCoverage: scales every sample's coverage by max(x)/x, x = the sample's median (default) or mean coverage, rounding with R's round-half-to-even; methylated and unmethylated counts are rescaled and rounded separately, and a returned site carries coverage = methylated' + unmethylated'.",
   "inputSchema": {
     "type": "object",

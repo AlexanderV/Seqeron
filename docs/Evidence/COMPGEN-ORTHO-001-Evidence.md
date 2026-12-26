@@ -236,3 +236,18 @@ with `-z 5000000`, `-v` / `-b` = database size; pass 1 `-C3 -F"m S"`, pass 2 `-C
 with the earlier ranges forbidden, while they are significant and the preliminary search found more than one HSP.
 
 **Cross-checks (blastp 2.12.0):** Ortholog_Identification.md section 5.5.
+
+## Soft masking, final Smith-Waterman and segment coverage in the built-in search (2026-12-26)
+
+**Sources:** as above. `inparanoid.pl` 4.1 read again statically (Hieranoid copy, not executed): `do_blast_1pass` runs
+`blastall -F"m S" ... -z 5000000`, so the one-pass search is soft masked too. `blast_parser.pl`: the segment length of a
+pair is the sum of its accepted HSP lengths.
+
+**Change:** `FindOrthologsByAlignment` soft masks by default (`-F "m S" -s T`); InParanoid pass 1 and the one-pass search
+soft mask; `CombineHighScoringPairs` keeps the summed lengths of already combined hits (before, the second combination in
+`FindInParanoidGroupsFromHits` replaced them by the first-to-last span, so the 25 % segment coverage was too lenient).
+
+**Cross-check (BLAST+ 2.12.0, `protein_search_oracle.py`, 8 proteome pairs):** every HSP equal, unmasked and soft masked,
+X-drop and `-use_sw_tback` (5950, 5472, 6455, 5888); RBH 446, 444, 440, 438 pairs, none missed or extra; InParanoid groups
+442 = 442, identical members, scores and confidences (before the length fix: 445 built-in).
+

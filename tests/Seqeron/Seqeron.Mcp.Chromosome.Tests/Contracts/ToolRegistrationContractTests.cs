@@ -50,7 +50,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_spliced_protein_hits",
         "map_miniprot_protein",
         "find_suspicious_regions",
-        "find_syntenic_blocks_assemblies", "evaluate_assembly_reference",
+        "find_syntenic_blocks_assemblies", "evaluate_assembly_reference", "evaluate_assembly_metaquast",
         "nucmer_align_assemblies", "delta_filter_alignments",
         "dnadiff_assemblies", "compare_assemblies_minhash", "show_snps_assemblies",
         "find_synteny_blocks",

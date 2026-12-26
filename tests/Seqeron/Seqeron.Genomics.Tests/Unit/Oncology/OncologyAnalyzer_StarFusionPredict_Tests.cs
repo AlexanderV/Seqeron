@@ -305,6 +305,8 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
     {
         var unknown = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((c, _, _) => c == "chr1" ? "ACGT" : null)));
         Assert.That(unknown!.Message, Does.Contain("chr2"));
+        var unknownInIndex = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((c, _, _) => c == "chr1" ? "ACGT" : throw new KeyNotFoundException())));
+        Assert.That(unknownInIndex!.Message, Is.EqualTo(unknown.Message), "IndexedFasta.Fetch");
         var tooLong = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.PredictStarFusionCandidates([Parse(Line(21))], TwoGenes, new Options((_, _, _) => new string('A', 18))));
         Assert.That(tooLong!.Message, Does.Contain("18 bases for chr1:186-202"));
     }
@@ -503,6 +505,7 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
     [TestCase("""gene_id "G"; transcript_id "T"; ref_gene_id "E"; ref_gene_name "REF";""", "REF")]
     [TestCase("""gene_id "G"; transcript_id "T"; gene_name "";""", "G")]
     [TestCase("""gene_id "G"; transcript_id "T"; ref_gene_name "REF"; gene_name "OWN";""", "REF")]
+    [TestCase("""gene_id "G"; transcript_id "T"; gene_name ""; ref_gene_name "REF";""", "REF")]
     [TestCase("""gene_id "G"; transcript_id "T"; gene_name "OWN"; gene_name "SECOND";""", "OWN")]
     public void GeneSymbol_IsTheFirstAttributeThatEndsWithGeneName(string attributes, string symbol)
     {

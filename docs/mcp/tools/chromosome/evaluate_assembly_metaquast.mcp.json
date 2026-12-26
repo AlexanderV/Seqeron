@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "evaluate_assembly_metaquast",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MetaQuast.cs#L71",
+  "description": "metaQUAST with supplied references (metaquast.py -R): the references are combined (sequence names <reference>_<sequence>) and the assembly is evaluated against the combined reference (interspecies translocations, possibly misassembled contigs / possible misassemblies, ambiguity usage all), contigs are partitioned by the references they align to, every reference is evaluated with its own contigs, and the contigs aligned nowhere are listed; also the reference-by-reference interspecies-translocation matrix. Alignments are computed with the nucmer pipeline (combined run: all maximal matches, --maxmatch, so that sequence shared between genomes aligns to each) unless supplied (reference = combined sequence name; the per-reference runs then reuse them, like --reuse-combined-alignments). Defaults of metaquast: min identity 90, min contig 500, other QUAST thresholds as evaluate_assembly_reference. The reference search and download of metaQUAST (used only without -R) is not part of this tool.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "references": {
+        "type": "array",
+        "description": "Reference genomes {name, sequences: [{id, sequence}]}; names unique.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembly contigs/scaffolds.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "alignments": {
+        "type": "array",
+        "description": "Optional alignments to the combined reference {reference: '<name>_<sequence id>', contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "uniqueMapping": {
+        "type": "boolean",
+        "description": "QUAST --unique-mapping: do not use all alignments of ambiguously mapped contigs in the combined run (then ambiguityUsage applies).",
+        "default": false
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "QUAST --min-identity in percent (metaQUAST default 90).",
+        "default": 90.0
+      },
+      "minContig": {
+        "type": "integer",
+        "description": "QUAST --min-contig (default 500).",
+        "default": 500
+      },
+      "minAlignment": {
+        "type": "integer",
+        "description": "QUAST --min-alignment (default 65).",
+        "default": 65
+      },
+      "extensiveMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --extensive-mis-size (default 1000).",
+        "default": 1000
+      },
+      "localMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --local-mis-size (default 200).",
+        "default": 200
+      },
+      "scaffoldGapMaxSize": {
+        "type": "integer",
+        "description": "QUAST --scaffold-gap-max-size (default 10000).",
+        "default": 10000
+      },
+      "unalignedPartSize": {
+        "type": "integer",
+        "description": "QUAST --unaligned-part-size (default 500).",
+        "default": 500
+      },
+      "ambiguityUsage": {
+        "type": "string",
+        "description": "QUAST --ambiguity-usage none|one|all of the per-reference runs (and of the combined run with uniqueMapping); default one.",
+        "default": "one"
+      },
+      "circularReference": {
+        "type": "boolean",
+        "description": "Treat references as circular (QUAST prokaryote default true).",
+        "default": true
+      },
+      "strictNA": {
+        "type": "boolean",
+        "description": "QUAST --strict-NA.",
+        "default": false
+      },
+      "fragmented": {
+        "type": "boolean",
+        "description": "QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly.",
+        "default": false
+      },
+      "extend": {
+        "type": "boolean",
+        "description": "Use the nucmer anchor extension (real identity; default true) when alignments are computed.",
+        "default": true
+      }
+    },
+    "required": [
+      "references",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "references": {
+        "type": "array",
+        "description": "Reference names, sorted."
+      },
+      "sequenceNames": {
+        "type": "array",
+        "description": "{combinedName, reference, id} of the combined reference."
+      },
+      "combined": {
+        "type": "object",
+        "description": "Combined-reference report: the fields of evaluate_assembly_reference plus interspeciesTranslocations, scaffoldInterspeciesTranslocations, potentiallyMisassembledContigs, possibleMisassemblies."
+      },
+      "perReference": {
+        "type": "array",
+        "description": "{name, contigIds, report (null when no contig aligned), combinedCounts} per reference."
+      },
+      "interspeciesTranslocationsByPair": {
+        "type": "array",
+        "description": "Matrix in references order."
+      },
+      "intergenomicMisassembliesByReference": {
+        "type": "array",
+        "description": "Matrix row sum plus possible misassemblies."
+      },
+      "notAlignedContigIds": {
+        "type": "array",
+        "description": "Contigs without a used alignment to any reference."
+      }
+    }
+  }
+}

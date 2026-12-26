@@ -11,12 +11,14 @@ public static partial class SequenceAssembler
     /// </summary>
     internal sealed class SpadesGAligner
     {
-        private const int InternalLengthCutoff = 200;
+        // config.info pacbio_processor, and the values of rna_mode.info when rna is set
+        private readonly bool _rna;
+        private int InternalLengthCutoff => _rna ? 100 : 200;
         private const double CompressionCutoff = 0.6;
         private const double PathLimitStretching = 1.3;
         private const double PathLimitPressing = 0.7;
-        private const int MaxPathInDijkstra = 15000;
-        private const int MaxVertexInDijkstra = 2000;
+        private int MaxPathInDijkstra => _rna ? 5000 : 15000;
+        private int MaxVertexInDijkstra => _rna ? 1000 : 2000;
         private const int MaxContigsGapLength = 10000;
         private const int ShortSpuriousLength = 500;
         private const int SimilarityLength = 200;
@@ -25,9 +27,10 @@ public static partial class SequenceAssembler
         private readonly SpadesBwaMapper _mapper;
         private readonly Dictionary<(string, string), long> _distances = new();
 
-        public SpadesGAligner(SpadesDeGraph g, BwaLrand48 random)
+        public SpadesGAligner(SpadesDeGraph g, BwaLrand48 random, bool rna = false)
         {
             _g = g;
+            _rna = rna;
             _mapper = new SpadesBwaMapper(g, random, BwaMemOptions.SpadesPacBio, skipSecondary: false);
         }
 
@@ -79,7 +82,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>FilterShortAlignments</c>: hits longer than <c>internal_length_cutoff</c> that are not mostly covered by hits of comparable quality; otherwise the single best hit (length times quality).</summary>
-        private static List<Hit> FilterShort(List<Hit> hits)
+        private List<Hit> FilterShort(List<Hit> hits)
         {
             var res = new List<Hit>();
             var limits = new List<(long Pos, int Delta)>();
@@ -93,6 +96,7 @@ public static partial class SequenceAssembler
                 {
                     var b = hits[j];
                     if (i == j || !Intersect(a, b) || !(a.Quality * 0.7 < b.Quality)) continue;
+                    if (_rna && !UndirectedCloseInGraph(a.Edge, b.Edge)) continue;        // pacbio_processor.rna_filtering
                     limits.Add((Math.Max(a.InitStart, b.InitStart) - a.InitStart, 1));
                     limits.Add((Math.Min(a.InitEnd, b.InitEnd) - a.InitStart, -1));
                 }
@@ -121,6 +125,36 @@ public static partial class SequenceAssembler
             }
 
             return res;
+        }
+
+        /// <summary><c>UndirectedCloseInGraph</c>: a vertex of one edge is less than 1000 bases from a vertex of the other when edge directions are ignored (at most 500 vertices are visited).</summary>
+        private bool UndirectedCloseInGraph(int a, int b)
+        {
+            const long distant = 1000;
+            const int maxVertices = 500;
+            var targets = new[] { _g.Start(b), _g.End(b) };
+            foreach (string source in new[] { _g.Start(a), _g.End(a) })
+            {
+                var distance = new Dictionary<string, long>(StringComparer.Ordinal) { [source] = 0 };
+                var queue = new PriorityQueue<string, long>();
+                queue.Enqueue(source, 0);
+                var done = new HashSet<string>(StringComparer.Ordinal);
+                while (done.Count < maxVertices && queue.TryDequeue(out string? v, out long d))
+                {
+                    if (!done.Add(v)) continue;
+                    foreach (var (e, next) in _g.Outgoing(v).Select(e => (e, _g.End(e))).Concat(_g.Incoming(v).Select(e => (e, _g.Start(e)))))
+                    {
+                        long candidate = d + _g.Length(e);
+                        if (candidate > distant || (distance.TryGetValue(next, out long old) && old <= candidate)) continue;
+                        distance[next] = candidate;
+                        queue.Enqueue(next, candidate);
+                    }
+                }
+
+                if (targets.Any(t => distance.TryGetValue(t, out long d) && d < distant)) return true;
+            }
+
+            return false;
         }
 
         private List<QRange> BwaClusters(string read)

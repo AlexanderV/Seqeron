@@ -227,3 +227,7 @@ Source: apt `sga` 0.10.15-7 (`sga assemble`). A hand-made ASQG of unconnected ve
 - **Sources (read as text):** jts/sga master `SGA/preprocess.cpp`, `Util/PrimerScreen.cpp`, `Util/Util.cpp` (`calculateDustScore`), `Util/Quality.h`.
 - **Defect:** the primer check is on by default in the program; the port skipped it (changes the default of `AssembleStringGraph`).
 - **Oracle:** `tools/review/oracles/B10/sga_preprocess_real_oracle.py`, apt sga 0.10.15; seeds 5 (1500 runs, 19,210 reads) and 11 (300 runs, frozen as `sga_preprocess_real_oracle.jsonl.gz`); identifiers, sequences and qualities equal.
+
+## R33b: remaining `sga preprocess` options (sga 0.10.15)
+
+Sources read as text (jts/sga v0.10.15): `SGA/preprocess.cpp`, `Util/SeqReader.cpp`, `Util/Util.cpp` (`getPairID`), `Util/Alphabet.cpp` (IUPAC), `Util/Quality.h`, `Util/PrimerScreen.cpp`. Oracle `tools/review/oracles/B10/sga_preprocess_options_real_oracle.py` (apt sga): 900 real runs without a failure, 600 embedded (`sga_preprocess_options_real_oracle.jsonl.gz`), all equal. `GlibcRandom` (Infrastructure) is the single copy of glibc `rand()`; it replaced the private copies in ABySS RResolver, MUMmer anchor extension / show-coords / show-tiling and MetaBAT. `srand(1)`: 1804289383, 846930886, 1681692777, 1714636915, 1957747793.

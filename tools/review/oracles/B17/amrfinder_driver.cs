@@ -8,10 +8,73 @@ using System.Globalization;
 using Seqeron.Genomics.Metagenomics;
 
 string dbDir = args[0], mode = args[2];
+if (mode == "stxblast")
+{
+    // the tblastn of StxTyper as the library runs it: columns qseqid sseqid qstart qend qlen sstart send slen qseq sseq
+    var refs = new List<(string Id, string Sequence)>();
+    foreach (string record in File.ReadAllText(Path.Combine(dbDir, "stx.prot")).Split('>', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var lines = record.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        refs.Add((lines[0].Trim(), string.Concat(lines.Skip(1).Select(l => l.Trim()))));
+    }
+
+    foreach (string dir in File.ReadAllLines(args[1]))
+    {
+        var cs = Fasta(Path.Combine(dir, "dna.fa"))!;
+        var hits = Seqeron.Genomics.Alignment.BlastTranslatedSearch.Search([.. refs.Select(r => r.Sequence)], [.. cs.Select(c => c.Sequence)],
+            new Seqeron.Genomics.Alignment.BlastTranslatedSearch.Options { MaxEValue = 1e-10, EffectiveDatabaseLength = 10000, MaxTargetSequences = 10000, GapExtend = 2, GeneticCodeTable = 11 });
+        File.WriteAllLines(Path.Combine(dir, "stxblast_lib.tsv"), hits.Select(h => string.Join('\t', refs[h.QueryIndex].Id, cs[h.SubjectIndex].Id,
+            h.QueryStart + 1, h.QueryEnd + 1, refs[h.QueryIndex].Sequence.Length, h.SubjectStart, h.SubjectEnd, cs[h.SubjectIndex].Sequence.Length, h.AlignedQuery, h.AlignedSubject)));
+    }
+
+    return;
+}
+
+if (mode == "stx")
+{
+    // StxTyper alone: <dbDir>/stx.prot against dna.fa, rows compared with the stxtyper.tsv of each case
+    string stxFasta = File.ReadAllText(Path.Combine(dbDir, "stx.prot"));
+    int stxFailed = 0, stxTotal = 0, stxRows = 0;
+    foreach (string dir in File.ReadAllLines(args[1]))
+    {
+        stxTotal++;
+        var stxContigs = Fasta(Path.Combine(dir, "dna.fa"))!;
+        string actualStx = MetagenomicsAnalyzer.ToAmrFinderTsv(MetagenomicsAnalyzer.FindStxTyperHits(stxContigs, stxFasta), true, printNode: true);
+        string expectedStx = File.ReadAllText(Path.Combine(dir, "stxtyper.tsv"));
+        stxRows += expectedStx.Count(c => c == '\n') - 1;
+        // the header of stxtyper names the first column "Protein identifier"
+        string[] e = expectedStx.Split('\n').Skip(1).ToArray(), a = actualStx.Split('\n').Skip(1).ToArray();
+        if (!e.SequenceEqual(a))
+        {
+            stxFailed++;
+            File.WriteAllText(Path.Combine(dir, "actual_stx.tsv"), actualStx);
+            Console.WriteLine($"DIFFER {dir}");
+        }
+    }
+
+    Console.WriteLine($"{stxTotal} cases, {stxRows} reference rows, {stxFailed} differ");
+    return;
+}
+
+var nucleotides = new Dictionary<string, (string Fasta, string Table)>();
+foreach (string fasta in Directory.GetFiles(dbDir, "AMR_DNA-*.fa"))
+{
+    string organism = Path.GetFileNameWithoutExtension(fasta)["AMR_DNA-".Length..];
+    nucleotides[organism] = (File.ReadAllText(fasta), File.ReadAllText(Path.ChangeExtension(fasta, ".tsv")));
+}
+
+var organisms = MetagenomicsAnalyzer.AmrOrganismData.Parse(
+    File.ReadAllText(Path.Combine(dbDir, "taxgroup.tsv")),
+    File.ReadAllText(Path.Combine(dbDir, "AMRProt-mutation.tsv")),
+    File.ReadAllText(Path.Combine(dbDir, "AMRProt-susceptible.tsv")),
+    File.ReadAllText(Path.Combine(dbDir, "AMRProt-suppress.tsv")),
+    File.ReadAllText(Path.Combine(dbDir, "AMRProt-susceptible.fa")),
+    nucleotides, Environment.GetEnvironmentVariable("STX_PROT") is { } stxProt ? File.ReadAllText(stxProt) : null);
 var database = MetagenomicsAnalyzer.AmrFinderDatabase.Parse(
     File.ReadAllText(Path.Combine(dbDir, "fam.tsv")),
     File.ReadAllText(Path.Combine(dbDir, "AMRProt.fa")),
-    File.ReadAllText(Path.Combine(dbDir, "AMR.LIB")));
+    File.ReadAllText(Path.Combine(dbDir, "AMR.LIB")),
+    organisms);
 
 int failed = 0, total = 0, rows = 0;
 var methods = new SortedDictionary<string, int>();
@@ -25,22 +88,39 @@ foreach (string dir in File.ReadAllLines(args[1]))
         ? File.ReadAllLines(Path.Combine(dir, "loci.tsv")).Select(l => l.Split('\t'))
             .Select(f => new MetagenomicsAnalyzer.AmrCodingSequence(f[0], f[1], int.Parse(f[2]), int.Parse(f[3]), f[4] == "+")).ToList()
         : null;
-    IReadOnlyList<MetagenomicsAnalyzer.AmrFinderHit> hits;
+    MetagenomicsAnalyzer.AmrFinderReport report;
     if (mode == "files")
     {
-        hits = MetagenomicsAnalyzer.ClassifyAmrHits(database,
+        string slow = Path.Combine(dir, "tblastn_slow"), nucleotide = Path.Combine(dir, "blastn");
+        var translated = contigs is null ? null : Blast(Path.Combine(dir, "tblastn")).Concat(File.Exists(slow) ? Blast(slow) : []).ToList();
+        string stx = Path.Combine(dir, "stxtyper.tsv");
+        report = MetagenomicsAnalyzer.ClassifyAmrReport(database,
             proteins is null ? null : Blast(Path.Combine(dir, "blastp")),
-            contigs is null ? null : Blast(Path.Combine(dir, "tblastn")),
+            translated,
             proteins is null ? null : Hmm(dir),
-            options, loci, contigs?.ToDictionary(c => c.Id, c => c.Sequence.Length));
+            options, loci, contigs?.ToDictionary(c => c.Id, c => c.Sequence.Length),
+            File.Exists(nucleotide) ? Blast(nucleotide) : null, contigs,
+            // amrfinder runs StxTyper for Escherichia with --plus on nucleotides (the stxtyper search is compared in mode stx)
+            options.Organism == "Escherichia" && options.Plus && contigs is not null && Environment.GetEnvironmentVariable("STX_PROT") is { } stxFile
+                ? MetagenomicsAnalyzer.FindStxTyperHits(contigs, File.ReadAllText(stxFile))
+                : null);
     }
     else
     {
-        hits = MetagenomicsAnalyzer.FindAmrElements(database, proteins, contigs, loci, options);
+        report = MetagenomicsAnalyzer.FindAmrReport(database, proteins, contigs, loci, options);
     }
 
+    var hits = report.Hits;
     string expected = File.ReadAllText(Path.Combine(dir, "expected.tsv"));
-    string actual = MetagenomicsAnalyzer.ToAmrFinderTsv(hits, contigs is not null || loci is not null, printNode: true);
+    bool withContigs = contigs is not null || loci is not null;
+    string actual = MetagenomicsAnalyzer.ToAmrFinderTsv(hits, withContigs, printNode: true);
+    string allFile = Path.Combine(dir, "expected_all.tsv");
+    if (File.Exists(allFile) && File.ReadAllText(allFile) != MetagenomicsAnalyzer.ToAmrFinderTsv(report.AllMutations, withContigs, printNode: true))
+    {
+        failed++;
+        File.WriteAllText(Path.Combine(dir, "actual_all.tsv"), MetagenomicsAnalyzer.ToAmrFinderTsv(report.AllMutations, withContigs, printNode: true));
+        Console.WriteLine($"DIFFER (mutation_all) {dir}");
+    }
     rows += expected.Count(c => c == '\n') - 1;
     int method = contigs is null && loci is null ? 8 : 12;
     foreach (string line in expected.Split('\n').Skip(1).Where(l => l.Length > 0))
@@ -69,6 +149,10 @@ static MetagenomicsAnalyzer.AmrFinderOptions Options(string text, out bool print
             "--ident_min" => o with { MinIdentity = double.Parse(a[++i], CultureInfo.InvariantCulture) },
             "--coverage_min" => o with { MinPartialCoverage = double.Parse(a[++i], CultureInfo.InvariantCulture) },
             "--report_all_equal" => o with { ReportAllEqual = true },
+            "-O" => o with { Organism = a[++i].Replace('~', ' ') },
+            "--gpipe_org" => o with { GpipeOrganism = true },
+            "--report_common" => o with { ReportCommon = true },
+            "--mutation_all" => o with { MutationAll = true },
             _ => throw new ArgumentException(a[i]),
         };
     }

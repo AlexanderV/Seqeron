@@ -11,7 +11,7 @@
     "type": "object",
     "properties": {
       "splitReads": { "type": "array", "description": "Split reads to cluster", "items": { "type": "object" } },
-      "clusterDistance": { "type": "integer", "description": "Maximum gap (nt) between adjacent junction positions in a cluster", "default": 10 },
+      "clusterDistance": {"type": "integer", "description": "Maximum gap (nt) between adjacent junction positions in a cluster (ClipCrop: 5)", "default": 5},
       "minSupport": { "type": "integer", "description": "Minimum supporting reads per cluster", "default": 2 }
     },
     "required": ["splitReads"]

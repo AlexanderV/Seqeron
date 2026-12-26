@@ -30,7 +30,7 @@
           "required": ["name", "fraction"]
         }
       },
-      "treeNewick": { "type": ["string", "null"], "description": "Optional rooted Newick tree with branch lengths; tip names include every species of both samples. Enables UniFrac." }
+      "treeNewick": { "type": ["string", "null"], "description": "Optional rooted Newick tree with a branch length on every non-root node; tip names include every species of both samples. Enables UniFrac." }
     },
     "required": ["sample1Name", "sample1", "sample2Name", "sample2"]
   },
@@ -52,7 +52,7 @@
   },
   "errors": [
     "Negative, NaN or infinite abundance; duplicate species name within a sample.",
-    "treeNewick: malformed, unrooted, duplicate tip names, a species that is not a tip, or no branch lengths."
+    "treeNewick: malformed, unrooted, duplicate tip names, a species that is not a tip, or a non-root node without a branch length."
   ],
   "examples": [
     {

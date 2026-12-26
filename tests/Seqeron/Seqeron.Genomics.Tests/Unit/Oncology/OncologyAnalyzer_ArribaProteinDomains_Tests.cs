@@ -82,6 +82,37 @@ public class OncologyAnalyzer_ArribaProteinDomains_Tests
         });
     }
 
+    // A3-16: load_protein_domains reads the text of the line. The first "gene_name=" counts, also at the end of another name; %FF is no UTF-8, %2 at the end is no code; "Name=" may be empty.
+    // The results are those of the executed load_protein_domains ("harness18 domains"), except for the two intervals that GFF3 does not allow: Arriba keeps them. The whole program with irregular files is compared in OncologyAnalyzer_ArribaOutput_Tests (cases 5000000 and higher).
+    [TestCase("1", 1101, 1200, "Name=D;gene_id=ENSG7;ref_gene_name=G;gene_name=other", "D")]
+    [TestCase("1", 1101, 1200, "Name=D;ref_gene_id=ENSG7;gene_id=other;gene_name=other", "D")]
+    [TestCase("1", 1101, 1200, "signature_Name=S;Name=D;gene_id=ENSG7;gene_name=G", "S")]
+    [TestCase("1", 1101, 1200, "note;;x;Name=D;Name=E;gene_id=ENSG7;gene_name=G", "D")]
+    [TestCase("1", 1101, 1200, "Name=a%FFb%c3%A9%2;gene_id=ENSG7;gene_name=G", "a_b__%2")]
+    [TestCase("1", 1101, 1200, "Name=%2541;gene_id=ENSG7;gene_name=G", "%41")]
+    [TestCase("1", 1101, 1200, "Name=D%41;gene_id=ENSG7;gene_name=G", "DA")]
+    [TestCase("1", 1101, 1200, "Name=;gene_id=ENSG7;gene_name=", "")]
+    [TestCase("1", 1200, 1200, "Name=D;gene_id=;gene_name=G", "D")]
+    [TestCase("1", 0, 1200, "Name=D;gene_id=ENSG7;gene_name=G", null)]
+    [TestCase("1", 1201, 1200, "Name=D;gene_id=ENSG7;gene_name=G", null)]
+    [TestCase("1", 1101, 1200, "name=D;gene_id=ENSG7;gene_name=G", null)]
+    [TestCase("", 1101, 1200, "Name=D;gene_id=ENSG7;gene_name=G", null)]
+    public void LoadProteinDomains_Line_IsReadAsText(string contig, int start, int end, string attributes, string? name)
+    {
+        FusionGeneAnnotation genes = BuildFusionGeneAnnotation(OncologyAnalyzer_FusionTranscripts_Tests.ParseGtf([Gene("exon"), Gene("CDS")]));
+        FusionProteinDomainAnnotation domains = LoadProteinDomains(["", $"{contig}\tpfam\tprotein_domain\t{start}\t{end}\t0\t+\t.\t{attributes}\r"], genes);
+        Assert.That(domains.Domains.Select(d => (d.Name, d.Start, d.End)), Is.EqualTo(name is null ? [] : new[] { (name, (long)start, (long)end) }));
+        Assert.That(domains.SkippedRecords, Is.EqualTo(name is null ? 1 : 0));
+    }
+
+    [Test]
+    public void LoadProteinDomains_Records_FirstAttributeWithTheEndingCounts()
+    {
+        FusionGeneAnnotation genes = BuildFusionGeneAnnotation(OncologyAnalyzer_FusionTranscripts_Tests.ParseGtf([Gene("exon"), Gene("CDS")]));
+        IEnumerable<GffParser.GffRecord> records = GffParser.ParseGff3(["1\tpfam\tprotein_domain\t1101\t1200\t0\t+\t.\tName=D%2CE;ref_gene_id=ENSG7;gene_id=other;ref_gene_name=other"]);
+        Assert.That(LoadProteinDomains(records, genes).Domains.Select(d => (d.Name, d.Gene.GeneName)), Is.EqualTo(new[] { ("D_E", "G") }));
+    }
+
     [Test]
     public void GetRetainedProteinDomains_BreakpointBaseIsRetainedAndPercentageIsTruncated()
     {

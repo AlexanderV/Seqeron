@@ -57,6 +57,8 @@ presence/absence matrix. Definitions and reference checks:
 
 `maxCombinations` < 1, invalid input (both or neither of `genomes` / `presenceAbsence`) or `identityThreshold` outside [0, 1] is rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): With `presenceAbsence` (already clustered) a non-default `identityThreshold`, `sequenceType`, `emulateCdHitWordFilter` or `compareBothStrands`.
+
 ## Examples
 
 Four genomes whose gene families occur in 4, 2 and 1 genomes give:

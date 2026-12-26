@@ -19,8 +19,9 @@ public static partial class ComparativeGenomics
     private const int FastaTfastyFrameShift = 20;                         // -h -20
     private const int FastaTfastySubstitution = 24;                       // -j: a nucleotide substituted in a codon, -24
 
-    // faatran.c aacmap: the standard genetic code with the codons numbered in ACGT order.
-    private const string FastaCodonTable = "KNKNTTTTRSRSIIMIQHQHPPPPRRRRLLLLEDEDAAAAGGGGVVVV*Y*YSSSS*CWCLFLF";
+    // faatran.c aacmap: the standard genetic code (canonical GeneticCode) with the codons numbered in ACGT order.
+    private static readonly string FastaCodonTable = string.Concat(Enumerable.Range(0, 64).Select(i =>
+        GeneticCode.Standard.Translate(string.Concat("ACGT"[i >> 4], "ACGT"[i >> 2 & 3], "ACGT"[i & 3]))));
 
     /// <summary>One frameshift alignment: query residues [QueryStart, QueryEnd) and the library codons.</summary>
     internal sealed class FastaTfastyAlignment
@@ -327,13 +328,9 @@ public static partial class ComparativeGenomics
         // ---- word heuristic (do_fastz) -----------------------------------------------------------------------------
 
         // ELK_to_s()
-        private static int ScoreOfExpect(double e, int n0, int n1)
-        {
-            const double lambda = 0.20920753479003906, k = 0.10715408976257682, h = 0.33509303471399299;
-            double f = Math.Log(k * n0 * (double)n1) / h;
-            double m = Math.Max(n0 - f, 1.0), n = Math.Max(n1 - f, 1.0);
-            return (int)(Math.Log(k * m * n / e) / lambda);
-        }
+        private static int ScoreOfExpect(double e, int n0, int n1) =>
+            FastaScoreOfExpect(e, n0, n1, FastaBlosum50Statistics.UngappedLambda, FastaBlosum50Statistics.UngappedK,
+                h: 0.33509303471399299);
 
         /// <summary>The search stage (<c>do_work</c>) of one frame / strand of a library sequence.</summary>
         public Scores Score(ReadOnlySpan<byte> dna, bool reverse)
@@ -460,7 +457,8 @@ public static partial class ComparativeGenomics
                 }
             }
 
-            int joined = Join(runs, kept[..saved], joinCut, noff);
+            int joined = FastaDnaAligner.Join(runs, kept[..saved], joinCut, noff,
+                joinPenalty: -(FastaTfastyGapOpen + 2 * FastaTfastyGapExtend), overlap: 10);
             int best = kept[0];
             for (int i = 1; i < saved; i++)
             {
@@ -514,49 +512,6 @@ public static partial class ComparativeGenomics
             return maxScore;
         }
 
-        // sconn(): initn, the best chain of compatible initial regions (XFACT 10: they may overlap a little).
-        private static int Join(ReadOnlySpan<FastaDnaAligner.Run> runs, Span<int> order, int joinCut, int noff)
-        {
-            const int joinPenalty = -(FastaTfastyGapOpen + 2 * FastaTfastyGapExtend), overlap = 10;
-            FastaDnaAligner.SortByLibraryStart(runs, order);
-
-            Span<int> score = stackalloc int[BestDiagonals];
-            Span<int> region = stackalloc int[BestDiagonals];
-            Span<int> list = stackalloc int[BestDiagonals];
-            int entries = 0, listed = 0;
-            foreach (int r in order)
-            {
-                if (runs[r].Score < joinCut) continue;
-                int start = runs[r].Start;
-                int queryStart = start - runs[r].Diagonal + noff;
-                int chain = runs[r].Score;
-                for (int l = 0; l < listed; l++)
-                {
-                    var previous = runs[region[list[l]]];
-                    if (previous.Stop < start + overlap && previous.Stop - previous.Diagonal + noff < queryStart + overlap)
-                    {
-                        chain = score[list[l]] + runs[r].Score + joinPenalty;
-                        break;
-                    }
-                }
-
-                score[entries] = chain;
-                region[entries] = r;
-                int at = 0;
-                while (at < listed && chain <= score[list[at]]) at++;
-                // As in FASTA, an entry that no listed chain is below is not linked into the list (only the first is).
-                if (at < listed || listed == 0)
-                {
-                    for (int l = listed; l > at; l--) list[l] = list[l - 1];
-                    list[at] = entries;
-                    listed++;
-                }
-
-                entries++;
-            }
-
-            return listed > 0 ? score[list[0]] : 0;
-        }
 
         // ---- banded optimization (lx_band) -------------------------------------------------------------------------
 

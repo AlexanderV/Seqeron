@@ -226,7 +226,7 @@ public class BwaMem_SamPaired_Tests
             Assert.Throws<ArgumentException>(() => index.AlignPairedEnd(new[] { (new BwaMemRead("a", "ACGT"), new BwaMemRead("b", "ACGT")) }));
             Assert.Throws<ArgumentException>(() => index.AlignSingleEnd(new[] { new BwaMemRead("a", "ACGT", "II") }));
             Assert.Throws<ArgumentException>(() => index.AlignSingleEnd(new[] { new BwaMemRead("a", "ACGT") }, samOptions: new BwaMemSamOptions { ReadGroupLine = "@RG\\tSM:x" }));
-            Assert.That(index.SamHeader(new BwaMemSamOptions { ReadGroupLine = "@RG\\tID:x" }), Is.EqualTo(new[] { "@SQ\tSN:r\tLN:42", "@RG\tID:x" }));
+            Assert.That(index.SamHeader(new BwaMemSamOptions { ReadGroupLine = "@RG\\tID:x" }), Is.EqualTo(new[] { "@SQ\tSN:r\tLN:42", "@RG\tID:x", "@PG\tID:bwa\tPN:bwa\tVN:0.7.17-r1188" }));
             var unmapped = index.AlignSingleEnd(new[] { new BwaMemRead("u/1", "acgtacgtnn", "ABCDEFGHIJ") })[0].Single();
             Assert.That(unmapped.ToSamLine(), Is.EqualTo("u\t4\t*\t0\t0\t*\t*\t0\t0\tACGTACGTNN\tABCDEFGHIJ\tAS:i:0\tXS:i:0"));
         });

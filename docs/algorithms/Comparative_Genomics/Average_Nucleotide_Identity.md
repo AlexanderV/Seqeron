@@ -147,16 +147,16 @@ ungapped ANI value equal to 4 decimals of a percentage. Alignment-level comparis
 | new random fragments, `-ungapped` | 1500 | 153812 | 25 |
 | new long queries, `-ungapped` | 150 | 22754 | 0 |
 
-The engine is `ComparativeGenomics.Blastn.cs` / `ComparativeGenomics.BlastnWords.cs`, shared with
-[nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md).
+The engine is `ComparativeGenomics.Blastn.cs`, shared with
+[nucleotide reciprocal best hits](./Reciprocal_Best_Hits.md); the word finder, ungapped extension, containment tree and
+endpoint purge are `Alignment/BlastnStages.cs`, shared with `BlastNucleotideSearch`.
 
-**Residual differences** (repetitive inputs):
-- queries with IUPAC codes other than N: BLAST+ computes the ungapped lambda and K (gap trigger, ungapped X-drop)
-  from the composition of the query, which shifts the word finder's cut-off (28 -> 27 raw); here the values of an
-  unambiguous query are used, so a weak seed that BLAST+ keeps can be dropped (the one differing query above; 3 of
-  1500 with `-evalue 1e-6` and DUST).
-- `-ungapped`: every query of these sets (and of 600 repetitive ones, `-evalue 1e-3`) that differs has such a code.
-  blastn's default is no sum statistics (`-sum_stats` off), which is what is done here.
+**Query composition** (after the table): the differing queries of these sets had IUPAC codes other than N. BLAST+ takes the
+ungapped lambda, K and H (gap trigger, ungapped X-drop, `-ungapped` statistics) from the composition of the query, and so
+does the engine (`BlastUngappedKarlin.ComputeNucleotide`). `tools/review/oracles/B18/blastn_search_oracle.py` (BLAST+
+2.12.0, queries with IUPAC codes): 1800 queries with 4297 gapped and 7652 `-ungapped` HSPs, none missed, none extra (with
+the values of an unambiguous query 70 queries differed `-ungapped`). blastn's default is no sum statistics (`-sum_stats`
+off), which is what is done here.
 
 Records longer than BLAST+'s chunk size (`MAX_DBSEQ_LEN` 5,000,000, overlap 100) are searched in chunks up to the
 traceback and the HSP lists merged (`Blast_HSPListsMerge`): 100 sets with homologies planted over a chunk boundary

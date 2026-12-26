@@ -23,29 +23,35 @@ public class MrnaCodonStructure_CalculateMfeNoDangles_Tests
 
     #region CalculateMfeNoDangles(rna)
 
-    // M3 - the four README sequences: dangle-free MFE -1.1, -6.0, -13.5, -1.1 (README printed; ViennaRNA d0), NOT the d2 values -1.4, -6.7, -14.7, -1.1.
+    // M3 - the designs of the four README proteins under the Kazusa tables: dangle-free MFE -1.1, -6.0, -15.8, -1.1 (oracle
+    // readme.vienna_d0_mfe = the MFE the tool itself reports), NOT the d2 values -1.4, -6.7, -16.0, -1.1. Three of the four designs are
+    // byte-identical to the sequence the README prints, and for those the printed folding free energy is asserted as well (Ev-Impl#9).
     [TestCaseSource(nameof(ReadmeCases))]
-    public void Readme_MfeEqualsPrintedAndViennaD0(int index)
+    public void Readme_MfeEqualsToolAndViennaD0(int index)
     {
         JsonElement r = Rows.OfKind("readme").ElementAt(index);
-        string seq = Rows.Str(r.GetProperty("printed"), "sequence");
+        string seq = Rows.Str(r.GetProperty("tool"), "sequence");
         double mfe = MrnaCodonStructure.CalculateMfeNoDangles(seq);
 
-        Assert.That(mfe, Is.EqualTo(r.GetProperty("printed").GetProperty("mfe").GetDouble()).Within(0.005), "README printed folding free energy (Ev-Impl#9)");
+        Assert.That(mfe, Is.EqualTo(r.GetProperty("tool").GetProperty("mfe").GetDouble()).Within(0.005), "folding free energy the tool reports (oracle readme.tool.mfe)");
         Assert.That(mfe, Is.EqualTo(Rows.Num(r, "vienna_d0_mfe")).Within(0.005), "ViennaRNA 2.8.0 dangles = 0 (oracle readme.vienna_d0_mfe)");
-        Assert.That(mfe, Is.EqualTo(new[] { -1.1, -6.0, -13.5, -1.1 }[index]).Within(0.005), "TestSpec M3 literal value");
+        Assert.That(mfe, Is.EqualTo(new[] { -1.1, -6.0, -15.8, -1.1 }[index]).Within(0.005), "TestSpec M3 literal value");
+
+        if (r.GetProperty("toolMatchesPrintedSequence").GetBoolean())
+            Assert.That(mfe, Is.EqualTo(r.GetProperty("printed").GetProperty("mfe").GetDouble()).Within(0.005),
+                "the design equals the sequence printed in the README, so it carries the printed folding free energy (Ev-Impl#9)");
     }
 
-    // M3 - the dangle-free value differs from the default d2 value where the oracle says so (first three examples; the fourth coincides at -1.1).
+    // M3 - the dangle-free value differs from the default d2 value where the oracle says so (first three designs; the fourth coincides at -1.1).
     [Test]
     public void Readme_DiffersFromD2Values_WhereOracleDiffers()
     {
         double[] d2 = Rows.OfKind("readme").Select(r => Rows.Num(r, "vienna_d2_mfe")).ToArray();
-        Assert.That(d2, Is.EqualTo(new[] { -1.4, -6.7, -14.7, -1.1 }), "oracle d2 values (TestSpec M3)");
+        Assert.That(d2, Is.EqualTo(new[] { -1.4, -6.7, -16.0, -1.1 }), "oracle d2 values (TestSpec M3)");
         for (int i = 0; i < 3; i++)
         {
-            string seq = Rows.Str(Rows.OfKind("readme").ElementAt(i).GetProperty("printed"), "sequence");
-            Assert.That(Math.Abs(MrnaCodonStructure.CalculateMfeNoDangles(seq) - d2[i]), Is.GreaterThan(0.2), $"README {i}: d0 is not the d2 energy (Ev-Corner#6)");
+            string seq = Rows.Str(Rows.OfKind("readme").ElementAt(i).GetProperty("tool"), "sequence");
+            Assert.That(Math.Abs(MrnaCodonStructure.CalculateMfeNoDangles(seq) - d2[i]), Is.GreaterThan(0.1), $"README protein {i}: d0 is not the d2 energy (Ev-Corner#6)");
         }
     }
 
@@ -120,17 +126,18 @@ public class MrnaCodonStructure_CalculateMfeNoDangles_Tests
     // U8 note: this test used to take d2 from the repository's RnaSecondaryStructure.CalculateMinimumFreeEnergy and assert it equals ViennaRNA d2 within 0.05.
     // That is a property of B12, not of this unit, and B12 documents the opposite (NNDB-precision parameters kept; |d MFE| to the default file up to
     // 3.33, mean 0.35 on 400 random RNAs, B12.md "RNA-INTERNAL-001"): on these four sequences the repository d2 is -1.26, -6.80, -14.64, -0.96 against
-    // ViennaRNA d2 -1.4, -6.7, -14.7, -1.1. The reference values stay the oracle's; the deviation is registered in QUEUE.md "Requests to finished batches".
+    // ViennaRNA d2 -1.4, -6.7, -14.7, -1.1 (those were the designs of the first corpus; the third design changed with the codon tables,
+    // see the TestSpec change history). The reference values stay the oracle's; the deviation is registered in QUEUE.md "Requests to finished batches".
     [TestCaseSource(nameof(ReadmeCases))]
     public void Readme_ViennaD2NotAboveD0_DifferencesAsOracle(int index)
     {
         JsonElement r = Rows.OfKind("readme").ElementAt(index);
-        string seq = Rows.Str(r.GetProperty("printed"), "sequence");
+        string seq = Rows.Str(r.GetProperty("tool"), "sequence");
         double d0 = MrnaCodonStructure.CalculateMfeNoDangles(seq);
         double d2 = Rows.Num(r, "vienna_d2_mfe");
 
         Assert.That(d2, Is.LessThanOrEqualTo(d0 + 0.05), "INV-13 dangles only stabilise (ViennaRNA model.h)");
-        Assert.That(d0 - d2, Is.EqualTo(new[] { 0.3, 0.7, 1.2, 0.0 }[index]).Within(0.05), "C1: d0 - ViennaRNA d2 = 0.3, 0.7, 1.2, 0.0 (oracle)");
+        Assert.That(d0 - d2, Is.EqualTo(new[] { 0.3, 0.7, 0.2, 0.0 }[index]).Within(0.05), "C1: d0 - ViennaRNA d2 = 0.3, 0.7, 0.2, 0.0 (oracle)");
     }
 
     #endregion

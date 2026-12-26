@@ -1,0 +1,9 @@
+#node_id	parent_node_id	gene_symbol	hmm_id	hmm_tc1	hmm_tc2	blastrule_complete_ident	blastrule_complete_wp_coverage	blastrule_complete_br_coverage	blastrule_partial_ident	blastrule_partial_wp_coverage	blastrule_partial_br_coverage	reportable	type	subtype	class	subclass	family_name
+arsB_R773	arsB	arsB	-	0.00	0.00	94.00	90.00	90.00	96.00	90.00	25.00	1	STRESS	METAL	ARSENIC	ARSENITE	arsenite efflux transporter membrane subunit ArsB
+arsB	METAL	arsB	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	STRESS	METAL	ARSENIC	ARSENITE	arsenite efflux transporter membrane subunit ArsB
+METAL	STRESS	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	STRESS	METAL			Metal Resistance
+STRESS	ALL	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	STRESS	STRESS			
+ALL		-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0					
+bleO	sequest	bleO	NF000027.1	275.00	275.00	0.00	0.00	0.00	0.00	0.00	0.00	2	AMR	AMR	BLEOMYCIN	BLEOMYCIN	bleomycin binding protein
+sequest	AMR	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	AMR	AMR	BLEOMYCIN	BLEOMYCIN	bleomycin binding protein
+AMR	ALL	-	-	0	0	0.00	0.00	0.00	0.00	0.00	0.00	0	AMR	AMR			

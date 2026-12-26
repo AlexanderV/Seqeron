@@ -18,7 +18,7 @@ methylKit filterByCoverage (Akalin 2012) for one sample: keeps sites with covera
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.DmrCoverage.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs)
+- Source: [EpigeneticsAnalyzer.DmrCoverage.cs#L37](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.DmrCoverage.cs#L37)
 - Algorithm: [Differentially_Methylated_Regions.md](../../../algorithms/Epigenetics/Differentially_Methylated_Regions.md)
 
 ## Input Schema

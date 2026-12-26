@@ -40,7 +40,7 @@ public static partial class OncologyAnalyzer
         /// <summary>Start coordinate in Arriba's 0-based convention (<c>substr(start, length)</c> yields the gene sequence).</summary>
         public int Start { get; init; }
 
-        /// <summary>End coordinate (<c>length() = end - start</c>).</summary>
+        /// <summary>Last base of the gene, 0-based (<c>length() = end - start</c>, one less than the number of bases).</summary>
         public int End { get; init; }
 
         /// <summary>Transcribed strand is the forward strand (Arriba <c>FORWARD</c>).</summary>
@@ -64,7 +64,7 @@ public static partial class OncologyAnalyzer
         /// </summary>
         public int Id { get; init; }
 
-        /// <summary>The gene model this gene was made from (<see cref="BuildArribaGeneAnnotation"/>), e.g. for <see cref="ResolveFusionTranscripts"/>; <c>null</c> for dummy genes and genes made by the caller.</summary>
+        /// <summary>The gene model this gene was made from (<see cref="BuildArribaGeneAnnotation"/>), with 1-based coordinates; <c>null</c> for dummy genes and genes made by the caller.</summary>
         public FusionGene? Source { get; init; }
 
         /// <summary>Arriba <c>annotation_record_t::length()</c>.</summary>
@@ -77,16 +77,33 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public sealed class ArribaFusionEvent
     {
+        /// <summary><c>gene1</c>: the gene or intergenic region at the breakpoint with the lower coordinate, not the 5' gene (<see cref="TranscriptStartsInGene1"/>).</summary>
         /// <exception cref="ArgumentNullException">The gene is <c>null</c>.</exception>
         public required ArribaGene Gene1 { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene1)); }
 
+        /// <summary><c>gene2</c>: the gene or intergenic region at the other breakpoint.</summary>
         /// <exception cref="ArgumentNullException">The gene is <c>null</c>.</exception>
         public required ArribaGene Gene2 { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene2)); }
+
+        /// <summary>Contig id of breakpoint 1; names: <see cref="ArribaChimericReads.ContigNames"/>.</summary>
         public int Contig1 { get; init; }
+
+        /// <summary>Contig id of breakpoint 2.</summary>
         public int Contig2 { get; init; }
+
+        /// <summary>
+        /// Last base of gene 1 next to the junction, <b>0-based</b> as in Arriba. The columns of <see cref="ArribaOutputRow"/>, the gene models and <see cref="FusionGenomicBreakpoint.Position"/> are 1-based:
+        /// <see cref="ResolveFusionTranscripts(ArribaFusionEvent, ArribaRun)"/> and <see cref="GetRetainedProteinDomains(FusionProteinDomainAnnotation, ArribaFusionEvent)"/> take the event as it is.
+        /// </summary>
         public int Breakpoint1 { get; init; }
+
+        /// <summary>Last base of gene 2 next to the junction, <b>0-based</b> (see <see cref="Breakpoint1"/>).</summary>
         public int Breakpoint2 { get; init; }
+
+        /// <summary><c>direction1</c>: where gene 2 is joined, seen from breakpoint 1.</summary>
         public BreakpointDirection Direction1 { get; init; }
+
+        /// <summary><c>direction2</c>: where gene 1 is joined, seen from breakpoint 2.</summary>
         public BreakpointDirection Direction2 { get; init; }
 
         /// <summary>Split reads whose anchor is in gene1 (<c>split_reads1</c>); modified by <see cref="MergeAdjacentFusions"/>.</summary>
@@ -114,10 +131,10 @@ public static partial class OncologyAnalyzer
         public bool Exonic1 { get; init; }
         public bool Exonic2 { get; init; }
 
-        /// <summary>Start of the anchor of the split reads in gene1 (<c>anchor_start1</c>).</summary>
+        /// <summary>Start of the anchor of the split reads in gene1, 0-based (<c>anchor_start1</c>).</summary>
         public int AnchorStart1 { get; init; }
 
-        /// <summary>Start of the anchor of the split reads in gene2 (<c>anchor_start2</c>).</summary>
+        /// <summary>Start of the anchor of the split reads in gene2, 0-based (<c>anchor_start2</c>).</summary>
         public int AnchorStart2 { get; init; }
 
         /// <summary>
@@ -163,7 +180,7 @@ public static partial class OncologyAnalyzer
         /// <summary><c>predicted_strands_ambiguous</c> (default true).</summary>
         public bool PredictedStrandsAmbiguous { get; init; } = true;
 
-        /// <summary>The strand that is transcribed next to breakpoint 1, e.g. for <see cref="GetRetainedProteinDomains(FusionProteinDomainAnnotation, FusionGene, FusionGenomicBreakpoint, FusionTranscribedStrand)"/>.</summary>
+        /// <summary>The strand that is transcribed next to breakpoint 1; <see cref="ResolveFusionTranscripts(ArribaFusionEvent, ArribaRun)"/> and <see cref="GetRetainedProteinDomains(FusionProteinDomainAnnotation, ArribaFusionEvent)"/> use it.</summary>
         public FusionTranscribedStrand TranscribedStrand1 => TranscribedStrand(PredictedStrand1Forward);
 
         /// <summary>The strand that is transcribed next to breakpoint 2.</summary>
@@ -175,10 +192,10 @@ public static partial class OncologyAnalyzer
             return PredictedStrandsAmbiguous ? FusionTranscribedStrand.Unknown : predicted;
         }
 
-        /// <summary><c>closest_genomic_breakpoint1</c>: coordinate of the closest WGS breakpoint (-1 = none); set by the genomic-support stages.</summary>
+        /// <summary><c>closest_genomic_breakpoint1</c>: 0-based coordinate of the closest WGS breakpoint (-1 = none); set by the genomic-support stages.</summary>
         public int ClosestGenomicBreakpoint1 { get; set; } = -1;
 
-        /// <summary><c>closest_genomic_breakpoint2</c>.</summary>
+        /// <summary><c>closest_genomic_breakpoint2</c>, 0-based (-1 = none).</summary>
         public int ClosestGenomicBreakpoint2 { get; set; } = -1;
 
         /// <summary><c>confidence</c> (default low as in <c>fusion_t()</c>); set by <see cref="AssignArribaConfidence"/>.</summary>

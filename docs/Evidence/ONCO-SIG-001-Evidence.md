@@ -215,4 +215,8 @@ Watson-Crick pairing. Each row is computed independently of any implementation.
   N check narrowed to the two inner flanks, the duplicate rule comparing against skipped records as well, only
   the first base of a two-base substitution counted): all five killed by the oracle test and the hand-made
   reason test.
-
+- **2026-12-26** (review campaign 2026-09, B23, WP34): the same run of SigProfilerMatrixGenerator 1.6.0 (1 130 cases) also gives the
+  SBS1536 matrix and, with `seqInfo=True`, the channel of every counted substitution (1 632 lines). The catalog of 1 536 channels, its sum to 96
+  channels and `Classified` are equal in all cases; the 96-channel records of the stored file did not change. Observed in the original:
+  with `seqInfo=True` it stops with an `IndexError` in one case, because it reads the bases between neighbours beyond the end of the contig.
+  The order of the 1 536 labels is that of `reference_formats/SBS1536.txt` of sigProfilerPlotting 1.6.0 (ordinal).

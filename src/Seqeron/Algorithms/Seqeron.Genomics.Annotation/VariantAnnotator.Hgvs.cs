@@ -36,11 +36,6 @@ public static partial class VariantAnnotator
         int start = position;
         int end = position + reference.Length - 1;
         bool duplication = false;
-        // p. is predicted only for a variant that touches the coding region as given (VEP's "coding" predicate).
-        var (min, max) = (Math.Min(start, end), Math.Max(start, end));
-        bool touchesCoding = model.Coding && Overlaps(min, max, model.CodingStart, model.CodingEnd) &&
-                             model.Exons.Any(e => Overlaps(min, max, e.Start, e.End));
-
         // 3' rule (and duplication detection) need the reference around the variant.
         if (reference.Length == 0 || alternate.Length == 0)
         {
@@ -53,9 +48,9 @@ public static partial class VariantAnnotator
         }
 
         string? coding = DescribeCoding(model, start, end, reference, alternate, duplication);
-        string? protein = coding is null || !touchesCoding
-            ? null
-            : DescribeProtein(model, start, end, reference, alternate, terms, code);
+        // p. follows the c. description (after the 3' shift): it is predicted when the described bases, or a base
+        // flanking the described insertion, are coding exon bases (ReplacedCodingOffset), else there is none.
+        string? protein = coding is null ? null : DescribeProtein(model, start, end, reference, alternate, terms, code);
         return (coding, protein);
     }
 
@@ -193,13 +188,21 @@ public static partial class VariantAnnotator
             return null;
 
         string alternateSense = model.Strand > 0 ? alternate : ReverseComplement(alternate);
-        string mutated = string.Concat(cds.AsSpan(0, offset), alternateSense, cds.AsSpan(offset + reference.Length));
+        // A change running over the last CDS base continues into the 3' UTR.
+        bool overhang = offset + reference.Length > cds.Length;
+        string source = overhang ? cds + model.Utr3 : cds;
+        if (offset + reference.Length > source.Length)
+            return null;
+        string mutated = string.Concat(source.AsSpan(0, offset), alternateSense, source.AsSpan(offset + reference.Length));
 
         string refProtein = ProteinUpToStop(cds, code);
         // The 3' UTR continues the reading frame after a stop loss or a frameshift. An in-frame change in a CDS
         // without a stop codon (incomplete 3' end) must not be compared with a translation running into the UTR.
         int change = alternate.Length - reference.Length;
-        string readThrough = change % 3 != 0 || refProtein.EndsWith('*') ? mutated + model.Utr3 : mutated;
+        bool hasStop = refProtein.EndsWith('*');
+        if (overhang && !hasStop)
+            return null;
+        string readThrough = !overhang && (change % 3 != 0 || hasStop) ? mutated + model.Utr3 : mutated;
         string altProtein = ProteinUpToStop(readThrough, code);
         if (refProtein.Length == 0)
             return null;
@@ -208,11 +211,13 @@ public static partial class VariantAnnotator
         if (offset / 3 >= refProtein.Length)
             return change == 0 ? DescribeCodonSubstitution(cds, mutated, offset, reference.Length, code) : null;
 
-        // Translation initiation affected (also when the 3'-shifted change, unlike the given one, hits the start codon).
-        bool startChanged = offset < 3 && refProtein[0] == 'M' && mutated.Length >= 3 &&
-                            !mutated.AsSpan(0, 3).SequenceEqual(cds.AsSpan(0, 3)) &&
+        // Translation initiation affected (also when the 3'-shifted change, unlike the given one, hits the start
+        // codon). A change that leaves the start codon bases in place (e.g. a duplication inside ATG that recreates
+        // ATG, or a change VEP calls both start_lost and start_retained) is described by its effect downstream.
+        bool startKept = mutated.Length >= 3 && mutated.AsSpan(0, 3).SequenceEqual(cds.AsSpan(0, 3));
+        bool startChanged = offset < 3 && refProtein[0] == 'M' && mutated.Length >= 3 && !startKept &&
                             TranslateCodons(mutated[..3], code) != "M";
-        if (startChanged || terms.Contains(ConsequenceType.StartLost))
+        if (startChanged || (terms.Contains(ConsequenceType.StartLost) && !startKept))
             return $"p.{refProtein[0]}1?";
 
         int length = Math.Min(refProtein.Length, altProtein.Length);
@@ -234,7 +239,8 @@ public static partial class VariantAnnotator
             // The alternate sequence ends before a residue can be read.
             if (first == '*')
                 return $"p.*{i + 1}?";
-            return change % 3 != 0 ? $"p.{first}{i + 1}fs*?" : null;
+            // No residue of the new frame can be read: the short frameshift form.
+            return change % 3 != 0 || hasStop ? $"p.{first}{i + 1}fs" : null;
         }
 
         char replacement = altProtein[i];
@@ -247,20 +253,36 @@ public static partial class VariantAnnotator
             return $"p.{first}{i + 1}*";
 
         int stop = altProtein.IndexOf('*', i);
-        if (first == '*' && !keepsStop)
+        if (first == '*')
         {
-            // Stop loss: extension; the number counts from the first residue of the extension.
+            // The stop codon is lost, or residues are added in front of it: extension (which takes priority over
+            // insertion, duplication and frameshift). The number counts from the first residue of the extension.
             string extension = stop < 0 ? "?" : (stop - i).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return $"p.*{i + 1}{replacement}ext*{extension}";
         }
 
-        if (change % 3 != 0)
+        // A new stop codon that ends inside the inserted bases is part of the inserted sequence: the change is an
+        // insertion / deletion-insertion ending in *, whatever happens to the frame downstream.
+        bool stopInAllele = stop >= 0 && (stop + 1) * 3 > offset && (stop + 1) * 3 <= offset + alternate.Length;
+        int expectedStop = refProtein.Length - 1 + change / 3;
+        // In-frame change starting before the stop codon after which translation runs past it: a frameshift by
+        // the HGVS definition of variants that start 5' of and include the stop codon.
+        bool stopLost = hasStop && change % 3 == 0 && !keepsStop &&
+                        (stop < 0 || stop > Math.Max(expectedStop, refProtein.Length - 1));
+
+        if (!stopInAllele && (change % 3 != 0 || stopLost))
         {
             string distance = stop < 0 ? "?" : (stop - i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return $"p.{first}{i + 1}{replacement}fs*{distance}";
         }
 
-        return DescribeInframe(refProtein, altProtein, i, (offset + Math.Max(reference.Length - 1, 0)) / 3, change / 3);
+        bool prematureStop = stopInAllele
+            ? !keepsStop
+            : altProtein.EndsWith('*') && altProtein.Length < refProtein.Length + change / 3;
+        // A pure insertion that ends in a stop is an insertion in front of the first changed residue.
+        bool insertionOnly = reference.Length == 0;
+        return DescribeInframe(refProtein, altProtein, i, (offset + Math.Max(reference.Length - 1, 0)) / 3,
+            prematureStop, insertionOnly);
     }
 
     // p. of an equal-length change from the codons it covers; null for an incomplete or ambiguous codon.
@@ -289,14 +311,14 @@ public static partial class VariantAnnotator
 
     // In-frame changes: the common prefix is removed first, which places the description at the most C-terminal
     // position (3' rule at protein level).
-    private static string? DescribeInframe(string refProtein, string altProtein, int i, int lastCodon, int change)
+    private static string? DescribeInframe(
+        string refProtein, string altProtein, int i, int lastCodon, bool prematureStop, bool insertionOnly)
     {
-        bool prematureStop = altProtein.EndsWith('*') && altProtein.Length < refProtein.Length + change;
         int suffix = 0;
         int refEnd, altEnd;
         if (prematureStop)
         {
-            refEnd = Math.Min(Math.Max(lastCodon, i), refProtein.Length - 1) + 1;
+            refEnd = insertionOnly ? i : Math.Min(Math.Max(lastCodon, i), refProtein.Length - 1) + 1;
             altEnd = altProtein.Length;
         }
         else
@@ -349,19 +371,23 @@ public static partial class VariantAnnotator
         return $"{residues[0]}{index + 1}_{residues[^1]}{index + residues.Length}";
     }
 
-    // 0-based CDS offset of the first replaced base (for an insertion, of the base after it). An insertion at an
+    // 0-based CDS offset of the first replaced base (for an insertion, of the base after it). The replaced bases
+    // start in the CDS and are contiguous in the transcript (they may run on into the 3' UTR). An insertion at an
     // exon edge, with one flank intronic, takes the position given by the exonic flank.
     private static int? ReplacedCodingOffset(TranscriptModel model, int start, int end, int deleted)
     {
         if (deleted > 0)
         {
-            if (CodingIndex(model, start) is not int low || CodingIndex(model, end) is not int high ||
-                Math.Abs(high - low) != end - start)
+            if (model.ExonicCdna(start) is not int atStart || model.ExonicCdna(end) is not int atEnd ||
+                Math.Abs(atEnd - atStart) != end - start)
             {
                 return null;
             }
 
-            return Math.Min(low, high);
+            int first = Math.Min(atStart, atEnd);
+            return first >= model.CdnaCodingStart && first <= model.CdnaCodingEnd
+                ? first - model.CdnaCodingStart + model.PhasePadding
+                : null;
         }
 
         // Flanking bases in transcript orientation.

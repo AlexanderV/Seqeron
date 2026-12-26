@@ -59,4 +59,54 @@ public static partial class StatisticsHelper
 
         return n / 1e5;
     }
+
+    /// <summary>
+    /// MACS3 <c>chisq_logp_e(x, df, log10)</c> (<c>MACS3/Signal/Prob.py</c>): −ln (or −log10) of the upper tail P(χ²<sub>df</sub> &gt; x) for an <b>even</b> number of degrees of
+    /// freedom, the quantity <c>macs3 cmbreps -m fisher</c> turns the sum of −log10 p-values into (<c>x = 2·Σ(−ln p)</c>, <c>df = 2n</c>). The exact series
+    /// <c>e^{−a} Σ_{j&lt;df/2} a^j / j!</c> (a = x/2) is summed directly below <c>a = 20</c> and in log space (<c>logspace_add</c> by <c>log1p</c>) above it, as MACS3 does.
+    /// Returns 0 for x ≤ 0 (the tail is 1). <paramref name="df"/> must be even and at least 2: MACS3 does not check it, nor does this method.
+    /// </summary>
+    /// <param name="x">Chi-square statistic.</param>
+    /// <param name="df">Even degrees of freedom.</param>
+    /// <param name="log10">Return −log10 p instead of −ln p.</param>
+    public static double Macs3ChiSquareEvenLogPValue(double x, uint df, bool log10 = false)
+    {
+        const double BigX = 20;
+        if (x <= 0.0)
+            return 0.0;
+
+        double a = 0.5 * x;
+        double y = Math.Exp(-a);
+        double s = -a;
+        if (df > 2)
+        {
+            double limit = 0.5 * (df - 1.0);
+            double z = 1.0;
+            if (a > BigX)
+            {
+                double e = 0.0;
+                double c = Math.Log(a);
+                while (z <= limit)
+                {
+                    e += Math.Log(z);
+                    double term = c * z - a - e;
+                    s = s > term ? s + double.LogP1(Math.Exp(term - s)) : term + double.LogP1(Math.Exp(s - term));
+                    z += 1.0;
+                }
+            }
+            else
+            {
+                double e = 1.0;
+                double c = 0.0;
+                while (z <= limit)
+                {
+                    e *= a / z;
+                    c += e;
+                    z += 1.0;
+                }
+                s = Math.Log(y + c * y);
+            }
+        }
+        return log10 ? -s / Math.Log(10) : -s;
+    }
 }

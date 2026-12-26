@@ -20,6 +20,7 @@
 | `construct_pangenome` | Metagenomics | `PanGenomeAnalyzer.ConstructPanGenome` | [doc](../../../../docs/mcp/tools/metagenomics/construct_pangenome.md) |
 | `core_gene_clusters` | Metagenomics | `PanGenomeAnalyzer.GetCoreGeneClusters` | [doc](../../../../docs/mcp/tools/metagenomics/core_gene_clusters.md) |
 | `core_genome_alignment` | Metagenomics | `PanGenomeAnalyzer.CreateCoreGenomeAlignment` | [doc](../../../../docs/mcp/tools/metagenomics/core_genome_alignment.md) |
+| `cut_up_contigs` | Metagenomics | `MetagenomicsAnalyzer.CutUpContigs` | [doc](../../../../docs/mcp/tools/metagenomics/cut_up_contigs.md) |
 | `differential_abundance` | Metagenomics | `MetagenomicsAnalyzer.DifferentialAbundance` | [doc](../../../../docs/mcp/tools/metagenomics/differential_abundance.md) |
 | `differential_abundance_aldex2` | Metagenomics | `MetagenomicsAnalyzer.AnalyzeDifferentialAbundanceAldex2` | [doc](../../../../docs/mcp/tools/metagenomics/differential_abundance_aldex2.md) |
 | `estimate_bin_quality` | Metagenomics | `MetagenomicsAnalyzer.AssessBinFromGenes` | [doc](../../../../docs/mcp/tools/metagenomics/estimate_bin_quality.md) |
@@ -29,7 +30,11 @@
 | `find_length_biased_pathway_enrichment` | Metagenomics | `MetagenomicsAnalyzer.FindPathwayEnrichmentLengthBiased` | [doc](../../../../docs/mcp/tools/metagenomics/find_length_biased_pathway_enrichment.md) |
 | `find_pathway_enrichment` | Metagenomics | `MetagenomicsAnalyzer.FindPathwayEnrichment` | [doc](../../../../docs/mcp/tools/metagenomics/find_pathway_enrichment.md) |
 | `find_point_mutations` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutations` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations.md) |
+| `find_point_mutations_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindPointMutationsInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_point_mutations_in_reads.md) |
+| `find_resistance_alleles_in_reads` | Metagenomics | `MetagenomicsAnalyzer.RgiBwtReport` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_alleles_in_reads.md) |
 | `find_resistance_genes` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenes` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes.md) |
+| `find_resistance_genes_in_contigs` | Metagenomics | `MetagenomicsAnalyzer.FindResistanceGenesInContigs` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_contigs.md) |
+| `find_resistance_genes_in_reads` | Metagenomics | `MetagenomicsAnalyzer.FindAntibioticResistanceGenesInReads` | [doc](../../../../docs/mcp/tools/metagenomics/find_resistance_genes_in_reads.md) |
 | `find_significant_taxa` | Metagenomics | `MetagenomicsAnalyzer.FindSignificantTaxa` | [doc](../../../../docs/mcp/tools/metagenomics/find_significant_taxa.md) |
 | `fit_core_new_gene_decay` | Metagenomics | `PanGenomeAnalyzer.FitExponentialDecay` | [doc](../../../../docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md) |
 | `fit_heaps_law` | Metagenomics | `PanGenomeAnalyzer.FitHeapsLaw` | [doc](../../../../docs/mcp/tools/metagenomics/fit_heaps_law.md) |
@@ -38,7 +43,10 @@
 | `gene_presence_absence_matrix` | Metagenomics | `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix` | [doc](../../../../docs/mcp/tools/metagenomics/gene_presence_absence_matrix.md) |
 | `genome_fluidity` | Metagenomics | `PanGenomeAnalyzer.EstimateGenomeFluidity` | [doc](../../../../docs/mcp/tools/metagenomics/genome_fluidity.md) |
 | `mann_whitney_u` | Metagenomics | `MetagenomicsAnalyzer.MannWhitneyU` | [doc](../../../../docs/mcp/tools/metagenomics/mann_whitney_u.md) |
+| `merge_cutup_clustering` | Metagenomics | `MetagenomicsAnalyzer.MergeCutupClustering` | [doc](../../../../docs/mcp/tools/metagenomics/merge_cutup_clustering.md) |
 | `predict_functions` | Metagenomics | `MetagenomicsAnalyzer.PredictFunctions` | [doc](../../../../docs/mcp/tools/metagenomics/predict_functions.md) |
+| `run_resfinder` | Metagenomics | `MetagenomicsAnalyzer.RunResFinder` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder.md) |
+| `run_resfinder_on_reads` | Metagenomics | `MetagenomicsAnalyzer.RunResFinderOnReads` | [doc](../../../../docs/mcp/tools/metagenomics/run_resfinder_on_reads.md) |
 | `select_phylogenetic_markers` | Metagenomics | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../../../docs/mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | Metagenomics | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../../../docs/mcp/tools/metagenomics/taxonomic_profile.md) |
 | `tetranucleotide_correlation` | Metagenomics | `MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation` | [doc](../../../../docs/mcp/tools/metagenomics/tetranucleotide_correlation.md) |

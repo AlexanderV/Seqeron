@@ -28,6 +28,12 @@ public static partial class StructuralVariantAnalyzer
     private const double MinLogFisherPValue = -99; // BreakDancer LZERO
     private const int MinDerivedWindow = 50;       // BamConfig: max(window, 50)
 
+    // -q: minimum mapping quality; a read is used only when its quality is greater than this.
+    private const int DefaultMinMappingQuality = 35;
+
+    // Read density BreakDancer substitutes for a library without any properly paired read (-a).
+    private const float EmptyLibraryDensity = 0.000001f;
+
     // SURVIVOR merge: two breakends describe the same event when they are within 1000 bp.
     private const int DefaultBreakendMergeDistance = 1000;
 
@@ -57,6 +63,10 @@ public static partial class StructuralVariantAnalyzer
     // non-overlapping fixed-size windows. Yoon et al. (2009) used 100-bp windows; the size is a
     // parameter and 100 is the literature default. Source: Yoon et al. 2009, Genome Research 19(9).
     private const int DefaultCnvWindowSize = 100;
+
+    // Lowest mean mappability of a window that is still corrected: "Regions with extremely low mapability (<25%) were
+    // filtered out to prevent overcorrection" (Miller et al. 2011, ReadDepth; rd.mapCorrect minMapability = 0.25).
+    private const double DefaultMinMappability = 0.25;
 
     // log2 ratio CNVkit assigns to a bin without any coverage (cnvlib/params.py NULL_LOG2_COVERAGE).
     private const double ZeroCoverageLog2Ratio = -20.0;
@@ -105,6 +115,59 @@ public static partial class StructuralVariantAnalyzer
         /// not made from read pairs.
         /// </summary>
         public int? SizeEstimate { get; init; }
+
+        private readonly LibrarySupportList? _libraries;
+
+        /// <summary>
+        /// Per-library (or per-BAM) support and copy number of a paired-end call (BreakDancer columns
+        /// <c>num_Reads_lib</c> and the copy-number columns), ordered by name; <see langword="null"/> when the call
+        /// was not made from read pairs.
+        /// </summary>
+        public IReadOnlyList<LibrarySupport>? Libraries
+        {
+            get => _libraries;
+            init => _libraries = value is null ? null : new LibrarySupportList(value);
+        }
+
+        /// <summary>
+        /// BreakDancer allele frequency (<c>-h</c>): 1 − (mean copy number over the libraries with proper reads
+        /// between the two regions) / 2, not clamped to [0, 1]; <see langword="null"/> when there is no such read, for
+        /// a call from a single region and for translocations.
+        /// </summary>
+        public double? AlleleFrequency { get; init; }
+    }
+
+    /// <summary>Support and copy number of one library (or BAM file) in a paired-end call.</summary>
+    /// <param name="Library">Library name, or the BAM file name when libraries are grouped by BAM file.</param>
+    /// <param name="SupportingPairs">Supporting read pairs of the reported signature (0: only copy number).</param>
+    /// <param name="CopyNumber">
+    /// Copy number between the two regions from properly paired reads, 2 × reads / (read density × length);
+    /// <see langword="null"/> (BreakDancer "NA") when there is no such read and for translocations.
+    /// </param>
+    public readonly record struct LibrarySupport(string Library, int SupportingPairs, double? CopyNumber);
+
+    /// <summary>A list with value equality, so that <see cref="StructuralVariant"/> keeps record equality.</summary>
+    private sealed class LibrarySupportList(IReadOnlyList<LibrarySupport> items)
+        : IReadOnlyList<LibrarySupport>, IEquatable<LibrarySupportList>
+    {
+        private readonly LibrarySupport[] _items = items.ToArray();
+
+        public LibrarySupport this[int index] => _items[index];
+        public int Count => _items.Length;
+        public IEnumerator<LibrarySupport> GetEnumerator() => ((IEnumerable<LibrarySupport>)_items).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _items.GetEnumerator();
+        public bool Equals(LibrarySupportList? other) => other is not null && _items.AsSpan().SequenceEqual(other._items);
+        public override bool Equals(object? obj) => Equals(obj as LibrarySupportList);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            foreach (var item in _items)
+                hash.Add(item);
+            return hash.ToHashCode();
+        }
+
+        public override string ToString() => "[" + string.Join(", ", _items) + "]";
     }
 
     /// <summary>
@@ -114,7 +177,26 @@ public static partial class StructuralVariantAnalyzer
         IEnumerable<(string ReadId, string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2, int InsertSize)> ReadPairs,
         int MeanInsertSize,
         int InsertSizeStdDev,
-        bool MatePair = false);
+        bool MatePair = false)
+    {
+        /// <summary>Library name (BreakDancer <c>lib</c>); "lib1", "lib2", … by position when null. Unique.</summary>
+        public string? Name { get; init; }
+
+        /// <summary>
+        /// BAM file (or sample) holding the library. Libraries with the same value are reported together unless
+        /// <c>perLibraryCopyNumber</c> is set; null means the library is a file of its own.
+        /// </summary>
+        public string? BamFile { get; init; }
+
+        /// <summary>
+        /// Mapping quality of both mates, one entry per element of <see cref="ReadPairs"/> in the same order
+        /// (BreakDancer: the <c>AM</c> tag when present, otherwise MAPQ); null applies no quality filter.
+        /// </summary>
+        public IReadOnlyList<(int Mapq1, int Mapq2)>? MappingQualities { get; init; }
+
+        /// <summary>Per-library override of <c>minMappingQuality</c> (BreakDancer configuration <c>map:</c>).</summary>
+        public int? MinMappingQuality { get; init; }
+    }
 
     /// <summary>
     /// Represents a breakpoint.
@@ -149,7 +231,23 @@ public static partial class StructuralVariantAnalyzer
         double LogRatio,
         int CopyNumber,
         double BAlleleFrequency,
-        int ProbeCount);
+        int ProbeCount)
+    {
+        /// <summary>
+        /// DNAcopy <c>segments.p()</c> estimate of the change point at the right end of the segment; null for the
+        /// last segment of a chromosome and when <see cref="CircularBinarySegmentation.Options.PValues"/> is not set.
+        /// </summary>
+        public SegmentChangePoint? ChangePoint { get; init; }
+    }
+
+    /// <summary>Change point between a segment and the next one of its chromosome (DNAcopy <c>segments.p()</c>).</summary>
+    /// <param name="Statistic">Maximal binary-segmentation statistic (<c>bstat</c>); NaN when undefined.</param>
+    /// <param name="PValue">Approximate tail probability (<c>pval</c>); NaN when undefined.</param>
+    /// <param name="LowerPosition">
+    /// Lower confidence limit (<c>lcl</c>): position of the last probe of the left segment.
+    /// </param>
+    /// <param name="UpperPosition">Upper confidence limit (<c>ucl</c>), as <paramref name="LowerPosition"/>.</param>
+    public readonly record struct SegmentChangePoint(double Statistic, double PValue, int LowerPosition, int UpperPosition);
 
     /// <summary>
     /// Represents a read pair signature.
@@ -231,7 +329,12 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="expectedInsertSize">Mean library insert size.</param>
     /// <param name="insertSizeStdDev">Library insert-size standard deviation.</param>
     /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (BreakDancer -c, default 3).</param>
-    /// <param name="maxInsertSize">Upper bound above which a pair is returned even when inside the cutoff.</param>
+    /// <param name="maxInsertSize">
+    /// Optional caller policy: a pair whose |insert size| exceeds it is returned even when inside the cutoff (its
+    /// <see cref="ClassifySV"/> is then <see cref="SVType.ComplexRearrangement"/>). Off (null) by default: the
+    /// library cutoff mean ± c·sd is BreakDancer's only span criterion, and BreakDancer's <c>-m</c> (maximum SV size,
+    /// default 1000000000) does the opposite — it discards such reads — so no value is sourced for an override.
+    /// </param>
     /// <param name="matePairLibrary">
     /// True for an outward-facing (mate-pair) library: both strands are inverted before classification, so that
     /// reverse-forward is the concordant orientation (DELLY, Rausch et al. 2012: signatures are relative to
@@ -242,7 +345,7 @@ public static partial class StructuralVariantAnalyzer
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
         double cutoffSd = DefaultInsertSizeCutoffSd,
-        int maxInsertSize = 10000,
+        int? maxInsertSize = null,
         bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
@@ -254,7 +357,7 @@ public static partial class StructuralVariantAnalyzer
         int expectedInsertSize,
         int insertSizeStdDev,
         double cutoffSd,
-        int maxInsertSize,
+        int? maxInsertSize,
         bool matePairLibrary)
     {
         foreach (var (readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize) in readPairs)
@@ -360,9 +463,17 @@ public static partial class StructuralVariantAnalyzer
     /// </list>
     /// Positions are the input coordinates: Start/End are the facing edges of the two regions (the breakpoints
     /// lie within them), Length is |size estimate| for deletions and insertions, End − Start for duplications and
-    /// inversions and 0 for translocations. Mapping qualities are not part of the input, so the caller filters
-    /// reads (BreakDancer -q 35); the whole read set is analysed in one pass (BreakDancer flushes every
+    /// inversions and 0 for translocations. The whole read set is analysed in one pass (BreakDancer flushes every
     /// -b 100 regions to save memory).
+    /// <para>
+    /// With <paramref name="mappingQualities"/>, each mate whose quality is not greater than
+    /// <paramref name="minMappingQuality"/> is ignored (BreakDancer -q); without them the caller filters the reads.
+    /// </para>
+    /// <para>
+    /// Each call carries <see cref="StructuralVariant.Libraries"/> (supporting pairs and copy number) and
+    /// <see cref="StructuralVariant.AlleleFrequency"/>. Copy number counts the reads of concordant pairs lying
+    /// between the two regions; the read density is (such reads of the library) / (covered reference length).
+    /// </para>
     /// </remarks>
     /// <param name="readPairs">All mapped read pairs of the library, concordant ones included (they set the background).</param>
     /// <param name="expectedInsertSize">Mean library insert size.</param>
@@ -381,6 +492,9 @@ public static partial class StructuralVariantAnalyzer
     /// </param>
     /// <param name="minRegionLength">Minimum region length (-s, default 7).</param>
     /// <param name="matePairLibrary">True for an outward-facing (mate-pair) library.</param>
+    /// <param name="mappingQualities">Mapping quality of both mates, one entry per read pair; null applies no filter.</param>
+    /// <param name="minMappingQuality">A mate is used only if its quality is greater than this (-q, default 35).</param>
+    /// <param name="transchromosomalOnly">Analyse only pairs with mates on different chromosomes (-t).</param>
     public static IEnumerable<StructuralVariant> DetectSVs(
         IEnumerable<(string ReadId, string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2, int InsertSize)> readPairs,
         int expectedInsertSize = 400,
@@ -392,13 +506,20 @@ public static partial class StructuralVariantAnalyzer
         int readLength = 0,
         long? coveredReferenceLength = null,
         int minRegionLength = DefaultMinRegionLength,
-        bool matePairLibrary = false)
+        bool matePairLibrary = false,
+        IReadOnlyList<(int Mapq1, int Mapq2)>? mappingQualities = null,
+        int minMappingQuality = DefaultMinMappingQuality,
+        bool transchromosomalOnly = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
 
+        var library = new PairedEndLibrary(readPairs, expectedInsertSize, insertSizeStdDev, matePairLibrary)
+        {
+            MappingQualities = mappingQualities
+        };
         return DetectSVs(
-            new[] { new PairedEndLibrary(readPairs, expectedInsertSize, insertSizeStdDev, matePairLibrary) },
-            cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength, minRegionLength);
+            new[] { library }, cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength,
+            minRegionLength, useFisher: false, minMappingQuality, transchromosomalOnly);
     }
 
     /// <summary>
@@ -415,6 +536,21 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="coveredReferenceLength">Covered reference length; null derives it (maximum over libraries).</param>
     /// <param name="minRegionLength">Minimum anchoring-region length.</param>
     /// <param name="useFisher">Combine the libraries' P-values with Fisher's method.</param>
+    /// <param name="minMappingQuality">
+    /// A mate of a library with <see cref="PairedEndLibrary.MappingQualities"/> is used only if its quality is greater
+    /// than this (-q, default 35), unless the library sets <see cref="PairedEndLibrary.MinMappingQuality"/>.
+    /// </param>
+    /// <param name="transchromosomalOnly">
+    /// Analyse only pairs with mates on different chromosomes (-t). As in BreakDancer the window is then 50 unless
+    /// <paramref name="clusterDistance"/> is given.
+    /// </param>
+    /// <param name="perLibraryCopyNumber">
+    /// Report support and copy number per library (-a) instead of per <see cref="PairedEndLibrary.BamFile"/>.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// A library has no read pairs, two libraries have the same name, or the number of mapping qualities differs from
+    /// the number of read pairs.
+    /// </exception>
     public static IEnumerable<StructuralVariant> DetectSVs(
         IReadOnlyList<PairedEndLibrary> libraries,
         double cutoffSd = DefaultInsertSizeCutoffSd,
@@ -424,44 +560,105 @@ public static partial class StructuralVariantAnalyzer
         int readLength = 0,
         long? coveredReferenceLength = null,
         int minRegionLength = DefaultMinRegionLength,
-        bool useFisher = false)
+        bool useFisher = false,
+        int minMappingQuality = DefaultMinMappingQuality,
+        bool transchromosomalOnly = false,
+        bool perLibraryCopyNumber = false)
     {
         ArgumentNullException.ThrowIfNull(libraries);
         ArgumentOutOfRangeException.ThrowIfNegative(readLength);
 
         var anomalous = new List<AnomalousPair>();
+        var proper = new List<ProperRead>(); // reads of concordant pairs: the copy-number evidence
         var stats = new LibraryStatistics[libraries.Count];
-        long derivedLength = 0;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var groupOfLibrary = new string[libraries.Count];
+        var spans = new Dictionary<string, Dictionary<string, (int Min, int Max)>>(StringComparer.Ordinal);
+        var fileOfLibrary = new string[libraries.Count];
 
         for (int lib = 0; lib < libraries.Count; lib++)
         {
             var library = libraries[lib];
             if (library.ReadPairs is null)
                 throw new ArgumentException("A library has no read pairs.", nameof(libraries));
-            stats[lib] = new LibraryStatistics(library.MeanInsertSize);
-            var span = new Dictionary<string, (int Min, int Max)>(StringComparer.Ordinal);
+            string name = library.Name ?? $"lib{lib + 1}";
+            if (!names.Add(name))
+                throw new ArgumentException($"Two libraries are named '{name}'.", nameof(libraries));
+            fileOfLibrary[lib] = library.BamFile ?? name;
+            groupOfLibrary[lib] = perLibraryCopyNumber ? name : fileOfLibrary[lib];
+        }
 
+        string[] groups = groupOfLibrary.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var groupIndex = groupOfLibrary.Select(g => Array.BinarySearch(groups, g, StringComparer.Ordinal)).ToArray();
+        var properReads = new long[groups.Length];
+
+        for (int lib = 0; lib < libraries.Count; lib++)
+        {
+            var library = libraries[lib];
+            stats[lib] = new LibraryStatistics(library.MeanInsertSize);
+            var qualities = library.MappingQualities;
+            int threshold = library.MinMappingQuality ?? minMappingQuality;
+            if (!spans.TryGetValue(fileOfLibrary[lib], out var span))
+                spans[fileOfLibrary[lib]] = span = new Dictionary<string, (int Min, int Max)>(StringComparer.Ordinal);
+
+            int index = 0;
             foreach (var (readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize) in library.ReadPairs)
             {
+                // The covered length is measured over all reads, before any filter (BamSummary).
                 Cover(span, chr1, pos1);
                 Cover(span, chr2, pos2);
+
+                bool use1 = true, use2 = true;
+                if (qualities is not null)
+                {
+                    if (index >= qualities.Count)
+                        throw new ArgumentException("A library has fewer mapping qualities than read pairs.", nameof(libraries));
+                    (use1, use2) = (qualities[index].Mapq1 > threshold, qualities[index].Mapq2 > threshold);
+                }
+
+                index++;
+                if ((!use1 && !use2) || (transchromosomalOnly && chr1 == chr2))
+                    continue;
 
                 var pair = new ReadPairSignature(readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize, true);
                 var signature = Signature(pair, library.MeanInsertSize, library.InsertSizeStdDev, cutoffSd, library.MatePair);
                 if (signature is { } type)
                 {
-                    anomalous.Add(new AnomalousPair(pair, type, lib));
-                    stats[lib].ReadsByType[(int)type] += 2; // both mates are reads of this class
+                    anomalous.Add(new AnomalousPair(pair, type, lib, use1, use2));
+                    stats[lib].ReadsByType[(int)type] += (use1 ? 1 : 0) + (use2 ? 1 : 0); // each mate is a read of this class
+                }
+                else
+                {
+                    if (use1)
+                        AddProper(chr1, pos1, strand1, lib);
+                    if (use2)
+                        AddProper(chr2, pos2, strand2, lib);
                 }
             }
 
-            derivedLength = Math.Max(derivedLength, span.Values.Sum(v => (long)v.Max - v.Min));
+            if (qualities is not null && qualities.Count != index)
+                throw new ArgumentException("A library has more mapping qualities than read pairs.", nameof(libraries));
         }
 
+        long derivedLength = spans.Values
+            .Select(span => span.Values.Sum(v => (long)v.Max - v.Min))
+            .DefaultIfEmpty()
+            .Max();
         long covered = Math.Max(1, coveredReferenceLength ?? derivedLength);
         int window = clusterDistance ?? DeriveWindow(libraries, stats, covered, readLength);
+        var densities = properReads
+            .Select(n => perLibraryCopyNumber && n == 0 ? EmptyLibraryDensity : (float)n / covered)
+            .ToArray();
+        var depth = new ReadDepth(groups, groupIndex, densities, proper);
 
-        return BreakDancerCalls(anomalous, stats, covered, window, minSupport, minScore, readLength, minRegionLength, useFisher);
+        return BreakDancerCalls(anomalous, stats, depth, covered, window, minSupport, minScore, readLength,
+            minRegionLength, useFisher);
+
+        void AddProper(string chromosome, int position, char strand, int lib)
+        {
+            proper.Add(new ProperRead(chromosome, position, strand == '-', groupIndex[lib]));
+            properReads[groupIndex[lib]]++;
+        }
 
         static void Cover(Dictionary<string, (int Min, int Max)> span, string chromosome, int position)
         {
@@ -480,10 +677,14 @@ public static partial class StructuralVariantAnalyzer
     /// are supplied, the Poisson background of the score is known only if
     /// <paramref name="coveredReferenceLength"/> is given (otherwise it is derived from these pairs, which
     /// understates the score); therefore no score filter is applied unless <paramref name="minScore"/> ≥ 0.
+    /// <paramref name="clusterDistance"/> is BreakDancer's window d and, when null (default), is derived as in
+    /// <c>DetectSVs</c>: max(mean − 2·readLength, 50), lowered to (covered reference length / number of
+    /// insert-size-anomalous reads), or to 50 when there are none. Pass <paramref name="coveredReferenceLength"/>
+    /// for the genome-wide density.
     /// </remarks>
     public static IEnumerable<StructuralVariant> ClusterDiscordantPairs(
         IEnumerable<ReadPairSignature> discordantPairs,
-        int clusterDistance = 500,
+        int? clusterDistance = null,
         int minSupport = DefaultMinSupport,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
@@ -509,7 +710,13 @@ public static partial class StructuralVariantAnalyzer
             coveredReferenceLength, minRegionLength);
     }
 
-    private readonly record struct AnomalousPair(ReadPairSignature Pair, SVType Type, int Library);
+    private readonly record struct AnomalousPair(
+        ReadPairSignature Pair, SVType Type, int Library, bool UseMate1, bool UseMate2);
+
+    /// <summary>A read of a concordant pair; <c>Group</c> is its library or BAM file.</summary>
+    private readonly record struct ProperRead(string Chromosome, int Position, bool Reverse, int Group);
+
+    private sealed record ReadDepth(string[] Groups, int[] GroupOfLibrary, float[] Densities, List<ProperRead> Reads);
 
     private sealed class LibraryStatistics(int meanInsertSize)
     {
@@ -519,7 +726,15 @@ public static partial class StructuralVariantAnalyzer
         public long[] ReadsByType { get; } = new long[Enum.GetValues<SVType>().Length];
     }
 
-    private sealed record Region(string Chromosome, int Start, int End, List<int> PairIndices);
+    /// <summary>
+    /// An anchoring region with the proper reads per group inside it (between its first and last anomalous read)
+    /// and after it, up to the next region (BreakDancer <c>_read_count_FR_map</c> / <c>_read_count_ROI_map</c>).
+    /// </summary>
+    private sealed record Region(string Chromosome, int Start, int End, List<int> PairIndices)
+    {
+        public int[] Inside { get; init; } = Array.Empty<int>();
+        public int[] After { get; init; } = Array.Empty<int>();
+    }
 
     // Tie order of the majority signature: BreakDancer's ReadFlag enumeration
     // (ARP_FF, ARP_LARGE_INSERT, ARP_SMALL_INSERT, ARP_RF, …, ARP_CTX); max_element takes the first maximum.
@@ -546,6 +761,7 @@ public static partial class StructuralVariantAnalyzer
     private static IEnumerable<StructuralVariant> BreakDancerCalls(
         List<AnomalousPair> pairs,
         LibraryStatistics[] stats,
+        ReadDepth depth,
         long covered,
         int window,
         int minSupport,
@@ -558,22 +774,44 @@ public static partial class StructuralVariantAnalyzer
         var reads = pairs
             .SelectMany((p, i) => new[]
             {
-                (Chromosome: p.Pair.Chromosome1, Position: p.Pair.Position1, Pair: i),
-                (Chromosome: p.Pair.Chromosome2, Position: p.Pair.Position2, Pair: i)
+                (Chromosome: p.Pair.Chromosome1, Position: p.Pair.Position1, Reverse: p.Pair.Strand1 == '-', Pair: i, Use: p.UseMate1),
+                (Chromosome: p.Pair.Chromosome2, Position: p.Pair.Position2, Reverse: p.Pair.Strand2 == '-', Pair: i, Use: p.UseMate2)
             })
+            .Where(r => r.Use)
             .OrderBy(r => r.Chromosome, StringComparer.Ordinal)
             .ThenBy(r => r.Position)
+            .ThenBy(r => r.Reverse)
+            .ToList();
+
+        // Coordinate order of a sorted BAM and of BreakDancer's BamMerger: position, then forward before reverse.
+        var properByPosition = depth.Reads
+            .OrderBy(r => r.Chromosome, StringComparer.Ordinal)
+            .ThenBy(r => r.Position)
+            .ThenBy(r => r.Reverse)
             .ToList();
 
         var regions = new List<Region>();
         var linked = new List<int>[pairs.Count]; // regions holding each pair's two reads
+        int groupCount = depth.Groups.Length;
+        var sinceRegionStart = new int[groupCount]; // proper reads since the current region's first read
+        var sinceLastRead = new int[groupCount];    // proper reads since the last anomalous read
+        int nextProper = 0;
 
         int first = 0;
         for (int i = 1; i <= reads.Count; i++)
         {
+            CountProperReadsBefore(reads[i - 1].Chromosome, reads[i - 1].Position, reads[i - 1].Reverse);
+            Array.Clear(sinceLastRead);
+
             if (i < reads.Count && reads[i].Chromosome == reads[i - 1].Chromosome &&
                 (long)reads[i].Position - reads[i - 1].Position <= window)
                 continue;
+
+            // The region ends here: proper reads up to the next anomalous read lie after it.
+            if (i < reads.Count)
+                CountProperReadsBefore(reads[i].Chromosome, reads[i].Position, reads[i].Reverse);
+            else
+                CountProperReadsBefore(null, 0, false);
 
             int count = i - first;
             int start = reads[first].Position;
@@ -593,16 +831,55 @@ public static partial class StructuralVariantAnalyzer
                 // BreakDancer keeps a region's reads only when there are at least minSupport of them.
                 if (count < minSupport)
                     indices.Clear();
-                regions.Add(new Region(reads[first].Chromosome, start, end, indices));
+                regions.Add(new Region(reads[first].Chromosome, start, end, indices)
+                {
+                    Inside = sinceRegionStart.Zip(sinceLastRead, (all, after) => all - after).ToArray(),
+                    After = sinceLastRead.ToArray()
+                });
             }
             else
             {
-                // Rejected region: its pairs can no longer link to a region seen before.
+                // Rejected region: its pairs can no longer link to a region seen before, and its proper reads
+                // belong to the gap after that region.
                 for (int j = first; j < i; j++)
                     linked[reads[j].Pair] = null!;
+                if (regions.Count > 0)
+                {
+                    for (int g = 0; g < groupCount; g++)
+                        regions[^1].After[g] += sinceRegionStart[g];
+                }
             }
 
+            Array.Clear(sinceRegionStart);
+            Array.Clear(sinceLastRead);
             first = i;
+        }
+
+        // Prefix sums of the proper reads inside and after the regions.
+        var prefix = new long[regions.Count + 1][];
+        prefix[0] = new long[groupCount];
+        for (int r = 0; r < regions.Count; r++)
+            prefix[r + 1] = prefix[r].Select((sum, g) => sum + regions[r].Inside[g] + regions[r].After[g]).ToArray();
+
+        // Counts the proper reads that precede an anomalous read in coordinate order (all of them for null).
+        void CountProperReadsBefore(string? chromosome, int position, bool reverse)
+        {
+            while (nextProper < properByPosition.Count)
+            {
+                var read = properByPosition[nextProper];
+                if (chromosome is not null)
+                {
+                    int c = string.CompareOrdinal(read.Chromosome, chromosome);
+                    if (c == 0)
+                        c = read.Position.CompareTo(position);
+                    if (c > 0 || (c == 0 && (read.Reverse || !reverse)))
+                        return;
+                }
+
+                sinceRegionStart[read.Group]++;
+                sinceLastRead[read.Group]++;
+                nextProper++;
+            }
         }
 
         // 2. Graph of regions, edge weight = number of pairs joining them.
@@ -706,11 +983,46 @@ public static partial class StructuralVariantAnalyzer
             if (score <= minScore)
                 return null;
 
+            var supportByGroup = new int[groupCount];
+            foreach (int i in byType[type])
+                supportByGroup[depth.GroupOfLibrary[pairs[i].Library]]++;
+
             double difference = perLibrary.Sum(l => l.Span - (double)l.Pairs * l.Library.MeanInsertSize);
             int sizeEstimate = (int)(difference / typeCount + 0.5);
 
             var (position1, position2) = Coordinates(type, members);
             bool interchromosomal = members[0].Chromosome != members[^1].Chromosome;
+
+            // SvBuilder::compute_copy_number: proper reads after region a, inside the regions between and after
+            // them, over the unpadded distance. BreakDancer prints no copy number for translocations.
+            var copyNumbers = new float?[groupCount];
+            double? alleleFrequency = null;
+            int length = position2 - position1;
+            if (a != b && !interchromosomal && length > 0) // interchromosomal: no meaningful distance
+            {
+                float sum = 0;
+                int counted = 0;
+                for (int g = 0; g < groupCount; g++)
+                {
+                    long between = prefix[b][g] - prefix[a][g] - regions[a].Inside[g];
+                    if (between == 0)
+                        continue;
+                    float copyNumber = between / (depth.Densities[g] * length) * 2.0f;
+                    copyNumbers[g] = copyNumber;
+                    sum += copyNumber;
+                    counted++;
+                }
+
+                if (counted > 0)
+                    alleleFrequency = 1 - sum / (2.0f * counted);
+            }
+
+            var libraryColumns = Enumerable.Range(0, groupCount)
+                .Where(g => supportByGroup[g] > 0 || copyNumbers[g] is not null)
+                .Select(g => new LibrarySupport(depth.Groups[g], supportByGroup[g], copyNumbers[g]))
+                .ToList();
+
+            position1 = PadStart(type, position1, position2);
 
             return new StructuralVariant(
                 Id: "",
@@ -729,8 +1041,17 @@ public static partial class StructuralVariantAnalyzer
                 InsertedSequence: null)
             {
                 Chromosome2 = interchromosomal ? members[^1].Chromosome : null,
-                SizeEstimate = sizeEstimate
+                SizeEstimate = sizeEstimate,
+                Libraries = libraryColumns,
+                AlleleFrequency = alleleFrequency
             };
+        }
+
+        // "Extra padding to the start coordinates" (BreakDancer::process_sv), except for everted pairs.
+        int PadStart(SVType type, int position1, int position2)
+        {
+            int padding = readLength > 0 ? readLength - 5 : 0;
+            return type != SVType.Duplication && (long)position1 + padding < position2 ? position1 + padding : position1;
         }
 
         // SvBuilder::SvBuilder coordinate rules (without the +1 of BreakDancer's 1-based output).
@@ -758,10 +1079,6 @@ public static partial class StructuralVariantAnalyzer
                         break;
                 }
             }
-
-            // "Extra padding to the start coordinates" (BreakDancer::process_sv), except for everted pairs.
-            if (type != SVType.Duplication && (long)position1 + padding < position2)
-                position1 += padding;
 
             return (position1, position2);
         }
@@ -817,7 +1134,12 @@ public static partial class StructuralVariantAnalyzer
     /// </para>
     /// </remarks>
     /// <param name="probes">Probes (chromosome, position, log2 ratio, B-allele frequency).</param>
-    /// <param name="options">CBS parameters; defaults are those of DNAcopy <c>segment()</c>.</param>
+    /// <param name="options">
+    /// CBS parameters; defaults are those of DNAcopy <c>segment()</c>. With
+    /// <see cref="CircularBinarySegmentation.Options.PValues"/> each change point also gets the
+    /// <c>segments.p()</c> p-value and confidence limits. Binary data are not copy numbers: segment them with
+    /// <see cref="CircularBinarySegmentation.SegmentChromosomes"/>.
+    /// </param>
     /// <param name="weights">Optional positive probe weights in the order of <paramref name="probes"/> (weighted CBS).</param>
     /// <returns>Segments ordered by chromosome and position.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="probes"/> is null.</exception>
@@ -829,6 +1151,8 @@ public static partial class StructuralVariantAnalyzer
         IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        if (options?.DataType == CircularBinarySegmentation.ProbeDataType.Binary)
+            throw new ArgumentException("Copy number and BAF are undefined for binary data.", nameof(options));
 
         var all = probes.ToList();
         if (weights is not null && weights.Count != all.Count)
@@ -869,7 +1193,13 @@ public static partial class StructuralVariantAnalyzer
                     LogRatio: segment.Mean,
                     CopyNumber: LogRatioToCopyNumber(segment.Mean),
                     BAlleleFrequency: MirroredBafMedian(bafs),
-                    ProbeCount: segment.Count));
+                    ProbeCount: segment.Count)
+                {
+                    ChangePoint = segment.ChangePoint is { } point
+                        ? new SegmentChangePoint(point.Statistic, point.PValue,
+                            all[indices[point.LowerIndex]].Position, all[indices[point.UpperIndex]].Position)
+                        : null
+                });
             }
         }
 
@@ -901,18 +1231,27 @@ public static partial class StructuralVariantAnalyzer
         int normalCopyNumber = 2,
         int minLength = 0)
     {
+        return BuildCnvs(segments, _ => normalCopyNumber, minLength);
+    }
+
+    private static IEnumerable<StructuralVariant> BuildCnvs(
+        IEnumerable<CopyNumberSegment> segments,
+        Func<CopyNumberSegment, double> expectedCopyNumber,
+        int minLength)
+    {
         int id = 1;
 
         foreach (var segment in segments)
         {
-            if (segment.CopyNumber == normalCopyNumber)
+            double expected = expectedCopyNumber(segment);
+            if (segment.CopyNumber == expected)
                 continue;
 
             int length = segment.End - segment.Start + 1;
             if (length < minLength)
                 continue;
 
-            SVType type = segment.CopyNumber < normalCopyNumber
+            SVType type = segment.CopyNumber < expected
                 ? SVType.Deletion
                 : SVType.Duplication;
 
@@ -953,6 +1292,11 @@ public static partial class StructuralVariantAnalyzer
     /// <item>The log2 ratio is <c>log2(windowMeanRD / referenceRD)</c> and the integer copy number is
     /// <c>round(ploidy · 2^log2)</c> — CNVkit <c>_log2_ratio_to_absolute_pure</c>: <c>n = r·2^v</c>;
     /// for a diploid genome "the absolute copy number is calculated as 2 * 2^(log2 value)".</item>
+    /// <item>With <paramref name="mappability"/>, a window's mappability is the mean of its positions (NaN =
+    /// unknown, skipped) and its mean depth is multiplied by the inverse of it (Miller et al. 2011, ReadDepth, PLoS ONE
+    /// 6(1):e16327; <c>rd.mapCorrect</c>). A window below <paramref name="minMappability"/>, with mappability 0 or
+    /// without any known value is not reported and takes no part in the GC correction or the reference depth. This
+    /// runs before the GC correction.</item>
     /// <item>A window without any read has copy number 0 (read count ∝ copy number) and is reported with the log2
     /// sentinel −20 that CNVkit assigns to zero-coverage bins (<c>params.NULL_LOG2_COVERAGE</c>).</item>
     /// </list>
@@ -966,27 +1310,61 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="chromosome">Contig label recorded on each emitted segment.</param>
     /// <param name="referenceSequence">Optional reference bases for the same positions; applies the GC correction
     /// <c>r_i' = r_i · m / m_GC</c> of Yoon et al. 2009 to the window depths before the log2 ratio.</param>
-    /// <returns>One <see cref="CopyNumberSegment"/> per full window, in input order; none when the reference depth is ≤ 0.</returns>
+    /// <param name="mappability">Optional per-position mappability in [0, 1] (NaN = unknown) for the same positions.
+    /// A supplied <paramref name="referenceDepth"/> is then the depth of a fully mappable window.</param>
+    /// <param name="minMappability">Windows with a lower mean mappability are not reported (ReadDepth: 0.25; its
+    /// README example uses the stricter 0.75). Used only with <paramref name="mappability"/>.</param>
+    /// <returns>One <see cref="CopyNumberSegment"/> per full window that passes the mappability filter, in input order;
+    /// none when the reference depth is 0.
+    /// Copy numbers assume a pure diploid sample; use <see cref="CallCopyNumbers"/> for purity, ploidy and sex.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="windowSize"/> is not positive or <paramref name="referenceDepth"/> is NaN or infinite.
+    /// <paramref name="windowSize"/> is not positive, <paramref name="referenceDepth"/> is negative, NaN or infinite, a
+    /// depth is negative (a read count cannot be), or a mappability or <paramref name="minMappability"/> is outside [0, 1].
     /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="referenceSequence"/> or <paramref name="mappability"/> does
+    /// not have the length of <paramref name="depthData"/>.</exception>
     public static IEnumerable<CopyNumberSegment> DetectCNV(
         IReadOnlyList<int> depthData,
         int windowSize = DefaultCnvWindowSize,
         double? referenceDepth = null,
         string chromosome = "chr1",
-        string? referenceSequence = null)
+        string? referenceSequence = null,
+        IReadOnlyList<double>? mappability = null,
+        double minMappability = DefaultMinMappability)
     {
         ArgumentNullException.ThrowIfNull(depthData);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
         if (referenceDepth is { } supplied && !double.IsFinite(supplied))
             throw new ArgumentOutOfRangeException(nameof(referenceDepth), supplied, "The reference depth must be finite.");
+        if (referenceDepth < 0)
+            throw new ArgumentOutOfRangeException(nameof(referenceDepth), referenceDepth, "The reference depth must not be negative.");
+
+        for (int i = 0; i < depthData.Count; i++)
+        {
+            if (depthData[i] < 0)
+                throw new ArgumentOutOfRangeException(nameof(depthData), depthData[i], $"Read depth at position {i} is negative.");
+        }
 
         if (referenceSequence is not null && referenceSequence.Length != depthData.Count)
             throw new ArgumentException("The reference sequence must cover the same positions as the depth data.", nameof(referenceSequence));
 
-        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome, referenceSequence);
+        if (!(minMappability >= 0 && minMappability <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minMappability), minMappability, "The minimum mappability must be in [0, 1].");
+
+        if (mappability is not null)
+        {
+            if (mappability.Count != depthData.Count)
+                throw new ArgumentException("The mappability must cover the same positions as the depth data.", nameof(mappability));
+
+            for (int i = 0; i < mappability.Count; i++)
+            {
+                if (mappability[i] < 0 || mappability[i] > 1)
+                    throw new ArgumentOutOfRangeException(nameof(mappability), mappability[i], $"Mappability at position {i} is outside [0, 1].");
+            }
+        }
+
+        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome, referenceSequence, mappability, minMappability);
     }
 
     private static IEnumerable<CopyNumberSegment> DetectCnvIterator(
@@ -994,7 +1372,9 @@ public static partial class StructuralVariantAnalyzer
         int windowSize,
         double? referenceDepth,
         string chromosome,
-        string? referenceSequence)
+        string? referenceSequence,
+        IReadOnlyList<double>? mappability,
+        double minMappability)
     {
         int windowCount = depthData.Count / windowSize;
         if (windowCount == 0)
@@ -1011,6 +1391,10 @@ public static partial class StructuralVariantAnalyzer
             windowMeans[w] = (double)sum / windowSize;
         }
 
+        // Mappability first (ReadDepth order); a filtered window is NaN from here on.
+        if (mappability is not null)
+            CorrectMappability(windowMeans, mappability, windowSize, minMappability);
+
         if (referenceSequence is not null)
             CorrectGcBias(windowMeans, referenceSequence, windowSize);
 
@@ -1023,6 +1407,8 @@ public static partial class StructuralVariantAnalyzer
         for (int w = 0; w < windowCount; w++)
         {
             double meanRd = windowMeans[w];
+            if (double.IsNaN(meanRd))
+                continue;
 
             // No read in the window: CNVkit's zero-coverage sentinel instead of log2(0) = −∞.
             double logRatio = meanRd > 0 ? Math.Log2(meanRd / reference) : ZeroCoverageLog2Ratio;
@@ -1040,20 +1426,51 @@ public static partial class StructuralVariantAnalyzer
     }
 
     /// <summary>
+    /// Mappability correction of ReadDepth (Miller et al. 2011, <c>doMapCorrect</c>): <c>r_i' = r_i / M_i</c> with
+    /// <c>M_i</c> the mean of the known per-position values of window i. Windows with <c>M_i</c> below the minimum, 0
+    /// or unknown become NaN.
+    /// </summary>
+    private static void CorrectMappability(
+        double[] windowMeans, IReadOnlyList<double> mappability, int windowSize, double minMappability)
+    {
+        for (int w = 0; w < windowMeans.Length; w++)
+        {
+            double sum = 0;
+            int known = 0;
+            for (int j = w * windowSize; j < (w + 1) * windowSize; j++)
+            {
+                if (double.IsNaN(mappability[j]))
+                    continue;
+                sum += mappability[j];
+                known++;
+            }
+
+            double mean = known > 0 ? sum / known : 0;
+            windowMeans[w] = mean > 0 && mean >= minMappability ? windowMeans[w] / mean : double.NaN;
+        }
+    }
+
+    /// <summary>
     /// GC correction of Yoon et al. (2009): <c>r_i' = r_i · m / m_GC</c>, with <c>m</c> the overall median of all
-    /// windows and <c>m_GC</c> the median of the windows with the same G+C percentage (rounded to an integer) as
-    /// window i. A window without A/C/G/T, or in a G+C class whose median is 0, is left unchanged.
+    /// windows and <c>m_GC</c> the median of the windows with the same G+C percentage (rounded to the nearest
+    /// integer, halves up, the 1 % classes of CNVnator <c>HisMaker::correctGC</c>) as window i. A window without A/C/G/T,
+    /// or in a G+C class whose median is 0, is left unchanged; a window already filtered (NaN) is ignored.
     /// </summary>
     private static void CorrectGcBias(double[] windowMeans, string referenceSequence, int windowSize)
     {
-        double overall = StatisticsHelper.Median(windowMeans);
+        var usable = windowMeans.Where(v => !double.IsNaN(v)).ToArray();
+        if (usable.Length == 0)
+            return;
+        double overall = StatisticsHelper.Median(usable);
         if (overall <= 0)
             return;
 
         var classes = Enumerable.Range(0, windowMeans.Length)
             .Select(w => (Window: w, Counts: referenceSequence.AsSpan(w * windowSize, windowSize).CountGcAndValidNucleotides()))
-            .Where(x => x.Counts.ValidCount > 0)
-            .GroupBy(x => (int)Math.Round(100.0 * x.Counts.GcCount / x.Counts.ValidCount), x => x.Window);
+            .Where(x => x.Counts.ValidCount > 0 && !double.IsNaN(windowMeans[x.Window]))
+            .GroupBy(
+                x => (int)Math.Round(100.0 * x.Counts.GcCount / x.Counts.ValidCount, MidpointRounding.AwayFromZero),
+                x => x.Window);
 
         foreach (var windows in classes)
         {
@@ -1339,13 +1756,16 @@ public static partial class StructuralVariantAnalyzer
     /// them for the input at hand (BreakDancer's own <c>-y</c>/<c>-r</c> cutoffs are applied by
     /// <c>DetectSVs</c>). The default <paramref name="minLength"/> of 50 bp is the operational boundary between
     /// indels and structural variants (Alkan, Coe &amp; Eichler 2011, Nat. Rev. Genet. 12:363).
+    /// <paramref name="maxLength"/> is unbounded by default: structural variants have no upper size limit (whole
+    /// chromosome arms), and size limits of callers (SURVIVOR <c>filter</c>: "Max SV size (-1 to disable)") are
+    /// user choices.
     /// </remarks>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
         double minQuality = 0,
         int minSupport = 0,
         int minLength = 50,
-        int maxLength = 100_000_000)
+        int maxLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(variants);
         return variants.Where(v =>

@@ -23,6 +23,8 @@
     <ProjectReference Include="..\Seqeron.Genomics.Phylogenetics\Seqeron.Genomics.Phylogenetics.csproj" />
     <!-- META-FUNC-001: BLOSUM62 aligner and Karlin-Altschul statistics. -->
     <ProjectReference Include="..\Seqeron.Genomics.Alignment\Seqeron.Genomics.Alignment.csproj" />
+    <!-- RGI contig input: ORF calling with the canonical Prodigal port (GenomeAnnotator), B17 WP21. -->
+    <ProjectReference Include="..\Seqeron.Genomics.Annotation\Seqeron.Genomics.Annotation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,6 +35,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
+    <!-- SequenceText (FASTA splitter shared with the read tools). -->
+    <InternalsVisibleTo Include="Seqeron.Mcp.Metagenomics" />
   </ItemGroup>
 
   <!-- Bundled universal single-copy ribosomal-protein marker HMMs (CC0 / public domain;

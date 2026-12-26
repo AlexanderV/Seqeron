@@ -22,6 +22,10 @@ public enum SpadesContigLibraryType
 
     /// <summary><c>--sanger</c>: as <see cref="PacBio"/>.</summary>
     Sanger = 4,
+
+    /// <summary><c>--fl-rna</c> (<c>--rna</c> only): PacBio / Nanopore reads or contigs that capture full-length transcripts: aligned by the <c>GAligner</c>, gaps closed (<c>enable_fl_gap_closing</c>), used like a long-read
+    /// library and every aligned path is also added to the transcripts.</summary>
+    FlRna = 5,
 }
 
 /// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c>): a set of sequences that is not part of the k-mer counting, the insert size
@@ -44,7 +48,12 @@ public sealed record SpadesContigPath(IReadOnlyList<int> Edges, IReadOnlyList<in
 /// <param name="Library">Index of the library in the list that was passed.</param>
 /// <param name="Type">Library kind.</param>
 /// <param name="Paths">Mapped paths (a contig gives one path per run of edges it could not connect).</param>
-public sealed record SpadesContigLibraryPaths(int Library, SpadesContigLibraryType Type, IReadOnlyList<SpadesContigPath> Paths);
+public sealed record SpadesContigLibraryPaths(int Library, SpadesContigLibraryType Type, IReadOnlyList<SpadesContigPath> Paths)
+{
+    /// <summary><c>io::LibraryType::PathExtendContigs</c>: the paths of the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library);
+    /// <see cref="Type"/> is then <see cref="SpadesContigLibraryType.Untrusted"/> (the same path mapping, another chooser parameter set and no scaffolding extender).</summary>
+    public bool FirstPhaseContigs { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -113,6 +122,7 @@ public static partial class SequenceAssembler
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
+            if (_edges.Count == 0) return new List<SpadesContigPath>();        // nothing to map on (--plasmid can remove every edge)
             var deGraph = new SpadesDeGraph(PairInfoEdges());
             var result = new List<SpadesContigPath>();
             foreach (string contig in contigs)

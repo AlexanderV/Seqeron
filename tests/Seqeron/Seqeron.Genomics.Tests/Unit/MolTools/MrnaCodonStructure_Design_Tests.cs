@@ -6,6 +6,8 @@
 // Source: Zhang H et al. (2023) Nature 621:396, eq. 1-7, Supplementary Fig. 2-4, 9. https://doi.org/10.1038/s41586-023-06127-z
 //         Huang L et al. (2019) Bioinformatics 35:i295 (beam search). https://doi.org/10.1093/bioinformatics/btz375
 //         LinearDesign README worked examples. https://github.com/LinearDesignSoftware/LinearDesign
+//         Codon tables: Kazusa Codon Usage Database, species=9606 / species=4932 (Nakamura, Gojobori, Ikemura 2000, NAR 28:292).
+//         https://www.kazusa.or.jp/codon/ - the oracle runs the tool with these tables, not with the ones inside its archive.
 // The beam rule (A1), the 5' leader option (A6) and +infinity lambda (A4) are ASSUMPTIONS of the TestSpec: their tests carry Category("Assumption").
 
 using System.Text.Json;
@@ -80,9 +82,11 @@ public class MrnaCodonStructure_Design_Tests
 
     #region README reproduction
 
-    // M7 - the four README examples: the printed design is the exact optimum, so Design's objective equals the objective of the printed sequence.
+    // M7 - the four README proteins under the Kazusa tables: Design's objective equals the objective of the tool's own design
+    // (oracle readme.toolObjective), and - since the sequence the README prints is a valid coding of the same protein - the exact
+    // optimum is never worse than it (oracle readme.printedSequenceObjective).
     [Test]
-    public void Design_ReadmeExamples_ObjectiveEqualsObjectiveOfPrintedSequence()
+    public void Design_ReadmeExamples_ObjectiveEqualsToolObjective()
     {
         var readme = Rows.OfKind("readme").ToList();
         Assert.That(readme, Has.Count.EqualTo(4), "README has 4 worked examples (Ev-Impl#9)");
@@ -91,26 +95,31 @@ public class MrnaCodonStructure_Design_Tests
             string protein = Rows.Str(r, "protein");
             CodonUsageTable table = Rows.Table(Rows.Str(r, "table"));
             double lambda = Rows.Num(r, "lambda");
-            string printed = Rows.Str(r.GetProperty("printed"), "sequence");
+            string ctx = $"README {protein}/{Rows.Str(r, "table")}/{lambda}";
             JointDesignResult d = MrnaCodonStructure.Design(protein, table, lambda);
-            Assert.That(d.Objective, Is.EqualTo(MrnaCodonStructure.CalculateObjective(printed, table, lambda)).Within(Obj),
-                $"README {protein}/{Rows.Str(r, "table")}/{lambda}: printed design is the exact optimum (Ev-Impl#9, oracle readme)");
+
+            Assert.That(d.Objective, Is.EqualTo(Rows.Num(r, "toolObjective")).Within(Obj), $"{ctx}: objective of the tool's design (oracle readme.toolObjective)");
+            Assert.That(d.Objective, Is.LessThanOrEqualTo(Rows.Num(r, "printedSequenceObjective") + Obj),
+                $"{ctx}: the exact optimum is not worse than the coding printed in the README (oracle readme.printedSequenceObjective)");
+            Assert.That(MrnaCodonStructure.CalculateObjective(Rows.Str(r.GetProperty("tool"), "sequence"), table, lambda),
+                Is.EqualTo(d.Objective).Within(Obj), $"{ctx}: the tool's design scores the same objective here");
         }
     }
 
-    // M7 - MPNTLACP, lambda 3, human: unique optimum AUGCCAAACACCCUGGCAUGCCCC, structure ((((((.......)))))).....; MFE -6.0, CAI 0.910 (README).
+    // M7 - MPNTLACP, lambda 3, human (Kazusa 9606): unique optimum AUGCCAAACACCCUGGCAUGCCCC, structure ((((((.......)))))).....;
+    // MFE -6.0 (as printed in the README, which this protein/lambda reproduces under the Kazusa table), CAI 0.918 (oracle readme).
     [Test]
     public void Design_ReadmeMpntlacp_UniqueOptimum_SequenceStructureMfeCai()
     {
         JointDesignResult d = MrnaCodonStructure.Design("MPNTLACP", Rows.Table("human"), 3.0);
 
         Assert.That(d.Sequence, Is.EqualTo("AUGCCAAACACCCUGGCAUGCCCC"), "README example 2, unique optimum (oracle brute bruteArgminCount = 1)");
-        Assert.That(d.Structure, Is.EqualTo("((((((.......)))))).....") , "README printed structure ((((((.......)))))).....");
-        Assert.That(d.Mfe, Is.EqualTo(-6.0).Within(0.005), "README printed folding free energy -6.00 kcal/mol");
-        Assert.That(d.Cai, Is.EqualTo(0.910).Within(5e-4 + 1e-9), "README printed CAI 0.910 (3 decimals)");
+        Assert.That(d.Structure, Is.EqualTo("((((((.......)))))).....") , "oracle readme structure ((((((.......)))))).....");
+        Assert.That(d.Mfe, Is.EqualTo(-6.0).Within(0.005), "folding free energy -6.00 kcal/mol (oracle readme, README printed value)");
+        Assert.That(d.Cai, Is.EqualTo(0.918).Within(5e-4 + 1e-9), "oracle readme.cai_independent 0.918 (3 decimals)");
     }
 
-    // S5 - table dependence at unique optima (README example 4 and oracle brute): MNDTEAI.
+    // S5 - table dependence at unique optima (oracle brute / readme): MNDTEAI.
     [Test]
     public void Design_TableDependence_UniqueOptima()
     {
@@ -120,17 +129,17 @@ public class MrnaCodonStructure_Design_Tests
         JointDesignResult h03 = MrnaCodonStructure.Design("MNDTEAI", human, 0.3);
         JointDesignResult y03 = MrnaCodonStructure.Design("MNDTEAI", yeast, 0.3);
         Assert.That(h03.Sequence, Is.EqualTo("AUGAACGAUACGGAGGCGAUC"), "human lambda 0.3 unique optimum (oracle brute)");
-        Assert.That(h03.Cai, Is.EqualTo(0.695).Within(5e-4 + 1e-9), "README example 1 CAI 0.695");
-        Assert.That(y03.Sequence, Is.EqualTo("AUGAAUGAUACGGAAGCGAUC"), "yeast lambda 0.3 (README example 4)");
-        Assert.That(y03.Cai, Is.EqualTo(0.670).Within(5e-4 + 1e-9), "README example 4 CAI 0.670");
-        Assert.That(h03.Mfe, Is.EqualTo(-1.1).Within(0.005), "human lambda 0.3 MFE -1.1 (README)");
-        Assert.That(y03.Mfe, Is.EqualTo(-1.1).Within(0.005), "yeast lambda 0.3 MFE -1.1 (README)");
+        Assert.That(h03.Cai, Is.EqualTo(0.686).Within(5e-4 + 1e-9), "oracle readme row 0 CAI 0.686");
+        Assert.That(y03.Sequence, Is.EqualTo("AUGAAUGAUACGGAAGCGAUC"), "yeast lambda 0.3 unique optimum (oracle brute / readme row 3)");
+        Assert.That(y03.Cai, Is.EqualTo(0.677).Within(5e-4 + 1e-9), "oracle readme row 3 CAI 0.677");
+        Assert.That(h03.Mfe, Is.EqualTo(-1.1).Within(0.005), "human lambda 0.3 MFE -1.1 (oracle readme)");
+        Assert.That(y03.Mfe, Is.EqualTo(-1.1).Within(0.005), "yeast lambda 0.3 MFE -1.1 (oracle readme)");
 
         Assert.That(MrnaCodonStructure.Design("MNDTEAI", yeast, 3.0).Sequence, Is.EqualTo("AUGAAUGAUACUGAAGCUAUU"), "yeast lambda 3 unique optimum (oracle brute)");
         Assert.That(MrnaCodonStructure.Design("MNDTEAI", human, 3.0).Sequence, Is.EqualTo("AUGAACGACACCGAGGCCAUC"), "human lambda 3 unique optimum (oracle brute)");
     }
 
-    // S6 - MHCRLAGK*: the stop codon is a designed, scored codon (UAA/UAG/UGA); yeast lambda 1: unique optimum ends in UAA, CAI 0.682.
+    // S6 - MHCRLAGK*: the stop codon is a designed, scored codon (UAA/UAG/UGA); yeast lambda 1: unique optimum ends in UAA, CAI 0.677.
     [Test]
     public void Design_StopCodon_IsDesignedAndScored()
     {
@@ -142,19 +151,19 @@ public class MrnaCodonStructure_Design_Tests
 
         JointDesignResult y1 = MrnaCodonStructure.Design("MHCRLAGK*", Rows.Table("yeast"), 1.0);
         Assert.That(y1.Sequence, Is.EqualTo("AUGCACUGCCGUUUGGCAGGCAAAUAA"), "yeast lambda 1 unique optimum ends in UAA (oracle brute)");
-        Assert.That(y1.Cai, Is.EqualTo(0.682).Within(5e-4 + 1e-9), "oracle brute: CAI 0.682 with the stop UAA scored (Ev-Impl#3)");
+        Assert.That(y1.Cai, Is.EqualTo(0.677).Within(5e-4 + 1e-9), "oracle brute: CAI 0.677 with the stop UAA scored (Ev-Impl#3)");
     }
 
     #endregion
 
     #region Hand cases (structure-free)
 
-    // M8 - D3: MK (6 nt) has MFE 0 for every coding; objective = -lambda ln w(K codon). Human Lys AAA 0.42, AAG 0.58.
+    // M8 - D3: MK (6 nt) has MFE 0 for every coding; objective = -lambda ln w(K codon). Human Lys (Kazusa 9606) AAA 0.43, AAG 0.57.
     [Test]
     public void Design_HandCase_MK_LambdaSigns()
     {
         CodonUsageTable human = Rows.Table("human");
-        double lnWAaa = Math.Log(0.42 / 0.58); // -0.32277 (D3)
+        double lnWAaa = Math.Log(0.43 / 0.57); // -0.28185 (D3)
 
         JointDesignResult p = MrnaCodonStructure.Design("MK", human, 1.0);
         Assert.That(p.Sequence, Is.EqualTo("AUGAAG"), "D3: lambda > 0 -> AUGAAG");
@@ -164,16 +173,16 @@ public class MrnaCodonStructure_Design_Tests
 
         JointDesignResult n = MrnaCodonStructure.Design("MK", human, -1.0);
         Assert.That(n.Sequence, Is.EqualTo("AUGAAA"), "D3: lambda < 0 -> AUGAAA (Extended Data Fig. 4: rare codons favoured)");
-        Assert.That(n.Cai, Is.EqualTo(0.851).Within(5e-4 + 1e-9), "D3: CAI = sqrt(0.72414) = 0.851");
-        Assert.That(n.Objective, Is.EqualTo(0.32277 * -1.0).Within(1e-4), "D3: objective(AAA) = +0.32277 lambda");
-        Assert.That(n.Objective, Is.EqualTo(lnWAaa).Within(1e-9), "D3: objective(AAA, lambda -1) = ln(0.42/0.58)");
+        Assert.That(n.Cai, Is.EqualTo(0.869).Within(5e-4 + 1e-9), "D3: CAI = sqrt(0.75439) = 0.869");
+        Assert.That(n.Objective, Is.EqualTo(0.28185 * -1.0).Within(1e-4), "D3: objective(AAA) = +0.28185 lambda");
+        Assert.That(n.Objective, Is.EqualTo(lnWAaa).Within(1e-9), "D3: objective(AAA, lambda -1) = ln(0.43/0.57)");
 
         JointDesignResult z = MrnaCodonStructure.Design("MK", human, 0.0);
         Assert.That(z.Sequence, Is.AnyOf("AUGAAG", "AUGAAA"), "D3: lambda = 0 ties both codings");
         Assert.That(z.Objective, Is.EqualTo(0.0).Within(1e-9), "D3: lambda = 0 objective 0");
     }
 
-    // M8 - MK* lambda 1 -> AUGAAGUGA: stop UGA has w = 0.52/0.52 = 1 (D3, tool confirmation).
+    // M8 - MK* lambda 1 -> AUGAAGUGA: stop UGA is the most frequent human stop, w = 0.47/0.47 = 1 (D3, tool confirmation).
     [Test]
     public void Design_HandCase_MKStop_Lambda1()
     {
@@ -248,7 +257,7 @@ public class MrnaCodonStructure_Design_Tests
             Assert.That(d.Cai, Is.EqualTo(oracleCai).Within(5e-4 + 1e-9), $"{label} lambda {lambda}: CAI (oracle caiIndependent)");
     }
 
-    // M11 - insulin P01308 (110 aa): lambda 0 -> Mfe -247.3, CAI 0.734; lambda 4 -> Mfe -200.7, CAI 0.966, Objective -185.6369 (oracle design; tool = ViennaRNA d0).
+    // M11 - insulin P01308 (110 aa): lambda 0 -> Mfe -247.3, CAI 0.739; lambda 4 -> Mfe -200.7, CAI 0.966, Objective -185.6684 (oracle design; tool = ViennaRNA d0).
     [TestCase(0.0)]
     [TestCase(4.0)]
     public void Design_Insulin_MatchesOracle(double lambda)
@@ -265,7 +274,7 @@ public class MrnaCodonStructure_Design_Tests
         Assert.That(d.Mfe, Is.EqualTo(MrnaCodonStructure.CalculateMfeNoDangles(d.Sequence)).Within(0.005), "INV-5");
     }
 
-    // S2 - GFP P42212 (238 aa): lambda 0 -> -429.4 (CAI 0.753); lambda 4 -> -374.2 (CAI 0.922), Objective -297.1293 (oracle design). Time budget measured at U5.
+    // S2 - GFP P42212 (238 aa): lambda 0 -> -429.4 (CAI 0.757); lambda 4 -> -378.7 (CAI 0.921), Objective -300.6617 (oracle design). Time budget measured at U5.
     [TestCase(0.0)]
     [TestCase(4.0)]
     public void Design_Gfp_MatchesOracle(double lambda)
@@ -281,7 +290,7 @@ public class MrnaCodonStructure_Design_Tests
         Rows.AssertValidDesign(protein, d.Sequence, d.Structure, $"GFP lambda {lambda}");
     }
 
-    // S1 - beats the baselines (insulin, human, lambda 0): Mfe <= max-CAI MFE (-164.8), <= best of 300 random codings (-123.8), <= conventional / structure-reducing outputs; ratio >= 1.4.
+    // S1 - beats the baselines (insulin, human, lambda 0): Mfe <= max-CAI MFE (-138.7), <= best of 300 random codings (-123.8), <= conventional / structure-reducing outputs; ratio >= 1.4.
     [Test]
     public void Design_Insulin_BeatsBaselines()
     {
@@ -291,10 +300,10 @@ public class MrnaCodonStructure_Design_Tests
         JointDesignResult d = MrnaCodonStructure.Design(protein, human, 0.0);
 
         double maxCai = Rows.Num(r, "maxCai_d0_mfe");
-        Assert.That(maxCai, Is.EqualTo(-164.8), "oracle: max-CAI coding d0 MFE (paper baseline = conventional codon optimisation, Ev-Zhang#8)");
+        Assert.That(maxCai, Is.EqualTo(-138.7), "oracle: max-CAI coding d0 MFE (paper baseline = conventional codon optimisation, Ev-Zhang#8)");
         Assert.That(d.Mfe, Is.LessThanOrEqualTo(maxCai), "S1(a): joint optimum <= max-CAI coding (exactness, INV-2)");
         Assert.That(d.Mfe, Is.LessThanOrEqualTo(Rows.Num(r, "random300_d0_mfe_min")), "S1(b): <= best of 300 random codings (oracle -123.8)");
-        Assert.That(d.Mfe / maxCai, Is.GreaterThanOrEqualTo(1.4), "S1: MFE ratio (oracle 1.50; paper '1.8 times lower' on spike/gE, GFP 1.80)");
+        Assert.That(d.Mfe / maxCai, Is.GreaterThanOrEqualTo(1.4), "S1: MFE ratio (oracle 1.78; paper '1.8 times lower' on spike/gE, GFP 1.94)");
 
         string back = Rows.MaxCaiCoding(protein, "human");
         Assert.That(back, Is.EqualTo(Rows.Str(r, "maxCaiCoding")), "the max-CAI coding rebuilt from the table equals the oracle's");
@@ -352,7 +361,7 @@ public class MrnaCodonStructure_Design_Tests
         string protein = ProteinOf(r);
         JointDesignResult d = MrnaCodonStructure.Design(protein, Rows.Table("human"), 4.0, beamSize: b);
 
-        Assert.That(d.Objective, Is.GreaterThanOrEqualTo(Rows.Num(r, "toolObjective") - Obj), $"insulin b={b}: INV-10 beam objective >= exact -185.6369 (oracle design)");
+        Assert.That(d.Objective, Is.GreaterThanOrEqualTo(Rows.Num(r, "toolObjective") - Obj), $"insulin b={b}: INV-10 beam objective >= exact -185.6684 (oracle design)");
         Rows.AssertValidDesign(protein, d.Sequence, d.Structure, $"insulin b={b}");
     }
 
@@ -389,16 +398,24 @@ public class MrnaCodonStructure_Design_Tests
     #region lambda = +infinity (A4) and 5' leader (A6)
 
     // C2 / A4 - lambda = +infinity: the max-CAI coding (CAI = 1 for tiny proteins; most frequent codon of each family, from the table rows).
+    // Where a family's maximum frequency is attained by more than one codon (Kazusa human Arg: AGA and AGG both 0.21) the coding is
+    // determined only up to that tie, so each codon is asserted to be ONE of the family's most frequent codons; where the maximum is
+    // unique the codon itself is asserted.
     [Test]
     [Category("Assumption")]
     public void Assumption_A4_InfiniteLambda_IsMaxCaiCoding()
     {
         CodonUsageTable human = Rows.Table("human");
+        var best = Rows.MaxFrequencyCodons("human");
         foreach (string protein in new[] { "MNDTEAI", "MPNTLACP", "MKCRQLY" })
         {
             JointDesignResult d = MrnaCodonStructure.Design(protein, human, double.PositiveInfinity);
-            Assert.That(d.Sequence, Is.EqualTo(Rows.MaxCaiCoding(protein, "human")), $"{protein}: lambda = +inf -> most frequent codon of every family (A4)");
+            for (int i = 0; i < protein.Length; i++)
+                Assert.That(best[protein[i]], Does.Contain(d.Sequence.Substring(3 * i, 3)),
+                    $"{protein}[{i}] = {protein[i]}: lambda = +inf -> a most frequent codon of the family (A4)");
             Assert.That(d.Cai, Is.EqualTo(1.0).Within(1e-12), $"{protein}: CAI = 1 (INV-8)");
+            if (protein.All(p => best[p].Length == 1))
+                Assert.That(d.Sequence, Is.EqualTo(Rows.MaxCaiCoding(protein, "human")), $"{protein}: every family has a unique most frequent codon, so the coding is unique (A4)");
         }
     }
 

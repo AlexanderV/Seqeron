@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceIO.WriteSam",
-  "docRef": "Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Sam.cs#L416",
   "description": "Validate SAM text (SAMv1) and write header and alignment records to a file (LF line ends). Creates or overwrites the file; nothing is written when a line is invalid.",
   "inputSchema": {
     "type": "object",

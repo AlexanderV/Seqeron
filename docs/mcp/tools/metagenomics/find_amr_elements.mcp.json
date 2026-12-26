@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.FindAmrElements",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.AmrSearch.cs",
-  "description": "Detect antimicrobial resistance, stress and virulence genes as NCBI AMRFinderPlus 4.2 does without --organism: blastp and hmmsearch of proteins and/or tblastn of contigs against a caller-supplied AMRFinderPlus database, classified with the curated per-family identity and coverage cut-offs, HMM trusted cut-offs and family hierarchy (methods ALLELE, EXACT, BLAST, PARTIAL, PARTIAL_CONTIG_END, INTERNAL_STOP, FRAMESHIFT, HMM). Point mutations (--organism) are not detected. Returns the report rows and the amrfinder tab-separated report.",
+  "description": "Detect antimicrobial resistance, stress and virulence genes as NCBI AMRFinderPlus 4.2 does: blastp and hmmsearch of proteins and/or tblastn of contigs against a caller-supplied AMRFinderPlus database, classified with the curated per-family identity and coverage cut-offs, HMM trusted cut-offs and family hierarchy (methods ALLELE, EXACT, BLAST, PARTIAL, PARTIAL_CONTIG_END, INTERNAL_STOP, FRAMESHIFT, HMM). With an organism (amrfinder --organism), point mutations of proteins and nucleotides (methods POINTP, POINTX, POINTN), susceptible proteins that are broken or divergent, and the suppression of the proteins common to the taxonomy group are added; mutationAll also returns the table of all point mutations. Returns the report rows and the amrfinder tab-separated report.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -149,6 +149,52 @@
         "description": "NCBI genetic code of the translated search (amrfinder --translation_table; default 11).",
         "type": "integer",
         "default": 11
+      },
+      "organism": {
+        "description": "Organism (amrfinder --organism, e.g. Escherichia); enables point mutations (POINTP, POINTX, POINTN), susceptible proteins and suppression. The database directory must hold taxgroup.tsv, AMRProt-mutation.tsv, AMRProt-susceptible.tsv/.fa, AMRProt-suppress.tsv, AMR_DNA-<organism>.fa/.tsv and, for Escherichia with plus and contigs, stx.prot.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "gpipeOrganism": {
+        "description": "organism is a GPipe name mapped through taxgroup.tsv (amrfinder --gpipe_org).",
+        "type": "boolean",
+        "default": false
+      },
+      "reportCommon": {
+        "description": "Report the proteins common to the taxonomy group (amrfinder --report_common; needs organism and plus).",
+        "type": "boolean",
+        "default": false
+      },
+      "mutationAll": {
+        "description": "Also return the table of all point mutations seen (amrfinder --mutation_all).",
+        "type": "boolean",
+        "default": false
+      },
+      "gffFile": {
+        "description": "Local GFF file of the protein locations (amrfinder -g), instead of annotation. The protein and contig geneId values are then the FASTA deflines (identifier and comment).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "annotationFormat": {
+        "description": "Type of the GFF file (amrfinder --annotation_format): bakta, genbank (default), microscope, patric, pgap, prodigal, prokka, pseudomonasdb, rast or standard.",
+        "type": "string",
+        "default": "genbank"
+      },
+      "pgap": {
+        "description": "Proteins, contigs and GFF are NCBI PGAP output (amrfinder --pgap).",
+        "type": "boolean",
+        "default": false
+      },
+      "listOrganisms": {
+        "description": "Only list the taxonomy groups that organism accepts (amrfinder --list_organisms); sequences are ignored.",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [
@@ -156,7 +202,7 @@
     ]
   },
   "errors": [
-    "A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but no annotation, or an option out of range is rejected."
+    "A missing database directory or file, no sequences, duplicate identifiers, proteins with contigs but neither annotation nor a GFF file, a GFF file that gff_check rejects, or an option out of range is rejected."
   ],
   "examples": [
     {

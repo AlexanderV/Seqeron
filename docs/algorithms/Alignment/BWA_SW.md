@@ -40,5 +40,5 @@ all options above, indexes read from disk): 90 frozen cases (`TestData/Assembly/
 
 ## Not implemented
 
-Multiple threads (the output is that of `-t 1`), reading FASTA / FASTQ files (reads are given as records) and writing index files. The DAG traversal is meant for long reads against
+Multiple threads (the output is that of `-t 1`). Reads and reference can be read from FASTA / FASTQ files (`ReadReads`, `FromFasta`) and the index written with `Save`, see [BWA-backtrack and bwa files](BWA_ALN.md). The DAG traversal is meant for long reads against
 references up to a few megabases when the index is built in memory.

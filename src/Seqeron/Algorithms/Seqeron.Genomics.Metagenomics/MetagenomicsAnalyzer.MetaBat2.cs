@@ -805,9 +805,9 @@ public static partial class MetagenomicsAnalyzer
         return sumXY / (Math.Sqrt(sumXX) * Math.Sqrt(sumYY));
     }
 
-    private enum TieRank { Average, Min, Max }
+    private enum TieRank { Min, Max }
 
-    /// <summary>1-based ranks with the given tie rule (MetaBAT <c>ranker.h</c>).</summary>
+    /// <summary>1-based ranks with the given tie rule (MetaBAT <c>ranker.h</c>); average ties: <see cref="StatisticsHelper.AverageRanks"/>.</summary>
     private static double[] RankValues(double[] values, TieRank ties)
     {
         var order = Enumerable.Range(0, values.Length).OrderBy(i => values[i]).ToArray();
@@ -817,12 +817,7 @@ public static partial class MetagenomicsAnalyzer
             end = start + 1;
             while (end < values.Length && values[order[start]] == values[order[end]])
                 end++;
-            double rank = ties switch
-            {
-                TieRank.Min => start + 1,
-                TieRank.Max => end,
-                _ => (start + 1 + end) / 2.0,
-            };
+            double rank = ties == TieRank.Min ? start + 1 : end;
             for (int k = start; k < end; k++)
                 ranks[order[k]] = rank;
         }
@@ -931,7 +926,7 @@ public static partial class MetagenomicsAnalyzer
             return;
 
         static float[] Ranks(float[] row)
-            => RankValues(Array.ConvertAll(row, v => (double)v), TieRank.Average).Select(r => (float)r).ToArray();
+            => StatisticsHelper.AverageRanks(Array.ConvertAll(row, v => (double)v)).Select(r => (float)r).ToArray();
 
         int n = large.Count;
         var ranked = abd.Select(Ranks).ToArray();
@@ -995,39 +990,6 @@ public static partial class MetagenomicsAnalyzer
         {
             foreach (var (label, index) in recruitedSmall)
                 clusters[label].Add(index);
-        }
-    }
-
-    /// <summary>glibc <c>srand</c>/<c>rand</c> (TYPE_3 additive feedback), so a seed means what it means to MetaBAT.</summary>
-    private sealed class GlibcRandom
-    {
-        private readonly uint[] _state = new uint[34];
-        private int _position;
-
-        public GlibcRandom(uint seed)
-        {
-            var r = new uint[344];
-            int word = seed == 0 ? 1 : unchecked((int)seed);
-            r[0] = (uint)word;
-            for (int i = 1; i < 31; i++)
-            {
-                long next = 16807L * (word % 127773) - 2836L * (word / 127773);
-                if (next < 0) next += 2147483647;
-                word = (int)next;
-                r[i] = (uint)word;
-            }
-
-            for (int i = 31; i < 34; i++) r[i] = r[i - 31];
-            for (int i = 34; i < 344; i++) r[i] = unchecked(r[i - 31] + r[i - 3]);
-            Array.Copy(r, 310, _state, 0, 34);
-        }
-
-        public int Next()
-        {
-            uint value = unchecked(_state[(_position + 3) % 34] + _state[(_position + 31) % 34]);
-            _state[_position] = value;
-            _position = (_position + 1) % 34;
-            return (int)(value >> 1);
         }
     }
 

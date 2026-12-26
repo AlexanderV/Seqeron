@@ -455,7 +455,7 @@ public static partial class SequenceAssembler
         // ------------------------------------------------------------ ConditionParser (graph_simplification.hpp)
         /// <summary>
         /// <c>ConditionParser</c> for the tip-clipper style conditions (<c>{ tc_lb 3.5, cb auto } { ... }</c>, optional leading <c>loop N</c>): conjunctions of
-        /// <c>tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, disabled</c> combined by OR. <c>nbr</c>, <c>rcec_cb</c> and <c>mmm</c> are not ported.
+        /// <c>tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, mmm, disabled</c> combined by OR. <c>nbr</c> and <c>rcec_cb</c> are not ported.
         /// </summary>
         public (Func<int, bool> condition, int iterations, long maxLengthBound) ParseCondition(string text, int readLength, double ecBound)
         {
@@ -542,11 +542,18 @@ public static partial class SequenceAssembler
                             c = e => RelativeCoverageTip(e, rel);
                             break;
                         }
+                        case "mmm":
+                        {
+                            double maxDiff = Num(Next());
+                            if (maxDiff < 0) throw new ArgumentException("mmm can not be negative.", nameof(text));
+                            c = e => MismatchTip(e, maxDiff);
+                            break;
+                        }
                         case "disabled":
                             c = _ => false;
                             break;
                         default:
-                            throw new ArgumentException($"Condition token \"{token}\" is not supported (SPAdes ConditionParser tokens ported: tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, disabled).", nameof(text));
+                            throw new ArgumentException($"Condition token \"{token}\" is not supported (SPAdes ConditionParser tokens ported: tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, mmm, disabled).", nameof(text));
                     }
 
                     if (lengthBound >= 0) minLengthBound = Math.Min(minLengthBound, lengthBound);

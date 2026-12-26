@@ -23,7 +23,9 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>open_gap_score</c>/<c>extend_gap_score</c> convention; both are negative scores here). The first aligned column is always a
 /// residue/residue column (a leading gap is just a shorter overhang); the last row/column may be reached by a gap move
 /// (ABySS and EMBOSS both allow it; see <c>requireTerminalPair</c> of <see cref="Align"/>).
-/// Ties: a diagonal predecessor is preferred to a gap and a gap consuming B to one consuming A (EMBOSS compass order), and the longest overlap wins among equal scores.
+/// Ties (suffix/prefix): a diagonal predecessor is preferred to a gap and a gap consuming B to one consuming A, and the longest overlap wins among equal scores.
+/// <see cref="OverlapMode.AllEndsFree"/> is an exact port of EMBOSS 6.6.0 (one score matrix, traceback compass, gap length found by searching back, penalties rounded as
+/// <c>ajRoundFloat</c>), so its tie choices are the binary's; its score is the optimum of the model when the open penalty is not below the extension penalty.
 /// Memory and time are O(|A|·|B|).</para>
 /// </remarks>
 public static class OverlapAlignment
@@ -101,6 +103,7 @@ public static class OverlapAlignment
         if (n == 0 || m == 0) return null;
         if ((long)(n + 1) * (m + 1) > int.MaxValue)
             throw new ArgumentException("Sequences too long for a full dynamic-programming matrix.");
+        if (mode == OverlapMode.AllEndsFree) return AlignEmboss(a, b, scoring);
 
         double open = scoring.GapOpen, ext = scoring.GapExtend;
         int w = m + 1;
@@ -110,7 +113,6 @@ public static class OverlapAlignment
         Array.Fill(M, NegInf);
         Array.Fill(X, NegInf);
         Array.Fill(Y, NegInf);
-        bool all = mode == OverlapMode.AllEndsFree;
 
         for (int i = 1; i <= n; i++)
         {
@@ -118,8 +120,7 @@ public static class OverlapAlignment
             {
                 int c = i * w + j, d = (i - 1) * w + (j - 1);
                 double best = Math.Max(M[d], Math.Max(X[d], Y[d]));
-                bool free = j - 1 == 0 || (all && i - 1 == 0);
-                if (free) best = 0;
+                if (j == 1) best = 0;
                 if (best > NegInf) M[c] = best + scoring.Substitution(a[i - 1], b[j - 1]);
 
                 int u = (i - 1) * w + j; // above: consumes A
@@ -129,25 +130,13 @@ public static class OverlapAlignment
             }
         }
 
-        // End cell: last row (larger j wins ties, so the longest overlap), then — all-ends-free only —
-        // the last column (strictly better only), as embAlignWalkNWMatrix.
+        // End cell: last row (larger j wins ties, so the longest overlap).
         double bestScore = NegInf;
         int ei = n, ej = -1;
         for (int j = 1; j <= m; j++)
         {
-            double s = all || !requireTerminalPair
-                ? Math.Max(M[n * w + j], Math.Max(X[n * w + j], Y[n * w + j]))
-                : M[n * w + j];
+            double s = requireTerminalPair ? M[n * w + j] : Math.Max(M[n * w + j], Math.Max(X[n * w + j], Y[n * w + j]));
             if (s >= bestScore && s > NegInf) { bestScore = s; ej = j; }
-        }
-
-        if (all)
-        {
-            for (int i = 1; i <= n; i++)
-            {
-                double s = Math.Max(M[i * w + m], Math.Max(X[i * w + m], Y[i * w + m]));
-                if (s > bestScore) { bestScore = s; ei = i; ej = m; }
-            }
         }
 
         if (ej < 0) return null;
@@ -157,7 +146,7 @@ public static class OverlapAlignment
         int state; // 0 M, 1 X, 2 Y
         {
             int c = ci * w + cj;
-            if ((!all && requireTerminalPair) || (M[c] >= X[c] && M[c] >= Y[c])) state = 0;
+            if (requireTerminalPair || (M[c] >= X[c] && M[c] >= Y[c])) state = 0;
             else state = Y[c] >= X[c] ? 2 : 1;
         }
 
@@ -204,12 +193,115 @@ public static class OverlapAlignment
             }
         }
 
-        var ga = Reverse(ra);
-        var gb = Reverse(rb);
+        return ToResult(bestScore, ra, rb, ci, ei, cj, ej);
+    }
+
+    private static Result ToResult(double score, StringBuilder reversedA, StringBuilder reversedB, int startA, int endA, int startB, int endB)
+    {
+        var ga = Reverse(reversedA);
+        var gb = Reverse(reversedB);
         int matches = 0;
         for (int k = 0; k < ga.Length; k++)
             if (ga[k] != '-' && gb[k] != '-' && AreCompatible(ga[k], gb[k])) matches++;
-        return new Result(bestScore, ga, gb, ci, ei, cj, ej, matches);
+        return new Result(score, ga, gb, startA, endA, startB, endB, matches);
+    }
+
+    // EMBOSS 6.6.0 nucleus/embaln.c embAlignPathCalc + embAlignWalkNWMatrix, in their float / double arithmetic: one score matrix (a gap is opened from
+    // any cell), a traceback compass (diagonal unless a gap is strictly better, "left" tested before "down") and gap lengths recovered by searching
+    // back for the cell that explains the score within 0.01. Tie choices therefore equal the binary's for every penalty pair.
+    private static Result AlignEmboss(string a, string b, Scoring scoring)
+    {
+        const byte Left = 1, Down = 2;
+        int n = a.Length, m = b.Length;
+        float open = RoundEmboss((float)-scoring.GapOpen), extend = RoundEmboss((float)-scoring.GapExtend);
+        var path = new float[n * m];
+        var compass = new byte[n * m];
+        for (int i = 0; i < n; i++) path[i * m] = (float)scoring.Substitution(a[i], b[0]);
+        var rowGap = new double[n];
+        for (int i = 0; i < n; i++) rowGap[i] = path[i * m] - open;
+        for (int j = 0; j < m; j++) path[j] = (float)scoring.Substitution(a[0], b[j]);
+
+        for (int j = 1; j < m; j++)
+        {
+            double columnGap = path[j] - open;
+            for (int i = 1; i < n; i++)
+            {
+                int c = i * m + j;
+                double score = path[c - m - 1] + (double)(float)scoring.Substitution(a[i], b[j]);
+                path[c] = (float)score;
+
+                rowGap[i] -= extend;
+                double opened = (double)path[c - 1] - open;
+                if (opened > rowGap[i]) rowGap[i] = opened;
+                if (rowGap[i] > score)
+                {
+                    score = rowGap[i];
+                    path[c] = (float)score;
+                    compass[c] = Left;
+                }
+
+                columnGap -= extend;
+                opened = (double)path[c - m] - open;
+                if (opened > columnGap) columnGap = opened;
+                if (columnGap > score)
+                {
+                    path[c] = (float)columnGap;
+                    compass[c] = Down;
+                }
+            }
+        }
+
+        float best = float.NegativeInfinity;
+        int x = 0, y = n - 1;
+        for (int j = 0; j < m; j++)
+            if (path[(n - 1) * m + j] >= best) (best, x, y) = (path[(n - 1) * m + j], j, n - 1);
+        for (int i = 0; i < n; i++)
+            if (path[i * m + m - 1] > best) (best, x, y) = (path[i * m + m - 1], m - 1, i);
+        int endA = y + 1, endB = x + 1;
+
+        var ra = new StringBuilder();
+        var rb = new StringBuilder();
+        while (x >= 0 && y >= 0)
+        {
+            int c = y * m + x;
+            if (compass[c] == 0)
+            {
+                ra.Append(a[y--]);
+                rb.Append(b[x--]);
+                continue;
+            }
+
+            bool left = compass[c] == Left;
+            double score = path[c];
+            int from = left ? x - 1 : y - 1, gaps = 0;
+            while (true)
+            {
+                float back = (left ? path[y * m + from] : path[from * m + x]) - open;
+                back -= gaps * extend;
+                if (from == 0 || Math.Abs(score - back) < 0.01) break;
+                from--;
+                gaps++;
+            }
+
+            for (int k = 0; k <= gaps; k++)
+            {
+                ra.Append(left ? '-' : a[y--]);
+                rb.Append(left ? b[x--] : '-');
+            }
+        }
+
+        return ToResult(best, ra, rb, y + 1, endA, x + 1, endB);
+    }
+
+    // ajax/core/ajmath.c ajRoundFloat(value, 8): merger keeps 16 mantissa bits of its gap penalties.
+    private static float RoundEmboss(float value)
+    {
+        if (value == 0 || !float.IsFinite(value)) return value;
+        int exponent = Math.ILogB(value) + 1;
+        double scaled = Math.ScaleB((double)value, 16 - exponent), whole = Math.Truncate(scaled), rest = scaled - whole;
+        if (rest > 0.5) whole += 1.0;
+        if (rest < -0.5) whole -= 1.0;
+        return (float)Math.ScaleB(whole, exponent - 16);
     }
 
     private static string Reverse(StringBuilder sb)
