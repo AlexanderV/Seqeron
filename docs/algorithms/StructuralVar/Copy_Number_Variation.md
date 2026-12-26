@@ -5,7 +5,7 @@
 | Algorithm Group | StructuralVar |
 | Test Unit ID | SV-CNV-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Implemented (CBS = DNAcopy `segment()`; Yoon GC correction when a reference sequence is given; see 5.3) |
+| Implementation Status | Implemented (CBS = DNAcopy `segment()` and `segments.p()`; Yoon GC correction when a reference sequence is given; see 5.3) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -172,6 +172,7 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 - log2 ratio `log2(RD_w / RD_ref)` and integer copy number `round(ploidy · 2^log2)` for a diploid
   genome (CNVkit `_log2_ratio_to_absolute_pure` / calling docs [2][3]).
 - GC correction `r' = r·m/m_GC` (Yoon [1]; a window without A/C/G/T or in a class of median 0 is unchanged).
+- DNAcopy `segments.p()` and `data.type="binary"` (5.6) [6].
 - Non-negative copy number clamp and overall-median baseline (Yoon `m` [1]; CNVkit `max(0,n)` [2]).
 - Circular binary segmentation as DNAcopy `segment()` [4][5][6], with identical change points for the
   same data, options and seed. One difference: with `undo.splits="prune"` and a single change point
@@ -181,7 +182,6 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 **Not implemented:**
 
 - Mappability correction.
-- DNAcopy `segments.p` (change-point p-values and confidence intervals) and binary data type.
 - Subclonal heterogeneity, and CNVkit allele-specific `cn1` / `cn2` (see Oncology ASCAT-like methods).
 - CNVkit hard-threshold calling is not repeated here: `OncologyAnalyzer.CallCopyNumber` (autosomal, with purity).
 
@@ -214,6 +214,35 @@ segments that carry the observed log2 ratio. `r` = reference copies, `x` = expec
 - Verified against `do_call` on 22,500 random segment rows (ploidy 1–5 including 2.5 and 3.7, purity 0.05–1,
   both sexes and references, grch37/grch38): 0 differences in CN, log2 (≤ 4.5e-16), BAF and CNV/no-CNV outside
   the 138 rows of the case above.
+
+### 5.6 Change-point p-values and binary data (DNAcopy `segments.p`, `data.type`)
+
+`Options.PValues` (`SegmentPValueOptions`: alpha 0.05, ngrid 100, tol 1e-6, search.range 100, nperm 1000) ports
+`R/segmentp.R`, `src/segmentp.f` and `btailp` (`src/tailprobs.f`). For each pair of adjacent segments of a
+chromosome, standardised by the mean of the pair and the standard deviation of its residuals about the segment means
+(rounded to 4 decimals, as in the `segment()` output table):
+
+- statistic (`bstat`): `max_{2≤i≤n−2} sqrt(n·S_i² / (i(n−i)))`, `S_i` = partial sum;
+- p-value (`pval`): Siegmund (1986) tail approximation, capped at 1; a relative ranking, not an exact CBS p-value;
+- confidence limits (`lcl`, `ucl`): type-1 quantiles of the change-point location over `nperm` permutations within
+  each side, searching `k ± search.range`. The permutations continue the segmentation's random stream.
+
+The statistic ignores probe weights (as DNAcopy). When neither segment varies, DNAcopy stops with an error; here
+statistic and p-value are NaN (MCP: null) and both limits are the change point.
+
+`Options.DataType = ProbeDataType.Binary` (0/1 markers, e.g. LOH; `CNA(data.type="binary")`) uses the arc statistic
+`n/(j(n−j)) · (|S| − 0.5)² / (tss/n)` for observed and permuted data; edge-effect removal and tail approximation are
+unchanged; segment means are proportions. Stricter than DNAcopy: other values, weights (the reference's weighted
+routine ignores the data type) and smoothing are rejected. Binary data are segmented with
+`CircularBinarySegmentation.SegmentChromosomes`; `SegmentCopyNumber` rejects them (no copy number or BAF).
+
+Verified against DNAcopy 1.88.0 (R 4.3.3) on 2,787 random single-sample cases (855 binary; hybrid and permutation,
+weights, `sdundo`, smoothing, varied `segments.p` parameters): 13,809 segments and 8,275 change points; segments,
+statistics and limits identical, p-values within relative 6.2e-13. 213 further cases where `segments.p` stops with
+an error were excluded (68 of them checked: all the error above).
+
+**Licence:** DNAcopy is GPL (>= 2) and this repository is MIT; the port (of `segment()` and `segments.p()`) is
+flagged for the owner.
 
 ## 6. Edge Cases and Limitations
 
@@ -257,6 +286,7 @@ var segments = StructuralVariantAnalyzer.DetectCNV(depth, windowSize: 4, referen
 
 - Tests: [StructuralVariantAnalyzer_DetectCNV_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/StructuralVariantAnalyzer_DetectCNV_Tests.cs) — covers `INV-01`..`INV-06`
 - Tests: [CircularBinarySegmentationTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/CircularBinarySegmentationTests.cs) — DNAcopy reference values
+- Tests: [CircularBinarySegmentationPValueTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/CircularBinarySegmentationPValueTests.cs) — `segments.p` and binary data
 - Evidence: [SV-CNV-001-Evidence.md](../../../docs/Evidence/SV-CNV-001-Evidence.md)
 - Related algorithms: [SV_Detection](../StructuralVar/SV_Detection.md)
 

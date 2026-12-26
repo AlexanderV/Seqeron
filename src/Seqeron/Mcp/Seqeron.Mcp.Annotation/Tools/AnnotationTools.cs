@@ -3226,7 +3226,7 @@ public partial class AnnotationTools
 
     /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS. Copy number is called as CNVkit call -m clonal for the given ploidy, purity and sample sex; with purity < 1 the returned log2 ratio and BAF are rescaled.")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS. Copy number is called as CNVkit call -m clonal for the given ploidy, purity and sample sex; with purity < 1 the returned log2 ratio and BAF are rescaled. With segmentPValues each segment followed by another carries changePoint: DNAcopy segments.p() statistic, approximate p-value and permutation confidence limits (probe positions) of that change point.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
         [Description("Significance level for accepting a change point")] double alpha = 0.01,
@@ -3240,7 +3240,11 @@ public partial class AnnotationTools
         [Description("Tumour cell fraction (purity), in (0, 1]; 1 = pure sample")] double purity = 1,
         [Description("Sample sex: female or male; omit to treat chrX / chrY like autosomes")] string? sampleSex = null,
         [Description("The log2 reference is male (one X); requires sampleSex")] bool maleReference = false,
-        [Description("Treat pseudo-autosomal regions of this build as diploid: grch37 or grch38; requires sampleSex")] string? diploidParXGenome = null)
+        [Description("Treat pseudo-autosomal regions of this build as diploid: grch37 or grch38; requires sampleSex")] string? diploidParXGenome = null,
+        [Description("Add change-point p-values and confidence limits (DNAcopy segments.p)")] bool segmentPValues = false,
+        [Description("segments.p: confidence level of the limits is 1 - confidenceAlpha")] double confidenceAlpha = 0.05,
+        [Description("segments.p: the change point is re-estimated within +/- searchRange probes")] int searchRange = 100,
+        [Description("segments.p: number of permutations of the confidence limits")] int confidencePermutations = 1000)
     {
         ArgumentNullException.ThrowIfNull(probes);
         var callOptions = ToCallOptions(ploidy, purity, sampleSex, maleReference, diploidParXGenome);
@@ -3258,7 +3262,15 @@ public partial class AnnotationTools
                 _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
             },
             SmoothOutliers = smoothOutliers,
-            Seed = seed
+            Seed = seed,
+            PValues = segmentPValues
+                ? new CircularBinarySegmentation.SegmentPValueOptions
+                {
+                    Alpha = confidenceAlpha,
+                    SearchRange = searchRange,
+                    Permutations = confidencePermutations
+                }
+                : null
         };
 
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
@@ -3508,7 +3520,16 @@ public partial class AnnotationTools
         };
 
     private static CopyNumberSegmentDto ToDto(StructuralVariantAnalyzer.CopyNumberSegment s) =>
-        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);
+        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount)
+        {
+            ChangePoint = s.ChangePoint is { } point ? ToDto(point) : null
+        };
+
+    // NaN (undefined) has no JSON representation.
+    private static SegmentChangePointDto ToDto(StructuralVariantAnalyzer.SegmentChangePoint p) =>
+        new(double.IsFinite(p.Statistic) ? p.Statistic : null,
+            double.IsFinite(p.PValue) ? p.PValue : null,
+            p.LowerPosition, p.UpperPosition);
 
     private static StructuralVariantAnalyzer.CopyNumberSegment FromDto(CopyNumberSegmentDto s) =>
         new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);

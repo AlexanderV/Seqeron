@@ -227,7 +227,23 @@ public static partial class StructuralVariantAnalyzer
         double LogRatio,
         int CopyNumber,
         double BAlleleFrequency,
-        int ProbeCount);
+        int ProbeCount)
+    {
+        /// <summary>
+        /// DNAcopy <c>segments.p()</c> estimate of the change point at the right end of the segment; null for the
+        /// last segment of a chromosome and when <see cref="CircularBinarySegmentation.Options.PValues"/> is not set.
+        /// </summary>
+        public SegmentChangePoint? ChangePoint { get; init; }
+    }
+
+    /// <summary>Change point between a segment and the next one of its chromosome (DNAcopy <c>segments.p()</c>).</summary>
+    /// <param name="Statistic">Maximal binary-segmentation statistic (<c>bstat</c>); NaN when undefined.</param>
+    /// <param name="PValue">Approximate tail probability (<c>pval</c>); NaN when undefined.</param>
+    /// <param name="LowerPosition">
+    /// Lower confidence limit (<c>lcl</c>): position of the last probe of the left segment.
+    /// </param>
+    /// <param name="UpperPosition">Upper confidence limit (<c>ucl</c>), as <paramref name="LowerPosition"/>.</param>
+    public readonly record struct SegmentChangePoint(double Statistic, double PValue, int LowerPosition, int UpperPosition);
 
     /// <summary>
     /// Represents a read pair signature.
@@ -1114,7 +1130,12 @@ public static partial class StructuralVariantAnalyzer
     /// </para>
     /// </remarks>
     /// <param name="probes">Probes (chromosome, position, log2 ratio, B-allele frequency).</param>
-    /// <param name="options">CBS parameters; defaults are those of DNAcopy <c>segment()</c>.</param>
+    /// <param name="options">
+    /// CBS parameters; defaults are those of DNAcopy <c>segment()</c>. With
+    /// <see cref="CircularBinarySegmentation.Options.PValues"/> each change point also gets the
+    /// <c>segments.p()</c> p-value and confidence limits. Binary data are not copy numbers: segment them with
+    /// <see cref="CircularBinarySegmentation.SegmentChromosomes"/>.
+    /// </param>
     /// <param name="weights">Optional positive probe weights in the order of <paramref name="probes"/> (weighted CBS).</param>
     /// <returns>Segments ordered by chromosome and position.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="probes"/> is null.</exception>
@@ -1126,6 +1147,8 @@ public static partial class StructuralVariantAnalyzer
         IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        if (options?.DataType == CircularBinarySegmentation.ProbeDataType.Binary)
+            throw new ArgumentException("Copy number and BAF are undefined for binary data.", nameof(options));
 
         var all = probes.ToList();
         if (weights is not null && weights.Count != all.Count)
@@ -1166,7 +1189,13 @@ public static partial class StructuralVariantAnalyzer
                     LogRatio: segment.Mean,
                     CopyNumber: LogRatioToCopyNumber(segment.Mean),
                     BAlleleFrequency: MirroredBafMedian(bafs),
-                    ProbeCount: segment.Count));
+                    ProbeCount: segment.Count)
+                {
+                    ChangePoint = segment.ChangePoint is { } point
+                        ? new SegmentChangePoint(point.Statistic, point.PValue,
+                            all[indices[point.LowerIndex]].Position, all[indices[point.UpperIndex]].Position)
+                        : null
+                });
             }
         }
 
