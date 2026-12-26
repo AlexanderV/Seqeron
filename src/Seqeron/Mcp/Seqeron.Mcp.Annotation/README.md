@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **201 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **202 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -47,6 +47,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `classify_variant` | Classify a (ref, alt) allele pair as SNV / Insertion / Deletion / MNV / Indel / Complex. |
 | `cluster_discordant_pairs` | Cluster discordant read pairs into structural-variant (SV) candidates. |
 | `cluster_genes_by_expression` | Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation. |
+| `call_structural_variants` | Germline SV calls of one sample with genotypes (DELLY short reads). |
 | `cluster_split_reads` | Cluster split reads into breakpoint candidates. |
 | `coding_potential` | Score the coding potential of a DNA sequence using the CPAT hexamer log-likelihood (Wang et al. 2013); -1 when no hexamer is scorable. |
 | `codon_usage` | Count in-frame codons of a coding DNA or RNA sequence (U read as T; triplets with other symbols skipped without shifting the frame). |

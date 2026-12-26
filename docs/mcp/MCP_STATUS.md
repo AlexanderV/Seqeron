@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 168 | 168/168 | 168/168 | 168/168 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 201 | 201/201 | 201/201 | 201/201 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 202 | 202/202 | 202/202 | 202/202 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -416,7 +416,7 @@
 | 167 | `hmmalign` | ☑ | ☑ | ☑ |
 | 168 | `predict_disorder_metapredict` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 201 tools
+### Annotation (Seqeron.Mcp.Annotation) — 202 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -621,6 +621,7 @@
 | 199 | `filter_non_converted_reads` | ☑ | ☑ | ☑ |
 | 200 | `bismark_bedgraph` | ☑ | ☑ | ☑ |
 | 201 | `bismark_cytosine_report` | ☑ | ☑ | ☑ |
+| 202 | `call_structural_variants` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

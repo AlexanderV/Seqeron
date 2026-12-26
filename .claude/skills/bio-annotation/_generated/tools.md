@@ -121,6 +121,7 @@
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disembl` | Analysis | `DisorderPredictor.PredictDisEmbl` | [doc](../../../../docs/mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorder` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder_metapredict` | Analysis | `DisorderPredictor.PredictMetapredict` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_globplot` | Analysis | `DisorderPredictor.PredictGlobPlot` | [doc](../../../../docs/mcp/tools/analysis/predict_globplot.md) |
 | `predict_iupred1` | Analysis | `DisorderPredictor.PredictIupred1` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | Analysis | `DisorderPredictor.PredictIupred2Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_glob.md) |
@@ -208,6 +209,7 @@
 | `calculate_tpm` | Annotation | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../../../docs/mcp/tools/annotation/calculate_tpm.md) |
 | `call_hmmratac` | Annotation | `EpigeneticsAnalyzer.CallHmmRatac` | [doc](../../../../docs/mcp/tools/annotation/call_hmmratac.md) |
 | `call_peaks` | Annotation | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../../../docs/mcp/tools/annotation/call_peaks.md) |
+| `call_structural_variants` | Annotation | `StructuralVariantAnalyzer.CallStructuralVariants` | [doc](../../../../docs/mcp/tools/annotation/call_structural_variants.md) |
 | `call_variants` | Annotation | `VariantCaller.CallVariants` | [doc](../../../../docs/mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | Annotation | `VariantCaller.CallVariantsFromAlignment` | [doc](../../../../docs/mcp/tools/annotation/call_variants_from_alignment.md) |
 | `call_variants_in_peaks` | Annotation | `EpigeneticsAnalyzer.CallVariantsInPeaks` | [doc](../../../../docs/mcp/tools/annotation/call_variants_in_peaks.md) |
@@ -347,6 +349,7 @@
 | `predict_introns` | Annotation | `SpliceSitePredictor.PredictIntrons` | [doc](../../../../docs/mcp/tools/annotation/predict_introns.md) |
 | `predict_pathogenicity` | Annotation | `VariantAnnotator.PredictPathogenicity` | [doc](../../../../docs/mcp/tools/annotation/predict_pathogenicity.md) |
 | `predict_roadmap_chromatin_state` | Annotation | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | [doc](../../../../docs/mcp/tools/annotation/predict_roadmap_chromatin_state.md) |
+| `predict_sift` | Annotation | `VariantAnnotator.PredictSift` | [doc](../../../../docs/mcp/tools/annotation/predict_sift.md) |
 | `predict_tf_binding_change` | Annotation | `VariantAnnotator.PredictTfBindingChange` | [doc](../../../../docs/mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | Annotation | `VariantCaller.PredictEffect` | [doc](../../../../docs/mcp/tools/annotation/predict_variant_effect.md) |
 | `prune_chromatin_states` | Annotation | `EpigeneticsAnalyzer.StatePruning` | [doc](../../../../docs/mcp/tools/annotation/prune_chromatin_states.md) |

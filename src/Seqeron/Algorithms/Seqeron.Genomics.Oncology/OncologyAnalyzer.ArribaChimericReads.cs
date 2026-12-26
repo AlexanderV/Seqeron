@@ -232,7 +232,7 @@ public static partial class OncologyAnalyzer
             /// <summary><c>core.pos</c>, 0-based.</summary>
             public int Position { get; }
 
-            /// <summary><c>bam_endpos</c>: the position after the last aligned base.</summary>
+            /// <summary><c>bam_endpos</c>: the position after the last aligned base, 0-based.</summary>
             public int EndPosition { get; }
 
             public IReadOnlyList<ArribaCigarElement> Cigar { get; }

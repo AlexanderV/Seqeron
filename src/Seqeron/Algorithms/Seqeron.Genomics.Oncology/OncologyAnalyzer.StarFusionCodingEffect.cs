@@ -15,7 +15,7 @@ public static partial class OncologyAnalyzer
     /// <param name="LeftCdsId"><c>CDS_LEFT_ID</c>: transcript of the left gene.</param>
     /// <param name="LeftCdsEnd">Last base of the left CDS (1-based, stop codon included) that the fusion keeps; <c>CDS_LEFT_RANGE</c> is <c>1-LeftCdsEnd</c>.</param>
     /// <param name="RightCdsId"><c>CDS_RIGHT_ID</c>.</param>
-    /// <param name="RightCdsStart">First base of the right CDS that the fusion keeps; <c>CDS_RIGHT_RANGE</c> is <c>RightCdsStart-RightCdsLength</c>.</param>
+    /// <param name="RightCdsStart">First base of the right CDS that the fusion keeps (1-based); <c>CDS_RIGHT_RANGE</c> is <c>RightCdsStart-RightCdsLength</c>.</param>
     /// <param name="RightCdsLength">Length of the right CDS.</param>
     /// <param name="IsInFrame"><c>PROT_FUSION_TYPE</c>: <c>INFRAME</c> or <c>FRAMESHIFT</c>, from the codon positions at the junction. A stop codon before the junction does not matter. (The third value <c>NA</c> of the original cannot occur.)</param>
     /// <param name="Model"><c>FUSION_MODEL</c>: contig, strand and coding segments of both parts, <c>[codon position]start-end[codon position]</c> in genome order, codon positions 0 to 2.</param>
@@ -28,8 +28,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>A Pfam domain of a protein (<see cref="ReadPfamDomainTable"/>).</summary>
     /// <param name="Name">Name of the model, column 1.</param>
-    /// <param name="Start">First amino acid of the alignment, column 18.</param>
-    /// <param name="End">Last amino acid, column 19.</param>
+    /// <param name="Start">First amino acid of the alignment, column 18 (1-based).</param>
+    /// <param name="End">Last amino acid, column 19 (1-based, inclusive).</param>
     /// <param name="EValue">Column 12 (conditional E-value of the domain) as text.</param>
     public readonly record struct PfamDomainHit(string Name, long Start, long End, string EValue);
 
@@ -235,7 +235,7 @@ public static partial class OncologyAnalyzer
         }
 
         /// <summary><c>split_cds_at_breakpoint</c>: the segments on the side of the breakpoint that the fusion keeps; the base at the breakpoint belongs to both sides when it lies inside a segment.</summary>
-        /// <param name="position">Breakpoint.</param>
+        /// <param name="position">Breakpoint, 1-based.</param>
         /// <param name="forward">Strand of the breakpoint.</param>
         /// <param name="isLeft">Left partner of the fusion.</param>
         /// <returns><see langword="null"/> when the breakpoint lies in no segment, or no segment is left.</returns>

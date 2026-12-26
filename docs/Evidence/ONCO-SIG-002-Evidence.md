@@ -675,8 +675,8 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - Opened and executed: SigProfilerAssignment 1.1.6 (`decomposition.py` `spa_analyze`, `decompose_subroutines.py` `signature_decomposition`, `probabilities`, `probabilities_per_mutation`), SigProfilerExtractor 1.6.1
   (`sigpro.py`, `subroutines.make_letter_ids`), label lists of sigProfilerPlotting 1.6.0.
 - `spa_analyze()` on 700 random cases with artificial signatures, 70 for each of: SBS-96, DBS-78, ID-83, CN-48, SV-32, SBS-1536 with 96-channel references, SBS-1536 and SBS-288 with and without collapsing. Each case ran the
-  chain after the extraction and `cosmic_fit`: names, signatures, shares, numbers of mutations and novel signatures equal; probabilities within 6e-15 (1 652 469 rows per channel, 7 264 per mutation); 20 of 4 218 samples with a
-  difference of 0.001 in the printed L1 norm.
+  chain after the extraction and `cosmic_fit`: names, signatures, shares, numbers of mutations and novel signatures equal; probabilities within 6e-15 (1 652 469 rows per channel, 7 264 per mutation); in 20 of 4 218 rows
+  the printed L1 norm differs by 0.001: the exact value, computed with fractions, is a halfway case in all 20.
 - The same comparison on 120 random mixtures of the COSMIC v3.6 signatures for DBS, ID and CN (GRCh37 files in the SigProfilerAssignment package; 0.0002 added to the first channel, so that every reference shares a channel with
   every signature): 247 decompositions and 741 refitted samples equal, probabilities within 6e-15 (51 483 rows). These cases are not stored.
 - Background and connected signatures go by SBS names and the reference applies them to 96, 288 and 1 536 channels only; no rule exists for DBS, ID, CN and SV. With uncollapsed 288 or 1 536 channels the compositions of the

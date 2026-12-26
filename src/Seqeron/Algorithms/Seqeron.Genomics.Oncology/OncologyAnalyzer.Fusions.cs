@@ -74,6 +74,7 @@ public static partial class OncologyAnalyzer
     /// breakpoint; <b>not</b> necessarily the 5' gene). Needed by the Arriba read-through rules
     /// (<c>is_read_through</c>, <c>breakpoint_overlaps_both_genes</c>, <c>filter_marginal_read_through</c>) which are
     /// defined in these terms. Source: arriba <c>source/common.hpp</c>, <c>source/filter_marginal_read_through.cpp</c>.
+    /// The rules only compare the positions with each other, so they can be 0-based or 1-based, but all of them must be the same.
     /// </summary>
     public readonly record struct FusionBreakpointGeometry(
         string Contig1,
@@ -131,8 +132,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ThreePrimeCodingBases">Coding bases (CDS without stop codon) the 3' partner retains downstream of the breakpoint; -1 = unknown. Fewer than 3 means no complete in-frame codon after the junction (Arriba: out-of-frame). See <see cref="FusionBreakpoint.ThreePrimeCodingBases"/>.</param>
     /// <param name="NonReferenceSplice">The breakpoint is a non-reference splice (STAR-Fusion <c>SpliceType = INCL_NON_REF_SPLICE</c>): needs <c>min_novel_junction_support</c> junction reads and its score is halved.</param>
     /// <param name="LargeAnchorSupport">STAR-Fusion <c>LargeAnchorSupport</c> column (<c>YES_LDAS</c> = true, <c>NO_LDAS</c> = false). <c>null</c> (not supplied) behaves as in the Perl tool, where an undefined value does not match <c>/YES/i</c>, i.e. as "no long double anchor support".</param>
-    /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string (e.g. <c>chr17:57161363:-</c>); with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
-    /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string.</param>
+    /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string <c>contig:position:strand</c> (e.g. <c>chr17:57161363:-</c>): the last base of the 5' gene in the fusion, 1-based, and the transcribed strand; with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
+    /// <param name="RightBreakpoint">STAR-Fusion <c>RightBreakpoint</c> string: the first base of the 3' gene in the fusion, 1-based, and the transcribed strand.</param>
     /// <param name="Annotations">Optional FusionAnnotator <c>annots</c> column (e.g. <c>["Mitelman","INTRACHROMOSOMAL[chr17:22.16Mb]"]</c>); read by the annotation filter (<see cref="ExamineFusionPrediction"/>) and the RT-artifact free-pass rule. <c>null</c> = not annotated.</param>
     /// <param name="LeftBreakDinuc">STAR-Fusion <c>LeftBreakDinuc</c> (donor-side genomic dinucleotide at the breakpoint, e.g. <c>GT</c>; <c>?</c> when there are no junction reads); read by <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>. <c>null</c> = not supplied.</param>
     /// <param name="RightBreakDinuc">STAR-Fusion <c>RightBreakDinuc</c> (acceptor side, e.g. <c>AG</c>).</param>
@@ -206,8 +207,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Genomic span of a gene, used by STAR-Fusion's locus re-assessment of promiscuous genes.</summary>
     /// <param name="Chromosome">Chromosome / contig name.</param>
-    /// <param name="Start">Left coordinate (<c>lend</c>).</param>
-    /// <param name="End">Right coordinate (<c>rend</c>).</param>
+    /// <param name="Start">Left coordinate, 1-based (<c>lend</c>).</param>
+    /// <param name="End">Right coordinate, 1-based and inclusive (<c>rend</c>).</param>
     public readonly record struct GeneSpan(string Chromosome, long Start, long End);
 
     /// <summary>
@@ -467,7 +468,7 @@ public static partial class OncologyAnalyzer
     /// within <paramref name="minDistance"/> of the other mate's gene
     /// (<c>forward_mate-&gt;end &gt;= reverse_gene_start - min_distance || reverse_mate-&gt;start &lt;= forward_gene_end + min_distance</c>).
     /// Gene bounds are the lowest start and the highest end of the genes overlapped by each mate; -1 when the mate overlaps no gene (Arriba's
-    /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original).
+    /// <c>get_boundaries_of_biggest_gene</c> sentinel — which makes the distance test true, as in the original). The coordinates are compared with each other only: all 0-based (as in Arriba) or all 1-based.
     /// Source: https://raw.githubusercontent.com/suhrig/arriba/master/source/filter_proximal_read_through.cpp
     /// </summary>
     /// <param name="isSplitRead">True for a split read (supplementary alignment), false for discordant mates.</param>

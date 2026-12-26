@@ -1169,6 +1169,59 @@ public record SamAlignmentInputDto(
     string Cigar,
     string? Sequence = null);
 
+/// <summary>A SAM alignment record of a read pair, with its mate fields.</summary>
+public record PairedSamAlignmentInputDto(
+    string ReadName,
+    int Flag,
+    string Chromosome,
+    int Position,
+    int MappingQuality,
+    string Cigar,
+    string Sequence,
+    string MateChromosome = "*",
+    int MatePosition = 0,
+    int TemplateLength = 0);
+
+/// <summary>Insert-size statistics of a paired-end library (DELLY).</summary>
+public record SvLibraryInputDto(int ReadLength, int MedianInsertSize, int InsertSizeMad);
+
+/// <summary>One record of DELLY's short-read calling and genotyping of a sample.</summary>
+public record CalledSvDto(
+    BreakpointDto Breakpoint,
+    bool Precise,
+    int End,
+    string Filter,
+    int PairedEndSupport,
+    int PairedEndMapQuality,
+    int SplitReadSupport,
+    int SplitReadMapQuality,
+    int CiPosLow,
+    int CiPosHigh,
+    int CiEndLow,
+    int CiEndHigh,
+    int InsertionLength,
+    int HomologyLength,
+    double AlignmentQuality,
+    string? Consensus,
+    int ConsensusBreakpoint,
+    string ReferenceAllele,
+    string AlternateAllele,
+    string Genotype,
+    IReadOnlyList<int>? PhredLikelihoods,
+    int GenotypeQuality,
+    string GenotypeFilter,
+    int ReferencePairs,
+    int VariantPairs,
+    int ReferenceJunctionReads,
+    int VariantJunctionReads,
+    int LeftReadCount,
+    int ReadCount,
+    int RightReadCount,
+    int CopyNumber);
+
+/// <summary>Result of <c>call_structural_variants</c>.</summary>
+public record CallStructuralVariantsResult(IReadOnlyList<CalledSvDto> Calls);
+
 /// <summary>Consensus-assembly details of one split-read breakpoint (DELLY).</summary>
 public record SplitReadAssemblyDto(
     int HomologyLength,

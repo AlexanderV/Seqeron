@@ -78,6 +78,7 @@
 | normalize_variant | Annotation | VariantAnnotator.NormalizeVariant | Annotation/VariantAnnotator.cs#L224 | 0/0 | – | – | Build-Ready |
 | annotate_variant_on_transcripts | Annotation | VariantAnnotator.AnnotateVariant | Annotation/VariantAnnotator.cs#L262 | 0/0 | – | – | Build-Ready |
 | impact_level | Annotation | VariantAnnotator.GetImpactLevel | Annotation/VariantAnnotator.cs#L784 | 0/0 | – | – | Build-Ready |
+| call_structural_variants | Annotation | StructuralVariantAnalyzer.CallStructuralVariants | Annotation/StructuralVariantAnalyzer.DellyCall.cs | 0/0 | – | – | Build-Ready |
 | predict_sift | Annotation | VariantAnnotator.BuildSiftProfile / PredictSift | Annotation/VariantAnnotator.Sift.cs | 0/0 | – | – | Build-Ready |
 | predict_pathogenicity | Annotation | VariantAnnotator.PredictPathogenicity | Annotation/VariantAnnotator.cs#L1004 | 0/0 | – | – | Build-Ready |
 | calculate_conservation | Annotation | VariantAnnotator.CalculateConservation | Annotation/VariantAnnotator.cs#L1180 | 0/0 | – | – | Build-Ready |

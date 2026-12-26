@@ -258,7 +258,8 @@ applicable** to this unit.
   the option `cosmic_fit_option`, for SBS-96, SBS-288, SBS-1536, DBS-78, ID-83, CN-48 and SV-32.
 - Classes, `cosmic_fit` and probabilities: compared with the unmodified `spa_analyze()` on 700 random cases, 70 for each of ten combinations of class and collapsing: 1 452 decompositions, 4 218 refitted samples,
   1 652 469 rows of probabilities per channel and 7 264 rows per mutation. Names, signatures, shares and numbers of mutations are the same; the probabilities differ by at most 6e-15. In 20 of the 4 218
-  samples the L1 norm differs by 0.001, the last printed digit, and the relative L1 norm, which is computed from it, with it.
+  rows the exact L1 norm lies halfway between two values of three decimals and the order of summation decides (16 by the order of the
+  channels, 4 by the matrix product): the last printed digit differs by one, and the relative L1 norm follows.
   120 further cases with the COSMIC v3.6 signatures for DBS, ID and CN gave no difference.
 - Compared with the unmodified `spa_analyze()` on 3 000 random cases (mixtures of COSMIC v3.4 or artificial signatures, all options): 9 158 decompositions and 17 912 refitted samples. The
   signatures and the novel ones are the same in all of them. In 8 decompositions the shares differ by at most 0.02 points and in 3 samples one mutation is with another signature (next point).

@@ -438,3 +438,7 @@ Sensitivity: 17 single changes (one round), among them the formula of before F13
 - `OncologyAnalyzer_MatchKnownFusions_Tests.MatchKnownFusions_Arriba*` (F179): see ONCO-FUSION-002.
 
 Sensitivity: 12 single changes (one round) in the code of WP33 on the fusion side, among them the second enumeration that gives no records, the cDNA without the base at the junction and the columns counted with empty fields at the end. All 12 were found.
+
+## Audit round 5, WP35 additions (A5-2)
+
+- `ResolveFusionTranscripts`, `GetRetainedProteinDomains` and `AnnotateRetainedProteinDomains` for the events and rows of `RunArriba`: see ONCO-FUSION-003. `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` is replaced by `OncologyAnalyzer_ArribaEventTranscripts_Tests.ResolveFusionTranscripts_ArribaEvent_HasTheSitesStrandsAndIsoformsOfArriba`.

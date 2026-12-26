@@ -274,6 +274,9 @@ public static partial class OncologyAnalyzer
 
         private string Clipped { get; } = pileup.Clipped;
 
+        /// <summary>What <see cref="TryAddNonTemplateBases"/> has added.</summary>
+        private string AddedBases { get; set; } = "";
+
         public bool HasNonTemplateBases { get; private set; }
 
         /// <summary>Adds characters without position at the breakpoint.</summary>
@@ -291,7 +294,8 @@ public static partial class OncologyAnalyzer
                 return false;
             }
 
-            AddAtBreakpoint((direction == BreakpointDirection.Upstream ? Clipped[^count..] : Clipped[..count]).ToLowerInvariant());
+            AddedBases = (direction == BreakpointDirection.Upstream ? Clipped[^count..] : Clipped[..count]).ToLowerInvariant();
+            AddAtBreakpoint(AddedBases);
             return true;
         }
 
@@ -324,16 +328,20 @@ public static partial class OncologyAnalyzer
         /// <summary>The sequence in the direction of transcription.</summary>
         public (string Sequence, IEnumerable<int> Positions) Read(bool forward) =>
             forward ? (Sequence, Positions) : (ArribaReverseComplement(Sequence), Enumerable.Reverse(Positions));
+
+        /// <summary>The added bases in the direction of transcription.</summary>
+        public string ReadAddedBases(bool forward) => forward ? AddedBases : ArribaReverseComplement(AddedBases);
     }
 
     /// <summary>
-    /// <c>get_fusion_transcript_sequence</c>: the sequence of the transcript next to the junction, assembled from the supporting reads, and the 0-based genome position of every character (-1: none).
+    /// <c>get_fusion_transcript_sequence</c>: the sequence of the transcript next to the junction, assembled from the supporting reads, the 0-based genome position of every character (-1: none), and the bases in it that
+    /// were added between the two genes because they align nowhere. The bases between two pipes are not the same: bases of a gene next to the breakpoint that differ from the reference count as non-template bases there.
     /// </summary>
-    private static (string Sequence, List<int> Positions) AssembleArribaTranscript(ArribaFusionEvent f, IReadOnlyDictionary<int, string> assembly)
+    private static (string Sequence, List<int> Positions, string AddedBases) AssembleArribaTranscript(ArribaFusionEvent f, IReadOnlyDictionary<int, string> assembly)
     {
         if (f.PredictedStrandsAmbiguous || f.TranscriptStartAmbiguous)
         {
-            return (".", [-1]);
+            return (".", [-1], "");
         }
 
         ArribaPileup pileup1 = new(), pileup2 = new();
@@ -366,10 +374,14 @@ public static partial class OncologyAnalyzer
 
         gene1.SeparateMismatches();
         gene2.SeparateMismatches();
-        (string sequence5, IEnumerable<int> positions5) = f.TranscriptStartsInGene1 ? gene1.Read(f.PredictedStrand1Forward) : gene2.Read(f.PredictedStrand2Forward);
-        (string sequence3, IEnumerable<int> positions3) = f.TranscriptStartsInGene1 ? gene2.Read(f.Direction2 == BreakpointDirection.Upstream) : gene1.Read(f.Direction1 == BreakpointDirection.Upstream);
+        (ArribaMoiety five, bool forward5, ArribaMoiety three, bool forward3) = f.TranscriptStartsInGene1
+            ? (gene1, f.PredictedStrand1Forward, gene2, f.Direction2 == BreakpointDirection.Upstream) : (gene2, f.PredictedStrand2Forward, gene1, f.Direction1 == BreakpointDirection.Upstream);
+        (string sequence5, IEnumerable<int> positions5) = five.Read(forward5);
+        (string sequence3, IEnumerable<int> positions3) = three.Read(forward3);
         bool needsPipe = !gene1.HasNonTemplateBases || !gene2.HasNonTemplateBases; // otherwise there could be three
-        return SimplifyArribaTranscript(new StringBuilder(sequence5).Append(needsPipe ? "|" : "").Append(sequence3), [.. positions5, .. needsPipe ? new[] { -1 } : [], .. positions3]);
+        (string sequence, List<int> positions) =
+            SimplifyArribaTranscript(new StringBuilder(sequence5).Append(needsPipe ? "|" : "").Append(sequence3), [.. positions5, .. needsPipe ? new[] { -1 } : [], .. positions3]);
+        return (sequence, positions, five.ReadAddedBases(forward5) + three.ReadAddedBases(forward3));
     }
 
     /// <summary>The number of bases between the two segments of a split read that aligns nowhere, as most reads have it.</summary>

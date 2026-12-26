@@ -69,7 +69,7 @@ The statements above ("frame call only when both sites are Cds", "otherwise NotP
 - F21: AGFusion no-stop `[0:-1]` slice deviation documented.
 - WP5 (executed Arriba): extra rules - < 3 upstream coding bases → out-of-frame; non-CDS 5' without coding base → `.`; retained 5' stop codon → stop-codon (`FivePrimeStopCodonRetained`); < 3 retained 3' coding bases → out-of-frame (`ThreePrimeCodingBases`); intergenic 3' gene retained → phase rule. 98.6 % of the executed vectors reproduced, the rest sequence dependent (peptide path). Biopython cross-check of `IsInFrame`/`PredictFusionProtein`: identical on 150 random CDS pairs.
 
-## Rounds 2 to 4 of the B23 review (2026-12-24 to 2026-12-26)
+## Rounds 2 to 5 of the B23 review (2026-12-24 to 2026-12-26)
 
 Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the numbers of cases and mutants of every package.
 
@@ -82,7 +82,8 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the 
 | `HasPrematureStop` does not count the stop codon at the end of the CDS; removal of transcripts above 3 Mb | F140, F143 (WP28) | Whole runs of WP28 for F140; F143 is a correction of the definition |
 | Exons that repeat or overlap, whole transcript identifiers | F152, F153, F156 (WP30) | 460 irregular annotations, 1 779 983 values, 0 differences |
 | cDNA of the fusion transcript (`FusionCdna`), which AGFusion writes for every pair of isoforms | F174 (WP33) | AGFusion 1.5.0: 186 426 pairs of isoforms, 165 645 of them with both breakpoints inside the transcripts, all equal but for the junction base below |
+| `ResolveFusionTranscripts` and `GetRetainedProteinDomains` for the events and rows of `RunArriba`; 0-based or 1-based stated for every position | F186–F189 (WP35) | Whole runs of Arriba: sites and senses in 1 370 lines, isoforms in 1 217 and domains in 809 without a difference; AGFusion 1.5.0 on the same lines: 3 617 cDNAs equal but for the junction base below |
 
 - Documented deviations (`Fusion_Breakpoint_Analysis.md` 5.3): AGFusion cuts the last residue of a protein without stop codon (F21) and drops the base at the junction when it is the outer base of a segment, in the CDS (F64) and in the cDNA (F174); where filters discarded split reads, `ResolveFusionTranscripts` differs from the output file, which `GetArribaOutputRows` gives (F128).
 - Without a reference sequence the frame comes from the annotation alone and differed from Arriba in 237 of 12 297 pairs of EML4–ALK.
-- **Verdict after round 4:** Stage A ✅, Stage B ✅ for the scope above.
+- **Verdict after round 5:** Stage A ✅, Stage B ✅ for the scope above.
