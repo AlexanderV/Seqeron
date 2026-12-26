@@ -5,7 +5,7 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-BIN-001 |
 | Related Projects | N/A |
-| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality` |
+| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`; `BinContigs` is the same binner with one depth per contig); marker-gene quality via `AssignBinQuality`; CONCOCT 1.1.0 ported (`BinContigsConcoct`, §5.8); MaxBin 2.2.7 ported (`BinContigsMaxBin`, §5.9) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -118,7 +118,7 @@ See §5.5. Time O(n²), memory O(n).
 
 - The full TETRA z-score signature (exposed as `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation`): reverse-complement strand extension, the maximal-order (2nd-order) Markov expected count `E = N(n1n2n3)·N(n2n3n4)/N(n2n3)`, the Schbath variance approximation `var = E·[N(n2n3)−N(n1n2n3)][N(n2n3)−N(n2n3n4)]/N(n2n3)²`, the z-score `(N−E)/√var` over all 256 tetranucleotides, and Pearson correlation of the z-score vectors (Teeling et al., 2004; Schbath, 1997).
 - MetaBAT 2 (Kang et al., 2019): port of `metabat2` 2.15, identical partitions and unbinned / too-short / low-depth lists on random communities read through the depth-file parser; see §5.5.
-- **CheckM-style marker-gene completeness/contamination (opt-in):** the exact CheckM formula over collocated single-copy marker SETS — Completeness `= 100·(1/|M|)·Σ_{s∈M} |s∩G_M|/|s|` and Contamination `= 100·(1/|M|)·Σ_{s∈M} Σ_{g∈s}(N_g−1)/|s|` (Parks et al., 2015, Eqs. 1–2; reference impl `MarkerSet.genomeCheck`). Markers are detected by searching a bin's predicted proteins with `Plan7ProfileHmm.HmmSearch` (`hmmsearch` parity) and CheckM's hit test (GA/TC/NC sequence and domain cutoffs, else E ≤ 1e-10 with ≥ 70 % of the model; always ≥ 30 % of the model aligned). With named genes (`FindMarkerGeneHits`, `DetectMarkersInGenes`, `EstimateBinQualityFromGenes`) CheckM's adjacent-gene merging applies (names `scaffold_number`, as Prodigal writes them), and its Pfam clan filter when clan data is supplied (`ParsePfamClans` of `Pfam-A.hmm.dat`; other clan members must be among the profiles). Scores and E-values are compared at the precision of the hmmsearch table, as CheckM does. `--individual_markers` is an option of `EstimateBinQualityFromMarkerCounts`; a repeated id within a set counts once. Strain heterogeneity (AAI > 0.9 between copies of multi-copy markers, over the model columns) is reported in `BinMarkerQuality.StrainHeterogeneity`; CheckM aligns the copies with `hmmalign`, the library uses the optimal-accuracy alignment of each copy's best domain (identical AAI formula; values can differ for fragmented or multi-domain copies). Bundled **CC0** universal single-copy marker sets are provided: (a) nine ribosomal-protein Pfam HMMs (S2, S7, S8, S9, S10, S11, S19, L1, L3); and (b) the **Pfam-defined subsets of the GTDB domain-level universal sets bac120 (Bacteria, 6 Pfam markers) and ar122 (Archaea, 35 Pfam markers)** (Parks et al. 2018, *Nat Biotechnol* 36:996; GTDB-Tk marker lists) so routine domain-level completeness/contamination works out of the box. A caller-supplied loader accepts arbitrary marker HMMs. Methods: `EstimateBinQualityFromMarkerCounts`, `DetectMarkers`, `EstimateBinQualityFromMarkers`, `LoadBundledRibosomalMarkerHmms`, `BundledRibosomalMarkerSets`, `LoadBundledBacterialMarkerHmms`, `BundledBacterialMarkerSets`, `LoadBundledArchaealMarkerHmms`, `BundledArchaealMarkerSets`, `LoadMarkerHmms`.
+- **CheckM-style marker-gene completeness/contamination (opt-in):** the exact CheckM formula over collocated single-copy marker SETS — Completeness `= 100·(1/|M|)·Σ_{s∈M} |s∩G_M|/|s|` and Contamination `= 100·(1/|M|)·Σ_{s∈M} Σ_{g∈s}(N_g−1)/|s|` (Parks et al., 2015, Eqs. 1–2; reference impl `MarkerSet.genomeCheck`). Markers are detected by searching a bin's predicted proteins with `Plan7ProfileHmm.HmmSearch` (`hmmsearch` parity) and CheckM's hit test (GA/TC/NC sequence and domain cutoffs, else E ≤ 1e-10 with ≥ 70 % of the model; always ≥ 30 % of the model aligned). With named genes (`FindMarkerGeneHits`, `DetectMarkersInGenes`, `EstimateBinQualityFromGenes`) CheckM's adjacent-gene merging applies (names `scaffold_number`, as Prodigal writes them), and its Pfam clan filter when clan data is supplied (`ParsePfamClans` of `Pfam-A.hmm.dat`; other clan members must be among the profiles). Scores and E-values are compared at the precision of the hmmsearch table, as CheckM does. `--individual_markers` is an option of `EstimateBinQualityFromMarkerCounts`; a repeated id within a set counts once. Strain heterogeneity (AAI > 0.9 between copies of multi-copy markers, over the model columns) is reported in `BinMarkerQuality.StrainHeterogeneity`; As CheckM does, each copy (merged genes concatenated, one final `*` removed per gene) is aligned to its profile as by `hmmalign` (`Plan7ProfileHmm.AlignSequence`) and masked to the model columns; a copy that no path emits is all gaps (F91). Bundled **CC0** universal single-copy marker sets are provided: (a) nine ribosomal-protein Pfam HMMs (S2, S7, S8, S9, S10, S11, S19, L1, L3); and (b) the **Pfam-defined subsets of the GTDB domain-level universal sets bac120 (Bacteria, 6 Pfam markers) and ar122 (Archaea, 35 Pfam markers)** (Parks et al. 2018, *Nat Biotechnol* 36:996; GTDB-Tk marker lists) so routine domain-level completeness/contamination works out of the box. A caller-supplied loader accepts arbitrary marker HMMs. Methods: `EstimateBinQualityFromMarkerCounts`, `DetectMarkers`, `EstimateBinQualityFromMarkers`, `LoadBundledRibosomalMarkerHmms`, `BundledRibosomalMarkerSets`, `LoadBundledBacterialMarkerHmms`, `BundledBacterialMarkerSets`, `LoadBundledArchaealMarkerHmms`, `BundledArchaealMarkerSets`, `LoadMarkerHmms`.
 
 **Not implemented:**
 
@@ -162,6 +162,50 @@ are contigs weighted by the k-mers on the winning root-to-leaf path. Contigs wit
 `EstimateBinQualityFromMarkerCounts`, `AssessBinFromGenes` or `AssignBinQuality`; the HMMs of the markers are
 caller-supplied. Oracle: `tools/review/oracles/B17/checkm_markerfile_oracle.py`.
 
+### 5.8 CONCOCT (`BinContigsConcoct`)
+
+Port of `concoct` 1.1.0 (`input.py`, `transform.py`, `c_vbgmm_fit.c`), all command options except the output files.
+Composition: canonical k-mers (k = 4, 136 features) of contigs longer than 1000 bp, pseudo-count 1, row-normalised,
+natural log. Coverage: `+ read_length / length`, per-sample then per-contig normalisation, plus the total of the
+per-sample normalised values, log. PCA (canonical `PrincipalComponents`) keeps the smallest number of components with
+more than 90 % of the variance. Clustering: GSL MT19937 (seed 1) random assignment, k-means, variational Bayesian
+Gaussian mixture (Bishop 2006 §10.2; `beta0 = 1e-3`, `nu0 = D`, `W0^-1 = diag(D·var)`; 400 components, responsibilities
+below 1e-6 dropped, components with weight below 0.1 removed) until the lower bound changes by at most 1e-4.
+CONCOCT's two scripts around the command are separate calls: `CutUpContigs` (`cut_up_fasta.py`: parts
+`<contig>.concoct_part_<n>` of `chunk_size` bases every `chunk_size - overlap` bases, `--merge_last`, defaults 1999 /
+1900) with `ToCutUpBed` (the `--bedfile`, whose start column is `chunk_size * part` whatever the overlap), and
+`MergeCutupClustering` (`merge_cutup_clustering.py`: majority cluster of the parts, ties to the first seen).
+Oracle: `tools/review/oracles/B17/concoct_cutup_oracle.py`.
+
+Reproducibility: with the same seed the labels are those of `concoct`
+(`tools/review/oracles/B17/concoct_oracle.py`). The exceptions are results that rounding noise decides in `concoct`
+too: `TotalPercentagePca = 100` with a component of zero variance (for example one sample, whose normalised coverage is
+constant), and exact ties among a handful of contigs. The sign of a principal component is that of scikit-learn < 1.5
+and does not affect the clustering.
+
+### 5.9 MaxBin 2 (`BinContigsMaxBin`)
+
+Port of MaxBin 2.2.7: `run_MaxBin.pl`, `_getmarker.pl` and the core program (`EManager.cpp`). Contigs shorter than
+1000 bp are set aside. Seeds: per single-copy marker gene the contigs with a `hmmsearch` domain covering at least 40 %
+of the model; the marker whose contig count is the median (ties: shortest model) gives the seed contigs (on the whole
+data set a harder rule is tried when the median is below 2). EM: per contig and seed the product of the tetranucleotide
+distance probability (two fixed normal distributions of Euclidean distance) and, per sample, the Poisson probability of
+the abundance; seeds are re-estimated as length x probability weighted means; stop after 5 unchanged iterations or 50.
+A contig is binned when its largest probability exceeds 0.5. Every bin whose median marker count exceeds 1 is binned
+again (at most 5 levels); bins below 100 kb of A/C/G/T are dissolved; bins are numbered by decreasing abundance of the
+first sample. Outputs per bin: abundance per sample and marker completeness (of 107 genes).
+
+Gene prediction and marker search are MaxBin's external stages (FragGeneScan, GPL, not ported; `hmmsearch --cut_tc` of
+its `marker.hmm`, not bundled): the method takes the `--domtblout` hits (`ParseHmmsearchDomtblout`), or proteins of a
+gene caller with the marker profiles (`FindMaxBinMarkerHits`, the library's `hmmsearch` port). The bowtie2 abundance
+estimation from reads, `-reassembly` and `-plotmarker` are not part of the method.
+
+Reproducibility: with the same hits the bins are those of MaxBin (`tools/review/oracles/B17/maxbin_oracle.py`).
+MaxBin's own choice between tied markers or equally long fallback contigs follows Perl hash order (here: input order).
+When two seeds collapse to identical parameters all probabilities are 0.5 and MaxBin's assignment is decided by the
+last bits of its 80-bit floats; doubles cannot reproduce that. Contigs that MaxBin drops from every output (a re-binned
+bin whose run writes no result) are reported as unbinned.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -175,7 +219,7 @@ caller-supplied. Oracle: `tools/review/oracles/B17/checkm_markerfile_oracle.py`.
 
 ### 6.2 Limitations
 
-The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). CONCOCT and MaxBin are not implemented. Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
+The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and marker HMMs, and the bundled sets are only the domain-level Pfam (CC0) subsets (§5.3). MaxBin needs the hits of an external gene caller and `hmmsearch` (§5.9). Short-read metagenome binning fails disproportionately for plasmids and genomic islands (Maguire et al., 2020).
 
 ## 7. Examples and Related Material
 
@@ -189,6 +233,9 @@ The binner uses no marker genes; `AssignBinQuality` needs predicted proteins and
 - Evidence: [META-BIN-001-Evidence.md](../../../docs/Evidence/META-BIN-001-Evidence.md), [META-BIN-001-MarkerQC-Evidence.md](../../../docs/Evidence/META-BIN-001-MarkerQC-Evidence.md)
 
 ## 8. References
+
+- Wu Y.-W., Simmons B.A., Singer S.W. (2016) MaxBin 2.0: an automated binning algorithm to recover genomes from multiple metagenomic datasets. Bioinformatics 32:605-607. Code: MaxBin 2.2.7 (BSD-3-Clause-LBNL).
+- Alneberg J., Bjarnason B.S., de Bruijn I., et al. (2014) Binning metagenomic contigs by coverage and composition. Nat Methods 11:1144-1146. Code: BinPro/CONCOCT 1.1.0.
 
 12. von Meijenfeldt FAB, Arkhipova K, Cambuy DD, Coutinho FH, Dutilh BE. 2019. Robust taxonomic classification of uncharted microbial sequences and bins with CAT and BAT. Genome Biology 20:217; code MGXlab/CAT_pack `tax.py`.
 

@@ -626,9 +626,7 @@ public static partial class GenomeAnnotator
             geneCount++;
             string cds = dnaSequence.Substring(g.Start, g.End - g.Start + 1);
             if (g.Strand == '-') cds = DnaSequence.GetReverseComplementString(cds);
-            // An initiating codon is translated as Met (Prodigal / getorf convention, as in FindOrfs).
-            string protein = 'M' + Translator.Translate(cds, code, 0, false, false).Sequence[1..];
-            if (protein[^1] != '*' && rules.IsStopCodon(cds[^3..])) protein = protein[..^1] + '*';
+            string protein = ProdigalTranslation(cds, rules, code, startsWithStartCodon: !(g.Strand == '-' ? g.RightPartial : g.LeftPartial));
             var attributes = new Dictionary<string, string>
             {
                 ["protein_length"] = protein.TrimEnd('*').Length.ToString(),
@@ -653,6 +651,24 @@ public static partial class GenomeAnnotator
                 Product: "hypothetical protein",
                 Attributes: attributes);
         }
+    }
+
+    /// <summary>
+    /// Prodigal <c>write_translations</c>: the first codon of a gene that has a start codon is Met; a gene running off the
+    /// 5' end (no start codon) is translated literally; a codon holding a non-ACGT symbol is X.
+    /// </summary>
+    private static string ProdigalTranslation(string cds, ProdigalEngine.CodonRules rules, GeneticCode code, bool startsWithStartCodon)
+    {
+        var residues = Translator.Translate(cds, code, 0, false, false).Sequence.ToCharArray();
+        for (int i = 0; i < residues.Length; i++)
+        {
+            foreach (char c in cds.AsSpan(3 * i, 3))
+                if (char.ToUpperInvariant(c) is not ('A' or 'C' or 'G' or 'T' or 'U')) { residues[i] = 'X'; break; }
+        }
+
+        if (startsWithStartCodon) residues[0] = 'M';
+        if (residues[^1] != '*' && rules.IsStopCodon(cds[^3..])) residues[^1] = '*';
+        return new string(residues);
     }
 
     private static IEnumerable<GeneAnnotation> EmitGenes(IEnumerable<OpenReadingFrame> orfs, string prefix)

@@ -144,7 +144,7 @@ public class MetagenomicsResistanceFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // INV-03: overlapping hits compete on identity × coverage (ResFinder).
-    // Two passing references; the perfect one must win.
+    // Two passing references of one class (one ResFinder database); the perfect one must win.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
     public void FindAntibioticResistanceGenes_MultiplePassing_ReportsBestMatchOnly()
@@ -153,7 +153,7 @@ public class MetagenomicsResistanceFuzzTests
         var db = new[]
         {
             ("perfect", "GATGGCA", "perfect-gene", "classA"),     // identity 1.0, coverage 1.0
-            ("partial", "GATGGCT", "partial-gene", "classB"),     // 6/7 identity over same window
+            ("partial", "GATGGCT", "partial-gene", "classA"),     // 6/7 identity over same window
         };
 
         var hits = MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3, allowedOverlap: 0).ToList();
@@ -161,6 +161,11 @@ public class MetagenomicsResistanceFuzzTests
         var h = hits.Should().ContainSingle("one hit per contig locus — INV-03").Subject;
         h.ResistanceGene.Should().Be("perfect-gene", "highest-identity reference wins — INV-03");
         h.PercentIdentity.Should().BeApproximately(1.0, 1e-12);
+
+        // ResFinder keeps one database per antibiotic class and selects within each (B17 A2-1).
+        db[1].Item4 = "classB";
+        MetagenomicsAnalyzer.FindAntibioticResistanceGenes(contigs, db, wordSize: 3, allowedOverlap: 0)
+            .Select(x => x.ResistanceGene).Should().BeEquivalentTo("perfect-gene", "partial-gene");
     }
 
     // ════════════════════════════════════════════════════════════════════════

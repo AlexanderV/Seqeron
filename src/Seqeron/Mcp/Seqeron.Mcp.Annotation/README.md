@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **195 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **197 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -131,6 +131,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt); `translationTable` (Prodigal `-g`, default 11); `additionalRecords` for multi-record input (returns `recordIndices`). |
 | `predict_imprinted_genes` | Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences. |
 | `predict_introns` | Predict introns by pairing donors and acceptors (U2 GT-AG/GC-AG; U12 needs donor + UUCCUUAAC branch site) and locating yUnAy branch points. |
+| `predict_sift` | SIFT / SIFT 4G scores of substitutions (K2S) from a caller-supplied alignment of homologs (position-based weights, Dirichlet-mixture pseudocounts, deleterious below 0.05); no homolog search. |
 | `predict_pathogenicity` | ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, a typed functional-study result (PS3/BS3); PVS1 strength by the ClinGen SVI tree from `transcript` + `referenceSequence`; ClinVar PP5/BP6 only on request. |
 | `predict_tf_binding_change` | Predict transcription-factor binding score changes induced by a SNV against position weight matrices (log-odds bits, both strands). |
 | `predict_variant_effect` | Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown). |

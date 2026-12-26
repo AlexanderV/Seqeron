@@ -58,6 +58,8 @@ The hit with the lowest E-value is transferred with its function, pathway, KO an
 | 1003 | A required argument is null (`ArgumentNullException`). |
 | 1001 | Neither or both databases supplied, duplicate motif, `maxEValue` not positive, or `compositionBasedStatistics` outside 0-3. |
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `maxEValue`, `compositionBasedStatistics` or `segFilterQuery` without `referenceProteins`.
+
 ## Example
 
 **User Prompt:**

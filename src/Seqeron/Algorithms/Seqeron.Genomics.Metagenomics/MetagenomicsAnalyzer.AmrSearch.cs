@@ -13,7 +13,7 @@ public static partial class MetagenomicsAnalyzer
     private const int AmrMaxProteinAmbiguities = 20; // fasta_check -ambig_max
 
     /// <summary>
-    /// AMRFinderPlus (without <c>--organism</c>): <c>blastp</c> and <c>hmmsearch</c> of the proteins and <c>tblastn</c> of the
+    /// AMRFinderPlus (<c>--organism</c> through <see cref="FindAmrReport"/>): <c>blastp</c> and <c>hmmsearch</c> of the proteins and <c>tblastn</c> of the
     /// reference proteins against the contigs with the parameters of <c>amrfinder</c>, then the classification of
     /// <see cref="ClassifyAmrHits"/>.
     /// </summary>
@@ -28,6 +28,24 @@ public static partial class MetagenomicsAnalyzer
     public static IReadOnlyList<AmrFinderHit> FindAmrElements(AmrFinderDatabase database,
         IReadOnlyList<(string Id, string Sequence)>? proteins, IReadOnlyList<(string Id, string Sequence)>? contigs = null,
         IReadOnlyList<AmrCodingSequence>? annotation = null, AmrFinderOptions? options = null)
+        => FindAmrReport(database, proteins, contigs, annotation, options).Hits;
+
+    /// <summary>
+    /// <see cref="FindAmrElements"/> with the <c>--organism</c> searches: the susceptible proteins (slow <c>tblastn</c>), the nucleotide
+    /// references (<c>blastn</c>, nucleotide point mutations) and, for Escherichia with <see cref="AmrFinderOptions.Plus"/>, the
+    /// StxTyper; the result carries the <c>--mutation_all</c> table.
+    /// </summary>
+    /// <param name="database">The AMRFinderPlus database (with the organism tables when <see cref="AmrFinderOptions.Organism"/> is set).</param>
+    /// <param name="proteins">Protein sequences (<c>-p</c>) or null.</param>
+    /// <param name="contigs">Nucleotide sequences (<c>-n</c>) or null.</param>
+    /// <param name="annotation">Locations of the proteins on the contigs (<c>-g</c>); required when both inputs are given.</param>
+    /// <param name="options">Options.</param>
+    /// <exception cref="ArgumentNullException">If <paramref name="database"/> is null.</exception>
+    /// <exception cref="ArgumentException">If no sequences are given, identifiers repeat, a sequence is invalid, the annotation is
+    /// missing or incomplete, or the organism is unknown.</exception>
+    public static AmrFinderReport FindAmrReport(AmrFinderDatabase database,
+        IReadOnlyList<(string Id, string Sequence)>? proteins, IReadOnlyList<(string Id, string Sequence)>? contigs = null,
+        IReadOnlyList<AmrCodingSequence>? annotation = null, AmrFinderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         if (proteins is null && contigs is null)
@@ -36,10 +54,12 @@ public static partial class MetagenomicsAnalyzer
             throw new ArgumentException("Protein and nucleotide input together need the annotation of the proteins.", nameof(annotation));
         options ??= new AmrFinderOptions();
         ValidateAmrOptions(options);
+        string? organism = ResolveAmrOrganism(options, database.Organisms);
         CheckIdentifiers(proteins, nameof(proteins));
         CheckIdentifiers(contigs, nameof(contigs));
 
-        List<AmrAlignment>? proteinAlignments = null, translatedAlignments = null;
+        List<AmrAlignment>? proteinAlignments = null, translatedAlignments = null, nucleotideAlignments = null;
+        List<AmrFinderHit>? stxTyperHits = null;
         List<AmrHmmHit>? hmmHits = null;
         if (proteins is not null)
         {
@@ -52,10 +72,25 @@ public static partial class MetagenomicsAnalyzer
         }
 
         if (contigs is not null)
+        {
             translatedAlignments = SearchAmrContigs(database, contigs, options.TranslationTable);
+            if (organism is not null)
+            {
+                var data = database.Organisms!;
+                if (data.Susceptible.Any(r => r.Organism == organism))
+                    translatedAlignments.AddRange(SearchAmrSusceptible(data, contigs, options.TranslationTable));
+                if (data.Nucleotides.TryGetValue(organism, out var references))
+                {
+                    nucleotideAlignments = SearchAmrNucleotides(references, contigs);
+                    if (organism == "Escherichia" && options.Plus)
+                        stxTyperHits = FindStxTyperRows(contigs, data.StxProteins);
+                }
+            }
+        }
 
-        return ClassifyAmrHits(database, proteinAlignments, translatedAlignments, hmmHits, options,
-            proteins is null ? null : annotation, contigs?.ToDictionary(c => c.Id, c => c.Sequence.Length, StringComparer.Ordinal));
+        return ClassifyAmrReport(database, proteinAlignments, translatedAlignments, hmmHits, options,
+            proteins is null ? null : annotation, contigs?.ToDictionary(c => c.Id, c => c.Sequence.Length, StringComparer.Ordinal),
+            nucleotideAlignments, contigs, stxTyperHits);
     }
 
     private static void CheckIdentifiers(IReadOnlyList<(string Id, string Sequence)>? records, string parameter)
@@ -109,6 +144,27 @@ public static partial class MetagenomicsAnalyzer
                 MaxTargetSequences = AmrBlastMaxTargets,
                 TwoHitWindow = 15,
                 Threshold = 100,
+                GeneticCodeTable = translationTable,
+            });
+        return [.. hits.Select(h => new AmrAlignment(references[h.QueryIndex].Id, contigs[h.SubjectIndex].Id, h.QueryStart + 1,
+            h.QueryEnd + 1, references[h.QueryIndex].Sequence.Length, h.SubjectStart, h.SubjectEnd,
+            contigs[h.SubjectIndex].Sequence.Length, h.AlignedQuery, h.AlignedSubject))];
+    }
+
+    // tblastn -subject <contigs> -query AMRProt-susceptible.fa with blastp_slow, -window_size 15 -threshold 100 (SB-3643, PD-4522)
+    private static List<AmrAlignment> SearchAmrSusceptible(AmrOrganismData data, IReadOnlyList<(string Id, string Sequence)> contigs,
+        int translationTable)
+    {
+        var references = data.SusceptibleProteins;
+        var hits = BlastTranslatedSearch.Search([.. references.Select(r => r.Sequence)], [.. contigs.Select(c => c.Sequence)],
+            new BlastTranslatedSearch.Options
+            {
+                MaxEValue = 1,
+                EffectiveDatabaseLength = AmrBlastDatabaseSize,
+                MaxTargetSequences = AmrBlastMaxTargets,
+                TwoHitWindow = 15,
+                Threshold = 100,
+                WordSize = 3,
                 GeneticCodeTable = translationTable,
             });
         return [.. hits.Select(h => new AmrAlignment(references[h.QueryIndex].Id, contigs[h.SubjectIndex].Id, h.QueryStart + 1,

@@ -3151,6 +3151,28 @@ public partial class AnnotationTools
         return new DetectSvsResult(variants);
     }
 
+    /// <summary>SIFT / SIFT 4G scores of amino-acid substitutions from a caller-supplied alignment of homologs.</summary>
+    [McpServerTool(Name = "predict_sift", Title = "Variant — SIFT Score From Homolog Alignment", ReadOnly = true)]
+    [Description("SIFT / SIFT 4G (Ng & Henikoff 2003; Vaser et al. 2016) scores of substitutions such as K2S from an alignment of homologous proteins YOU supply (homolog search is not performed): position-based sequence weights, Dirichlet-mixture pseudocounts, score = normalised probability of the alternate residue (1 = most frequent residue); below 0.05 is Deleterious. Returns score, call, median sequence information, sequences at the position and total sequences, and sift4g's reference-residue warning. Homologs must be aligned to the query (same length, - or X for gaps), closest first; at most 399 are used.")]
+    public static PredictSiftResult PredictSift(
+        [Description("Query protein (20 standard amino acids)")] string query,
+        [Description("Homologs aligned to the query, each exactly as long as the query ('-' or 'X' = no residue), closest first")] IReadOnlyList<string> homologs,
+        [Description("Substitutions to score: reference residue, 1-based query position, alternate residue (K2S)")] IReadOnlyList<string> substitutions,
+        [Description("Drop homologs at least this % identical to the query (sift4g --seq-identity)")] double maxSequenceIdentity = 100.0,
+        [Description("Add homologs in the given order only until the alignment's median conservation is at most this (sift4g --median-threshold, 2.75 there; SIFT 3.0); omitted = use all")] double? medianThreshold = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(query);
+        ArgumentNullException.ThrowIfNull(homologs);
+        ArgumentNullException.ThrowIfNull(substitutions);
+
+        var profile = VariantAnnotator.BuildSiftProfile(query, homologs, maxSequenceIdentity, medianThreshold);
+        var predictions = VariantAnnotator.PredictSift(profile, substitutions)
+            .Select(r => new SiftPredictionDto(r.Substitution, r.Position, r.Score, r.Prediction.ToString(),
+                r.MedianSequenceInformation, r.SequencesAtPosition, r.TotalSequences, r.ReferenceResidueWarning))
+            .ToList();
+        return new PredictSiftResult(profile.TotalSequences, predictions);
+    }
+
     /// <summary>Find split reads from soft-clipped CIGAR alignments.</summary>
     [McpServerTool(Name = "find_split_reads", Title = "SV — Find Split Reads", ReadOnly = true)]
     [Description("Find split reads from soft-clipped CIGAR alignments (SAM semantics); each read reports its junction coordinate and clip side.")]

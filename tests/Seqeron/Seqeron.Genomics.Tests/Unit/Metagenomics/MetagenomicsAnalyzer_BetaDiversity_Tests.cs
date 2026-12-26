@@ -525,9 +525,29 @@ public class MetagenomicsAnalyzer_BetaDiversity_Tests
     [TestCase("((a:1,a:2):1,b:3);")]      // duplicate tip name
     [TestCase("((a:1,c:2):1,d:3);")]      // taxon b missing
     [TestCase("((a,b),c);")]              // no branch lengths
+    [TestCase("((a:1,b):1,c:3);")]        // one tip without a length
+    [TestCase("((a:1,b:2),c:3);")]        // internal node without a length
+    [TestCase("((a:1,b:2):1,(c:3,d):1);")] // extra tip without a length
     public void CalculateBetaDiversity_InvalidTree_Throws(string newick)
     {
         Assert.Throws<ArgumentException>(() => Unifrac(Map(("a", 1)), Map(("b", 1)), newick));
+    }
+
+    // tools/review/oracles/B17/unifrac_missing_length_oracle.py (scikit-bio 0.7.4): an explicit 0 is a length.
+    [TestCase("((a:1,b:2):0,c:3);", 0.6666666666666666, 2.5238095238095237, 0.5955056179775281)]
+    [TestCase("((a:0,b:0):0,c:0);", 0.0, 0.0, double.NaN)]
+    [TestCase("((a:1,b:2):1,c:3):7;", 0.2857142857142857, 3.095238095238095, 0.15738498789346247)]
+    public void CalculateBetaDiversity_ExplicitZeroAndRootLengths_MatchScikitBio(
+        string newick, double unweighted, double weighted, double normalized)
+    {
+        var r = Unifrac(Map(("a", 1), ("b", 2)), Map(("b", 3), ("c", 4)), newick);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.UniFracDistance, Is.EqualTo(unweighted).Within(1e-12));
+            Assert.That(r.WeightedUniFracDistance, Is.EqualTo(weighted).Within(1e-12));
+            Assert.That(r.NormalizedWeightedUniFracDistance, Is.EqualTo(normalized).Within(1e-12));
+        });
     }
 
     #endregion

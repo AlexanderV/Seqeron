@@ -31,6 +31,15 @@ public static class BlastTranslatedSearch
 
         /// <summary><c>-db_gencode</c> (default 1).</summary>
         public int GeneticCodeTable { get; init; } = 1;
+
+        /// <summary>
+        /// <c>-word_size</c>: 5 (default) is <c>-task tblastn-fast</c>, the compressed alphabet; 3 is <c>-task tblastn</c>, the BLOSUM62
+        /// neighbourhood words of <see cref="Threshold"/> (an integer score, as <c>-threshold 100</c>).
+        /// </summary>
+        public int WordSize { get; init; } = BlastCompressedWords.WordSize;
+
+        /// <summary><c>-gapextend</c> (default 1, with gap existence 11; StxTyper runs 2). Must be a BLOSUM62 row of the NCBI tables.</summary>
+        public int GapExtend { get; init; } = ProteinAligner.DefaultGapExtend;
     }
 
     /// <summary>One HSP. Query coordinates are 0-based inclusive; nucleotide coordinates are 1-based inclusive on the given
@@ -57,11 +66,18 @@ public static class BlastTranslatedSearch
         var queryText = new string[queries.Count];
         var lookup = new Dictionary<int, List<(int Query, int Offset)>>();
         long totalLength = 0;
+        bool compressed = options.WordSize == BlastCompressedWords.WordSize;
         for (int i = 0; i < queries.Count; i++)
         {
             string query = SequenceCase.ToUpperAscii(queries[i] ?? string.Empty);
             queryText[i] = query;
             totalLength += query.Length;
+            if (!compressed)
+            {
+                AddNeighbourhoodWords(query, i, (int)options.Threshold, lookup);
+                continue;
+            }
+
             byte[] codes = BlastCompositionAdjustment.Encode(query);
             for (int j = 0; j + BlastCompressedWords.WordSize <= query.Length; j++)
             {
@@ -117,7 +133,10 @@ public static class BlastTranslatedSearch
         var wordHits = new SortedDictionary<int, List<(int S, int Q)>[]>();
         for (int f = 0; f < frames.Length; f++)
         {
-            foreach (var (s, word) in BlastCompressedWords.SubjectWords(frames[f].Protein))
+            var subjectWords = options.WordSize == BlastCompressedWords.WordSize
+                ? BlastCompressedWords.SubjectWords(frames[f].Protein)
+                : NeighbourhoodSubjectWords(frames[f].Protein);
+            foreach (var (s, word) in subjectWords)
             {
                 if (!lookup.TryGetValue(word, out var entries))
                     continue;
@@ -130,8 +149,8 @@ public static class BlastTranslatedSearch
             }
         }
 
-        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
-        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
         long databaseLength = Math.Max(options.EffectiveDatabaseLength / BlastProteinExtension.CodonLength, 1);
         double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
 
@@ -142,7 +161,7 @@ public static class BlastTranslatedSearch
             var block = karlin[queryIndex] ??= BlastUngappedKarlin.Compute(query);
             // BLAST_OneSubjectUpdateParameters: the cut-offs of this subject (nucleotide length), sum statistics on
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(m, length, databaseLength, options.MaxEValue,
-                sumStatistics: false, block);
+                sumStatistics: false, block, gapExtend: options.GapExtend);
             double linkSpace = (double)Math.Min(averageQueryLength, length) * length;
             int linkCutoff = (int)Math.Ceiling(Math.Log(gapped.K * linkSpace / decay) / gapped.Lambda);
             parameters = parameters with { GappedCutoff = Math.Min(Math.Max(linkCutoff, 1), parameters.GappedCutoff) };
@@ -153,7 +172,7 @@ public static class BlastTranslatedSearch
                 if (perFrame[f] is { } hits)
                 {
                     preliminary.AddRange(BlastProteinExtension.PreliminaryFrame(query, frames[f].Protein, frames[f].Frame, hits,
-                        options.TwoHitWindow, parameters, BlastCompressedWords.WordSize));
+                        options.TwoHitWindow, parameters, options.WordSize));
                 }
             }
 
@@ -206,13 +225,40 @@ public static class BlastTranslatedSearch
         }
     }
 
+    // blast_aalookup.c with word size 3: the BLOSUM62 words scoring at least the threshold against a query word point to its offset
+    private static void AddNeighbourhoodWords(string query, int queryIndex, int threshold, Dictionary<int, List<(int Query, int Offset)>> lookup)
+    {
+        var index = BlastProteinSearch.Database.BuildLookup(query, new bool[query.Length], threshold);
+        for (int word = 0; word < index.Length; word++)
+        {
+            if (index[word] is not { } offsets)
+                continue;
+            if (!lookup.TryGetValue(word, out var list))
+                lookup[word] = list = [];
+            foreach (int offset in offsets)
+                list.Add((queryIndex, offset));
+        }
+    }
+
+    private static IEnumerable<(int S, int Word)> NeighbourhoodSubjectWords(string protein)
+    {
+        int letters = ProteinAligner.Labels.Length;
+        byte[] s = BlastProteinExtension.Codes(protein);
+        for (int j = 0; j + BlastProteinExtension.WordSize <= s.Length; j++)
+            yield return (j, (s[j] * letters + s[j + 1]) * letters + s[j + 2]);
+    }
+
     private static void Validate(Options options)
     {
+        if (options.WordSize != BlastCompressedWords.WordSize && options.WordSize != BlastProteinExtension.WordSize)
+            throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3 or 5.");
+        if (options.GapExtend is not (1 or 2))
+            throw new ArgumentOutOfRangeException(nameof(options), options.GapExtend, "The gap extension must be 1 or 2 (gap existence 11).");
         if (!(options.MaxEValue > 0))
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxEValue, "The E-value threshold must be positive.");
         if (!(options.Threshold > 0))
             throw new ArgumentOutOfRangeException(nameof(options), options.Threshold, "The threshold must be positive.");
-        if (options.TwoHitWindow < BlastCompressedWords.WordSize)
+        if (options.TwoHitWindow < options.WordSize)
             throw new ArgumentOutOfRangeException(nameof(options), options.TwoHitWindow, "The two-hit window must hold a word.");
         if (options.EffectiveDatabaseLength < 1)
             throw new ArgumentOutOfRangeException(nameof(options), options.EffectiveDatabaseLength, "The database length must be positive.");

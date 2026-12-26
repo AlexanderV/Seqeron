@@ -399,6 +399,8 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(FindDiscordantPairsResult))]
 [JsonSerializable(typeof(ClusterDiscordantPairsResult))]
 [JsonSerializable(typeof(DetectSvsResult))]
+[JsonSerializable(typeof(PredictSiftResult))]
+[JsonSerializable(typeof(SiftPredictionDto))]
 [JsonSerializable(typeof(FindSplitReadsResult))]
 [JsonSerializable(typeof(ClusterSplitReadsResult))]
 [JsonSerializable(typeof(FindSplitReadBreakpointsResult))]
