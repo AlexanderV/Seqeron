@@ -1,0 +1,1 @@
+{"id": "E06", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T18:57:33Z", "build_s": 33.9, "test_s_package": 52.1, "status": "killed", "stage": "package", "by": ["TheBudget_OfTheDocArrayPass_IsNotAskedWhenDocBitsIsThereOrComesInTheSameCall"]}

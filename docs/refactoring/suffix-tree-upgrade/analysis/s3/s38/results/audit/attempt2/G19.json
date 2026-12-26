@@ -1,0 +1,1 @@
+{"id": "G19", "file": "SesaVerifier.cs", "start": "2026-12-26T18:06:08Z", "build_s": 22.4, "test_s_package": 24.6, "status": "killed", "stage": "package", "by": ["EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt", "ASectionWithoutACollection_IsDamage_NamedAtTheSectionsLevel"]}

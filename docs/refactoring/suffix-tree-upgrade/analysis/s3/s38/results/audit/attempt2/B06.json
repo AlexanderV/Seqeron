@@ -1,0 +1,1 @@
+{"id": "B06", "file": "DerivedViews.cs", "start": "2026-12-26T18:39:00Z", "build_s": 37.5, "test_s_package": 51.7, "status": "killed", "stage": "package", "by": ["ADocArrayView_ChecksTheRangeOfEveryIndex_ByParamName"]}

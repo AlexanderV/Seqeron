@@ -1,0 +1,1 @@
+{"id": "B05", "file": "DerivedViews.cs", "start": "2026-12-26T18:37:25Z", "build_s": 41.9, "test_s_package": 52.2, "status": "killed", "stage": "package", "by": ["ADocArrayView_RefusesAValueThatIsNoDocument_ByName_OnEveryRead"]}

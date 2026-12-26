@@ -1,0 +1,1 @@
+{"id": "G10", "file": "CollectionIndex.Documents.cs", "start": "2026-12-26T19:11:55Z", "build_s": 28.2, "test_s_package": 57.0, "status": "killed", "stage": "package", "by": ["AListing_OverAContainerOpenedAtTheHeaderLevel_NeverReadsOutsideItsMarks"]}

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using SuffixTree.Esa.External;
+using SuffixTree.Esa.Tests.S3.CollectionQueries;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.Ingest;
 using SuffixTree.Esa.Tests.S3.Collections;
@@ -177,5 +178,113 @@ public class DerivedWriterTests
         expected[4000] = 0x5A;
         Assert.That(after, Is.EqualTo(expected), "the container is what the other party left");
         _ = BinaryPrimitives.ReadUInt32LittleEndian(after);
+    }
+    private static string BigContainer(TempDir dir)
+    {
+        var rng = new SplitMix64(0x5338_00BBUL);
+        string[] docs = [.. Enumerable.Range(0, 2).Select(_ => string.Create(500_000, rng, static (span, g) => { for (int i = 0; i < span.Length; i++) span[i] = "ACGT"[g.NextInt(4)]; }))];
+        string input = dir.File("big.fa"), plain = dir.File("big.sesa"), scratch = dir.Sub("big-scratch");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllBytes(input, CollectionSupport.Fasta(docs));
+        _ = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), plain, new EsaBuildOptions { Fsync = false, ScratchDirectory = scratch });
+        return plain;
+    }
+
+    [Test]
+    public void TheDocArrayPass_WithDocBitsInTheContainer_AllocatesNoBitVector()
+    {
+        using var dir = new TempDir();
+        string plain = BigContainer(dir);
+        string with = Copy(dir, plain, "with.sesa"), without = Copy(dir, plain, "without.sesa");
+        _ = EsaDerivedSections.AddDocBitsSection(with, fsync: false);
+        long text = SesaOracle.FromBytes(File.ReadAllBytes(plain)).TextLen;
+        _ = EsaDerivedSections.AddDocBitsSection(Copy(dir, plain, "warm.sesa"), fsync: false); // the first call of each path is not measured
+        _ = EsaDerivedSections.AddDocArraySection(Copy(dir, plain, "warm2.sesa"), fsync: false);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        _ = EsaDerivedSections.AddDocArraySection(with, fsync: false);
+        long viaSection = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        _ = EsaDerivedSections.AddDocArraySection(without, fsync: false);
+        long viaHeap = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(viaHeap - viaSection, Is.GreaterThan(EsaDerivedSections.DocArrayBuildBytes(text) / 2), $"the pass over a container without DOCBITS holds the bit vector of the starts ({EsaDerivedSections.DocArrayBuildBytes(text)} bytes), the pass over a container with it reads the rank from the mapped section");
+        Assert.That(SesaOracle.FromBytes(File.ReadAllBytes(with)).Payload(DerivedKinds.DocArray), Is.EqualTo(SesaOracle.FromBytes(File.ReadAllBytes(without)).Payload(DerivedKinds.DocArray)), "the two ways give the same section");
+    }
+
+    [Test]
+    public void ThePasses_AreCancelledAtTheirFirstLook_WhenTheTokenIsCancelled()
+    {
+        using var dir = new TempDir();
+        CollectionLayout layout = CollectionSupport.Layout(["ACGTACGT", "GTACGTAC", "TTACGA"]);
+        using MemoryCollection collection = MemoryCollection.Of(layout.Documents, '#');
+        byte[] payload = GC.AllocateArray<byte>((int)DerivedLayout.ArrayLength(layout.Text.Length, layout.Count), pinned: true);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        unsafe
+        {
+            fixed (byte* p = payload)
+            {
+                nint at = (nint)p;
+                Assert.Throws<OperationCanceledException>(() => DerivedPasses.DocArray(collection.Tree, collection.Index.Documents, (byte*)at, cancelled.Token));
+            }
+        }
+    }
+
+    [Test]
+    public void TheLimitsOfTheBuilds_AreExactAtTheirEdges()
+    {
+        long least = EsaDerivedSections.DocCountBuildBytes(1_000, 1);
+        Assert.That(EsaDerivedSections.MaxDocCountBuildDocuments(1_000, least), Is.EqualTo(1), "a budget of exactly the bytes of one document holds one document");
+        Assert.That(EsaDerivedSections.MaxDocCountBuildDocuments(1_000, least - 1), Is.Zero);
+        EsaDerivedSections.CheckBuild(CollectionSections.DocBits, 10, EsaDerivedSections.MaxDocuments, 1, bitsAvailable: true); // the largest number of documents is accepted
+        Assert.Throws<NotSupportedException>(() => EsaDerivedSections.CheckBuild(CollectionSections.DocBits, 10, EsaDerivedSections.MaxDocuments + 1, 1, bitsAvailable: true));
+        // the stack that the budget leaves: 1,024 levels at the least, then 32 bytes a level
+        long bytes = EsaDerivedSections.DocCountBuildBytes(5_000, 20);
+        Assert.That(EsaDerivedSections.FramesFor(5_000, 20, bytes), Is.EqualTo(1_024));
+        Assert.That(EsaDerivedSections.FramesFor(5_000, 20, bytes + (32 * 5_000)), Is.EqualTo(1_024 + 5_000));
+        Assert.That(EsaDerivedSections.FramesFor(5_000, 20, bytes + (32 * 5_000) + 31), Is.EqualTo(1_024 + 5_000));
+    }
+
+    [Test]
+    public void TheBuilder_RefusesTheDerivedSections_OfALegacyInputAndOfResume_ByName()
+    {
+        using var dir = new TempDir();
+        string input = dir.File("l.fa"), target = dir.File("l.sesa"), work = dir.Sub("w");
+        Directory.CreateDirectory(work);
+        File.WriteAllBytes(input, CollectionSupport.Fasta(["ACGT", "CGTA"]));
+        foreach (CollectionSections one in DerivedKinds.Singles())
+        {
+            ArgumentException legacy = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions()), target, SesaRun.Tiny(2) with { DerivedSections = one, WorkDirectory = work }))!;
+            Assert.That(legacy.ParamName, Is.EqualTo("options"), $"{one}: an input without a separator");
+            ArgumentException resume = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions { Separator = '#' }), target, SesaRun.Tiny(2) with { DerivedSections = one, Resume = true, WorkDirectory = work }))!;
+            Assert.That(resume.ParamName, Is.EqualTo("options"), $"{one}: Resume");
+            Assert.That(resume.Message, Does.Contain("resumable"));
+        }
+
+        Assert.That(File.Exists(target), Is.False, "nothing was published");
+        // the pre-flight against the budget: a text of 3 x 10^9 letters needs the bit vector of the starts (400 MB) for DOCARRAY unless DOCBITS comes with it, and 8 bytes a document and the vector for DOCCOUNT
+        var five = new CollectionInfo('#', 5);
+        SesaBuildOptions array = SesaRun.Tiny(1) with { DerivedSections = CollectionSections.DocArray };
+        Assert.Throws<NotSupportedException>(() => SesaBuilder.CheckDerived(array, 3_000_000_000L, five));
+        SesaBuilder.CheckDerived(array with { DerivedSections = CollectionSections.DocArray | CollectionSections.DocBits }, 3_000_000_000L, five);
+        Assert.Throws<NotSupportedException>(() => SesaBuilder.CheckDerived(array with { DerivedSections = CollectionSections.DocCount }, 3_000_000_000L, five));
+        SesaBuilder.CheckDerived(array with { DerivedSections = CollectionSections.DocBits }, 3_000_000_000L, five);
+    }
+
+    [Test]
+    public void ASectionOf12_WithoutCollection_NeedsTheVersionWord12_ForEveryOfTheThreeKinds()
+    {
+        using var dir = new TempDir();
+        foreach (CollectionSections one in DerivedKinds.Singles())
+        {
+            byte[] image = DerivedBuild.Of(dir, ["ACGT", "CGTA"], '#', one, tag: "v" + (int)one).Container;
+            SesaOracle o = SesaOracle.FromBytes(image);
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * o.Get(16).Index)), 99); // COLLECTION becomes an unknown optional section: the derived section is the only one of format 1.2
+            BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(10), 1);
+            SesaTestFile.ResealHeader(image);
+            string path = dir.File("only" + (int)one + ".sesa");
+            File.WriteAllBytes(path, image);
+            InvalidDataException e = Assert.Throws<InvalidDataException>(() => CollectionSupport.Open(path, EsaValidationLevel.Header).Dispose())!;
+            Assert.That(e.Message, Does.Contain("1.2").And.Contain(DerivedKinds.NameOf(DerivedKinds.KindOf(one))));
+        }
     }
 }

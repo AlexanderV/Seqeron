@@ -1,0 +1,1 @@
+{"id": "G18", "file": "SesaHeaderReader.cs", "start": "2026-12-26T17:53:02Z", "build_s": 27.4, "test_s_package": 29.6, "status": "killed", "stage": "package", "by": ["EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt"]}

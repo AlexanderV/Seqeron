@@ -151,7 +151,7 @@ M = [
     ('G24', S + 'SesaBuilder.cs', 'finalSize = derived.FileSize;', 'finalSize = placed.FinalLength;'),
     ('G25', S + 'SesaBuilder.cs', 'EsaDerivedSections.CheckBuild(kinds, textLength, info.Documents, EsaDerivedSections.DefaultBuildBudgetBytes, (kinds & CollectionSections.DocBits) != 0);', 'EsaDerivedSections.CheckBuild(kinds, textLength, info.Documents, EsaDerivedSections.DefaultBuildBudgetBytes, true);'),
     ('G26', P + 'EsaIndexBuilder.cs', 'if (fasta?.Separator is null) throw new ArgumentException', 'if (fasta is null) throw new ArgumentException'),
-    ('G27', P + 'EsaIndexBuilder.cs', 'if (options.Resume) throw new ArgumentException($"the derived sections ({names}) cannot be combined', 'if (options.Resume && false) throw new ArgumentException($"the derived sections ({names}) cannot be combined'),
+    ('G27', P + 'EsaIndexBuilder.cs', 'if (options.Resume) throw new ArgumentException($"the derived sections ({names}) cannot be combined', 'if (options.Resume && options.Threads < 0) throw new ArgumentException($"the derived sections ({names}) cannot be combined'),
     ('G28', P + 'EsaIndexBuilder.cs', '(options.IncludeDocCount ? CollectionSections.DocCount : 0) | (options.IncludeDocBits ? CollectionSections.DocBits : 0)', '(options.IncludeDocBits ? CollectionSections.DocCount : 0) | (options.IncludeDocBits ? CollectionSections.DocBits : 0)'),
 ]
 if __name__ == '__main__':

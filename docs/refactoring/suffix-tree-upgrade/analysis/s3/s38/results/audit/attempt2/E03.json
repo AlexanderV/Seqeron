@@ -1,0 +1,1 @@
+{"id": "E03", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T18:51:22Z", "build_s": 24.2, "test_s_package": 48.1, "status": "killed", "stage": "package", "by": ["ATableWithNoRoom_IsRefusedByName_AndATableWithOneEntryLeftTakesTheSection"]}

@@ -15,7 +15,7 @@ dotnet_root = env.get('DOTNET_ROOT') or os.path.expanduser('~/.dotnet')
 env['PATH'] = env['PATH'] + ':' + dotnet_root
 env['DOTNET_ROOT'] = dotnet_root
 csproj = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
-PACKAGE = '|'.join('FullyQualifiedName~S3.DerivedSections.' + x for x in ['DerivedSectionTests', 'DerivedSectionEdgeTests', 'DerivedSectionCorruptionTests', 'DerivedSectionAllocationTests'])
+PACKAGE = '|'.join('FullyQualifiedName~S3.DerivedSections.' + x for x in ['DerivedSectionTests', 'DerivedSectionEdgeTests', 'DerivedSectionCorruptionTests', 'DerivedSectionAllocationTests', 'DerivedViewTests', 'DerivedWriterTests'])
 EXTENDED = '|'.join('FullyQualifiedName~' + x for x in ['S3.Collections.DocumentMapTests', 'S3.Collections.CollectionSectionTests', 'S3.CollectionQueries.CollectionIndexTests', 'S3.CollectionQueries.CollectionIndexEdgeTests'])
 
 def run(cmd, timeout):
