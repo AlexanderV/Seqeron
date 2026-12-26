@@ -18,7 +18,7 @@ Merges two overlapping nucleotide or protein sequences like EMBOSS merger: the o
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147)
 
 ## Input Schema
 
@@ -92,5 +92,5 @@ Example 1: EDNAFULL alignment CCCCGGGG / CCCCGTGG (score 31); at the mismatch co
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

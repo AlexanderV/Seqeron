@@ -136,8 +136,8 @@ public static partial class SequenceAssembler
     /// else <c>EDNAFULL</c>. Not combinable with <paramref name="substitution"/>.</param>
     /// <remarks>
     /// Without a <paramref name="substitution"/> function the inputs are read as EMBOSS reads them: characters other than letters and <c>*</c> (gaps,
-    /// digits, blanks) are removed and, in a nucleotide sequence, <c>X</c> becomes <c>N</c>. With the default matrix a nucleotide first sequence needs a
-    /// nucleotide second one (<c>merger</c> refuses it: "Sequence is not nucleic"). The two sequences need not share a long overlap: as in EMBOSS the best-scoring alignment is used however
+    /// digits, blanks) are removed and, in a nucleotide sequence, <c>X</c> becomes <c>N</c>. A nucleotide first sequence needs a nucleotide second one
+    /// whatever the matrix (<c>merger</c> refuses it: "Sequence is not nucleic"). The two sequences need not share a long overlap: as in EMBOSS the best-scoring alignment is used however
     /// short, so unrelated inputs are joined at the best 1-column "overlap". Memory O(|seq1|·|seq2|) like EMBOSS.
     /// The right-flank rule of <c>merger_Merge</c> (both flanks non-empty) cannot occur, because the alignment ends
     /// in the last row or column.
@@ -155,7 +155,7 @@ public static partial class SequenceAssembler
         if (substitution is null)
         {
             bool protein = EmbossSubstitutionMatrices.IsProtein(seq1);
-            if (matrix is null && !protein && EmbossSubstitutionMatrices.IsProtein(seq2))
+            if (!protein && EmbossSubstitutionMatrices.IsProtein(seq2))
                 throw new ArgumentException("seq2 is a protein but seq1 is a nucleotide sequence (EMBOSS merger: sequence is not nucleic).", nameof(seq2));
             seq1 = ReadAsEmboss(seq1, protein);
             seq2 = ReadAsEmboss(seq2, protein || EmbossSubstitutionMatrices.IsProtein(seq2));

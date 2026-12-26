@@ -26,7 +26,7 @@ public class SequenceAssembler_EmbossMerger_R33b_Tests
             if (row.GetProperty("merged").ValueKind == JsonValueKind.Null)
             {
                 refused++;
-                Assert.Throws<ArgumentException>(() => MergeSequences(a, b, open, extend, matrix: matrix), row.GetProperty("name").GetString());
+                Assert.Throws<ArgumentException>(() => MergeSequences(a, b, open, extend, matrix: matrix), row.GetProperty("name").GetString()!);
                 continue;
             }
 
@@ -69,6 +69,7 @@ public class SequenceAssembler_EmbossMerger_R33b_Tests
         Assert.That(MergeSequences("ACGT-ACGT", "ACGTTT"), Is.EqualTo("ACGTACGTTT"));
         Assert.That(MergeSequences("ACGTXACGT", "ACGTTT"), Is.EqualTo("ACGTNACGTTT"));
         Assert.Throws<ArgumentException>(() => MergeSequences("ACGTACGT", "ACGEFLT"));
-        Assert.That(MergeSequences("ACGTACGT", "ACGEFLT", matrix: "EBLOSUM62"), Does.StartWith("ACGT"));
+        Assert.Throws<ArgumentException>(() => MergeSequences("ACGTACGT", "ACGEFLT", matrix: "EBLOSUM62"));
+        Assert.That(MergeSequences("MKVLACGT", "ACGTWWW", matrix: "EDNAFULL"), Is.EqualTo("MKVLACGTWWW"));
     }
 }

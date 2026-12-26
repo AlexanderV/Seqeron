@@ -378,4 +378,4 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 
 ## R33b: `--score-min` with one to three tokens
 
-`SequenceAssembler_ScoreMin_R33b_Tests`: `ParseScoreMin_KeepsModeDefaultsForMissingParts` (8 cases), `ParseScoreMin_RejectsWhatBowtie2Rejects` (4), `LocalMode_FloorThatCanBeNonPositive_IsRejected_AsByBowtie2`, `ShortScoreMin_AlignsTheSameReadsAsBowtie2` (50 real bowtie2 2.5.2 runs of 30 reads each: flag, position, MAPQ, CIGAR, AS equal; rejected arguments rejected).
+`SequenceAssembler_ScoreMin_R33b_Tests`: `ParseScoreMin_KeepsModeDefaultsForMissingParts` (8 cases), `ParseScoreMin_RejectsWhatBowtie2Rejects` (4), `LocalMode_FloorThatCanBeNonPositive_IsRejected_AsByBowtie2` (at argument parsing; option objects stay unrestricted, `AssemblyCoverageFuzzTests` unchanged), `ShortScoreMin_AlignsTheSameReadsAsBowtie2` (50 real bowtie2 2.5.2 runs of 30 reads each: flag, position, MAPQ, CIGAR, AS equal; rejected arguments rejected).

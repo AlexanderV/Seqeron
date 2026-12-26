@@ -801,15 +801,16 @@ public static partial class SequenceAssembler
         {
             if (!r.Name.Contains(_tag, StringComparison.Ordinal)) return r;
             var template = ParseTemplate(_tag + r.Sequence.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            return r with
+            string name = _regex.Replace(r.Name, m => string.Concat(template.Select(part => part.Group switch
             {
-                Name = _regex.Replace(r.Name, m => string.Concat(template.Select(part => part.Group switch
-                {
-                    null => part.Literal,
-                    "0" => m.Value,
-                    var g => m.Groups[g].Value, // an unmatched group expands to the empty string
-                }))),
-            };
+                null => part.Literal,
+                "0" => m.Value,
+                var g => m.Groups[g].Value, // an unmatched group expands to the empty string
+            })));
+            // cutadapt's writer (dnaio) takes ASCII names only, so an octal escape above 0o177 ends the run.
+            if (!System.Text.Ascii.IsValid(name) && System.Text.Ascii.IsValid(r.Name))
+                throw new ArgumentException("--length-tag: the replacement puts a non-ASCII character into the read name.");
+            return r with { Name = name };
         }
 
         // The capturing groups of a Python pattern in the order of their opening parentheses.
@@ -818,7 +819,8 @@ public static partial class SequenceAssembler
             var groups = new List<string>();
             int unnamed = 0;
             bool inClass = false;
-            for (int i = 0; i < pattern.Length; i++)
+            int i = -1;
+            while (++i < pattern.Length)
             {
                 char c = pattern[i];
                 if (c == '\\') { i++; continue; }
@@ -849,7 +851,8 @@ public static partial class SequenceAssembler
         {
             var s = new System.Text.StringBuilder(pattern.Length);
             bool inClass = false;
-            for (int i = 0; i < pattern.Length; i++)
+            int i = -1;
+            while (++i < pattern.Length)
             {
                 char c = pattern[i];
                 if (c == '\\' && i + 1 < pattern.Length)
@@ -971,7 +974,7 @@ public static partial class SequenceAssembler
             if (literal.Length > 0) parts.Add((null, literal.ToString()));
             return parts;
 
-            static ArgumentException Bad(string what) => new($"--length-tag: {what} in the tag followed by the length.", "tag");
+            static ArgumentException Bad(string what) => new($"--length-tag: {what} in the tag followed by the length.");
         }
     }
 

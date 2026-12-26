@@ -36,11 +36,14 @@ public class SequenceAssembler_ScoreMin_R33b_Tests
     [Test]
     public void LocalMode_FloorThatCanBeNonPositive_IsRejected_AsByBowtie2()
     {
-        string reference = "CAGTTGCAGGTCAAGCTAGGCTAACGGTTCAAGTCCATGGAC";
         foreach (string bad in new[] { "C,-20", "L,-0.4,,-0.3", "C,-30,5" })
-            Assert.Throws<ArgumentException>(() => AlignRead(reference, reference[..30],
-                options: new ReadPlacementOptions { Mode = PlacementMode.Local, ScoreMin = BowtieFunction.ParseScoreMin(bad, local: true) }), bad);
-        Assert.That(AlignRead(reference, reference[..30], options: new ReadPlacementOptions { Mode = PlacementMode.Local, ScoreMin = BowtieFunction.ParseScoreMin("C,30", true) }), Is.Not.Null);
+        {
+            Assert.Throws<ArgumentException>(() => BowtieFunction.ParseScoreMin(bad, local: true), bad);
+            Assert.DoesNotThrow(() => BowtieFunction.ParseScoreMin(bad), bad);
+            Assert.DoesNotThrow(() => BowtieFunction.ParseScoreMin(bad, local: true, matchBonus: 0), bad);
+        }
+
+        Assert.That(BowtieFunction.ParseScoreMin("C,30", local: true).Constant, Is.EqualTo(30));
     }
 
     [Test]

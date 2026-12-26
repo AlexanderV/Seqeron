@@ -18,7 +18,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L325](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L325)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L350](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L350)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema

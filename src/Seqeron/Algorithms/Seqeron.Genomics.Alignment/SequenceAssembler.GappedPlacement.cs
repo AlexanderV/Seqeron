@@ -116,11 +116,14 @@ public static partial class SequenceAssembler
         /// comma-separated tokens in the order type (C, L, S, G), constant, coefficient; repeated and trailing commas count as one separator (<c>L,,-0.2</c> = <c>L,-0.2</c>).
         /// A part that is not given keeps the mode default (<c>L,-0.6,-0.6</c> end-to-end, <c>G,20,8</c> local), so <c>C</c> is the constant −0.6 end-to-end and <c>C,-20</c> the
         /// constant −20; a token that is not a number reads as 0. Unlike <see cref="ParseNCeil"/> no type is implied: <c>-0.6</c> alone is an error.
+        /// With a match bonus (<c>--local</c>) the binary also refuses a function that is not always positive (value at length 1 ≤ 0 or negative coefficient).
+        /// This is a rule of the argument: a <see cref="ReadPlacementOptions"/> object built directly may carry any function.
         /// </summary>
         /// <param name="text">The argument.</param>
         /// <param name="local">Take the defaults of <c>--local</c>.</param>
-        /// <exception cref="ArgumentException">No token, more than three, an empty first token (leading comma) or an unknown type.</exception>
-        public static BowtieFunction ParseScoreMin(string text, bool local = false)
+        /// <param name="matchBonus"><c>--ma</c> of local mode (null = 2; ignored end-to-end).</param>
+        /// <exception cref="ArgumentException">No token, more than three, an empty first token (leading comma), an unknown type, or a not always positive function with a match bonus.</exception>
+        public static BowtieFunction ParseScoreMin(string text, bool local = false, int? matchBonus = null)
         {
             ArgumentNullException.ThrowIfNull(text);
             var tokens = text.Split(',').ToList();
@@ -132,7 +135,10 @@ public static partial class SequenceAssembler
             char type = ParseType(tokens[0], text);
             double c = tokens.Count >= 2 ? ReadStreamDouble(tokens[1]) : defaults.Constant;
             double k = tokens.Count >= 3 ? ReadStreamDouble(tokens[2]) : defaults.Coefficient;
-            return new BowtieFunction(type, c, k);
+            var function = new BowtieFunction(type, c, k);
+            if (local && (matchBonus ?? 2) > 0 && !(function.Evaluate(1) > 0 && function.Coefficient >= 0)) // bt2_search.cpp, SimpleFunc::alwaysPositive
+                throw new ArgumentException($"'{text}': with a match bonus the --score-min function must always be positive.", nameof(text));
+            return function;
         }
 
         private static char ParseType(string token, string text) => token.Trim() switch
@@ -308,9 +314,6 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("MaxMismatchPenalty: Mismatch penalties must satisfy 1 <= min <= max.");
             if (NPenalty < 0) throw new ArgumentException("NPenalty: The N penalty must be >= 0.");
             if (MatchBonus is < 0) throw new ArgumentException("MatchBonus: The match bonus must be >= 0.");
-            // bt2_search.cpp: a match bonus needs SimpleFunc::alwaysPositive (value at length 1 above 0, coefficient not negative).
-            if (IsLocal && EffectiveMatchBonus > 0 && !(EffectiveScoreMin.Evaluate(1) > 0 && EffectiveScoreMin.Coefficient >= 0))
-                throw new ArgumentException("ScoreMin: with a match bonus the minimum score function must always be positive (Bowtie 2).");
             if (GapBarrier < 1) throw new ArgumentException("GapBarrier: The gap barrier must be >= 1.");
             if (double.IsNaN(NCeilFraction) || NCeilFraction < 0) throw new ArgumentException("NCeilFraction: The N ceiling fraction must be >= 0.");
             if (NCeil is { } nc && (double.IsNaN(nc.Constant) || double.IsNaN(nc.Coefficient) || nc.Type is not ('C' or 'L' or 'S' or 'G')))

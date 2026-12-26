@@ -48,11 +48,11 @@ public class SgaPreprocessVelvethToolsTests
     [Test]
     public void SgaOverlapAsqg_ReadsToAsqg_FeedsSgaAssemble()
     {
-        string genome = "CAGTTGCAGGTCAAGCTAGGCTAACGGTTCAAGTCCATGGACTTGAACCGTTAGCCTAGCTTGACCTGCAACTGGATCCA";
+        string genome = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTCAGAGTATGTATACCACTGG";
         var r = AlignmentTools.SgaOverlapAsqg(new[] { genome[..60], genome[10..].ToLowerInvariant() }, readIds: new[] { "r1", "r0" });
-        // One 50 bp same-strand overlap, written from the id that is not ordinally lower (r1).
-        Assert.That(r.Asqg, Does.StartWith("HT\tVN:i:1\tER:f:0\tOL:i:45\tIN:Z:reads.pp.fa\tCN:i:1\tTE:i:0\nVT\tr1\t" + genome[..60] + "\tSS:i:0\n"));
-        Assert.That(r.Asqg, Does.EndWith("ED\tr1 r0 10 59 60 0 49 70 0 0\n"));
+        // The file sga 0.10.15 writes for these reads (sga index; sga overlap -m 45): one 50 bp overlap, from the id that is not ordinally lower (r1).
+        Assert.That(r.Asqg, Is.EqualTo("HT\tVN:i:1\tER:f:0\tOL:i:45\tIN:Z:reads.pp.fa\tCN:i:1\tTE:i:0\nVT\tr1\t" + genome[..60] + "\tSS:i:0\nVT\tr0\t" + genome[10..]
+            + "\tSS:i:0\nED\tr1 r0 10 59 60 0 49 70 0 0\n"));
         Assert.That((r.ReadCount, r.EdgeCount), Is.EqualTo((2, 1)));
         Assert.That(AlignmentTools.AssembleSgaAsqg(r.Asqg, trimRounds: 0).Contigs.Single().Sequence.Length, Is.EqualTo(genome.Length));
         Assert.Throws<ArgumentException>(() => AlignmentTools.SgaOverlapAsqg(new[] { "ACGN" }));

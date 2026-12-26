@@ -2793,7 +2793,7 @@ public partial class AlignmentTools
             NPenalty = nPenalty,
             GapBarrier = gapBarrier,
             MatchBonus = matchBonus,
-            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseScoreMin(scoreMin, mode is "local" or "exhaustive-local"),
+            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseScoreMin(scoreMin, mode is "local" or "exhaustive-local", matchBonus),
             IncludeDeletions = includeDeletions,
             NCeilFraction = nCeilFraction ?? new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions().NCeilFraction,
             NCeil = nCeil is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseNCeil(nCeil),
