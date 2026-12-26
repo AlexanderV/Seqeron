@@ -5,7 +5,7 @@ using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-CHROM-001 — `macs3 callvar` (MACS3 3.1.0, the SAPPER variant caller of Tao Liu): SNVs and small indels in peak regions from a ChIP-seq / ATAC-seq
-// treatment alignment and an optional control alignment, `--fermi off`.
+// treatment alignment and an optional control alignment, `--fermi auto|on|off` (the local assembly is in EpigeneticsAnalyzer.CallVariants.Fermi.cs / FermiLiteAssembler*.cs).
 //   Commands/callvar_cmd.py           : run (peak loop, header, VCF rows), call_variants_at_range
 //   IO/BAM.py                         : BAMaccessor.get_reads_in_region, __fw_binary_parse (read filters, MD tag, duplicate cap -D)
 //   Signal/ReadAlignment.py           : get_REFSEQ, get_n_edits, get_variant_bq_by_ref_pos
@@ -40,6 +40,12 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary><c>--max-ar</c>: maximal allele ratio of the allele-specific model (default 0.95; single precision).</summary>
         public double MaxAlleleRatio { get; init; } = 0.95;
+
+        /// <summary><c>-F / --fermi</c>: when to assemble the reads of a peak locally with fermi-lite (default <see cref="CallVariantsFermiMode.Auto"/>).</summary>
+        public CallVariantsFermiMode Fermi { get; init; } = CallVariantsFermiMode.Auto;
+
+        /// <summary><c>--fermi-overlap</c>: the minimal overlap of two reads in the first assembly round (default 30); the second round uses half of it.</summary>
+        public int FermiMinimumOverlap { get; init; } = 30;
     }
 
     /// <summary>
@@ -87,12 +93,15 @@ public static partial class EpigeneticsAnalyzer
         internal bool IsOnlyDeletion => MutationType == "Deletion";
 
         internal bool IsOnlyInsertion => MutationType == "Insertion";
+
+        // PeakVariants.is_refer_biased_01 with its default ar = 0.85 (a single precision argument)
+        internal bool IsReferBiased01 => AlleleRatio >= 0.85f && ReferenceAllele == Top1Allele;
     }
 
     /// <summary>
-    /// <c>macs3 callvar -b PEAKS -t TREAT -c CTRL --fermi off</c>: SNVs and small indels inside the peak regions from coordinate-sorted SAM text with
-    /// <c>MD</c> tags (what <c>samtools calmd</c> adds; <see cref="AddMdTags"/> computes them). The variants are those of MACS3's first pass (no local
-    /// assembly): reads of a peak come from the alignments overlapping it (at most <see cref="CallVariantsOptions.MaxDuplicates"/> identical consecutive
+    /// <c>macs3 callvar -b PEAKS -t TREAT -c CTRL --fermi auto|on|off</c>: SNVs and small indels inside the peak regions from coordinate-sorted SAM text with
+    /// <c>MD</c> tags (what <c>samtools calmd</c> adds; <see cref="AddMdTags"/> computes them). With <see cref="CallVariantsFermiMode.Off"/> the variants are those of MACS3's first pass (no local
+    /// assembly); <see cref="CallVariantsFermiMode.Auto"/> (default) and <see cref="CallVariantsFermiMode.On"/> add the fermi-lite assembly of the reads of a peak. First pass: reads of a peak come from the alignments overlapping it (at most <see cref="CallVariantsOptions.MaxDuplicates"/> identical consecutive
     /// ones, the top 5 % of reads by edit count removed), the reference sequence is rebuilt from the reads' CIGAR and MD, every position gets its allele
     /// counts and Phred-scaled base qualities (treatment and control), the two most frequent alleles are scored by four binomial-quality likelihood models
     /// (homozygous major / minor, heterozygous without / with allele preference) with a BIC penalty, and the genotype of the best model is reported when
@@ -108,8 +117,10 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Read selection follows <c>__fw_binary_parse</c>: FLAG 4/256/512/2048 dropped, paired reads need FLAG 2 and no FLAG 8, MAPQ 0 and 255 dropped; the
     /// MD tag is required (a kept read without it, with SEQ <c>*</c>, or with a <c>=</c> base makes MACS3 skip every peak whose scan reaches that read;
-    /// the same rule is applied here to the reads of the peak's chromosome up to the first read starting after the peak end). Not ported: <c>--fermi auto|on</c>
-    /// (local assembly with fermi-lite), i.e. this is <c>--fermi off</c>; the reads of a BGZF block that holds several chromosomes (MACS3 does not compare
+    /// the same rule is applied here to the reads of the peak's chromosome up to the first read starting after the peak end). Local assembly (<c>--fermi</c>): <see cref="FermiLiteAssembler"/> (a port of fermi-lite, flag <c>MAG_F_NO_SIMPL</c>
+    /// as MACS3 passes it), unitig alignment with the Smith-Waterman of <c>swalign.c</c>, <c>RACollection.build_unitig_collection</c> and
+    /// <c>UnitigRAs.get_variant_bq_by_ref_pos</c>; <c>--fermi on</c> on a peak without any unitig makes MACS3 fail with a TypeError (here an
+    /// <see cref="InvalidOperationException"/>). Not ported: the reads of a BGZF block that holds several chromosomes (MACS3 does not compare
     /// the chromosome of a record while scanning from the first block of the region, so it can return reads of the neighbouring chromosome or stop at them):
     /// reads are taken from the peak's chromosome only. <c>fix_indels</c> reproduces the MACS3 expressions as written (see <c>F135</c> of the audit report):
     /// the anchor base of a deletion is read from <c>str(bytes)</c>, i.e. from the text <c>b'ACGT…'</c>, so it is the base two positions to the left of the
@@ -167,25 +178,48 @@ public static partial class EpigeneticsAnalyzer
                 var found = new SortedDictionary<int, PeakVariant>();
                 try
                 {
-                    for (int i = collection.Left; i < collection.Right; i++)
+                    if (options.Fermi != CallVariantsFermiMode.On)
+                        CallRange(collection, (i, reference) => collection.GetPosReadsInfo(i, reference, settings.MinBaseQuality), settings, chromosome, found);
+                    bool hasIndel = found.Values.Any(v => v.IsIndel), hasBiased = found.Values.Any(v => v.IsReferBiased01);
+                    CallvarUnitigCollection? unitigs = null;
+                    if ((options.Fermi == CallVariantsFermiMode.Auto && (hasIndel || hasBiased)) || options.Fermi == CallVariantsFermiMode.On)
                     {
-                        if (i - collection.Left >= collection.PeakReference.Length)
-                            throw new FormatException("The reference of the peak rebuilt from CIGAR and MD is shorter than the peak (reads with N operations are not supported by macs3 callvar either: IndexError).");
-                        char reference = (char)collection.PeakReference[i - collection.Left];
-                        if (reference == 'N')
+                        var (status, built) = BuildUnitigCollection(collection, options.FermiMinimumOverlap);
+                        if (status == UnitigStatus.TooManyMismatches)
                             continue;
-                        var info = collection.GetPosReadsInfo(i, reference.ToString(), settings.MinBaseQuality);
-                        if (info.TreatmentDepth == 0)
-                            continue;
-                        info.UpdateTopAlleles(settings);
-                        if (!info.FilterOut)
+                        unitigs = built;
+                        if (status == UnitigStatus.NoUnitigs && found.Count > 0)
                         {
-                            info.CallGenotype(settings.MaxAlleleRatio);
-                            info.ApplyGenotypeQualityCutoff(settings.MinHomozygousGq, settings.MinHeterozygousGq);
+                            FixIndels(found, peak.Start, collection.PeakReference);
+                            variants.AddRange(found.Values);
+                            continue;
                         }
+                    }
+                    else if (found.Count > 0)
+                    {
+                        FixIndels(found, peak.Start, collection.PeakReference);
+                        variants.AddRange(found.Values);
+                        continue;
+                    }
 
-                        if (!info.FilterOut)
-                            found[i] = info.ToVariant(chromosome, i);
+                    if (options.Fermi == CallVariantsFermiMode.Auto && !hasIndel && hasBiased)
+                    {
+                        foreach (var pair in found.Where(kv => kv.Value.IsReferBiased01).ToList())
+                            ReviseWithUnitigs(collection, unitigs!, settings, chromosome, pair.Key, found);
+                        if (found.Count > 0)
+                        {
+                            FixIndels(found, peak.Start, collection.PeakReference);
+                            variants.AddRange(found.Values);
+                            continue;
+                        }
+                    }
+
+                    if (options.Fermi == CallVariantsFermiMode.On || (options.Fermi == CallVariantsFermiMode.Auto && hasIndel))
+                    {
+                        found = [];
+                        if (unitigs == null)
+                            throw new InvalidOperationException("macs3 callvar stops here: the local assembly produced no unitigs ('TypeError' on the missing unitig collection).");
+                        CallRange(collection, (i, reference) => unitigs.GetPosReadsInfo(i, reference, settings.MinBaseQuality), settings, chromosome, found);
                     }
                 }
                 catch (InvalidDataException ex)
@@ -202,6 +236,59 @@ public static partial class EpigeneticsAnalyzer
         }
 
         return variants;
+    }
+
+    // call_variants_at_range over the whole peak: every position of [left, right) with the allele statistics of `reads`.
+    private static void CallRange(
+        CallvarCollection collection, Func<int, string, CallvarPosInfo> reads, CallvarSettings settings, string chromosome, SortedDictionary<int, PeakVariant> found)
+    {
+        for (int i = collection.Left; i < collection.Right; i++)
+        {
+            if (i - collection.Left >= collection.PeakReference.Length)
+                throw new FormatException("The reference of the peak rebuilt from CIGAR and MD is shorter than the peak (reads with N operations are not supported by macs3 callvar either: IndexError).");
+            char reference = (char)collection.PeakReference[i - collection.Left];
+            if (reference == 'N')
+                continue;
+            var info = reads(i, reference.ToString());
+            if (info.TreatmentDepth == 0)
+                continue;
+            info.UpdateTopAlleles(settings);
+            if (!info.FilterOut)
+            {
+                info.CallGenotype(settings.MaxAlleleRatio);
+                info.ApplyGenotypeQualityCutoff(settings.MinHomozygousGq, settings.MinHeterozygousGq);
+            }
+
+            if (!info.FilterOut)
+                found[i] = info.ToVariant(chromosome, i);
+        }
+    }
+
+    // the `--fermi auto` revisit of a reference-biased 0/1 call (no indel in the peak): the position is called again from the unitigs and replaced or removed.
+    private static void ReviseWithUnitigs(
+        CallvarCollection collection, CallvarUnitigCollection unitigs, CallvarSettings settings, string chromosome, int position, SortedDictionary<int, PeakVariant> found)
+    {
+        char reference = (char)collection.PeakReference[position - collection.Left];
+        if (reference == 'N')
+        {
+            found.Remove(position);
+            return;
+        }
+
+        var info = unitigs.GetPosReadsInfo(position, reference.ToString(), settings.MinBaseQuality);
+        if (info.TreatmentDepth == 0)
+        {
+            found.Remove(position);
+            return;
+        }
+
+        info.UpdateTopAlleles(settings);
+        info.CallGenotype(settings.MaxAlleleRatio);
+        info.ApplyGenotypeQualityCutoff(settings.MinHomozygousGq, settings.MinHeterozygousGq);
+        if (!info.FilterOut)
+            found[position] = info.ToVariant(chromosome, position);
+        else
+            found.Remove(position);
     }
 
     /// <summary><see cref="CallVariantsInPeaks(IEnumerable{PeakRegion},IEnumerable{string},IEnumerable{string},CallVariantsOptions)"/> over file texts.</summary>

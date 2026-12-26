@@ -378,4 +378,15 @@ Not provided: gzip and directory handling (caller), binary BAM (IO-BAM). (`EvalS
 
 - Tests: `EpigeneticsAnalyzer_CallVariants_Tests` (18, oracle by group + header + rounding + MD + argument errors); MCP `CallVariantsInPeaksToolTests` (5: macs3 row of a 30-read library from references, options incl. truncated `-g`, missing-MD skip, the documented example row, argument errors) plus the stdio contract and registration tests for `call_variants_in_peaks`.
 - Documented MACS3 3.1.0 deviations: reads of the peak's chromosome only (macs3's BAM scan mixes neighbouring chromosomes); an N-operation read that shortens the peak reference throws instead of IndexError. Reproduced as written: the `fix_indels` `str(bytes)` anchor and the always-true `top1isreference`.
-- Not provided: `--fermi auto|on` (DOABLE), binary BAM (B27).
+- Not provided: binary BAM (B27). (`--fermi auto|on` is provided, section 10f.)
+
+## 10f. Audit R3-A3.9 (B15): `macs3 callvar --fermi auto|on` and the fermi-lite assembler
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallVariantsInPeaks` (`Fermi`, `FermiMinimumOverlap`) | Canonical | `macs3_callvar_fermi_oracle.jsonl.gz` (130 runs of macs3 3.1.0, generator `macs3_callvar_fermi_simulate.py`): 20 dataset profiles x `--fermi auto|on`, option sweeps (`--fermi-overlap` 3/20/25/31/33/40, `-Q`, `-D`, `--altallele-count`, `--max-ar`, `--top2alleles-mratio`, `-g/-G`) on 3 datasets, reads that cannot be aligned to the peak reference; 124 VCF data row sets byte for byte (10 empty), 6 macs3 TypeErrors (no unitig collection with `on`) -> `InvalidOperationException` |
+| `FermiLiteAssembler.Assemble` | Canonical | `fermi_lite_oracle.jsonl.gz` (generator `fermi_lite_simulate.py`): unitig sequence, read count and coverage string of the original fermi-lite C code (`example.c`, `-O`) on 28 read sets (error-correction k 0/-1/11, overlaps 17-33, duplicates, reverse palindromes, lower case, N, reads shorter than the overlap) |
+
+- Tests: `EpigeneticsAnalyzer_CallVariantsFermi_Tests` (9); the existing `EpigeneticsAnalyzer_CallVariants_Tests` oracle (74 `--fermi off` runs) runs with `Fermi = Off`; MCP `CallVariantsInPeaksToolTests` (+1: `--fermi off|auto|on` and the error on the same library).
+- Reproduced quirks of macs3: `fermiMinOverlap/2` is a Python float handed to a Cython int, truncated (the 6 odd-overlap runs do not distinguish truncation from rounding); reference position of the unitig alignment `start + left_padding_ref + left_padding_unitig` (the `!= b'-'` comparison of an int is always true); unitig kept as its reverse complement unless `score_f > score_r`; `verify_alns` threshold 150 per 100 columns; read-to-unitig mapping by substring.
+- Not offered (MACS3 never sets them): fermi-lite aggressive tip trimming (flag 0x20), open-bubble popping (0x40) and bubble simplification (MACS3 passes 0x80 only).

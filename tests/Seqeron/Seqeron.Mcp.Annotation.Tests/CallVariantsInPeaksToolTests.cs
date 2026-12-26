@@ -4,7 +4,7 @@ using Seqeron.Mcp.Annotation.Tools;
 namespace Seqeron.Mcp.Annotation.Tests;
 
 /// <summary>
-/// B15 audit R3-A3.5 (F135): MCP binding of macs3 callvar (--fermi off). The algorithm is locked against macs3 3.1.0 in <c>EpigeneticsAnalyzer_CallVariants_Tests</c>;
+/// B15 audit R3-A3.5 (F135) / R3-A3.9 (F137-F140): MCP binding of macs3 callvar (--fermi off|auto|on). The algorithm is locked against macs3 3.1.0 in <c>EpigeneticsAnalyzer_CallVariants_Tests</c>;
 /// here a 30-read library with one allele-biased SNV (24 C, 6 A reference reads, control all reference) is checked against the row macs3 3.1.0 wrote for it
 /// (<c>macs3 callvar -b peak.bed -t t.bam -c c.bam --fermi off</c>), and the binding for delegation, MD computation from references and argument errors.
 /// </summary>
@@ -51,6 +51,21 @@ public class CallVariantsInPeaksToolTests
             Assert.That(result.Vcf, Does.Contain("##contig=<ID=chr1,length=80,assembly=NA>"));
             Assert.That(result.Vcf.TrimEnd('\n').Split('\n')[^1], Is.EqualTo(ExpectedRow));
         });
+    }
+
+    [Test]
+    public void CallVariantsInPeaks_Fermi_MatchesMacs3_OnTheSameLibrary()
+    {
+        // macs3 3.1.0 on the same alignments: --fermi off and --fermi auto write ExpectedRow (no indel, allele ratio 0.80 < 0.85 is not reference-biased);
+        // --fermi on --fermi-overlap 20 / 25 write it from the assembled unitigs; --fermi on with the default overlap 30 finds no unitig in 30 bp reads and fails with a TypeError
+        string peak = "chr1\t5\t75\n";
+        foreach (var (mode, overlap) in new[] { ("off", 30), ("auto", 30), ("on", 20), ("on", 25) })
+        {
+            var result = AnnotationTools.CallVariantsInPeaks(peak, Sam("t", true), Sam("c", false), References, fermi: mode, fermiOverlap: overlap, includeVcfHeader: false);
+            Assert.That(result.Vcf, Is.EqualTo(ExpectedRow + "\n"), mode + overlap);
+        }
+
+        Assert.Throws<InvalidOperationException>(() => AnnotationTools.CallVariantsInPeaks(peak, Sam("t", true), Sam("c", false), References, fermi: "on"));
     }
 
     [Test]
@@ -104,6 +119,8 @@ public class CallVariantsInPeaksToolTests
     {
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks(null!, Sam("t", true)));
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", null!));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), fermi: "maybe"));
+        Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), fermi: null!));
         Assert.Throws<FormatException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\n", Sam("t", true)));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), null, [new("chr1", Reference), new("chr1", Reference)]));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), null, [new("", Reference)]));

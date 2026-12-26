@@ -52,6 +52,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `classify_mutation` | A | Transition/transversion/other | `VariantCaller.ClassifyMutation` |
 | `normalize_variant` | A | Trim + classify | `VariantAnnotator.NormalizeVariant` |
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
+| `predict_sift` | A | SIFT score from a supplied homolog alignment | `VariantAnnotator.PredictSift` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
 | `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
@@ -254,7 +255,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
 | `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
-| `call_variants_in_peaks` | A | MACS3 callvar (--fermi off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
+| `call_variants_in_peaks` | A | MACS3 callvar (--fermi auto|on|off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
 | `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |

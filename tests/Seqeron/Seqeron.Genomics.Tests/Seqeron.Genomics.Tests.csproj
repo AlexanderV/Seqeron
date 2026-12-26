@@ -109,6 +109,8 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_commands_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_fermi_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\fermi_lite_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />

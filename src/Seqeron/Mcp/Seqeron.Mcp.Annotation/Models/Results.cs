@@ -1258,6 +1258,20 @@ public record ClusterDiscordantPairsResult(IReadOnlyList<StructuralVariantDto> V
 /// <summary>Result of detect_svs.</summary>
 public record DetectSvsResult(IReadOnlyList<DetectedSvDto> Variants);
 
+/// <summary>One scored substitution of predict_sift.</summary>
+public record SiftPredictionDto(
+    string Substitution,
+    int Position,
+    double Score,
+    string Prediction,
+    double MedianSequenceInformation,
+    int SequencesAtPosition,
+    int TotalSequences,
+    bool ReferenceResidueWarning);
+
+/// <summary>Result of predict_sift.</summary>
+public record PredictSiftResult(int TotalSequences, IReadOnlyList<SiftPredictionDto> Predictions);
+
 /// <summary>Result of find_split_reads.</summary>
 public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 

@@ -763,9 +763,9 @@ public partial class AnnotationTools
             .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
     }
 
-    /// <summary>Variants inside peak regions from SAM alignments (MACS3 callvar, --fermi off).</summary>
+    /// <summary>Variants inside peak regions from SAM alignments (MACS3 callvar, --fermi auto|on|off).</summary>
     [McpServerTool(Name = "call_variants_in_peaks", Title = "Epigenetics — Call Variants in Peaks (MACS3 callvar)", ReadOnly = true)]
-    [Description("macs3 callvar (SAPPER) with --fermi off: SNVs and small indels inside peak regions from coordinate-sorted SAM text (treatment and optional control). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). Verified against macs3 3.1.0 on 74 simulated runs (option sweeps and edge cases) (rows identical). Not ported: --fermi auto|on (local fermi-lite assembly); reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
+    [Description("macs3 callvar (SAPPER): SNVs and small indels inside peak regions from coordinate-sorted SAM text (treatment and optional control). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). --fermi auto (default; assembles a peak whose first-pass calls contain an indel or a reference-biased 0/1 call) and --fermi on (always) assemble the reads of each peak locally with a C# port of fermi-lite (error correction, FMD-index unitigs, graph cleaning), align the unitigs to the peak reference (Smith-Waterman of swalign.c), map the reads onto the unitigs and call the variants from the unitig columns; --fermi off keeps the first pass. Verified against macs3 3.1.0 on 74 simulated --fermi off runs and 130 --fermi auto|on runs (option sweeps, edge cases; rows identical) and against the fermi-lite C code on 28 read sets (unitigs identical). With --fermi on a peak without any unitig makes macs3 fail with a TypeError, the tool reports an error. Reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
     public static CallVariantsInPeaksResult CallVariantsInPeaks(
         [Description("Peak rows: 'chrom start end' per line (BED, 0-based half-open; further columns ignored)")] string peaks,
         [Description("Treatment alignments as SAM text with @SQ header lines, coordinate sorted, MD tags unless references are given")] string treatmentSam,
@@ -778,13 +778,25 @@ public partial class AnnotationTools
         [Description("Minimum top2/top1 allele count ratio for a heterozygous call (--top2alleles-mratio); default 0.8")] double top2AllelesMinRatio = 0.8,
         [Description("Minimum alternative allele count (--altallele-count); default 2")] int minAlternativeAlleleCount = 2,
         [Description("Maximum allele ratio of the major allele in a heterozygous call (--max-ar); default 0.95")] double maxAlleleRatio = 0.95,
+        [Description("Local assembly with fermi-lite (-F / --fermi): auto (default), on or off")] string fermi = "auto",
+        [Description("Minimal read overlap of the assembly (--fermi-overlap); default 30 (the second round uses half of it)")] int fermiOverlap = 30,
         [Description("Include the VCF header in vcf; default true")] bool includeVcfHeader = true,
         [Description("##fileDate of the VCF header (yyyyMMdd); default today")] string? fileDate = null)
     {
         ArgumentNullException.ThrowIfNull(peaks);
         ArgumentNullException.ThrowIfNull(treatmentSam);
+        ArgumentNullException.ThrowIfNull(fermi);
+        var fermiMode = fermi.ToLowerInvariant() switch
+        {
+            "auto" => EpigeneticsAnalyzer.CallVariantsFermiMode.Auto,
+            "on" => EpigeneticsAnalyzer.CallVariantsFermiMode.On,
+            "off" => EpigeneticsAnalyzer.CallVariantsFermiMode.Off,
+            _ => throw new ArgumentException("fermi must be auto, on or off.", nameof(fermi)),
+        };
         var options = new EpigeneticsAnalyzer.CallVariantsOptions
         {
+            Fermi = fermiMode,
+            FermiMinimumOverlap = fermiOverlap,
             MinBaseQuality = minBaseQuality,
             MaxDuplicates = maxDuplicates,
             MinHeterozygousGenotypeQuality = minHeterozygousGenotypeQuality,
