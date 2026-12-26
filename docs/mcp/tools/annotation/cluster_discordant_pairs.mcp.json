@@ -11,7 +11,7 @@
     "type": "object",
     "properties": {
       "discordantPairs": { "type": "array", "description": "Discordant read pairs to cluster", "items": { "type": "object" } },
-      "clusterDistance": { "type": "integer", "description": "Maximum distance (nt) between pair anchors in a cluster", "default": 500 },
+      "clusterDistance": {"type": ["integer", "null"], "description": "BreakDancer window d (nt); omitted = derived as BreakDancer does", "default": null},
       "expectedInsertSize": {"type": "integer", "description": "Mean library insert size", "default": 400},
       "insertSizeStdDev": {"type": "integer", "description": "Insert-size standard deviation", "default": 50},
       "cutoffSd": {"type": "number", "description": "Cutoff in standard deviations", "default": 3.0},

@@ -105,7 +105,11 @@ public static partial class StructuralVariantAnalyzer
     /// reference length for a right clip. When SEQ is "*" or empty the clipped sequence is empty.
     /// </remarks>
     /// <param name="alignments">Mapped reads (POS 1-based, CIGAR, SEQ); CIGAR "*" yields nothing.</param>
-    /// <param name="minClipLength">Minimum soft-clip length (default 20).</param>
+    /// <param name="minClipLength">
+    /// Minimum soft-clip length, inclusive. Default 20: samblaster's <c>--minClipSize</c> (Faust &amp; Hall 2014;
+    /// samblaster.cpp 0.1.26), also the <c>min_clip:20</c> split-read setting of LUMPY's <c>lumpyexpress</c> 0.3.1.
+    /// Other tools differ (the DELLY stage of <see cref="FindSplitReadBreakpoints"/> requires more than 25).
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="alignments"/> is null.</exception>
     /// <exception cref="ArgumentException">A CIGAR is invalid or does not match the SEQ length.</exception>
     public static IEnumerable<SplitRead> FindSplitReads(
@@ -173,16 +177,16 @@ public static partial class StructuralVariantAnalyzer
     }
 
     /// <summary>
-    /// Clusters split reads into breakpoints with <see cref="FindBreakpoints"/> (same junction clustering, wider
-    /// default tolerance).
+    /// Clusters split reads into breakpoints with <see cref="FindBreakpoints"/> (same junction clustering and
+    /// defaults).
     /// </summary>
     /// <param name="splitReads">Split reads.</param>
-    /// <param name="clusterDistance">Maximum gap between adjacent junctions (default 10).</param>
+    /// <param name="clusterDistance">Maximum gap between adjacent junctions (default 5, ClipCrop).</param>
     /// <param name="minSupport">Minimum supporting reads (default 2).</param>
     /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
     public static IEnumerable<Breakpoint> ClusterSplitReads(
         IEnumerable<SplitRead> splitReads,
-        int clusterDistance = 10,
+        int clusterDistance = DefaultBreakpointClusterTolerance,
         int minSupport = DefaultBreakpointMinSupport) =>
         FindBreakpoints(splitReads, clusterDistance, minSupport);
 
@@ -206,8 +210,9 @@ public static partial class StructuralVariantAnalyzer
     /// <item>A cluster is reported only when it contains at least <paramref name="minSupport"/> reads
     /// (SoftSearch: "at least x soft-clipped reads beginning at position y").</item>
     /// </list>
-    /// The reported coordinate is the rounded mean of the member junctions (the sources fix the junction and the
-    /// window, not the summary statistic). Position2 repeats Position1: clipped reads alone do not locate the
+    /// The reported coordinate is the mean of the member junctions rounded half up, as ClipCrop 0.1.7 reports a
+    /// cluster (<c>cluster_breaks.js</c>: <c>Math.floor(sum/num + 0.5)</c>); DELLY likewise averages the members of
+    /// a split-read cluster. <see cref="RefineBreakpoint"/> instead returns the most frequent junction. Position2 repeats Position1: clipped reads alone do not locate the
     /// partner breakend (use <see cref="FindSplitReadBreakpoints"/> with the split alignments for that).
     /// Strand1 is '+' when the aligned segment lies left of the junction (right clip) and '-' when it lies right
     /// of it (left clip); reads of unknown side give '+'. Strand2 is the opposite strand by convention.
@@ -276,7 +281,7 @@ public static partial class StructuralVariantAnalyzer
 
     private static Breakpoint CreateBreakpoint(List<SplitRead> cluster)
     {
-        int position = (int)Math.Round(cluster.Average(r => (double)r.SupplementaryPosition));
+        int position = RoundHalfUp(cluster.Average(r => (double)r.SupplementaryPosition));
         bool leftClip = cluster[0].ClipSide == ClipSide.Left;
 
         return new Breakpoint(
@@ -332,6 +337,8 @@ public static partial class StructuralVariantAnalyzer
         int maxCount = groups.Max(g => g.Count());
         return (int)Math.Round(groups.Where(g => g.Count() == maxCount).Average(g => (double)g.Key));
     }
+
+    private static int RoundHalfUp(double value) => (int)Math.Floor(value + 0.5);
 
     #endregion
 
@@ -866,6 +873,12 @@ public static partial class StructuralVariantAnalyzer
     /// longest contig, or <see langword="null"/> when there is no clipped sequence. Pass the reads of one
     /// junction (one chromosome, one clip side).
     /// </summary>
+    /// <remarks>
+    /// The default <paramref name="minOverlap"/> of 10 is a library choice, not a published value: a given 10-base
+    /// overlap arises by chance with probability 4⁻¹⁰ ≈ 10⁻⁶ under equal base frequencies, and soft clips of short
+    /// reads are often shorter than the overlap cutoffs of general-purpose assemblers (CAP3 <c>-o</c>, used by CREST,
+    /// defaults to tens of bases). Raise it for long clips.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> is below 1.</exception>
     public static string? AssembleBreakpointSequence(
@@ -892,12 +905,14 @@ public static partial class StructuralVariantAnalyzer
     /// <summary>
     /// Identifies microhomology at a breakpoint junction: the longest suffix of <paramref name="leftFlank"/>
     /// (up to <paramref name="maxLength"/> bases) that is also a prefix of <paramref name="rightFlank"/>, i.e. the
-    /// bases that both sides of the junction can claim. Case-insensitive; the result is upper-case.
+    /// bases that both sides of the junction can claim. Case-insensitive; the result is upper-case. By default the
+    /// search is bounded only by the flank lengths: a cap below the true homology length would report a shorter
+    /// chance overlap or none.
     /// </summary>
     public static (int MicrohomologyLength, string Sequence) FindMicrohomology(
         string leftFlank,
         string rightFlank,
-        int maxLength = 20)
+        int maxLength = int.MaxValue)
     {
         if (string.IsNullOrEmpty(leftFlank) || string.IsNullOrEmpty(rightFlank) || maxLength < 1)
             return (0, "");

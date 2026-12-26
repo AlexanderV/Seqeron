@@ -209,7 +209,7 @@
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |
 | convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L928 | 0/0 | – | – | Build-Ready |
 | prune_chromatin_states | Annotation | EpigeneticsAnalyzer.StatePruning | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42 | 0/0 | – | – | Build-Ready |
-| eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341 | 0/0 | – | – | Build-Ready |
+| eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L339 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L758 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_read_pairs | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReadPairs | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs | 0/0 | – | – | Build-Ready |

@@ -31,7 +31,7 @@ window counts), so those two filters are off unless a cutoff is given.
 | `minQuality` | number | No | Minimum quality on the producing method's scale (default 0: no filter) |
 | `minSupport` | integer | No | Minimum supporting reads / probes (default 0: no filter) |
 | `minLength` | integer | No | Minimum SV length (default 50 bp, the indel/SV boundary; Alkan et al. 2011) |
-| `maxLength` | integer | No | Maximum SV length (default 100000000) |
+| `maxLength` | integer | No | Maximum SV length (default: unbounded, 2147483647) |
 
 ## Output Schema
 

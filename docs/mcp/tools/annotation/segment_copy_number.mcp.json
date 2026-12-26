@@ -30,7 +30,12 @@
       "undoSplits": { "type": "string", "description": "none, prune or sdundo", "default": "none" },
       "smoothOutliers": { "type": "boolean", "description": "DNAcopy smooth.CNA first", "default": false },
       "seed": { "type": "integer", "description": "R set.seed value", "default": 677613 },
-      "weights": { "type": "array", "description": "Positive weight per probe", "items": { "type": "number" } }
+      "weights": { "type": "array", "description": "Positive weight per probe", "items": { "type": "number" } },
+      "ploidy": { "type": "number", "description": "Ploidy of the sample cells (>= 1)", "default": 2 },
+      "purity": { "type": "number", "description": "Tumour cell fraction in (0, 1]", "default": 1 },
+      "sampleSex": { "type": "string", "description": "female or male; omit to treat chrX / chrY like autosomes" },
+      "maleReference": { "type": "boolean", "description": "The log2 reference is male; requires sampleSex", "default": false },
+      "diploidParXGenome": { "type": "string", "description": "grch37 or grch38; requires sampleSex" }
     },
     "required": ["probes"]
   },
@@ -45,7 +50,7 @@
             "chromosome": { "type": "string" },
             "start": { "type": "integer" }, "end": { "type": "integer" },
             "logRatio": { "type": "number" },
-            "copyNumber": { "type": "integer", "description": "round(2 * 2^meanLogR)" },
+            "copyNumber": { "type": "integer", "description": "CNVkit call -m clonal; round(2 * 2^meanLogR) with the defaults" },
             "bAlleleFrequency": { "type": "number" },
             "probeCount": { "type": "integer" }
           },
@@ -57,7 +62,8 @@
   },
   "errors": [
     { "code": 1001, "message": "probes cannot be null" },
-    { "code": 1002, "message": "invalid parameter or weights" }
+    { "code": 1002, "message": "invalid parameter or weights" },
+    { "code": 1003, "message": "invalid ploidy, purity, sampleSex or PAR build" }
   ],
   "examples": [
     {

@@ -202,6 +202,53 @@ public class DisorderMobiDbLiteMcpTests
     }
 
     [Test]
+    public void PredictMobiDbLiteConsensus_EspritzDirectory_ComputesTheThreeEspritzTracks()
+    {
+        // ESpritz layout of MobiDB-lite bin/ESpritz built from the synthetic networks; scores locked to the BRNN 3.01 driver.
+        string src = Path.Combine(AppContext.BaseDirectory, "TestData", "Disorder", "espritz");
+        string root = Path.Combine(Path.GetTempPath(), "seqeron-espritz-mcp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "model_definition"));
+            File.Copy(Path.Combine(src, "synA.model"), Path.Combine(root, "a.model"));
+            File.Copy(Path.Combine(src, "synB.model"), Path.Combine(root, "b.model"));
+            File.Copy(Path.Combine(src, "atchley.txt"), Path.Combine(root, "atchley"));
+            foreach (var f in new[] { "D", "N", "X" })
+                File.WriteAllText(Path.Combine(root, "model_definition", "ensemble" + f), "2\n./a.model\n./b.model\n");
+
+            string seq = string.Concat(Enumerable.Repeat("GSGSPPQQEEKKSSGGPPSSQQEEGSGSKKPPSSEEQQGGSPSP", 2));
+            var oracle = File.ReadLines(Path.Combine(src, "espritz_driver_oracle.tsv"))
+                .Where(l => l.StartsWith("synthetic\tdisorderedMix\t")).Select(l => l.Split('\t'))
+                .OrderBy(r => int.Parse(r[2])).Select(r => double.Parse(r[4], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.That(oracle, Has.Length.EqualTo(seq.Length));
+            var glob = DisorderPredictor.PredictGlobPlot(seq);
+
+            var result = AnalysisTools.PredictMobiDbLiteConsensus(seq, espritzDirectory: root, force: true, lowComplexityMask: new bool[seq.Length]);
+            Assert.That(result.PredictorsUsed, Is.EqualTo(4)); // GlobPlot + three ESpritz flavours
+            for (int i = 0; i < seq.Length; i++)
+            {
+                double votes = (oracle[i] > 0.5072 ? 1 : 0) + (oracle[i] > 0.3089 ? 1 : 0) + (oracle[i] > 0.1434 ? 1 : 0) + (glob![i] > 0 ? 1 : 0);
+                Assert.That(result.Agreement[i], Is.EqualTo(votes / 4.0).Within(1e-12), $"residue {i}");
+            }
+
+            // a supplied vector replaces the computed one: all-zero ESpritz-D/-N/-X leave only GlobPlot
+            var zeros = new double[seq.Length];
+            var overridden = AnalysisTools.PredictMobiDbLiteConsensus(seq, espritzD: zeros, espritzN: zeros, espritzX: zeros,
+                espritzDirectory: root, force: true, lowComplexityMask: new bool[seq.Length]);
+            Assert.That(overridden.PredictorsUsed, Is.EqualTo(4));
+            Assert.That(overridden.Agreement.Max(), Is.LessThanOrEqualTo(0.25 + 1e-12));
+
+            var ex = Assert.Throws<ArgumentException>(() => AnalysisTools.PredictMobiDbLiteConsensus(
+                seq, espritzDirectory: Path.Combine(root, "missing"), force: true));
+            Assert.That(ex!.ParamName, Is.EqualTo("espritzDirectory"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Test]
     public void DisorderFlavorSubregions_ReleaseSelectsMobiDbLiteRules()
     {
         // mdb_flavor_v3v4.tsv row 2: v3 reports nothing, v4 (main) reports 0-9 Polyampholyte

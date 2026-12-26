@@ -168,6 +168,71 @@ public class ComparativeGenomics_Ssearch_Tests
     }
 
     [Test]
+    public void GapCostsSeedAndQueryLengthAreBounded()
+    {
+        var one = new[] { new Gene("g", "g", 0, 4, '+', "MKVL") };
+        var longQuery = new[] { new Gene("g", "g", 0, 40001, '+', new string('M', 40001)) };
+
+        foreach (var options in new SsearchOptions[]
+        {
+            new() { GapOpen = -1 }, new() { GapOpen = 32768 }, new() { GapOpen = int.MaxValue },
+            new() { GapExtend = 32768 }, new() { GapExtend = int.MaxValue }, new() { ShuffleSeed = int.MaxValue },
+        })
+            Assert.Throws<ArgumentOutOfRangeException>(() => SearchProteinsSsearch(one, one, options), options.ToString());
+
+        Assert.Throws<ArgumentException>(() => SearchProteinsSsearch(longQuery, one));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => SearchDnaFasta(one, one, new FastaDnaSearchOptions { ShuffleSeed = int.MaxValue }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => SearchTranslatedDnaTfasty(one, one, new TfastySearchOptions { ShuffleSeed = int.MaxValue }));
+    }
+
+    // A gap cost no alignment can pay: the 6-residue deletion splits the alignment into ungapped ones, at the largest
+    // accepted costs as at costs of 300 (the coordinates ssearch36 -p -f -300 prints for such a pair).
+    [Test]
+    public void LargestGapCosts_GiveUngappedAlignments()
+    {
+        var (queries, _, _) = Sequences();
+        string q = queries[0].Sequence![..80];
+        var query = new[] { new Gene("q", "g", 0, 80, '+', q) };
+        var library = new[]
+        {
+            new Gene("a", "g", 0, 80, '+', q),
+            new Gene("b", "g", 0, 74, '+', q.Remove(30, 6)),
+        };
+
+        static IEnumerable<string> Coordinates(IEnumerable<SsearchAlignment> rows) =>
+            rows.Select(a => string.Join('\t', a.ToTabularLine().Split('\t').Take(10)));
+
+        var largest = SearchProteinsSsearch(query, library, new SsearchOptions { GapOpen = 32767, GapExtend = 32767 });
+
+        Assert.That(Coordinates(largest).Take(2), Is.EqualTo(new[]
+        {
+            "q\ta\t100.00\t80\t0\t0\t1\t80\t1\t80",
+            "q\tb\t100.00\t44\t0\t0\t37\t80\t31\t74",
+        }));
+        Assert.That(largest.All(a => a.GapResidues == 0), Is.True);
+    }
+
+    // ssearch36 -p on poly-alanine against itself prints one row. Without -p, ssearch36 takes the query for DNA (more
+    // than 85 % A C G T U N) and adds an empty reverse-strand row, which the DNA search of this port prints as fasta36 -n.
+    [Test]
+    public void PolyAlanine_IsAProteinForSsearch_AndTheDnaSearchListsBothStrands()
+    {
+        var query = new[] { new Gene("q", "g", 0, 36, '+', new string('A', 36)) };
+
+        Assert.That(SearchProteinsSsearch(query, query).Select(a => a.ToTabularLine()), Is.EqualTo(new[]
+        {
+            "q\tq\t100.00\t36\t0\t0\t1\t36\t1\t36\t7.1e-24\t87.2",
+        }));
+        Assert.That(SearchDnaFasta(query, query).Select(a => a.ToTabularLine()), Is.EqualTo(new[]
+        {
+            "q\tq\t100.00\t36\t0\t0\t1\t36\t1\t36\t3.5e-24\t88.2",
+            "q\tq\t-100.00\t0\t0\t0\t36\t37\t1\t0\t1\t-17.1",
+        }));
+    }
+
+    [Test]
     public void TettelinRule_RunsTheProteinSearchNatively()
     {
         var (queries, large, _) = Sequences();

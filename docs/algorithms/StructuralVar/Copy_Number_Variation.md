@@ -16,7 +16,8 @@ a region is proportional to its copy number [1]. The algorithm summarises a per-
 into non-overlapping fixed-size windows, converts each window's mean depth to a log2 ratio against a
 copy-number-neutral reference depth, and converts that ratio to an integer copy number for a diploid
 genome [2][3]. Noisy copy-number probe data are segmented with circular binary segmentation (CBS)
-[4][5]. GC bias is corrected when the reference sequence is given [1]; tumour purity is not modelled.
+[4][5]. GC bias is corrected when the reference sequence is given [1]. Tumour purity, ploidy and sex
+chromosomes are handled by `CallCopyNumbers` (CNVkit `call`) [7].
 
 ## 2. Scientific / Formal Basis
 
@@ -75,9 +76,9 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `depthData` | `IReadOnlyList<int>` | required | Per-position read depth along one contig, 0-based. | Non-null; values ≥ 0. |
+| `depthData` | `IReadOnlyList<int>` | required | Per-position read depth along one contig, 0-based. | Non-null; a negative value ⇒ `ArgumentOutOfRangeException`. |
 | `windowSize` | `int` | 100 | Positions per non-overlapping window. | > 0 (else `ArgumentOutOfRangeException`). |
-| `referenceDepth` | `double?` | null | Neutral reference depth (log2 anchor); null ⇒ overall median of non-zero window means. | Finite (else `ArgumentOutOfRangeException`); ≤ 0 ⇒ no calls. |
+| `referenceDepth` | `double?` | null | Neutral reference depth (log2 anchor); null ⇒ overall median of non-zero window means. | Finite and ≥ 0 (else `ArgumentOutOfRangeException`); 0 ⇒ no calls. |
 | `chromosome` | `string` | "chr1" | Contig label recorded on each segment. | — |
 | `referenceSequence` | `string?` | null | Reference bases of the same positions; enables GC correction `r' = r·m/m_GC` [1]. | Length = `depthData.Count` (else `ArgumentException`). |
 | `logRatios` (`SegmentCopyNumber`) | `IEnumerable<double>` | required | Per-window log2 ratios; window i covers coordinate i. | Non-null; NaN entries are no-calls. |
@@ -100,7 +101,8 @@ Reference log2 anchors (diploid), quoted from CNVkit [2][3]:
 `depthData` / `logRatios` null ⇒ `ArgumentNullException`; `windowSize ≤ 0` ⇒ `ArgumentOutOfRangeException`.
 Coordinates are 0-based with inclusive end. `DetectCNV` drops a trailing partial window (INV-05) and
 reports zero-depth windows as CN 0 (INV-06); `SegmentCopyNumber(logRatios)` drops NaN log2 ratios as no-calls.
-When the computed reference depth is ≤ 0 (all windows zero), no segments are emitted.
+A negative depth or negative `referenceDepth` ⇒ `ArgumentOutOfRangeException` (a read count cannot be negative).
+When the reference depth is 0 (all windows zero), no segments are emitted.
 
 ## 4. Algorithm
 
@@ -180,8 +182,8 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 
 - Mappability correction.
 - DNAcopy `segments.p` (change-point p-values and confidence intervals) and binary data type.
-- Tumour-purity / heterogeneity rescaling (CNVkit impure-sample formula `n = (r·2^v − x(1−p))/p` [2]).
-- Allele-specific copy number (see Oncology ASCAT-like methods).
+- Subclonal heterogeneity, and CNVkit allele-specific `cn1` / `cn2` (see Oncology ASCAT-like methods).
+- CNVkit hard-threshold calling is not repeated here: `OncologyAnalyzer.CallCopyNumber` (autosomal, with purity).
 
 ### 5.4 Deviations and Assumptions
 
@@ -189,6 +191,29 @@ This unit performs no substring/pattern search, so the repository suffix tree is
 |---|------|------|--------|--------|-------|
 | 1 | Reference = overall median of non-zero window means | Assumption | Sets the log2=0 anchor when no baseline is given | accepted | ASM-01; overridable via `referenceDepth` |
 | 2 | Diploid ploidy = 2 | Assumption | Scales all copy-number calls | accepted | ASM-02; standard human autosomal baseline [2][3] |
+
+### 5.5 Purity, ploidy and sex (`CallCopyNumbers`)
+
+`CallCopyNumbers(segments, CopyNumberCallOptions)` is CNVkit 0.9.14 `call -m clonal` [7], applied once to
+segments that carry the observed log2 ratio. `r` = reference copies, `x` = expected copies, `p` = purity.
+
+| Chromosome | `r` | `x` |
+|---|---|---|
+| autosome, PAR on X | ploidy | ploidy |
+| X | ploidy, or ⌊ploidy/2⌋ with a male reference | female: ploidy; male: ⌊ploidy/2⌋ |
+| Y | ⌊ploidy/2⌋ | female: 0; male: ⌊ploidy/2⌋ |
+| PAR on Y | 0 | 0 |
+
+- `p = 1`: `n = r·2^v`, where the halved `r` is `ploidy/2` without flooring (`_reference_copies_pure`); log2 and BAF unchanged.
+- `p < 1`: `n = max(0, (r·2^v − x(1−p))/p)`; log2 = `log2(max(n/ploidy, 1e-3))`, plus 1 on Y and on X with a male
+  reference (`log2_ratios`); BAF = `(b − 0.5(1−p))/p` clamped to [0, 1].
+- `CN = round-half-even(n)`. `IdentifyCNVs(segments, options)` compares it with `x` (`export vcf`).
+- Without `IsSampleFemale`, X and Y are treated as autosomes (CNVkit would guess the sex from coverage).
+- One difference: at `p = 1` with a male reference, CNVkit's pure path ignores `--diploid-parx-genome` for X
+  (`r = ploidy/2` inside a PAR); here the PAR stays diploid, as at `p < 1` and as the CNVkit option is documented.
+- Verified against `do_call` on 22,500 random segment rows (ploidy 1–5 including 2.5 and 3.7, purity 0.05–1,
+  both sexes and references, grch37/grch38): 0 differences in CN, log2 (≤ 4.5e-16), BAF and CNV/no-CNV outside
+  the 138 rows of the case above.
 
 ## 6. Edge Cases and Limitations
 
@@ -243,3 +268,4 @@ var segments = StructuralVariantAnalyzer.DetectCNV(depth, windowSize: 4, referen
 4. Olshen AB, Venkatraman ES, Lucito R, Wigler M. 2004. Circular binary segmentation for the analysis of array-based DNA copy number data. Biostatistics 5(4):557–572. https://doi.org/10.1093/biostatistics/kxh008
 5. Venkatraman ES, Olshen AB. 2007. A faster circular binary segmentation algorithm for the analysis of array CGH data. Bioinformatics 23(6):657–663. https://doi.org/10.1093/bioinformatics/btl646
 6. Bioconductor DNAcopy 1.88.0 (source package; GPL (>= 2)). https://bioconductor.org/packages/DNAcopy
+7. CNVkit 0.9.14 (PyPI; Apache-2.0): `cnvlib/call.py`, `cnvlib/commands.py`, `cnvlib/export.py`, `cnvlib/cnary.py`, `skgenome/genomebuild.py`.

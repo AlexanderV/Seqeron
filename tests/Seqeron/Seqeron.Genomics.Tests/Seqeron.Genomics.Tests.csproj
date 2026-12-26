@@ -45,6 +45,11 @@
     <EmbeddedResource Include="TestData\Disorder\mdb_member_seqs.tsv" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_driver_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />

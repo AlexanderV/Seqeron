@@ -14,7 +14,7 @@
       "minQuality": { "type": "number", "description": "Minimum quality score on the producing method's scale; 0 keeps all", "default": 0 },
       "minSupport": { "type": "integer", "description": "Minimum supporting reads / probes; 0 keeps all", "default": 0 },
       "minLength": { "type": "integer", "description": "Minimum SV length (nt)", "default": 50 },
-      "maxLength": { "type": "integer", "description": "Maximum SV length (nt)", "default": 100000000 }
+      "maxLength": {"type": "integer", "description": "Maximum SV length (nt); unbounded by default", "default": 2147483647}
     },
     "required": ["variants"]
   },
