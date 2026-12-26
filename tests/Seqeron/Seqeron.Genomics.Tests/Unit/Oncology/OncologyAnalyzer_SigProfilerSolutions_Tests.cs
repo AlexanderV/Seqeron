@@ -18,7 +18,8 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
         int Rank, double[][] Signatures, double[][] Exposures, double[] Stability, double[] Total, double[] L2,
         double Minimum, double Average, double Frobenius);
 
-    private sealed record OracleSpread(double[][] Signatures, double[][] Exposures, double[][] Replicates);
+    private sealed record OracleSpread(
+        double[][] Signatures, double[][] Exposures, double[][] Replicates, double?[][] Samples, double?[] Summary);
 
     private sealed record OracleCase(
         int Case, double[][] V, int Min, int Max, int Runs, int Seed, bool Resample, JsonElement Normalization,
@@ -129,6 +130,42 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
             });
         }
     }
+
+    // *_Samples_stats.txt and the columns of All_solutions_stat.csv that stabVsRError derives from it.
+    [TestCaseSource(nameof(CaseNumbers))]
+    public void SelectRank_SampleFits_AreThoseOfSigProfilerExtractor(int number)
+    {
+        OracleCase c = Cases[number];
+        RankSelectionResult result = Run(c).Result;
+
+        for (int i = 0; i < c.Ranks.Length; i++)
+        {
+            RankSolution solution = result.Solutions[i];
+            Assert.Multiple(() =>
+            {
+                Assert.That(solution.SampleFits.Select(Measures), Is.EqualTo(c.Spread[i].Samples.Select(OrNaN)).Within(1e-9), "samples");
+                Assert.That(Measures(result.PerRank[i].SampleFits), Is.EqualTo(OrNaN(c.Spread[i].Summary)).Within(1e-9), "summary");
+                Assert.That(solution.SampleFits.Select(fit => fit.RelativeL2Norm), Is.EqualTo(solution.SampleRelativeL2Errors));
+            });
+        }
+    }
+
+    // The generator writes null for NaN.
+    private static double[] OrNaN(double?[] row) => row.Select(x => x ?? double.NaN).ToArray();
+
+    // In the order of the columns of the reference.
+    private static double[] Measures(SampleFit fit) =>
+    [
+        fit.TotalMutations, fit.CosineSimilarity, fit.L1Norm, fit.RelativeL1Norm, fit.L2Norm, fit.RelativeL2Norm,
+        fit.KullbackLeiblerDivergence, fit.Correlation,
+    ];
+
+    private static double[] Measures(SampleFitSummary fits) =>
+    [
+        fits.MedianRelativeL1Norm, fits.MaximumRelativeL1Norm, fits.MedianRelativeL2Norm, fits.MaximumRelativeL2Norm,
+        fits.MeanKullbackLeiblerDivergence, fits.MaximumKullbackLeiblerDivergence, fits.MeanCosineDistance,
+        fits.MaximumCosineDistance, fits.MeanCorrelation, fits.MinimumCorrelation,
+    ];
 
     private static double[] Measures(ReplicateFit fit) =>
     [
@@ -272,6 +309,8 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
             Assert.That(with.PerRank.Select(r => r.Rank), Is.EqualTo(new[] { 1, 2, 3 }));
             Assert.That(Enumerable.Range(0, 3).Select(j => with.GetSelectedSolution().Exposures.Sum(row => row[j])),
                 Is.EqualTo(new double[] { 213, 275, 166 }), "every sample keeps its number of mutations");
+            Assert.That(with.Solutions.SelectMany(s => s.SampleFits.Select(fit => fit.TotalMutations)),
+                Is.EqualTo(new double[] { 213, 275, 166, 213, 275, 166, 213, 275, 166 }), "one fit per sample that is kept");
         });
     }
 
@@ -372,6 +411,66 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
             Assert.That(Measures(MeasureReplicate(w, Columns(h, 1, 3), Columns(v, 1, 3), 0)),
                 Is.EqualTo(new[] { 5.0, 500049.999, 2.913, 521050.0045, 0.03752, double.NaN, 0 }).Within(1e-9));
         });
+    }
+
+    // calculate_similarities and stabVsRError executed on the matrices of the test above; the last sample alone leaves nothing to
+    // correlate. Without samples every value is undefined.
+    [Test]
+    public void SummarizeSampleFits_UndefinedAndInfiniteValues_AsInStabVsRError()
+    {
+        double[][] fitted = [[20, 1.5, 6, 0], [12, 0.9, 3.6, 0], [10, 0.85, 2.4, 0], [6, 0.75, 0, 0]];
+        double[][] v = [[21, 1e-4, 6, 2], [10, 1e-4, 5, 3], [12, 1e-4, 1, 1e-4], [7, 1e-4, 2, 1]];
+        const double Undefined = double.NaN;
+        SampleFit[] fits = Enumerable.Range(0, 4)
+            .Select(s => MeasureSample(v.Select(row => row[s]).ToArray(), fitted.Select(row => row[s]).ToArray())).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fits.Select(Measures), Is.EqualTo(new double[][]
+            {
+                [50, 0.994, 6, 12, 3.162, 11.671, 0.00854, 0.958],
+                [4e-4, 0.959, 4, 1e6, 2.084, 1042000, 0.03752, Undefined],
+                [14, 0.938, 4.8, 34.286, 2.814, 34.638, 1000, 0.807],
+                [6.0001, 0, 6, 99.998, 3.742, 100.009, Undefined, Undefined],
+            }).Within(1e-9));
+            Assert.That(Measures(Summarize(fits)), Is.EqualTo(new[]
+                { 67.14, 1e6, 67.32, 1042000, 333.3487, 1000, 0.277, 1, 0.883, 0.807 }).Within(1e-9));
+            Assert.That(Measures(Summarize([fits[3]])), Is.EqualTo(new[]
+                { 100, 100, 100.01, 100.01, Undefined, Undefined, 1, 1, Undefined, Undefined }).Within(1e-9));
+            Assert.That(Measures(Summarize([])), Is.All.NaN);
+            Assert.That(Measures(new RankStability(2, 1, 1, 1, 0).SampleFits), Is.All.NaN);
+        });
+    }
+
+    // A refitted exposure, and so a channel of the reconstruction, can be negative: scipy.special.rel_entr is infinite there,
+    // also in a channel without mutations. calculate_similarities executed on these pairs.
+    [Test]
+    public void MeasureSample_NegativeReconstruction_AsInCalculateSimilarities()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Measures(MeasureSample([3, 5, 2], [4, 7, -1])),
+                Is.EqualTo(new[] { 10, 0.899, 6, 60, 3.742, 60.703, 1000, 0.945 }).Within(1e-9));
+            Assert.That(Measures(MeasureSample([3, 5, 0], [4, 7, -1])),
+                Is.EqualTo(new[] { 8, 0.992, 4, 50, 2.449, 42, 1000, 1 }).Within(1e-9));
+        });
+    }
+
+    // stabVsRError executed on a table with these columns. The order of NumPy's additions decides the third decimal of both means:
+    // from left to right they are 0.640 and 0.497.
+    [Test]
+    public void SummarizeSampleFits_EightSamples_MeansAreThoseOfPandas()
+    {
+        double[] cosine = [0.575, 0.063, 0.486, 0.409, 0.154, 0.178, 0.505, 0.506];
+        double[] correlation = [0.649, 0.962, 0.251, 0.291, 0.118, 0.293, 0.515, 0.893];
+        double[] divergence = [0.55834, 0.57428, 0.89081, 0.84742, 0.46485, 0.55693, 0.30984, 0.53716];
+        double[] l1 = [48.033, 30.166, 35.416, 23.154, 0.368, 6.203, 49.255, 40.972];
+        double[] l2 = [47.721, 35.569, 37.756, 29.496, 23.52, 17.542, 22.401, 15.961];
+        SampleFit[] fits = Enumerable.Range(0, 8)
+            .Select(s => new SampleFit(1, cosine[s], 1, l1[s], 1, l2[s], divergence[s], correlation[s])).ToArray();
+
+        Assert.That(Measures(Summarize(fits)),
+            Is.EqualTo(new[] { 32.79, 49.26, 26.51, 47.72, 0.5925, 0.8908, 0.641, 0.937, 0.496, 0.118 }).Within(1e-12));
     }
 
     // scipy.stats.sem(one value, ddof=1) is NaN.

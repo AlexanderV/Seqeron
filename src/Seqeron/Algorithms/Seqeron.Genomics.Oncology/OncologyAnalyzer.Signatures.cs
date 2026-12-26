@@ -201,9 +201,19 @@ public static partial class OncologyAnalyzer
     /// returns 0.0 for that degenerate case (no shared direction) — the convention of SigProfilerAssignment
     /// <c>cos_sim</c> (<c>decompose_subroutines.py</c>: returns 0.0 when either vector sums to 0).
     /// </summary>
+    /// <remarks>
+    /// Values are not validated and the squares are not scaled, so no exception is thrown and the result is outside [0, 1] or
+    /// without meaning in these cases, which mutation counts and signature weights do not reach. A NaN or infinite component
+    /// gives <see cref="double.NaN"/> (0.0 when the other vector is all-zero). Components above about 1e154, whose squares
+    /// overflow, give <see cref="double.NaN"/>, or 0.0 when the dot product stays finite; <c>cos_sim</c> returns the same. A
+    /// vector with all components below about 1e-162, whose squares are 0, counts as all-zero.
+    /// </remarks>
     /// <param name="a">First vector (e.g. a mutational profile / 96-channel catalog).</param>
     /// <param name="b">Second vector of the same length as <paramref name="a"/>.</param>
-    /// <returns>Cosine similarity in [0, 1]; 0.0 when either vector is all-zero.</returns>
+    /// <returns>
+    /// Cosine similarity: in [0, 1] for non-negative vectors, where rounding can exceed 1 by a few units in the last place; 0.0
+    /// when either vector is all-zero; NaN for the values named in the remarks.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <exception cref="ArgumentException">The two vectors have different lengths, or are empty.</exception>
     public static double CosineSimilarity(IReadOnlyList<double> a, IReadOnlyList<double> b)
@@ -1583,7 +1593,46 @@ public static partial class OncologyAnalyzer
         double MeanReconstructionError,
         double MedianSampleRelativeL2Error = double.NaN,
         double RankSumPValue = double.NaN,
-        double RelativeFrobeniusError = double.NaN);
+        double RelativeFrobeniusError = double.NaN)
+    {
+        /// <summary>
+        /// The columns of SigProfilerExtractor <c>All_solutions_stat.csv</c> that summarise <see cref="RankSolution.SampleFits"/>;
+        /// only the median of the L2 errors enters the rank choice, unrounded as <see cref="MedianSampleRelativeL2Error"/>.
+        /// </summary>
+        public SampleFitSummary SampleFits { get; init; } = SampleFitSummary.Undefined;
+    }
+
+    /// <summary>
+    /// The fit of all samples at one rank, as SigProfilerExtractor <c>stabVsRError</c> derives it from <see cref="SampleFit"/>, with
+    /// its roundings: 2 decimals for the percentages, 4 for the divergence, 3 for the others. Undefined values (NaN) of a sample
+    /// are left out; a value is NaN when it is undefined for all samples.
+    /// </summary>
+    /// <param name="MedianRelativeL1Norm">Median of <see cref="SampleFit.RelativeL1Norm"/> (<c>Mean Sample L1%</c>, a median in spite of its name).</param>
+    /// <param name="MaximumRelativeL1Norm">Largest <see cref="SampleFit.RelativeL1Norm"/> (<c>Maximum Sample L1%</c>).</param>
+    /// <param name="MedianRelativeL2Norm">Median of <see cref="SampleFit.RelativeL2Norm"/> (<c>Mean Sample L2%</c>, a median in spite of its name).</param>
+    /// <param name="MaximumRelativeL2Norm">Largest <see cref="SampleFit.RelativeL2Norm"/> (<c>Maximum Sample L2%</c>).</param>
+    /// <param name="MeanKullbackLeiblerDivergence">Mean of <see cref="SampleFit.KullbackLeiblerDivergence"/> (<c>Mean Sample KL</c>).</param>
+    /// <param name="MaximumKullbackLeiblerDivergence">Largest <see cref="SampleFit.KullbackLeiblerDivergence"/> (<c>Maximum Sample KL</c>).</param>
+    /// <param name="MeanCosineDistance">Mean of 1 − <see cref="SampleFit.CosineSimilarity"/> (<c>Mean Cosine Distance</c>).</param>
+    /// <param name="MaximumCosineDistance">Largest 1 − <see cref="SampleFit.CosineSimilarity"/> (<c>Max Cosine Distance</c>).</param>
+    /// <param name="MeanCorrelation">Mean of <see cref="SampleFit.Correlation"/> (<c>Mean Correlation</c>).</param>
+    /// <param name="MinimumCorrelation">Smallest <see cref="SampleFit.Correlation"/> (<c>Minimum Correlation</c>).</param>
+    public readonly record struct SampleFitSummary(
+        double MedianRelativeL1Norm,
+        double MaximumRelativeL1Norm,
+        double MedianRelativeL2Norm,
+        double MaximumRelativeL2Norm,
+        double MeanKullbackLeiblerDivergence,
+        double MaximumKullbackLeiblerDivergence,
+        double MeanCosineDistance,
+        double MaximumCosineDistance,
+        double MeanCorrelation,
+        double MinimumCorrelation)
+    {
+        /// <summary>The summary of no samples: every value is NaN.</summary>
+        internal static SampleFitSummary Undefined { get; } = new(
+            double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
+    }
 
     /// <summary>
     /// The signatures and exposures of one candidate rank of <see cref="SelectRank"/> as SigProfilerExtractor reports
@@ -1633,7 +1682,41 @@ public static partial class OncologyAnalyzer
         /// The fit of every replicate, in replicate order (SigProfilerExtractor <c>*_NMF_Convergence_Information.txt</c>).
         /// </summary>
         public IReadOnlyList<ReplicateFit> Replicates { get; init; } = [];
+
+        /// <summary>
+        /// How well <see cref="Signatures"/> and <see cref="Exposures"/> describe each original sample, in the order of
+        /// <see cref="RankSelectionResult.SampleIndices"/> (SigProfilerExtractor <c>*_Samples_stats.txt</c>).
+        /// </summary>
+        public IReadOnlyList<SampleFit> SampleFits { get; init; } = [];
     }
+
+    /// <summary>
+    /// How well signatures S and exposures e describe one sample v of <see cref="SelectRank"/>: one row of
+    /// <c>*_Samples_stats.txt</c> of SigProfilerExtractor (<c>calculate_similarities</c>), with its roundings: 3 decimals, 5 for
+    /// the divergence.
+    /// </summary>
+    /// <param name="TotalMutations">Σv, not rounded.</param>
+    /// <param name="CosineSimilarity">Cosine similarity of v and S·e; 0 when S·e is zero.</param>
+    /// <param name="L1Norm">‖v − S·e‖₁.</param>
+    /// <param name="RelativeL1Norm">100·‖v − S·e‖₁/‖v‖₁.</param>
+    /// <param name="L2Norm">‖v − S·e‖₂.</param>
+    /// <param name="RelativeL2Norm">100·‖v − S·e‖₂/‖v‖₂, the same as <see cref="RankSolution.SampleRelativeL2Errors"/>.</param>
+    /// <param name="KullbackLeiblerDivergence">
+    /// Σ p·ln(p/q) in nats, where p and q are v and S·e scaled to sum 1; 1000 in place of an infinite value (S·e is zero in a
+    /// channel with mutations, or negative in any), NaN when S·e is zero in all channels.
+    /// </param>
+    /// <param name="Correlation">
+    /// Pearson correlation of v and S·e over the channels; NaN when one of them is constant.
+    /// </param>
+    public readonly record struct SampleFit(
+        double TotalMutations,
+        double CosineSimilarity,
+        double L1Norm,
+        double RelativeL1Norm,
+        double L2Norm,
+        double RelativeL2Norm,
+        double KullbackLeiblerDivergence,
+        double Correlation);
 
     /// <summary>
     /// How well one NMF replicate of <see cref="SelectRank"/> fits the matrix it was given (resampled, floored, normalised):
@@ -1961,7 +2044,8 @@ public static partial class OncologyAnalyzer
             double[][] exposures = order.Select(a => refitted[a]).ToArray();
             double[] stability = order.Select(a => Math.Round(silhouettes[a], 3)).ToArray();
 
-            (double[] errors, double matrixError) = RelativeErrors(signatures, exposures, v);
+            (SampleFit[] fits, double matrixError) = MeasureSolution(signatures, exposures, v);
+            double[] errors = fits.Select(fit => fit.RelativeL2Norm).ToArray();
             sampleErrors.Add(errors);
             double[][] signatureErrors = ClusterStandardErrors(factors.Signatures, cluster, k);
             double[][] exposureErrors = ClusterStandardErrors(factors.Activities, cluster, k);
@@ -1970,6 +2054,7 @@ public static partial class OncologyAnalyzer
                 SignatureStandardErrors = order.Select(a => signatureErrors[a]).ToArray(),
                 ExposureStandardErrors = order.Select(a => exposureErrors[a]).ToArray(),
                 Replicates = factors.Fits,
+                SampleFits = fits,
             });
             perRank.Add(new RankStability(
                 k,
@@ -1978,7 +2063,10 @@ public static partial class OncologyAnalyzer
                 stability.Min(),
                 factors.MeanObjective,
                 StatisticsHelper.Median(errors),
-                RelativeFrobeniusError: matrixError));
+                RelativeFrobeniusError: matrixError)
+            {
+                SampleFits = Summarize(fits),
+            });
         }
 
         int selected = ChooseRank(
@@ -2063,38 +2151,83 @@ public static partial class OncologyAnalyzer
     {
         int samples = v[0].Length;
         double[][] product = MultiplyWh(w, h, v.Length, h.Length, samples);
-        var measures = new List<double[]>(samples);
-        for (int s = 0; s < samples; s++)
-        {
-            double[] observed = v.Select(row => row[s]).ToArray(), fitted = product.Select(row => row[s]).ToArray();
-            double[] difference = observed.Zip(fitted, (x, y) => x - y).ToArray();
-            double l1 = NumPyReductions.Sum(difference.Select(Math.Abs).ToArray()), l2 = Math.Sqrt(difference.Sum(x => x * x));
-            double divergence = Math.Round(RelativeEntropy(observed, fitted), 5);
-            measures.Add(
-            [
-                Math.Round(l1, 3), RoundedPercentage(l1, NumPyReductions.Sum(observed)),
-                Math.Round(l2, 3), RoundedPercentage(l2, Math.Sqrt(observed.Sum(x => x * x))),
-                double.IsPositiveInfinity(divergence) ? InfiniteDivergence : divergence,
-                Math.Round(StatisticsHelper.PearsonCorrelation(observed, fitted), 3),
-            ]);
-        }
+        SampleFit[] fits = Enumerable.Range(0, samples)
+            .Select(s => MeasureSample(v.Select(row => row[s]).ToArray(), product.Select(row => row[s]).ToArray()))
+            .ToArray();
+        double Mean(Func<SampleFit, double> measure) => MeanOfDefined(fits.Select(measure));
+        return new ReplicateFit(
+            Mean(fit => fit.L1Norm), Mean(fit => fit.RelativeL1Norm), Mean(fit => fit.L2Norm), Mean(fit => fit.RelativeL2Norm),
+            Mean(fit => fit.KullbackLeiblerDivergence), Mean(fit => fit.Correlation), convergenceIterations);
+    }
 
-        // pandas DataFrame.mean leaves out NaN.
-        double Mean(int measure) => measures.Select(row => row[measure]).Where(x => !double.IsNaN(x)).DefaultIfEmpty(double.NaN).Average();
-        return new ReplicateFit(Mean(0), Mean(1), Mean(2), Mean(3), Mean(4), Mean(5), convergenceIterations);
+    /// <summary>One row of SigProfilerExtractor <c>calculate_similarities</c>: a sample against its reconstruction.</summary>
+    internal static SampleFit MeasureSample(double[] observed, double[] fitted)
+    {
+        double[] difference = observed.Zip(fitted, (x, y) => x - y).ToArray();
+        double total = NumPyReductions.Sum(observed);
+        double l1 = NumPyReductions.Sum(difference.Select(Math.Abs).ToArray()), l2 = Math.Sqrt(difference.Sum(x => x * x));
+        double divergence = Math.Round(RelativeEntropy(observed, fitted), 5);
+        return new SampleFit(
+            total,
+            Math.Round(CosineSimilarity(observed, fitted), 3),
+            Math.Round(l1, 3), RoundedPercentage(l1, total),
+            Math.Round(l2, 3), RoundedPercentage(l2, Math.Sqrt(observed.Sum(x => x * x))),
+            double.IsPositiveInfinity(divergence) ? InfiniteDivergence : divergence,
+            Math.Round(StatisticsHelper.PearsonCorrelation(observed, fitted), 3));
+    }
+
+    /// <summary>The columns that SigProfilerExtractor <c>stabVsRError</c> derives from the fit of the samples.</summary>
+    internal static SampleFitSummary Summarize(IReadOnlyList<SampleFit> fits)
+    {
+        double[] Defined(Func<SampleFit, double> measure)
+            => fits.Select(measure).Where(x => !double.IsNaN(x)).DefaultIfEmpty(double.NaN).ToArray();
+        double Mean(Func<SampleFit, double> measure) => MeanOfDefined(fits.Select(measure));
+        static double CosineDistance(SampleFit fit) => 1.0 - fit.CosineSimilarity;
+
+        return new SampleFitSummary(
+            Math.Round(StatisticsHelper.Median(Defined(fit => fit.RelativeL1Norm)), 2),
+            Math.Round(Defined(fit => fit.RelativeL1Norm).Max(), 2),
+            Math.Round(StatisticsHelper.Median(Defined(fit => fit.RelativeL2Norm)), 2),
+            Math.Round(Defined(fit => fit.RelativeL2Norm).Max(), 2),
+            Math.Round(Mean(fit => fit.KullbackLeiblerDivergence), 4),
+            Math.Round(Defined(fit => fit.KullbackLeiblerDivergence).Max(), 4),
+            Math.Round(Mean(CosineDistance), 3),
+            Math.Round(Defined(CosineDistance).Max(), 3),
+            Math.Round(Mean(fit => fit.Correlation), 3),
+            Math.Round(Defined(fit => fit.Correlation).Min(), 3));
+    }
+
+    /// <summary>
+    /// <c>mean</c> of a pandas column: undefined values are 0 in NumPy's sum and do not count; NaN when all are undefined.
+    /// </summary>
+    private static double MeanOfDefined(IEnumerable<double> column)
+    {
+        double[] values = column.ToArray();
+        int defined = values.Count(x => !double.IsNaN(x));
+        return NumPyReductions.Sum(values.Select(x => double.IsNaN(x) ? 0.0 : x).ToArray()) / defined;
     }
 
     /// <summary>What SigProfilerExtractor <c>calculate_similarities</c> writes in place of an infinite divergence.</summary>
     private const double InfiniteDivergence = 1000.0;
 
-    /// <summary>Relative entropy Σ p·ln(p/q) of two vectors scaled to sum 1 (<c>scipy.stats.entropy(p, q)</c>).</summary>
+    /// <summary>
+    /// Relative entropy Σ p·ln(p/q) of two vectors scaled to sum 1 (<c>scipy.stats.entropy(p, q)</c>): infinite when q is
+    /// negative, or zero where p is positive (<c>scipy.special.rel_entr</c>).
+    /// </summary>
     private static double RelativeEntropy(double[] observed, double[] fitted)
     {
         double observedTotal = observed.Sum(), fittedTotal = fitted.Sum(), sum = 0.0;
         for (int c = 0; c < observed.Length; c++)
         {
             double p = observed[c] / observedTotal, q = fitted[c] / fittedTotal;
-            sum += p > 0.0 ? p * Math.Log(p / q) : 0.0;
+            if (q < 0.0 || (q == 0.0 && p > 0.0))
+            {
+                sum += double.PositiveInfinity;
+            }
+            else if (p > 0.0 || double.IsNaN(q))
+            {
+                sum += p * Math.Log(p / q);
+            }
         }
 
         return sum;
@@ -2724,31 +2857,23 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Relative L2 error of each sample and relative Frobenius error of the whole matrix, both in percent, of
-    /// V ≈ signatures · exposures. The errors of the samples are rounded to 3 decimals like <c>L2_Norm_%</c> of
-    /// SigProfilerExtractor <c>calculate_similarities</c>. No sample may be without mutations.
+    /// The fit of V ≈ signatures · exposures: every sample (SigProfilerExtractor <c>calculate_similarities</c>) and the relative
+    /// Frobenius error of the whole matrix in percent. No sample may be without mutations.
     /// </summary>
-    internal static (double[] Samples, double Matrix) RelativeErrors(double[][] signatures, double[][] exposures, double[][] v)
+    internal static (SampleFit[] Samples, double Matrix) MeasureSolution(double[][] signatures, double[][] exposures, double[][] v)
     {
-        var errors = new double[v[0].Length];
+        var fits = new SampleFit[v[0].Length];
         double residualSum = 0.0, normSum = 0.0;
-        for (int s = 0; s < errors.Length; s++)
+        for (int s = 0; s < fits.Length; s++)
         {
-            IReadOnlyList<double> reconstruction = ReconstructCatalog(signatures, exposures.Select(row => row[s]).ToArray());
-            double residual = 0.0, norm = 0.0;
-            for (int c = 0; c < v.Length; c++)
-            {
-                double difference = v[c][s] - reconstruction[c];
-                residual += difference * difference;
-                norm += v[c][s] * v[c][s];
-            }
-
-            errors[s] = RoundedPercentage(Math.Sqrt(residual), Math.Sqrt(norm));
-            residualSum += residual;
-            normSum += norm;
+            double[] observed = v.Select(row => row[s]).ToArray();
+            double[] fitted = ReconstructCatalog(signatures, exposures.Select(row => row[s]).ToArray()).ToArray();
+            fits[s] = MeasureSample(observed, fitted);
+            residualSum += observed.Zip(fitted, (x, y) => (x - y) * (x - y)).Sum();
+            normSum += observed.Sum(x => x * x);
         }
 
-        return (errors, Math.Sqrt(residualSum) / Math.Sqrt(normSum) * 100.0);
+        return (fits, Math.Sqrt(residualSum) / Math.Sqrt(normSum) * 100.0);
     }
 
     /// <summary>

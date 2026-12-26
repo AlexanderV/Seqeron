@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-26 |
 
 ## 1. Overview
 
@@ -137,7 +137,10 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
 
 **Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
-- `OncologyAnalyzer.CosineSimilarity(a, b)`: cosine similarity of two vectors.
+- `OncologyAnalyzer.CosineSimilarity(a, b)`: cosine similarity of two vectors. The values are not checked and not scaled, as in
+  SigProfilerExtractor `cos_sim`: a NaN or infinite component gives NaN (0.0 when the other vector is all zero), components above about 1e154
+  overflow when squared and give NaN, or 0.0 when the dot product stays finite, and a vector with all components below about 1e-162 counts as
+  all zero. `FitSignatures` and the other callers reject NaN and infinite input before they call it.
 - `OncologyAnalyzer.FitSignatures(catalog, signatures)`: NNLS refit → `SignatureFitResult`.
 - `OncologyAnalyzer.ReconstructCatalog(signatures, exposures)`: S·x.
 - `OncologyAnalyzer.SolveNonNegativeLeastSquares(double[,] A, double[] b, int maxIterations = 0)` (internal):

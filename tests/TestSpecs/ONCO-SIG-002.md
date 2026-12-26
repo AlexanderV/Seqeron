@@ -438,3 +438,21 @@ The oracle of WP21 now also stores H, the standard errors, the convergence table
 | `SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy` (8 matrices) | executed `scipy.optimize.linear_sum_assignment` 1.18.1 |
 | `MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference` (7 cases) | executed `cdist(cosine)` and `linear_sum_assignment` |
 | `MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns` | executed `rename_nmf_signatures` |
+
+## Review 2026-12 (B23, WP31) - the fit of the samples
+
+The oracle now also stores the statistics of every sample and their summary per rank (57 cases, 111 ranks: 4 280 and 1 110 values).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_SampleFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `calculate_similarities` of the solution, the columns `Mean Sample L1%` to `Minimum Correlation` of `stabVsRError` |
+| `MeasureSample_NegativeReconstruction_AsInCalculateSimilarities` | executed `calculate_similarities`: divergence 1000 |
+| `SummarizeSampleFits_UndefinedAndInfiniteValues_AsInStabVsRError` | executed `stabVsRError`: undefined values are left out, all undefined gives NaN |
+| `SummarizeSampleFits_EightSamples_MeansAreThoseOfPandas` | executed `stabVsRError`: 0.641 and 0.496; the plain sum gives 0.640 and 0.497 |
+| `SelectRank_SampleWithoutMutations_IsLeftOut` | one `SampleFit` per sample kept |
+
+| Test (other classes) | Expected value from |
+|------|---------------------|
+| `MeasureSolution_RelativeL2Norms_Match_SigProfilerAssignment` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`) | as before under the name `RelativeErrors_Match_SigProfilerAssignment` |
+| `CosineSimilarity_NonFiniteOrOverflowingValues_AreThoseOfSigProfilerExtractor` (`OncologyAnalyzer_FitSignatures_Tests`, 9 cases) | executed `cos_sim`: NaN or 0.0 |
+| `CosineSimilarity_SquaresBelowTheSmallestDouble_CountAsZeroVector` | documented behaviour of the library; the reference gives NaN or infinity |

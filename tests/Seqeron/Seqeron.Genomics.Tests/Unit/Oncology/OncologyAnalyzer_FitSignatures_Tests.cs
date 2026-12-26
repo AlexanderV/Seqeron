@@ -98,6 +98,31 @@ public class OncologyAnalyzer_FitSignatures_Tests
         });
     }
 
+    // SigProfilerExtractor 1.6.1 cos_sim executed on these vectors. Nothing is validated or scaled: the result is what the
+    // squares leave, also 0 for two parallel vectors of which one overflows.
+    [TestCase(new[] { double.NaN, 1 }, new[] { 1.0, 2 }, double.NaN)]
+    [TestCase(new[] { 1.0, 2 }, new[] { double.NaN, 1 }, double.NaN)]
+    [TestCase(new[] { double.PositiveInfinity, 1 }, new[] { 1.0, 2 }, double.NaN)]
+    [TestCase(new[] { double.PositiveInfinity, 1 }, new[] { 0.0, 1 }, double.NaN)]
+    [TestCase(new[] { 0.0, 0 }, new[] { double.NaN, 1 }, 0.0)]
+    [TestCase(new[] { 0.0, 0 }, new[] { double.PositiveInfinity, 1 }, 0.0)]
+    [TestCase(new[] { 1e200, 1e200 }, new[] { 1e200, 1e200 }, double.NaN)]
+    [TestCase(new[] { 1e200, 0 }, new[] { 1.0, 0 }, 0.0)]
+    [TestCase(new[] { 1e150, 1e150 }, new[] { 1e150, 1e150 }, 1.0)]
+    public void CosineSimilarity_NonFiniteOrOverflowingValues_AreThoseOfSigProfilerExtractor(double[] a, double[] b, double expected)
+        => Assert.That(OncologyAnalyzer.CosineSimilarity(a, b), Is.EqualTo(expected).Within(1e-15));
+
+    // cos_sim divides by the zero norm here (NaN and infinity).
+    [Test]
+    public void CosineSimilarity_SquaresBelowTheSmallestDouble_CountAsZeroVector()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CosineSimilarity([1e-200, 1e-200], [1e-200, 1e-200]), Is.Zero);
+            Assert.That(OncologyAnalyzer.CosineSimilarity([1e-200, 0], [1, 0]), Is.Zero);
+        });
+    }
+
     [Test]
     public void CosineSimilarity_NullInput_Throws()
     {

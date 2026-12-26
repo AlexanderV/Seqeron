@@ -129,6 +129,10 @@ sub.parallel_runs = parallel_runs
 export_information, stab_vs_r_error = sub.export_information, sub.stabVsRError
 
 
+def table_rows(frame):
+    return [[None if np.isnan(x) else float(x) for x in row] for row in frame.to_numpy()]
+
+
 def export(loop, mutation_type, output, index, colnames, **kwargs):
     export_information(loop, mutation_type, output, index, colnames, **kwargs)
     state["names"] = [str(name) for name in colnames]
@@ -136,7 +140,8 @@ def export(loop, mutation_type, output, index, colnames, **kwargs):
         "rank": loop[14], "signatures": loop[1].T.tolist(), "exposures": loop[2].tolist(),
         "stability": loop[6].tolist(), "total": loop[7].tolist(), "l2": loop[8]["L2_Norm_%"].tolist()})
     state.setdefault("spread", []).append({
-        "signatures": loop[3].T.tolist(), "exposures": loop[4].tolist(), "replicates": loop[11].tolist()})
+        "signatures": loop[3].T.tolist(), "exposures": loop[4].tolist(), "replicates": loop[11].tolist(),
+        "samples": table_rows(loop[8])})
 
 
 def choose(csv, *args, **kwargs):
@@ -151,6 +156,11 @@ def choose(csv, *args, **kwargs):
             state["choices"].append([int(solution), [str(p) for p in statistics["P-value"]]])
         except Exception:  # see run
             state["choices"].append(None)
+    # The summary of the samples. Without the rank-sum test there is no walk, which could raise.
+    summary = stab_vs_r_error(csv, *args, **dict(kwargs, statistics=False))[1].loc[:, "Mean Sample L1%":]
+    summary = summary.map(lambda x: float(str(x).rstrip("%")))
+    for row, rank in zip(table_rows(summary), state["spread"]):
+        rank["summary"] = row
     solution, statistics = stab_vs_r_error(csv, *args, **kwargs)
     state["solution"] = int(solution)
     state["p"] = [str(p) for p in statistics["P-value"]]

@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-12-25 (B23 review, SelectRank: exome and stability-drop rules, standard errors, fit of the replicates) |
+| Last Reviewed | 2026-12-26 (B23 review, SelectRank: fit of every sample by the solution of a rank) |
 
 ## 1. Overview
 
@@ -99,6 +99,21 @@ deviation over the `runs` members of a cluster divided by √runs (`scipy.stats.
 activities, i.e. the H of each replicate scaled back to the sample totals of that replicate and rounded to whole numbers (`denormalize_samples`). They describe
 the replicate factorisations; the exposures E themselves come from the refit. `Replicates` holds, for every replicate, how well W·H fits the matrix the NMF was given
 (`replicate_diagnostics`: means over the samples of L1, L1 %, L2, L2 %, Kullback-Leibler divergence and Pearson correlation) and the number of iterations until convergence.
+
+`SampleFits` holds, for every sample, how well S·E fits its counts (`calculate_similarities` on the original matrix). The values have the rounding of the reference:
+
+| Property | Value for counts v and reconstruction r | Rounding |
+|----------|------------------------------------------|----------|
+| `TotalMutations` | Σ v | none |
+| `CosineSimilarity` | v·r / (‖v‖ ‖r‖) | 3 decimals |
+| `L1Norm`, `RelativeL1Norm` | Σ abs(v − r), and the same in percent of Σ v | 3 decimals; the percentage is computed from the rounded norm and rounded to 3 decimals |
+| `L2Norm`, `RelativeL2Norm` | ‖v − r‖, and the same in percent of ‖v‖ | the same |
+| `KullbackLeiblerDivergence` | Σ p ln(p/q) with p = v/Σv and q = r/Σr (`scipy.stats.entropy`); 1000 when it is infinite | 5 decimals |
+| `Correlation` | Pearson correlation of v and r; NaN when one of them is constant | 3 decimals |
+
+The summary over the samples, `RankStability.SampleFits`, has the columns that `stabVsRError` writes behind the stabilities: median and maximum of L1 % and L2 % (2 decimals; the reference calls
+the medians `Mean Sample L1%` and `Mean Sample L2%`), mean and maximum of the divergence (4 decimals) and of the cosine distance 1 − cosine (3 decimals), and mean and minimum of the correlation
+(3 decimals). Undefined values are left out, as pandas does.
 
 **Reference matching.** Each extracted signature is labelled with the caller-supplied reference signature of
 maximal cosine similarity (first reference on ties), as MutationalPatterns `rename_nmf_signatures` does before it
@@ -194,6 +209,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `RankSelectionResult.Solutions` | `IReadOnlyList<RankSolution>` | Per rank: consensus `Signatures`, `Exposures` (signature × sample, whole numbers) of the original matrix, `SignatureStabilities` and `SampleRelativeL2Errors` (percent) |
 | `RankSolution.SignatureStandardErrors`, `.ExposureStandardErrors` | `IReadOnlyList<IReadOnlyList<double>>` | Standard errors over the replicates (`*_Signatures_SEM_Error.txt`, `*_NMF_Activities_SEM_Error.txt`, printed there with 3 significant digits), arranged like `Signatures` and `Exposures`; NaN with one replicate |
 | `RankSolution.Replicates` | `IReadOnlyList<ReplicateFit>` | One row of `*_NMF_Convergence_Information.txt` per replicate (rounded to 3 decimals there) |
+| `RankSolution.SampleFits` | `IReadOnlyList<SampleFit>` | One row of `*_Samples_stats.txt` per sample: how well S·E fits the counts, see 2.2. `SampleRelativeL2Errors` is its `RelativeL2Norm` |
 | `RankSelectionResult.GetSelectedSolution()` | `RankSolution` | The solution of `SelectedRank` |
 | `RankSelectionResult.SampleIndices` | `IReadOnlyList<int>` | Column of `countMatrix` behind each sample of the solutions; samples without mutations do not occur |
 | `SignatureMatch` | record | Per extracted signature: best reference index + cosine similarity |
@@ -207,6 +223,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `MedianSampleRelativeL2Error` | Median of `SampleRelativeL2Errors`; enters the rank choice | `Mean Sample L2%` (a median in spite of its name) |
 | `AverageStability`, `MinimumStability` | Mean and minimum of `SignatureStabilities` | `Stability (Avg Silhouette)`, `Minimum Stability` (rounded to 2 decimals there) |
 | `RankSumPValue` | p-value of the comparison made in the walk, NaN if none | `P-value` |
+| `SampleFits` | Median and maximum, or mean and maximum or minimum, of the sample fits | `Mean Sample L1%` to `Minimum Correlation` |
 | `CopheneticCorrelation` | Brunet consensus diagnostic | not reported |
 
 ### 3.3 Preconditions and Validation
@@ -317,6 +334,8 @@ the repository suffix tree is not applicable.
 - `ReplicateFit.ConvergenceIterations` counts the iterations until the `tolerance` rule of this library was met. The reference tests the loss every
   `nmf_test_conv` iterations, relative to the first loss and after `min_nmf_iterations`, and reports the zero-based index of the iteration, so the two numbers are not comparable. 0 stands for "ended by the limit" in both.
 - Signatures with the same number of mutations keep the order of their clusters; `np.argsort` leaves that order open.
+- `SampleFit.Correlation` can differ by 0.001 when the exact correlation lies halfway between two values of 3 decimals: the last bit before the rounding decides then, and SciPy adds in another order
+  (1 of 36 814 samples in the comparison with random matrices; exact value −0.1375, −0.138 here and −0.137 there).
 - A matrix without mutations and `Log2` with a sample total below 1 are rejected. The reference stops with an `IndexError` for the first and gives negative cells to the NMF for the second.
 - A maximum rank above the channel count is rejected; the reference has no such check.
 
@@ -354,6 +373,7 @@ negative (ten exposures of 0.6: nine times 1 and once −3), in the reference as
 | `SelectRank`: no sample with mutations | `ArgumentException` | nothing to factorise |
 | `SelectRank`: one replicate (only possible when rank 1 is the only one) | standard errors are NaN | `scipy.stats.sem` with `ddof=1` |
 | `SelectRank`: a sample of a replicate is constant, not explained at all, or W·H has a zero where the sample has none | correlation or divergence of that sample left out of the mean of `ReplicateFit`; divergence 1000 in the last case | `calculate_similarities`, pandas `mean` |
+| `SelectRank`: the reconstruction of a sample has a negative cell, or a zero where the sample has mutations | divergence 1000 (infinite in `scipy.special.rel_entr`) | `calculate_similarities` |
 | Exactly factorable V = W₀·H₀ | residual → 0; planted signatures recovered up to perm/scale | INV-NMF-04 [2] |
 | `ExtractSignatures`: all-zero V | factors remain near zero; residual 0 | trivially factorable |
 

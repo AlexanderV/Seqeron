@@ -28,6 +28,8 @@
     <None Include="Resources\ARRIBA_NOTICE.txt" Pack="true" PackagePath="ARRIBA_NOTICE.txt" />
     <!-- LIBSVM (3-clause BSD): LibSvmNuSvr.cs is a port of its nu-SVR solver; the licence text must accompany redistributions. -->
     <None Include="Resources\LIBSVM_NOTICE.txt" Pack="true" PackagePath="LIBSVM_NOTICE.txt" />
+    <!-- BSD and MIT notices of the program code ported to C# (Arriba, STAR-Fusion, SigProfiler, SciPy and others). -->
+    <None Include="Resources\PORTS_NOTICE.txt" Pack="true" PackagePath="PORTS_NOTICE.txt" />
     <!-- BIMAS HLA class I coefficient tables (Parker et al. 1994; 8- and 9-mer, 41 tables) as redistributed by epytope 4.0.1 (BSD-3-Clause);
          the notice carries the licence text and the provenance. -->
     <EmbeddedResource Include="Resources\bimas_hla_class1.tsv" />

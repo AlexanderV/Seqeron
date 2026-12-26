@@ -116,7 +116,8 @@ It runs the unmodified `sigProfilerExtractor()` on random matrices with numpy 2.
 input, the factors `w` (rank, replicate, signature, channel) and `h` (rank, replicate, signature, sample), the last replicate matrix, the solution of every rank, the selected rank, and
 
 - `spread`, per rank: the standard errors of `signatures` and `exposures` (what `*_SEM_Error.txt` prints with 3 digits) and `replicates`, the rows of `*_NMF_Convergence_Information.txt` before they
-  are rounded. The last value of a row is the number of iterations of the stand-in for the factorisation;
+  are rounded. The last value of a row is the number of iterations of the stand-in for the factorisation. `samples` has one row per sample with the eight columns of `calculate_similarities`
+  (`Total Mutations` to `Correlation`), `summary` the ten columns `Mean Sample L1%` to `Minimum Correlation` of `stabVsRError` without the percent signs; `null` stands for NaN;
 - `choices`: rank and `P-value` column of `stabVsRError` for the defaults, `allow_stability_drop=True`, `exome=True`, and both (`null` if it raises). These are four calls on the tables of one
   run; for ten cases the whole program was run with each of the four settings and gave the same.
 

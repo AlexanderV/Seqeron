@@ -619,3 +619,23 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - **MutationalPatterns** `rename_nmf_signatures`, executed: the first of several references with the same cosine gives the name.
 - **deconstructSigs 1.9.0** `whichSignatures.R`, the lines from `weights <- w/sum(w)` to `unknown <- 1 - sum(weights)`, executed for weights that sum to 0.42 and 0.4: the cutoff of 0.06 applies to the weights divided by
   their sum, also when the sum is below 1: (0.3, 0.02, 0.1) gives 0.714, 0, 0.238; (0.3, 0.024, 0.076) gives 0.75, 0.06, 0.19.
+
+## Review 2026-12 (B23, WP31) - fit of the samples, clustering of the consensus matrix, trinucleotide counts
+
+- **SigProfilerExtractor 1.6.1** `subroutines.py`: `calculate_similarities` (total mutations, cosine, L1, L1 %, L2, L2 %, divergence and correlation of every sample; the percentages are computed from the norm rounded to 3
+  decimals; an infinite divergence becomes 1000), written to `*_Samples_stats.txt` by `export_information`; `stabVsRError` derives ten columns per rank from it (`Mean Sample L1%` to `Minimum Correlation`; the two
+  columns called mean are medians).
+- `sigProfilerExtractor()` was executed again on random matrices of WP27 (1 050 cases, 1 774 ranks) and now all eight values of every sample and the ten values of every rank are compared: 86 592 and 17 740 values, all
+  equal to the last bit. The 41 314 values of the replicate fits are equal to the last bit as well since their means are added in NumPy's order. The other results of WP27 are unchanged. 57 cases (111 ranks) are stored.
+- `calculate_similarities` and `stabVsRError` alone, executed on 3 000 random pairs of matrices with constant, empty and negative reconstructions: 294 511 of 294 512 sample values and 29 999 of 30 000 summary values
+  equal, 8 636 of them undefined and 10 355 divergences of 1000. The exception is a correlation of exactly −0.1375, for which SciPy returns −0.13749999999999996 and rounds to −0.137; the library gives −0.138.
+- `cos_sim` executed on the limits of the number range: NaN for a NaN or infinite component and for (1e200, 1e200) with itself, 0.0 for (1e200, 0) with (1, 0) and for a zero vector with anything, 1.0 for components of
+  1e150. For vectors whose squares underflow it returns NaN or infinity; the library returns 0.0.
+- **R 4.3.3** `hclust(method = "average")`, `cophenetic`, `cor` on 4 678 consensus matrices (1 680 from the replicates of the cases above, 2 998 random ones of 4 to 40 samples and 2 to 100 runs; 4 641 have equal distances):
+  the cophenetic correlation of the library is within 1.4e-14 of R in all of them. `HierarchicalClustering.AverageLinkage` of the Infrastructure library, which joins other pairs first when distances are equal, gives another
+  value for 1 099 matrices (106 of the 1 680 from replicates), by 0.005 or more for 474, at most by 0.095. It can therefore not replace the present code without a change of results.
+- **Trinucleotide counts.** Counted from the UCSC file `hg19.2bit` (md5 bcdbfbe9da62f19bee88b74dabef8cd3) over chr1 to chr22, chrX and chrY, both strands folded to the pyrimidine: all 32 counts are equal to
+  `GenomeTrinucleotideCounts` (sum 2 861 326 455). `context_counts_GRCh37_96.csv` of SigProfilerMatrixGenerator 1.6.0 sums to 2 858 656 777: it counts a trinucleotide only when the two bases around it are known too and has
+  no counts for the pseudoautosomal regions of chrY (with these two rules hg19 gives its numbers for 31 of 32 trinucleotides, the other differs by 1). Its shares differ from the table by −0.12 % (CCG) to +0.03 % (TTA).
+  `context_counts_GRCh37_96_exome.csv` belongs to another definition of the exome: sum 54 376 443 against 51 117 131, shares −7.4 % (TTA) to +4.4 % (TCG). The factors genome/exome would change by −4.5 % (TCG) to
+  +7.8 % (TTA) relative to their mean.

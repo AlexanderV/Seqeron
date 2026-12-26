@@ -214,6 +214,15 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   0 differences in the rank choices of the four settings, standard errors and replicate fits within 1e-15, the matrix
   given to the NMF equal to the last bit (57 cases stored). The number of iterations of a replicate is that of this
   library's stopping rule and is not comparable with the reference's.
+- WP31 added the fit of every sample by the solution of a rank (`RankSolution.SampleFits`, `*_Samples_stats.txt`) and its
+  summary per rank (`RankStability.SampleFits`, the columns behind the stabilities in `All_solutions_stat.csv`). Oracle:
+  the same program on 1 050 cases (1 774 ranks): 86 592 values of samples and 17 740 of ranks equal to the last bit; the two
+  functions alone on 3 000 random pairs of matrices: 1 of 294 512 values differs, a correlation of exactly −0.1375 that
+  SciPy rounds the other way. A negative cell of a reconstruction makes the divergence infinite (1000), as in SciPy; before
+  it was undefined.
+  16 mutants of the statistics, their roundings and summaries and of the cosine limits all fail a test (2026-12-26).
+- The cophenetic correlation agrees with R `hclust` on 4 678 matrices, 4 641 of them with equal distances (1.4e-14). The
+  average linkage of the Infrastructure library gives another value for 1 099 of them, up to 0.095, and is not used here.
 - Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:
   40 000 random matrices, 0 other assignments; the former solver differed in 6 989 of them, always at equal cost.
 - **Chain test (A2-40 c, F125):** `OncologyAnalyzer_SignatureChainOracle_Tests` runs variants → SBS96 catalog →
