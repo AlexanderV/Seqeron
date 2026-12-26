@@ -11,8 +11,9 @@ wt, out, lane, lanes = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[
 only = sys.argv[5] if len(sys.argv) > 5 else ''
 os.makedirs(out, exist_ok=True)
 env = dict(os.environ, DOTNET_gcServer='0', DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1')
-env['PATH'] = env['PATH'] + ':/root/.dotnet'
-env['DOTNET_ROOT'] = '/root/.dotnet'
+dotnet_root = env.get('DOTNET_ROOT') or os.path.expanduser('~/.dotnet')
+env['PATH'] = env['PATH'] + ':' + dotnet_root
+env['DOTNET_ROOT'] = dotnet_root
 csproj = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
 FILTER = '|'.join('FullyQualifiedName~' + x for x in [
     'S3.DerivedSections.DerivedSectionTests', 'S3.DerivedSections.DerivedSectionEdgeTests', 'S3.DerivedSections.DerivedSectionCorruptionTests', 'S3.DerivedSections.DerivedSectionAllocationTests',
