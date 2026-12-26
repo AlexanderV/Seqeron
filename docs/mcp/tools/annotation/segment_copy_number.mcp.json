@@ -35,7 +35,11 @@
       "purity": { "type": "number", "description": "Tumour cell fraction in (0, 1]", "default": 1 },
       "sampleSex": { "type": "string", "description": "female or male; omit to treat chrX / chrY like autosomes" },
       "maleReference": { "type": "boolean", "description": "The log2 reference is male; requires sampleSex", "default": false },
-      "diploidParXGenome": { "type": "string", "description": "grch37 or grch38; requires sampleSex" }
+      "diploidParXGenome": { "type": "string", "description": "grch37 or grch38; requires sampleSex" },
+      "segmentPValues": { "type": "boolean", "description": "Add changePoint (DNAcopy segments.p) to the segments", "default": false },
+      "confidenceAlpha": { "type": "number", "description": "Confidence limits have level 1 - alpha", "default": 0.05 },
+      "searchRange": { "type": "integer", "description": "Change point re-estimated within +/- this many probes", "default": 100 },
+      "confidencePermutations": { "type": "integer", "description": "Permutations of the confidence limits", "default": 1000 }
     },
     "required": ["probes"]
   },
@@ -52,7 +56,17 @@
             "logRatio": { "type": "number" },
             "copyNumber": { "type": "integer", "description": "CNVkit call -m clonal; round(2 * 2^meanLogR) with the defaults" },
             "bAlleleFrequency": { "type": "number" },
-            "probeCount": { "type": "integer" }
+            "probeCount": { "type": "integer" },
+            "changePoint": {
+              "type": ["object", "null"],
+              "description": "Change point after this segment (segmentPValues)",
+              "properties": {
+                "statistic": { "type": ["number", "null"] },
+                "pValue": { "type": ["number", "null"] },
+                "lowerPosition": { "type": "integer" },
+                "upperPosition": { "type": "integer" }
+              }
+            }
           },
           "required": ["chromosome", "start", "end", "logRatio", "copyNumber", "bAlleleFrequency", "probeCount"]
         }

@@ -64,6 +64,10 @@ public static partial class StructuralVariantAnalyzer
     // parameter and 100 is the literature default. Source: Yoon et al. 2009, Genome Research 19(9).
     private const int DefaultCnvWindowSize = 100;
 
+    // Lowest mean mappability of a window that is still corrected: "Regions with extremely low mapability (<25%) were
+    // filtered out to prevent overcorrection" (Miller et al. 2011, ReadDepth; rd.mapCorrect minMapability = 0.25).
+    private const double DefaultMinMappability = 0.25;
+
     // log2 ratio CNVkit assigns to a bin without any coverage (cnvlib/params.py NULL_LOG2_COVERAGE).
     private const double ZeroCoverageLog2Ratio = -20.0;
 
@@ -227,7 +231,23 @@ public static partial class StructuralVariantAnalyzer
         double LogRatio,
         int CopyNumber,
         double BAlleleFrequency,
-        int ProbeCount);
+        int ProbeCount)
+    {
+        /// <summary>
+        /// DNAcopy <c>segments.p()</c> estimate of the change point at the right end of the segment; null for the
+        /// last segment of a chromosome and when <see cref="CircularBinarySegmentation.Options.PValues"/> is not set.
+        /// </summary>
+        public SegmentChangePoint? ChangePoint { get; init; }
+    }
+
+    /// <summary>Change point between a segment and the next one of its chromosome (DNAcopy <c>segments.p()</c>).</summary>
+    /// <param name="Statistic">Maximal binary-segmentation statistic (<c>bstat</c>); NaN when undefined.</param>
+    /// <param name="PValue">Approximate tail probability (<c>pval</c>); NaN when undefined.</param>
+    /// <param name="LowerPosition">
+    /// Lower confidence limit (<c>lcl</c>): position of the last probe of the left segment.
+    /// </param>
+    /// <param name="UpperPosition">Upper confidence limit (<c>ucl</c>), as <paramref name="LowerPosition"/>.</param>
+    public readonly record struct SegmentChangePoint(double Statistic, double PValue, int LowerPosition, int UpperPosition);
 
     /// <summary>
     /// Represents a read pair signature.
@@ -1114,7 +1134,12 @@ public static partial class StructuralVariantAnalyzer
     /// </para>
     /// </remarks>
     /// <param name="probes">Probes (chromosome, position, log2 ratio, B-allele frequency).</param>
-    /// <param name="options">CBS parameters; defaults are those of DNAcopy <c>segment()</c>.</param>
+    /// <param name="options">
+    /// CBS parameters; defaults are those of DNAcopy <c>segment()</c>. With
+    /// <see cref="CircularBinarySegmentation.Options.PValues"/> each change point also gets the
+    /// <c>segments.p()</c> p-value and confidence limits. Binary data are not copy numbers: segment them with
+    /// <see cref="CircularBinarySegmentation.SegmentChromosomes"/>.
+    /// </param>
     /// <param name="weights">Optional positive probe weights in the order of <paramref name="probes"/> (weighted CBS).</param>
     /// <returns>Segments ordered by chromosome and position.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="probes"/> is null.</exception>
@@ -1126,6 +1151,8 @@ public static partial class StructuralVariantAnalyzer
         IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        if (options?.DataType == CircularBinarySegmentation.ProbeDataType.Binary)
+            throw new ArgumentException("Copy number and BAF are undefined for binary data.", nameof(options));
 
         var all = probes.ToList();
         if (weights is not null && weights.Count != all.Count)
@@ -1166,7 +1193,13 @@ public static partial class StructuralVariantAnalyzer
                     LogRatio: segment.Mean,
                     CopyNumber: LogRatioToCopyNumber(segment.Mean),
                     BAlleleFrequency: MirroredBafMedian(bafs),
-                    ProbeCount: segment.Count));
+                    ProbeCount: segment.Count)
+                {
+                    ChangePoint = segment.ChangePoint is { } point
+                        ? new SegmentChangePoint(point.Statistic, point.PValue,
+                            all[indices[point.LowerIndex]].Position, all[indices[point.UpperIndex]].Position)
+                        : null
+                });
             }
         }
 
@@ -1259,6 +1292,11 @@ public static partial class StructuralVariantAnalyzer
     /// <item>The log2 ratio is <c>log2(windowMeanRD / referenceRD)</c> and the integer copy number is
     /// <c>round(ploidy · 2^log2)</c> — CNVkit <c>_log2_ratio_to_absolute_pure</c>: <c>n = r·2^v</c>;
     /// for a diploid genome "the absolute copy number is calculated as 2 * 2^(log2 value)".</item>
+    /// <item>With <paramref name="mappability"/>, a window's mappability is the mean of its positions (NaN =
+    /// unknown, skipped) and its mean depth is multiplied by the inverse of it (Miller et al. 2011, ReadDepth, PLoS ONE
+    /// 6(1):e16327; <c>rd.mapCorrect</c>). A window below <paramref name="minMappability"/>, with mappability 0 or
+    /// without any known value is not reported and takes no part in the GC correction or the reference depth. This
+    /// runs before the GC correction.</item>
     /// <item>A window without any read has copy number 0 (read count ∝ copy number) and is reported with the log2
     /// sentinel −20 that CNVkit assigns to zero-coverage bins (<c>params.NULL_LOG2_COVERAGE</c>).</item>
     /// </list>
@@ -1272,19 +1310,28 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="chromosome">Contig label recorded on each emitted segment.</param>
     /// <param name="referenceSequence">Optional reference bases for the same positions; applies the GC correction
     /// <c>r_i' = r_i · m / m_GC</c> of Yoon et al. 2009 to the window depths before the log2 ratio.</param>
-    /// <returns>One <see cref="CopyNumberSegment"/> per full window, in input order; none when the reference depth is 0.
+    /// <param name="mappability">Optional per-position mappability in [0, 1] (NaN = unknown) for the same positions.
+    /// A supplied <paramref name="referenceDepth"/> is then the depth of a fully mappable window.</param>
+    /// <param name="minMappability">Windows with a lower mean mappability are not reported (ReadDepth: 0.25; its
+    /// README example uses the stricter 0.75). Used only with <paramref name="mappability"/>.</param>
+    /// <returns>One <see cref="CopyNumberSegment"/> per full window that passes the mappability filter, in input order;
+    /// none when the reference depth is 0.
     /// Copy numbers assume a pure diploid sample; use <see cref="CallCopyNumbers"/> for purity, ploidy and sex.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="windowSize"/> is not positive, <paramref name="referenceDepth"/> is negative, NaN or infinite, or a
-    /// depth is negative (a read count cannot be).
+    /// <paramref name="windowSize"/> is not positive, <paramref name="referenceDepth"/> is negative, NaN or infinite, a
+    /// depth is negative (a read count cannot be), or a mappability or <paramref name="minMappability"/> is outside [0, 1].
     /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="referenceSequence"/> or <paramref name="mappability"/> does
+    /// not have the length of <paramref name="depthData"/>.</exception>
     public static IEnumerable<CopyNumberSegment> DetectCNV(
         IReadOnlyList<int> depthData,
         int windowSize = DefaultCnvWindowSize,
         double? referenceDepth = null,
         string chromosome = "chr1",
-        string? referenceSequence = null)
+        string? referenceSequence = null,
+        IReadOnlyList<double>? mappability = null,
+        double minMappability = DefaultMinMappability)
     {
         ArgumentNullException.ThrowIfNull(depthData);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
@@ -1302,7 +1349,22 @@ public static partial class StructuralVariantAnalyzer
         if (referenceSequence is not null && referenceSequence.Length != depthData.Count)
             throw new ArgumentException("The reference sequence must cover the same positions as the depth data.", nameof(referenceSequence));
 
-        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome, referenceSequence);
+        if (!(minMappability >= 0 && minMappability <= 1))
+            throw new ArgumentOutOfRangeException(nameof(minMappability), minMappability, "The minimum mappability must be in [0, 1].");
+
+        if (mappability is not null)
+        {
+            if (mappability.Count != depthData.Count)
+                throw new ArgumentException("The mappability must cover the same positions as the depth data.", nameof(mappability));
+
+            for (int i = 0; i < mappability.Count; i++)
+            {
+                if (mappability[i] < 0 || mappability[i] > 1)
+                    throw new ArgumentOutOfRangeException(nameof(mappability), mappability[i], $"Mappability at position {i} is outside [0, 1].");
+            }
+        }
+
+        return DetectCnvIterator(depthData, windowSize, referenceDepth, chromosome, referenceSequence, mappability, minMappability);
     }
 
     private static IEnumerable<CopyNumberSegment> DetectCnvIterator(
@@ -1310,7 +1372,9 @@ public static partial class StructuralVariantAnalyzer
         int windowSize,
         double? referenceDepth,
         string chromosome,
-        string? referenceSequence)
+        string? referenceSequence,
+        IReadOnlyList<double>? mappability,
+        double minMappability)
     {
         int windowCount = depthData.Count / windowSize;
         if (windowCount == 0)
@@ -1327,6 +1391,10 @@ public static partial class StructuralVariantAnalyzer
             windowMeans[w] = (double)sum / windowSize;
         }
 
+        // Mappability first (ReadDepth order); a filtered window is NaN from here on.
+        if (mappability is not null)
+            CorrectMappability(windowMeans, mappability, windowSize, minMappability);
+
         if (referenceSequence is not null)
             CorrectGcBias(windowMeans, referenceSequence, windowSize);
 
@@ -1339,6 +1407,8 @@ public static partial class StructuralVariantAnalyzer
         for (int w = 0; w < windowCount; w++)
         {
             double meanRd = windowMeans[w];
+            if (double.IsNaN(meanRd))
+                continue;
 
             // No read in the window: CNVkit's zero-coverage sentinel instead of log2(0) = −∞.
             double logRatio = meanRd > 0 ? Math.Log2(meanRd / reference) : ZeroCoverageLog2Ratio;
@@ -1356,20 +1426,51 @@ public static partial class StructuralVariantAnalyzer
     }
 
     /// <summary>
+    /// Mappability correction of ReadDepth (Miller et al. 2011, <c>doMapCorrect</c>): <c>r_i' = r_i / M_i</c> with
+    /// <c>M_i</c> the mean of the known per-position values of window i. Windows with <c>M_i</c> below the minimum, 0
+    /// or unknown become NaN.
+    /// </summary>
+    private static void CorrectMappability(
+        double[] windowMeans, IReadOnlyList<double> mappability, int windowSize, double minMappability)
+    {
+        for (int w = 0; w < windowMeans.Length; w++)
+        {
+            double sum = 0;
+            int known = 0;
+            for (int j = w * windowSize; j < (w + 1) * windowSize; j++)
+            {
+                if (double.IsNaN(mappability[j]))
+                    continue;
+                sum += mappability[j];
+                known++;
+            }
+
+            double mean = known > 0 ? sum / known : 0;
+            windowMeans[w] = mean > 0 && mean >= minMappability ? windowMeans[w] / mean : double.NaN;
+        }
+    }
+
+    /// <summary>
     /// GC correction of Yoon et al. (2009): <c>r_i' = r_i · m / m_GC</c>, with <c>m</c> the overall median of all
-    /// windows and <c>m_GC</c> the median of the windows with the same G+C percentage (rounded to an integer) as
-    /// window i. A window without A/C/G/T, or in a G+C class whose median is 0, is left unchanged.
+    /// windows and <c>m_GC</c> the median of the windows with the same G+C percentage (rounded to the nearest
+    /// integer, halves up, the 1 % classes of CNVnator <c>HisMaker::correctGC</c>) as window i. A window without A/C/G/T,
+    /// or in a G+C class whose median is 0, is left unchanged; a window already filtered (NaN) is ignored.
     /// </summary>
     private static void CorrectGcBias(double[] windowMeans, string referenceSequence, int windowSize)
     {
-        double overall = StatisticsHelper.Median(windowMeans);
+        var usable = windowMeans.Where(v => !double.IsNaN(v)).ToArray();
+        if (usable.Length == 0)
+            return;
+        double overall = StatisticsHelper.Median(usable);
         if (overall <= 0)
             return;
 
         var classes = Enumerable.Range(0, windowMeans.Length)
             .Select(w => (Window: w, Counts: referenceSequence.AsSpan(w * windowSize, windowSize).CountGcAndValidNucleotides()))
-            .Where(x => x.Counts.ValidCount > 0)
-            .GroupBy(x => (int)Math.Round(100.0 * x.Counts.GcCount / x.Counts.ValidCount), x => x.Window);
+            .Where(x => x.Counts.ValidCount > 0 && !double.IsNaN(windowMeans[x.Window]))
+            .GroupBy(
+                x => (int)Math.Round(100.0 * x.Counts.GcCount / x.Counts.ValidCount, MidpointRounding.AwayFromZero),
+                x => x.Window);
 
         foreach (var windows in classes)
         {

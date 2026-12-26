@@ -52,7 +52,7 @@ public class EpigeneticsAnalyzer_CallVariants_Tests
 
     private static EpigeneticsAnalyzer.CallVariantsOptions Options(string[] args)
     {
-        var o = new EpigeneticsAnalyzer.CallVariantsOptions();
+        var o = new EpigeneticsAnalyzer.CallVariantsOptions { Fermi = EpigeneticsAnalyzer.CallVariantsFermiMode.Off };
         for (int i = 0; i < args.Length; i += 2)
         {
             string value = args[i + 1];

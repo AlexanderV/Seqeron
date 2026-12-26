@@ -35,7 +35,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
-| `call_variants_in_peaks` | MACS3 callvar (--fermi off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
+| `call_variants_in_peaks` | MACS3 callvar (--fermi auto|on|off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
 | `can_pair` | Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble). |
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |
