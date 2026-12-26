@@ -242,34 +242,22 @@ public static partial class SequenceAssembler
         /// <summary><see cref="MphfPositions(IReadOnlyCollection{string})"/> for keys given by their <c>XXH3_128bits</c> value; element <c>i</c> of the result belongs to <paramref name="hashes"/>[i].</summary>
         internal static (int Level, ulong Bit)[] MphfPositions(ReadOnlySpan<(ulong High, ulong Low)> hashes)
         {
-            const int levels = 25;
-            const double gamma = 4.0;
             int n = hashes.Length;
             var result = new (int, ulong)[n];
             if (n == 0) return result;
-            ulong domain = (ulong)Math.Ceiling(n * gamma);
-            double collision = 1.0 - Math.Pow((gamma * n - 1) / (gamma * n), n - 1);
             var pending = new List<(int Key, ulong S0, ulong S1, ulong Hash)>(n);
             for (int i = 0; i < n; i++) pending.Add((i, hashes[i].High, hashes[i].Low, hashes[i].High));
 
-            for (int level = 0; level < levels - 1 && pending.Count > 0; level++)
+            for (int level = 0; level < MphfLevels && pending.Count > 0; level++)
             {
-                ulong size = ((ulong)(domain * Math.Pow(collision, level)) + 63) / 64 * 64;
-                if (size == 0) size = 64;
+                ulong size = MphfLevelSize(n, level);
                 var seen = new System.Collections.BitArray(checked((int)size));
                 var collided = new System.Collections.BitArray(seen.Length);
                 for (int i = 0; i < pending.Count; i++)
                 {
                     var p = pending[i];
                     if (level == 1) p.Hash = p.S1;
-                    else if (level > 1)
-                    {
-                        ulong s1 = p.S0, s0 = p.S1;
-                        p.S0 = s0;
-                        s1 ^= s1 << 23;
-                        p.S1 = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26);
-                        p.Hash = p.S1 + s0;
-                    }
+                    else if (level > 1) p.Hash = XorshiftNext(ref p.S0, ref p.S1);
 
                     pending[i] = p;
                     int bit = (int)Math.BigMul(p.Hash, size, out _);
@@ -288,8 +276,31 @@ public static partial class SequenceAssembler
                 pending = next;
             }
 
-            foreach (var p in pending) result[p.Key] = (levels, 0);       // the final hash (not reached in practice)
+            foreach (var p in pending) result[p.Key] = (MphfLevels, 0);       // the final hash (in practice only keys given twice)
             return result;
+        }
+
+        /// <summary>The bit-array levels of <c>boomphf::mphf</c> (25 levels, the last one is the final hash).</summary>
+        internal const int MphfLevels = 24;
+
+        /// <summary><c>mphf::setup</c>: <c>hash_domain</c> of one level for <paramref name="n"/> keys (gamma 4).</summary>
+        internal static ulong MphfLevelSize(int n, int level)
+        {
+            const double gamma = 4.0;
+            ulong domain = (ulong)Math.Ceiling(n * gamma);
+            double collision = 1.0 - Math.Pow((gamma * n - 1) / (gamma * n), n - 1);
+            ulong size = ((ulong)(domain * Math.Pow(collision, level)) + 63) / 64 * 64;
+            return size == 0 ? 64 : size;
+        }
+
+        /// <summary><c>XorshiftHashFunctors::next</c>: the hash of level 2 and on.</summary>
+        internal static ulong XorshiftNext(ref ulong state0, ref ulong state1)
+        {
+            ulong s1 = state0, s0 = state1;
+            state0 = s0;
+            s1 ^= s1 << 23;
+            state1 = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26);
+            return state1 + s0;
         }
 
         internal static (int Segment, ulong[] Words) Key(string kmer, int segments)

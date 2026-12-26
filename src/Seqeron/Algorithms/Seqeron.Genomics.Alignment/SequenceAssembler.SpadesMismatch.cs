@@ -69,10 +69,13 @@ public static partial class SequenceAssembler
         private static int NuclCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
 
         /// <summary>
-        /// <c>EdgeIndex</c> of the final graph (<c>EnsureBasicMapping</c>): every (k+1)-mer of every edge (both strands) with (edge, offset); a k-mer on two edges (palindromic k-mers) resolves to the lowest edge id.
+        /// <c>EdgeIndex</c> (<c>EnsureBasicMapping</c>): the (k+1)-mers of the edges (both strands) with (edge, offset). Filled from the graph, a (k+1)-mer met twice (two edges made alike by corrected
+        /// mismatches, or a palindromic one on an edge and its conjugate) is not in the index (<c>KmerFreeEdgeIndex</c>). After corrected mismatches it is the index SPAdes keeps attached and updates
+        /// through the graph events (<see cref="SpadesAttachedEdgeIndex"/>).
         /// </summary>
         public Dictionary<string, (int edge, int offset)> BuildEdgeIndex()
         {
+            if (_edgeIndex != null) return _edgeIndex.Snapshot();
             int k1 = _k + 1;
             var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
             var repeated = new List<string>();
@@ -82,19 +85,13 @@ public static partial class SequenceAssembler
                 for (int off = 0; off + k1 <= s.Length; off++)
                 {
                     string key = s.Substring(off, k1);
-                    if (!index.TryAdd(key, (e, off)) && UniqueKmerIndex) repeated.Add(key);
+                    if (!index.TryAdd(key, (e, off))) repeated.Add(key);
                 }
             }
 
             foreach (string key in repeated) index.Remove(key);
             return index;
         }
-
-        /// <summary>
-        /// <c>KmerFreeEdgeIndex::PutInIndex</c>: a (k+1)-mer met twice (possible once corrected mismatches made two edges alike) is removed from the index. Set for <c>--rna</c>; the other modes of this port
-        /// keep the first occurrence.
-        /// </summary>
-        public bool UniqueKmerIndex { get; set; }
 
         /// <summary><c>KmerMapper::Normalize</c>: every key points to its root.</summary>
         public void NormalizeKmerMap()
@@ -109,7 +106,7 @@ public static partial class SequenceAssembler
         /// <c>MismatchStatistics</c> (potential mismatch positions from the k-mer map, reads and their reverse complements mapped by <c>BasicSequenceMapper</c>) and
         /// <c>MismatchShallNotPass(gp, 2).ParallelStopAllMismatches(1)</c>. 
         /// </summary>
-        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0, bool replayEdgeIds = false)
+        public void CorrectMismatches(IReadOnlyList<string> reads, double relativeThreshold = 2.0)
         {
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
@@ -202,19 +199,11 @@ public static partial class SequenceAssembler
                     }
                 }
 
-                // CorrectNucl splits the edge around the mismatch, glues the corrected piece and compresses the chain again: the net effect is the substituted edge
+                // CorrectNucl splits the edge around every mismatch, glues the corrected piece and compresses the chain again: the edge gets a new id and the attached edge index follows the events
                 if (!any) continue;
-                if (replayEdgeIds)
-                {
-                    CorrectNucls(e, positionsToCorrect, chars);
-                    continue;
-                }
-
-                string fixedSeq = new string(chars);
-                edge.Seq = fixedSeq;
-                if (edge.Conj != e) _edges[edge.Conj].Seq = ReverseComplement(fixedSeq);
+                AttachEdgeIndex();
+                CorrectNucls(e, positionsToCorrect, chars);
             }
-
         }
 
         /// <summary>

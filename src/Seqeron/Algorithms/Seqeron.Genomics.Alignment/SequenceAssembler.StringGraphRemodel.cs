@@ -621,7 +621,7 @@ public static partial class SequenceAssembler
         }
     }
 
-    private sealed class SgaGraph
+    private sealed partial class SgaGraph
     {
         // Util.h: static double tolerance = 0.000001f (a float literal)
         private const double Tolerance = 0.000001f;
