@@ -22,8 +22,9 @@ while read -r unit; do
 import re, sys
 try:
     s = open(sys.argv[1]).read()
-    m = re.search(r'<Counters total="(\d+)" executed="(\d+)" passed="(\d+)" error="(\d+)" failed="(\d+)"', s)
-    print(m.group(2), m.group(3), int(m.group(4)) + int(m.group(5))) if m else print(0, 0, 0)
+    m = re.search(r'<Counters ([^>]*)>', s)
+    a = dict(re.findall(r'(\w+)="(\d+)"', m.group(1))) if m else None
+    print(a['executed'], a['passed'], int(a['error']) + int(a['failed'])) if a else print(0, 0, 0)
 except OSError:
     print(0, 0, 0)
 PY
