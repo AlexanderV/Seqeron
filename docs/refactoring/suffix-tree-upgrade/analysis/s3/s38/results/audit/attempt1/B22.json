@@ -1,0 +1,1 @@
+{"id": "B22", "file": "DerivedViews.cs", "start": "2026-12-26T16:55:12Z", "build_s": 29.2, "test_s_package": 25.1, "status": "killed", "stage": "package", "by": ["EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt"]}

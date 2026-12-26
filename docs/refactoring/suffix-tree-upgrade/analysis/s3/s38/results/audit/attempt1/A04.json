@@ -1,0 +1,1 @@
+{"id": "A04", "file": "DerivedLayout.cs", "start": "2026-12-26T16:38:24Z", "build_s": 77.0, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedLayout.cs(27,71): error S1110: Remove these redundant parentheses."]}

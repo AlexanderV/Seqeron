@@ -1,0 +1,1 @@
+{"id": "G22", "file": "SesaBuilder.cs", "start": "2026-12-26T17:54:55Z", "build_s": 26.5, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs(415,13): error S1125: Remove the unnecessary Boolean literal(s)."]}

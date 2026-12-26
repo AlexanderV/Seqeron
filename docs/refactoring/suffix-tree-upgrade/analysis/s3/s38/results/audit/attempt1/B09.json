@@ -1,0 +1,1 @@
+{"id": "B09", "file": "DerivedViews.cs", "start": "2026-12-26T16:46:53Z", "build_s": 28.8, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedViews.cs(182,24): error S1144: Remove the unused private method 'Full'."]}

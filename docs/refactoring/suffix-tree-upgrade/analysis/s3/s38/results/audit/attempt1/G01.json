@@ -1,0 +1,1 @@
+{"id": "G01", "file": "DocumentMap.cs", "start": "2026-12-26T17:52:26Z", "build_s": 22.8, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/DocumentMap.cs(124,16): error S3923: This conditional operation returns the same value whether the condition is \"true\" or \"false\"."]}

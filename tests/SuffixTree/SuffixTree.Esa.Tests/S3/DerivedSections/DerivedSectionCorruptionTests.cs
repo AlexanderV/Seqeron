@@ -40,6 +40,15 @@ public class DerivedSectionCorruptionTests
         for (int b = 0; b < width; b++) SetBit(image, payloadAt, (index * width) + b, ((value >> b) & 1) != 0);
     }
 
+    private static bool ChangeRank(byte[] image, OracleSection s, int kind, long n, long r, long rank, long delta)
+    {
+        if (kind != DerivedKinds.DocArray || r < 2) return false;
+        int w = (int)s.Param0;
+        long old = PackedOracle.Get(image.AsSpan((int)s.Offset, (int)s.Length), w, rank);
+        PutEntry(image, s.Offset, w, rank, (old + delta) % r);
+        return true;
+    }
+
     private static bool IsLast(byte[] image, OracleSection s) => SesaOracle.FromBytes(image).Sections.All(x => x.Offset <= s.Offset);
 
     private static readonly Operator[] Operators =
@@ -57,6 +66,21 @@ public class DerivedSectionCorruptionTests
         {
             if (IsLast(i, s)) return false;
             Entry(i, s, LengthAt, s.Length - 8, 8);
+            return true;
+        }, ResealSections: true),
+        new("PARAM1 minus one", EsaValidationLevel.Sections, "PARAM1", (i, s, k, n, r) =>
+        {
+            if (k == DerivedKinds.DocBits) return false;
+            Entry(i, s, Param1At, s.Param1 - 1, 8);
+            return true;
+        }),
+        new("PARAM0 minus one", EsaValidationLevel.Sections, "PARAM0", (i, s, k, n, r) => { Entry(i, s, Param0At, s.Param0 - 1, 8); return true; }),
+        new("LENGTH plus eight where the gap after the section holds it", EsaValidationLevel.Sections, "LENGTH", (i, s, k, n, r) =>
+        {
+            if (IsLast(i, s)) return false;
+            long nextStart = SesaOracle.FromBytes(i).Sections.Where(x => x.Offset > s.Offset).Min(x => x.Offset);
+            if (s.Offset + s.Length + 8 > nextStart) return false;
+            Entry(i, s, LengthAt, s.Length + 8, 8);
             return true;
         }, ResealSections: true),
         new("a second section of the kind", EsaValidationLevel.Sections, "twice", (i, s, k, n, r) => { Entry(i, SesaOracle.FromBytes(i).Get(11), 0, k, 4); return true; }, ResealSections: true),
@@ -121,13 +145,49 @@ public class DerivedSectionCorruptionTests
             SetBit(i, s.Offset, bit, true);
             return true;
         }, ResealSections: true),
-        new("a valid value that is not the document of the rank (DOCARRAY)", EsaValidationLevel.Structure, "rank", (i, s, k, n, r) =>
+        new("a valid value that is not the document of a rank in the middle (DOCARRAY)", EsaValidationLevel.Structure, "rank", (i, s, k, n, r) => ChangeRank(i, s, k, n, r, n / 2 + 1, 1), ResealSections: true),
+        new("a valid value that is one below the document of a rank in the middle (DOCARRAY)", EsaValidationLevel.Structure, "rank", (i, s, k, n, r) => ChangeRank(i, s, k, n, r, n / 2 + 1, r - 1), ResealSections: true),
+        new("a valid value that is not the document of the first rank (DOCARRAY)", EsaValidationLevel.Structure, "rank", (i, s, k, n, r) => ChangeRank(i, s, k, n, r, 0, 1), ResealSections: true),
+        new("a valid value that is not the document of the last rank (DOCARRAY)", EsaValidationLevel.Structure, "rank", (i, s, k, n, r) => ChangeRank(i, s, k, n, r, n, 1), ResealSections: true),
+        new("a count above r at the last entry (DOCCOUNT)", EsaValidationLevel.Structure, "r", (i, s, k, n, r) =>
         {
-            if (k != DerivedKinds.DocArray || r < 2) return false;
-            int w = (int)s.Param0;
-            long at = n / 2 + 1;
-            long old = PackedOracle.Get(i.AsSpan((int)s.Offset, (int)s.Length), w, at);
-            PutEntry(i, s.Offset, w, at, (old + 1) % r);
+            if (k != DerivedKinds.DocCount || r + 1 >= (1L << (int)s.Param0)) return false;
+            PutEntry(i, s.Offset, (int)s.Param0, n, r + 1);
+            return true;
+        }, ResealSections: true),
+        new("the last count says r + 1 and the blocks hold r (DOCBITS)", EsaValidationLevel.Structure, "popcount", (i, s, k, n, r) =>
+        {
+            if (k != DerivedKinds.DocBits) return false;
+            long blocks = (n + 2 + 511) / 512;
+            long countsAt = s.Offset + (64 * blocks) + (4 * blocks);
+            BinaryPrimitives.WriteUInt32LittleEndian(i.AsSpan((int)countsAt), (uint)r + 1);
+            return true;
+        }, ResealSections: true),
+        new("a bit set in the last byte of the last word, past the entries (DOCARRAY, DOCCOUNT)", EsaValidationLevel.Structure, "past", (i, s, k, n, r) =>
+        {
+            if (k == DerivedKinds.DocBits) return false;
+            long usedBits = s.Count * s.Param0;
+            long usedWords = (usedBits + 63) / 64;
+            if (8 * usedWords - ((usedBits + 7) >> 3) < 1) return false;
+            i[(int)(s.Offset + (8 * usedWords) - 1)] = 0x80;
+            return true;
+        }, ResealSections: true),
+        new("a bit set nine positions past the end (DOCBITS)", EsaValidationLevel.Structure, "past", (i, s, k, n, r) =>
+        {
+            if (k != DerivedKinds.DocBits) return false;
+            long blocks = (n + 2 + 511) / 512;
+            long bit = n + 2 + 8;
+            if (bit >= blocks * 512) return false;
+            SetBit(i, s.Offset, bit, true);
+            return true;
+        }, ResealSections: true),
+        new("a running count that is one too small (DOCBITS)", EsaValidationLevel.Structure, "count", (i, s, k, n, r) =>
+        {
+            if (k != DerivedKinds.DocBits) return false;
+            long blocks = (n + 2 + 511) / 512;
+            if (blocks < 2) return false;
+            long countsAt = s.Offset + (64 * blocks) + 4;
+            BinaryPrimitives.WriteUInt32LittleEndian(i.AsSpan((int)countsAt), BinaryPrimitives.ReadUInt32LittleEndian(i.AsSpan((int)countsAt)) - 1);
             return true;
         }, ResealSections: true),
     ];
@@ -140,7 +200,7 @@ public class DerivedSectionCorruptionTests
     }
 
     /// <summary>Runs the operators over <paramref name="containers"/> containers (the number of documents 3 .. 40, the separator rotating) and returns (applied, refused).</summary>
-    internal static (int Applied, int Refused, int NotApplicable) Run(int containers, int salt)
+    internal static (int Applied, int Refused, int NotApplicable) Run(int containers, int salt, bool large = false)
     {
         int applied = 0, refused = 0, notApplicable = 0;
         using var dir = new TempDir();
@@ -148,7 +208,7 @@ public class DerivedSectionCorruptionTests
         for (int c = 0; c < containers; c++)
         {
             int r = counts[(c + salt) % counts.Length];
-            string[] docs = Docs(r, c + salt);
+            string[] docs = large ? DerivedCases.OfTextLength(new[] { 509, 510, 511, 512, 1100, 1600 }[(c + salt) % 6]) : Docs(r, c + salt);
             if (docs.All(d => d.Length == 0)) docs[0] = "AC";
             char sep = CollectionStreams.SeparatorOf(c + salt);
             docs = [.. docs.Select(d => d.Replace(sep, 'A'))];
@@ -207,7 +267,16 @@ public class DerivedSectionCorruptionTests
         (int applied, int refused, int notApplicable) = Run(6, 0);
         TestContext.Out.WriteLine($"S38-CORRUPTION stage=default containers=6 operators={Operators.Length} sections=3 applied={applied} refused={refused} not-applicable={notApplicable}");
         Assert.That(refused, Is.EqualTo(applied));
-        Assert.That(Operators, Has.Length.EqualTo(21));
+        Assert.That(Operators, Has.Length.EqualTo(32));
         Assert.That(applied, Is.GreaterThan(250));
+    }
+
+    [Test]
+    public void EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks()
+    {
+        (int applied, int refused, int notApplicable) = Run(6, 3, large: true);
+        TestContext.Out.WriteLine($"S38-CORRUPTION stage=default-large containers=6 operators={Operators.Length} sections=3 applied={applied} refused={refused} not-applicable={notApplicable}");
+        Assert.That(refused, Is.EqualTo(applied));
+        Assert.That(applied, Is.GreaterThan(80));
     }
 }

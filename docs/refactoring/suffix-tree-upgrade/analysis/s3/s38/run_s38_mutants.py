@@ -15,9 +15,8 @@ dotnet_root = env.get('DOTNET_ROOT') or os.path.expanduser('~/.dotnet')
 env['PATH'] = env['PATH'] + ':' + dotnet_root
 env['DOTNET_ROOT'] = dotnet_root
 csproj = 'tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj'
-FILTER = '|'.join('FullyQualifiedName~' + x for x in [
-    'S3.DerivedSections.DerivedSectionTests', 'S3.DerivedSections.DerivedSectionEdgeTests', 'S3.DerivedSections.DerivedSectionCorruptionTests', 'S3.DerivedSections.DerivedSectionAllocationTests',
-    'S3.Collections.DocumentMapTests', 'S3.Collections.CollectionSectionTests', 'S3.CollectionQueries.CollectionIndexTests', 'S3.CollectionQueries.CollectionIndexEdgeTests'])
+PACKAGE = '|'.join('FullyQualifiedName~S3.DerivedSections.' + x for x in ['DerivedSectionTests', 'DerivedSectionEdgeTests', 'DerivedSectionCorruptionTests', 'DerivedSectionAllocationTests'])
+EXTENDED = '|'.join('FullyQualifiedName~' + x for x in ['S3.Collections.DocumentMapTests', 'S3.Collections.CollectionSectionTests', 'S3.CollectionQueries.CollectionIndexTests', 'S3.CollectionQueries.CollectionIndexEdgeTests'])
 
 def run(cmd, timeout):
     t0 = time.time()
@@ -45,14 +44,17 @@ for index, (mid, rel, old, new) in enumerate(M):
             errs = sorted({re.sub(r'^.*?/src/', 'src/', re.sub(r' \[/.*', '', l)) for l in text.splitlines() if ': error ' in l})[:3]
             record.update(status='unbuilt', detail=errs)
         else:
-            rc, text, secs = run(['dotnet', 'test', csproj, '-c', 'Release', '--no-build', '--no-restore', '--filter', FILTER, '--blame-hang', '--blame-hang-timeout', '4m', '--nologo'], 1200)
-            record['test_s'] = round(secs, 1)
-            failed = re.findall(r'^\s+Failed (\S+)', text, re.M)
-            if rc == 0:
-                record['status'] = 'survived'
+            for stage, flt in (('package', PACKAGE), ('extended', EXTENDED)):
+                rc, text, secs = run(['dotnet', 'test', csproj, '-c', 'Release', '--no-build', '--no-restore', '--filter', flt, '--blame-hang', '--blame-hang-timeout', '4m', '--nologo'], 1200)
+                record['test_s_' + stage] = round(secs, 1)
+                failed = re.findall(r'^\s+Failed (\S+)', text, re.M)
+                if rc != 0:
+                    record['status'] = 'killed'
+                    record['stage'] = stage
+                    record['by'] = failed[:6] if failed else ['(the test host hung or crashed: ended by the blame timeout or the process limit)']
+                    break
             else:
-                record['status'] = 'killed'
-                record['by'] = failed[:6] if failed else ['(the test host hung or crashed: ended by the blame timeout or the process limit)']
+                record['status'] = 'survived'
     finally:
         open(path, 'w').write(original)
     json.dump(record, open(result, 'w'))

@@ -1,0 +1,1 @@
+{"id": "C15", "file": "DerivedSectionChecks.cs", "start": "2026-12-26T17:08:44Z", "build_s": 32.3, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedSectionChecks.cs(141,13): error S1125: Remove the unnecessary Boolean literal(s)."]}

@@ -95,5 +95,8 @@ public class DerivedSectionsExhaustiveTests
         TestContext.Out.WriteLine($"S38-CORRUPTION stage=exhaustive containers=25 sections=3 applied={applied} refused={refused} not-applicable={notApplicable}");
         Assert.That(refused, Is.EqualTo(applied));
         Assert.That(applied, Is.GreaterThan(1_000));
+        (applied, refused, notApplicable) = DerivedSectionCorruptionTests.Run(25, 5, large: true);
+        TestContext.Out.WriteLine($"S38-CORRUPTION stage=exhaustive-large containers=25 sections=3 applied={applied} refused={refused} not-applicable={notApplicable}");
+        Assert.That(refused, Is.EqualTo(applied));
     }
 }

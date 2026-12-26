@@ -1,0 +1,1 @@
+{"id": "G06", "file": "DocumentMap.cs", "start": "2026-12-26T17:47:35Z", "build_s": 27.1, "test_s_package": 31.6, "status": "killed", "stage": "package", "by": ["ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember", "ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone"]}
