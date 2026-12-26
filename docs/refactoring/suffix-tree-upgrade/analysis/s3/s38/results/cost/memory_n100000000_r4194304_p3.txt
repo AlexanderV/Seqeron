@@ -1,0 +1,5 @@
+S38-MEM n=100000000 r=4194304 what="DOCBITS build" seconds=0.09 bytes=13838344 before_mb=309.7 peak_mb=310.7 peak_above_mb=1.0 samples=9
+S38-MEM n=100000000 r=4194304 what="DOCARRAY build" seconds=3.13 bytes=286534344 before_mb=309.8 peak_mb=310.8 peak_above_mb=1.0 samples=307
+S38-MEM n=100000000 r=4194304 what="DOCCOUNT build" seconds=6.83 bytes=299558632 before_mb=276.3 peak_mb=324.6 peak_above_mb=48.3 samples=673
+S38-MEM n=100000000 r=4194304 what="reads" open_mb=305.8 peak_mb=323.1 peak_above_mb=17.3 samples=22 sections=DocArray, DocCount, DocBits sink=2013207713692
+S38-MEM-VERDICT every figure <= 320 MB above the open index

@@ -1,0 +1,1 @@
+{"id": "G10", "file": "CollectionIndex.Documents.cs", "start": "2026-12-26T17:49:33Z", "build_s": 24.5, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.Documents.cs(217,13): error S1125: Remove the unnecessary Boolean literal(s)."]}

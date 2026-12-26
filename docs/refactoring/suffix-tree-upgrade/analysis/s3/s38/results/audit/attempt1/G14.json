@@ -1,0 +1,1 @@
+{"id": "G14", "file": "CollectionIndex.cs", "start": "2026-12-26T17:50:56Z", "build_s": 26.0, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.cs(95,31): error S2325: Make 'Sections' a static property."]}

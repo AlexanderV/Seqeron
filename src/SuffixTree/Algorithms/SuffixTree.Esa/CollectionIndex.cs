@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using SuffixTree.Esa.External;
 using SuffixTree.Indexing;
 
 namespace SuffixTree.Esa;
@@ -46,14 +47,16 @@ public sealed partial class CollectionIndex
     private readonly long _separatorWidth;
     private readonly Lock _gate = new();
     private readonly Stack<StampState> _stamps = new();
+    private readonly DerivedViews? _derived;
     private DocumentLocator? _locator;
     private PackedCounts? _counts;
 
-    /// <summary>The index over <paramref name="documents"/>, the map of <paramref name="tree"/> (what <see cref="Open"/> calls; the tests of the package call it with the in-memory record table of S3.6).</summary>
-    internal CollectionIndex(EsaSuffixTree tree, DocumentMap documents, long countingBudgetBytes)
+    /// <summary>The index over <paramref name="documents"/>, the map of <paramref name="tree"/> (what <see cref="Open"/> calls; the tests of the package call it with the in-memory record table of S3.6); <paramref name="derived"/> are the derived sections that the container holds (work package S3.8), or null.</summary>
+    internal CollectionIndex(EsaSuffixTree tree, DocumentMap documents, long countingBudgetBytes, DerivedViews? derived = null)
     {
         _tree = tree;
         _map = documents;
+        _derived = derived;
         _separator = documents.Separator;
         _separatorWidth = _separator is null ? 0 : 1;
         _budget = countingBudgetBytes;
@@ -76,7 +79,7 @@ public sealed partial class CollectionIndex
         using EsaSuffixTree.WideReadScope scope = tree.EnterReaders();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(countingBudgetBytes);
         DocumentMap map = DocumentMap.Of(tree) ?? throw new ArgumentException("The tree has no record table (the DOCMAP section), so it is not a collection of documents: an in-memory tree and a container built from plain text have none. Build the container from FASTA with the record table (FastaOptions.RecordTable = true, the default), and with FastaOptions.Separator for a collection whose documents are separated.", nameof(tree));
-        return new CollectionIndex(tree, map, countingBudgetBytes);
+        return new CollectionIndex(tree, map, countingBudgetBytes, tree.File is { } file ? DerivedViews.Open(file) : null);
     }
 
     /// <summary>True for a container whose documents follow each other with nothing between them (a container of S2 with a record table): count, locate and the documents of a pattern are exact through the border filter, the walks are refused.</summary>
@@ -84,6 +87,12 @@ public sealed partial class CollectionIndex
 
     /// <summary>The separator letter between two consecutive documents, or null for a legacy container.</summary>
     public char? Separator => _separator;
+
+    /// <summary>
+    /// Which derived document sections the container holds (work package S3.8): <see cref="CollectionSections.DocArray"/> (<see cref="ListDocuments"/> reads it), <see cref="CollectionSections.DocCount"/> (<see cref="CountDocuments"/> reads it and runs no pass) and <see cref="CollectionSections.DocBits"/>
+    /// (<see cref="DocumentMap.DocumentOf(long)"/> reads it). The answers are the same with and without them; a legacy container has none. A field: it does not throw.
+    /// </summary>
+    public CollectionSections Sections => _derived?.Sections ?? CollectionSections.None;
 
     /// <summary>The document map of the container: the number, the names, the starts and the lengths of the documents, and the map between a text position and its document.</summary>
     public DocumentMap Documents => _map;
@@ -254,7 +263,7 @@ public sealed partial class CollectionIndex
     private DocumentLocator? Locator()
     {
         DocumentLocator? locator = Volatile.Read(ref _locator);
-        if (locator is not null || _documentCount > StartsCacheLimit) return locator;
+        if (locator is not null || _documentCount > StartsCacheLimit || _map.HasDocBits) return locator; // with the section DOCBITS the map answers by a rank and the cache of the starts is not built
         var built = new DocumentLocator(_map, _textLength, _separatorWidth);
         return Interlocked.CompareExchange(ref _locator, built, null) ?? built;
     }

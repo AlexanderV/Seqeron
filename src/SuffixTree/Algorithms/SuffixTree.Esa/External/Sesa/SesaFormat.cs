@@ -114,7 +114,16 @@ internal static class SesaFormat
     /// <summary>COLLECTION (format 1.2, ADR-006 section 6, work package S3.6): the text is a collection of documents with one separator letter between two consecutive documents; optional, ignored by a reader that does not know it, and it needs DOCMAP.</summary>
     internal const int KindCollection = 16;
 
-    /// <summary>The minor version of a container that has a section that format 1.2 defines (<see cref="KindCollection"/>): exactly then the writer says 2.</summary>
+    /// <summary>DOCARRAY (format 1.2, ADR-006 section 6, work package S3.8): the document of the suffix at every rank, <c>ceil(log2 r)</c> bits a rank; optional, ignored by a reader that does not know it, and it needs COLLECTION.</summary>
+    internal const int KindDocArray = 17;
+
+    /// <summary>DOCCOUNT (format 1.2, work package S3.8): the number of distinct documents of every lcp-interval at its first l-index, <c>ceil(log2 (r + 1))</c> bits a rank; optional, ignored by a reader that does not know it, and it needs COLLECTION.</summary>
+    internal const int KindDocCount = 18;
+
+    /// <summary>DOCBITS (format 1.2, work package S3.8): the rank bit vector of the starts of the documents; optional, ignored by a reader that does not know it, and it needs COLLECTION.</summary>
+    internal const int KindDocBits = 19;
+
+    /// <summary>The minor version of a container that has a section that format 1.2 defines (<see cref="KindCollection"/> and the derived sections <see cref="KindDocArray"/> to <see cref="KindDocBits"/>): exactly then the writer says 2.</summary>
     internal const int VersionMinor12 = 2;
 
     /// <summary>The bytes of zero padding that end a section of 5-byte entries (and of 10-byte pairs) inside its payload (ADR-005 section 6.1): the load of the last entry reads 8 bytes.</summary>
@@ -155,14 +164,17 @@ internal static class SesaFormat
         return false;
     }
 
-    /// <summary>Whether the section table has a section defined by format 1.2 (<see cref="KindCollection"/>): the writer says 1.2 for such a table, and a reader of this version asks a container that says 1.2 for one.</summary>
-    internal static bool HasSectionOf12(IReadOnlyList<SesaSection> sections)
+    /// <summary>Whether the section table has a section defined by format 1.2 (<see cref="KindCollection"/>, <see cref="KindDocArray"/>, <see cref="KindDocCount"/>, <see cref="KindDocBits"/>): the writer says 1.2 for such a table, and a reader of this version asks a container that says 1.2 for one.</summary>
+    internal static bool HasSectionOf12(IReadOnlyList<SesaSection> sections) => FirstSectionOf12(sections) != 0;
+
+    /// <summary>The kind of the first section of the table that format 1.2 defines, or 0 when there is none.</summary>
+    internal static int FirstSectionOf12(IReadOnlyList<SesaSection> sections)
     {
         foreach (SesaSection s in sections)
         {
-            if (s.Kind == KindCollection) return true;
+            if (s.Kind is >= KindCollection and <= KindDocBits) return s.Kind;
         }
-        return false;
+        return 0;
     }
 
     /// <summary>The LCP codec of the table (0 when there is no LCP section).</summary>

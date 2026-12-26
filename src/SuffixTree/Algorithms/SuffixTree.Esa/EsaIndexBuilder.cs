@@ -76,10 +76,15 @@ public static class EsaIndexBuilder
         WorkDirectory = options.ScratchDirectory,
         IncludePsi = options.IncludePsi,
         IncludeRmq = options.IncludeRmq,
+        DerivedSections = DerivedOf(options),
         ChildCodec = options.ChildCodec is { } codec ? (ChildCodec)(int)codec : null,
         Cancellation = cancellation,
         Progress = progress is null ? null : new ProgressSink(progress, start, ReportInterval).Report,
     };
+
+    /// <summary>The derived sections that the options ask for (work package S3.8).</summary>
+    internal static CollectionSections DerivedOf(EsaBuildOptions options)
+        => (options.IncludeDocArray ? CollectionSections.DocArray : 0) | (options.IncludeDocCount ? CollectionSections.DocCount : 0) | (options.IncludeDocBits ? CollectionSections.DocBits : 0);
 
     /// <summary>The rules that need no file: the form of the target, the values of the options and what the combination of input and options asks for.</summary>
     private static void ValidateArguments(IIndexInput input, string target, EsaBuildOptions options)
@@ -91,6 +96,14 @@ public static class EsaIndexBuilder
         if (options.Threads < 1) throw new ArgumentOutOfRangeException(nameof(options), options.Threads, $"EsaBuildOptions.Threads is {options.Threads}: it is the upper bound of the worker threads and must be at least 1 (the builder uses fewer when the memory bound allows fewer: EsaBuildResult.ThreadsUsed)");
         if (options.ChildCodec is { } codec && !Enum.IsDefined(codec)) throw new ArgumentOutOfRangeException(nameof(options), (int)codec, $"EsaBuildOptions.ChildCodec is {(int)codec}: not a member of EsaChildCodec");
         if (options.IncludeRmq && options.Resume) throw new ArgumentException("EsaBuildOptions.IncludeRmq cannot be combined with EsaBuildOptions.Resume: a resumable build does not record the RMQ section", nameof(options));
+        if (DerivedOf(options) != CollectionSections.None)
+        {
+            string names = string.Join(" and ", DerivedLayout.KindsOf(DerivedOf(options)).Select(DerivedLayout.NameOf));
+            if (options.Resume) throw new ArgumentException($"the derived sections ({names}) cannot be combined with EsaBuildOptions.Resume: a resumable build does not record them; build the container, then give it the sections with EsaDerivedSections", nameof(options));
+            FastaOptions? fasta = input switch { FastaFileInput f => f.Options, StreamInput s => s.Options, _ => null };
+            if (fasta?.Separator is null) throw new ArgumentException($"the derived sections ({names}) describe a separated collection: the input must be FASTA read with FastaOptions.Separator (a text file, a memory input, and a FASTA input without a separator have no documents that a section could map)", nameof(options));
+        }
+
         if (input is StreamInput)
         {
             if (options.Resume) throw new ArgumentException("a stream input cannot be built with EsaBuildOptions.Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));

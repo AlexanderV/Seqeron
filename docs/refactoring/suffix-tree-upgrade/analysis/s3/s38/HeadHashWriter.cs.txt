@@ -1,0 +1,23 @@
+using SuffixTree.Esa.Tests.External;
+
+namespace SuffixTree.Esa.Tests.S3.DerivedSections;
+
+/// <summary>Writes the sha256 of the 1,000 builds of HeadHashCases with the builder of the tree that this file is compiled in (the S3.7 head): one line "index TAB hash" each, to the file that S38_HASH_OUT names.</summary>
+[TestFixture]
+[Explicit("Writes the hashes of the S3.7 head for work package S3.8 (row R5 a)")]
+public class HeadHashWriter
+{
+    [Test]
+    public void WriteHashes()
+    {
+        string path = Environment.GetEnvironmentVariable("S38_HASH_OUT") ?? throw new InvalidOperationException("S38_HASH_OUT names the output file");
+        var lines = new string[HeadHashCases.Count];
+        Parallel.For(0, HeadHashCases.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            using var dir = new TempDir();
+            lines[i] = $"{i}\t{HeadHashCases.Hash(dir, i)}";
+        });
+        File.WriteAllLines(path, lines);
+        Assert.That(lines, Has.Length.EqualTo(HeadHashCases.Count));
+    }
+}

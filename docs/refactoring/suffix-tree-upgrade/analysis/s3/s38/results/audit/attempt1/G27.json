@@ -1,0 +1,1 @@
+{"id": "G27", "file": "EsaIndexBuilder.cs", "start": "2026-12-26T18:10:45Z", "build_s": 19.9, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/EsaIndexBuilder.cs(102,17): error S1125: Remove the unnecessary Boolean literal(s)."]}

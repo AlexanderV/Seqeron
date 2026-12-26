@@ -1,0 +1,1 @@
+{"id": "E18", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T17:38:49Z", "build_s": 31.1, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedSectionWriter.cs(116,67): error CS8604: Possible null reference argument for parameter 'view' in 'MappedRank.MappedRank(DocBitsView view)'."]}

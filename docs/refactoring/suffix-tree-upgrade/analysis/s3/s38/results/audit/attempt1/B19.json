@@ -1,0 +1,1 @@
+{"id": "B19", "file": "DerivedViews.cs", "start": "2026-12-26T16:50:21Z", "build_s": 31.5, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedViews.cs(267,17): error S1125: Remove the unnecessary Boolean literal(s)."]}

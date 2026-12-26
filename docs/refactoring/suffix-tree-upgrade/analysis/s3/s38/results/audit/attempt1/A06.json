@@ -1,0 +1,1 @@
+{"id": "A06", "file": "DerivedLayout.cs", "start": "2026-12-26T16:39:42Z", "build_s": 32.0, "test_s_package": 28.3, "status": "killed", "stage": "package", "by": ["TheLengthsAtTheWordsAndTheBlocks_AreCovered", "DocArray_DocCount_DocBits_EqualTheOracle", "GoldenBytes_OfEachSection"]}

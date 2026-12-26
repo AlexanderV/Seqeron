@@ -1,0 +1,2 @@
+S38-COUNT n=100000000 r=100000 patterns=60 cold_median_ns=1780600 cold_min_ns=6700 cold_max_ns=8900000 warm_median_ns=5600 sink=2032798
+S38-COUNT-VERDICT n=100000000 r=100000 cold_ns=1780600 warm_ns=5600 NOT MET

@@ -1,0 +1,1 @@
+{"id": "E21", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T17:34:14Z", "build_s": 27.8, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedSectionWriter.cs(97,74): error IDE0060: Remove unused parameter 'bitsPresent' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/style-rules/ide0060)"]}

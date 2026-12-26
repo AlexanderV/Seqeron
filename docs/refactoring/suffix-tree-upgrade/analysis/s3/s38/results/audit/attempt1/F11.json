@@ -1,0 +1,1 @@
+{"id": "F11", "file": "EsaDerivedSections.cs", "start": "2026-12-26T17:41:13Z", "build_s": 64.8, "test_s_package": 39.3, "status": "killed", "stage": "package", "by": ["ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse", "ABeyondTheStatedR_IsRefusedByName"]}

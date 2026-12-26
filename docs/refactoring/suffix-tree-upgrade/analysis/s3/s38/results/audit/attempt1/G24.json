@@ -1,0 +1,1 @@
+{"id": "G24", "file": "SesaBuilder.cs", "start": "2026-12-26T17:55:21Z", "build_s": 26.2, "test_s_package": 29.9, "status": "killed", "stage": "package", "by": ["AFailedDerivedBuild_LeavesTheTargetAndNothingElse"]}

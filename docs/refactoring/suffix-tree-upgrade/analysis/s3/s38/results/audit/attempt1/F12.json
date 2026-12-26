@@ -1,0 +1,1 @@
+{"id": "F12", "file": "EsaDerivedSections.cs", "start": "2026-12-26T17:50:11Z", "build_s": 26.9, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/EsaDerivedSections.cs(163,119): error IDE0060: Remove unused parameter 'bitsAvailable' (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/style-rules/ide0060)"]}
