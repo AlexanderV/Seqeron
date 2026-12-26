@@ -52,8 +52,9 @@ public static partial class ComparativeGenomics
     {
         /// <summary>
         /// The word-seeded <c>blastp</c> search (<see cref="BlastProteinSearch"/>: two-hit ungapped and gapped X-drop extension)
-        /// selects the subjects, and each gets the optimal Smith-Waterman local alignment: <c>blastp -use_sw_tback</c>, the
-        /// final alignment Moreno-Hagelsieb &amp; Latimer (2008) recommend. As there, a subject with several seeded HSPs gets every
+        /// selects the subjects, and each gets the optimal Smith-Waterman local alignment
+        /// (<see cref="BlastProteinSearch.Options.SmithWatermanTraceback"/>): <c>blastp -use_sw_tback</c>, the final alignment
+        /// Moreno-Hagelsieb &amp; Latimer (2008) recommend. As there, a subject with several preliminary HSPs gets every
         /// significant non-overlapping alignment, otherwise one.
         /// </summary>
         BlastpSmithWaterman,
@@ -85,10 +86,10 @@ public static partial class ComparativeGenomics
     /// statistics (<c>-comp_based_stats</c> 1, 2 or 3; BLASTP default 2) the matrix of the pair is rescaled or adjusted to the two
     /// compositions and the subject SEG-filtered unless nearly identical to the query, and the composition-adjusted score must
     /// pass the Karlin-Altschul cut-off with effective lengths before the traceback.</para>
-    /// <para>The query is not SEG-filtered (<c>-seg no</c>, the <c>blastp</c> default). Moreno-Hagelsieb &amp; Latimer (2008)
-    /// recommend soft masking (<c>-seg yes -soft_masking true</c>: low-complexity words are not seeded, alignments use the
-    /// unmasked query), which <see cref="BlastProteinSearch"/> does not offer; it affects seeding only, so it cannot change the
-    /// alignments of <see cref="ProteinSearchAlgorithm.Exhaustive"/>. <c>-max_target_seqs</c> is not applied: every subject is
+    /// <para>By default the query is not SEG-filtered (<c>-seg no</c>, the <c>blastp</c> default). With
+    /// <paramref name="softMasking"/> the search is <c>-seg yes -soft_masking true</c>: low-complexity words of the query are
+    /// not seeded, extensions, statistics and alignments use the unmasked query; it affects seeding only, so it does not apply
+    /// to <see cref="ProteinSearchAlgorithm.Exhaustive"/>. <c>-max_target_seqs</c> is not applied: every subject is
     /// kept.</para>
     /// </summary>
     /// <param name="queries">Proteins to search (<see cref="Gene.Sequence"/> = amino acids; genes without a sequence are skipped).</param>
@@ -96,6 +97,8 @@ public static partial class ComparativeGenomics
     /// <param name="maxEValue">Hits with a larger E-value are dropped (BLAST default 10).</param>
     /// <param name="compositionBasedStatistics"><c>-comp_based_stats</c> (default 2; None = plain BLOSUM62).</param>
     /// <param name="algorithm">Search algorithm (default: seeded <c>blastp</c> with Smith-Waterman final alignment).</param>
+    /// <param name="softMasking">SEG soft masking of the query (<c>-seg yes -soft_masking true</c>; default off, as
+    /// <c>blastp</c>).</param>
     /// <returns>The hits, grouped by query in input order and sorted by decreasing bit score (ties: database order).</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Unknown composition-based statistics mode or algorithm, or
@@ -105,7 +108,8 @@ public static partial class ComparativeGenomics
         IReadOnlyList<Gene> database,
         double maxEValue = DefaultSearchMaxEValue,
         BlastCompositionAdjustment.Mode compositionBasedStatistics = DefaultProteinCompositionBasedStats,
-        ProteinSearchAlgorithm algorithm = ProteinSearchAlgorithm.BlastpSmithWaterman)
+        ProteinSearchAlgorithm algorithm = ProteinSearchAlgorithm.BlastpSmithWaterman,
+        bool softMasking = false)
     {
         ArgumentGuard.ThrowIfNotPositive(maxEValue);
         ArgumentNullException.ThrowIfNull(queries);
@@ -113,7 +117,8 @@ public static partial class ComparativeGenomics
         ThrowIfUnknownMode(compositionBasedStatistics);
         ThrowIfUnknownAlgorithm(algorithm);
 
-        return SearchProteins(queries, database, maxEValue, compositionBasedStatistics, algorithm, effectiveDatabaseLength: null);
+        return SearchProteins(
+            queries, database, maxEValue, compositionBasedStatistics, algorithm, softMasking, effectiveDatabaseLength: null);
     }
 
     // effectiveDatabaseLength: -dbsize (blastall -z); null = the length of the database.
@@ -123,10 +128,64 @@ public static partial class ComparativeGenomics
         double maxEValue,
         BlastCompositionAdjustment.Mode compositionBasedStatistics,
         ProteinSearchAlgorithm algorithm,
+        bool softMasking,
         long? effectiveDatabaseLength)
     {
         var targets = database.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
         long databaseLength = effectiveDatabaseLength ?? targets.Sum(g => (long)g.Sequence!.Length);
+        var searched = queries.Where(q => !string.IsNullOrEmpty(q.Sequence));
+        if (algorithm == ProteinSearchAlgorithm.Exhaustive)
+            return SearchExhaustively(searched, targets, maxEValue, compositionBasedStatistics, databaseLength);
+
+        return SearchSeeded(searched, targets, new BlastProteinSearch.Options
+        {
+            CompositionBasedStatistics = compositionBasedStatistics,
+            MaxEValue = maxEValue,
+            MaxTargetSequences = int.MaxValue,
+            EffectiveDatabaseLength = databaseLength > 0 ? databaseLength : null,
+            SmithWatermanTraceback = algorithm == ProteinSearchAlgorithm.BlastpSmithWaterman,
+            SegFilterQuery = softMasking,
+            SoftMasking = softMasking,
+        });
+    }
+
+    private static IReadOnlyList<HomologyHit> SearchSeeded(
+        IEnumerable<Gene> queries, List<Gene> targets, BlastProteinSearch.Options options)
+    {
+        var database = new BlastProteinSearch.Database(targets.Select(g => g.Sequence!).ToList());
+        return queries
+            .SelectMany(query => database.Search(query.Sequence!, options)
+                .OrderByDescending(h => h.BitScore)
+                .ThenBy(h => h.SubjectIndex) // stable: the HSPs of one pair keep BLAST's order
+                .Select(h => Pair(
+                    query, targets[h.SubjectIndex], h.BitScore, h.EValue,
+                    h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd,
+                    CountIdentities(h.AlignedQuery, h.AlignedSubject), h.Columns)))
+            .ToList();
+    }
+
+    // BLAST compares the input letters (U-U and X-X are identities, J against O is not). Hit.Identities is counted on the
+    // scoring alphabet, where J, O, U and X are one symbol.
+    private static int CountIdentities(string alignedQuery, string alignedSubject)
+    {
+        int identities = 0;
+        for (int i = 0; i < alignedQuery.Length; i++)
+        {
+            if (alignedQuery[i] == alignedSubject[i])
+                identities++;
+        }
+
+        return identities;
+    }
+
+    // Every pair aligned as blastp -use_sw_tback aligns a subject whose seeding found several HSPs, without the seeding.
+    private static IReadOnlyList<HomologyHit> SearchExhaustively(
+        IEnumerable<Gene> queries,
+        List<Gene> targets,
+        double maxEValue,
+        BlastCompositionAdjustment.Mode compositionBasedStatistics,
+        long databaseLength)
+    {
         var statistics = BlastStatistics.GetBlosum62GappedParameters();
         var spouge = BlastStatistics.GetBlosum62SpougeParameters();
         // BlastHitSavingParametersUpdate: comp_based_stats 2 and 3 stretch the preliminary E-value cut-off by 5.
@@ -134,51 +193,17 @@ public static partial class ComparativeGenomics
             ? 5 * maxEValue
             : maxEValue;
 
-        BlastProteinSearch.Database? seeded = algorithm == ProteinSearchAlgorithm.Exhaustive
-            ? null
-            : new BlastProteinSearch.Database(targets.Select(g => g.Sequence!).ToList());
-        // -use_sw_tback: the seeded preliminary search (matrix not yet adjusted, preliminary E-value) selects the subjects.
-        var seededOptions = new BlastProteinSearch.Options
-        {
-            CompositionBasedStatistics = algorithm == ProteinSearchAlgorithm.Blastp
-                ? compositionBasedStatistics
-                : BlastCompositionAdjustment.Mode.None,
-            MaxEValue = algorithm == ProteinSearchAlgorithm.Blastp ? maxEValue : preliminaryEValue,
-            MaxTargetSequences = int.MaxValue,
-            EffectiveDatabaseLength = databaseLength > 0 ? databaseLength : null,
-        };
-
         var hits = new List<HomologyHit>();
         foreach (var query in queries)
         {
-            if (string.IsNullOrEmpty(query.Sequence))
-                continue;
-
-            int queryLength = query.Sequence.Length;
-            var seededHits = seeded?.Search(query.Sequence, seededOptions);
-            if (algorithm == ProteinSearchAlgorithm.Blastp)
-            {
-                hits.AddRange(seededHits!
-                    .OrderByDescending(h => h.BitScore)
-                    .ThenBy(h => h.SubjectIndex) // stable: the HSPs of one pair keep BLAST's order
-                    .Select(h => Pair(
-                        query, targets[h.SubjectIndex], h.BitScore, h.EValue,
-                        h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, h.Identities, h.Columns)));
-                continue;
-            }
-
-            // Subjects with their number of seeded HSPs (unknown = several for the exhaustive search).
-            var subjects = seededHits is null
-                ? Enumerable.Range(0, targets.Count).Select(i => (Index: i, Several: true))
-                : seededHits.GroupBy(h => h.SubjectIndex).OrderBy(g => g.Key).Select(g => (Index: g.Key, Several: g.Count() > 1));
+            int queryLength = query.Sequence!.Length;
             var redo = new BlastCompositionRedo.ProteinQuery(query.Sequence, compositionBasedStatistics);
             bool Significant(double score) =>
                 BlastStatistics.EValue(score, statistics, queryLength, databaseLength, targets.Count) < maxEValue;
 
             var queryHits = new List<HomologyHit>();
-            foreach (var (index, several) in subjects)
+            foreach (var target in targets)
             {
-                var target = targets[index];
                 var preliminary = redo.Preliminary(target.Sequence!);
                 if (preliminary.Score <= 0 ||
                     BlastStatistics.SpougeEValue(
@@ -187,13 +212,7 @@ public static partial class ComparativeGenomics
                     continue;
                 }
 
-                // Blast_RedoOneMatchSmithWaterman: further alignments only when the preliminary search found several HSPs.
-                IReadOnlyList<BlastCompositionRedo.ProteinAlignmentResult> alignments;
-                if (several)
-                    alignments = redo.AlignAll(target.Sequence, preliminary, Significant);
-                else
-                    alignments = redo.Align(target.Sequence, preliminary, Significant) is { } only ? [only] : [];
-                foreach (var a in alignments)
+                foreach (var a in redo.AlignAll(target.Sequence, preliminary, Significant))
                 {
                     double eValue = BlastStatistics.SpougeEValue(a.Score, spouge, queryLength, target.Sequence.Length, databaseLength);
                     if (eValue > maxEValue)
@@ -209,20 +228,20 @@ public static partial class ComparativeGenomics
         }
 
         return hits;
+    }
 
-        static HomologyHit Pair(Gene query, Gene target, double bitScore, double eValue,
-            int queryStart, int queryEnd, int subjectStart, int subjectEnd, int identities, int columns)
+    private static HomologyHit Pair(Gene query, Gene target, double bitScore, double eValue,
+        int queryStart, int queryEnd, int subjectStart, int subjectEnd, int identities, int columns)
+    {
+        int querySpan = queryEnd - queryStart + 1;
+        int subjectSpan = subjectEnd - subjectStart + 1;
+        return new HomologyHit(
+            query.Id, target.Id, bitScore, eValue, query.Sequence!.Length, target.Sequence!.Length,
+            querySpan, subjectSpan, querySpan, subjectSpan, identities, columns)
         {
-            int querySpan = queryEnd - queryStart + 1;
-            int subjectSpan = subjectEnd - subjectStart + 1;
-            return new HomologyHit(
-                query.Id, target.Id, bitScore, eValue, query.Sequence!.Length, target.Sequence!.Length,
-                querySpan, subjectSpan, querySpan, subjectSpan, identities, columns)
-            {
-                QueryStart = queryStart,
-                SubjectStart = subjectStart,
-            };
-        }
+            QueryStart = queryStart,
+            SubjectStart = subjectStart,
+        };
     }
 
     /// <summary>
@@ -315,8 +334,7 @@ public static partial class ComparativeGenomics
     /// the port of the BLAST procedure that also computes ANIb (<see cref="CalculateANI"/>): query lookup table, scan and
     /// ungapped extension, preliminary and traceback gapped extension over the packed record, containment and endpoint
     /// culling. Residual differences from BLAST+ 2.12.0 (docs/algorithms/Comparative_Genomics/Average_Nucleotide_Identity.md):
-    /// a query with ambiguity codes other than N keeps the ungapped λ and K of an unambiguous query (BLAST+ computes them
-    /// from the query composition).
+    /// the ungapped λ and K (gap trigger, ungapped X-drop) are those of the query composition, as BLAST+ computes them.
     /// </summary>
     /// <param name="queries">Genes to search (<see cref="Gene.Sequence"/> = nucleotides; genes without a sequence are skipped).</param>
     /// <param name="database">Genes searched.</param>
@@ -419,8 +437,9 @@ public static partial class ComparativeGenomics
     /// Orthologs as <b>reciprocal best hits of protein alignments</b>, the criterion of Moreno-Hagelsieb &amp; Latimer (2008):
     /// hits ranked by bit score, then by E-value; E-value ≤ 1×10⁻⁶; the alignment covering at least 50% of one of the two
     /// proteins; recommended final Smith-Waterman alignment. Alignments come from <see cref="SearchProteinHits"/>, by default
-    /// the seeded <c>blastp</c> search with Smith-Waterman final alignment and BLASTP's composition-based statistics
-    /// (<c>-use_sw_tback -comp_based_stats 2</c>; see there for soft masking). Equal bit score and E-value are resolved by ordinal gene id.
+    /// the seeded <c>blastp</c> search with soft masking, Smith-Waterman final alignment and BLASTP's composition-based statistics
+    /// (<c>-seg yes -soft_masking true -use_sw_tback -comp_based_stats 2</c>; the authors' <c>-F "m S" -s T</c>). Equal bit
+    /// score and E-value are resolved by ordinal gene id.
     /// </summary>
     /// <param name="genome1Genes">Proteome 1 (<see cref="Gene.Sequence"/> = amino acids).</param>
     /// <param name="genome2Genes">Proteome 2.</param>
@@ -428,6 +447,8 @@ public static partial class ComparativeGenomics
     /// <param name="minCoverage">Minimum aligned fraction of at least one of the two proteins (default 0.5).</param>
     /// <param name="compositionBasedStatistics"><c>-comp_based_stats</c> (default 2; None = plain BLOSUM62).</param>
     /// <param name="algorithm">Search algorithm (see <see cref="ProteinSearchAlgorithm"/>).</param>
+    /// <param name="softMasking">SEG soft masking of the query (default on, as recommended by the authors; no effect with
+    /// <see cref="ProteinSearchAlgorithm.Exhaustive"/>).</param>
     /// <returns>Reciprocal pairs. Identity = identities / alignment columns, AlignmentLength = columns,
     /// Coverage = the larger of the two aligned fractions.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
@@ -440,7 +461,8 @@ public static partial class ComparativeGenomics
         double maxEValue = DefaultRbhMaxEValue,
         double minCoverage = DefaultMinCoverage,
         BlastCompositionAdjustment.Mode compositionBasedStatistics = DefaultProteinCompositionBasedStats,
-        ProteinSearchAlgorithm algorithm = ProteinSearchAlgorithm.BlastpSmithWaterman)
+        ProteinSearchAlgorithm algorithm = ProteinSearchAlgorithm.BlastpSmithWaterman,
+        bool softMasking = true)
     {
         ArgumentGuard.ThrowIfNotPositive(maxEValue);
         ArgumentGuard.ThrowIfNotFraction(minCoverage);
@@ -453,8 +475,8 @@ public static partial class ComparativeGenomics
         ThrowIfUnknownAlgorithm(algorithm);
 
         return FindOrthologsFromHits(
-            SearchProteinHits(genome1Genes, genome2Genes, maxEValue, compositionBasedStatistics, algorithm),
-            SearchProteinHits(genome2Genes, genome1Genes, maxEValue, compositionBasedStatistics, algorithm),
+            SearchProteinHits(genome1Genes, genome2Genes, maxEValue, compositionBasedStatistics, algorithm, softMasking),
+            SearchProteinHits(genome2Genes, genome1Genes, maxEValue, compositionBasedStatistics, algorithm, softMasking),
             maxEValue,
             minCoverage);
     }
@@ -543,8 +565,9 @@ public static partial class ComparativeGenomics
         /// <summary>
         /// The built-in search of <see cref="FindInParanoidGroups"/> (InParanoid <c>$blast_two_passes</c>, default on):
         /// pass 1 selects the pairs that reach <see cref="BitScoreCutoff"/> with unconditional compositional matrix adjustment
-        /// (<c>-C3</c>); pass 2 aligns those pairs with no adjustment and no filter (<c>-C0 -FF</c>) and supplies the scores and
-        /// lengths. Off = InParanoid's one-pass search (BLASTP default <c>-C2</c>). Not used for precomputed hits.
+        /// and SEG soft masking (<c>-C3 -F"m S"</c>); pass 2 aligns those pairs with no adjustment and no filter
+        /// (<c>-C0 -FF</c>) and supplies the scores and lengths. Off = InParanoid's one-pass search (BLASTP default <c>-C2</c>,
+        /// soft masked: <c>-F"m S"</c>). Not used for precomputed hits.
         /// </summary>
         public bool TwoPassBlast { get; init; } = true;
 
@@ -593,9 +616,8 @@ public static partial class ComparativeGenomics
     /// searches (A→B, B→A, A→A, B→B) with InParanoid 4.1's BLAST settings (<see cref="InParanoidOptions.TwoPassBlast"/>).
     /// As InParanoid, the database size of the E-values is 5,000,000 (<c>blastall -z</c>), every subject is kept
     /// (<c>-v</c>, <c>-b</c>) and the non-overlapping HSPs of a pair are summed (<see cref="CombineHighScoringPairs"/>). The
-    /// search is <see cref="BlastProteinSearch"/> (BLAST+ procedure), not legacy <c>blastall</c>, and the query is not
-    /// soft-masked (<c>-F "m S"</c> is not offered by it). To use BLASTP output, pass the hits to
-    /// <see cref="FindInParanoidGroupsFromHits"/>.
+    /// search is <see cref="BlastProteinSearch"/> (BLAST+ procedure), not legacy <c>blastall</c>. To use BLASTP output, pass
+    /// the hits to <see cref="FindInParanoidGroupsFromHits"/>.
     /// </summary>
     /// <param name="speciesA">Proteome A (amino-acid <see cref="Gene.Sequence"/>, unique ids; order = FASTA order).</param>
     /// <param name="speciesB">Proteome B.</param>
@@ -639,15 +661,17 @@ public static partial class ComparativeGenomics
     private static IReadOnlyList<HomologyHit> InParanoidSearch(
         IReadOnlyList<Gene> queries, IReadOnlyList<Gene> database, InParanoidOptions options)
     {
-        IReadOnlyList<HomologyHit> Run(IReadOnlyList<Gene> q, IReadOnlyList<Gene> db, BlastCompositionAdjustment.Mode mode) =>
+        IReadOnlyList<HomologyHit> Run(
+            IReadOnlyList<Gene> q, IReadOnlyList<Gene> db, BlastCompositionAdjustment.Mode mode, bool softMasking) =>
             CombineHighScoringPairs(
-                SearchProteins(q, db, DefaultSearchMaxEValue, mode, options.SearchAlgorithm, InParanoidEffectiveDatabaseLength),
+                SearchProteins(
+                    q, db, DefaultSearchMaxEValue, mode, options.SearchAlgorithm, softMasking, InParanoidEffectiveDatabaseLength),
                 options.BitScoreCutoff);
 
         if (!options.TwoPassBlast)
-            return Run(queries, database, DefaultProteinCompositionBasedStats);
+            return Run(queries, database, DefaultProteinCompositionBasedStats, softMasking: true);
 
-        var selected = Run(queries, database, BlastCompositionAdjustment.Mode.Unconditional)
+        var selected = Run(queries, database, BlastCompositionAdjustment.Mode.Unconditional, softMasking: true)
             .Where(h => h.BitScore >= options.BitScoreCutoff)
             .ToLookup(h => h.QueryId, h => h.SubjectId, StringComparer.Ordinal);
 
@@ -657,7 +681,9 @@ public static partial class ComparativeGenomics
         {
             var subjects = selected[query.Id].ToHashSet(StringComparer.Ordinal);
             if (subjects.Count > 0)
-                hits.AddRange(Run([query], database.Where(g => subjects.Contains(g.Id)).ToList(), BlastCompositionAdjustment.Mode.None));
+                hits.AddRange(Run(
+                    [query], database.Where(g => subjects.Contains(g.Id)).ToList(), BlastCompositionAdjustment.Mode.None,
+                    softMasking: false));
         }
 
         return hits;

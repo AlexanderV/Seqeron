@@ -89,48 +89,16 @@ public static partial class BlastCompositionRedo
         }
 
         /// <summary>
-        /// The optimal local alignment with <paramref name="subject"/> under the pair's matrix; null when the matrix cannot be
-        /// built (no standard residue left), the score is not positive or <paramref name="isSignificant"/> rejects it.
-        /// </summary>
-        /// <param name="subject">Subject protein.</param>
-        /// <param name="preliminary">The <see cref="Preliminary"/> alignment of the pair (stands for BLAST's preliminary HSP in the
-        /// near-identity test that switches the SEG filter off).</param>
-        /// <param name="isSignificant">The cut-off on the Smith-Waterman score (BLOSUM62 units), applied before the traceback.</param>
-        public ProteinAlignmentResult? Align(string subject, ProteinAlignmentResult preliminary, Func<double, bool> isSignificant)
-        {
-            ArgumentNullException.ThrowIfNull(subject);
-            ArgumentNullException.ThrowIfNull(isSignificant);
-            if (!Prepare(subject, preliminary, out var original, out var data))
-                return null;
-
-            // Blast_RedoOneMatchSmithWaterman: successive local alignments, the earlier ones forbidden (Waterman & Eggert). A later
-            // alignment has no higher Smith-Waterman score than an earlier one, so it can outrank the first only when the X-drop
-            // traceback of an earlier one stayed below its Smith-Waterman score; otherwise the first alignment is final.
-            List<(int Start, int End)>?[]? forbidden = null;
-            ProteinAlignmentResult? best = null;
-            while (true)
-            {
-                if (Next(original, data, forbidden, isSignificant, best?.Score) is not { } next)
-                    return best;
-
-                if (best is null || next.Alignment.Score > best.Value.Score)
-                    best = next.Alignment;
-                if (best.Value.Score >= next.SmithWatermanScore)
-                    return best;
-
-                Forbid(next.Alignment, ref forbidden);
-            }
-        }
-
-        /// <summary>
         /// Every significant local alignment with <paramref name="subject"/>, each one forbidding the aligned ranges to the later
         /// ones (Waterman &amp; Eggert), as <c>blastp -use_sw_tback</c> reports the HSPs of a subject for which its seeding found
         /// several preliminary HSPs (<c>Blast_RedoOneMatchSmithWaterman</c>); contained alignments are removed
         /// (<c>s_HitlistReapContained</c>).
         /// </summary>
         /// <param name="subject">Subject protein.</param>
-        /// <param name="preliminary">As for <see cref="Align"/>.</param>
-        /// <param name="isSignificant">As for <see cref="Align"/>; the search stops at the first alignment that fails it.</param>
+        /// <param name="preliminary">The <see cref="Preliminary"/> alignment of the pair (stands for BLAST's preliminary HSP in the
+        /// near-identity test that switches the SEG filter off).</param>
+        /// <param name="isSignificant">The cut-off on the Smith-Waterman score (BLOSUM62 units), applied before the traceback;
+        /// the search stops at the first alignment that fails it.</param>
         /// <returns>The alignments by decreasing score.</returns>
         public IReadOnlyList<ProteinAlignmentResult> AlignAll(
             string subject, ProteinAlignmentResult preliminary, Func<double, bool> isSignificant)
@@ -150,7 +118,7 @@ public static partial class BlastCompositionRedo
 
             List<(int Start, int End)>?[]? forbidden = null;
             var found = new List<(ProteinAlignmentResult Alignment, List<byte> Operations)>();
-            while (Next(original, data, forbidden, isSignificant, best: null) is { } next)
+            while (Next(original, data, forbidden, isSignificant) is { } next)
             {
                 found.Add((next.Alignment, next.Operations));
                 if (!severalHsps)
@@ -212,13 +180,13 @@ public static partial class BlastCompositionRedo
                 _mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, _workspace!, out _, out _) == 0;
         }
 
-        private (ProteinAlignmentResult Alignment, double SmithWatermanScore, List<byte> Operations)? Next(
-            byte[] original, byte[] data, List<(int Start, int End)>?[]? forbidden, Func<double, bool> isSignificant, double? best)
+        private (ProteinAlignmentResult Alignment, List<byte> Operations)? Next(
+            byte[] original, byte[] data, List<(int Start, int End)>?[]? forbidden, Func<double, bool> isSignificant)
         {
             int open = ProteinAligner.DefaultGapOpen * _scale, ext = ProteinAligner.DefaultGapExtend * _scale;
             var (score, sEnd, qEnd) = SmithWatermanScoreOnly(data, _query, _matrix, open, ext, forbidden);
             double swScore = score / (double)_scale;
-            if (score <= 0 || swScore <= best || !isSignificant(swScore))
+            if (score <= 0 || !isSignificant(swScore))
                 return null;
 
             var (sStart, qStart) = SmithWatermanFindStart(data, _query, _matrix, open, ext, sEnd, qEnd, score, forbidden);
@@ -248,7 +216,7 @@ public static partial class BlastCompositionRedo
             }
 
             return (new ProteinAlignmentResult(found / (double)_scale, qStart, qStart + queryExtent - 1,
-                sStart, sStart + subjectExtent - 1, identities, ops.Count), swScore, ops);
+                sStart, sStart + subjectExtent - 1, identities, ops.Count), ops);
         }
     }
 
