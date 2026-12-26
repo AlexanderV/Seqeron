@@ -314,11 +314,22 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Reproduced MACS3 behaviour: `filter_dup_i4` keeps the first element of an array unconditionally (`--keep-dup 0` leaves one tag per strand and chromosome), `filter_dup_lr` the first of every run (one fragment per distinct pair); `sample_percent` casts the percentage to float32 and cuts with `int(round(n * f, 5))` (numpy `RandomState` for single-end, `RandomState(MT19937(SeedSequence(seed)))` for paired-end); `pileup` lists single-end chromosomes in dict insertion order and paired-end sorted, `-B` uses d = 2 x extsize split `d // 2` / `d - d // 2`; `bdgopt apply_func` does not merge rows, `p2q` does; `cmbreps` uses `chisq_logp_e(2 sum / log10(e), 2n)` with a Python-double `LOG10_E`; `bdgdiff` stores `(previous breakpoint, scores of the segment ending at the next breakpoint)` per row and `call_peaks` reads flagged row i as `pos[i-1]..pos[i]` (identical in MACS2), the first row starts at 0; `ScoreTrack.py` `LOG10_E` is a double although annotated `cython.float` (the float value changes the last bit of one oracle score).
 - Oracle: `macs3_commands_oracle.jsonl.gz` (generator `macs3_commands_simulate.py`, inputs stored once by hash): 102 runs of the installed `macs3` 3.1.0 CLI (black box) plus MACS3 3.0.2 built from the PyPI sdist for p2q; filterdup 20, randsample 11, predictd 10, pileup 8, bdgdiff 12, bdgopt 27 + p2q 3, cmbreps 11.
 - Library result: every case equal (text byte for byte; bdgdiff scores at the printed `%.6g`).
-- Open: `macs3 callvar` (`--fermi off|auto|on`) is not implemented (DOABLE, B15.md R3-A3 sub-item A3.5).
+- Open (superseded): `macs3 callvar` was added afterwards (10c4); `--fermi auto|on` stays DOABLE.
 
 ## Change History
 
 - **2026-12-26 (B15 audit R3-A3)**: `filterdup`, `randsample`, `predictd`, `pileup`, `bdgopt`, `cmbreps`, `bdgdiff` (`MacsCommands` API + 7 MCP tools); MACS3 3.1.0 `p2q` regression recorded.
+
+## 10c4. Audit R3-A3.5 (B15): `callvar` (`--fermi off`), `samtools calmd` MD tags
+
+- Sources opened: MACS3 3.1.0 `Commands/callvar_cmd.py`, `Signal/{PosReadsInfo,VariantStat,PeakVariants,RACollection,ReadAlignment}.py`, `IO/BAM.py` (`get_reads_in_region`, `__fw_binary_parse`), MACS3 3.0.2 sdist (the same `fix_indels` text), `MACS3/fermi-lite` (read, not ported), htslib `bam_md.c` (`bam_fillmd1_core`), `macs3 callvar --help`.
+- Oracle: `macs3_callvar_oracle.jsonl.gz` (generator `macs3_callvar_simulate.py`): 74 `macs3 callvar --fermi off` runs of the installed 3.1.0 CLI on simulated libraries (BAM from `samtools sort` + `calmd` + `index`, SAM text of the same BAM for the library), 3 `samtools calmd` MD cases and one recorded macs3 multi-chromosome defect count.
+- Reproduced MACS3 behaviour: single-precision options and statistics (`-Q`, `--top2alleles-mratio`, `--max-ar`, BIC, AR), integer truncation of `-g`/`-G`, GQ and PL; `str(bytes)` anchor of `fix_indels` (anchor base two positions to the left, `b` / `'` at the first two); always-true `top1isreference` method test; odd-length `=` padding; first-read-past-the-peak scan stop; previous-read duplicate cap; a read without MD / SEQ `*` / `=` base skips the peak; control header lacking the chromosome skips the peak; VCF text with Python `%.2f`.
+- MACS3 3.1.0 defects not copied: (1) `get_reads_in_region` never compares the chromosome of a record, so a BAM block that holds several chromosomes yields reads of the neighbours (macs3 113 / 347 / 311 variants against 39 / 41 / 36 from per-chromosome BAMs on 3 simulated datasets); the library takes the peak's chromosome only and equals the per-chromosome macs3 concatenation; (2) N-operation reads shorten the rebuilt reference and macs3 dies with IndexError, the library throws `FormatException`.
+- Not provided (DOABLE): `--fermi auto|on` (fermi-lite assembly), binary BAM input (B27).
+- Library result: every non-error oracle case equal (VCF data rows byte for byte), every macs3 failure matched by an exception, 3 MD cases equal to `samtools calmd`.
+
+- **2026-12-26 (B15 audit R3-A3.5)**: `macs3 callvar --fermi off` (`CallVariantsInPeaks`, `FormatVariantsAsVcf`, `AddMdTags`) + MCP `call_variants_in_peaks`.
 - **2026-12-26 (B15 audit R3-A2)**: `callpeak -f ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE` parsers and the BAMPE rule on SAM text (`ParseSamFragments`).
 - **2026-12-26 (B15 audit R3-A1)**: `callpeak --ratio` (`ScalingRatio`) and `--SPMR` (`Spmr`).
 - **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.

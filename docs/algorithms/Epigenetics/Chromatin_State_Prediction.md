@@ -203,8 +203,7 @@ intervals that did not come from a parser. All are checked against the files mac
 regression:** `BedGraph.p2q` (also in the 3.0.3 and master sources) has the rank update `# k += l` commented out, so `bdgopt -m p2q` returns p - log10(N) instead of the
 Benjamini-Hochberg q-value; the implementation keeps the rank (MACS2 2.2.9.1 and MACS3 3.0.0-3.0.2, verified on MACS3 3.0.2). `bdgdiff` reproduces MACS3's pairing of a flagged
 row with the preceding segment (also in MACS2). MCP: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`,
-`combine_bedgraph_replicates`, `differential_peaks`. Not provided: `macs3 callvar` (needs the BAM reader of B27 or a SAM-text equivalent, the read-level genotype model
-and, for `--fermi auto|on`, a port of fermi-lite; left DOABLE, see B15.md row R3-A3).
+`combine_bedgraph_replicates`, `differential_peaks`. *callvar (R3-A3.5).* `CallVariantsInPeaks` is `macs3 callvar --fermi off` (SAPPER) on coordinate-sorted SAM text with MD tags (`AddMdTags` computes them from reference sequences exactly as `samtools calmd`): per peak the reads overlapping it (FLAG 4/256/512/2048 dropped, paired reads need FLAG 2 without 8, MAPQ 0/255 dropped, at most `-D` identical consecutive reads, top 5 % by edit count removed) rebuild the reference from CIGAR + MD, every position collects treatment and control allele counts with Phred base qualities (`-Q`), the two top alleles are scored by four binomial-quality likelihood models (homozygous major / minor, heterozygous without / with allele preference by greedy EM) with a BIC penalty, and the best model's genotype is reported if its genotype quality passes `-g` / `-G`; neighbouring deletions are merged and anchored as `fix_indels` does (including its `str(bytes)` anchor quirk). `FormatVariantsAsVcf` writes the macs3 VCF. Checked against macs3 3.1.0 on 74 simulated runs (`macs3_callvar_oracle.jsonl.gz`). MACS3 defects not copied: the BAM reader returns reads of neighbouring chromosomes from a shared BGZF block (the port reads the peak's chromosome only), and N-operation reads that shorten the rebuilt reference crash macs3 (the port throws `FormatException`). MCP: `call_variants_in_peaks`. Not provided (DOABLE): `--fermi auto|on` (fermi-lite local assembly; `auto` equals the implemented path for peaks without an indel or a reference-biased 0/1 variant) and binary BAM input (B27).
 
 *HMMRATAC (R2-A3.6).* `CallHmmRatac` is `macs3 hmmratac` (Tarbell & Liu 2019, NAR 47:e91) on BEDPE fragments (`ReadInterval` / `ParsedReads`) or fragment-file
 records (`ParseFragFragments`, count-weighted `PETrackII`, `Barcodes`, `MaxCount`). Steps, each equal to MACS3 3.1.0: `--remove-dup` and blacklist
@@ -372,7 +371,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 
 ## MCP exposure
 
-MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`; sibling MACS3 commands: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`, `combine_bedgraph_replicates`, `differential_peaks` (with `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
+MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`; sibling MACS3 commands: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`, `combine_bedgraph_replicates`, `differential_peaks`, `call_variants_in_peaks` (with `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
 
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
 

@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **187 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **195 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (187)
+## Tools (195)
 
 | Tool | Description |
 |------|-------------|
@@ -35,6 +35,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
+| `call_variants_in_peaks` | MACS3 callvar (--fermi off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
 | `can_pair` | Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble). |
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |

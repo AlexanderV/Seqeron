@@ -763,6 +763,63 @@ public partial class AnnotationTools
             .Select(r => new RefinedSummitDto(r.Chromosome, r.Position, r.Name, r.Score)).ToList();
     }
 
+    /// <summary>Variants inside peak regions from SAM alignments (MACS3 callvar, --fermi off).</summary>
+    [McpServerTool(Name = "call_variants_in_peaks", Title = "Epigenetics — Call Variants in Peaks (MACS3 callvar)", ReadOnly = true)]
+    [Description("macs3 callvar (SAPPER) with --fermi off: SNVs and small indels inside peak regions from coordinate-sorted SAM text (treatment and optional control). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). Verified against macs3 3.1.0 on 74 simulated runs (option sweeps and edge cases) (rows identical). Not ported: --fermi auto|on (local fermi-lite assembly); reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
+    public static CallVariantsInPeaksResult CallVariantsInPeaks(
+        [Description("Peak rows: 'chrom start end' per line (BED, 0-based half-open; further columns ignored)")] string peaks,
+        [Description("Treatment alignments as SAM text with @SQ header lines, coordinate sorted, MD tags unless references are given")] string treatmentSam,
+        [Description("Control alignments as SAM text (-c); omit for none")] string? controlSam = null,
+        [Description("Reference sequences; when given the MD tags of both SAM inputs are computed from them (samtools calmd)")] IReadOnlyList<ReferenceSequenceDto>? references = null,
+        [Description("Minimum base quality (-Q); default 20")] int minBaseQuality = 20,
+        [Description("Maximum duplicate reads kept per position/strand/CIGAR (-D); default 1")] int maxDuplicates = 1,
+        [Description("Minimum genotype quality of a heterozygous call (-g, truncated to an integer); default 0")] double minHeterozygousGenotypeQuality = 0,
+        [Description("Minimum genotype quality of a homozygous call (-G, truncated to an integer); default 0")] double minHomozygousGenotypeQuality = 0,
+        [Description("Minimum top2/top1 allele count ratio for a heterozygous call (--top2alleles-mratio); default 0.8")] double top2AllelesMinRatio = 0.8,
+        [Description("Minimum alternative allele count (--altallele-count); default 2")] int minAlternativeAlleleCount = 2,
+        [Description("Maximum allele ratio of the major allele in a heterozygous call (--max-ar); default 0.95")] double maxAlleleRatio = 0.95,
+        [Description("Include the VCF header in vcf; default true")] bool includeVcfHeader = true,
+        [Description("##fileDate of the VCF header (yyyyMMdd); default today")] string? fileDate = null)
+    {
+        ArgumentNullException.ThrowIfNull(peaks);
+        ArgumentNullException.ThrowIfNull(treatmentSam);
+        var options = new EpigeneticsAnalyzer.CallVariantsOptions
+        {
+            MinBaseQuality = minBaseQuality,
+            MaxDuplicates = maxDuplicates,
+            MinHeterozygousGenotypeQuality = minHeterozygousGenotypeQuality,
+            MinHomozygousGenotypeQuality = minHomozygousGenotypeQuality,
+            Top2AllelesMinRatio = top2AllelesMinRatio,
+            MinAlternativeAlleleCount = minAlternativeAlleleCount,
+            MaxAlleleRatio = maxAlleleRatio,
+        };
+        IReadOnlyDictionary<string, string>? referenceMap = null;
+        if (references is not null)
+        {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var r in references)
+            {
+                if (r is null || string.IsNullOrEmpty(r.Name) || r.Sequence is null)
+                    throw new ArgumentException("A reference needs a name and a sequence.", nameof(references));
+                if (!map.TryAdd(r.Name, r.Sequence))
+                    throw new ArgumentException($"Duplicate reference name '{r.Name}'.", nameof(references));
+            }
+
+            referenceMap = map;
+        }
+
+        var variants = EpigeneticsAnalyzer.CallVariantsInPeaks(peaks, treatmentSam, controlSam, options, referenceMap);
+        string vcf = EpigeneticsAnalyzer.FormatVariantsAsVcf(
+            variants, EpigeneticsAnalyzer.ReadSamReferences(treatmentSam.Split('\n')), fileDate, programArguments: null, includeHeader: includeVcfHeader);
+        return new CallVariantsInPeaksResult(variants.Select(ToDto).ToList(), vcf);
+    }
+
+    private static PeakVariantDto ToDto(EpigeneticsAnalyzer.PeakVariant v) => new(
+        v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele, v.Quality, v.Filter, v.Model, v.MutationType, v.Genotype, v.Depth,
+        v.DepthTreatment, v.DepthControl, v.Top1Allele, v.Top2Allele, v.Top1Treatment, v.Top2Treatment, v.Top1Control, v.Top2Control,
+        v.Top1PlusStrand, v.Top2PlusStrand, v.Top1MinusStrand, v.Top2MinusStrand, v.DeltaBic, v.BicHomoMajor, v.BicHomoMinor, v.BicHeterNoAs, v.BicHeterAs,
+        v.AlleleRatio, v.PhredLikelihood00, v.PhredLikelihood01, v.PhredLikelihood11);
+
     /// <summary>ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).</summary>
     [McpServerTool(Name = "call_hmmratac", Title = "Epigenetics — HMMRATAC Accessible Regions (MACS3 hmmratac)", ReadOnly = true)]
     [Description("MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.")]

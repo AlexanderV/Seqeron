@@ -2128,6 +2128,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L63"
   },
   {
+    "tool": "call_variants_in_peaks",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CallVariantsInPeaks",
+    "docPath": "docs/mcp/tools/annotation/call_variants_in_peaks.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L120"
+  },
+  {
     "tool": "can_pair",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.CanPair",
@@ -2678,7 +2685,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FindSplitReadBreakpoints",
     "docPath": "docs/mcp/tools/annotation/find_split_read_breakpoints.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L399"
   },
   {
     "tool": "find_split_reads",
