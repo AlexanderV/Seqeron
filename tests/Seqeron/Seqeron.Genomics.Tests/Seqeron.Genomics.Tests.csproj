@@ -100,6 +100,7 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_modes_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_hmmratac_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_scaling_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
@@ -586,6 +587,7 @@
     <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\fusion_scripts_oracle.jsonl.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />

@@ -89,7 +89,9 @@ internal static class ArribaPipelineOracle
 
         public required ArribaOptions Options { get; init; }
 
-        public FusionGeneAnnotation Annotation => BuildFusionGeneAnnotation(GffParser.Parse(Gtf, GffParser.GffFormat.GTF));
+        public IEnumerable<GffParser.GffRecord> AnnotationRecords => GffParser.Parse(Gtf, GffParser.GffFormat.GTF);
+
+        public FusionGeneAnnotation Annotation => BuildFusionGeneAnnotation(AnnotationRecords, null, null, Options.GtfFeatures ?? GtfFeatureNames.Default);
 
         public (SequenceIO.SamHeader, IEnumerable<SequenceIO.SamRecord>) Records => SequenceIO.ReadSam(new StringReader(Alignments));
 
@@ -149,6 +151,7 @@ internal static class ArribaPipelineOracle
                     "-l" => options with { MaxItdLength = I(value) },
                     "-z" => options with { MinItdAlleleFraction = F(value) },
                     "-Z" => options with { MinItdSupport = I(value) },
+                    "-G" => options with { GtfFeatures = GtfFeatureNames.Parse(value) },
                     _ => throw new InvalidDataException(name)
                 };
             }
@@ -195,7 +198,7 @@ internal static class ArribaPipelineOracle
         string[] rows, discarded;
         try
         {
-            run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
+            run = RunArriba(input.Assembly, input.AnnotationRecords, input.Records, input.ChimericRecords, input.Options);
             rows = byKind.Contains("ROW") || errors.Length > 0 ? OutputLines(run, false) : [];
             discarded = byKind.Contains("DROW") ? OutputLines(run, true) : [];
         }
