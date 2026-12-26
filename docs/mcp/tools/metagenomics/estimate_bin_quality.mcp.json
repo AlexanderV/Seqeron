@@ -72,7 +72,7 @@
         "default": null
       },
       "markerSet": {
-        "description": "Bundled set: \"bacteria\" (default), \"archaea\" or \"ribosomal\". Ignored when hmmProfiles (genes) or markerSets (markerCounts) is given.",
+        "description": "Bundled set: \"bacteria\" (default), \"archaea\" or \"ribosomal\". Rejected (other than \"bacteria\") when hmmProfiles (genes) or markerSets / checkmMarkerFile (markerCounts) is given.",
         "type": "string",
         "default": "bacteria"
       },

@@ -25,14 +25,14 @@ guessing a number. Same math as the C# API; the tool call is just a different fr
 - **Auditable** — each answer comes with the exact tools called, in order (see the worked workflows).
 
 > **New here?** If you use Claude Code or Copilot, you usually don't touch MCP directly — the
-> [Agent Skills](../../.claude/skills) attach the right server *on demand* and keep the 865 tool
+> [Agent Skills](../../.claude/skills) attach the right server *on demand* and keep the 877 tool
 > schemas out of the model's context. This guide is for wiring the servers into any MCP client
 > yourself, or understanding what runs underneath.
 
 ## The servers
 
 Tools are split into focused, per-domain servers so you attach only what a task needs — a smaller
-tool surface loads faster and is easier for the model to reason about. **865 tools across 12 servers:**
+tool surface loads faster and is easier for the model to reason about. **877 tools across 12 servers:**
 
 | Server | What it's for | Tools |
 |--------|---------------|------:|
@@ -40,10 +40,10 @@ tool surface loads faster and is easier for the model to reason about. **865 too
 | [`Seqeron.Mcp.Parsers`](../../src/Seqeron/Mcp/Seqeron.Mcp.Parsers) | FASTA/FASTQ/GenBank/GFF/VCF/BED/EMBL parsing & utilities | 62 |
 | [`Seqeron.Mcp.Alignment`](../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment) | Pairwise & multiple sequence alignment | 102 |
 | [`Seqeron.Mcp.Analysis`](../../src/Seqeron/Mcp/Seqeron.Mcp.Analysis) | K-mer, motif, repeat, complexity, comparative & structural genomics | 167 |
-| [`Seqeron.Mcp.Annotation`](../../src/Seqeron/Mcp/Seqeron.Mcp.Annotation) | Genes/ORFs/promoters, variants, epigenetics, miRNA, splicing, SVs, transcriptomics | 198 |
+| [`Seqeron.Mcp.Annotation`](../../src/Seqeron/Mcp/Seqeron.Mcp.Annotation) | Genes/ORFs/promoters, variants, epigenetics, miRNA, splicing, SVs, transcriptomics | 202 |
 | [`Seqeron.Mcp.Phylogenetics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Phylogenetics) | Distances, tree building, phylogenetic statistics, rooted and unrooted tree comparison, bootstrap support, consensus trees, node depths | 18 |
 | [`Seqeron.Mcp.Population`](../../src/Seqeron/Mcp/Seqeron.Mcp.Population) | Population genetics (frequencies, Hardy-Weinberg, Fst, diversity, LD, selection scans, ancestry, ROH) | 37 |
-| [`Seqeron.Mcp.Metagenomics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Metagenomics) | Taxonomic classification & community profiling | 37 |
+| [`Seqeron.Mcp.Metagenomics`](../../src/Seqeron/Mcp/Seqeron.Mcp.Metagenomics) | Taxonomic classification & community profiling | 45 |
 | [`Seqeron.Mcp.Chromosome`](../../src/Seqeron/Mcp/Seqeron.Mcp.Chromosome) | Chromosome-scale analysis (karyotype, centromere, satellite repeats, synteny) | 87 |
 | [`Seqeron.Mcp.MolTools`](../../src/Seqeron/Mcp/Seqeron.Mcp.MolTools) | Primer/probe/CRISPR design, codon optimization, restriction | 94 |
 | [`Seqeron.Mcp.Workspace`](../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace) | Workspace handles and jobs (handles instead of inline data, long-running jobs, provenance) | 10 |
@@ -160,7 +160,7 @@ tm_diff_c = 4.1
 
 ## Tool catalog & schemas
 
-Every one of the 865 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
+Every one of the 877 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
 (`{tool}.mcp.json`) under [`tools/<server>/`](tools), and each server's own `README.md` lists its
 full tool table.
 

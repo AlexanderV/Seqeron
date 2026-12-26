@@ -43,6 +43,16 @@ public static partial class MetagenomicsAnalyzer
         /// position, variant residue; <c>Var</c> as variant means any change (protein variant models). Variant,
         /// overexpression and rRNA models without SNPs take no part in the search, as in RGI.</summary>
         public IReadOnlyList<string> Snps { get; init; } = [];
+
+        /// <summary>CARD <c>dna_sequence</c> of the reference protein (coding strand, stop codon included). Used only by
+        /// contig input (<see cref="FindResistanceGenesInContigs"/>): a Strict homolog hit whose ORF contains the whole
+        /// reference protein can be promoted to Perfect only when this gene starts with a start codon and ends with a
+        /// stop codon.</summary>
+        public string? DnaSequence { get; init; }
+
+        /// <summary>CARD <c>dna_sequence.partial</c> is not "0": the reference gene is partial, so no hit is promoted to
+        /// Perfect through a longer ORF (contig input only).</summary>
+        public bool IsPartial { get; init; }
     }
 
     /// <summary>A curated SNP found in a hit (RGI <c>snp</c> / <c>query_snp</c>).</summary>
@@ -127,9 +137,10 @@ public static partial class MetagenomicsAnalyzer
     /// </summary>
     /// <remarks>
     /// SNP positions are tested with RGI's own bounds: strictly after the first aligned reference residue. The
-    /// contig-only Perfect nudge of RGI needs its ORF prediction and does not apply to protein input.
+    /// Strict-to-Perfect nudge of RGI applies to contig input only (<see cref="FindResistanceGenesInContigs"/>).
     /// </remarks>
-    /// <param name="proteins">Query proteins; a trailing stop '*' is ignored.</param>
+    /// <param name="proteins">Query proteins, searched as given: as in <c>rgi main -t protein</c>, a trailing stop '*'
+    /// is part of the BLAST query (it never aligns but counts in the query length, hence in the E-value).</param>
     /// <param name="models">Protein models; those with an empty sequence, and variant / overexpression models
     /// without SNPs, are ignored.</param>
     /// <param name="includeLoose">Report Loose hits.</param>
@@ -167,29 +178,42 @@ public static partial class MetagenomicsAnalyzer
 
             foreach (var (geneId, sequence) in proteins)
             {
-                string query = SequenceCase.ToUpperAscii(sequence ?? string.Empty).Trim().TrimEnd('*');
-                if (query.Length == 0)
+                string query = SequenceCase.ToUpperAscii(sequence ?? string.Empty).Trim();
+                if (query.AsSpan().TrimEnd('*').IsEmpty)
                     continue;
 
-                // BLAST's alignments: the HSPs of one reference together, in output order.
-                var records = database.Search(query, options).GroupBy(h => h.SubjectIndex).ToList();
-                foreach (var type in new[]
-                         {
-                             RgiModelType.ProteinHomolog, RgiModelType.ProteinVariant, RgiModelType.ProteinOverexpression,
-                         })
+                foreach (var (_, entries) in SearchProteinQuery(geneId, query, database, options, usable, includeLoose, includeNudge))
                 {
-                    var entries = new List<RgiEntry>();
-                    foreach (var record in records.Where(r => usable[r.Key].Model.ModelType == type))
-                        ClassifyProteinAlignment(geneId, query, usable[record.Key], record, entries);
-
-                    foreach (var hit in SelectRgiHits(entries, includeLoose, includeNudge)
-                                 .Select(ToHit)
-                                 .OrderByDescending(h => h.BitScore))
-                    {
+                    foreach (var hit in entries.Select(e => ToHit(e.Entry)).OrderByDescending(h => h.BitScore))
                         yield return hit;
-                    }
                 }
             }
+        }
+    }
+
+    // One blastp query against all protein models: the selected entries per model type, with their models.
+    private static IEnumerable<(RgiModelType Type, List<(RgiEntry Entry, RgiModel Model)> Entries)> SearchProteinQuery(
+        string queryId, string query, BlastProteinSearch.Database database, BlastProteinSearch.Options options,
+        List<(RgiModel Model, List<RgiMutation> Snps)> usable, bool includeLoose, bool includeNudge)
+    {
+        // BLAST's alignments: the HSPs of one reference together, in output order.
+        var records = database.Search(query, options).GroupBy(h => h.SubjectIndex).ToList();
+        foreach (var type in new[]
+                 {
+                     RgiModelType.ProteinHomolog, RgiModelType.ProteinVariant, RgiModelType.ProteinOverexpression,
+                 })
+        {
+            var entries = new List<RgiEntry>();
+            var models = new Dictionary<RgiEntry, RgiModel>(ReferenceEqualityComparer.Instance);
+            foreach (var record in records.Where(r => usable[r.Key].Model.ModelType == type))
+            {
+                int before = entries.Count;
+                ClassifyProteinAlignment(queryId, query, usable[record.Key], record, entries);
+                for (int i = before; i < entries.Count; i++)
+                    models[entries[i]] = usable[record.Key].Model;
+            }
+
+            yield return (type, SelectRgiHits(entries, includeLoose, includeNudge).Select(e => (e, models[e])).ToList());
         }
     }
 
@@ -382,7 +406,7 @@ public static partial class MetagenomicsAnalyzer
             {
                 case RgiModelType.ProteinHomolog:
                     // card_sequence == query, or the alignment midline equals the card sequence.
-                    bool perfect = query == reference
+                    bool perfect = query.AsSpan().TrimEnd('*').SequenceEqual(reference)
                         || (hsp.Identities == hsp.Columns && hsp.Columns == reference.Length);
                     Add(perfect ? RgiCategory.Perfect : category, null);
                     break;

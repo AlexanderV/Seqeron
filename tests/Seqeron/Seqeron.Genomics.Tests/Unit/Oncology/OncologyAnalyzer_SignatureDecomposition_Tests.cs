@@ -98,10 +98,12 @@ public class OncologyAnalyzer_SignatureDecomposition_Tests
             HinderedSignatures = Hindered(input, input.References.Select(s => s.Name).Except(input.Options.ExcludedSignatures)),
         });
 
+    // The exclusion is for the references; in two cases a de-novo signature has the name of an excluded one, and the program refits it.
     private static SignatureAssignment Assign(Input input, IReadOnlyList<NamedSignature> signatures, double initial)
         => AssignSignatures(input.Counts, signatures, input.Options with
         {
             InitialRemovePenalty = initial,
+            ExcludedSignatures = [],
             HinderedSignatures = Hindered(input, signatures.Select(s => s.Name)),
         });
 
@@ -323,7 +325,7 @@ public class OncologyAnalyzer_SignatureDecomposition_Tests
     [Test]
     public void NameDeNovoSignatures_CountsInLetters()
     {
-        double[][] signatures = Enumerable.Repeat(new[] { 1.0 }, 702).ToArray();
+        double[][] signatures = Enumerable.Repeat(new double[96], 702).ToArray();
 
         IReadOnlyList<NamedSignature> named = NameDeNovoSignatures(signatures);
 
@@ -333,7 +335,7 @@ public class OncologyAnalyzer_SignatureDecomposition_Tests
                 new[] { 0, 25, 26, 51, 52, 701 }.Select(i => named[i].Name),
                 Is.EqualTo(new[] { "SBS96A", "SBS96Z", "SBS96AA", "SBS96AZ", "SBS96BA", "SBS96ZZ" }));
             Assert.That(NameDeNovoSignatures([[1.0]], "X")[0].Name, Is.EqualTo("XA"));
-            Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([.. signatures, [1.0]]));
+            Assert.Throws<ArgumentException>(() => NameDeNovoSignatures([.. signatures, new double[96]]));
             Assert.Throws<ArgumentNullException>(() => NameDeNovoSignatures(null!));
             Assert.Throws<ArgumentNullException>(() => NameDeNovoSignatures([], null!));
         });

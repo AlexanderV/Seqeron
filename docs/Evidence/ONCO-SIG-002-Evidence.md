@@ -669,3 +669,19 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 
 - The 12 cases of the chain test have a new key `fits`: the statistics of every sample and their summary for every rank, as `sigProfilerExtractor()` 1.6.1 writes them to `*_Samples_stats.txt` and `All_solutions_stat.csv`. All other keys are the same after the new run.
 - The labelled overloads (F176) have no counterpart in the originals, which take tables with row names: `spa_analyze` and `sigProfilerExtractor()` take the order of the rows of the input, and `whichSignatures` selects the columns by name. The expected values are those of the vector overloads and of the chain.
+
+## Review 2026-12 (B23, WP34) - other classes than SBS-96, `cosmic_fit`, probabilities
+
+- Opened and executed: SigProfilerAssignment 1.1.6 (`decomposition.py` `spa_analyze`, `decompose_subroutines.py` `signature_decomposition`, `probabilities`, `probabilities_per_mutation`), SigProfilerExtractor 1.6.1
+  (`sigpro.py`, `subroutines.make_letter_ids`), label lists of sigProfilerPlotting 1.6.0.
+- `spa_analyze()` on 700 random cases with artificial signatures, 70 for each of: SBS-96, DBS-78, ID-83, CN-48, SV-32, SBS-1536 with 96-channel references, SBS-1536 and SBS-288 with and without collapsing. Each case ran the
+  chain after the extraction and `cosmic_fit`: names, signatures, shares, numbers of mutations and novel signatures equal; probabilities within 6e-15 (1 652 469 rows per channel, 7 264 per mutation); 20 of 4 218 samples with a
+  difference of 0.001 in the printed L1 norm.
+- The same comparison on 120 random mixtures of the COSMIC v3.6 signatures for DBS, ID and CN (GRCh37 files in the SigProfilerAssignment package; 0.0002 added to the first channel, so that every reference shares a channel with
+  every signature): 247 decompositions and 741 refitted samples equal, probabilities within 6e-15 (51 483 rows). These cases are not stored.
+- Background and connected signatures go by SBS names and the reference applies them to 96, 288 and 1 536 channels only; no rule exists for DBS, ID, CN and SV. With uncollapsed 288 or 1 536 channels the compositions of the
+  decomposition do not use them.
+- `cosmic_fit` stops (`SystemExit`) when samples and signatures both have another class than SBS-96 and `collapse_to_SBS96` is left at `True`, and with `KeyError` when subgroups are excluded for CN-48 or SV-32.
+- Names: `sigProfilerExtractor()` executed with matrices of 5, 32, 48, 78, 83, 96, 100, 288, 384 and 1 536 channels gives `CH5A`, `SV32A`, `CNV48A`, `DBS78A`, `ID83A`, `SBS96A`, `CH100A`, `SBS288A`, `SBS384A`, `SBS1536A`.
+  With 4 608 channels the program needs plotting packages that were not installed; `SBS4608A` is read in the source.
+- `sigProfilerExtractor()` on 8 random matrices with 1 536 channels (12 ranks, factorisation replaced as in `sigprofiler_selectrank_oracle.py`): signatures (2.8e-17), exposures, stabilities, errors and the selected rank equal those of `SelectRank`.

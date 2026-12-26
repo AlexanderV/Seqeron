@@ -499,3 +499,20 @@ The oracle now also stores the statistics of every sample and their summary per 
 | `LabelledOverloads_RefuseOtherChannels` | a missing, an additional and a different label; results without labels | contract |
 
 Sensitivity: 6 single changes (one round) in the overloads with labels. 5 were found at once. The distance that `SelectRank` did not pass on was not; `LabelledOverloads_PassEveryOptionOn` was added for it and finds it.
+
+### Addendum 2026-12-26 (B23 WP34): other classes than SBS-96, `cosmic_fit`, probabilities
+
+`OncologyAnalyzer_SignatureClasses_Tests`; expected values from the executed `spa_analyze()` of SigProfilerAssignment 1.1.6 unless noted (`sigprofiler_assignment_classes_oracle.jsonl.gz`, 45 cases).
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `DecomposeAndAssignSignatures_AllClasses_GivesTheResultOfSigProfilerAssignment` | SBS-96, DBS-78, ID-83, CN-48, SV-32, SBS-1536 and SBS-288 with and without collapsing: decompositions, both refits, fits, probabilities per channel and per mutation, excluded subgroups | `spa_analyze(decompose_fit_option, denovo_refit_option)` |
+| `AssignSignatures_ToTheReferences_IsCosmicFit` | the same samples fitted to the references | `spa_analyze(cosmic_fit_option)` |
+| `DecomposeSignatures_WithLabels_IsTheMiddleStepOfTheChain` | labelled overload, `Channels`, `GetLabelledSignatures()` | the chain |
+| `SignatureSubgroups_AreThoseThatSigProfilerAssignmentLeavesOut` | the 14 groups for SBS, DBS and ID | the signatures that `cosmic_fit` left out of a list of 600 names per class |
+| `DeNovoNames_GoByTheNumberOfChannels` | names for 11 numbers of channels | executed `sigProfilerExtractor()` 1.6.1; `SBS4608A` from its source |
+| `AssignSignatures_ExcludedSignature_GetsNoMutations`, `DecomposeAndAssignSignatures_ExclusionIsForTheReferencesOnly` | `ExcludedSignatures` | by hand (one channel per signature) |
+| `GetMutationTypeProbabilities_IsTheShareOfTheReconstruction`, `GetMutationProbabilities_JoinsByTheChannelsOfTheAssignment` | values, NaN, 96 and 1 536 channels, refused input | by hand |
+| `LabelledOverloads_InvalidInput_Throws`, `Oracle_CoversTheClassesAndOptions` | contract; the stored cases have every class and option | contract |
+
+Sensitivity: 22 single changes (one round) in the new code of WP34. 21 were found at once. The labels of the decomposition in the chain were not compared; `DecomposeSignatures_WithLabels_IsTheMiddleStepOfTheChain` now does it.

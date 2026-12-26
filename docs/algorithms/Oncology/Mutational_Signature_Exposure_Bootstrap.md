@@ -183,7 +183,7 @@ random streams in [NumPyRandom.cs](../../../src/Seqeron/Algorithms/Seqeron.Genom
 
 - `OncologyAnalyzer.BootstrapExposures(catalog, signatures, replicates, confidence, seed, resampling, stream)`: percentile intervals; `resampling` defaults to `Multinomial`.
   Catalog and signatures can have channel labels (`Sbs96CatalogBuild.Catalog`, `ReadSignatureMatrix`; F176): the channels are aligned by label and resampled in ordinal order of the labels, the order of the COSMIC files.
-- `OncologyAnalyzer.BootstrapExposureReplicates(...)`: all replicate exposures, errors and cosines (the list sigminer `sig_fit_bootstrap` returns, unrounded).
+- `OncologyAnalyzer.BootstrapExposureReplicates(...)`: all replicate exposures, errors and cosines (the list sigminer `sig_fit_bootstrap` returns, unrounded). It and `RefitExposures` also take labelled catalogs and signatures.
 - `OncologyAnalyzer.ResampleCatalogs(...)`: the resampled catalogs alone; `ResampleResiduals(catalog, fitted, ...)` for the residual scheme, which needs a fit.
 - `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: one fit as sigminer `sig_fit(type = "absolute")`, unrounded.
 - `OncologyAnalyzer.BootstrapExposurePValues(exposures, thresholds, denominator)`: presence p-values.

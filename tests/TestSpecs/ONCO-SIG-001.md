@@ -228,3 +228,12 @@
 |------|----------------|---------------------|
 | `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` | the dictionary of `Build96ContextCatalog` goes to every later step without a conversion (F176) | as in section 9 |
 | `Chain_WithChannelLabels_IsThatOfTheVectorsInFileOrder`, `LabelledOverloads_RefuseOtherChannels` | see section 9 of ONCO-SIG-002 | the overloads for vectors; contract |
+
+## 11. Addendum 2026-12-26 (B23 WP34): SBS-1536 and the channel of every substitution
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Build1536ContextCatalog_FromVariants_MatchesSigProfilerMatrixGenerator` | 1 130 cases: the 1 536 channels; the sum to 96 channels is the catalog of `Build96ContextCatalog`; the same skipped variants; `Classified` in 1 129 cases | executed SigProfilerMatrixGenerator 1.6.0 (records `PENTA` and `SEQ` of `sigprofiler_sbs96_oracle.txt.gz`) |
+| `Build1536ContextCatalog_AcceptsVariantRecordsAndRejectsNull` | the overload for `VariantAnnotator.Variant`; null arguments | by hand; contract |
+| `EnumerateSbs1536Channels_IsTheOrderOfTheMatrixFiles` in `OncologyAnalyzer_SignatureClasses_Tests` | order of the 1 536 and of the 96 labels | `reference_formats` of sigProfilerPlotting 1.6.0 |
+| `CollapseToSbs96_AddsUpTheChannelsOfOneTrinucleotide` (same class) | SBS-1536 and SBS-288 to SBS-96; other channels are refused | grouping by the label, as `groupby(index.str[1:8])` and `str[2:9]` of the original |

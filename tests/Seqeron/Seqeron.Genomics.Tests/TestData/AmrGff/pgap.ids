@@ -1,0 +1,15 @@
+P	p01_allele	p01_allele
+P	p09_stx	p09_stx
+P	p10_stx	p10_stx
+P	p02_exact	p02_exact
+P	p05_stop	p05_stop
+P	p06_curated_parent	p06_curated_parent
+P	p08_fusion	p08_fusion
+P	p03_blast	p03_blast
+C	lcl|c01	c01
+C	lcl|c02	c02
+C	lcl|c03	c03
+C	lcl|c05	c05
+C	lcl|c06	c06
+C	lcl|c07	c07
+C	lcl|c08	c08

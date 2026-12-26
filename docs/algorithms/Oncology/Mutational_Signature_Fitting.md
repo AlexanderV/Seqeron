@@ -80,10 +80,22 @@ composition had in the last round that ended with four signatures, if there was 
 | `NovelSignatureThreshold` | 0.8 | `new_signature_thresh_hold` |
 | `BackgroundSignatures` | SBS1, SBS5 | `add_background_signatures` |
 | `ConnectedSignatures` | SBS2/13, SBS7a–d, SBS10a/b, SBS17a/b | `connected_sigs` |
-| `ExcludedSignatures` | none | `exclude_signature_subgroups`; the caller lists the signatures, the library has no table of the subgroups |
+| `ExcludedSignatures` | none | `exclude_signature_subgroups`; the names of the 14 subgroups are in `SignatureSubgroups`, e.g. `SignatureSubgroups["Artifact_signatures"]` |
+| `CollapseToSbs96` | true | `collapse_to_SBS96`; only for the overloads with channel labels |
 | `HinderedSignatures`, `HinderedSignaturePenalty` | none, 1.5 | mm9, mm10 and mm39: e is multiplied by 1.5 when the signature at position 1 or 16 (0-based) of the list is added. These positions are SBS2 and SBS11 in the COSMIC list, but other signatures in the shorter list of the last refit |
 
-All rules go by name. Signatures with other names are not affected.
+**The label rules (background, connected and hindered signatures) are for SBS signatures only.** They go by name, so that the defaults change nothing for DBS, ID, CN and SV signatures; the
+reference has no such rules for these classes either. Everything else in 2.3 is the same for every class.
+
+**SBS-1536 and SBS-288.** The first refit uses all channels. For the decomposition and the second refit, signatures and catalogs are added up to 96 channels (`CollapseToSbs96`). With
+`CollapseToSbs96 = false` all steps use all channels. The label rules then do not apply to the decompositions, as in the reference, but the background signatures are in the second refit.
+
+**Refit to the reference signatures without extraction** (`cosmic_fit`): `AssignSignatures` with the reference signatures and the same defaults. `ExcludedSignatures` applies here too. In
+`DecomposeAndAssignSignatures` it applies to the references, not to the de-novo signatures.
+
+**Probabilities.** The probability that a mutation in channel c of sample s comes from signature k is S[c,k]·x[k,s] / Σⱼ S[c,j]·x[j,s] (`SignatureAssignment.GetMutationTypeProbabilities`; the reference writes
+these to `*_MutationType_Probabilities.txt`). A row is NaN when no signature with mutations in the sample has the channel. `GetMutationProbabilities` gives each substitution the row of its channel
+(`*_Mutation_Probabilities`); the substitutions come from `Build96ContextCatalog(...).Classified` or `Build1536ContextCatalog(...).Classified`.
 
 ### 2.4 Properties and Invariants
 
@@ -117,7 +129,7 @@ The penalised refit of 2.3 lies between the two: exact NNLS for a composition, h
 | `signatures` | `IReadOnlyList<IReadOnlyList<double>>` | required | reference signatures S (one vector per signature) | ≥1 signature, equal-length, non-empty |
 | `exposures` | `IReadOnlyList<double>` | required | per-signature weights for reconstruction | count = signature count |
 | `countMatrix` | `IReadOnlyList<IReadOnlyList<double>>` | required (`AssignSignatures`, `DecomposeAndAssignSignatures`) | counts, one row per channel | as for `SelectRank` |
-| `signatures`, `references`, `deNovo` | `IReadOnlyList<NamedSignature>` | required (2.3) | signatures with names | ≥ 1, same channels, names differ (also between `deNovo` and `references`); a de-novo signature is not negative and sums to 1 (rejected below 1/5000) |
+| `signatures`, `references`, `deNovo` | `IReadOnlyList<NamedSignature>` or `IReadOnlyList<LabelledSignatureColumn>` | required (2.3) | signatures with names | ≥ 1, same channels, names differ (also between `deNovo` and `references`); a de-novo signature is not negative and sums to 1 (rejected below 1/5000) |
 | `options` | `SignatureAssignmentOptions?` | `null` = defaults of 2.3 | penalties and label rules | penalties ≥ 0 and finite, threshold in [0, 1] |
 
 ### 3.2 Output / Return Value
@@ -130,7 +142,8 @@ The penalised refit of 2.3 lies between the two: exact NNLS for a composition, h
 | `ReconstructionCosineSimilarity` | `double` | cosine similarity of d and S·x |
 | `SignatureAttribution` | record | the three results of 2.3: `DeNovo`, `Decomposition`, `Decomposed` |
 | `SignatureDecompositionResult` | record | per de-novo signature the shares of the references in percent, whether it is novel, and the errors of the mixture (`De_Novo_map_to_COSMIC_*.csv`); `Signatures` = references found in the order given, then the novel ones |
-| `SignatureAssignment` | record | whole numbers of mutations per signature and sample (`*_Activities.txt`) and the fit of every sample (`*_Samples_Stats.txt`, `SampleFit` of ONCO-SIG-002 Appendix A) |
+| `SignatureAssignment` | record | whole numbers of mutations per signature and sample (`*_Activities.txt`) and the fit of every sample (`*_Samples_Stats.txt`, `SampleFit` of ONCO-SIG-002 Appendix A); the probabilities of 2.3 come from its methods |
+| `Channels` | `IReadOnlyList<string>` | of `SignatureDecompositionResult` and `SignatureAssignment`: the labels in the order of the weights when the input had labels, otherwise empty |
 
 ### 3.3 Preconditions and Validation
 
@@ -193,14 +206,15 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
   `NormalizeToTrinucleotideFrequencies` / `FitSignaturesGreedy` (`OncologyAnalyzer.SignatureCatalogs.cs`): the same
   fits on a catalog keyed by channel label.
 - `OncologyAnalyzer.FitSignatures(catalog, columns)`, `FitSignaturesGreedy(counts, columns, ...)`,
-  `DecomposeAndAssignSignatures(catalogs, deNovo, references, options)` with `LabelledSignatureColumn` (F176): catalog
+  `DecomposeAndAssignSignatures(catalogs, deNovo, references, options)`, `DecomposeSignatures(deNovo, references, options)`,
+  `AssignSignatures(catalogs, signatures, options)`, `RefitExposures(catalog, signatures, ...)` with `LabelledSignatureColumn`: catalog
   and signatures both have labels, e.g. those of `ReadSignatureMatrix`. The channels are aligned by label; a label that
   one side does not have is an `ArgumentException`. The channel vectors in the results are in ordinal order of the
   labels, for `FitSignaturesGreedy` in the order of `EnumerateSbs96Channels`.
 - `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: the sigminer fits (sum-constrained,
   likelihood, likelihood-ratio), documented with ONCO-SIG-003.
 - `OncologyAnalyzer.DecomposeAndAssignSignatures(countMatrix, deNovo, references, options)`, `DecomposeSignatures(deNovo, references, options)`,
-  `AssignSignatures(countMatrix, signatures, options)`, `NameDeNovoSignatures(signatures, prefix)`: the algorithm of 2.3, in
+  `AssignSignatures(countMatrix, signatures, options)`, `NameDeNovoSignatures(signatures[, prefix])`, `SignatureSubgroups`: the algorithm of 2.3, in
   [OncologyAnalyzer.SignatureDecomposition.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureDecomposition.cs).
 
 ### 5.2 Current Behavior
@@ -240,7 +254,12 @@ applicable** to this unit.
 
 **SigProfilerAssignment 1.1.6 `spa_analyze` with `denovo_refit_option` and `decompose_fit_option` (2.3):**
 
-- Port of `signature_decomposition`, `process_sample`, `add_signatures`, `remove_all_single_signatures`, `add_remove_signatures` and `roundConserveSum` for SBS signatures.
+- Port of `signature_decomposition`, `process_sample`, `add_signatures`, `remove_all_single_signatures`, `add_remove_signatures`, `roundConserveSum`, `probabilities` and `probabilities_per_mutation`, and of
+  the option `cosmic_fit_option`, for SBS-96, SBS-288, SBS-1536, DBS-78, ID-83, CN-48 and SV-32.
+- Classes, `cosmic_fit` and probabilities: compared with the unmodified `spa_analyze()` on 700 random cases, 70 for each of ten combinations of class and collapsing: 1 452 decompositions, 4 218 refitted samples,
+  1 652 469 rows of probabilities per channel and 7 264 rows per mutation. Names, signatures, shares and numbers of mutations are the same; the probabilities differ by at most 6e-15. In 20 of the 4 218
+  samples the L1 norm differs by 0.001, the last printed digit, and the relative L1 norm, which is computed from it, with it.
+  120 further cases with the COSMIC v3.6 signatures for DBS, ID and CN gave no difference.
 - Compared with the unmodified `spa_analyze()` on 3 000 random cases (mixtures of COSMIC v3.4 or artificial signatures, all options): 9 158 decompositions and 17 912 refitted samples. The
   signatures and the novel ones are the same in all of them. In 8 decompositions the shares differ by at most 0.02 points and in 3 samples one mutation is with another signature (next point).
 - Two trials of a round can end with the same composition, one by adding and one by adding and removing, and then have equal errors but different rounding. The first trial counts; the reference
@@ -249,15 +268,20 @@ applicable** to this unit.
   a background signature is recognised by its exposure while signatures are removed, so another signature with the same exposure can be protected in its place.
 - Counts that are not whole numbers: when a total ends in .5, the last bit of a sum decides to which side it is rounded, and the exposures can differ by a mutation or by the choice of a signature. The
   reference itself stops with `Mutation count not conserved` in 69 of 150 random cases with such totals; in the others 17 of 372 samples differ.
-- Results where the reference stops with an error: a sample without mutations, or without a channel in common with the signatures, has exposures of 0; a reference without a channel in common with a de-novo signature
+- Results where the reference stops with an error (`cosmic_fit` leaves a sample without mutations out): a sample without mutations, or without a channel in common with the signatures, has exposures of 0; a reference without a channel in common with a de-novo signature
   is passed over; when all references are background signatures, their fit is the composition.
 - A novel signature that is called SBS1 or SBS5 is no background signature in the last refit. The reference treats it as one, but only if the other of the two is among the references found.
 - For a novel signature the table of the reference shows only the signature itself with errors of 0; `SignatureDecomposition` has the composition that did not suffice.
+- `cosmic_fit` stops when samples and signatures both have DBS, ID, CN, SV or SBS-1536 channels, until the caller sets `collapse_to_SBS96=False`, and it stops with a `KeyError` when subgroups are excluded for CN
+  or SV signatures. `AssignSignatures` needs no such setting: only a catalog is added up, and only when the signatures have 96 channels. An excluded name that does not occur has no effect.
+- `probabilities_per_mutation` writes nothing for a refit with 1536 channels; `GetMutationProbabilities` joins these by the five-base context. For DBS and ID the reference joins its files with the class of
+  each mutation; here there is no such step, because the library does not classify DBS and ID mutations.
 
 **Not implemented here:**
 
-- The rules of SigProfilerAssignment for DBS, ID, CNV and SV signatures, `cosmic_fit` (a refit to all references without extraction; `AssignSignatures` with the references is the same search, but its defaults
-  were not compared with `cosmic_fit`), the assignment of single mutations (`Decomposed_Mutation_Probabilities`) and the plots.
+- The catalogs of DBS, ID, CN and SV mutations from variants or segments. Matrices of these classes from another program can be used in every step. The proposed units are ONCO-SIGDBS-001,
+  ONCO-SIGID-001, ONCO-SIGCN-001 and ONCO-SIGSV-001 (`ALGORITHMS_CHECKLIST_V2.md`).
+- The plots of SigProfilerAssignment.
 - Bootstrap confidence intervals and de novo NMF extraction are separate units (`BootstrapExposures` ONCO-SIG-003 and
   `ExtractSignatures` ONCO-SIG-002 Appendix A, both implemented in this assembly); they are not part of `FitSignatures`.
 

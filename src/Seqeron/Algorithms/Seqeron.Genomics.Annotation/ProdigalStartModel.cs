@@ -343,6 +343,15 @@ internal static partial class ProdigalEngine
         public required byte[] F { get; init; }
         public required byte[] R { get; init; }
         public int Len => F.Length;
+        /// <summary>Masked runs of N (Prodigal <c>-m</c>): 0-based inclusive forward coordinates; empty without masking.</summary>
+        public IReadOnlyList<(int Begin, int End)> Masks { get; set; } = [];
+        /// <summary>Prodigal <c>cross_mask</c>: whether the forward interval [<paramref name="x"/>, <paramref name="y"/>] touches a masked run.</summary>
+        public bool CrossesMask(int x, int y)
+        {
+            foreach (var (begin, end) in Masks)
+                if (!(y < begin || x > end)) return true;
+            return false;
+        }
         public CodonRules Rules { get; init; } = CodonRules.For(11);
         /// <summary>Prodigal <c>is_stop</c> for the translation table of this sequence (bases beyond the end read as A, as the zero bits of Prodigal's bitmap).</summary>
         public bool IsStop(byte[] s, int n) => Rules.Stop[CodonIndex(s, n)];
@@ -360,13 +369,24 @@ internal static partial class ProdigalEngine
 
     private static bool IsGc(byte[] s, int n) { byte b = Seq.B(s, n); return b == 1 || b == 2; }
 
+    private static bool IsNucleotide(char c) => c is 'A' or 'C' or 'G' or 'T' or 'U' or 'a' or 'c' or 'g' or 't' or 'u';
+
+    /// <summary>Prodigal's training GC (<c>read_seq_training</c>): G and C only — N, although encoded as C, does not count.</summary>
+    private static double GcFraction(string dna)
+    {
+        int gc = 0;
+        foreach (char c in dna) if (c is 'G' or 'C' or 'g' or 'c') gc++;
+        return dna.Length == 0 ? 0.0 : (double)gc / dna.Length;
+    }
+
     internal static Seq Encode(string dna, int table = 11)
     {
         var f = new byte[dna.Length];
         for (int i = 0; i < dna.Length; i++)
             f[i] = BaseCode(dna[i]);
         var r = new byte[f.Length];
-        for (int i = 0; i < f.Length; i++) r[f.Length - 1 - i] = (byte)(3 - f[i]);
+        // Prodigal rcom_seq: the complement of a non-ACGT symbol is encoded like the symbol itself (as C), not as G.
+        for (int i = 0; i < f.Length; i++) r[f.Length - 1 - i] = IsNucleotide(dna[i]) ? (byte)(3 - f[i]) : (byte)2;
         return new Seq { F = f, R = r, Rules = CodonRules.For(table) };
     }
 
@@ -409,6 +429,9 @@ internal static partial class ProdigalEngine
                 }
                 if (last[m] >= slen) continue;
                 int sv = strand == 1 ? last[m] : slen - last[m] - 1;
+                // Prodigal: no gene may run across a masked run (the bounds are the forward-strand image of [i, last]).
+                bool masked = q.Masks.Count > 0 && (strand == 1 ? q.CrossesMask(i, last[m]) : q.CrossesMask(slen - last[m] - 1, slen - i - 1));
+                if (masked) continue;
                 if (q.IsStart(s, i) && last[m] - i + 3 >= minDist[m])
                 {
                     nodes.Add(new Node { Ndx = Nd(i), Type = Seq.StartType(s, i), Strand = strand, StopVal = sv });
@@ -1670,13 +1693,12 @@ internal static partial class ProdigalEngine
         public required double[] RReal, Rbg, TReal;
     }
 
-    private static Trained TrainCore(string genome, int table = 11)
+    private static Trained TrainCore(string genome, int table = 11, bool forceNonSd = false, IReadOnlyList<(int Begin, int End)>? masks = null)
     {
         var q = Encode(genome, table);
+        q.Masks = masks ?? [];
         var t = new Training { Table = table };
-        int gcCount = 0;
-        for (int i = 0; i < q.Len; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
-        t.Gc = (double)gcCount / q.Len;
+        t.Gc = GcFraction(genome);
         var nodes = AddNodes(q, closed: false);
         var gcf = GcFramePlot(q.F);
         RecordGcBias(gcf, nodes, t);
@@ -1686,14 +1708,14 @@ internal static partial class ProdigalEngine
         RawCodingScore(q, nodes, t);
         RbsScore(q, nodes, t);
         var (rreal, rbg, treal) = TrainStartsSd(q, nodes, t);
-        t.UsesSd = DetermineSdUsage(t);
+        t.UsesSd = DetermineSdUsage(t) && !forceNonSd; // prodigal -n: uses_sd = 0 after train_starts_sd
         if (!t.UsesSd) treal = TrainStartsNonSd(q, nodes, t, null);
         return new Trained { Q = q, T = t, Nodes = nodes, RReal = rreal, Rbg = rbg, TReal = treal };
     }
 
-    internal static RbsModel Train(string genome, int table = 11)
+    internal static RbsModel Train(string genome, int table = 11, bool forceNonSd = false, IReadOnlyList<(int Begin, int End)>? masks = null)
     {
-        var tr = TrainCore(genome, table);
+        var tr = TrainCore(genome, table, forceNonSd, masks);
         return ToModel(tr.T, tr.RReal, tr.Rbg, tr.TReal);
     }
 
@@ -1709,9 +1731,7 @@ internal static partial class ProdigalEngine
     internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes, int table = 11)
     {
         var q = Encode(genome, table);
-        int slen = q.Len, gcCount = 0;
-        for (int i = 0; i < slen; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
-        var t = new Training { Gc = (double)gcCount / slen, Table = table };
+        var t = new Training { Gc = GcFraction(genome), Table = table };
         var nodes = AddNodes(q, closed: false);
         RbsScore(q, nodes, t);
         var byKey = new Dictionary<(int, int), Node>();
@@ -1762,7 +1782,8 @@ internal static partial class ProdigalEngine
         public required Dictionary<(int strand, int ndx), Node> StartByKey;
     }
 
-    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel, int table = 11)
+    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel, int table = 11,
+        IReadOnlyList<(int Begin, int End)>? masks = null)
     {
         CodonRules.For(table);
         if (model != null && model.TranslationTable != table)
@@ -1785,6 +1806,7 @@ internal static partial class ProdigalEngine
         }
         else { t = FromModel(model); usedModel = model; }
         var q = tr?.Q ?? Encode(genome, table);
+        q.Masks = masks ?? [];
         var nodes = AddNodes(q, closed: false);
         ScoreNodes(q, nodes, t);
         var map = new Dictionary<(int, int), Node>();
@@ -1794,9 +1816,9 @@ internal static partial class ProdigalEngine
 
     internal readonly record struct DpGene(int Start, int End, char Strand, int StartType, double Cscore, double Sscore, double Rscore, double Tscore, double Uscore, int RbsBin, bool LeftPartial = false, bool RightPartial = false);
 
-    internal static List<DpGene> RunDp(string genome, RbsModel? model, int table = 11)
+    internal static List<DpGene> RunDp(string genome, RbsModel? model, int table = 11, IReadOnlyList<(int Begin, int End)>? masks = null)
     {
-        var sg = ScoreGenome(genome, model, out _, table);
+        var sg = ScoreGenome(genome, model, out _, table, masks);
         RecordOverlappingStarts(sg.Nodes, sg.T, flag: true);
         int ipath = DProg(sg.Nodes, sg.T, flag: true);
         EliminateBadGenes(sg.Nodes, ipath, sg.T);

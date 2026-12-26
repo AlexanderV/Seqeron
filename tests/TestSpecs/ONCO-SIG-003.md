@@ -251,3 +251,7 @@ In four `likelihood` fits (cases 164 and 9002) sigminer's result depends on roun
 ### Addendum 2026-12-26 (B23 WP33)
 
 - F176: `BootstrapExposures` for a catalog and signatures with channel labels; step 6 of the chain test (M-CH1 of ONCO-SIG-002) uses it, `LabelledOverloads_RefuseOtherChannels` has the refused input.
+
+### Addendum 2026-12-26 (B23 WP34)
+
+- `Refits_WithLabels_AreThoseOfTheVectors` in `OncologyAnalyzer_SignatureClasses_Tests`: `RefitExposures` and `BootstrapExposureReplicates` for a catalog and signatures with labels in different orders give what the overloads for vectors give, with every option passed on.

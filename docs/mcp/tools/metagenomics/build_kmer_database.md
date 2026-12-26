@@ -40,7 +40,7 @@ minimizer of a reference is mapped to the LCA of its taxa. Low-complexity maskin
 | `k` | integer | No | k-mer length (default 31; 35 in minimizer mode). |
 | `minimizerLength` | integer | No | Kraken 2 minimizer mode (kraken2 default 31); entries are minimizers written as l-mers (masked seed positions read `A`). |
 | `minimizerSpaces` | integer | No | Minimizer mode: masked spaced-seed positions (default 7, at most `minimizerLength`/4). |
-| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, overrides `minimizerSpaces`. |
+| `spacedSeedTemplate` | string | No | Minimizer mode: explicit 1/0 seed template, instead of `minimizerSpaces`. |
 
 ## Output Schema
 
@@ -55,6 +55,8 @@ minimizer of a reference is mapped to the LCA of its taxa. Low-complexity maskin
 | Code | Message |
 |------|---------|
 | 4001 | Reference taxon id is not in the taxonomy tree (`KeyNotFoundException`). |
+
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `minimizerSpaces`, `spacedSeedTemplate` without `minimizerLength`; `spacedSeedTemplate` with a non-default `minimizerSpaces`.
 
 ## Example
 

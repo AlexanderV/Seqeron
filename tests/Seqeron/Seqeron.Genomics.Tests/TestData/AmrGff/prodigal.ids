@@ -1,0 +1,14 @@
+P	p09_stx # 1 # 2 # 1 # ID=LT_000;partial=00;start_type=ATG	p09_stx
+P	p08_fusion # 1 # 2 # 1 # ID=LT_001;partial=00;start_type=ATG	p08_fusion
+P	p01_allele # 1 # 2 # 1 # ID=LT_002;partial=00;start_type=ATG	p01_allele
+P	p05_stop # 1 # 2 # 1 # ID=LT_003;partial=00;start_type=ATG	p05_stop
+P	p02_exact # 1 # 2 # 1 # ID=LT_004;partial=00;start_type=ATG	p02_exact
+P	p10_stx # 1 # 2 # 1 # ID=LT_005;partial=00;start_type=ATG	p10_stx
+P	p03_blast # 1 # 2 # 1 # ID=LT_006;partial=00;start_type=ATG	p03_blast
+P	p06_curated_parent # 1 # 2 # 1 # ID=LT_007;partial=00;start_type=ATG	p06_curated_parent
+C	c01	c01
+C	c02	c02
+C	c05	c05
+C	c06	c06
+C	c07	c07
+C	c08	c08

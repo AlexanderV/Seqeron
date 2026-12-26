@@ -121,6 +121,13 @@ Class `EpigeneticsAnalyzer_BisulfiteCalling_Tests` (+ MCP tests):
 | R10 | `MergeStrands` worked examples, CHG option, validation | exact values | – |
 | R11 | Bottom-strand conversion, strand symmetry (200 random cases), seeding contract (3 seeds/rates), rate 0/1 and monotonicity, empirical escape counts inside scipy `binom.ppf` 99.99 % bands (0.01 → [148, 257], 0.1 → [1837, 2167] of 20,000), invariants (300 random), simulate→call round trip | exact / banded | Frommer 1992; contract |
 | R12 | MCP wrappers delegate (reverse reads, contexts, merge, control sites, seeded simulation) | 7 tests in `Seqeron.Mcp.Annotation.Tests` | – |
+| R13 | `DeduplicateBismark[Pairs]`, `DeduplicateBismarkAlignments`, `DeduplicateBismarkPairAlignments` on 256 reads / 201 pairs, directional and non-directional, barcode off / on | every kept flag, analysed / removed / positions / leftover = Bismark v0.24.2 `deduplicate_bismark -s/-p [--barcode]` (perl) | Bismark source |
+| R14 | `BismarkMethylationCalls` (single, pairs) | `XM:Z` strings of 4 SAM files = Bismark | Bismark `methylation_call` |
+| R15 | `FilterNonConversion[Pairs]`, 11 option sets x SE / PE, report text | removed flags and report = `filter_non_conversion` (perl) | Bismark source |
+| R16 | `ConvertBismarkToBedGraph` + `ParseMethylationExtractorOutput`: 13 runs (default / cutoff / `--CX` both file orders / zero-based) + 4 hand-written extractor files | bedGraph, `.cov`, zero.cov text and chromosome order = `bismark2bedGraph` (perl) | Bismark source |
+| R17 | `GenerateCytosineReport`, `GenerateDrachReport`: 14 pipeline + 15 edge settings (`--CX`, `--zero_based`, `--ff`, thresholds, `--nome-seq`, `--gc`, `--merge_CpG`, `--discordance`, `--drach`, context summary) | every output line = `coverage2cytosine` (perl) | Bismark source |
+| R18 | Hand cases (dedup keys incl. I/S/N, barcode rule, filter modes incl. the 19.95 % rounding, report layouts, validation), `%.6f` tie 1/512 -> 0.195312 | exact values | Bismark source; C `printf` |
+| R19 | MCP `deduplicate_bisulfite_alignments`, `filter_non_converted_reads`, `bismark_bedgraph`, `bismark_cytosine_report` delegate | 10 tests in `Seqeron.Mcp.Annotation.Tests` + stdio contract | – |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -273,3 +280,10 @@ Oracle: Bismark v0.24.2 + bowtie2 2.5.2 (data under `TestData/Epigenetics`, see 
 - `EpigeneticsAnalyzer_BisulfiteAlignment_Tests`: the former "gapped mate in paired calling is rejected" case is replaced by an all-match-CIGAR equality case (the restriction was lifted with the extractor oracle).
 - MCP `BisulfiteAlignmentToolsTests` (+6): paired alignment / calling, `-I/-X`, local, phred64, `--non_bs_mm` and routing, invalid arguments; `ToolRegistrationContractTests` lists `align_bisulfite_read_pairs` and `methylation_from_bisulfite_read_pairs`.
 
+## 11. Audit R3-A5 (B15): the Bismark stages after the aligner
+
+Oracle: the Perl scripts of Bismark v0.24.2 run as black boxes (see the Evidence file, "Audit R3-A5"). Data under `TestData/Epigenetics/bismark_postalign_*` (reads, simulator, edge genome / coverage, dedup / XM / filter / bedGraph / cytosine oracles); driver `tools/review/oracles/B15/bismark_postalign_oracle.py`.
+
+- `EpigeneticsAnalyzer_BismarkReports_Tests` (83): dedup against 8 script runs, XM strings, filter (11 option sets, SE and PE, report text), bedGraph / cov (13 runs + 4 hand-written files), `coverage2cytosine` (29 settings on two corpora, every output file line by line), hand cases, option validation, corpus guards, the exact-tie formatting.
+- MCP `BismarkReportsToolsTests` (10); `ToolRegistrationContractTests` and `StdioServerContractTests` list the four tools.
+- Declared not offered: `coverage2cytosine --split_by_chromosome` / `--gzip` (file layout), `bismark2bedGraph --counts` (no-op); deviations: colliding sanitised chromosome names and barcode names without `:word` are rejected (the script mixes / reuses a stale `$1`).

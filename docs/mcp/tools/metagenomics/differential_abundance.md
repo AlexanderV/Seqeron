@@ -59,6 +59,8 @@ Each `AbundanceSample` wraps an `items` array of `{ name, fraction }`.
 
 Negative, NaN or infinite abundances and duplicate taxon names in a sample are rejected. An empty condition yields no items. An unknown transform, a sample with total 0 under `tss` and a zero abundance with pseudocount 0 under `clr` are rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `pseudocount` without `transform` clr.
+
 ## Example
 
 **User Prompt:**

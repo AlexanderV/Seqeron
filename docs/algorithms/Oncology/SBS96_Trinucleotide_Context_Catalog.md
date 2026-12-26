@@ -97,7 +97,10 @@ C>A) [3].
 | ClassifySbsContext | string | channel label `5'[REF>ALT]3'` with a pyrimidine reference base |
 | EnumerateSbs96Channels | IReadOnlyList<string> | the 96 canonical channel labels, deterministic order |
 | Build96ContextCatalog | IReadOnlyDictionary<string,int> | all 96 channels → variant count (zeros included), for the overload that takes resolved trinucleotides |
-| Build96ContextCatalog (§4.4) | Sbs96CatalogBuild | the same catalog plus `Substitutions` (`total_analyzed`), the count per `Sbs96SkipReason` and every skipped variant with its reason |
+| Build96ContextCatalog (§4.4) | Sbs96CatalogBuild | the same catalog plus `Substitutions` (`total_analyzed`), the count per `Sbs96SkipReason`, every skipped variant with its reason and every counted substitution with its channel (`Classified`) |
+| Build1536ContextCatalog (§4.4) | Sbs1536CatalogBuild | as above with the 1536 channels that also distinguish the second base on either side (`AA[C>A]AA`) |
+| EnumerateSbs1536Channels | IReadOnlyList<string> | the 1536 labels in the order of the `.SBS1536` files |
+| CollapseToSbs96 | IReadOnlyDictionary<string,TValue> | an SBS-1536 or SBS-288 catalog or signature added up to the 96 channels |
 
 ### 3.3 Preconditions and Validation
 
@@ -154,6 +157,10 @@ indels, doublet (DBS), and multi-base substitutions belong to other catalogues a
 | Context | every base of the pentanucleotide must be A/C/G/T — the outer two included, although the 96-channel label does not contain them (the original fails to find its 6144-channel key and logs "There appears to be an error in this line") | `AmbiguousContext` |
 | Doublets | substitutions at adjacent positions are counted in the DBS catalog **and** stay in the SBS catalog (both of them) | counted |
 
+`Classified` has the channel of every counted substitution, as the `seqInfo` files of the original
+(`output/vcf_files/SNV/<contig>_seqinfo.txt`). The original can stop with an `IndexError` while it writes these files, when two
+variants of a sample are neighbours in the file and lie at the end of a contig; the catalog does not depend on it.
+
 The sum of all reasons but `NotASingleBaseSubstitution` is the `skipped_count` of the original, and
 `Substitutions` is its `total_analyzed`.
 
@@ -174,8 +181,11 @@ Also in [OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/
   reference-genome callback `Func<string, long, long, string?>` to the catalog, by the rules of
   SigProfilerMatrixGenerator 1.6.0 (§4.4). It returns `Sbs96CatalogBuild`: the catalog, the number of counted
   substitutions, the count per `Sbs96SkipReason` and every skipped variant with its reason.
-- `OncologyAnalyzer.EnumerateSbs96ChannelsInFileOrder()`: the 96 labels in the ordinal order of the COSMIC and
-  `.SBS96` files.
+- `OncologyAnalyzer.Build1536ContextCatalog(variants, referenceSequence)`: the SBS-1536 catalog by the same rules, from
+  the same code; for a purine reference base the two outer bases are complemented and swapped as well.
+  `CollapseToSbs96` turns it into the catalog of `Build96ContextCatalog`.
+- `OncologyAnalyzer.EnumerateSbs96ChannelsInFileOrder()` / `EnumerateSbs1536Channels()`: the labels in the ordinal order
+  of the COSMIC, `.SBS96` and `.SBS1536` files.
 - `OncologyAnalyzer.ToChannelVector(...)` / `ToLabelledCatalog(...)`: conversion between a label-keyed catalog and
   a positional vector, in either direction and in a caller-chosen channel order.
 - `OncologyAnalyzer.ReadSignatureMatrix(lines)`: reader for the tab-separated COSMIC / `.SBS96` layout from lines
@@ -184,7 +194,8 @@ Also in [OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/
   overloads of `NormalizeToTrinucleotideFrequencies` and `FitSignaturesGreedy`: label-keyed entry points for
   catalog → normalisation → fit.
 - `FitSignatures`, `FitSignaturesGreedy`, `ExtractSignatures`, `SelectRank`, `BootstrapExposures`,
-  `MatchToReferenceSignatures` and `DecomposeAndAssignSignatures` also take the catalogs of `Build96ContextCatalog`
+  `BootstrapExposureReplicates`, `RefitExposures`, `MatchToReferenceSignatures`, `DecomposeSignatures`, `AssignSignatures`
+  and `DecomposeAndAssignSignatures` also take the catalogs of `Build96ContextCatalog`
   and the `LabelledSignatureColumn`s of `ReadSignatureMatrix` as they are (F176, WP33): the channels are aligned by
   label, in ordinal order, and different sets of labels are refused. From variants to the decomposition the caller
   converts nothing; the example is in
@@ -218,7 +229,10 @@ the repository suffix tree is not applicable to this unit.
   `OncologyAnalyzer.NormalizeToTrinucleotideFrequencies` (deconstructSigs `tri.counts.method`: default / exome /
   genome / exome2genome / genome2exome / custom factors; see Mutational_Signature_Extraction_NMF.md §2.2). The catalog
   itself stays unnormalised counts.
-- DBS / ID / SBS-1536 catalogues: out of scope; **users should rely on** dedicated catalogues.
+- DBS, ID, CN and SV catalogs. They are proposed as separate units: ONCO-SIGDBS-001, ONCO-SIGID-001, ONCO-SIGCN-001 and
+  ONCO-SIGSV-001 (`ALGORITHMS_CHECKLIST_V2.md`). Until then **users should rely on** SigProfilerMatrixGenerator; its
+  matrices can be used in every step after the catalog.
+- SBS-288 and SBS-384 catalogs, which need the transcribed strand of every position. `CollapseToSbs96` accepts SBS-288.
 
 ## 6. Edge Cases and Limitations
 

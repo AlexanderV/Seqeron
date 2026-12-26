@@ -23,7 +23,9 @@ public class OncologyAnalyzer_Sbs96Catalog_Tests
         int Analyzed,
         int? Skipped,
         Dictionary<string, int> Why,
-        Dictionary<string, int> Catalog);
+        Dictionary<string, int> Catalog,
+        Dictionary<string, int> Pentanucleotides,
+        string[]? Classified);
 
     private static readonly IReadOnlyDictionary<string, OncologyAnalyzer.Sbs96SkipReason> ReasonByName =
         new Dictionary<string, OncologyAnalyzer.Sbs96SkipReason>(StringComparer.Ordinal)
@@ -65,7 +67,9 @@ public class OncologyAnalyzer_Sbs96Catalog_Tests
                         0,
                         null,
                         new Dictionary<string, int>(StringComparer.Ordinal),
-                        new Dictionary<string, int>(StringComparer.Ordinal));
+                        new Dictionary<string, int>(StringComparer.Ordinal),
+                        new Dictionary<string, int>(StringComparer.Ordinal),
+                        null);
                     cases.Add(current);
                     break;
                 case "REF":
@@ -87,12 +91,18 @@ public class OncologyAnalyzer_Sbs96Catalog_Tests
                     current!.Why[fields[1]] = int.Parse(fields[2], CultureInfo.InvariantCulture);
                     break;
                 case "CAT":
-                    for (int i = 1; i < fields.Length; i++)
+                case "PENTA":
+                    Dictionary<string, int> counts = fields[0] == "CAT" ? current!.Catalog : current!.Pentanucleotides;
+                    foreach (string field in fields.Skip(1))
                     {
-                        string[] parts = fields[i].Split(':');
-                        current!.Catalog[parts[0]] = int.Parse(parts[1], CultureInfo.InvariantCulture);
+                        string[] parts = field.Split(':');
+                        counts[parts[0]] = int.Parse(parts[1], CultureInfo.InvariantCulture);
                     }
 
+                    break;
+                case "SEQ":
+                    current = current! with { Classified = fields[1..] };
+                    cases[^1] = current;
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown oracle record '{fields[0]}'.");
@@ -159,6 +169,69 @@ public class OncologyAnalyzer_Sbs96Catalog_Tests
         }
 
         Assert.That(withReasons, Is.GreaterThan(250), "most cases compare the skip reasons as well");
+    }
+
+    /// <summary>
+    /// The SBS1536 matrix of the same runs and the lines of the seqinfo files, which give the channel of every counted substitution.
+    /// The program stops when it writes those lines for neighbours beyond the end of a contig; such a case has no SEQ record.
+    /// </summary>
+    [Test]
+    public void Build1536ContextCatalog_FromVariants_MatchesSigProfilerMatrixGenerator()
+    {
+        int classified = 0, counted = 0;
+        foreach (OracleCase oracle in LoadOracle())
+        {
+            Func<string, long, long, string?> reference = ReferenceOf(oracle.Reference);
+            OncologyAnalyzer.Sbs1536CatalogBuild build = OncologyAnalyzer.Build1536ContextCatalog(oracle.Variants, reference);
+            OncologyAnalyzer.Sbs96CatalogBuild narrow = OncologyAnalyzer.Build96ContextCatalog(oracle.Variants, reference);
+
+            Assert.That(build.Catalog, Has.Count.EqualTo(OncologyAnalyzer.Sbs1536ChannelCount));
+            Assert.That(
+                build.Catalog.Where(entry => entry.Value != 0), Is.EquivalentTo(oracle.Pentanucleotides), $"case {oracle.Number}: channels");
+            Assert.That(OncologyAnalyzer.CollapseToSbs96(build.Catalog), Is.EquivalentTo(narrow.Catalog), $"case {oracle.Number}: collapsed");
+            Assert.That(build.Substitutions, Is.EqualTo(oracle.Analyzed));
+            Assert.That(build.Skipped, Is.EqualTo(narrow.Skipped));
+            Assert.That(build.SkippedByReason, Is.EquivalentTo(narrow.SkippedByReason));
+            Assert.That(build.Classified, Is.EqualTo(narrow.Classified));
+            if (oracle.Classified is not { } lines)
+            {
+                continue;
+            }
+
+            classified++;
+            counted += lines.Length;
+            Assert.That(
+                build.Classified.Select(v => $"{v.Contig}:{v.Position}:{v.PentanucleotideChannel}"), Is.EquivalentTo(lines), $"case {oracle.Number}: seqinfo");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(classified, Is.EqualTo(1_129));
+            Assert.That(counted, Is.GreaterThan(1_000));
+        });
+    }
+
+    [Test]
+    public void Build1536ContextCatalog_AcceptsVariantRecordsAndRejectsNull()
+    {
+        var reference = new Dictionary<string, string>(StringComparer.Ordinal) { ["1"] = "ACGTACGTACGT" };
+        OncologyAnalyzer.Sbs1536CatalogBuild build = OncologyAnalyzer.Build1536ContextCatalog(
+            [
+                new Seqeron.Genomics.Annotation.VariantAnnotator.Variant(
+                    "1", 5, "A", "G", Seqeron.Genomics.Annotation.VariantAnnotator.VariantType.SNV),
+            ],
+            ReferenceOf(reference));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(build.Catalog["CG[T>C]AC"], Is.EqualTo(1), "A>G at 1:5 (context GT_CG) folds to CG[T>C]AC");
+            Assert.That(build.Classified.Single(), Is.EqualTo(new OncologyAnalyzer.ClassifiedSbsVariant("1", 5, 'A', 'G', "CG[T>C]AC")));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.Build1536ContextCatalog(
+                (IEnumerable<(string, int, string, string)>)null!, (_, _, _) => "ACGTA"));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.Build1536ContextCatalog(
+                (IEnumerable<Seqeron.Genomics.Annotation.VariantAnnotator.Variant>)null!, (_, _, _) => "ACGTA"));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.Build1536ContextCatalog([("1", 5, "A", "G")], null!));
+        });
     }
 
     [Test]

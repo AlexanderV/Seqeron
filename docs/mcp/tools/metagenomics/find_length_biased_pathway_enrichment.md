@@ -52,6 +52,8 @@ GOseq (Young et al. 2010) over-representation analysis over caller-supplied path
 
 A duplicate pathway id or gene, an unknown `method` / `pAdjustMethod`, a negative length, too few distinct lengths for the 6 spline knots, or a non-positive `replicates` is rejected.
 
+Arguments that cannot affect the result are rejected (`ArgumentException` naming the parameter): `replicates` or `seed` with a method other than sampling.
+
 ## Example
 
 **User Prompt:**
