@@ -284,9 +284,13 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
   cohort path is `CalculateEpigeneticAgeCohort` / `ImputeKnn` (§2.8).
 - Imputation hides a poor array: an age computed mostly from gold-standard means carries little information; check
   how many clock CpGs were measured (use `Throw` to reject incomplete profiles).
-- Sesame medians come from biolearn's bundled file; biolearn does not document their derivation (cohort/array), and the
-  clock papers do not publish reference means for skin & blood / PhenoAge. They are a documented tool default, replaceable
-  via `referenceMeans`.
+- Sesame medians come from biolearn's bundled file. Origin (traced 2026-12-26): biolearn does not document it, but the
+  file equals `round(Blood$median, 3)` of the sesameData v1.17.1 `HM450.imputationDefault` resource (Bioconductor
+  ExperimentHub EH8067, Zhou Lab; 2,000 blood arrays per probe; 486,425 / 486,425 rows), i.e. peripheral-blood medians
+  on the 450K platform; which GEO arrays form the 2,000-sample set is not documented by sesameData. The clock papers do
+  not publish reference means for skin & blood / PhenoAge. For EPIC data the sibling `EPIC.imputationDefault` table
+  differs on the clock CpGs by 0.020 on average (max 0.357); biolearn applies the 450K vector to all arrays, as does
+  this library by default. Both are replaceable via `referenceMeans`.
 - Clinical Phenotypic Age is calibrated on adult NHANES III; no clamping of extreme inputs (finite, but not meaningful).
 - The transform is biologically meaningful for realistic predictors; for extreme negative `Y` the formula
   approaches −1 (a mathematical artefact, not a biological age).

@@ -14,11 +14,22 @@ reference values used to impute clock CpGs that were not measured.
 - **Use in biolearn:** `biolearn/model_gallery.py` — `global_default = "sesame_450k"`: every clock without an
   explicit `default_imputation` (Horvath 2013, Horvath 2018 skin & blood and PhenoAge among them) is imputed with
   `hybrid_impute(dnam, sesame_450k_median["median"], required_cpgs, threshold = 0.8)`.
-- **Upstream of the numbers:** the SeSAMe pipeline (Zhou W, Triche TJ, Laird PW, Shen H (2018). "SeSAMe: reducing
-  artifactual detection of DNA methylation by Infinium BeadChips in genomic deletions." *Nucleic Acids Res*
-  46(20):e123. DOI 10.1093/nar/gky691). biolearn does not document how the medians were derived from SeSAMe
-  (reference cohort, array); they are used here exactly as biolearn uses them, as a documented tool-default
-  reference vector, not as a value published in the clock papers.
+- **Origin of the numbers (traced 2026-12-26):** biolearn does not document it, but the file is the `median`
+  column of the `Blood` table of the Bioconductor ExperimentHub resource `HM450.imputationDefault`, package
+  `sesameData` v1.17.1 (EH8067, "Imputation default of HM450 array", added 2023-03-29, Zhou Lab; table columns
+  `Probe_ID, mean, median, cnt, sd`, `cnt` = 2000 blood arrays per probe, 0 for the two `ctl_*` rows), rounded to
+  3 decimals: 486,425 of 486,425 non-NaN rows equal, both NaN rows NaN in both, and all 1,119 embedded rows equal
+  (R 4.3.3; script `tools/review/oracles/B15/sesame_450k_median_origin.R`). The file is at
+  `https://mghp.osn.xsede.org/bir190004-bucket01/ExperimentHub/sesameData/v1.17.1/HM450.imputationDefault.rda`
+  (ExperimentHub record `sqlite3` of `experimenthub.bioconductor.org`; sesameData licence Artistic-2.0). The
+  later sesameData v1.21.1 resource (EH8557, 20 cell-type tables of `median, sd`) is a different, tissue-resolved
+  table: its Blood medians differ from biolearn's on 253,529 of 486,425 probes (max 0.425). The sesameData
+  documentation does not say which GEO arrays form the 2,000-sample blood set. The SeSAMe pipeline reference is
+  Zhou W, Triche TJ, Laird PW, Shen H (2018) *Nucleic Acids Res* 46(20):e123, DOI 10.1093/nar/gky691. The values are a
+  tool-default reference vector (peripheral-blood medians, 450K), not values published in the clock papers.
+- **450K vs EPIC:** the sibling `EPIC.imputationDefault` (v1.17.1, 866,553 probes, `cnt` 2000/1999) holds 1,100 of
+  the 1,119 clock CpGs; its blood medians differ from the 450K ones by 0.020 on average (max 0.357; 714 CpGs by
+  more than 0.01, 74 by more than 0.05). biolearn uses the 450K vector for every clock; the same choice is made here.
 
 ## Licence
 
