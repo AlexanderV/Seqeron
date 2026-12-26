@@ -321,7 +321,8 @@ public static partial class VariantAnnotator
     // Upper bound of the free tree scale for the phyloP likelihood-ratio test (the likelihood is flat far below it).
     private const double MaxPhyloPScale = 1000;
 
-    // GERP++ RS scores range over [−2N, N] (e.g. −12.3 to 6.17 for N = 6.18 in dbNSFP), i.e. rate ≤ 3.
+    // Davydov et al. 2010, PLoS Comput Biol 6:e1001025, Methods: "we impose a cap of r = 3 on GERP++ rate
+    // estimates, yielding RS scores that range between −2n and +n" (n = neutral rate of the column).
     private const double MaxGerpScale = 3;
 
     // Columns with fewer species than this get no RS score (as phyloP --method GERP).

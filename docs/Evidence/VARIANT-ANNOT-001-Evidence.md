@@ -17,8 +17,10 @@ Reference tools run for this review:
 | bcftools norm 1.24 | 3,956 random indels | identical |
 
 Criteria sources: Richards et al. 2015; Tavtigian et al. 2020 (point system); InterVar.py (BP7 and GERP++ cutoff 2);
-`acmg-points` package (BA1 stand-alone); Ensembl PolyPhen-2 bands (0.446). The GERP++ rate bound of 3 is inferred
-from the published RS range (-12.3 to 6.17 for a neutral length of about 6.18), not read from GERP++ source.
+`acmg-points` package (BA1 stand-alone); Ensembl PolyPhen-2 bands (0.446). GERP++ rate bound: Davydov et al. 2010,
+PLoS Comput Biol 6:e1001025, Methods ("we impose a cap of r = 3 on GERP++ rate estimates, yielding RS scores that
+range between -2n and +n"; no estimate for columns with fewer than 3 species), read on journals.plos.org on
+2026-12-26. GERP++ source and its README were not read.
 
 ## Online Sources
 

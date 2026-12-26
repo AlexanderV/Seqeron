@@ -42,7 +42,7 @@ substitution model (`NeutralModel.Hky85` or six exchangeabilities), normalised t
 | Score | Definition | Checked against |
 |-------|------------|-----------------|
 | PhyloP | likelihood-ratio test of a free tree scale, signed -log10 p (Pollard et al. 2010) | phyloP `--method LRT --mode CONACC` |
-| Gerp | L x (1 - scale), scale in [0, 3], at least 3 species (Cooper et al. 2005) | phyloP `--method GERP` |
+| Gerp | L x (1 - scale), scale in [0, 3], at least 3 species (Cooper et al. 2005; cap and species minimum: Davydov et al. 2010) | phyloP `--method GERP` |
 | PhastCons | posterior of the conserved state of the two-state phylo-HMM (Siepel et al. 2005), columns with fewer than 2 non-N characters cannot be conserved | phastCons |
 
 `PredictConservedElements` returns the Viterbi conserved segments. `FindConservedElements` is a plain threshold
@@ -92,6 +92,7 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
 3. Li & Wang 2017, InterVar (GERP++ cutoff 2). ClinGen SVI PM2 recommendation (PM2_Supporting).
 4. Pollard et al. 2010, Genome Res 20:110. Cooper et al. 2005, Genome Res 15:901. Siepel et al. 2005, Genome Res 15:1034.
 5. Tan, Abecasis & Kang 2015, Bioinformatics 31:2202. VCF 4.3 specification section 1.2.
+6. Davydov et al. 2010, PLoS Comput Biol 6:e1001025 (GERP++).
 
 ## Related
 
@@ -106,5 +107,14 @@ description with one-letter amino acids (HGVS nomenclature, hgvs-nomenclature.or
 - c. numbering: CDS from the initiator A; `c.-N` 5' UTR, `c.*N` 3' UTR, `c.N+M` / `c.N-M` intronic.
 - Deletions, duplications and insertions are moved to the most 3' position in transcript orientation; this
   needs the reference sequence, and no description is returned when it is missing or ends inside the repeat.
-- No description for upstream / downstream variants or whole-transcript ablation; no p. outside the CDS.
-- Oracle and the departures from Ensembl VEP `--hgvs`: `docs/Validation/review-2026-09/B21.md` F66.
+- No description for upstream / downstream variants or whole-transcript ablation.
+- p. follows the c. description (after the 3' shift): an insertion written in the intron but shifted into an exon
+  gets p. A change may start in the CDS and run into the 3' UTR.
+- No p. when the replaced bases span an intron (splicing unknown) or when the change lies wholly in a UTR or intron.
+- A stop codon inside inserted bases: `ins...*` / `delins...*`, not `fs`, whatever the frame downstream.
+- Residues added in front of the stop codon (also a duplication of the last residue): `ext`.
+- A change starting before the stop codon that removes it, in frame or not: `fs`. With no readable residue of the
+  new frame (no 3' UTR): the short form `p.G10fs`.
+- `p.M1?` only when the start codon bases change.
+- Oracle and the departures from Ensembl VEP `--hgvs` and biocommons `hgvs`:
+  `docs/Validation/review-2026-09/B21.md` F66, F76.
