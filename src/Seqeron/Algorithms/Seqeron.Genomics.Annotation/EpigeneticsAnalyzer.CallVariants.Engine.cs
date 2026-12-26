@@ -380,9 +380,17 @@ public static partial class EpigeneticsAnalyzer
         public int Right { get; }
         public byte[] PeakReference { get; }
 
+        /// <summary><c>peak_refseq_ext</c>: the reference rebuilt from the reads between <see cref="ReadsLeft"/> and <see cref="ReadsRight"/> (the peak extended to every read).</summary>
+        public byte[] ExtendedReference { get; }
+
+        public int ReadsLeft { get; }
+        public int ReadsRight { get; }
+        public IReadOnlyList<CallvarAlignment> Treatment => lists[0];
+        public IReadOnlyList<CallvarAlignment> Control => lists[1];
+
         public CallvarCollection(string chromosome, int left, int right, List<CallvarAlignment> treatment, List<CallvarAlignment> control)
         {
-            _ = chromosome;
+            Chromosome = chromosome;
             Left = left;
             Right = right;
             lists = [treatment.OrderBy(r => r.Lpos).ToList(), control.OrderBy(r => r.Lpos).ToList()];
@@ -393,6 +401,8 @@ public static partial class EpigeneticsAnalyzer
                 readsRight = Math.Max(readsRight, lists[1].Max(r => r.Rpos));
             }
 
+            ReadsLeft = readsLeft;
+            ReadsRight = readsRight;
             int start = Math.Min(readsLeft, left), end = Math.Max(readsRight, right);
             var extended = new List<byte>(Enumerable.Repeat((byte)'N', end - start));
             Fill(extended, lists[0], start);
@@ -400,7 +410,10 @@ public static partial class EpigeneticsAnalyzer
                 Fill(extended, lists[1], start);
             int from = Math.Clamp(left - start, 0, extended.Count), to = Math.Clamp(right - start, from, extended.Count);
             PeakReference = extended.GetRange(from, to - from).ToArray();
+            ExtendedReference = [.. extended];
         }
+
+        public string Chromosome { get; }
 
         // RACollection.__fill_refseq: the reference text of a read is written when the next read starts beyond the end of the last filled one
         private static void Fill(List<byte> seq, List<CallvarAlignment> reads, int start)

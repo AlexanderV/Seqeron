@@ -70,7 +70,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `bedgraph_operate` | `EpigeneticsAnalyzer.OperateBedGraph` | MACS3 `bdgopt`: multiply, add, max, min, p2q (BH q-values) of a bedGraph. | `bedgraph_operate.md` |
 | `combine_bedgraph_replicates` | `EpigeneticsAnalyzer.CombineBedGraphReplicates` | MACS3 `cmbreps`: Fisher / max / mean of replicate bedGraphs. | `combine_bedgraph_replicates.md` |
 | `differential_peaks` | `EpigeneticsAnalyzer.CallDifferentialPeaks` | MACS3 `bdgdiff`: condition-1 / condition-2 / common regions from two conditions' pileup and lambda bedGraphs. | `differential_peaks.md` |
-| `call_variants_in_peaks` | `EpigeneticsAnalyzer.CallVariantsInPeaks` | MACS3 `callvar --fermi off`: SNVs and small indels inside peaks from treatment / control SAM (MD tags or references), VCF text. | `call_variants_in_peaks.md` |
+| `call_variants_in_peaks` | `EpigeneticsAnalyzer.CallVariantsInPeaks` | MACS3 `callvar --fermi auto|on|off`: SNVs and small indels inside peaks from treatment / control SAM (MD tags or references), VCF text. | `call_variants_in_peaks.md` |
 | `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | MACS3 `hmmratac` (HMMRATAC): fragment-length EM, 3-state Gaussian/Poisson HMM (hmmlearn parity), accessible regions + narrowPeak, model JSON, cutoff analysis; BEDPE and FRAG input. | `call_hmmratac.md` |
 | `binarize_chromatin_reads` | `EpigeneticsAnalyzer.BinarizeReads` | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. Byte-equal to ChromHMM.jar v1.28. | `binarize_chromatin_reads.md` |
 | `merge_chromatin_binary` | `EpigeneticsAnalyzer.MergeBinary` | ChromHMM MergeBinary. Byte-equal to ChromHMM.jar v1.28. | `merge_chromatin_binary.md` |
