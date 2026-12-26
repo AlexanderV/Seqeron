@@ -2104,7 +2104,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CallPeaks",
     "docPath": "docs/mcp/tools/annotation/call_peaks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250"
   },
   {
     "tool": "call_variants",
