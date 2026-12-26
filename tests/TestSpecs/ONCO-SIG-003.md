@@ -255,3 +255,11 @@ In four `likelihood` fits (cases 164 and 9002) sigminer's result depends on roun
 ### Addendum 2026-12-26 (B23 WP34)
 
 - `Refits_WithLabels_AreThoseOfTheVectors` in `OncologyAnalyzer_SignatureClasses_Tests`: `RefitExposures` and `BootstrapExposureReplicates` for a catalog and signatures with labels in different orders give what the overloads for vectors give, with every option passed on.
+
+### Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+Heavy tier, in `OncologySignatureProperties` (new seeds in every run) and `OncologySignatureGreedyFuzzTests` (fixed seeds); tried once with ten times these cases.
+
+- `RefitExposures_RandomMixtures_KeepTheNumberOfMutations` (100): exposures are not negative and add up to the mutations of the sample. The two methods with a likelihood may keep no signature when a sample has very few mutations; the exposures are 0 then.
+- `ResampleCatalogs_MoreReplicates_ContinueTheStream` (200): the first replicates do not depend on how many follow. `BootstrapExposurePValues_LargerThreshold_IsNoMoreCertain` (200).
+- `ResampleCatalogs_ExtremeCounts_GivesWholeNumbersOrAnArgumentException` (2 000).

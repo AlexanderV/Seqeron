@@ -267,6 +267,8 @@ applicable** to this unit.
   goes through a Python `set`, whose order is not always ascending.
 - Kept from the reference: when the first pass leaves nothing to add, the exposures of that pass are cut to whole numbers instead of rounded, so their sum can be below the number of mutations;
   a background signature is recognised by its exposure while signatures are removed, so another signature with the same exposure can be protected in its place.
+- Kept from the reference (F193): with a negative weight in a signature, the rounding can leave only signatures that have no overlap with the sample. The first pass then has the relative L2 error 1, the add and remove
+  step of the reference fails on NaN, and the rounded exposures of the first pass are the result.
 - Counts that are not whole numbers: when a total ends in .5, the last bit of a sum decides to which side it is rounded, and the exposures can differ by a mutation or by the choice of a signature. The
   reference itself stops with `Mutation count not conserved` in 69 of 150 random cases with such totals; in the others 17 of 372 samples differ.
 - Results where the reference stops with an error (`cosmic_fit` leaves a sample without mutations out): a sample without mutations, or without a channel in common with the signatures, has exposures of 0; a reference without a channel in common with a de-novo signature

@@ -424,7 +424,8 @@ public static partial class OncologyAnalyzer
         public FusionTranscript? ThreePrimeTranscript { get; init; }
 
         /// <summary>
-        /// The breakpoints are the ends of the two parts of the transcript. <see langword="false"/> for an event of Arriba without split reads (<see cref="ResolveFusionTranscripts(ArribaFusionEvent, ArribaRun)"/>): its breakpoints are the ends of the
+        /// The breakpoints are the ends of the two parts of the transcript. <see langword="false"/> for an event of Arriba without split reads (<see cref="ResolveFusionTranscripts(ArribaFusionEvent, ArribaRun)"/>) and for a call of the STAR-Fusion path
+        /// without junction reads (<see cref="ResolveFusionTranscripts(FusionCall, FusionGeneAnnotation, FusionTranscriptOptions)"/>): the breakpoints are the ends of the
         /// nearest mates, and the junction lies somewhere behind them. No pair has a frame or a peptide then; <see cref="FusionTranscriptPair.FusionCdna"/>, <see cref="FusionTranscriptPair.Protein"/> and the numbers of
         /// <see cref="FusionTranscriptPair.Breakpoint"/> are those for the given positions, as AGFusion computes them from the table of Arriba.
         /// </summary>
@@ -875,7 +876,8 @@ public static partial class OncologyAnalyzer
                     _hasStartCodon = true;
                     break;
                 default:
-                    for (long position = record.Start; position <= record.End; position++)
+                    // A record with more than three bases is no codon, and a wrong end must not become millions of positions.
+                    for (long position = record.Start; position <= record.End && (long)record.End - record.Start < CodonLength; position++)
                     {
                         _stopCodon.Add(position);
                     }
@@ -1081,12 +1083,15 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(gene3Prime);
         RequireSameContig(gene5Prime, breakpoint5Prime, nameof(breakpoint5Prime));
         RequireSameContig(gene3Prime, breakpoint3Prime, nameof(breakpoint3Prime));
-        options ??= new FusionTranscriptOptions();
-        return ResolveFusionTranscripts(new FusionPartner(gene5Prime, breakpoint5Prime, transcribedStrand5Prime), new FusionPartner(gene3Prime, breakpoint3Prime, transcribedStrand3Prime), options, isJunctionExact: true,
-            (gene, isFivePrime) => isFivePrime
-                ? SelectTranscripts(annotation, gene, breakpoint5Prime, options.TranscribedSegments5Prime, isFivePrime: true)
-                : SelectTranscripts(annotation, gene, breakpoint3Prime, options.TranscribedSegments3Prime, isFivePrime: false));
+        return ResolveFusionTranscripts(annotation, new FusionPartner(gene5Prime, breakpoint5Prime, transcribedStrand5Prime), new FusionPartner(gene3Prime, breakpoint3Prime, transcribedStrand3Prime),
+            options ?? new FusionTranscriptOptions(), isJunctionExact: true);
     }
+
+    /// <summary>For two parts in genes of the annotation; the transcribed segments of the options select the isoforms.</summary>
+    private static FusionTranscriptResolution ResolveFusionTranscripts(FusionGeneAnnotation annotation, FusionPartner five, FusionPartner three, FusionTranscriptOptions options, bool isJunctionExact) =>
+        ResolveFusionTranscripts(five, three, options, isJunctionExact, (gene, isFivePrime) => isFivePrime
+            ? SelectTranscripts(annotation, gene, five.Breakpoint, options.TranscribedSegments5Prime, isFivePrime: true)
+            : SelectTranscripts(annotation, gene, three.Breakpoint, options.TranscribedSegments3Prime, isFivePrime: false));
 
     /// <summary>One of the two parts of a fusion transcript.</summary>
     /// <param name="Gene">The gene; <see langword="null"/>: the breakpoint is in an intergenic region.</param>
@@ -1565,9 +1570,11 @@ public static partial class OncologyAnalyzer
                 NonCodingGap = RetainedCodingBases == 0 ? 0 : Retained.Sum(r => Overlap(r, (_breakpoint, firstCoding - 1)));
             }
 
-            var cdsWithStop = MergeAdjacent([.. _coding, .. transcript.StopCodon.Select(transcript.ToSense).Select(p => (p, p))]);
+            // pyensembl, which AGFusion reads the annotation with, has no coding sequence for a transcript with a part of a stop codon only.
+            bool hasStopCodon = transcript.StopCodon.Count == CodonLength;
+            var cdsWithStop = MergeAdjacent([.. _coding, .. hasStopCodon ? transcript.StopCodon.Select(transcript.ToSense).Select(p => (p, p)) : []]);
             CdsJunction = cdsWithStop.Sum(c => Overlap(c, (long.MinValue, isFivePrime ? _breakpoint : _breakpoint - 1)));
-            HasCompleteCodingAnnotation = transcript.HasStartCodon == true && transcript.StopCodon.Count > 0 && _coding.Length > 0;
+            HasCompleteCodingAnnotation = transcript.HasStartCodon == true && hasStopCodon && _coding.Length > 0;
             Location = ClassifyAgFusionLocation(cdsWithStop);
             if (Bases is { Sequence: var bases } && Location != FusionJunctionLocation.OutsideTranscript)
             {

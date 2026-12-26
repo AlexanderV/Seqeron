@@ -267,3 +267,18 @@ All expected values are outputs of the executed originals unless noted.
 - `OncologyAnalyzer_ArribaOutput_Tests.GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba`: the column of the 809 lines now also from the overloads for the event and the row. The conversion in the test code (`At`, `AlignedBlocks`) is gone; the overloads for gene models get the 1-based text of the line.
 - `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` (92 lines) is replaced by the first test, which has these lines too, without the exception for non-template bases at the wrong end: the overload for the event names the isoforms of Arriba there. The overload with given strands keeps its oracle `fusion_transcripts_strands_arriba_oracle.tsv.gz`.
 - Mutants: 16 in `OncologyAnalyzer.ArribaEventTranscripts.cs`, `ArribaFusionTranscript.cs` and the common part of `ResolveFusionTranscripts`; 14 are found. Two cannot change a result: isoforms for unknown strands (the assembled transcript is `.` then) and the first instead of the last pipe (the bases between two pipes have no position).
+
+## Review 2026-12 (B23 WP36, A4-7)
+
+`ResolveFusionTranscripts` for a call of the STAR-Fusion path (section 3.5 of the algorithm document), and heavy-tier tests with random genes (`RandomFusionGenes`: two contigs of 360 bases, both strands, GTF or GFF3).
+
+| Tests | Invariant | Cases |
+|-------|-----------|-------|
+| `OncologyArribaProperties.ResolveFusionTranscripts_RandomGenes_KeepTheExonBasesUpToTheBreakpoints`, `GetRetainedProteinDomains_RandomDomains_AddUpToTheWholeDomain` | the transcript is made of the exon bases up to the breakpoints; the two parts of a domain add up | 400, 400 |
+| `OncologyStarFusionProperties.PredictStarFusionCodingEffects_RandomBreakpoints_AreTheTwoPartsOfTheCds` | the coding sequence is that of the two parts; the new overload agrees with the one for genes and breakpoints; breakpoints without a strand | 300 |
+| `OncologyArribaMetamorphicTests`: `ResolveFusionTranscripts_OppositeStrandOfTheContigs_…`, `ResolveFusionTranscripts_ShiftedCoordinates_…`, `ResolveFusionTranscripts_GenesFromGtfAndGff3_…`, `GetRetainedProteinDomains_OppositeStrandOfTheContigs_…` | reverse-complemented contigs, shifted coordinates and the other file format give the same transcripts and percentages. AGFusion's rule for introns depends on the strand and is left out of the first comparison | random genes |
+| `OncologyFusionTranscriptFuzzTests` (6 of its 8 tests; the other two are in ONCO-FUSION-001) | damaged annotation, calls, domain tables and attribute names give a result or the documented exception | 1 000 to 5 000 each |
+| `OncologyAnalyzer_FusionTranscripts_Tests.ResolveFusionTranscripts_StopCodonWithoutItsSecondPart_HasNoProtein` (2 cases) | F190: a stop codon with a missing part. Executed pyensembl 2.47.0: `complete` is false, `coding_sequence` raises | failed before the change with an undocumented `ArgumentOutOfRangeException` |
+| `BuildFusionGeneAnnotation_StopCodonOfMillionsOfBases_IsIgnoredWithoutMemoryForThem` (same class) | F192: a `stop_codon` record with a wrong end is no codon. By hand; Arriba reads no `stop_codon` records | failed before the change (280 MB for 5 000 000 bases) |
+
+200 000 further damaged annotations were resolved in a run outside the test project: no exception, with the heap limited to 1.5 GB. The first run of this scan, before F192, was killed by the system at 10 GB and does not count; the cause is a `stop_codon` record with the end 2147483647 (seeds 112409 and 115014 of `RandomFusionGenes` with 20 % damaged lines: `OutOfMemoryException` at a limit of 2 GB before the change, 0.3 MB after it).

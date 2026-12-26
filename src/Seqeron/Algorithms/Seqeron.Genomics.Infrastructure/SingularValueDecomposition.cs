@@ -15,10 +15,13 @@ public static class SingularValueDecomposition
     private const int MaxSweeps = 60;
     private const double RotationTolerance = 1e-15;
 
+    /// <summary>Vectors with at most this share of the sum of all squares are not rotated.</summary>
+    private const double NoiseShare = 1e-30;
+
     /// <summary>
     /// Decomposes a matrix given by its rows. The sign of a pair of vectors is arbitrary (LAPACK chooses others). Values that are 0
-    /// within the rounding error (at most larger dimension × 2.2e-16 × largest value) are returned as 0 with vectors of 0, since
-    /// their vectors are not determined.
+    /// within the rounding error (at most larger dimension × 2.2e-16 × largest value, or 1e-15 × root of the sum of all squares)
+    /// are returned as 0 with vectors of 0, since their vectors are not determined.
     /// </summary>
     /// <param name="rows">Rows of the same length, finite values.</param>
     /// <exception cref="ArgumentNullException"><paramref name="rows"/> is null.</exception>
@@ -43,7 +46,8 @@ public static class SingularValueDecomposition
         double[][] rotation = Orthogonalise(vectors);
         double[] singular = vectors.Select(v => Math.Sqrt(StatisticsHelper.DotProduct(v, v))).ToArray();
         int[] order = Enumerable.Range(0, singular.Length).OrderByDescending(k => singular[k]).ToArray();
-        double negligible = Math.Max(n, p) * 2.220446049250313e-16 * singular.DefaultIfEmpty(0).Max();
+        double negligible = Math.Max(
+            Math.Max(n, p) * 2.220446049250313e-16 * singular.DefaultIfEmpty(0).Max(), Math.Sqrt(NoiseShare * singular.Sum(s => s * s)));
         bool Determined(int k) => singular[k] > negligible;
 
         double[][] unit = order.Select(k => Determined(k) ? vectors[k].Select(x => x / singular[k]).ToArray() : new double[vectors[k].Length]).ToArray();
@@ -59,7 +63,7 @@ public static class SingularValueDecomposition
     {
         int m = vectors.Length;
         var rotation = Enumerable.Range(0, m).Select(k => { var row = new double[m]; row[k] = 1; return row; }).ToArray();
-        double noise = 1e-30 * vectors.Sum(v => StatisticsHelper.DotProduct(v, v));
+        double noise = NoiseShare * vectors.Sum(v => StatisticsHelper.DotProduct(v, v));
 
         bool rotated = true;
         for (int sweep = 0; rotated && sweep < MaxSweeps; sweep++)

@@ -285,6 +285,7 @@ similarity to every reference and emit the index + cosine of the maximum.
 - **Denominator floor:** the update denominators (WᵀWH, WHHᵀ) and the random initialisation are floored by
   `NmfEpsilon = 1e-12` to avoid 0/0 when a row/column collapses to zero [2]. The NNDSVD starts have the same floor.
 - **NNDSVD:** a component whose product of norms is at most 1e-6 stays 0, and 1e-6 is added to a norm before dividing by it (`nndsvd.py`).
+  A singular value that is 0 within the rounding error has vectors of 0 (`SingularValueDecomposition`; F194: in small matrices without full rank some of these values had vectors that were not orthogonal).
 - **Convergence test:** relative improvement `(prevObjective − objective) / max(prevObjective, 1)`; the objective
   is non-increasing (INV-NMF-03), so the decrease is non-negative. With the `Nndsvd` start the test does not end the iterations while a value below 1e-6 of the largest
   one of its factor grows by more than 0.1 % per iteration: such a value was a zero of the start, it does not change the objective yet, but it will. The reference has a minimum

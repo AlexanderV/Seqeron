@@ -237,3 +237,16 @@
 | `Build1536ContextCatalog_AcceptsVariantRecordsAndRejectsNull` | the overload for `VariantAnnotator.Variant`; null arguments | by hand; contract |
 | `EnumerateSbs1536Channels_IsTheOrderOfTheMatrixFiles` in `OncologyAnalyzer_SignatureClasses_Tests` | order of the 1 536 and of the 96 labels | `reference_formats` of sigProfilerPlotting 1.6.0 |
 | `CollapseToSbs96_AddsUpTheChannelsOfOneTrinucleotide` (same class) | SBS-1536 and SBS-288 to SBS-96; other channels are refused | grouping by the label, as `groupby(index.str[1:8])` and `str[2:9]` of the original |
+
+## 12. Addendum 2026-12-26 (B23 WP36): property and fuzz tests
+
+Heavy tier; fixed seeds in the fuzz tests, new seeds in every run in the properties; tried once with ten times these cases.
+
+| Test | Invariant | Cases |
+|------|-----------|-------|
+| `OncologySignatureProperties.BuildContextCatalogs_BothStrands_GiveTheSameCatalogs` | variants on the reverse-complemented contig give the same SBS-96 and SBS-1536 catalogs; the sum over the outer bases is the SBS-96 catalog | 200 |
+| `OncologySignatureProperties.NormalizeToTrinucleotideFrequencies_ExomeToGenomeAndBack_IsTheCatalog` | the two factors cancel | 200 |
+| `OncologySignatureGreedyFuzzTests.BuildContextCatalogs_AnyVariants_CountOrReportEveryBase` | every substituted base is counted or reported as skipped | 3 000 |
+| `OncologySignatureGreedyFuzzTests.NormalizeToTrinucleotideFrequencies_AnyLabelsAndFactors_…`, `ReadSignatureMatrix_DamagedLines_…` | fractions, or a column entry for every line of the file, or the documented exception | 3 000 each |
+
+F191: the documentation of `ReadSignatureMatrix` (a line that is null) and `Build96ContextCatalog` (a contig or an allele that is null) named `ArgumentNullException`; the code throws `ArgumentException`. The documentation is corrected.

@@ -298,6 +298,21 @@ public class OncologyAnalyzer_SignatureDecomposition_Tests
         });
     }
 
+    /// <summary>
+    /// A signature with a negative weight that explains the sample only together with another one, whose exposure is rounded to 0. The remaining one alone has no overlap with the sample. Executed
+    /// SigProfilerAssignment 1.1.6 (the steps of process_sample): exposures [0, 4090] with the relative L2 error 1 after the initial removal; add_remove_signatures then fails on NaN, and process_sample
+    /// keeps these exposures, also when a third signature would fit.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AssignSignatures_RoundingLeavesNoOverlap_KeepsTheRoundedExposures(bool withThird)
+    {
+        NamedSignature[] signatures = [new("A", [214452.0, 0.0]), new("B", [-0.5, 1.0]), new("C", [3.0, 0.9])];
+        SignatureAssignment result = AssignSignatures([[3231.0], [859.0]], withThird ? signatures : signatures[..2], NoRules);
+
+        Assert.That(result.Exposures.Select(row => row[0]), Is.EqualTo(withThird ? new[] { 0.0, 4090.0, 0.0 } : new[] { 0.0, 4090.0 }));
+    }
+
     [Test]
     public void AssignSignatures_NovelSignatureNamedLikeABackgroundSignature_IsNoBackground()
     {
