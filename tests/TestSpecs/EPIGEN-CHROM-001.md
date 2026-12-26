@@ -324,11 +324,12 @@ Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAna
 | CP5 | `ConvertGeneTable` 6 variants; hand-computed strands, clipping, duplicates | byte-equal / exact | jar |
 | CP6 | `StatePruning` Euclidean, correlation, single model; probability sums; hand-computed removal | byte-equal / exact | jar |
 | CP7 | `EvalSubset` 4 masks x states / segments / posterior; hand-computed independent bins | byte-equal / exact | jar |
+| CP7b (R3-A4) | `EvalSubset` `-many` / `-scalebeta` / `-lowmem`: 5 states x 300 marks (products underflow), 4 masks x 3 input modes x 8 flag combinations (96 runs); the three numerical paths differ, `-lowmem` never changes a number; the 6-state corpus is unchanged by every switch; `MakeSegmentation` `-many` / `-scalebeta` states and segments on the same data; null options, invalid observation | byte-equal / exact | jar v1.28 built from its Java source |
 | CP8 | `JavaDoubleString`, confusion rounding (`NumberFormat`) | exact | java |
 | CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
 | CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
 
-Not provided: gzip and directory handling (caller), `EvalSubset -many/-scalebeta/-lowmem` (numerical switches of the jar's engine), binary BAM (IO-BAM).
+Not provided: gzip and directory handling (caller), binary BAM (IO-BAM). (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
 
 ## Audit R3-A7 (B15): unsourced defaults
 

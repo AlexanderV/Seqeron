@@ -19,6 +19,9 @@ Turns copy-number segments whose copy number differs from `normalCopyNumber` and
 when above. Each CNV carries an `id` (`CNV1`, `CNV2`, …), its span, its length `End − Start + 1`, and the segment probe
 count as both quality and supporting reads (no published per-call quality exists for this rule). Baseline or short segments are skipped.
 
+With `ploidy` or `sampleSex` the baseline is the copy number expected for each chromosome (CNVkit `export vcf`):
+the ploidy on autosomes; chrX ploidy (female) or ⌊ploidy/2⌋ (male); chrY 0 (female) or ⌊ploidy/2⌋ (male).
+
 ## Core Documentation Reference
 
 - Source: [StructuralVariantAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
@@ -30,6 +33,9 @@ count as both quality and supporting reads (no published per-call quality exists
 | `segments` | array | Yes | Copy-number segments |
 | `normalCopyNumber` | integer | No | Diploid baseline copy number (default 2) |
 | `minLength` | integer | No | Minimum segment length to emit (default 0: every non-baseline segment, as CNVkit `export vcf`) |
+| `ploidy` | number | No | Ploidy of the sample cells, >= 1; replaces `normalCopyNumber` |
+| `sampleSex` | string | No | `female` or `male`; sets the expected copies of chrX / chrY |
+| `diploidParXGenome` | string | No | `grch37` or `grch38`; requires `sampleSex` |
 
 ## Output Schema
 
@@ -42,6 +48,7 @@ count as both quality and supporting reads (no published per-call quality exists
 | Code | Message |
 |------|---------|
 | 1001 | segments cannot be null |
+| 1002 | invalid ploidy / sampleSex / PAR build, or ploidy / sampleSex together with a non-default normalCopyNumber |
 
 ## Examples
 

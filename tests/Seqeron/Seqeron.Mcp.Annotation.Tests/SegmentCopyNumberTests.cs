@@ -68,4 +68,19 @@ public class SegmentCopyNumberTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.SegmentCopyNumber(probes, undoSplits: "x"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.SegmentCopyNumber(probes, weights: new[] { 1.0 }));
     }
+
+    [Test]
+    public void SegmentCopyNumber_PurityPloidySex_MatchesCnvKitCall()
+    {
+        // CNVkit 0.9.14 call -m clonal --purity 0.6, log2 0.3 on chr1: cn 3, log2 0.4701366697947143.
+        var impure = AnnotationTools.SegmentCopyNumber(Probes(0.3), purity: 0.6).Segments.Single();
+        Assert.That(impure.CopyNumber, Is.EqualTo(3));
+        Assert.That(impure.LogRatio, Is.EqualTo(0.4701366697947143).Within(1e-12));
+        Assert.That(impure.BAlleleFrequency, Is.EqualTo(0.5).Within(1e-12));
+        Assert.That(AnnotationTools.SegmentCopyNumber(Probes(0.0), ploidy: 4).Segments.Single().CopyNumber, Is.EqualTo(4));
+        var y = Probes(0.0).Select(p => p with { Chromosome = "chrY" }).ToList();
+        Assert.That(AnnotationTools.SegmentCopyNumber(y, sampleSex: "male").Segments.Single().CopyNumber, Is.EqualTo(1));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.SegmentCopyNumber(y, sampleSex: "x"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.SegmentCopyNumber(y, purity: 0));
+    }
 }

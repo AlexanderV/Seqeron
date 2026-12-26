@@ -238,6 +238,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ArribaGeneSequence">Opt-in Arriba <c>homologs</c> filter (<see cref="FilterArribaHomologs"/>, Arriba <c>-L</c>): gene symbol (<see cref="FusionBreakpointGeometry.Gene1Name"/>/<see cref="FusionBreakpointGeometry.Gene2Name"/>) to the forward-strand sequence of the gene from its start coordinate (gene length + a downstream flank of at least 17 bases); <c>null</c> result = sequence unknown, the candidate is not evaluated. Applied to the candidates that carry <see cref="FusionCandidate.Geometry"/> with both names, right after the Arriba <c>min_support</c>/<c>marginal_read_through</c> stages (Arriba runs it near the end, before <c>mismappers</c>); the candidate order stands for the iteration order of Arriba's fusion map. <c>null</c> (default) = stage off.</param>
     /// <param name="ArribaMaxHomologIdentity">Arriba <c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/> = 0.3).</param>
     /// <param name="MinAltPctJunction">STAR-Fusion <c>--min_alt_pct_junction</c> (default <see cref="DefaultMinAltPctJunction"/> = 10): an isoform of the same fusion name whose <c>est_J</c> is below this percentage of the dominant isoform's <c>est_J</c> is removed.</param>
+    /// <param name="FusionAnnotator">Stands for the step <c>FusionAnnotator</c> of the driver: called with <c>GeneA--GeneB</c> for every fusion that is left after the promiscuity filter and has no <see cref="FusionCandidate.Annotations"/>; the result becomes
+    /// its <c>annots</c> column, which the annotation filter and the RT-artifact filter read. <c>name =&gt; AnnotateFusion(name, library)</c> is the port of the original (<see cref="AnnotateFusion"/>). <c>null</c> (default) = the candidates are used as they are.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -257,7 +259,8 @@ public static partial class OncologyAnalyzer
         bool ApplyReadAssignmentEm = true,
         double MinAltPctJunction = DefaultMinAltPctJunction,
         Func<string, string?>? ArribaGeneSequence = null,
-        float ArribaMaxHomologIdentity = DefaultArribaMaxHomologIdentity)
+        float ArribaMaxHomologIdentity = DefaultArribaMaxHomologIdentity,
+        Func<string, string?>? FusionAnnotator = null)
     {
         /// <summary>Default STAR-Fusion options (the implicit parameterless constructor of a struct would zero every field).</summary>
         public FusionFilterOptions()
@@ -673,6 +676,7 @@ public static partial class OncologyAnalyzer
     /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
     /// and any pair still promiscuous afterwards.</description></item>
     /// <item><description>FFPM column: <c>FFPM = J/N*1e6 + S/N*1e6</c> (4-decimal terms) when a fragment total is given.</description></item>
+    /// <item><description>Annotations of the fusions that have none (<see cref="FusionFilterOptions.FusionAnnotator"/>, default off).</description></item>
     /// <item><description>Annotation filter (<see cref="ExamineFusionPrediction"/>, <see cref="FusionFilterOptions.ApplyAnnotationFilter"/>, default on).</description></item>
     /// <item><description>RT-artifact filter (<see cref="FilterLikelyRtArtifacts"/>, <see cref="FusionFilterOptions.ApplyRtArtifactFilter"/>, default on; skipped when no candidate carries dinucleotides). It re-orders by junction reads.</description></item>
     /// <item><description><c>min_FFPM</c>: with a fragment total, FFPM must reach <c>min_FFPM</c>.</description></item>
@@ -800,13 +804,16 @@ public static partial class OncologyAnalyzer
 
         // STAR-Fusion driver: FFPM column, FusionAnnotator, annotation filter, RT-artifact filter, then min_FFPM.
         bool computeFfpm = o.TotalRnaSeqFragments > 0;
-        var rows = new List<(FusionCandidate Candidate, double J, double S, double Ffpm)>(kept.Count);
+        var rows = new List<(FusionCandidate Candidate, double J, double S, double Ffpm, bool IsEstimated)>(kept.Count);
         foreach (var (candidate, j, s) in kept)
         {
             double ffpm = computeFfpm
                 ? ComputeFfpmTerm(j, o.TotalRnaSeqFragments) + ComputeFfpmTerm(s, o.TotalRnaSeqFragments)
                 : double.NaN;
-            rows.Add((candidate, j, s, ffpm));
+            FusionCandidate annotated = candidate.Annotations is null && o.FusionAnnotator is { } annotator
+                ? candidate with { Annotations = annotator(candidate.Gene5Prime + "--" + candidate.Gene3Prime) }
+                : candidate;
+            rows.Add((annotated, j, s, ffpm, emParticipants.Contains(candidate)));
         }
 
         if (o.ApplyAnnotationFilter)
@@ -823,7 +830,7 @@ public static partial class OncologyAnalyzer
         }
 
         var calls = new List<FusionCall>(rows.Count);
-        foreach (var (candidate, j, s, ffpm) in rows)
+        foreach (var (candidate, j, s, ffpm, isEstimated) in rows)
         {
             if (computeFfpm && o.MinFfpm > 0 && ffpm < o.MinFfpm)
             {
@@ -842,8 +849,8 @@ public static partial class OncologyAnalyzer
                 candidate.Geometry is { IsReadThrough: true },
                 candidate.LeftBreakpoint,
                 candidate.RightBreakpoint,
-                emParticipants.Contains(candidate) ? j : double.NaN,
-                emParticipants.Contains(candidate) ? s : double.NaN,
+                isEstimated ? j : double.NaN,
+                isEstimated ? s : double.NaN,
                 candidate));
         }
 
@@ -1575,37 +1582,9 @@ public static partial class OncologyAnalyzer
     private static double ComputeFfpmTerm(double fragments, long totalFragments)
         => PerlFixed(fragments / totalFragments * 1e6, 4);
 
-    // Perl `sprintf("%.<decimals>f", x)` read back as a number. glibc rounds the exact binary value, ties (exactly representable
-    // x.xx5 values such as 0.125) to even; .NET's "F" format rounds such ties away from zero, so the exact expansion is rounded here.
+    // Perl `sprintf("%.<decimals>f", x)` read back as a number. Both formats round the exact binary value, and ties (exactly representable values such as 0.125) to even.
     private static double PerlFixed(double value, int decimals)
-    {
-        if (!double.IsFinite(value))
-        {
-            return value;
-        }
-
-        string exact = Math.Abs(value).ToString("F" + (decimals + 80), System.Globalization.CultureInfo.InvariantCulture);
-        int dot = exact.IndexOf('.');
-        string kept = exact.Substring(0, dot + 1 + decimals);
-        string rest = exact.Substring(dot + 1 + decimals);
-        bool up = rest[0] > '5' || (rest[0] == '5' && rest.AsSpan(1).IndexOfAnyExcept('0') >= 0);
-        if (rest[0] == '5' && !up)
-        {
-            // exact tie: round half to even on the last kept digit
-            up = (kept[^1] - '0') % 2 == 1;
-        }
-
-        decimal scaled = decimal.Parse(kept.Replace(".", string.Empty), System.Globalization.CultureInfo.InvariantCulture) + (up ? 1m : 0m);
-        decimal divisor = 1m;
-        for (int i = 0; i < decimals; i++)
-        {
-            divisor *= 10m;
-        }
-
-        double result = double.Parse((scaled / divisor).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            System.Globalization.CultureInfo.InvariantCulture);
-        return value < 0 ? -result : result;
-    }
+        => double.Parse(value.ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
 
     // FusionFilter util/promiscuity_filter.pl :: remove_promiscuous_fusions.
     private static List<(FusionCandidate Candidate, double J, double S)> RemovePromiscuousFusions(

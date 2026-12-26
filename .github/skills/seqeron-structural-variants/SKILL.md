@@ -46,7 +46,8 @@ Three boundaries to draw:
 
 - **Tumor allele-specific copy number / clonal layer → [`seqeron-oncology`](../seqeron-oncology/SKILL.md).**
   ASCAT-like purity/ploidy, allele-specific (major/minor) copy number, LOH/HRD. Here `segment_copy_number`
-  emits a *single* copy number per segment (no purity model, no allelic split) for a germline diploid.
+  emits a *single* copy number per segment (no allelic split); purity, ploidy and sample sex are inputs
+  (CNVkit `call -m clonal`), not estimated.
 - **Chromosome-arm-scale amplification / deletion / aneuploidy → [`bio-chromosome`](../bio-chromosome/SKILL.md).**
   Whole-arm / whole-chromosome gain-loss, trisomy/monosomy, karyotype/ploidy, band-scale rearrangements.
   Here CNVs are focal segment-level events, not arm-scale ploidy calls.
@@ -74,25 +75,25 @@ Three boundaries to draw:
 ## Canonical dual-mode pipelines
 
 ### (a) Paired-end SV calling: reads → discordant pairs → clustered SVs
-1. **[MCP]** `find_discordant_pairs`(readPairs, expectedInsertSize=400, insertSizeStdDev=50, maxInsertSize=10000) → discordant `pairs[]`.
-2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=2) → SV `variants[]` (type inferred from signature).
+1. **[MCP]** `find_discordant_pairs`(readPairs, expectedInsertSize=400, insertSizeStdDev=50) → discordant `pairs[]`.
+2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, minSupport=2) → SV `variants[]` (type inferred from signature).
 - **[C# API]** `StructuralVariantAnalyzer.FindDiscordantPairs(...)` → `.ClusterDiscordantPairs(...)`.
 
 ### (b) Split-read breakpoints → junction sequence + microhomology
 1. **[MCP]** `find_split_reads`(alignments, minClipLength=20) → split `reads[]`.
-2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]` (single-base resolution).
+2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=5, minSupport=2) → `breakpoints[]` (single-base resolution).
 3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence` (OLC of the clipped sequences).
-4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → shared microhomology (MMBIR/MMEJ signature).
+4. **[MCP]** `find_microhomology`(leftFlank, rightFlank) → shared microhomology (MMBIR/MMEJ signature).
 - **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`.
 
 ### (c) Read-depth CNV calling: probes → segments → CNVs
 1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]` (CBS as DNAcopy `segment()`; copyNumber = round(2·2^meanLogR)).
 2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=0) → CNV `variants[]` (Deletion below / Duplication above baseline).
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
-- Model floor: single (non-allelic) copy number per segment, no purity model — allele-specific/tumor CN → seqeron-oncology.
+- Model floor: single (non-allelic) copy number per segment; purity/ploidy are inputs, not estimated — allele-specific CN and purity estimation → seqeron-oncology.
 
 ### (d) Post-processing: filter → merge → genotype → annotate
-1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
+1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50) → passing `variants` (all 4 conditions).
 2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (same type/chromosomes, reciprocal overlap; translocations by breakend distance).
 3. **[MCP]** `genotype_sv`(sv, refReads, altReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons`, `functionalImpact`, `isPathogenic`.
@@ -105,8 +106,8 @@ Three boundaries to draw:
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
 rule to fabricate**. Report the **model floors** instead: paired-end calls are a BreakDancerMax port over the
 supplied pairs; split-read calls are not re-aligned against the reference (no DELLY consensus assembly);
-`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment and no
-purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
+`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment; purity and
+ploidy are caller-supplied, not estimated. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
 ## End-to-end grounded example
@@ -122,11 +123,11 @@ reads, then filter and genotype it.
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50) → discordant pairs
-2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → Deletion SV (span,support)
+2) cluster_discordant_pairs(pairs,minSupport=2,coveredReferenceLength=…) → Deletion SV (span,support)
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
-Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity model.
+Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity estimation.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

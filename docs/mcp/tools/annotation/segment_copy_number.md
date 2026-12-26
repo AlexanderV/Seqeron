@@ -20,6 +20,10 @@ Circular binary segmentation (CBS; Olshen et al. 2004, Venkatraman & Olshen 2007
 ignored; no segment is dropped. Each segment reports first/last probe position, mean log ratio (weighted when
 `weights` are given), copy number `round(2 · 2^log2)`, mirrored-median BAF (CNVkit) and probe count.
 
+The copy number is then called as CNVkit 0.9.14 `call -m clonal` for `ploidy`, `purity` and `sampleSex`
+(defaults: pure diploid, chrX / chrY like autosomes, i.e. `round(2 · 2^log2)`). With `purity` < 1 the returned
+`logRatio` and `bAlleleFrequency` are rescaled for normal-cell contamination; do not rescale them again.
+
 ## Core Documentation Reference
 
 - Source: [StructuralVariantAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
@@ -36,6 +40,11 @@ ignored; no segment is dropped. Each segment reports first/last probe position, 
 | `smoothOutliers` | boolean | No | DNAcopy `smooth.CNA` first (default false) |
 | `seed` | integer | No | R `set.seed` value (default 677613, i.e. 0xA5EED as CNVkit) |
 | `weights` | array | No | Positive weight per probe (weighted CBS) |
+| `ploidy` | number | No | Ploidy of the sample cells, >= 1 (default 2) |
+| `purity` | number | No | Tumour cell fraction in (0, 1] (default 1) |
+| `sampleSex` | string | No | `female` or `male`; omitted treats chrX / chrY like autosomes |
+| `maleReference` | boolean | No | The log2 reference has one X (CNVkit `-y`); requires `sampleSex` |
+| `diploidParXGenome` | string | No | `grch37` or `grch38`: pseudo-autosomal regions are diploid; requires `sampleSex` |
 
 ## Output Schema
 
@@ -49,6 +58,7 @@ ignored; no segment is dropped. Each segment reports first/last probe position, 
 |------|---------|
 | 1001 | probes cannot be null |
 | 1002 | invalid alpha/permutations/minWidth, unknown undoSplits, or weights not matching the probes |
+| 1003 | ploidy < 1, purity outside (0, 1], unknown sampleSex / PAR build, or a sex option without sampleSex |
 
 ## Examples
 

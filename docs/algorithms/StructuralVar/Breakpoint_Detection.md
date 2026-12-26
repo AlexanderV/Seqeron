@@ -28,7 +28,7 @@ A *split read* crosses a structural-variant breakpoint, so only part of it align
 - Reads are combined only when their left/right clip orientation agrees [4] (ClipCrop likewise separates L- and R-breakpoints [3]).
 - Junctions of one chromosome and side are split where the gap exceeds the tolerance, default 5 b [3].
 - A cluster needs `minSupport` reads [4].
-- Position is the rounded mean junction (ASM-01); quality is the number of supporting reads. No source defines a probability for clip counts.
+- Position is the mean junction rounded half up, as ClipCrop 0.1.7 reports a cluster (ASM-01); quality is the number of supporting reads. No source defines a probability for clip counts.
 - Clipped reads alone do not locate the partner breakend: `Position2 = Position1`.
 
 ### 2.3 Two-sided split-read method (DELLY 2.8.5) [5]
@@ -56,7 +56,7 @@ Coordinates are DELLY/VCF: a breakend is the base to its left (POS = last base b
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | The one-sided cluster coordinate is the rounded mean of member junctions (sources fix the junction and the window, not the statistic). | The coordinate differs from the mode within the cluster span. |
+| ASM-01 | The one-sided cluster coordinate is the mean of member junctions rounded half up (ClipCrop 0.1.7 `cluster_breaks.js`; DELLY also averages; SoftSearch defines a breakpoint by the position where clipped reads begin, which `RefineBreakpoint` follows with the mode). | The coordinate differs from the mode within the cluster span. |
 
 ## 3. Contract
 
@@ -66,11 +66,21 @@ Coordinates are DELLY/VCF: a breakend is the base to its left (POS = last base b
 |--------|-----------------------|
 | `FindSplitReads` | `(ReadId, Chromosome, Position, Cigar, Sequence)`, `minClipLength` 20 |
 | `FindBreakpoints` | split reads, `clusterTolerance` 5, `minSupport` 2 |
-| `ClusterSplitReads` | split reads, `clusterDistance` 10, `minSupport` 2 (delegates to `FindBreakpoints`) |
+| `ClusterSplitReads` | split reads, `clusterDistance` 5, `minSupport` 2 (delegates to `FindBreakpoints`) |
 | `RefineBreakpoint` | chromosome, inclusive region, split reads, `clusterTolerance` 5 |
 | `FindSplitReadBreakpoints` | `SequenceIO.SamRecord`s; `minClipLength` 25, `minReferenceSeparation` 25, `maxReadSeparation` 40, `minSupport` 2 (floor), `minMappingQuality` 1, `chromosomeOrder` |
 | `AssembleBreakpointSequence` | split reads of one junction, `minOverlap` 10 |
-| `FindMicrohomology` | left flank, right flank, `maxLength` 20 |
+| `FindMicrohomology` | left flank, right flank, `maxLength` unbounded |
+
+Origin of the defaults:
+
+| Default | Origin |
+|---------|--------|
+| `minClipLength` 20 (inclusive) | samblaster 0.1.26 `--minClipSize` (`samblaster.cpp`); LUMPY 0.3.1 `lumpyexpress` split-read `min_clip:20` |
+| junction tolerance 5 (`FindBreakpoints`, `ClusterSplitReads`, `RefineBreakpoint`) | ClipCrop paper (Suzuki 2011, "clustered within 5-base differences", seen via web search). The ClipCrop 0.1.7 program defaults to `max_diff` 2, so tools differ |
+| `minSupport` 2 | BreakDancer `-r` |
+| `minOverlap` 10 | library choice, not published: a 10-base chance match has probability about 1e-6, and short-read clips are often shorter than general assembler cutoffs (CAP3 `-o`, tens of bases) |
+| `maxLength` unbounded | a cap below the true homology length gives a shorter chance overlap or none |
 
 ### 3.2 Output
 
@@ -93,6 +103,8 @@ Null collections throw `ArgumentNullException`. A malformed CIGAR (unknown opera
 ## 5. Implementation Notes
 
 **Location:** [StructuralVariantAnalyzer.SplitReads.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs). Assembly calls `SequenceAssembler.AssembleOLC`; microhomology calls `SequenceAssembler.FindOverlap` with identity 1.0.
+
+**Verification (2026-12-25):** `ClusterSplitReads` and ClipCrop 0.1.7 `cluster_breaks.js` (difference 5, cluster size 2) gave the same 1516 clusters from 6000 random junctions.
 
 **Verification (2026-12-23):** the DELLY junction-selection and clustering C++ functions, compiled unchanged from 2.8.5 headers, and `FindSplitReadBreakpoints` agreed on 9000 random scenarios (12,679 calls, all 9 classes; leading `5H`+`S` excluded, see 2.3). `FindSplitReads` agreed with pysam 0.24.1 on 20,000 random CIGARs; `FindMicrohomology` with a brute-force search on 20,000 random cases.
 

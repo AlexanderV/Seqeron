@@ -1,0 +1,23 @@
+   SW   perc perc perc  query     position in query        matching    repeat             position in repeat
+score   div. del. ins.  sequence  begin  end      (left)   repeat      class/family     begin  end    (left)  ID
+
+ 1699   18.4  0.6  1.3  planted      516    829 (118783) + ERVL-B4-int LTR/ERVL           5084   5395  (319)   1  
+ 3434   25.4  3.5  2.4  planted    12682  13757 (105855) + Tigger1     DNA/TcMar-Tigger   1302   2389   (29)   2  
+ 1492   13.8  3.2  1.1  planted    15648  15968 (103644) + MER51A      LTR/ERV1            163    558   (76)   3  
+  631   24.5  5.2  1.3  planted    17740  17892 (101720) C MLT2C1      LTR/ERVL          (117)    280    122   4  
+ 1302    5.9  5.9  0.0  planted    19323  19509 (100103) + Tigger1     DNA/TcMar-Tigger   2006   2203  (215)   5  
+ 1324   10.1  0.0  0.0  planted    23047  23224  (96388) + Charlie3    DNA/hAT-Charlie     259    436 (2270)   6  
+  344    2.6  0.0  0.0  planted    23224  23262  (96350) + Charlie3    DNA/hAT-Charlie    2413   2451  (255)   7 *
+  370   25.2  4.2 11.9  planted    26488  26671  (92941) + AluJb       SINE/Alu              2    302    (0)   8  
+  275   18.3  5.5  2.7  planted    38551  38623  (80989) + LTR4        LTR/ERV1            466    540   (56)   9  
+  252   17.2  1.7  3.4  planted    41240  41299  (78313) C LTR4        LTR/ERV1           (72)    524    466  10  
+  898   28.1  4.8  4.5  planted    49773  50167  (69445) C LTR7a2      LTR/ERV1           (45)    425     30  11  
+  331   16.9  2.8  4.3  planted    85341  85411  (34201) + AluJo       SINE/Alu              3     72  (240)  12  
+  323   18.7  1.9  9.1  planted    85412  85443  (34169) C SVA_A       Retroposon/SVA   (1188)    196    101  13  
+  814   24.4  0.6  0.6  planted    88827  89007  (30605) C MER51A      LTR/ERV1          (362)    272     92  14  
+  229   18.2  1.5  9.7  planted    89366  89432  (30180) C MER72B      LTR/ERV1          (269)    499    438  15  
+ 1725   21.8  2.3  1.3  planted    94870  95255  (24357) + Charlie3    DNA/hAT-Charlie      43    432 (2274)  16  
+  990   21.5  2.1  2.5  planted    95275  95517  (24095) + Charlie3    DNA/hAT-Charlie    2427   2668   (38)  17  
+  332   16.7  2.5  6.8  planted    97223  97311  (22301) + AluJb       SINE/Alu            138    210   (92)  18  
+ 1093   27.1  4.9  1.2  planted   110630 110958   (8654) + MLT2C1      LTR/ERVL             44    384   (13)  19  
+  252   26.3  6.1  9.0  planted   117942 118195   (1417) C LTR15       LTR/ERV1           (71)    466    157  20  

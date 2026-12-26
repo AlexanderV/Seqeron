@@ -54,6 +54,9 @@
 |--------|-------|------|-------|
 | `DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?, FusionFilterOptions?)` | OncologyAnalyzer | Canonical | The STAR-Fusion filter cascade; returns ordered fusion calls |
 | `ReadStarChimericJunctions(IEnumerable<string>)`, `PredictStarFusionCandidates(IEnumerable<StarChimericJunction>, FusionGeneAnnotation, StarFusionPredictOptions?)`, `GetFusionGeneSpans(FusionGeneAnnotation)` | OncologyAnalyzer | Canonical | STAR-Fusion before its filters; the result is the input of `DetectFusions` |
+| `BuildFusionAnnotationLibrary(FusionGeneAnnotation?, IEnumerable<string>?, IEnumerable<string>?, double)`, `AnnotateFusion(string, FusionAnnotationLibrary, int, bool)` | OncologyAnalyzer | Canonical | FusionAnnotator; `FusionFilterOptions.FusionAnnotator` calls it in the cascade |
+| `PredictStarFusionCodingEffects(FusionCall, FusionGeneAnnotation, Func<string, long, long, string?>, StarFusionCodingEffectOptions?)`, `ReadPfamDomainTable(IEnumerable<string>)` | OncologyAnalyzer | Canonical | STAR-Fusion `--examine_coding_effect` |
+| `WriteStarFusionOutput(TextWriter, IEnumerable<FusionCall>, StarFusionOutputOptions?)` | OncologyAnalyzer | Canonical | The three output tables of STAR-Fusion |
 | `IsInFrame(int fivePrimeCodingBases, int threePrimeStartPhase)` | OncologyAnalyzer | Canonical | Phase condition only, the last step of the frame rule |
 | `ComputeTotalSupport(FusionCandidate)` | OncologyAnalyzer | Internal | split1+split2+discordant; exercised via DetectFusions |
 
@@ -398,3 +401,16 @@ Assertions for both were added to `ResolveFusionTranscripts_ReportsIsoformsFrame
 
 Sensitivity: 24 single changes (one round) in the new code, among them the code of before for F139 to F143. 19 were found by the first version of the direct tests and one (a splice site outside of the gene) by the whole-program cases only. The direct tests missed four others, which were not run against the whole-program cases: the size limit for a gene with one exon record, the size of a gene taken after the removal of its transcripts, the order of the contigs, and the contig of the first instead of the last exon record.
 Tests with executed values were added for them. With the library of before, 64 of the 1 230 tests of these classes fail.
+
+## Audit round 3, WP29 additions (F146-F151)
+
+New class `OncologyAnalyzer_StarFusionOutput_Tests` (oracles = the unmodified scripts; `starfusion_annotator_oracle.txt.gz`, `starfusion_coding_effect_oracle.txt.gz`, made by `gen_starfusion_output.py`, read by `StarFusionOutputOracle`), 100 generated cases each:
+- `Oracle_AnnotationsOfFusionAnnotator` (F147), `Oracle_BestCodingEffect`, `Oracle_AllCodingEffects` (F148), `Oracle_FullTable_ReadAndWrittenAgain`, `Oracle_AbridgedTable`, `Oracle_HeaderWithCodingEffect` (F146). `Oracle_CoversTheBranchesOfTheScripts` asserts what the cases contain.
+- `Oracle_Eml4Alk_ExonFusions` (F148): the exon fusions E2;A20 to E20;A20 with the Ensembl 116 models and GRCh38 (`starfusion_eml4_alk_oracle.txt.gz`).
+- Tables (F146): `WriteStarFusionOutput_*`: a line as text, ties of `sprintf` and Perl numbers (printed by perl), missing values, tabs and line breaks, the column FFPM, no calls, several effects per fusion, invalid arguments. The formatters of `OncologyAnalyzer_StarFusionTable_Tests` and `StarFusionPredictOracle` are gone; both classes compare the output of the library with the final tables of the scripts.
+- Annotations (F147): `AnnotateFusion_TwoGenesOfOneContig_DescribesTheirPosition` (nine positions, printed by FusionAnnotator, with the limits of the distance), lists of genes, key and BLAST tables, contig name with a colon (deviation 18), `DetectFusions_FusionAnnotator_GivesTheTagsToTheAnnotationFilter` (default as before, estimates stay, given annotations stay).
+- Coding effect (F148 to F150): `PredictStarFusionCodingEffects_*`: two genes of 15 coding bases, printed by the original scripts; breakpoint without strand (deviation 15), no coding part, incomplete first codon, Pfam domains in bases (as the original) and converted, invalid arguments; `ReadPfamDomainTable_ReadsTheColumnsOfTheOriginal`.
+- `OncologyAnalyzer_StarFusionPredict_Tests.Oracle_ChainWithFusionAnnotator`: from the junction file to the final table with FusionAnnotator and `index_blast_pairs.pl` in the chain (`starfusion_chain_oracle.txt.gz`, 20 cases).
+
+Sensitivity: 30 single changes (one round) in the three new files and in `DetectFusions`. 24 were found at once. Four were not: empty entries at the start of a list of genes, two longest reading frames of the same length, an identifier on two contigs, and the conversion of Pfam positions for a CDS with an incomplete first codon. Tests with the output of the original scripts were added for the first three
+(`AnnotateFusion_ListsOfGenes_AreCombined`, `PredictStarFusionCodingEffects_TwoLongestReadingFrames_TheLaterOneCounts`, `PredictStarFusionCodingEffects_GeneOnTwoContigs_TheIdentifierDecides`) and an assertion with a value derived by hand for the last, which has no counterpart in the original. Two changes make no difference: a start codon never begins at the stop codon that ended the reading frame before it, and the fixed-point format of .NET rounds like the hand-written `sprintf` rounding of F33, which is removed for that reason (F151).

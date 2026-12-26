@@ -99,7 +99,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `generate_seed_variants` | Enumerate single-nucleotide variants of a seed sequence (the original plus all single-position substitutions over A/C/G/U). |
 | `genotype_sv` | Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts. |
 | `group_by_seed_family` | Group miRNAs by identical seed sequence (seed family). |
-| `identify_cnvs` | Convert non-baseline copy-number segments into deletion / duplication structural variants. |
+| `identify_cnvs` | Convert non-baseline copy-number segments into deletion / duplication structural variants; optional ploidy / sample sex baseline. |
 | `impact_level` | Map a ConsequenceType to an ImpactLevel (High/Moderate/Low/Modifier). |
 | `is_within_coding_region` | Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before it. |
 | `is_wobble_pair` | Test whether two bases form a G-U wobble pair. |
@@ -138,7 +138,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `score_target_site_context_plus_plus` | TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). |
 | `score_target_site_grimson` | TargetScan 5.0 / Grimson et al. (2007, Mol Cell 27:91) context score of an 8mer, 7mer-m8 or 7mer-A1 site in a 3'UTR (index 0 = first nt after the stop codon): site type + 3' pairing + local AU + position contributions in log2 fold-change units (negative = repressed). |
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
-| `segment_copy_number` | Segment copy-number probe data with circular binary segmentation (DNAcopy `segment()`). |
+| `segment_copy_number` | Segment copy-number probe data with circular binary segmentation (DNAcopy `segment()`); copy number as CNVkit `call` with ploidy, purity, sample sex. |
 | `simulate_bisulfite_conversion` | Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result). |
 | `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |
