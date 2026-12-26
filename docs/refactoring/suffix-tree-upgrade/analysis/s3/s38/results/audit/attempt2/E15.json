@@ -1,0 +1,1 @@
+{"id": "E15", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T18:56:32Z", "build_s": 27.4, "test_s_package": 53.1, "status": "killed", "stage": "package", "by": ["AStagingFileThatIsGone_FailsTheCall_AndLeavesTheContainerAsItWas"]}

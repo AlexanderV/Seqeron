@@ -1,0 +1,1 @@
+{"id": "G03", "file": "DocumentMap.cs", "start": "2026-12-26T19:20:01Z", "build_s": 22.6, "test_s_package": 42.2, "status": "killed", "stage": "package", "by": ["ADocumentOf_WithAnOffsetThatIsBeforeTheStart_AtTheHeaderLevel_IsRefusedByName"]}

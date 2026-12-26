@@ -1,0 +1,1 @@
+{"id": "G17", "file": "SesaFormat.cs", "start": "2026-12-26T18:05:24Z", "build_s": 20.6, "test_s_package": 23.9, "status": "killed", "stage": "package", "by": ["ContainersWithoutTheOptions_AreByteForByteUnchanged", "TheVersionWord_IsOneTwo_ForEverySubset_AndASectionOf12_NeedsIt"]}

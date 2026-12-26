@@ -1,0 +1,1 @@
+{"id": "E11", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T17:28:07Z", "build_s": 36.6, "test_s_package": 23.0, "status": "killed", "stage": "package", "by": ["EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt", "GoldenBytes_OfEachSection", "TheBuilderAndTheWriters_WriteTheSameBytes"]}

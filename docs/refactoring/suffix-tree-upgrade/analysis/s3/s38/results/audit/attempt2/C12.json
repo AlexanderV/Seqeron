@@ -1,0 +1,1 @@
+{"id": "C12", "file": "DerivedSectionChecks.cs", "start": "2026-12-26T18:31:38Z", "build_s": 26.8, "test_s_package": 29.0, "status": "killed", "stage": "package", "by": ["EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt", "EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks"]}

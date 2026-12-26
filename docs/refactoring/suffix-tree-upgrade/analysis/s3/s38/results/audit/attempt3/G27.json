@@ -1,0 +1,1 @@
+{"id": "G27", "file": "EsaIndexBuilder.cs", "start": "2026-12-26T19:39:16Z", "build_s": 32.8, "test_s_package": 50.2, "status": "killed", "stage": "package", "by": ["AFailedDerivedBuild_LeavesTheTargetAndNothingElse"]}
