@@ -201,73 +201,16 @@ public static partial class GenomeAssemblyAnalyzer
         return marker;
     }
 
-    private static List<(int Frame, string Protein)[]> TranslateAssembly(List<(string Id, string Sequence)> assembly, GeneticCode? geneticCode)
-    {
-        var result = new List<(int Frame, string Protein)[]>(assembly.Count);
-        foreach (var (_, sequence) in assembly)
-        {
-            var frames = Translator.TranslateSixFrames(sequence, geneticCode);
-            result.Add([.. frames.OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence))]);
-        }
-        return result;
-    }
+    private static List<BlastTranslatedSearch.TranslatedSubject> TranslateAssembly(List<(string Id, string Sequence)> assembly, GeneticCode? geneticCode)
+        => [.. assembly.Select(a => BlastTranslatedSearch.Translate(a.Sequence, geneticCode ?? GeneticCode.Standard))];
 
-    private const int ProteinAlphabet = 20; // ARNDCQEGHILKMFPSTWYV: the letters of a marker word
-
-    // BLAST+ neighbouring words (blast_aalookup.c s_AddWordHitsCore) run over the whole subject alphabet, so a translated word
-    // with a stop ('*') or an ambiguous residue (X from an N codon) is a hit when its matrix score reaches T
-    // (e.g. query WWW against W-W-'*': 11 + 11 - 4 = 18 >= 13). Subject letters: ARNDCQEGHILKMFPSTWYVBZX*.
-    private const int SubjectAlphabet = 24;
-
-    private static int SubjectCode(char c)
-    {
-        int i = ProteinAligner.Labels.IndexOf(c);
-        return i is >= 0 and < SubjectAlphabet ? i : -1;
-    }
-
-    private static int ProteinCode(char c)
-    {
-        int i = ProteinAligner.Labels.IndexOf(c);
-        return i is >= 0 and < ProteinAlphabet ? i : -1;
-    }
-
-    private static List<int>?[] BuildNeighborhoodIndex(string marker, int threshold)
-    {
-        var index = new List<int>?[SubjectAlphabet * SubjectAlphabet * SubjectAlphabet];
-        for (int i = 0; i + ProteinSeedWordSize <= marker.Length; i++)
-        {
-            int a = ProteinCode(marker[i]), b = ProteinCode(marker[i + 1]), c = ProteinCode(marker[i + 2]);
-            if (a < 0 || b < 0 || c < 0)
-                continue; // words with B/Z/X/U/O... are not seeded (BLAST masks X)
-            // blast_aalookup.c s_AddWordHits: a query word whose self-score is below T is not a neighbour of itself, but its exact
-            // matches are always added to the lookup table ("all of these exact matches must be explicitly added").
-            if (ProteinAligner.Score(marker[i], marker[i]) + ProteinAligner.Score(marker[i + 1], marker[i + 1])
-                + ProteinAligner.Score(marker[i + 2], marker[i + 2]) < threshold)
-                (index[(a * SubjectAlphabet + b) * SubjectAlphabet + c] ??= []).Add(i);
-            for (int x = 0; x < SubjectAlphabet; x++)
-            {
-                int sx = ProteinAligner.Score(marker[i], ProteinAligner.Labels[x]);
-                for (int y = 0; y < SubjectAlphabet; y++)
-                {
-                    int sxy = sx + ProteinAligner.Score(marker[i + 1], ProteinAligner.Labels[y]);
-                    for (int z = 0; z < SubjectAlphabet; z++)
-                    {
-                        if (sxy + ProteinAligner.Score(marker[i + 2], ProteinAligner.Labels[z]) >= threshold)
-                        {
-                            int code = (x * SubjectAlphabet + y) * SubjectAlphabet + z;
-                            (index[code] ??= []).Add(i);
-                        }
-                    }
-                }
-            }
-        }
-        return index;
-    }
-
+    // tblastn of one marker against the assembly as a BLAST database (-db statistics): the pipeline itself is
+    // BlastTranslatedSearch (shared with the -subject search); here are the statistics of the database, the exhaustive engine
+    // and the conversion of the HSPs to nucleotide coordinates.
     private static List<MarkerHit> FindProteinHitsCore(
         string marker,
         List<(string Id, string Sequence)> assembly,
-        List<(int Frame, string Protein)[]> translated,
+        List<BlastTranslatedSearch.TranslatedSubject> translated,
         long totalNucleotides,
         int threshold,
         int window,
@@ -281,189 +224,54 @@ public static partial class GenomeAssemblyAnalyzer
         bool blast = extension == ProteinExtension.BlastXDrop && window > 0;
         if (cbs != CompositionBasedStatistics.None && !blast)
             throw new ArgumentException("Composition-based statistics need the BLAST X-drop extension (tblastn pipeline).", nameof(cbs));
-        // BlastHitSavingParametersUpdate: comp_based_stats 2/3 stretch the E-value of the cut-off score and of the preliminary reap by 5
-        double cbsStretch = cbs is CompositionBasedStatistics.Mode2 or CompositionBasedStatistics.Mode3 ? 5.0 : 1.0;
-        var index = BuildNeighborhoodIndex(marker, threshold);
-        var stats = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
-        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var mode = (BlastCompositionAdjustment.Mode)(int)cbs;
+        var words = new BlastTranslatedSearch.QueryWords([marker], ProteinSeedWordSize, threshold);
         long dbLength = Math.Max(totalNucleotides / 3, 1);
+        var stats = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+
+        // The X-drop pipeline runs at the requested E-value as tblastn -evalue does (the cut-off scores, the preliminary reap and the final
+        // reap all depend on it: weak HSPs and, through the HSP tree, their neighbours differ between -evalue 1 and 10); without a cut-off the
+        // BLAST+ default 10 is used.
+        double cutoff = maxEValue ?? 10.0;
+        long minSubjectAa = Math.Max(assembly.Min(a => (long)a.Sequence.Length) / 3, 1);
+        var settings = new BlastTranslatedSearch.SubjectSettings
+        {
+            Extension = BlastProteinExtension.ComputeParameters(m, minSubjectAa, dbLength, cutoff, sumStatistics,
+                BlastUngappedKarlin.Compute(marker), BlastTranslatedSearch.SubjectSettings.PreliminaryStretch(mode)),
+            DatabaseLength = dbLength,
+            DatabaseSequences = assembly.Count,
+            TwoHitWindow = window,
+            MaxEValue = cutoff,
+            SumStatistics = sumStatistics,
+            CompositionBasedStatistics = mode,
+            SegCompatibility = segCompatibility,
+        };
 
         var found = new List<(int SeqIndex, int Frame, MarkerHit Hit)>();
         var seen = new HashSet<(int, int, int, int, int, int)>();
-        long dbAa = dbLength;
-        int lengthAdjustment = 0;
-        long searchSpaceEff = 0;
-        if (sumStatistics)
-        {
-            lengthAdjustment = BlastStatistics.ComputeLengthAdjustment(stats, m, dbAa, assembly.Count);
-            searchSpaceEff = (long)Math.Max(m - lengthAdjustment, 1) * Math.Max(dbAa - (long)assembly.Count * lengthAdjustment, 1);
-        }
-        // The X-drop pipeline runs at the requested E-value as tblastn -evalue does (the cut-off scores, the preliminary reap and the final
-        // reap all depend on it: weak HSPs and, through the HSP tree, their neighbours differ between -evalue 1 and 10); without a cut-off the
-        // BLAST+ default 10 is used. The exhaustive engine collects candidates at max(E, 10) and filters afterwards.
-        double candidateCutoff = blast ? maxEValue ?? 10.0 : Math.Max(maxEValue ?? 10.0, 10.0);
-        BlastProteinExtension.Parameters blastParams = default;
-        if (blast)
-        {
-            long minSubjectAa = Math.Max(assembly.Min(a => (long)a.Sequence.Length) / 3, 1);
-            blastParams = BlastProteinExtension.ComputeParameters(m, minSubjectAa, dbLength, candidateCutoff, sumStatistics, BlastUngappedKarlin.Compute(marker), cbsStretch);
-        }
-
         for (int s = 0; s < assembly.Count; s++)
         {
             int nucLength = assembly[s].Sequence.Length;
-            var candidates = new List<(int Frame, int FrameLength, int SStart, int SEnd, ProteinAlignment Aln)>();
-            var precomputed = new List<(double EValue, int Count)>();
-            if (blast)
-            {
-                var prelim = new List<BlastProteinExtension.Hsp>();
-                foreach (var (frame, protein) in translated[s])
-                {
-                    if (protein.Length < ProteinSeedWordSize)
-                        continue;
-                    prelim.AddRange(BlastProteinExtension.PreliminaryFrame(marker, protein, frame, ProteinWordHits(protein, index), window, blastParams));
-                }
-                prelim = PreliminaryReap(prelim, translated[s], nucLength, m, stats, spouge, dbLength, sumStatistics,
-                    lengthAdjustment, searchSpaceEff, candidateCutoff * cbsStretch);
-                if (cbs != CompositionBasedStatistics.None)
-                {
-                    foreach (var r in RedoUnderCompositionStatistics(marker, prelim, translated[s], nucLength, stats, spouge, dbLength, sumStatistics,
-                                 lengthAdjustment, searchSpaceEff, candidateCutoff, blastParams, cbs, segCompatibility))
-                    {
-                        candidates.Add((r.Hsp.Frame, r.Hsp.Subject.Length, r.Hsp.SStart, r.Hsp.SEnd - 1,
-                            new ProteinAlignment(r.Hsp.Score, r.Hsp.QStart, r.Hsp.QEnd - 1, r.Hsp.SStart, r.Hsp.SEnd - 1, r.Hsp.Identities, r.Hsp.Positives, r.Hsp.Columns)));
-                        precomputed.Add((r.EValue, r.Count));
-                    }
-                    prelim = [];
-                }
-                foreach (var h in BlastProteinExtension.Traceback(marker, prelim, blastParams))
-                {
-                    var aln = new ProteinAlignment(h.Score, h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives, h.Columns);
-                    if (!sumStatistics)
-                    {
-                        double ev = BlastStatistics.SpougeEValue(aln.Score, spouge, m, h.Subject.Length, dbLength);
-                        if (maxEValue is { } cut && ev > cut)
-                            continue;
-                    }
-                    candidates.Add((h.Frame, h.Subject.Length, h.SStart, h.SEnd - 1, aln));
-                }
-            }
-            foreach (var (frame, protein) in blast ? Array.Empty<(int Frame, string Protein)>() : translated[s])
-            {
-                if (protein.Length < ProteinSeedWordSize)
-                    continue;
-                var triggers = CollectProteinTriggers(protein, index, m, window);
-                if (triggers.Count == 0)
-                    continue;
-                triggers.Sort();
-                int clusterStart = 0;
-                for (int t = 1; t <= triggers.Count; t++)
-                {
-                    if (t < triggers.Count && triggers[t] - triggers[t - 1] <= Math.Max(m / 2, 1))
-                        continue;
-                    int dMin = triggers[clusterStart], dMax = triggers[t - 1];
-                    clusterStart = t;
-                    int pad = 20 + m / 4;
-                    int from = Math.Max(0, dMin - pad);
-                    int to = Math.Min(protein.Length, dMax + m + pad);
-                    if (to - from < 1)
-                        continue;
-                    var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
-                    if (aln.Score <= 0 || aln.QueryStart < 0)
-                        continue;
-                    int sStart = from + aln.SubjectStart, sEnd = from + aln.SubjectEnd;
-                    if (!sumStatistics)
-                    {
-                        double eValue = BlastStatistics.SpougeEValue(aln.Score, spouge, m, protein.Length, dbLength);
-                        if (maxEValue is { } cutoff && eValue > cutoff)
-                            continue;
-                    }
-                    candidates.Add((frame, protein.Length, sStart, sEnd, aln));
-                }
-            }
-            if (candidates.Count == 0)
+            // BLAST+ seeds on the packed translation; the exhaustive engine aligns the sequence as given
+            var frames = blast ? translated[s].PackedFrames : translated[s].Frames;
+            if (!words.Hits(frames).TryGetValue(0, out var wordHits))
                 continue;
+            var hsps = blast
+                ? BlastTranslatedSearch.SearchFrames(marker, translated[s], wordHits, settings)
+                : ExhaustiveHsps(marker, translated[s].Frames, wordHits, window, maxEValue, settings);
 
-            double[] eValues = new double[candidates.Count];
-            int[] counts = new int[candidates.Count];
-            if (precomputed.Count > 0)
+            foreach (var (h, eValue, count) in hsps)
             {
-                for (int i = 0; i < precomputed.Count; i++) { eValues[i] = precomputed[i].EValue; counts[i] = precomputed[i].Count; }
-            }
-            else if (!sumStatistics)
-            {
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    eValues[i] = BlastStatistics.SpougeEValue(candidates[i].Aln.Score, spouge, m, candidates[i].FrameLength, dbLength);
-                    counts[i] = 1;
-                }
-            }
-            else
-            {
-                // tblastn with -sum_stats true: individual HSP E-values are Spouge's with the subject length divided by 3 a
-                // second time (BLAST_LinkHsps passes subject_length / CODON_LENGTH, where the traceback's stat_length is already
-                // the translated frame length) and by the gap decay divisor, then BLAST_UnevenGapSumE links consistent HSPs.
-                var kept = new List<int>();
-                var hsps = new List<BlastSumStatistics.LinkableHsp>();
-                double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    var c = candidates[i];
-                    double e = BlastStatistics.SpougeEValue(c.Aln.Score, spouge, m, Math.Max(c.FrameLength / 3, 1), dbLength) / decay;
-                    if (e > Math.Max(candidateCutoff, 10.0))
-                        continue; // pre-link filter at the BLAST+ default E-value: the final reap below uses the linked E-value and the requested cut-off
-                    kept.Add(i);
-                    hsps.Add(new BlastSumStatistics.LinkableHsp(c.Aln.QueryStart, c.Aln.QueryEnd + 1, c.SStart, c.SEnd + 1, c.Aln.Score, c.Frame, e));
-                }
-                // The traceback's stat_length is the translated length of the last HSP processed (lowest score first-come order).
-                if (kept.Count > 0)
-                {
-                    int last = kept.OrderBy(i => candidates[i].Aln.Score, Comparer<int>.Create((x, y) => y.CompareTo(x)))
-                        .ThenBy(i => candidates[i].SStart).ThenByDescending(i => candidates[i].SEnd)
-                        .ThenBy(i => candidates[i].Aln.QueryStart).ThenByDescending(i => candidates[i].Aln.QueryEnd).Last();
-                    int statLength = candidates[last].FrameLength;
-                    for (int k = 0; k < kept.Count; k++)
-                    {
-                        var c = candidates[kept[k]];
-                        double e = BlastStatistics.SpougeEValue(c.Aln.Score, spouge, m, Math.Max(statLength / 3, 1), dbLength) / decay;
-                        hsps[k] = hsps[k] with { EValue = e };
-                    }
-                    var linked = BlastSumStatistics.LinkUnevenGap(hsps, stats.Lambda, Math.Log(stats.K), m, statLength, lengthAdjustment, searchSpaceEff);
-                    for (int k = 0; k < kept.Count; k++)
-                    {
-                        eValues[kept[k]] = linked[k].EValue;
-                        counts[kept[k]] = linked[k].Count;
-                    }
-                }
-                for (int i = 0; i < candidates.Count; i++)
-                    if (counts[i] == 0)
-                        eValues[i] = double.PositiveInfinity;
-            }
-
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                var (frame, _, sStart, sEnd, aln) = candidates[i];
-                double eValue = eValues[i];
-                if (counts[i] == 0 || (maxEValue is { } cutoff && eValue > cutoff))
+                int offset = Math.Abs(h.Frame) - 1;
+                int sStart = h.SStart, sEnd = h.SEnd; // end exclusive
+                int nucStart = h.Frame > 0 ? offset + 3 * sStart : nucLength - offset - 3 * sEnd;
+                int nucEnd = h.Frame > 0 ? offset + 3 * sEnd - 1 : nucLength - 1 - (offset + 3 * sStart);
+                if (!seen.Add((s, h.Frame, nucStart, nucEnd, h.QStart, h.QEnd)))
                     continue;
-                int offset = Math.Abs(frame) - 1;
-                int nucStart, nucEnd;
-                if (frame > 0)
-                {
-                    nucStart = offset + 3 * sStart;
-                    nucEnd = offset + 3 * (sEnd + 1) - 1;
-                }
-                else
-                {
-                    nucStart = nucLength - 1 - (offset + 3 * (sEnd + 1) - 1);
-                    nucEnd = nucLength - 1 - (offset + 3 * sStart);
-                }
-                if (!seen.Add((s, frame, nucStart, nucEnd, aln.QueryStart, aln.QueryEnd)))
-                    continue;
-                found.Add((s, frame, new MarkerHit(
-                    assembly[s].Id, frame > 0 ? '+' : '-', nucStart, nucEnd, aln.QueryStart, aln.QueryEnd,
-                    aln.Identity, (aln.QueryEnd - aln.QueryStart + 1) / (double)m,
-                    BlastStatistics.BitScore(aln.Score, stats), eValue, counts[i])));
+                found.Add((s, h.Frame, new MarkerHit(
+                    assembly[s].Id, h.Frame > 0 ? '+' : '-', nucStart, nucEnd, h.QStart, h.QEnd - 1,
+                    h.Columns == 0 ? 0 : h.Identities / (double)h.Columns, (h.QEnd - h.QStart) / (double)m,
+                    BlastStatistics.BitScore(h.Score, stats), eValue, count)));
             }
         }
         return [.. found
@@ -473,170 +281,89 @@ public static partial class GenomeAssemblyAnalyzer
             .Select(f => f.Hit)];
     }
 
-    private readonly record struct CbsHit(BlastProteinExtension.Hsp Hsp, double EValue, int Count);
-
-    // Blast_RedoAlignmentCore for one subject (blast_kappa.c): realign every preliminary HSP with the composition-adjusted scaled matrix,
-    // remove contained HSPs, give E-values from the scaled scores (BLAST_LinkHsps / Blast_HSPListGetEvalues with the nucleotide subject
-    // length), keep those at or below the E-value cut-off and normalise the scores (round(score / 32)).
-    private static List<CbsHit> RedoUnderCompositionStatistics(string marker, List<BlastProteinExtension.Hsp> prelim,
-        (int Frame, string Protein)[] frames, int nucLength, BlastStatistics.Parameters stats, BlastStatistics.SpougeParameters spouge,
-        long dbLength, bool sumStatistics, int lengthAdjustment, long searchSpaceEff, double expect,
-        BlastProteinExtension.Parameters blastParams, CompositionBasedStatistics cbs, SegCompatibility segCompatibility)
+    // The explicit exhaustive engine (no BLAST+ counterpart): one Smith-Waterman-Gotoh alignment per cluster of triggered
+    // diagonals, with the E-values of the shared pipeline.
+    private static List<BlastTranslatedSearch.SubjectHsp> ExhaustiveHsps(string marker, (int Frame, string Protein)[] frames,
+        List<(int S, int Q)>?[] wordHits, int window, double? maxEValue, BlastTranslatedSearch.SubjectSettings settings)
     {
-        var result = new List<CbsHit>();
-        if (prelim.Count == 0)
-            return result;
         int m = marker.Length;
-        int scale = BlastCompositionRedo.ScalingFactor;
-        var proteins = new Dictionary<int, string>();
-        foreach (var (frame, protein) in frames)
-            proteins[frame] = protein;
-        var settings = new BlastCompositionRedo.Settings((BlastCompositionAdjustment.Mode)(int)cbs, stats.Lambda, blastParams.GappedCutoff, sumStatistics) { SegCompatibility = segCompatibility };
-        var aligned = BlastCompositionRedo.RedoOneMatch(marker, prelim, proteins, settings);
-        if (aligned.Count == 0)
-            return result;
-        aligned.Sort((x, y) =>
+        var candidates = new List<BlastProteinExtension.Hsp>();
+        for (int f = 0; f < frames.Length; f++)
         {
-            int c = y.ScaledScore.CompareTo(x.ScaledScore);
-            if (c != 0) return c;
-            c = x.Hsp.SStart.CompareTo(y.Hsp.SStart);
-            if (c != 0) return c;
-            c = y.Hsp.SEnd.CompareTo(x.Hsp.SEnd);
-            if (c != 0) return c;
-            c = x.Hsp.QStart.CompareTo(y.Hsp.QStart);
-            return c != 0 ? c : y.Hsp.QEnd.CompareTo(x.Hsp.QEnd);
-        });
-        if (aligned.Count > 1)
-            BlastCompositionRedo.ReapContained(aligned);
-
-        var eValues = new double[aligned.Count];
-        var counts = new int[aligned.Count];
-        if (sumStatistics)
-        {
-            double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
-            var hsps = new List<BlastSumStatistics.LinkableHsp>();
-            for (int i = 0; i < aligned.Count; i++)
-            {
-                var a = aligned[i];
-                double e = BlastStatistics.SpougeEValue(a.ScaledScore / (double)scale, spouge, m, Math.Max(nucLength / 3, 1), dbLength) / decay;
-                hsps.Add(new BlastSumStatistics.LinkableHsp(a.Hsp.QStart, a.Hsp.QEnd, a.Hsp.SStart, a.Hsp.SEnd, a.ScaledScore, a.Frame, e));
-            }
-            var linked = BlastSumStatistics.LinkUnevenGap(hsps, stats.Lambda / scale, Math.Log(stats.K), m, nucLength, lengthAdjustment, searchSpaceEff);
-            for (int i = 0; i < aligned.Count; i++) { eValues[i] = linked[i].EValue; counts[i] = linked[i].Count; }
-        }
-        else
-        {
-            for (int i = 0; i < aligned.Count; i++)
-            {
-                eValues[i] = BlastStatistics.SpougeEValue(aligned[i].ScaledScore / (double)scale, spouge, m, nucLength, dbLength);
-                counts[i] = 1;
-            }
-        }
-        double best = eValues.Min();
-        if (best > expect)
-            return result;
-        byte[] q = BlastProteinExtension.Codes(marker);
-        for (int i = 0; i < aligned.Count; i++)
-        {
-            if (eValues[i] > expect)
+            var (frame, protein) = frames[f];
+            if (wordHits[f] is not { } hits)
                 continue;
-            var h = aligned[i].Hsp;
-            double x = aligned[i].ScaledScore / (double)scale;
-            h.Score = (int)(x + (x >= 0 ? 0.5 : -0.5));
-            BlastProteinExtension.Tally(h, q);
-            result.Add(new CbsHit(h, eValues[i], counts[i]));
+            var triggers = CollectProteinTriggers(hits, protein.Length, m, window);
+            if (triggers.Count == 0)
+                continue;
+            triggers.Sort();
+            byte[] codes = BlastProteinExtension.Codes(protein);
+            int clusterStart = 0;
+            for (int t = 1; t <= triggers.Count; t++)
+            {
+                if (t < triggers.Count && triggers[t] - triggers[t - 1] <= Math.Max(m / 2, 1))
+                    continue;
+                int dMin = triggers[clusterStart], dMax = triggers[t - 1];
+                clusterStart = t;
+                int pad = 20 + m / 4;
+                int from = Math.Max(0, dMin - pad);
+                int to = Math.Min(protein.Length, dMax + m + pad);
+                if (to - from < 1)
+                    continue;
+                var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
+                if (aln.Score <= 0 || aln.QueryStart < 0)
+                    continue;
+                candidates.Add(new BlastProteinExtension.Hsp
+                {
+                    Score = aln.Score,
+                    QStart = aln.QueryStart,
+                    QEnd = aln.QueryEnd + 1,
+                    SStart = from + aln.SubjectStart,
+                    SEnd = from + aln.SubjectEnd + 1,
+                    Frame = frame,
+                    Subject = codes,
+                    Identities = aln.Identities,
+                    Positives = aln.Positives,
+                    Columns = aln.Columns,
+                });
+            }
+        }
+
+        if (candidates.Count == 0)
+            return [];
+        var (eValues, counts) = BlastTranslatedSearch.TracebackEValues(candidates,
+            BlastTranslatedSearch.LastProcessed(candidates).Subject.Length, m, settings);
+        var result = new List<BlastTranslatedSearch.SubjectHsp>();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            if (maxEValue is not { } cut || eValues[i] <= cut)
+                result.Add(new BlastTranslatedSearch.SubjectHsp(candidates[i], eValues[i], counts[i]));
         }
         return result;
     }
 
-    // s_BlastSearchEngineCore after the preliminary gapped search: the HSPs of all six frames are linked (sum statistics: BLAST_LinkHsps
-    // with the NUCLEOTIDE subject length, divided by 3 inside) or given plain E-values (stat_length = the length of the last frame
-    // searched, -3), and every HSP whose E-value exceeds prelim_evalue (= -evalue unless composition-based statistics 2/3 stretch it x5)
-    // is dropped before the traceback (s_Blast_HSPListReapByPrelimEvalue).
-    private static List<BlastProteinExtension.Hsp> PreliminaryReap(List<BlastProteinExtension.Hsp> prelim,
-        (int Frame, string Protein)[] frames, int nucLength, int m, BlastStatistics.Parameters stats,
-        BlastStatistics.SpougeParameters spouge, long dbLength, bool sumStatistics, int lengthAdjustment, long searchSpaceEff,
-        double prelimEValue)
-    {
-        if (prelim.Count == 0)
-            return prelim;
-        var kept = new List<BlastProteinExtension.Hsp>();
-        if (!sumStatistics)
-        {
-            int statLength = frames[^1].Protein.Length > 0 ? frames[^1].Protein.Length : 1;
-            foreach (var h in prelim)
-                if (BlastStatistics.SpougeEValue(h.Score, spouge, m, statLength, dbLength) <= prelimEValue)
-                    kept.Add(h);
-            return kept;
-        }
-        double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
-        var idx = new List<int>();
-        var linkable = new List<BlastSumStatistics.LinkableHsp>();
-        for (int i = 0; i < prelim.Count; i++)
-        {
-            var h = prelim[i];
-            double e = BlastStatistics.SpougeEValue(h.Score, spouge, m, Math.Max(nucLength / 3, 1), dbLength) / decay;
-            if (e > prelimEValue)
-                continue;
-            idx.Add(i);
-            linkable.Add(new BlastSumStatistics.LinkableHsp(h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame, e));
-        }
-        if (idx.Count == 0)
-            return kept;
-        var linked = BlastSumStatistics.LinkUnevenGap(linkable, stats.Lambda, Math.Log(stats.K), m, nucLength, lengthAdjustment, searchSpaceEff);
-        for (int k = 0; k < idx.Count; k++)
-            if (linked[k].EValue <= prelimEValue)
-                kept.Add(prelim[idx[k]]);
-        return kept;
-    }
-
-    // Word hits of one translated frame in subject-scan order (subject offset ascending, then query offset ascending).
-    private static IEnumerable<(int S, int Q)> ProteinWordHits(string protein, List<int>?[] index)
-    {
-        for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
-        {
-            int a = SubjectCode(protein[j]), b = SubjectCode(protein[j + 1]), c = SubjectCode(protein[j + 2]);
-            if (a < 0 || b < 0 || c < 0)
-                continue;
-            var positions = index[(a * SubjectAlphabet + b) * SubjectAlphabet + c];
-            if (positions is null)
-                continue;
-            foreach (int i in positions)
-                yield return (j, i);
-        }
-    }
-
     // BLAST two-hit seeding: word hits (neighbourhood words) per diagonal; a hit that does not overlap the previous hit of
     // its diagonal and lies within `window` of it triggers the diagonal (window 0 = every word hit triggers).
-    private static List<int> CollectProteinTriggers(string protein, List<int>?[] index, int m, int window)
+    private static List<int> CollectProteinTriggers(List<(int S, int Q)> wordHits, int proteinLength, int m, int window)
     {
         var triggers = new List<int>();
-        var last = new int[protein.Length + m];
+        var last = new int[proteinLength + m];
         Array.Fill(last, int.MinValue);
-        for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
+        foreach (var (j, i) in wordHits)
         {
-            int a = SubjectCode(protein[j]), b = SubjectCode(protein[j + 1]), c = SubjectCode(protein[j + 2]);
-            if (a < 0 || b < 0 || c < 0)
-                continue;
-            var positions = index[(a * SubjectAlphabet + b) * SubjectAlphabet + c];
-            if (positions is null)
-                continue;
-            foreach (int i in positions)
+            int diagonal = j - i; // subject position of marker residue 0
+            int slot = diagonal + m;
+            int previous = last[slot];
+            if (window == 0)
             {
-                int diagonal = j - i; // subject position of marker residue 0
-                int slot = diagonal + m;
-                int previous = last[slot];
-                if (window == 0)
-                {
-                    triggers.Add(diagonal);
-                    continue;
-                }
-                if (previous != int.MinValue && j - previous < ProteinSeedWordSize)
-                    continue; // overlapping hit: keep the earlier one
-                if (previous != int.MinValue && j - previous <= window)
-                    triggers.Add(diagonal);
-                last[slot] = j;
+                triggers.Add(diagonal);
+                continue;
             }
+            if (previous != int.MinValue && j - previous < ProteinSeedWordSize)
+                continue; // overlapping hit: keep the earlier one
+            if (previous != int.MinValue && j - previous <= window)
+                triggers.Add(diagonal);
+            last[slot] = j;
         }
         return triggers;
     }

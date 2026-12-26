@@ -865,7 +865,13 @@ public static class BlastProteinExtension
     /// with traceback from its gapped start with the final X-drop; common-endpoint HSPs are purged and contained HSPs removed.
     /// </summary>
     public static List<Hsp> Traceback(string query, IReadOnlyList<Hsp> preliminary, Parameters p)
+        => Traceback(query, preliminary, p, out _);
+
+    // lastTraced: the last preliminary HSP that was realigned (not contained at its turn), whether or not it survives the purge.
+    // Its translated frame is the stat_length of the E-values after a tblastn traceback.
+    internal static List<Hsp> Traceback(string query, IReadOnlyList<Hsp> preliminary, Parameters p, out Hsp? lastTraced)
     {
+        lastTraced = null;
         byte[] q = Codes(query);
         var ordered = preliminary.ToList();
         StableSort(ordered, CompareByScore);
@@ -875,6 +881,7 @@ public static class BlastProteinExtension
         {
             if (tree.Contains(hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
                 continue;
+            lastTraced = hsp;
             var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true, ext: p.GapExtend);
             t.QSeed = hsp.QSeed; t.SSeed = hsp.SSeed; t.Frame = hsp.Frame; t.Subject = hsp.Subject;
             done.Add(t);
