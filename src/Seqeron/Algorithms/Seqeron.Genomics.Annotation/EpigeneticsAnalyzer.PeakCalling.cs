@@ -240,9 +240,9 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Matches <c>macs3 callpeak</c> 3.1.0 with BED / BEDPE input, including <c>--call-summits</c> (sub-peak summits by Savitzky–Golay
     /// smoothing), <c>--broad</c> (strong regions linked through weak ones), <c>--cutoff-analysis</c> and <c>--down-sample --seed</c>
-    /// (<see cref="PeakCallingOptions"/>). Alignment files are parsed by <see cref="ParseBedReads"/>, <see cref="ParseBedpeFragments"/> and
-    /// <see cref="ParseSamReads"/>. <c>--ratio</c> (<see cref="PeakCallingOptions.ScalingRatio"/>) and <c>--SPMR</c> (<see cref="PeakCallingOptions.Spmr"/>)
-    /// are covered. Not covered: ELAND/Bowtie/FRAG formats; BAM is parsed elsewhere.
+    /// (<see cref="PeakCallingOptions"/>). Alignment text is parsed by the <c>Parse*</c> methods (BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE,
+    /// <see cref="ParseSamFragments(IEnumerable{string})"/> = the BAMPE rule on SAM text). <c>--ratio</c> (<see cref="PeakCallingOptions.ScalingRatio"/>) and <c>--SPMR</c> (<see cref="PeakCallingOptions.Spmr"/>)
+    /// are covered. Not covered: the FRAG format; binary BAM/BAMPE is parsed by the BAM reader of the IO library.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="treatment"/> is null.</exception>
     /// <exception cref="ArgumentException">No treatment or control reads, an invalid interval, or windows inconsistent with d.</exception>

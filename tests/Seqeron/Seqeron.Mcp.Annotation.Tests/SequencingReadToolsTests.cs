@@ -120,6 +120,30 @@ public class SequencingReadToolsTests
     }
 
     [Test]
+    public void ParseAlignmentReads_ElandBowtieAndBampeFormats_DelegateToTheParsers()
+    {
+        const string seq = "ACGTACGTAC"; // 10
+        var eland = AnnotationTools.ParseAlignmentReads($"# h\na\t{seq}\tU0\t1\t0\t0\tchr1.fa\t100\tF\nb\t{seq}\tU1\t0\t1\t0\tchr1.fa\t200\tR\nc\t{seq}\tNM\n", "eland");
+        Assert.That(eland.Reads, Is.EqualTo(new[] { new ReadIntervalDto("chr1", 99, 109), new ReadIntervalDto("chr1", 199, 209, true) }));
+        Assert.That((eland.TagSize, eland.PairedEnd), Is.EqualTo((10, false)));
+
+        var multi = AnnotationTools.ParseAlignmentReads($"a\t{seq}\t1:0:0\tchr2.fa:50F0\nb\t{seq}\t2:0:0\tchr2.fa:5F0,chr2.fa:9R1\n", "ELANDMULTI");
+        Assert.That(multi.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr2", 49, 59)));
+
+        string head = "M\t1\t1\t1\t1\t1\t0\t1\t" + seq + "\tIIIIIIIIII\t";
+        var export = AnnotationTools.ParseAlignmentReads(head + "chr3\tctg\t300\tR\n", "ELANDEXPORT");
+        Assert.That(export.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr3", 299, 309, true)));
+
+        var bowtie = AnnotationTools.ParseAlignmentReads($"r\t-\tchr4\t40\t{seq}\tIIIIIIIIII\t0\t\n", "BOWTIE");
+        Assert.That(bowtie.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr4", 40, 50, true)));
+
+        var bampe = AnnotationTools.ParseAlignmentReads(
+            $"r\t99\tchr1\t101\t60\t10M\t=\t251\t160\t{seq}\t*\nr\t147\tchr1\t251\t60\t10M\t=\t101\t-160\t{seq}\t*\n", "BAMPE");
+        Assert.That(bampe.Reads.Single(), Is.EqualTo(new ReadIntervalDto("chr1", 100, 260)));
+        Assert.That((bampe.PairedEnd, bampe.TagSize, bampe.Count), Is.EqualTo((true, 160, 1)));
+    }
+
+    [Test]
     public void CompareBedGraphs_Fe_Subtract_AndErrors()
     {
         const string t = "chr1\t0\t10\t4\nchr1\t10\t30\t1\n", c = "chr1\t0\t20\t1\nchr1\t20\t30\t3\n";

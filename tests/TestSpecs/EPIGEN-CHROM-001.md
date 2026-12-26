@@ -284,7 +284,8 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 
 - Tests: `EpigeneticsAnalyzer_PeakCallingScaling_Tests` (10: oracle matrix, `ratio == 1` equals unset, inverse-ratio treatment scale, no control has no effect, invalid ratio (0, negative, NaN, infinity), SPMR changes tracks only, control-depth and treatment-depth divisors, float32 scale-factor test, `-S` round trip, no effect without `IncludeTrack`); MCP `SequencingReadToolsTests` (`call_peaks` `ratio` / `spmr` delegation).
 - Documented deviation of MACS3 itself: `macs3 callpeak --help` (3.1.0) lists `--ratio` as obsolete / no effect; `PeakDetect.py` applies it and the output changes, so the code and the output are the reference.
-- Not provided: ELAND/Bowtie input and binary BAM.
+- Alignment text: `ParseElandReads`, `ParseElandMultiReads`, `ParseElandExportReads`, `ParseBowtieReads`, `ParseSamFragments` (the `-f BAMPE` rule on SAM text) are locked by `EpigeneticsAnalyzer_PeakCallingFormats_Tests` against `macs3 callpeak -f FORMAT` 3.1.0 (8 cases: peaks, tag size, treatment/control totals and the `filterdup` 5' ends; ELANDMULTI through the BED parser, see Evidence) plus unit tests of the documented lines, flags and errors.
+- Not provided: binary BAM.
 
 ## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
 
