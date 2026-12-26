@@ -293,6 +293,7 @@ def index_order(kmers, segments=16):
 
 def build_data(reads, o):
     counts = {}
+    # exact counts (BayesHammerSingletonFilter.Exact); the reference counting quotient filter is checked by spades_hammer_filter_real.py
     if o["filter_singletons"]:
         for r in reads:
             rr = Rd(r.seq, r.qual)

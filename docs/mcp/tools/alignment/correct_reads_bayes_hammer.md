@@ -51,6 +51,7 @@ The result lists the trimmed corrected reads (the real files pad the trimmed end
 | `libraries` | array<object> | No | Several libraries in order: [{leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities}] (instead of reads/leftReads/rightReads). |
 | `kmerOrder` | string | No | `spades` (default): k-mer numbering of the `spades-hammer` perfect-hash index; `ascending`: the earlier 2-bit order. |
 | `includeFastq` | boolean | No | Default false. True adds the FASTQ records that `spades.py --only-error-correction` writes: N-padded corrected reads and their quality lines (input offset, `offset+2` at trimmed positions). |
+| `singletonFilter` | string | No | How `filterSingletons` recognises singletons: `cqf` (default; the counting quotient filter of spades-hammer, counts per k-mer fingerprint, so some single k-mers are kept and an over-filled filter loses counts) or `exact` (exact counts). |
 
 ## Output Schema
 
