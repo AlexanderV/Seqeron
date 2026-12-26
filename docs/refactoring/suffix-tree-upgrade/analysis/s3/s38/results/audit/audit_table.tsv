@@ -1,0 +1,142 @@
+id	file	verdict	attempts	killed by / argument
+A01	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	AllDocumentsEmpty_GiveSectionsOfSeparatorsOnly, ASeparatorRank_AndTheSentinelRank_StoreTheDocumentThatTheSeparatorEnds, TheWidths_AtPowersOfTwoMinusOneAndPlusOne_AreRight
+A02	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, AllDocumentsEmpty_GiveSectionsOfSeparatorsOnly, EmptyDocuments_InEveryPlace_AreCovered
+A03	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections, AStoredCountAboveR_IsDamage_AtTheReader, EmptyDocuments_InEveryPlace_AreCovered
+A04	DerivedLayout.cs	killed	attempt1:unbuilt > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks, EmptyDocuments_InEveryPlace_AreCovered
+A05	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	DocArray_DocCount_DocBits_EqualTheOracle, GoldenBytes_OfEachSection
+A06	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	TheLengthsAtTheWordsAndTheBlocks_AreCovered, DocArray_DocCount_DocBits_EqualTheOracle, GoldenBytes_OfEachSection
+A07	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+A08	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, TheWidths_AtPowersOfTwoMinusOneAndPlusOne_AreRight, DocArray_DocCount_DocBits_EqualTheOracle
+A09	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, GoldenBytes_OfEachSection
+A10	DerivedLayout.cs	killed	attempt1:killed > attempt2:killed	ALegacyContainer_IsRefusedByTheWriters_ByName, AnEntryThatLies_IsRefusedAtOpen_ByName_AtTheHeaderLevel, ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse
+B01	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B02	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B03	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	DocArray_DocCount_DocBits_EqualTheOracle
+B04	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	ADocArrayView_RefusesAValueThatIsNoDocument_ByName_OnEveryRead, AListing_OverAContainerOpenedAtTheHeaderLevel_NeverReadsOutsideItsMarks
+B05	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	ADocArrayView_RefusesAValueThatIsNoDocument_ByName_OnEveryRead
+B06	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	ADocArrayView_ChecksTheRangeOfEveryIndex_ByParamName
+B07	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B08	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	ADocCountView_ChecksTheRange_AndRefusesACountAboveR_ByName
+B09	DerivedViews.cs	killed	attempt1:unbuilt > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+B10	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember
+B11	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember
+B12	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	ADocumentOf_AtTheStartsAndTheSeparators_ThroughDocBits_IsRight, ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone, EmptyDocuments_InEveryPlace_AreCovered
+B13	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections, ADocumentOf_AtTheStartsAndTheSeparators_ThroughDocBits_IsRight
+B14	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	ADocBitsView_RefusesAVectorThatGivesNoDocument_ByName, ADocumentOf_OverAVectorWithTooManyStarts_AtTheHeaderLevel_IsRefusedByName
+B15	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B16	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B17	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B18	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+B19	DerivedViews.cs	killed	attempt1:unbuilt > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+B20	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+B21	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, AnEntryThatLies_IsRefusedAtOpen_ByName_AtTheHeaderLevel
+B22	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B23	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+B24	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B25	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B26	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B27	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B28	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B29	DerivedViews.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+B30	DerivedViews.cs	equivalent	attempt1:survived > attempt2:survived	the count of documents is first compared with the count of the DOCMAP and of COLLECTION (equal, and COLLECTION holds r in a field of 4 bytes), so a stored r above MaxDocuments + 5 cannot reach the line; the bound only repeats a refusal that is already made
+B31	DerivedViews.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+B32	DerivedViews.cs	equivalent	attempt1:survived > attempt2:survived	the view of DOCBITS that DerivedViews.Bits returns is used for its presence only (the reads of the rank go through DocBitsView.Colour, which takes r from the call of the structure checks, which re-reads the section against the DOCMAP); r + 1 changes a field that no read of that view uses
+C01	DerivedSectionChecks.cs	equivalent	attempt1:survived > attempt2:survived	the S3.6 check of the collection has already compared the count of the DOCMAP with r (a different count is refused before the derived checks run), so docs.Count > r and docs.Count != r select the same containers
+C02	DerivedSectionChecks.cs	killed	attempt1:unbuilt > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C03	DerivedSectionChecks.cs	killed	attempt1:unbuilt > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C04	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C05	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C06	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+C07	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+C08	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+C09	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C10	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C11	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C12	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C13	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C14	DerivedSectionChecks.cs	killed	attempt1:unbuilt > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C15	DerivedSectionChecks.cs	killed	attempt1:unbuilt > attempt2:survived > attempt3:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C16	DerivedSectionChecks.cs	killed	attempt1:survived > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+C17	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+C18	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ConcurrentReaders_OverOneIndexWithAllThreeSections_GiveTheSingleThreadedAnswers
+C19	DerivedSectionChecks.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember
+D01	DerivedPasses.cs	killed	attempt1:survived > attempt2:killed	TheDocBitsPass_RefusesStartsThatDoNotIncreaseStrictly_ByName
+D02	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+D03	DerivedPasses.cs	equivalent	attempt1:survived > attempt2:survived	the popcount of one 64-bit word is at most 64, the sum over a block is at most 512 and the running count at most n + 2 < 2^32, so masking with 0x7FFFFFFF never changes a value
+D04	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+D05	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	DocArray_DocCount_DocBits_EqualTheOracle, GoldenBytes_OfEachSection
+D06	DerivedPasses.cs	equivalent	attempt1:survived > attempt2:survived	the block length of the running counts in the pass is the length of one chunk of the loop only; the loop runs until next reaches n + 1, so a chunk of 511 instead of 512 ranks gives the same bits and counts
+D07	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+D08	DerivedPasses.cs	killed	attempt1:survived > attempt2:killed	TheDocArrayPass_RefusesASuffixArrayThatHoldsNoPosition_ByName_AndLeavesTheContainer
+D09	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ConcurrentReaders_OverOneIndexWithAllThreeSections_GiveTheSingleThreadedAnswers
+D10	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ConcurrentReaders_OverOneIndexWithAllThreeSections_GiveTheSingleThreadedAnswers
+D11	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	GoldenBytes_OfEachSection
+D12	DerivedPasses.cs	killed	attempt1:killed > attempt2:killed	DocArray_DocCount_DocBits_EqualTheOracle
+D13	DerivedPasses.cs	equivalent	attempt1:survived > attempt2:survived	a shift by (shift + 0) << 0 is the shift by shift: the replacement is the identity
+D14	DerivedPasses.cs	equivalent	attempt1:survived > attempt2:survived	the poll of the cancellation token happens at another call number (1 mod CancelEvery instead of 0); the delay of a cancellation changes by one call and no result, byte or refusal changes; the first-look test cancels before the first call and is met by both
+D15	DerivedPasses.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	ThePasses_AreCancelledAtTheirFirstLook_WhenTheTokenIsCancelled
+E01	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the header reader refuses every position width but 4 and 5 before the writer is reached, and no production code writes width 5; for the set {4, 5} the tests !=4 and >4 are the same; the width 5 refusal is tested by name
+E02	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the early return for a container that has all the requested sections: with the value 99 the writer instead runs the whole of phases B and C with nothing to write and rewrites an identical header page; the result (bytes, size, sections) is the same; the cost is time only
+E03	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	ATableWithNoRoom_IsRefusedByName_AndATableWithOneEntryLeftTakesTheSection
+E04	DerivedSectionWriter.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+E05	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	TheBudget_OfTheDocArrayPass_IsNotAskedWhenDocBitsIsThereOrComesInTheSameCall
+E06	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	TheBudget_OfTheDocArrayPass_IsNotAskedWhenDocBitsIsThereOrComesInTheSameCall
+E07	DerivedSectionWriter.cs	killed	attempt1:unbuilt > attempt2:killed	AnInterruptedWrite_IsRepairedByTheNextCall
+E08	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	TheDataThatACrashLeftPastTheFileSize_AreCutOff_WhateverTheirLength
+E09	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	AContainerThatGrowsDuringTheCall_IsRefusedByName_AndNothingIsWritten
+E10	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	AHeaderPageThatChangesDuringTheCall_IsRefusedByName_AndNothingIsWritten
+E11	DerivedSectionWriter.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, GoldenBytes_OfEachSection, TheBuilderAndTheWriters_WriteTheSameBytes
+E12	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the zero fill of the gap between the end of the file and the aligned offset: the file is extended by the write of the payload at the offset, and the operating system fills the gap with zeros; the bytes are the same (the test reads the whole file against the oracle)
+E13	DerivedSectionWriter.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+E14	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the call of the flush to the disk only decides durability across a power loss, which no test can observe in a running process
+E15	DerivedSectionWriter.cs	killed	attempt1:survived > attempt2:killed	AStagingFileThatIsGone_FailsTheCall_AndLeavesTheContainerAsItWas
+E16	DerivedSectionWriter.cs	killed	attempt1:killed > attempt2:killed	AnInterruptedWrite_IsRepairedByTheNextCall, TheBuilderAndTheWriters_WriteTheSameBytes
+E17	DerivedSectionWriter.cs	killed	attempt1:unbuilt > attempt2:killed	ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse, TheBuilderAndTheWriters_WriteTheSameBytes, TheDocArrayPass_RefusesASuffixArrayThatHoldsNoPosition_ByName_AndLeavesTheContainer
+E18	DerivedSectionWriter.cs	killed	attempt1:unbuilt > attempt2:killed	AnEntryThatLies_IsRefusedAtOpen_ByName_AtTheHeaderLevel, AnInterruptedWrite_IsRepairedByTheNextCall, ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone
+E19	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the poll of the cancellation token before the DOCARRAY pass: the pass polls the token itself at its first look (tested), so the earlier poll only moves the point of refusal by one pass
+E20	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the length of the text that the map reports is the n of the header that the same check has already compared (the map is read from the same container); r is compared on the same line
+E21	DerivedSectionWriter.cs	killed	attempt1:unbuilt > attempt2:survived > attempt3:killed	TheDocArrayPass_WithDocBitsInTheContainer_AllocatesNoBitVector
+E22	DerivedSectionWriter.cs	equivalent	attempt1:survived > attempt2:survived	the poll of the cancellation token before the staging length is read: the next poll in the loop is the same call by the same token a few lines later; the point of refusal moves by a few statements with no byte written between
+F01	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F02	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F03	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F04	EsaDerivedSections.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	TheLimitsOfTheBuilds_AreExactAtTheirEdges
+F05	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F06	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F07	EsaDerivedSections.cs	killed	attempt1:survived > attempt2:killed	TheLongestText_OfTheDocArrayPass_IsExactAtTheLowestBudget
+F08	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	TheRoomOfTheHeaderPage_IsChecked_ForEachSectionThatIsAdded
+F09	EsaDerivedSections.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	TheLimitsOfTheBuilds_AreExactAtTheirEdges
+F10	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ABeyondTheStatedR_IsRefusedByName
+F11	EsaDerivedSections.cs	killed	attempt1:killed > attempt2:killed	ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse, ABeyondTheStatedR_IsRefusedByName
+F12	EsaDerivedSections.cs	killed	attempt1:unbuilt > attempt2:killed	ABeyondTheStatedR_IsRefusedByName, TheBudget_OfTheDocArrayPass_IsNotAskedWhenDocBitsIsThereOrComesInTheSameCall
+F13	EsaDerivedSections.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	TheLimitsOfTheBuilds_AreExactAtTheirEdges
+F14	EsaDerivedSections.cs	equivalent	attempt1:survived > attempt2:survived	the floor of the stamps in the call of the DOCCOUNT pass (Math.Max(1024, ...)) is never active: the budget check has already refused every call whose remaining budget would be under it, so the maximum equals the second argument for every call that arrives
+F15	EsaDerivedSections.cs	killed	attempt1:unbuilt > attempt2:killed	TheWriters_AreIdempotent_AndCancellable_AndLeaveNothingBehind, ABeyondTheStatedR_IsRefusedByName, TheBuilderAndTheWriters_WriteTheSameBytes
+G01	DocumentMap.cs	killed	attempt1:unbuilt > attempt2:killed	ADocumentOf_OverAVectorWithTooManyStarts_AtTheHeaderLevel_IsRefusedByName, ADocumentOf_WithAnOffsetThatIsBeforeTheStart_AtTheHeaderLevel_IsRefusedByName
+G02	DocumentMap.cs	killed	attempt1:killed > attempt2:killed	ADocumentOf_AtTheStartsAndTheSeparators_ThroughDocBits_IsRight
+G03	DocumentMap.cs	killed	attempt1:survived > attempt2:killed	ADocumentOf_WithAnOffsetThatIsBeforeTheStart_AtTheHeaderLevel_IsRefusedByName
+G04	DocumentMap.cs	killed	attempt1:killed > attempt2:killed	ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections, ADocumentOf_AtTheStartsAndTheSeparators_ThroughDocBits_IsRight, ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone
+G05	DocumentMap.cs	killed	attempt1:killed > attempt2:killed	ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember, ALegacyContainer_IsRefusedByTheWriters_ByName, ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone
+G06	DocumentMap.cs	killed	attempt1:killed > attempt2:killed	ADisposedTree_IsRefusedAsDisposed_BeforeAnyOtherRefusal_InEveryNewMember, ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone
+G07	CollectionIndex.Documents.cs	killed	attempt1:killed > attempt2:killed	TheCountOfADocCountSection_NeedsNoBudget
+G08	CollectionIndex.Documents.cs	killed	attempt1:killed > attempt2:killed	TheCountOfADocCountSection_NeedsNoBudget
+G09	CollectionIndex.Documents.cs	equivalent	attempt1:survived > attempt2:survived	the two stores are never both present on the path (counts is null when the stored section is present, and the other way round), so the order of the test is not observable
+G10	CollectionIndex.Documents.cs	killed	attempt1:unbuilt > attempt2:killed	AListing_OverAContainerOpenedAtTheHeaderLevel_NeverReadsOutsideItsMarks
+G11	CollectionIndex.Documents.cs	killed	attempt1:killed > attempt2:killed	(the test host hung or crashed: ended by the blame timeout or the process limit)
+G12	CollectionIndex.Documents.cs	killed	attempt1:killed > attempt2:killed	ASectionThatIsThere_WhileTheOthersAreNot_IsReadAlone, ASeparatorRank_AndTheSentinelRank_StoreTheDocumentThatTheSeparatorEnds, EmptyDocuments_InEveryPlace_AreCovered
+G13	CollectionIndex.cs	equivalent	attempt1:survived > attempt2:survived	the build of the DocumentLocator is skipped when the container has DOCBITS: the locator only costs memory, and the reader of the document uses the rank of DOCBITS first; no answer changes (the allocation test pins the skip, and the answers are tested in both ways)
+G14	CollectionIndex.cs	killed	attempt1:unbuilt > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, EveryOperator_IsRefusedByName_OverTextsAtTheEdgesOfTheBlocks
+G15	CollectionIndex.cs	killed	attempt1:killed > attempt2:killed	TheReadsThroughTheSections_AllocateNothing, EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ACollectionOfOneDocument_BuiltWithTheOptionsThroughThePublicBuilder_HasTheSections
+G16	SesaFormat.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	ASectionOf12_WithoutCollection_NeedsTheVersionWord12_ForEveryOfTheThreeKinds
+G17	SesaFormat.cs	killed	attempt1:killed > attempt2:killed	ContainersWithoutTheOptions_AreByteForByteUnchanged, TheVersionWord_IsOneTwo_ForEverySubset_AndASectionOf12_NeedsIt
+G18	SesaHeaderReader.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+G19	SesaVerifier.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt, ASectionWithoutACollection_IsDamage_NamedAtTheSectionsLevel
+G20	SesaVerifier.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+G21	SesaVerifier.cs	killed	attempt1:killed > attempt2:killed	EveryOperator_IsRefusedByName_AtTheLevelThatReadsIt
+G22	SesaBuilder.cs	killed	attempt1:unbuilt > attempt2:survived > attempt3:killed	TheBuilder_RefusesTheDerivedSections_OfALegacyInputAndOfResume_ByName
+G23	SesaBuilder.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	TheBuilder_RefusesTheDerivedSections_OfALegacyInputAndOfResume_ByName
+G24	SesaBuilder.cs	killed	attempt1:killed > attempt2:killed	AFailedDerivedBuild_LeavesTheTargetAndNothingElse
+G25	SesaBuilder.cs	killed	attempt1:survived > attempt2:survived > attempt3:killed	TheBuilder_RefusesTheDerivedSections_OfALegacyInputAndOfResume_ByName
+G26	EsaIndexBuilder.cs	killed	attempt1:killed > attempt2:killed	AFailedDerivedBuild_LeavesTheTargetAndNothingElse
+G27	EsaIndexBuilder.cs	killed	attempt1:unbuilt > attempt2:unbuilt > attempt3:killed	AFailedDerivedBuild_LeavesTheTargetAndNothingElse
+G28	EsaIndexBuilder.cs	killed	attempt1:killed > attempt2:killed	AFailedDerivedBuild_LeavesTheTargetAndNothingElse

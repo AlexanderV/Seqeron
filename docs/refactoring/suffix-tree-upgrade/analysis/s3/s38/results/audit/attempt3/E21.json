@@ -1,0 +1,1 @@
+{"id": "E21", "file": "DerivedSectionWriter.cs", "start": "2026-12-26T19:34:57Z", "build_s": 35.5, "test_s_package": 54.7, "status": "killed", "stage": "package", "by": ["TheDocArrayPass_WithDocBitsInTheContainer_AllocatesNoBitVector"]}

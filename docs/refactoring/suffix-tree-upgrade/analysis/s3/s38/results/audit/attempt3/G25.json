@@ -1,0 +1,1 @@
+{"id": "G25", "file": "SesaBuilder.cs", "start": "2026-12-26T19:37:58Z", "build_s": 31.0, "test_s_package": 47.5, "status": "killed", "stage": "package", "by": ["TheBuilder_RefusesTheDerivedSections_OfALegacyInputAndOfResume_ByName"]}
