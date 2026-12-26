@@ -18,15 +18,19 @@ if (args[0] == "hits")
         var a = Read("a"); var b = Read("b");
         var res = new Dictionary<string, object>();
         foreach (var alg in algos)
+        foreach (var soft in new[] { false, true })
         {
+            // "_soft" = -seg yes -soft_masking true; the exhaustive search has no seeding to mask.
+            if (soft && alg == ProteinSearchAlgorithm.Exhaustive) continue;
+            var key = alg + (soft ? "_soft" : "");
             var sw = Stopwatch.StartNew();
-            var hits = SearchProteinHits(a, b, 10, BlastCompositionAdjustment.Mode.Conditional, alg);
-            times[alg + " search10"] = times.GetValueOrDefault(alg + " search10") + sw.Elapsed.TotalSeconds;
+            var hits = SearchProteinHits(a, b, 10, BlastCompositionAdjustment.Mode.Conditional, alg, soft);
+            times[key + " search10"] = times.GetValueOrDefault(key + " search10") + sw.Elapsed.TotalSeconds;
             sw.Restart();
-            var rbh = FindOrthologsByAlignment(a, b, algorithm: alg).Select(p => new object[] { p.Gene1Id, p.Gene2Id }).ToArray();
-            times[alg + " rbh"] = times.GetValueOrDefault(alg + " rbh") + sw.Elapsed.TotalSeconds;
-            res[alg + "_hits"] = hits.Select(h => new object[] { h.QueryId, h.SubjectId, h.BitScore, h.EValue, h.QueryStart, h.QueryStart + h.QueryMatchSpan - 1, h.SubjectStart, h.SubjectStart + h.SubjectMatchSpan - 1, h.AlignmentColumns, h.Identities }).ToArray();
-            res[alg + "_rbh"] = rbh;
+            var rbh = FindOrthologsByAlignment(a, b, algorithm: alg, softMasking: soft).Select(p => new object[] { p.Gene1Id, p.Gene2Id }).ToArray();
+            times[key + " rbh"] = times.GetValueOrDefault(key + " rbh") + sw.Elapsed.TotalSeconds;
+            res[key + "_hits"] = hits.Select(h => new object[] { h.QueryId, h.SubjectId, h.BitScore, h.EValue, h.QueryStart, h.QueryStart + h.QueryMatchSpan - 1, h.SubjectStart, h.SubjectStart + h.SubjectMatchSpan - 1, h.AlignmentColumns, h.Identities }).ToArray();
+            res[key + "_rbh"] = rbh;
         }
         var s2 = Stopwatch.StartNew();
         var groups = FindInParanoidGroups(a, b);

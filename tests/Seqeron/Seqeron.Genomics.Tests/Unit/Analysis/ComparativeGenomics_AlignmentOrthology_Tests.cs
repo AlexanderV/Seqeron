@@ -228,6 +228,90 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
         Assert.That(group.Score, Is.EqualTo(120));
     }
 
+    // blastp 2.12.0 -use_sw_tback -evalue 10: "-seg no" and "-seg yes -soft_masking true" give 293 over q1-65 (65/65);
+    // hard masking ("-seg yes") stops at the low-complexity tail (194, q1-39). The all-low-complexity pair has no hit once
+    // its words are not seeded (-seg no: 120, 52/52).
+    [TestCase(ProteinSearchAlgorithm.Blastp)]
+    [TestCase(ProteinSearchAlgorithm.BlastpSmithWaterman)]
+    public void SearchProteinHits_SoftMasking_AsBlastp(ProteinSearchAlgorithm algorithm)
+    {
+        const string Unique = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSR";
+        const string Low = "PQQPQQPQQQPPQQPQPQQPQQPPQQ";
+        var mixed = new[] { Protein("m", Unique + Low) };
+        var low = new[] { Protein("l", Low + Low) };
+
+        var soft = SearchProteinHits(mixed, mixed, algorithm: algorithm, softMasking: true).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(soft.AlignmentColumns, Is.EqualTo(65));
+            Assert.That(soft.Identities, Is.EqualTo(65));
+            Assert.That(SearchProteinHits(low, low, algorithm: algorithm).Single().AlignmentColumns, Is.EqualTo(52));
+            Assert.That(SearchProteinHits(low, low, algorithm: algorithm, softMasking: true), Is.Empty);
+            // The reciprocal best hits soft mask by default (Moreno-Hagelsieb & Latimer 2008: -F "m S" -s T).
+            Assert.That(FindOrthologsByAlignment(low, low, algorithm: algorithm), Is.Empty);
+            Assert.That(FindOrthologsByAlignment(low, low, algorithm: algorithm, softMasking: false).Count(), Is.EqualTo(1));
+        });
+    }
+
+    // blastp 2.12.0 (outfmt 6 length nident = 75 72, with and without -use_sw_tback): U-U and X-X are identities, O-J,
+    // J-O and X-U are not.
+    [TestCase(ProteinSearchAlgorithm.Blastp)]
+    [TestCase(ProteinSearchAlgorithm.BlastpSmithWaterman)]
+    [TestCase(ProteinSearchAlgorithm.Exhaustive)]
+    public void SearchProteinHits_CountsIdentitiesOfTheInputLetters_AsBlastp(ProteinSearchAlgorithm algorithm)
+    {
+        var hit = SearchProteinHits(
+            new[] { Protein("q", "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDUOJXXWHEFYE") },
+            new[] { Protein("s", "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDUJOXUWHEFYE") },
+            algorithm: algorithm).Single();
+
+        Assert.That((hit.AlignmentColumns, hit.Identities), Is.EqualTo((75, 72)));
+    }
+
+    // blastn 2.12.0 -task blastn -dust "20 64 1" -soft_masking true -evalue 1e-5: one HSP each. The IUPAC codes of the query
+    // lower lambda, so the gap trigger is 27 raw instead of 28 (Blast_ScoreBlkKbpUngappedCalc); with the values of an
+    // unambiguous query the seed is dropped.
+    [TestCase("GAAAGATGGTCGTCAMACTGAACGGCCTGRTACGGGCAGAGAMCKGGGCCTAACK",
+        "GAAGATGGTCGTCAAAATGACGTCTAGGCACGGCAGAGAGCTGGGCCTAACT", "43.7", 52, 50, 52, 41)]
+    [TestCase("AAGTATTGACAGTCGTCGHTTGCTGTGASCTCGGATGGGATGGGGGTGCGTAAG",
+        "ACAATAGACATTGGTCATTTGCTGTCTACCTCGGTCGGGATGGGGGTCCCTAGG", "35.6", 43, 44, 44, 34)]
+    public void SearchNucleotideHits_UsesTheQueryCompositionKarlinBlock_AsBlastn(
+        string query, string subject, string bitScore, int querySpan, int subjectSpan, int columns, int identities)
+    {
+        var hit = SearchNucleotideHits(new[] { Protein("q", query) }, new[] { Protein("s", subject) }, 1e-5).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.BitScore.ToString("F1", System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(bitScore));
+            Assert.That((hit.QueryMatchSpan, hit.SubjectMatchSpan, hit.AlignmentColumns, hit.Identities),
+                Is.EqualTo((querySpan, subjectSpan, columns, identities)));
+        });
+    }
+
+    // blast_parser.pl: the segment coverage reads the summed HSP lengths, not the span from the first to the last HSP, also
+    // after the HSPs have been combined once.
+    [Test]
+    public void FindInParanoidGroupsFromHits_SegmentCoverageReadsSummedLengthsOfCombinedHits()
+    {
+        IReadOnlyList<HomologyHit> Combined(string q, string s) => CombineHighScoringPairs(new[]
+        {
+            new HomologyHit(q, s, 60, 1e-9, 200, 200, 20, 20, 20, 20) { QueryStart = 0, SubjectStart = 0 },
+            new HomologyHit(q, s, 60, 1e-9, 200, 200, 20, 20, 20, 20) { QueryStart = 180, SubjectStart = 180 },
+        });
+
+        var combined = Combined("a", "b").Single();
+        var groups = FindInParanoidGroupsFromHits(
+            new[] { "a" }, new[] { "b" }, Combined("a", "b"), Combined("b", "a"), Combined("a", "a"), Combined("b", "b"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CombineHighScoringPairs(new[] { combined }).Single(), Is.EqualTo(combined));
+            Assert.That((combined.QueryMatchSpan, combined.QueryMatchLength), Is.EqualTo((200, 40)));
+            Assert.That(groups, Is.Empty); // 40 of 200 residues < 25 %
+        });
+    }
+
     [Test]
     public void UnknownSearchAlgorithm_Throws()
     {

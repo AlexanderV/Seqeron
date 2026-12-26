@@ -138,8 +138,7 @@ public class ComparativeSearchMetamorphicTests
                 h.BitScore.Should().BeInRange(pair[0].BitScore, pair.Sum(x => x.BitScore));
             }
 
-            ComparativeGenomics.CombineHighScoringPairs(once).Select(h => h.BitScore)
-                .Should().Equal(once.Select(h => h.BitScore));
+            ComparativeGenomics.CombineHighScoringPairs(once).Should().Equal(once);
             ComparativeGenomics.CombineHighScoringPairs(hits, 60).Should().Equal(once.Where(h => h.BitScore >= 60));
         }
     }
