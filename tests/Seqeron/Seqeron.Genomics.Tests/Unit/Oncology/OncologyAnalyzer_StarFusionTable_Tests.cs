@@ -62,35 +62,6 @@ public class OncologyAnalyzer_StarFusionTable_Tests
         TotalRnaSeqFragments: long.Parse(c.Parameters[0]), MaxPromiscuity: int.Parse(c.Parameters[1]), AggregateNovelJunctionDist: int.Parse(c.Parameters[2]),
         MinFfpm: double.Parse(c.Parameters[3], CultureInfo.InvariantCulture), ArePartnersParalogs: (a, b) => c.Pairs.Contains(a + "--" + b), GeneSpanLookup: g => c.Spans[g]));
 
-    // The table as STAR-Fusion writes it, from the calls only.
-    private static List<string> Table(IReadOnlyList<OncologyAnalyzer.FusionCall> calls, bool ffpm)
-    {
-        static string Names(IReadOnlyCollection<string>? reads) => reads is { Count: > 0 } ? string.Join(",", reads.Order(StringComparer.Ordinal)) : ".";
-        static string Fixed(double value, string format) => value.ToString(format, CultureInfo.InvariantCulture);
-        const string Header = "#FusionName JunctionReadCount SpanningFragCount est_J est_S SpliceType LeftGene LeftBreakpoint RightGene RightBreakpoint JunctionReads SpanningFrags LargeAnchorSupport FFPM "
-            + "LeftBreakDinuc LeftBreakEntropy RightBreakDinuc RightBreakEntropy annots";
-        var table = new List<string> { string.Join('\t', Header.Split(' ').Where(h => ffpm || h != "FFPM")) };
-        foreach (OncologyAnalyzer.FusionCall call in calls)
-        {
-            Candidate row = call.Candidate!.Value;
-            var columns = new List<string>
-            {
-                $"{call.Gene5Prime}--{call.Gene3Prime}", $"{call.JunctionReads}", $"{call.DiscordantMates}", Fixed(call.EstimatedJunctionReads, "F2"), Fixed(call.EstimatedSpanningFragments, "F2"),
-                row.NonReferenceSplice ? "INCL_NON_REF_SPLICE" : "ONLY_REF_SPLICE", row.LeftGene!, call.LeftBreakpoint!, row.RightGene!, call.RightBreakpoint!,
-                Names(row.JunctionReadIds), Names(row.SpanningFragmentIds), row.LargeAnchorSupport == true ? "YES_LDAS" : "NO_LDAS"
-            };
-            if (ffpm)
-            {
-                columns.Add(Fixed(call.Ffpm, "G15"));
-            }
-
-            columns.AddRange([row.LeftBreakDinuc!, Fixed(row.LeftBreakEntropy!.Value, "F4"), row.RightBreakDinuc!, Fixed(row.RightBreakEntropy!.Value, "F4"), row.Annotations!]);
-            table.Add(string.Join('\t', columns));
-        }
-
-        return table;
-    }
-
     [Test]
     public void Table_WrittenFromTheCallsAlone_EqualsTheOutputOfTheOriginalScripts()
     {
@@ -101,7 +72,7 @@ public class OncologyAnalyzer_StarFusionTable_Tests
             for (int i = 0; i < Cases.Value.Count; i++)
             {
                 Case c = Cases.Value[i];
-                Assert.That(Table(Detect(c), c.Parameters[0] != "0"), Is.EqualTo(c.Table), $"case {i}");
+                Assert.That(StarFusionOutputOracle.Write(Detect(c)), Is.EqualTo(c.Table), $"case {i}");
             }
         });
     }

@@ -16,12 +16,14 @@ namespace Seqeron.Genomics.Tests.Unit.Oncology;
 [Category("ONCO-FUSION-001")]
 public class OncologyAnalyzer_StarFusionPredict_Tests
 {
-    private static readonly Lazy<List<StarFusionPredictOracle>> Cases = new(() =>
+    private static readonly Lazy<List<StarFusionPredictOracle>> Cases = new(() => Load("predict")), ChainCases = new(() => Load("chain"));
+
+    private static List<StarFusionPredictOracle> Load(string name)
     {
-        using Stream raw = typeof(OncologyAnalyzer_StarFusionPredict_Tests).Assembly.GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Oncology.starfusion_predict_oracle.txt.gz")!;
+        using Stream raw = typeof(OncologyAnalyzer_StarFusionPredict_Tests).Assembly.GetManifestResourceStream($"Seqeron.Genomics.Tests.TestData.Oncology.starfusion_{name}_oracle.txt.gz")!;
         using var reader = new StreamReader(new GZipStream(raw, CompressionMode.Decompress));
         return StarFusionPredictOracle.Load(ReadLines(reader));
-    });
+    }
 
     private static readonly Lazy<ILookup<string, (string Case, IReadOnlyList<string> Expected, IReadOnlyList<string> Actual)>> Comparisons = new(() =>
         Cases.Value.SelectMany(c => c.Compare().Select(x => (c.Name, Item: x))).ToLookup(x => x.Item.Kind, x => (x.Name, x.Item.Expected, x.Item.Actual)));
@@ -69,7 +71,31 @@ public class OncologyAnalyzer_StarFusionPredict_Tests
         });
     }
 
-    // What the stored cases must contain for the test above to mean something.
+    // WP29: the same chain with FusionAnnotator in it. AnnotateFusion gives the tags to the annotation filter, and the table of similar genes comes from the same library.
+    [Test]
+    public void Oracle_ChainWithFusionAnnotator()
+    {
+        int removed = 0;
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChainCases.Value, Has.Count.EqualTo(20));
+            foreach (StarFusionPredictOracle c in ChainCases.Value)
+            {
+                Assert.That(c.HasAnnotationLibrary, Is.True);
+                foreach ((string kind, IReadOnlyList<string> expected, IReadOnlyList<string> actual) in c.Compare())
+                {
+                    Assert.That(actual, Is.EqualTo(expected), $"case {c.Name}, {kind}");
+                }
+
+                GeneModels annotation = c.BuildAnnotation();
+                IReadOnlyList<Candidate> candidates = OncologyAnalyzer.PredictStarFusionCandidates(OncologyAnalyzer.ReadStarChimericJunctions(c.JunctionLines).Junctions, annotation, c.Options).Candidates;
+                removed += c.Detect(candidates, annotation, c.Fragments, applyAnnotationFilter: false).Count - (c.Table.Count - 1);
+            }
+        });
+        Assert.That(removed, Is.GreaterThan(4), "fusions that only the annotation filter removes");
+    }
+
+    // What the stored cases must contain for the tests above to mean something.
     [Test]
     public void Oracle_CoversTheBranchesOfTheScripts()
     {
