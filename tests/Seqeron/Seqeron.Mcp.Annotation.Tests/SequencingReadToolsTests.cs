@@ -88,6 +88,22 @@ public class SequencingReadToolsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, noLambda: true, broad: true, callSummits: true));
     }
 
+    // macs3 callpeak --ratio / --SPMR: 3 treatment reads vs 1 control read, so the treatment is scaled to the control (pile 3 x 1/ratio).
+    [Test]
+    public void CallPeaks_RatioAndSpmr_Delegate()
+    {
+        var treatment = Enumerable.Range(0, 3).Select(_ => new ReadIntervalDto("chr1", 1000, 1036)).ToList();
+        var control = new[] { new ReadIntervalDto("chr1", 1000, 1036) };
+        double MaxTreatment(double? ratio = null, bool spmr = false) =>
+            AnnotationTools.CallPeaks(treatment, control, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100, pValueCutoff: 0.5,
+                keepAllDuplicates: true, includeTrack: true, ratio: ratio, spmr: spmr).Track!.Max(s => s.Treatment);
+
+        Assert.That(MaxTreatment(), Is.EqualTo(1.0).Within(1e-6));              // library-size ratio 3
+        Assert.That(MaxTreatment(ratio: 1.5), Is.EqualTo(2.0).Within(1e-6));    // 3 / 1.5
+        Assert.That(MaxTreatment(spmr: true), Is.EqualTo(1.0 / 1e-6).Within(1.0)); // control depth 1e-6 million reads
+        Assert.Throws<ArgumentOutOfRangeException>(() => MaxTreatment(ratio: 0));
+    }
+
     [Test]
     public void ParseAlignmentReads_Bed_Bedpe_Sam()
     {
