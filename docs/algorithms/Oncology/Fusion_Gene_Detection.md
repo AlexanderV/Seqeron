@@ -210,7 +210,7 @@ Section 2.2 gives the rule of every stage.
 - `OncologyAnalyzer.DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?, FusionFilterOptions?)`: the filter cascade.
 - STAR-Fusion after its filters (see 5.7): `BuildFusionAnnotationLibrary(annotation, keyPairLines, blastPairLines)` and `AnnotateFusion(name, library)` ([OncologyAnalyzer.StarFusionAnnotation.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.StarFusionAnnotation.cs)),
   `PredictStarFusionCodingEffects(call, annotation, reference, options)` and `ReadPfamDomainTable(lines)` ([OncologyAnalyzer.StarFusionCodingEffect.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.StarFusionCodingEffect.cs)),
-  `WriteStarFusionOutput(writer, calls, options)` ([OncologyAnalyzer.StarFusionOutput.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.StarFusionOutput.cs)).
+  `WriteStarFusionOutput(writer, calls, options)` and, for single cells, `WriteStarFusionOutputByCell(writer, calls)` ([OncologyAnalyzer.StarFusionOutput.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.StarFusionOutput.cs)).
 - `OncologyAnalyzer.ClassifyFusionPeptide(string?)`: Arriba's reading frame from the peptide.
 - `OncologyAnalyzer.IsInFrame(int, int)`: codon-phase test only (rule 6 of the frame rules in 2.2).
 - `OncologyAnalyzer.ComputeTotalSupport(FusionCandidate)`: split1 + split2 + discordant.
@@ -218,6 +218,7 @@ Section 2.2 gives the rule of every stage.
 - Arriba genomic support and confidence ([OncologyAnalyzer.ArribaGenomicSupport.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaGenomicSupport.cs)): `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `AssignArribaConfidence`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`; mismappers ([OncologyAnalyzer.ArribaMismappers.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaMismappers.cs)): `ArribaKmerIndex`, `FilterArribaMismappers`.
 - Arriba as a whole ([OncologyAnalyzer.ArribaPipeline.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaPipeline.cs)): `RunArriba(assembly, annotation, alignments, chimericAlignments, options)`, `ArribaOptions`; its reader ([OncologyAnalyzer.ArribaChimericReads.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaChimericReads.cs)): `ReadArribaChimericAlignments`.
 - The output files of Arriba ([OncologyAnalyzer.ArribaOutput.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaOutput.cs), [OncologyAnalyzer.ArribaFusionTranscript.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaFusionTranscript.cs)): `WriteArribaOutput(writer, run, discarded)`, `GetArribaOutputRows(run, discarded)` with `ArribaOutputRow`, `GetArribaFusionType`, `ArribaOutputHeader`.
+- The scripts of Arriba for its results ([OncologyAnalyzer.ArribaScripts.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaScripts.cs)): `WriteArribaVcf`, `AnnotateArribaExonNumbers`, `GetArribaSupportingAlignments`, `QuantifyArribaVirusExpression`; `GetArribaOutputLines(run)` makes the table that the first two read.
 
 ### 5.2 Current Behavior
 
@@ -250,10 +251,11 @@ it needs are unset.
 
 **Not implemented:**
 
-- STAR-Fusion's tables per cell for a samples file (`starF_partition_final_by_sc.pl`), FusionInspector, and the building of the genome library itself (BLAST, `hmmscan`); **users should rely on:** the original programs. The first two read the table that `WriteStarFusionOutput` writes.
+- STAR-Fusion's FusionInspector and the building of the genome library itself (BLAST, `hmmscan`); **users should rely on:** the original programs. FusionInspector reads the table that `WriteStarFusionOutput` writes.
 - The JSON output of FusionAnnotator (`--full`), which STAR-Fusion does not use; `FusionAnnotationLibrary.GetComplexAnnotation` returns the text of the library.
 - Alignment of the reads and the binary formats BAM and CRAM; **users should rely on:** STAR with the options that Arriba recommends, and `samtools view -h` for the SAM text that `SequenceIO.ReadSam` reads.
-- The figures and the VCF conversion that Arriba ships as separate scripts (`draw_fusions.R`, `convert_fusions_to_vcf.sh`); **users should rely on:** these scripts, which read the file that `WriteArribaOutput` writes.
+- The figures of Arriba (`draw_fusions.R`): plotting of the rows, domains and coverage that the library returns, not an algorithm; **users should rely on:** this script, which reads the file that `WriteArribaOutput` writes.
+- The programs around Arriba's other scripts (5.5, "The scripts for the results"): `samtools sort` and `index` of the BAM files that `extract_fusion-supporting_alignments.sh` makes, and `samtools idxstats`. The library returns the sorted records and counts them itself.
 
 Known-fusion lookup and the analysis of a breakpoint and its protein are separate units, ONCO-FUSION-002 and ONCO-FUSION-003.
 
@@ -307,7 +309,7 @@ or from the caller, who also supplies the alignments, the sequence strings, the 
 `chimeric_alignments_t` (ordered map: sort by ordinal read name), skips fragments already discarded, sets the filter and returns the remaining count. The gene sets of the alignments come from `AnnotateArribaFragments` (WP17); the inputs that stay caller-supplied are
 the contig sequences (`mismatches`, `multimappers`) and the interesting/viral contig masks. Deviations: (1) `filter_mismatches` evaluates `1 - (1 - g/4^(L-m))^C(L,m) > 0.01` in the 80-bit `long double` of x86. With more than 32 matching bases (`4^(L-m) > 2^64`) the base is rounded to a multiple of 2^-64, and
 from `g/4^(L-m) <= 2^-65` on it is exactly 1, so that the read is kept however large `C(L,m)` is (also when it overflows to infinity). `FilterArribaMismatches` rounds `g/4^(L-m)` to the same multiple and computes the power with `StatisticsHelper.ExpM1`/`Log1P` in double. The smallest genome that
-discards an alignment was compared for all lengths up to 320 and all numbers of mismatches (51 680 pairs). With the default P-value cut-off all are equal except two (L = 32 and 33 with one mismatch), with the cut-off 0, where only this term counts, except three; these differ by one base at genomes above 7.7e12 bases. The form without the rounding differed for 11 143 and 22 583 pairs. In a genome of 3.1e9 bases and with the default cut-off it discarded reads that the original keeps when they have 129 mismatches or more: the product in `calculate_binomial_coefficient` is then infinite, and an infinite or undefined probability is below no cut-off (F139); (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and raise `ArgumentException` here.
+discards an alignment was compared for all lengths up to 320 and all numbers of mismatches (51 680 pairs). With the default P-value cut-off all are equal except two (L = 32 and 33 with one mismatch), with the cut-off 0, where only this term counts, except three; these differ by one base at genomes above 7.7e12 bases. The form without the rounding differed for 11 143 and 22 583 pairs. In a genome of 3.1e9 bases and with the default cut-off it discarded reads that the original keeps when they have 129 mismatches or more: the product in `calculate_binomial_coefficient` is then infinite, and an infinite or undefined probability is below no cut-off (F139; in the other direction, a stored whole run of Arriba with a genome of 22 kb, case 6000238, discards a read that the unrounded form keeps); (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and raise `ArgumentException` here.
 **Coverage and recover stages (A1-35 / A1-36, WP10).** `OncologyAnalyzer.ArribaCoverage.cs`, `ArribaBlacklist.cs`, `ArribaRecover.cs`. Coverage is an interface, `IArribaCoverage`, with the three queries of Arriba's `coverage_t`
 (`fragment_starts_here`, `fragment_ends_here`, `get_coverage`; 20-bp windows, upstream = window - 1, downstream = window + 1, -1 for a contig without coverage), implemented by `ArribaCoverage` (a port of `coverage_t` including `resize` and `add_fragment`
 from BAM-like records) or by any caller callback. Reproduced quirk: `add_fragment` compares `bam_cigar_type(op)` (soft clip -> 1) with `BAM_CSOFT_CLIP` (4), which is never true, so only improper pairs mark a fragment chimeric. Blacklist and known-fusion lists are
@@ -435,6 +437,37 @@ with less than 10 % of the highest coverage are cut off. The signs: `|` junction
 Check: 1 800 generated inputs (cases 0-599, 2000000-2000399, 2001000-2001399 and 2002000-2002399 of `harness18.cpp`; genomes, GTF, SAM, tags, protein domains and random command lines) were run through the original program, with its isoform maps ordered by transcript id, and through this code. 8.1 million values were compared, among them 97 992 lines and
 line counts of the two files: all equal. In 18 of the inputs both end with an exception (hard-clipped primary alignment). 49 cases are stored in `arriba_output_oracle.txt.gz`; the lines of the unmodified program are the same there. The table of types was compared for every combination of its inputs (3 072).
 
+**Names in the GTF file (`-G`, A3-10, WP30).** Files of other publishers name attributes and features differently. `ArribaOptions.GtfFeatures` takes the names, `GtfFeatureNames.Parse` reads the text of the option `-G`:
+
+| Name in `-G` | Property | Default | Stands for |
+|---|---|---|---|
+| `gene_name` | `GeneName` | `gene_name\|gene_id` | attribute with the name of the gene |
+| `gene_id` | `GeneId` | `gene_id` | attribute with its identifier |
+| `transcript_id` | `TranscriptId` | `transcript_id` | attribute with the identifier of the transcript |
+| `feature_exon` | `Exon` | `exon` | records (third column) that are exons |
+| `feature_CDS` | `Cds` | `CDS` | records that are coding regions |
+
+The first name of a list that a record has counts. All five names must be given; pairs are separated by commas or white space, alternatives by `|`; a repeated name adds alternatives. Example for RefSeq files that have `gene` in place of `gene_name`: `gene_name=gene|gene_id gene_id=gene_id transcript_id=transcript_id feature_exon=exon feature_CDS=CDS`.
+Pass the records of the GTF file to `RunArriba` (the overload with `GffParser.GffRecord`), or the names to `BuildFusionGeneAnnotation` when the gene models are needed elsewhere; an annotation that is built already does not change. Without any record with the names `RunArriba` throws `ArgumentException`, where Arriba stops and proposes `-G`.
+
+**Exons that occur twice or overlap (A3-16, WP30).** Arriba links each exon record with the one before and the one behind it (sorted by end, then start) and follows these links from the first and the last exon of the transcript; the links and the assignment of coding regions use the whole transcript identifier, version included. The library keeps the records with their links
+(`FusionTranscript.ExonRecords`) and walks them in the same way, for `fusion_transcript`, `peptide_sequence`, the sites, the choice of the isoform and the fragment length. The domain file is read as text, as in `get_gff3_attribute`: the first `gene_name=`, `gene_id=` and `Name=` count, also at the end of another name (`ref_gene_name=`), and values may be empty. `gene_name ""` is an
+empty name for Arriba; the scripts of STAR-Fusion skip it and take the next one, e.g. `ref_gene_name "ALK"`.
+
+Check: 460 generated inputs (cases 5000000-5000059 and 5000100-5000499 of `harness18.cpp`) with repeated, overlapping and touching exons, transcript versions, `-G` and irregular domain files: 1 779 983 values, no difference. Of the 238 inputs without `-G` the library of before had differences in 119. Six of the cases are stored.
+
+**The scripts for the results (A3-8, WP30).** `OncologyAnalyzer.ArribaScripts.cs`.
+
+| Script | Here | Rules |
+|---|---|---|
+| `convert_fusions_to_vcf.sh` | `WriteArribaVcf(writer, lines, assembly, reference)`, or with a function for the reference base | VCF 4.3, two breakend records per fusion; QUAL 0.5, 2 or 5 for low, medium or high confidence; the non-template bases stand in ALT. For an inversion the bases in the second record are not complemented a second time, as in the original |
+| `annotate_exon_numbers.sh` | `AnnotateArribaExonNumbers(lines, records)` | `exon_number` of the exon of the selected isoform that contains the breakpoint, two bases tolerance; the two columns go into the VCF file as `EXON_NUMBER`. The attribute is read from the GTF records, the gene models do not hold it |
+| `extract_fusion-supporting_alignments.sh` | `GetArribaSupportingAlignments(row, alignments)` | Alignments of the reads in `read_identifiers` that overlap the million bases on both sides of a breakpoint, sorted, equal records once |
+| `quantify_virus_expression.sh` | `QuantifyArribaVirusExpression(alignments, options)`, `WriteArribaVirusExpression` | Per viral contig (`AC_`, `NC_`) the alignments that cover the whole read (`M`, `X`, `N`), form a proper pair and have no tandem repeat; RPKM; a strain that shares more than 10 % of its 12-mers with one of higher expression is left out; at least 100 bases and more than 5 % of the genome covered |
+| `draw_fusions.R` | not ported | Plotting only |
+
+The reader of the script loses a tab at the start of a line, so that all columns of a fusion move when `gene1` is empty; here an empty name stays a column. Differences: rows 20 and 21 of 5.4. Check: 16 stored cases for each of the four kinds (table, viruses, reads, cells; `fusion_scripts_oracle.py`, unmodified scripts), and once 300 cases of each: 2 102 lines with exon numbers, 6 879 lines of VCF and 7 179 with exon numbers, 745 lines of viruses, 769 fusions with 5 790 alignments, 4 987 lines by cell, no difference. Also the tables of 23 whole runs of Arriba (741 lines), no difference; there the two comparisons of positions in `annotate_exon_numbers.sh` were made numeric (row 20).
+
 **Chained stages (A2-2, A2-3, A2-5, A2-11, A2-12, A2-14, WP15).** The stages share one state, as in `main()`: a stage sees the fragments and events as the stages before it left them. Fill `SplitReadList1`, `SplitReadList2` and
 `DiscordantMateList` of **all** events and set `ArribaAlignment.IsExonic` (Arriba's `alignment_t::exonic`); nothing else has to be carried from stage to stage. The rules:
 
@@ -488,12 +521,14 @@ data are not embedded (47-159 MB); the filter takes them as lines from the calle
 | 11 | STAR-Fusion: gene models follow `BuildFusionGeneAnnotation` (Arriba's rules) | Input | Genes and transcripts above 3 Mb and six erroneous GENCODE transcripts are left out; the original uses every exon line. A gene with exon lines on `chr9` and on `9` is one gene with the first of the two names, also in `AnnotateFusion` | accepted | One annotation object serves both paths |
 | 12 | Rows with the same score and breakpoints are ordered by gene | Determinism | The original leaves them in the random order of a Perl hash | accepted | |
 | 13 | Several transcripts above 3 Mb with exons in one gene are removed in the order of the file | Determinism | Arriba takes them in the order of a C++ hash table. Only the bounds of a gene that shares such a transcript with another gene can differ, because each removal adapts the gene of the last exon record only | accepted | The named GENCODE transcripts have a fixed order |
-| 14 | A transcript with an exon that occurs twice or overlaps another one | Input | Arriba follows pointers from one exon to the next, which here gives another sequence of exons. Seen in the columns `fusion_transcript` and `peptide_sequence` (7 of 1 750 generated cases; 6 of the 128 cases of the first 800 that repeat an exon) | accepted | None of the 5 087 789 exon lines of Ensembl 116 (human) overlaps another one of its transcript; other sources were not searched |
 | 15 | `PredictStarFusionCodingEffects`: a breakpoint without strand has the strand of its gene | Fidelity | `fusion_to_coding_region_effect.pl` takes it for `-`. For two genes on the forward strand it then joins the parts that the fusion loses: `1-15` with `1-15`, both complete coding sequences, for a junction behind base 6 (executed) | accepted | Fusions with spanning fragments only; every other breakpoint has a strand |
 | 16 | Coding effects that are equally good come in the order of the annotation, read names in ordinal order | Determinism | The original takes them in the random order of a Perl hash, so its best effect can change from run to run | accepted | |
 | 17 | Pfam domains are compared with the breakpoint in bases although their positions count amino acids | Fidelity | As the original (default): domains behind the breakpoint appear in `PFAM_LEFT`, domains of the retained right part are missing in `PFAM_RIGHT` | accepted | `ConvertDomainPositions: true` compares amino acids |
 | 18 | FusionAnnotator: a contig name with a colon | Fidelity | The original splits `contig:start-end:strand` at every colon and reports `LOCAL_INVERSION:1000-2000:2100-3000:[1]` for two neighbours on `HLA:1` (executed); the library uses the contig, coordinates and strand | accepted | |
 | 19 | `build_prot_info_db.pl`: an isoform whose reading frame is not found | Fidelity | The original also leaves out the first isoform of the gene, which is a random one; the library leaves out the isoform itself only | accepted | Such isoforms have an early stop codon or a CDS that is no reading frame |
+| 20 | `AnnotateArribaExonNumbers` compares positions as numbers and takes the first of several attributes that end with `transcript_id` | Fidelity | `annotate_exon_numbers.sh` compares them as text, so an exon whose bounds have different numbers of digits (99990 to 100100) is not found and the script writes `.` (executed with mawk and gawk). It takes the last of these attributes, Arriba the first, so that with `orig_transcript_id` behind `transcript_id` it finds no exon (executed) | accepted | The other scripts of Arriba compute with numbers |
+| 21 | `QuantifyArribaVirusExpression` counts records only | Fidelity | `quantify_virus_expression.sh` also counts every header line but `@SQ` as a mapped read, among them the lines that samtools adds; RPKM differs by the share of these few lines in the total | accepted | `OtherMappedReads` can add them; with it the numbers are those of the script |
+| 22 | Cells and read names of `WriteStarFusionOutputByCell` are in ordinal order | Determinism | The original leaves them in the random order of a Perl hash | accepted | |
 
 ### 5.6 STAR-Fusion from `Chimeric.out.junction` to candidates (review 2026-09, B23 WP20, A2-6)
 
@@ -539,7 +574,10 @@ frame, so incomplete CDS are read in the right frame. `ResolveFusionTranscripts`
 **Tables.** `WriteStarFusionOutput` writes `star-fusion.fusion_predictions.tsv`, with `Abridged` the table without read names, with `CodingEffects` the ten additional columns. Number formats: estimated reads `%.2f`, entropies `%.4f`, FFPM as Perl prints a sum (15 significant digits). `NA`, `?` and `.` stand for missing values as in the original.
 The later scripts of STAR-Fusion read the tables with `DelimParser.pm`, which needs one field for every column; tabs and line breaks in a value become spaces as in its writer.
 
-Differences from the original: rows 15 to 19 of 5.4.
+**Single cells** (`util/sc/starF_partition_final_by_sc.pl`, A3-17, WP30). For reads with names of the form `barcode@UMI@read`, `WriteStarFusionOutputByCell` writes one line per cell and fusion: the column `Cell` behind the name of the fusion, counts and names of the reads of this cell, and no `est_J`, `est_S` and `FFPM`. The lines of a cell are sorted by the number of
+junction reads; a fusion that has spanning fragments only is left out when the cell has a line with junction reads for the same pair of genes. The UMI is not evaluated: two reads with one UMI count twice, as in the original.
+
+Differences from the original: rows 15 to 19 and 22 of 5.4.
 
 ## 6. Edge Cases and Limitations
 
@@ -652,6 +690,7 @@ OncologyAnalyzer.ArribaOutputRow row = OncologyAnalyzer.GetArribaOutputRows(run)
 
 - Tests: [OncologyAnalyzer_DetectFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectFusions_Tests.cs) — covers `INV-01`–`INV-05`; `OncologyAnalyzer_DetectFusions_*_Tests.cs` compare each stage with the executed scripts
 - `OncologyAnalyzer_StarFusionPredict_Tests.cs`: from the junction file to the final table against the executed scripts, reader, bases at the breakpoint; `OncologyAnalyzer_StarFusionTable_Tests.cs`: the final table from given candidates; `OncologyAnalyzer_StarFusionOutput_Tests.cs`: annotations, coding effect, tables
+- `OncologyAnalyzer_FusionScripts_Tests.cs`: VCF file, exon numbers, supporting alignments, viruses and single cells against the executed scripts
 - `OncologyAnalyzer_ArribaOutput_Tests.cs`, `OncologyAnalyzer_ArribaPipeline_Tests.cs`, `OncologyAnalyzer_ArribaFindFusions_Tests.cs`, `OncologyAnalyzer_ArribaChain_Tests.cs`: the Arriba stages against the executed original: the output files, the events from SAM records, from chimeric alignments and from events
 - Generators of the reference data: [TestData/Oncology/README.md](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md)
 - Evidence: [ONCO-FUSION-001-Evidence.md](../../../docs/Evidence/ONCO-FUSION-001-Evidence.md)

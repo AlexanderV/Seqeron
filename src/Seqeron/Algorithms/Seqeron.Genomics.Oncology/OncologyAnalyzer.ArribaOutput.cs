@@ -270,7 +270,8 @@ public static partial class OncologyAnalyzer
             if (run.Options.ProteinDomains is { } domains)
             {
                 // the genes that Arriba has loaded, without those that reach beyond the end of their contig
-                _domains = LoadProteinDomains(domains, new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray()));
+                _domains = LoadProteinDomains(new FusionGeneAnnotation(run.Annotation.Genes.Where(g => g.Source is not null).Select(g => g.Source!).ToArray()), ReadArribaProteinDomains(domains),
+                    run.Annotation.Genes.Any(g => g.IsDummy));
                 if (_domains.Domains.Count == 0)
                 {
                     throw new ArgumentException("No protein domain belongs to a gene of the annotation.", nameof(run));
