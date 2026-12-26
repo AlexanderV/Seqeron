@@ -24,7 +24,7 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
     private sealed record OracleCase(
         int Case, double[][] V, int Min, int Max, int Runs, int Seed, bool Resample, JsonElement Normalization,
         double[] Thresholds, int[] Kept, double[][][][] W, double[][][][] H, OracleRank[] Ranks, OracleSpread[] Spread,
-        double[][] Replicate, int? Solution, JsonElement[][] Choices, string[]? P, bool Unstable);
+        double[][] Replicate, int? Solution, JsonElement[][] Choices, string[]? P, bool Unstable, string Distance = "cosine");
 
     private static readonly Dictionary<int, OracleCase> Cases = Load();
 
@@ -47,8 +47,9 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
     }
 
     private static (RankSelectionResult Result, double[][] LastReplicate) Run(
-        OracleCase c, bool exome = false, bool allowStabilityDrop = false)
+        OracleCase c, bool exome = false, bool allowStabilityDrop = false, SignatureDistance? distance = null)
     {
+        distance ??= c.Distance == "correlation" ? SignatureDistance.Correlation : SignatureDistance.Cosine;
         long? cutoff = c.Normalization.ValueKind == JsonValueKind.Number ? c.Normalization.GetInt64() : null;
         NmfMatrixNormalization method = c.Normalization.ToString() switch
         {
@@ -69,7 +70,8 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
                 double[][] signatures = c.W[i][run];
                 double[][] w = replicate.Select((_, channel) => signatures.Select(s => s[channel]).ToArray()).ToArray();
                 return (w, c.H[i][run], 0.0, (int)c.Spread[i].Replicates[run][6]);
-            });
+            },
+            distance.Value);
         return (result, last);
     }
 
@@ -103,6 +105,20 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
                 Assert.That(Math.Round(stability.MinimumStability, 2), Is.EqualTo(expected.Minimum), "Stability");
                 Assert.That(Math.Round(stability.RelativeFrobeniusError / 100.0, 4), Is.EqualTo(expected.Frobenius), "Matrix Frobenius%");
             });
+        }
+    }
+
+    // clustering_distance="correlation": these cases would have other stabilities with the default distance.
+    [Test]
+    public void SelectRank_CorrelationDistance_IsNotTheCosineDistance()
+    {
+        OracleCase[] cases = Cases.Values.Where(c => c.Distance == "correlation").ToArray();
+
+        Assert.That(cases, Has.Length.EqualTo(7));
+        foreach (OracleCase c in cases)
+        {
+            double[] cosine = Run(c, distance: SignatureDistance.Cosine).Result.PerRank.Select(r => r.AverageStability).ToArray();
+            Assert.That(cosine, Is.Not.EqualTo(c.Ranks.Select(r => r.Stability.Average())).Within(1e-6), $"case {c.Case}");
         }
     }
 
@@ -245,13 +261,13 @@ public class OncologyAnalyzer_SigProfilerSolutions_Tests
         int Changed(int option) => Cases.Values.Count(c => !c.Unstable && c.Choices[option][0].GetInt32() != c.Solution);
         Assert.Multiple(() =>
         {
-            Assert.That(Cases, Has.Count.EqualTo(57));
-            Assert.That(Cases.Values.Count(c => c.Kept.Length < c.V[0].Length), Is.EqualTo(20), "samples without mutations");
-            Assert.That(Cases.Values.Count(c => c.Ranks[^1].Rank < c.Max), Is.EqualTo(36), "range lowered to the samples");
+            Assert.That(Cases, Has.Count.EqualTo(64));
+            Assert.That(Cases.Values.Count(c => c.Kept.Length < c.V[0].Length), Is.EqualTo(25), "samples without mutations");
+            Assert.That(Cases.Values.Count(c => c.Ranks[^1].Rank < c.Max), Is.EqualTo(39), "range lowered to the samples");
             Assert.That(Cases.Values.Count(c => c.Ranks[0].Rank < c.Min), Is.EqualTo(19), "both limits lowered");
-            Assert.That(Cases.Values.Count(c => c.Normalization.ValueKind == JsonValueKind.Number), Is.EqualTo(15), "manual cutoff");
+            Assert.That(Cases.Values.Count(c => c.Normalization.ValueKind == JsonValueKind.Number), Is.EqualTo(18), "manual cutoff");
             Assert.That(Cases.Values.Count(c => c.Unstable), Is.EqualTo(6), "no stable rank");
-            Assert.That(Changed(OptionIndex(true, false)), Is.EqualTo(6), "another rank for exomes");
+            Assert.That(Changed(OptionIndex(true, false)), Is.EqualTo(7), "another rank for exomes");
             Assert.That(Changed(OptionIndex(false, true)), Is.EqualTo(2), "another rank when the stability may drop");
         });
     }

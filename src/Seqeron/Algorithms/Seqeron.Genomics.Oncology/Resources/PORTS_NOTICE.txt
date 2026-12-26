@@ -230,9 +230,10 @@ SigProfilerExtractor 1.6.1
 
 Source: https://github.com/AlexandrovLab/SigProfilerExtractor, wheel sigprofilerextractor-1.6.1 of PyPI
 Ported: SigProfilerExtractor/subroutines.py (replicate matrices, normalisation and its cutoff, clustering of the
-  replicate signatures, sample statistics, choice of the rank) and the parts of SigProfilerExtractor/sigpro.py that
-  select samples, rank range and random streams.
-Into: OncologyAnalyzer.Signatures.cs, OncologyAnalyzer.SignatureNormalizationCutoff.cs.
+  replicate signatures, sample statistics, choice of the rank), the parts of SigProfilerExtractor/sigpro.py that
+  select samples, rank range and random streams, and the start values of the NMF (SigProfilerExtractor/nndsvd.py,
+  _initialise_wh of SigProfilerExtractor/nmf_cpu.py).
+Into: OncologyAnalyzer.Signatures.cs, OncologyAnalyzer.SignatureNormalizationCutoff.cs, OncologyAnalyzer.NmfInitialization.cs.
 
 Licence text (unmodified):
 
@@ -267,8 +268,11 @@ SigProfilerAssignment 1.1.6
 ================================================================================
 
 Source: https://github.com/AlexandrovLab/SigProfilerAssignment, wheel sigprofilerassignment-1.1.6 of PyPI
-Ported: SigProfilerAssignment/decompose_subroutines.py: cos_sim, fit_signatures_pool.
-Into: OncologyAnalyzer.Signatures.cs.
+Ported: SigProfilerAssignment/decompose_subroutines.py: cos_sim, fit_signatures_pool, signature_decomposition,
+  process_sample; SigProfilerAssignment/single_sample.py: add_signatures, remove_all_single_signatures,
+  add_remove_signatures, roundConserveSum, add_connected_sigs; the calls of these in spa_analyze of
+  SigProfilerAssignment/decomposition.py.
+Into: OncologyAnalyzer.Signatures.cs, OncologyAnalyzer.SignatureDecomposition.cs.
 
 Licence text (unmodified):
 

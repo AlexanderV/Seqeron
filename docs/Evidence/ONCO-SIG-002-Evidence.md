@@ -639,3 +639,28 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
   no counts for the pseudoautosomal regions of chrY (with these two rules hg19 gives its numbers for 31 of 32 trinucleotides, the other differs by 1). Its shares differ from the table by −0.12 % (CCG) to +0.03 % (TTA).
   `context_counts_GRCh37_96_exome.csv` belongs to another definition of the exome: sum 54 376 443 against 51 117 131, shares −7.4 % (TTA) to +4.4 % (TCG). The factors genome/exome would change by −4.5 % (TCG) to
   +7.8 % (TTA) relative to their mean.
+
+## Review 2026-12 (B23, WP32) - decomposition into reference signatures, penalised refit, start values, correlation distance
+
+- **SigProfilerAssignment 1.1.6** `decomposition.py` `spa_analyze`, `decompose_subroutines.py` `signature_decomposition`, `make_final_solution`, `process_sample`, `single_sample.py` `add_signatures`,
+  `remove_all_single_signatures`, `add_remove_signatures`, `roundConserveSum`, `add_connected_sigs`; **SigProfilerExtractor 1.6.1** `sigpro.py` calls `spa_analyze` with `decompose_fit_option=True`,
+  `denovo_refit_option=True`, the first refit has `initial_remove_penalty=0`, and the decomposition has the fixed penalties 0.05 and 0.01.
+- `spa_analyze()` was executed on 3 000 random cases with NumPy 2.5.3, SciPy 1.18.1 and pandas 3.0.5 (mixtures of COSMIC v3.4 signatures, 167 cases with all 86 or a few less as references, or of artificial ones; random penalties, thresholds, label
+  rules, mouse genome, excluded subgroups). Replaced: plots, process pool, progress bar, SigProfilerMatrixGenerator. The program stopped in 4 cases.
+  - 9 158 decompositions (1 896 novel): same signatures and same decision in all of them. In 8 the shares differ by at most 0.02 percentage points: two trials of a round reach the same composition with equal errors, and
+    the order of a Python `set` decides which one counts (seen by recording the trials of these cases).
+  - 17 912 refitted samples: the refit to the de-novo signatures is equal in all of them. In the last refit one mutation is with another signature in 3 samples (equal errors as above), and 22
+    samples differ because a novel signature was called SBS1 or SBS5, which does not happen with the names that SigProfilerExtractor gives.
+  - The eight fit values of the samples with equal activities are equal except for 31 of 17 887 samples in which a norm is halfway between two values of 3 decimals.
+- What the program does, not what its description says: the mouse penalty goes by position (1 and 16) in whatever list is fitted; for samples whose first pass leaves nothing to add, `add_remove_signatures` fails on an unset
+  variable, `process_sample` ignores that, and the exposures are cut to whole numbers (326 samples have fewer mutations assigned than they contain).
+- Totals that end in .5 (counts that are not whole numbers): of 150 further cases the program stops in 69 with `Mutation count not conserved`, because two sums of the same numbers are rounded to different
+  sides; in the others 17 of 372 refitted samples differ from the library, all 342 decompositions are equal.
+- **SigProfilerExtractor 1.6.1** `nndsvd.py`, `nmf_cpu.py` `_initialise_wh`, executed on 3 000 random matrices for the four `nmf_init` values. 2 057 matrices are floored at 1e-4 as in the program; of the 2 032 with full rank the start
+  values are equal (8e-14 of the square root of the largest singular value) except for 3 matrices (`nndsvd`) and 4 (the others) with equal products of norms. Of the 943 matrices with zeros 124 differ for `nndsvd`, nearly all because a value
+  that is 0 in exact arithmetic is ±1e-17 in LAPACK.
+- Sign of the singular vectors: the signs of random pairs were changed inside `initialize()`. Component 2 and later stay the same (1 of 3 000 matrices differs, one with zeros). Component 1 stays the same for all 2 057 floored matrices
+  and changes for 133 of the 943 matrices with zeros, because `np.all(u0 <= 0)` fails when a zero has come out as +1e-17; W then starts with a first column of noise.
+- `sigProfilerExtractor(clustering_distance="correlation")` on 120 random cases (239 ranks): stabilities, signatures (2.2e-16), 3 837 exposures, standard errors, replicate fits, p-values and the selected rank equal.
+- Boutsidis C., Gallopoulos E. (2008). SVD based initialization: A head start for nonnegative matrix factorization. Pattern Recognition 41(4):1350-1362. https://doi.org/10.1016/j.patcog.2007.09.010 (cited in `nndsvd.py`'s
+  method; the text of the article was not consulted).

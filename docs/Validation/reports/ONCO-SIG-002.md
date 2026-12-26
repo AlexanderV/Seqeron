@@ -221,6 +221,16 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   SciPy rounds the other way. A negative cell of a reconstruction makes the divergence infinite (1000), as in SciPy; before
   it was undefined.
   16 mutants of the statistics, their roundings and summaries and of the cosine limits all fail a test (2026-12-26).
+- WP32 added the step after the extraction: `DecomposeAndAssignSignatures` refits the samples to the de-novo signatures, decomposes these into
+  the caller's reference signatures and refits the samples to the signatures found, with the penalties and the label rules of
+  SigProfilerAssignment 1.1.6 (`spa_analyze`). Oracle: the unmodified function on 3 000 random cases: the same signatures and the same novel ones in
+  9 158 decompositions (shares differ by at most 0.02 points in 8), activities equal in 17 912 refitted samples except for 3 samples with one
+  mutation elsewhere and 22 with a novel signature called SBS1 or SBS5 (44 cases stored). `SelectRank` and `ExtractSignatures` have the NNDSVD
+  starts of `nmf_init` (3 000 matrices; equal unless rounding noise decides in the reference) and `SelectRank` the distance
+  `clustering_distance="correlation"` (120 cases, 239 ranks, no difference). Documented deviations: `Mutational_Signature_Fitting.md` §5.3 and
+  `Mutational_Signature_Extraction_NMF.md` §5.3.
+  26 of 29 mutants fail a test (2026-12-26). The 3 others give the same results on all 3 000 cases: two change what happens when a fit gets better by
+  rounding noise after a signature was removed, one the sign rule of the first singular pair.
 - The cophenetic correlation agrees with R `hclust` on 4 678 matrices, 4 641 of them with equal distances (1.4e-14). The
   average linkage of the Infrastructure library gives another value for 1 099 of them, up to 0.095, and is not used here.
 - Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:
