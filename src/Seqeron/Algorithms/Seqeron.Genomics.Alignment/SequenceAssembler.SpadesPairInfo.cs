@@ -110,7 +110,7 @@ public sealed record SpadesPairInfoResult(
     /// <summary>The second and further unpaired-read libraries (<c>--s2</c>, ...), each mapped on its own.</summary>
     public IReadOnlyList<SpadesSingleReadLibrary> AdditionalSingleReads { get; init; } = Array.Empty<SpadesSingleReadLibrary>();
 
-    /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a <see cref="SpadesContigLibraryType.PathExtendContigs"/> library. Empty in the other modes.</summary>
+    /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a library of its own (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>). Empty in the other modes.</summary>
     public IReadOnlyList<string> FirstPhaseContigs { get; init; } = Array.Empty<string>();
 
     /// <summary>The <c>ChromosomeRemoval</c> report of <c>--plasmid</c> (<see cref="SpadesAssemblyMode.Plasmid"/>); <see cref="Edges"/> are then the graph after the removal and <see cref="ExtendSpadesPaths"/> applies
@@ -228,7 +228,7 @@ public static partial class SequenceAssembler
 
         // SecondPhaseSetup: the first-phase contigs are a further library (PathExtendContigs)
         if (run.FirstPhaseContigs is { } firstContigs)
-            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.PathExtendContigs, graph.MapFirstPhaseContigs(firstContigs)));
+            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.Untrusted, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
 
         return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>() };
     }

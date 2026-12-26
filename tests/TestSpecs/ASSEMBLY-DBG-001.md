@@ -1056,6 +1056,6 @@ Fixture: `SequenceAssembler_SpadesMeta_R34b_Tests` (+ `R34bSpadesMetaToolsTests`
 | META-01 | 16 real-output rows (assembler, `--disable-rr`, `-s`, `--pacbio`, full pipeline with BayesHammer) | `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds` equal as canonical multisets (hammer row: contigs; disable-rr: no first phase) |
 | META-02 | `AssembleDeBruijnSpades(mode: Meta)` | the real `contigs.fasta` |
 | META-03 | reads of 250 bases | k list 21,33,55 |
-| META-04 | no / two paired libraries, careful, mismatch correction, cov-cutoff, trusted contigs, user `PathExtendContigs` library | `ArgumentException` |
+| META-04 | no / two paired libraries, careful, mismatch correction, cov-cutoff, trusted contigs | `ArgumentException` |
 | META-05 | presets of simplification, pair info, path extension | the values of `meta_mode.info`; Default mode unchanged |
 | META-06 | MCP `mode: meta` | equals the core; meta pair-info defaults apply; refusals surface |

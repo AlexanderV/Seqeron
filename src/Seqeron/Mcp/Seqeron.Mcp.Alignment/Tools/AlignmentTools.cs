@@ -2015,7 +2015,6 @@ public partial class AlignmentTools
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Untrusted => "untrusted-contigs",
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PacBio => "pacbio",
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Nanopore => "nanopore",
-        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PathExtendContigs => "path-extend-contigs",
         _ => "sanger",
     };
 
@@ -2115,7 +2114,7 @@ public partial class AlignmentTools
                 l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray())
         {
             ContigLibraries = r.ContigLibraries.Count == 0 ? null : r.ContigLibraries.Select(c => new SpadesContigLibraryPathsDto(
-                c.Library, SpadesContigLibraryName(c.Type),
+                c.Library, c.FirstPhaseContigs ? "path-extend-contigs" : SpadesContigLibraryName(c.Type),
                 c.Paths.Select(p => new SpadesContigPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.GapSequences.ToArray()) { Weight = p.Weight }).ToArray())).ToArray(),
         };
 

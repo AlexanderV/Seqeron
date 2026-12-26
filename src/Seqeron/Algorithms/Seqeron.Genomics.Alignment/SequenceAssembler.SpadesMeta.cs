@@ -108,7 +108,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// The first phase of <c>two_step_rr</c> at the last k, on the preliminarily simplified graph: <c>PairInfoCount</c>, <c>DistanceEstimation</c> and <c>RepeatResolution</c> with the <c>prelim_pe</c>
-    /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase.
+    /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>).
     /// </summary>
     private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions,
         List<IReadOnlyDictionary<int, long>?> insertSizeDistributions)
@@ -125,7 +125,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<PeCoverMap> longMaps, SpadesPathExtendOptions options)
     {
         if (!options.UnevenDepth) return PeMate.FillUniqueEdgeStorage(g, 500, 0.5);
-        var libraries = contigLibraries.Where(l => l.Type != SpadesContigLibraryType.PathExtendContigs)
+        var libraries = contigLibraries.Where(l => !l.FirstPhaseContigs)
             .Select((l, i) => (longMaps[i], (l.Type == SpadesContigLibraryType.Untrusted ? options.ContigsLongReads : options.PacBioLongReads).UniqueEdgePriority)).ToList();
         return FillUniqueEdgesWithLongReads(g, new SpadesDeGraph(distances.PairInfo.Edges), libraries, distances.Libraries.Select(d => d.Clustered).ToList());
     }

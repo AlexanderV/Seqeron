@@ -69,6 +69,7 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
         }
 
         Assert.That(Canon(info.FirstPhaseContigs), Is.EqualTo(Canon(Strings(row, "first_pe"))), "first_pe_contigs.fasta");
+        Assert.That(info.ContigLibraries.Count(l => l.FirstPhaseContigs), Is.EqualTo(1), "the PathExtendContigs library of the second phase");
         Assert.That(Canon(result.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "scaffolds"))), "scaffolds.fasta");
     }
 
@@ -107,9 +108,6 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
             Refused(() => AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: one[0], additionalPairedLibraries: one, mode: SpadesAssemblyMode.Meta));
             Refused(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, one, mode: SpadesAssemblyMode.Meta,
                 contigLibraries: new[] { new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.Trusted) }));
-            // the first-phase contig type belongs to the assembly itself
-            Refused(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, one,
-                contigLibraries: new[] { new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.PathExtendContigs) }));
         });
     }
 
