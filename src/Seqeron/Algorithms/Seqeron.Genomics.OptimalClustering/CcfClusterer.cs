@@ -9,7 +9,7 @@ using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
 namespace Seqeron.Genomics.OptimalClustering;
 
 /// <summary>
-/// Optimal one-dimensional k-means (Ckmeans.1d.dp 4.3.6, Wang &amp; Song 2011) of cancer cell fractions: the exact partition minimising the within-cluster sum of squares, with the BIC choice of the number of clusters.
+/// Optimal one-dimensional k-means (Ckmeans.1d.dp 4.3.6, Wang &amp; Song 2011) of cancer cell fractions: the partition minimising the within-cluster sum of squares, with the BIC choice of the number of clusters.
 /// Moved out of the MIT <c>OncologyAnalyzer</c> (B09 WP80): the port follows the source of the R package (LGPL-3.0-or-later).
 /// </summary>
 public static partial class CcfClusterer
@@ -24,7 +24,7 @@ public static partial class CcfClusterer
     /// <summary>
     /// Clusters cancer cell fractions into <paramref name="clusterCount"/> clones/subclones by <b>optimal</b>
     /// one-dimensional k-means: the partition minimising the within-cluster sum of squares
-    /// Σ_j Σ_{x∈S_j} (x − μ_j)² (the k-means objective, Lloyd 1982), found exactly by the dynamic program of
+    /// Σ_j Σ_{x∈S_j} (x − μ_j)² (the k-means objective, Lloyd 1982), found by the exact dynamic program of
     /// Wang &amp; Song (2011), <i>The R Journal</i> 3(2):29–33 (R package Ckmeans.1d.dp). This is a line-by-line port
     /// of Ckmeans.1d.dp 4.3.6 <c>EWL2::fill_dp_matrix</c> (median-shifted prefix sums, R's default
     /// <c>method = "linear"</c> SMAWK row fill <c>fill_row_q_SMAWK</c>, whose tie-breaking selects the same split as
@@ -35,6 +35,9 @@ public static partial class CcfClusterer
     /// clusters is reduced to the number of distinct values (every returned cluster is non-empty). The clonal
     /// cluster is the one with the highest centroid (Tarabichi et al. 2021, <i>Nat. Methods</i> 18:144–155: "the
     /// cluster with the highest CP can be deemed clonal").
+    /// <para>The dynamic program is exact in exact arithmetic. Ckmeans.1d.dp runs it in double precision, and so does
+    /// this port: on rare inputs (about 1 in 100 000 random ones) rounding misleads the SMAWK fill into a partition
+    /// that is not the minimum (30 values, k = 23, in B09 R15-54: 51.7 against 7 in units of (1/200)²).</para>
     /// </summary>
     /// <param name="ccfValues">Cancer cell fractions to cluster (each finite).</param>
     /// <param name="clusterCount">Number of clusters k, in [1, count of values].</param>

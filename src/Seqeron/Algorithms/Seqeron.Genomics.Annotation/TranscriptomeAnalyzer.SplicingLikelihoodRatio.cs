@@ -170,15 +170,17 @@ public static partial class TranscriptomeAnalyzer
             }
 
             var (a, b, d) = Deviations(best.X);
+            // Deviations scales b and d, whose norm can then round to one unit above the largest deviation allowed.
+            double norm = Math.Sqrt(b * b + d * d);
             double sd1 = ReportedSd(a);
-            double sd2 = ReportedSd(Math.Sqrt(b * b + d * d));
+            double sd2 = ReportedSd(Math.Min(norm, MaxLogitSd));
             return new SplicingLikelihoodRatioResult(
                 _eventId,
                 Psi(best.X[Mean1]),
                 Psi(best.X[Mean2]),
                 sd1,
                 sd2,
-                _correlated && sd1 > 0 && sd2 > 0 ? Math.Sign(best.X[A]) * b / sd2 : double.NaN,
+                _correlated && sd1 > 0 && sd2 > 0 ? Math.Sign(best.X[A]) * b / norm : double.NaN,
                 ratio,
                 StatisticsHelper.Erfc(Math.Sqrt(ratio / 2)), // upper tail of χ² with 1 df
                 double.NaN);
