@@ -66,7 +66,8 @@ M = [
     ('C14', S + 'DerivedSectionChecks.cs', 'if ((ulong)start > (ulong)(n + 1) || !view.IsStart(start)) throw', 'if ((ulong)start > (ulong)(n + 1) || !view.IsStart(start + 1)) throw'),
     ('C15', S + 'DerivedSectionChecks.cs', 'if (partial != 0 && (payload[usedBytes - 1] >> partial) != 0) throw', 'if (partial > 7 && (payload[usedBytes - 1] >> partial) != 0) throw'),
     ('C16', S + 'DerivedSectionChecks.cs', 'for (long at = usedBytes; at < 8 * usedWords; at++)', 'for (long at = usedBytes; at < 8 * usedWords - 1; at++)'),
-    ('C17', S + 'DerivedSectionChecks.cs', 'if (new ReadOnlySpan<byte>(payload + (8 * usedWords), (int)(length - (8 * usedWords))).IndexOfAnyExcept((byte)0) >= 0) throw', 'if (new ReadOnlySpan<byte>(payload + (8 * usedWords), (int)(length - (8 * usedWords))).IndexOfAnyExcept((byte)0) >= 1) throw'),
+    ('C17', S + 'DerivedSectionChecks.cs', 'for (long at = 8 * usedWords; at < length; at++)', 'for (long at = 8 * usedWords + 1; at < length; at++)'),
+    ('C17b', S + 'DerivedSectionChecks.cs', 'for (long at = 8 * usedWords; at < length; at++)', 'for (long at = 8 * usedWords; at < length - 1; at++)'),
     ('C18', S + 'DerivedSectionChecks.cs', 'CheckPadding(payload, s.Length, (n + 1) * DerivedLayout.CountWidth(r), "DOCCOUNT");', 'CheckPadding(payload, s.Length, n * DerivedLayout.CountWidth(r), "DOCCOUNT");'),
     ('C19', S + 'DerivedSectionChecks.cs', 'CheckPadding(payload, s.Length, ranks * view.Width, "DOCARRAY");', 'CheckPadding(payload, s.Length, (ranks - 1) * view.Width, "DOCARRAY");'),
     # the passes
