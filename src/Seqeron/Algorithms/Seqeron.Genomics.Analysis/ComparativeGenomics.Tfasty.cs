@@ -70,6 +70,7 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(library);
         options ??= new TfastySearchOptions();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.ShuffleSeed);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.ShuffleSeed, FastaMaxShuffleSeed);
         if (options.MaxEValue is { } limit && !(limit > 0)) throw new ArgumentOutOfRangeException(nameof(options), "MaxEValue must be positive.");
 
         var subjects = library.Select(s => EncodeFastaDna(s, nameof(library))).ToArray();

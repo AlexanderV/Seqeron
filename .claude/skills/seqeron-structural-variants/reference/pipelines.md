@@ -13,7 +13,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 - `find_split_reads`: `minClipLength` = 20 · `cluster_split_reads`: `clusterDistance` = 10, `minSupport` = 2.
 - `assemble_breakpoint_sequence`: `minOverlap` = 10 (minimum overlap of the overlap-layout-consensus assembler).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
-- `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 0.
+- `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 0 · purity / ploidy: `ploidy` = 2, `purity` = 1, no `sampleSex`.
 - `filter_svs`: `minQuality` = 0, `minSupport` = 0 (both off; set per caller scale), `minLength` = 50, `maxLength` = 1e8 · `merge_overlapping_svs`: `overlapFraction` = 0.5.
 - `genotype_sv`: SVTyper Bayesian model; GQ capped 200; no reads → `./.`.
 

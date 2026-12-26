@@ -910,18 +910,27 @@ public static partial class StructuralVariantAnalyzer
         int normalCopyNumber = 2,
         int minLength = 0)
     {
+        return BuildCnvs(segments, _ => normalCopyNumber, minLength);
+    }
+
+    private static IEnumerable<StructuralVariant> BuildCnvs(
+        IEnumerable<CopyNumberSegment> segments,
+        Func<CopyNumberSegment, double> expectedCopyNumber,
+        int minLength)
+    {
         int id = 1;
 
         foreach (var segment in segments)
         {
-            if (segment.CopyNumber == normalCopyNumber)
+            double expected = expectedCopyNumber(segment);
+            if (segment.CopyNumber == expected)
                 continue;
 
             int length = segment.End - segment.Start + 1;
             if (length < minLength)
                 continue;
 
-            SVType type = segment.CopyNumber < normalCopyNumber
+            SVType type = segment.CopyNumber < expected
                 ? SVType.Deletion
                 : SVType.Duplication;
 
@@ -975,10 +984,12 @@ public static partial class StructuralVariantAnalyzer
     /// <param name="chromosome">Contig label recorded on each emitted segment.</param>
     /// <param name="referenceSequence">Optional reference bases for the same positions; applies the GC correction
     /// <c>r_i' = r_i · m / m_GC</c> of Yoon et al. 2009 to the window depths before the log2 ratio.</param>
-    /// <returns>One <see cref="CopyNumberSegment"/> per full window, in input order; none when the reference depth is ≤ 0.</returns>
+    /// <returns>One <see cref="CopyNumberSegment"/> per full window, in input order; none when the reference depth is 0.
+    /// Copy numbers assume a pure diploid sample; use <see cref="CallCopyNumbers"/> for purity, ploidy and sex.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="windowSize"/> is not positive or <paramref name="referenceDepth"/> is NaN or infinite.
+    /// <paramref name="windowSize"/> is not positive, <paramref name="referenceDepth"/> is negative, NaN or infinite, or a
+    /// depth is negative (a read count cannot be).
     /// </exception>
     public static IEnumerable<CopyNumberSegment> DetectCNV(
         IReadOnlyList<int> depthData,
@@ -991,6 +1002,14 @@ public static partial class StructuralVariantAnalyzer
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
         if (referenceDepth is { } supplied && !double.IsFinite(supplied))
             throw new ArgumentOutOfRangeException(nameof(referenceDepth), supplied, "The reference depth must be finite.");
+        if (referenceDepth < 0)
+            throw new ArgumentOutOfRangeException(nameof(referenceDepth), referenceDepth, "The reference depth must not be negative.");
+
+        for (int i = 0; i < depthData.Count; i++)
+        {
+            if (depthData[i] < 0)
+                throw new ArgumentOutOfRangeException(nameof(depthData), depthData[i], $"Read depth at position {i} is negative.");
+        }
 
         if (referenceSequence is not null && referenceSequence.Length != depthData.Count)
             throw new ArgumentException("The reference sequence must cover the same positions as the depth data.", nameof(referenceSequence));

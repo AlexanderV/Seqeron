@@ -46,7 +46,8 @@ Three boundaries to draw:
 
 - **Tumor allele-specific copy number / clonal layer → [`seqeron-oncology`](../seqeron-oncology/SKILL.md).**
   ASCAT-like purity/ploidy, allele-specific (major/minor) copy number, LOH/HRD. Here `segment_copy_number`
-  emits a *single* copy number per segment (no purity model, no allelic split) for a germline diploid.
+  emits a *single* copy number per segment (no allelic split); purity, ploidy and sample sex are inputs
+  (CNVkit `call -m clonal`), not estimated.
 - **Chromosome-arm-scale amplification / deletion / aneuploidy → [`bio-chromosome`](../bio-chromosome/SKILL.md).**
   Whole-arm / whole-chromosome gain-loss, trisomy/monosomy, karyotype/ploidy, band-scale rearrangements.
   Here CNVs are focal segment-level events, not arm-scale ploidy calls.
@@ -89,7 +90,7 @@ Three boundaries to draw:
 1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]` (CBS as DNAcopy `segment()`; copyNumber = round(2·2^meanLogR)).
 2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=0) → CNV `variants[]` (Deletion below / Duplication above baseline).
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
-- Model floor: single (non-allelic) copy number per segment, no purity model — allele-specific/tumor CN → seqeron-oncology.
+- Model floor: single (non-allelic) copy number per segment; purity/ploidy are inputs, not estimated — allele-specific CN and purity estimation → seqeron-oncology.
 
 ### (d) Post-processing: filter → merge → genotype → annotate
 1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50) → passing `variants` (all 4 conditions).
@@ -105,8 +106,8 @@ Three boundaries to draw:
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
 rule to fabricate**. Report the **model floors** instead: paired-end calls are a BreakDancerMax port over the
 supplied pairs; split-read calls are not re-aligned against the reference (no DELLY consensus assembly);
-`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment and no
-purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
+`segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment; purity and
+ploidy are caller-supplied, not estimated. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
 ## End-to-end grounded example
@@ -126,7 +127,7 @@ Provenance
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
-Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity model.
+Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity estimation.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 
