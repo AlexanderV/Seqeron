@@ -170,7 +170,6 @@ With the default overload the conserved set is the k-mer RBH matching. `GenomeSp
 
 **Not implemented:**
 
-- Running Tettelin's `tfasty` search [1] in-library (`ssearch` and `fasta` are ported, §4.4; the decision rule is implemented).
 - Multi-genome (≥3) pan-genome: see `PanGenomeAnalyzer`; this method is strictly pairwise.
 
 ### 5.4 Deviations and Assumptions

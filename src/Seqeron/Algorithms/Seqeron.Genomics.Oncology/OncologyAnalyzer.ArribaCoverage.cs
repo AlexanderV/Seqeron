@@ -409,7 +409,7 @@ public static partial class OncologyAnalyzer
     // recover_internal_tandem_duplication.cpp
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Arriba <c>-I</c> default (<c>options.min_itd_support</c>).</summary>
+    /// <summary>Arriba <c>-Z</c> default (<c>options.min_itd_support</c>).</summary>
     public const int DefaultArribaMinItdSupport = 10;
 
     /// <summary>Arriba default <c>options.min_itd_allele_fraction</c>.</summary>

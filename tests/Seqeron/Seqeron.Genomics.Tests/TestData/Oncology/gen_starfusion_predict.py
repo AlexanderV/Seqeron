@@ -1,11 +1,11 @@
 """starfusion_predict_oracle.txt.gz: STAR-Fusion from Chimeric.out.junction to the final table, by the unmodified scripts of STAR-Fusion, FusionFilter and ctat-genome-lib-builder on random input (see README.md).
-gen_starfusion_predict.py <STAR-Fusion dir> <FusionFilter dir> <ctat-genome-lib-builder dir> <AnnotFilterRule.pm> <out.txt.gz> [first case] [number of cases]
+gen_starfusion_predict.py <STAR-Fusion dir> <FusionFilter dir> <ctat-genome-lib-builder dir> <AnnotFilterRule.pm> <out.txt.gz> [first case] [number of cases] [FusionAnnotator dir]
 Commands in the order of the driver STAR-Fusion: STAR-Fusion.map_chimeric_reads_to_genes, .handle_multimapping_reads, .predict, .filter, incorporate_FFPM_into_final_report.pl, append_breakpoint_junction_info.pl,
-filter_by_annotation_rules.pl, filter_likely_RT_artifacts.pl, filter_by_min_FFPM.pl; before them gtf_to_exon_gene_records.pl and gtf_to_gene_spans.pl of the library builder. FusionAnnotator needs an annotation
-database: its column (annots) is a random value per fusion name. Needs the Perl modules Set::IntervalTree and JSON::XS, and samtools."""
+filter_by_annotation_rules.pl, filter_likely_RT_artifacts.pl, filter_by_min_FFPM.pl; before them gtf_to_exon_gene_records.pl and gtf_to_gene_spans.pl of the library builder. The column annots is a random value per
+fusion name. With the last argument (starfusion_chain_oracle.txt.gz) FusionAnnotator writes it, with a library that index_blast_pairs.pl and build_fusion_annot_db_index.pl make from random tables. Needs the Perl modules Set::IntervalTree and JSON::XS, and samtools."""
 import gzip, io, json, os, random, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
-SF, FF, CGL, RULE = map(os.path.abspath, sys.argv[1:5])
+SF, FF, CGL, RULE = map(os.path.abspath, sys.argv[1:5]); FA = os.path.abspath(sys.argv[8]) if len(sys.argv) > 8 else None
 SYMBOLS = ["ABL1", "BCR", "KMT2A", "TP53", "IGH", "CRLF2", "HLA-A", "PAX5", "ETV6", "RUNX1", "ALK", "EML4", "ROS1", "CD74", "abl1L", "MT-ND1"]
 ANNOTS = [".", ".", ".", ".", ".", '["Mitelman"]', '["ChimerKB","BodyMap"]', '["DGD_PARALOGS"]', '["INTERCHROMOSOMAL[chr9--chr22]"]']
 NUM_TOTAL = r'''local $/; open(my $f, "<", $ARGV[0]) or die; my $c = <$f>; $c =~ /(sub get_num_total_rnaseq_frags \{.*?\n\}\n)/s or die; my $s = $1; $/ = "\n"; our @MIN_STAR_MAJOR_MINOR_VERSION = (2, 7, 8, "a"); use Carp; eval "$s; 1" or die $@; print get_num_total_rnaseq_frags($ARGV[1]);'''
@@ -135,7 +135,11 @@ def one_case(number):
             a, b = sorted(rng.sample(symbols, 2)); where = lambda s: sorted((lambda e: (max(1, e[0] - rng.randrange(20)), max(e[0], e[1] - rng.randrange(-20, 20))))(rng.choice(next(g for g in genes if g[0] == s)[4])) for _ in range(rng.choice([1, 2])))
             similar[f"{a}--{b}"] = {"gene_A": a, "coords_A": where(a), "gene_B": b, "coords_B": where(b)}
         store = 'my ($file) = @ARGV; my $h = TiedHash->new({ create => $file }); while (<STDIN>) { chomp; my ($k, $v) = split /\\t/; $h->store_key_value($k, $v); }'
-        run("perl", "-I", f"{SF}/PerlLib", "-MTiedHash", "-e", store, os.path.join(lib, "blast_pairs.idx"), stdin="".join(f"{p}\t1\n" for p in pairs))
+        if FA:   # the library tables as the library builder makes them
+            blast = ["#query_gene_acc\ttarget_gene_acc\tavg_per_id\tmin_Evalue\tpct_query_len\tpct_target_len"] + ["\t".join(p.split("--") + [f"{rng.uniform(60, 100):.2f}", "1e-30", rng.choice(["25", "80.1", "24.9"]), rng.choice(["3", "24.99", "99"])]) for p in pairs]
+            with gzip.open(path("blast.gz"), "wt") as f: f.write("\n".join(blast) + "\n")
+            run("perl", f"{CGL}/util/index_blast_pairs.pl", os.path.join(lib, "blast_pairs.idx"), path("blast.gz"))
+        else: run("perl", "-I", f"{SF}/PerlLib", "-MTiedHash", "-e", store, os.path.join(lib, "blast_pairs.idx"), stdin="".join(f"{p}\t1\n" for p in pairs))
         run("perl", "-I", f"{SF}/PerlLib", "-MTiedHash", "-e", store, os.path.join(lib, "trans.blast.align_coords.align_coords.dbm"), stdin="".join(f"{k}\t{json.dumps(v)}\n" for k, v in similar.items()))
         # the junction file
         old = number % 5 == 4; groups = rng.choice([["GRPundef"], ["GRPundef"], ["sA", "sB"], ["GRPundef", "sA", "1x"]]) if not old else rng.choice([[""], [""], ["sA", "sB"]])
@@ -170,18 +174,23 @@ def one_case(number):
         run("perl", f"{util}/append_breakpoint_junction_info.pl", final, lib, to=path("spliced")); splice_head, *spliced = table(path("spliced"))
         # the same script on every preliminary candidate: breakpoints that the filter removes
         run("perl", f"{util}/append_breakpoint_junction_info.pl", f"{prefix}.fusion_candidates.preliminary", lib, to=path("prespliced")); info = {(x[5], x[7]): x[11:15] for x in table(path("prespliced"))[1:]}
-        annots = {name: rng.choice(ANNOTS) for name in sorted({x[0] for x in rows})}
-        open(path("annotated"), "w").write("\n".join("\t".join(x) for x in [splice_head + ["annots"]] + [x + [annots[x[0]]] for x in spliced]) + "\n"); final = path("annotated")
+        annots = {name: rng.choice(ANNOTS) for name in sorted({x[0] for x in rows})}; keys = []
+        if FA:
+            keys = [f"{k}\t{rng.choice(['Mitelman', 'ChimerKB;ChimerPub', 'BodyMap', 'DGD_PARALOGS', 'Oncogene', '.'])}\t." for k in sorted({x[0] for x in rows}) + symbols if rng.random() < .3]; open(path("keys"), "w").write("".join(k + "\n" for k in keys))
+            run("perl", f"{CGL}/util/build_fusion_annot_db_index.pl", "--gene_spans", os.path.join(lib, "ref_annot.gtf.gene_spans"), "--out_db_file", os.path.join(lib, "fusion_annot_lib.idx"), *(["--key_pairs", path("keys")] if keys else []))
+            run("perl", f"{FA}/FusionAnnotator", "--genome_lib_dir", lib, "--annotate", path("spliced"), to=path("annotated"))
+        else: open(path("annotated"), "w").write("\n".join("\t".join(x) for x in [splice_head + ["annots"]] + [x + [annots[x[0]]] for x in spliced]) + "\n")
+        final = path("annotated")
         run("perl", f"{root}/FusionFilter/util/filter_by_annotation_rules.pl", "--fusions", final, "--genome_lib_dir", lib); final += ".annot_filter.pass"
         run("perl", f"{util}/filter_likely_RT_artifacts.pl", "--fusions", final, "--genome_lib_dir", lib); final += ".RTartifact.pass"
         if fragments: run("perl", f"{util}/filter_by_min_FFPM.pl", final, ffpm); final += f".minFFPM.{ffpm}.pass"
         # the record of the case
         out.append(f"CASE\t{number}\t{percent}\t{int(dups)}\t{fragments}\t{promiscuity}\t{dist}\t{ffpm}\t{least}\t{1 if fuzz else 5}\t{len(text) - len(mapped)}"); out += [f"CONTIG\t{c}\t{s}" for c, s in contigs.items()] + ["GTF\t" + x for x in gtf] + ["SPAN\t" + "\t".join(x.split("\t")[:6]) for x in spans]
-        out += [f"PAIR\t{p}" for p in pairs] + ["SIM\t" + "\t".join([v["gene_A"], v["gene_B"]] + [",".join(f"{a}-{b}" for a, b in v[k]) for k in ("coords_A", "coords_B")]) for v in similar.values()] + ["JUNC\t" + x for x in raw]
+        out += ([f"BLAST\t{x}" for x in blast] + [f"KEY\t{x}" for x in keys] if FA else [f"PAIR\t{p}" for p in pairs]) + ["SIM\t" + "\t".join([v["gene_A"], v["gene_B"]] + [",".join(f"{a}-{b}" for a, b in v[k]) for k in ("coords_A", "coords_B")]) for v in similar.values()] + ["JUNC\t" + x for x in raw]
         hits = lambda text: "." if text == "." else ";".join(f'{h["gene_id"]}|{h["delta"]}|{h["sense_or_antisense"][0]}|{h["exon"]["orient"]}|{h["pt_align"]}|{h["anchor_length"]}|{h["chr"]}' for h in json.loads(text))
         out += [f"HITS\t{hits(x[-2])}\t{hits(x[-1])}" for x in mapped]; failed = open(path("fail")).read().split("\n")
         out += [f"FAIL\t{failed[i + 1].split(chr(9))[9]}\t{x[1:]}" for i, x in enumerate(failed) if x.startswith("#")]
-        out += ["PRE\t" + "\t".join(x + info[x[5], x[7]]) for x in rows] + [f"ANNOT\t{k}\t{v}" for k, v in annots.items()]; head, *rows = open(final).read().split("\n")[:-1]; out += ["HEAD\t" + head] + ["OUT\t" + x for x in rows] + [f"SCORE\t{score[x[7], x[9]]}" for x in (y.split("\t") for y in rows)]
+        out += ["PRE\t" + "\t".join(x + info[x[5], x[7]]) for x in rows] + ([] if FA else [f"ANNOT\t{k}\t{v}" for k, v in annots.items()]); head, *rows = open(final).read().split("\n")[:-1]; out += ["HEAD\t" + head] + ["OUT\t" + x for x in rows] + [f"SCORE\t{score[x[7], x[9]]}" for x in (y.split("\t") for y in rows)]
     return out
 
 def attempt(number):
@@ -194,5 +203,5 @@ if __name__ == "__main__":
     first, count = (int(x) for x in (sys.argv[6:8] if len(sys.argv) > 7 else (0, 30)))
     with ProcessPoolExecutor(4) as pool: cases = list(pool.map(attempt, range(first, first + count)))
     print(f"{sum(c is not None for c in cases)} cases, {sum(c is None for c in cases)} stopped in append_breakpoint_junction_info.pl", file=sys.stderr)
-    data = ("\n".join(["# STAR-Fusion from Chimeric.out.junction to fusion_predictions.tsv (gen_starfusion_predict.py; review 2026-09, B23 WP20)"] + [x for c in cases if c for x in c]) + "\n").encode()
+    data = ("\n".join([f"# STAR-Fusion from Chimeric.out.junction to fusion_predictions.tsv (gen_starfusion_predict.py; review 2026-09, B23 WP{29 if FA else 20})"] + [x for c in cases if c for x in c]) + "\n").encode()
     with open(sys.argv[5], "wb") as f, gzip.GzipFile(fileobj=f, mode="wb", mtime=0, filename="") as z: z.write(data)

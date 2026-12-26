@@ -92,6 +92,7 @@ public static partial class OncologyAnalyzer
     /// </remarks>
     /// <param name="lines">Lines of the file, e.g. <c>File.ReadLines(path)</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentException">A line is null.</exception>
     /// <exception cref="FormatException">The header does not have 21 columns, or a coordinate, strand or junction type is malformed.</exception>
     public static StarChimericJunctionFile ReadStarChimericJunctions(IEnumerable<string> lines)
     {
@@ -102,7 +103,7 @@ public static partial class OncologyAnalyzer
         foreach (string raw in lines)
         {
             number++;
-            string line = raw.TrimEnd('\r');
+            string line = (raw ?? throw new ArgumentException("A line is null.", nameof(lines))).TrimEnd('\r');
             if (line.Length == 0)
             {
                 continue;
@@ -159,21 +160,18 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(annotation);
         var spans = new Dictionary<string, GeneSpan>(StringComparer.Ordinal);
-        foreach (var gene in annotation.Genes.GroupBy(StarGeneKey, StringComparer.Ordinal))
+        foreach (StarGeneSpan gene in GetStarGeneSpans(annotation))
         {
-            // One identifier on several contigs or strands is one gene for the original: all coordinates, contig of the last exon record.
-            var span = new GeneSpan(gene.MaxBy(LastExonRecord)!.Chromosome, gene.Min(g => g.Start), gene.Max(g => g.End));
-            spans[gene.First().GeneName] = span;
-            spans[gene.First().GeneId] = span;
+            spans[gene.Symbol] = spans[gene.GeneId] = gene.Span;
         }
 
         return spans;
-
-        static int LastExonRecord(FusionGene gene) => gene.Transcripts.Max(t => t.ExonRecords.Where(r => r.Gene == gene.Order).Max(r => r.Order));
     }
 
     /// <summary>The identifier of the CTAT genome library, <c>SYMBOL^GENE_ID</c>; the identifier alone when the annotation has no symbol.</summary>
     private static string StarGeneKey(FusionGene gene) => gene.HasSymbol ? gene.GeneName + "^" + gene.GeneId : gene.GeneId;
+
+    private static string StarGeneSymbol(FusionGene gene) => gene.HasSymbol ? gene.GeneName : gene.GeneId; // gene_name "" is no symbol
 
     /// <summary>
     /// Makes the fusion candidates of STAR-Fusion from the chimeric alignments of STAR. The result is the input of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.
@@ -204,7 +202,7 @@ public static partial class OncologyAnalyzer
     /// <param name="options">Options; <see langword="null"/> = defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="junctions"/> or <paramref name="annotation"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="StarFusionPredictOptions.MinPctMultimapping"/> is outside 1 to 100, or <see cref="StarFusionPredictOptions.SpanningFuzz"/> is negative.</exception>
-    /// <exception cref="ArgumentException">A CIGAR string is malformed or has no aligned block, or the reference callback does not know a contig or returns too many bases.</exception>
+    /// <exception cref="ArgumentException">A contig, read name or CIGAR string of an alignment is null, a CIGAR string is malformed or has no aligned block, or the reference callback does not know a contig or returns too many bases.</exception>
     public static StarFusionPrediction PredictStarFusionCandidates(
         IEnumerable<StarChimericJunction> junctions, FusionGeneAnnotation annotation, StarFusionPredictOptions? options = null)
     {
@@ -228,6 +226,11 @@ public static partial class OncologyAnalyzer
         var read = new List<StarMappedAlignment>();
         foreach (StarChimericJunction junction in junctions)
         {
+            if (junction.DonorChromosome is null || junction.AcceptorChromosome is null || junction.ReadName is null || junction.DonorCigar is null || junction.AcceptorCigar is null)
+            {
+                throw new ArgumentException("An alignment has a contig, a read name or a CIGAR string that is null.", nameof(junctions));
+            }
+
             if (read.Count > 0 && read[0].Junction.ReadName != junction.ReadName)
             {
                 FinishRead();
@@ -364,7 +367,7 @@ public static partial class OncologyAnalyzer
         {
             // The original recognises an exon it has seen by gene, coordinates and strand, without the contig: of a gene with the same coordinates on two contigs only the first contig (sort -k1,1) is kept.
             _contigs = annotation.Genes
-                .SelectMany(g => g.Transcripts.SelectMany(g.OwnExons).Select(e => (Contig: g.Chromosome, Exon: new StarExon(StarGeneKey(g), g.GeneName, e.Start, e.End, g.OnForwardStrand))))
+                .SelectMany(g => g.Transcripts.SelectMany(g.OwnExons).Select(e => (Contig: g.Chromosome, Exon: new StarExon(StarGeneKey(g), StarGeneSymbol(g), e.Start, e.End, g.OnForwardStrand))))
                 .OrderBy(e => e.Contig, StringComparer.Ordinal)
                 .DistinctBy(e => e.Exon)
                 .Where(e => e.Exon.End - e.Exon.Start > 1)
