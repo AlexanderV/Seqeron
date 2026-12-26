@@ -1,3 +1,5 @@
+using static Seqeron.Genomics.Alignment.SequenceAssembler.PeCore;
+
 namespace Seqeron.Genomics.Alignment;
 
 // spades.py --meta (metaSPAdes), ablab/spades v3.15.5: the config layers mda_mode.info + meta_mode.info (spades_iteration_stage.add_configs), the two_step_rr pipeline of
@@ -71,6 +73,7 @@ public static partial class SequenceAssembler
             MaxRepeatLength = 1000000,
             OverlapRemovalCutAll = true,
             MaxPathDifference = 0,
+            PacBioLongReads = new SpadesLongReadsOptions(1.9, 20.0, 10.0, 1000),        // long_reads.pacbio_reads of meta_mode.info
             UseCoordinatedCoverage = true,
             CoordinatedCoverageMinPathLength = 10000,
         };
@@ -115,6 +118,123 @@ public static partial class SequenceAssembler
         insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
         return ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true)).Contigs.Select(c => c.Sequence).ToList();
+    }
+
+    /// <summary><c>FillPBUniqueEdgeStorages</c>: by coverage, or from the long-read paths with <c>uneven_depth</c>. <paramref name="longMaps"/> are those of the scaffolding libraries (every contig library but the first-phase contigs).</summary>
+    private static PeMate.UniqueStorage PbUniqueEdgeStorage(PeGraph g, SpadesDistanceEstimationResult distances, IReadOnlyList<SpadesContigLibraryPaths> contigLibraries,
+        IReadOnlyList<PeCoverMap> longMaps, SpadesPathExtendOptions options)
+    {
+        if (!options.UnevenDepth) return PeMate.FillUniqueEdgeStorage(g, 500, 0.5);
+        var libraries = contigLibraries.Where(l => l.Type != SpadesContigLibraryType.PathExtendContigs)
+            .Select((l, i) => (longMaps[i], (l.Type == SpadesContigLibraryType.Untrusted ? options.ContigsLongReads : options.PacBioLongReads).UniqueEdgePriority)).ToList();
+        return FillUniqueEdgesWithLongReads(g, new SpadesDeGraph(distances.PairInfo.Edges), libraries, distances.Libraries.Select(d => d.Clustered).ToList());
+    }
+
+    /// <summary>
+    /// <c>FillPBUniqueEdgeStorages</c> with <c>uneven_depth</c>: the unique edges of the long-read scaffolder come from the long-read paths
+    /// (<c>ScaffoldingUniqueEdgeAnalyzer(500)::FillUniqueEdgesWithLongReads</c>: an edge of at least 500 (k+1)-mers whose paths agree on the next long edge in both directions) and lose those
+    /// whose clustered paired-end neighbours do not meet again (<c>ClearLongEdgesWithPairedLib</c>).
+    /// </summary>
+    private static PeMate.UniqueStorage FillUniqueEdgesWithLongReads(PeGraph g, SpadesDeGraph graph, IReadOnlyList<(PeCoverMap Map, double UniqueEdgePriority)> longLibraries,
+        IReadOnlyList<IReadOnlyList<SpadesClusteredPoint>> pairedIndices)
+    {
+        const int LengthCutoff = 500, MaxDifferentEdges = 20, OverwhelmingMajority = 10;
+        var storage = new PeMate.UniqueStorage { MinLength = LengthCutoff };
+
+        bool Conservative(int e, PeCoverMap map, double priority, int direction)
+        {
+            var active = new List<(PePath Path, int Position)>();
+            long loopWeight = 0, otherWeight = 0;
+            foreach (var path in map.Covering(e))
+            {
+                var positions = path.FindAll(e);
+                long weight = (long)XMath.Round(path.Weight);
+                if (positions.Count > 1) loopWeight += weight;
+                else
+                {
+                    if (path.Size > 1) otherWeight += weight;
+                    active.Add((path, positions[0]));
+                }
+            }
+
+            if (loopWeight > 2 && loopWeight * OverwhelmingMajority > otherWeight) return false;
+            while (active.Count > 0)
+            {
+                var voting = new SortedDictionary<int, long>();
+                for (int i = 0; i < active.Count; i++)
+                {
+                    var (path, position) = active[i];
+                    int current = position + direction;
+                    active[i] = (path, path.Size);
+                    for (; current >= 0 && current < path.Size; current += direction)
+                    {
+                        if (g.Length(path.At(current)) < LengthCutoff) continue;
+                        voting[path.At(current)] = voting.GetValueOrDefault(path.At(current)) + (long)XMath.Round(path.Weight);
+                        active[i] = (path, current);
+                        break;
+                    }
+                }
+
+                if (voting.Count == 0) break;
+                int next = -1;
+                long best = 0, alternative = 0;
+                foreach (var (edge, weight) in voting)
+                    if (weight > best) (next, best) = (edge, weight);
+                foreach (var (edge, weight) in voting)
+                    if (edge != next && weight > 2) alternative += weight;
+                if (XMath.Ls((double)best, priority * alternative)) return false;
+                active.RemoveAll(a => a.Position >= a.Path.Size || a.Path.At(a.Position) != next);
+            }
+
+            return true;
+        }
+
+        foreach (var (map, priority) in longLibraries)
+            foreach (int e in g.Edges)
+                if (g.Length(e) >= LengthCutoff && Conservative(e, map, priority, 1) && Conservative(e, map, priority, -1))
+                    storage.Edges.Add(e);
+
+        foreach (var index in pairedIndices)
+        {
+            var byFirst = index.GroupBy(p => p.First).ToDictionary(x => x.Key, x => x.GroupBy(p => p.Second).OrderBy(y => y.Key)
+                .Select(y => (Edge: y.Key, Weight: y.Sum(p => p.Weight))).ToList());
+            var erase = new HashSet<int>();
+            foreach (int from in storage.Edges)
+            {
+                if (!byFirst.TryGetValue(from, out var neighbours)) continue;
+                var next = neighbours.Where(n => n.Edge != from && n.Edge != g.Conj(from) && XMath.Gr(n.Weight, 1.0))
+                    .OrderByDescending(n => n.Weight).Take(MaxDifferentEdges).ToList();
+                if (!CommonChildren(next)) { erase.Add(from); erase.Add(g.Conj(from)); }
+            }
+
+            storage.Edges.ExceptWith(erase);
+        }
+
+        return storage;
+
+        // FindCommonChildren: every two comparably supported neighbours reach a common vertex (bounded Dijkstra: length 1000, 1000 vertices)
+        bool CommonChildren(IReadOnlyList<(int Edge, double Weight)> next)
+        {
+            var cache = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            HashSet<string> Children(string v)
+            {
+                if (cache.TryGetValue(v, out var known)) return known;
+                var dijkstra = new SpadesDistanceEstimation.Dijkstra(graph, 1000, 1000);
+                dijkstra.Run(v);
+                return cache[v] = new HashSet<string>(dijkstra.Dist.Keys, StringComparer.Ordinal) { v };
+            }
+
+            for (int i = 0; i < next.Count; i++)
+                for (int j = i + 1; j < next.Count; j++)
+                {
+                    if (!(next[i].Weight * OverwhelmingMajority > next[j].Weight && next[j].Weight * OverwhelmingMajority > next[i].Weight)) continue;
+                    var first = Children(g.End(next[i].Edge));
+                    var second = Children(g.End(next[j].Edge));
+                    if (!first.Contains(g.Start(next[j].Edge)) && !second.Contains(g.Start(next[i].Edge)) && !first.Overlaps(second)) return false;
+                }
+
+            return true;
+        }
     }
 
     private sealed partial class SpadesGraph

@@ -409,7 +409,7 @@ public static partial class SequenceAssembler
             }
 
             // ScaffoldingUniqueEdgeAnalyzer(gp, 500, 0.5).FillUniqueEdgeStorage (not uneven depth); sm_old: "Will not use new long read scaffolding algorithm in this mode" (no PB storage, no scaffolder)
-            var pbStorage = options.OldScaffoldingMode ? null : PeMate.FillUniqueEdgeStorage(g, 500, 0.5);
+            var pbStorage = options.OldScaffoldingMode ? null : PbUniqueEdgeStorage(g, distances, contigLibs, longMaps, options);
             if (pbStorage != null) pbStorages = new[] { pbStorage };
             for (int ci = 0; pbStorage != null && ci < longMaps.Count; ci++)
             {

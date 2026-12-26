@@ -2015,6 +2015,7 @@ public partial class AlignmentTools
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Untrusted => "untrusted-contigs",
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PacBio => "pacbio",
         global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Nanopore => "nanopore",
+        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PathExtendContigs => "path-extend-contigs",
         _ => "sanger",
     };
 
