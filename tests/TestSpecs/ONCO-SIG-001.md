@@ -120,7 +120,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_ClassifySbsContext_Tests.cs` —
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifySbsContext_Tests.cs` —
   all cases for the three methods, `#region` per method.
 - **Remove:** nothing (no prior tests).
 
@@ -221,3 +221,10 @@
 | Test | Part of this unit that it covers | Expected value from |
 |------|----------------------------------|---------------------|
 | `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 1 and 2 of the chain: called variants to the SBS96 catalog with `total_analyzed`, and the exome-to-genome normalisation of the catalog. The catalog is the input of the extraction, the refit and the bootstrap in the same test | SigProfilerMatrixGenerator 1.6.0 and deconstructSigs 1.9.0, executed |
+
+## 10. Addendum 2026-12-26 (B23 WP33): labelled catalogs through the chain
+
+| Test | What it covers | Expected value from |
+|------|----------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` | the dictionary of `Build96ContextCatalog` goes to every later step without a conversion (F176) | as in section 9 |
+| `Chain_WithChannelLabels_IsThatOfTheVectorsInFileOrder`, `LabelledOverloads_RefuseOtherChannels` | see section 9 of ONCO-SIG-002 | the overloads for vectors; contract |

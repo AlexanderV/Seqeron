@@ -41,7 +41,7 @@ public static partial class OncologyAnalyzer
     /// </param>
     public sealed record StarFusionCodingEffectOptions(IReadOnlyDictionary<string, IReadOnlyList<PfamDomainHit>>? PfamDomains = null, bool ConvertDomainPositions = false);
 
-    /// <summary>Reads the table that <c>hmmscan --domtblout</c> writes for the proteins of the annotation (<c>PFAM.domtblout.dat.gz</c> of the CTAT genome library). Comments, empty lines and lines with less than 22 columns are left out, as in the original.</summary>
+    /// <summary>Reads the table that <c>hmmscan --domtblout</c> writes for the proteins of the annotation (<c>PFAM.domtblout.dat.gz</c> of the CTAT genome library). Comments, lines without a letter, digit or underscore and lines with less than 22 columns are left out, as in the original; white space at the end of a line does not count as a column.</summary>
     /// <param name="lines">Lines of the file.</param>
     /// <returns>The domains by query name (transcript identifier), in the order of the file.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
@@ -53,8 +53,9 @@ public static partial class OncologyAnalyzer
         var domains = new Dictionary<string, List<PfamDomainHit>>(StringComparer.Ordinal);
         foreach (string line in lines)
         {
-            string[] x = WhiteSpaceRegex().Split(line ?? throw new ArgumentException("A line is null.", nameof(lines)));
-            if (line.StartsWith('#') || x.Length < 22)
+            // Perl's split drops empty fields at the end and keeps one at the start.
+            string[] x = WhiteSpaceRegex().Split((line ?? throw new ArgumentException("A line is null.", nameof(lines))).TrimEnd(' ', '\t', '\n', '\v', '\f', '\r'));
+            if (line.StartsWith('#') || x.Length < 22 || !line.Any(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
             {
                 continue;
             }
@@ -72,7 +73,7 @@ public static partial class OncologyAnalyzer
         static long Position(string text) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ? value : throw new FormatException($"'{text}' is not a position in a protein.");
     }
 
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[ \t\n\v\f\r]+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpaceRegex();
 
     /// <summary>

@@ -1125,7 +1125,14 @@ public record CopyNumberSegmentDto(
     double LogRatio,
     int CopyNumber,
     double BAlleleFrequency,
-    int ProbeCount);
+    int ProbeCount)
+{
+    /// <summary>segments.p() estimate of the change point after this segment (segment_copy_number with segmentPValues).</summary>
+    public SegmentChangePointDto? ChangePoint { get; init; }
+}
+
+/// <summary>Change point after a segment (DNAcopy segments.p); statistic / p-value are null when undefined.</summary>
+public record SegmentChangePointDto(double? Statistic, double? PValue, int LowerPosition, int UpperPosition);
 
 /// <summary>A read-pair signature (potentially discordant).</summary>
 public record ReadPairSignatureDto(

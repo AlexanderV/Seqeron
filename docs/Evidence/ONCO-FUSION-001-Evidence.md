@@ -593,3 +593,12 @@ Executed: the whole program of Arriba v2.5.1 (`harness18.cpp`; cases from 500000
   code 141 after writing its complete result; `convert_fusions_to_vcf.sh` does not complement the non-template bases again for the second record of an inversion (reproduced). `draw_fusions.R` only draws and is not ported.
 - **F158 (A3-17, single cells):** `starF_partition_final_by_sc.pl` is ported as `WriteStarFusionOutputByCell`. Its order of cells is that of a Perl hash, here ordinal (deviation 22).
 - **F139, a whole run (A3-16):** reads of 64 bases with 24 mismatches (or 56 to 61 with 20 to 23) in a genome of 20 to 70 kb are at the edge where the quotient `g/4^(L-m)` is rounded up. `make_rounded` puts one such read into a run with `-V 0`. In 6000238 Arriba keeps 48 fragments behind `filter_mismatches`, the unrounded formula 49, and the output files differ; the case is stored.
+
+## Audit round 4, WP33 (F173, F175, F177, F178)
+
+Executed: `util/sc/starF_partition_final_by_sc.pl` followed by `util/column_exclusions.pl <table> JunctionReads,SpanningFrags` of STAR-Fusion b200123, as the driver `STAR-Fusion` runs them (line 789); `parse_pfam` of `fusion_to_coding_region_effect.pl` (perl 5.38.2).
+
+- **F177 (abridged table by cell):** 16 stored cases (key `abridged` of `fusion_scripts_oracle.jsonl.gz`), all lines equal. The other values of the 64 stored cases are the same as before the generator was extended.
+- **F178 (`parse_pfam`):** Perl's `split` drops empty fields at the end of a line and keeps one at the start, so a line that ends in spaces has fewer columns than `Regex.Split` finds, and the limit of 22 columns is reached later. Ten lines were read by the executed function.
+- **F175 (limits of the virus table):** `quantify_virus_expression.sh` checks nothing. A negative `MAX_SHARED_KMERS` acts as 0 there, because a strain is compared only when it shares a word; the library removed such strains. Limits below 0 are refused now.
+- **F173 (records of a reader):** no source; `SequenceIO.ReadSam` gave its records once, and a second loop over them saw none, so `QuantifyArribaVirusExpression` after `RunArriba` counted zero reads.

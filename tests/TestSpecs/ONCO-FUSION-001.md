@@ -427,3 +427,14 @@ Sensitivity: 30 single changes (one round) in the three new files and in `Detect
 
 Sensitivity: 17 single changes (one round), among them the formula of before F139. 14 were found at once. Not found: a percent code at the end of a domain name, the last word of a viral read, and the order of two viruses with the same expression. Tests with the output of the executed originals were added for them
 (`LoadProteinDomains_Line_IsReadAsText`, `VirusExpression_RelatedStrains_EqualTheScript`); they find all three.
+
+## Audit round 4, WP33 additions (F173, F175, F177 to F179)
+
+- `SequenceIO_Sam_Tests.ReadSamAndParseSam_SecondEnumeration_ThrowsInsteadOfLosingRecords` and `OncologyAnalyzer_FusionScripts_Tests.AlignmentsOfAReader_AreRefusedAfterTheCaller_AndServeAllStepsAsAList` (F173): the records of a reader passed to `RunArriba` and then to `QuantifyArribaVirusExpression`
+  or `GetArribaSupportingAlignments`. The first step gives its results, the second throws `InvalidOperationException`; with `ToList()` every step gives the stored results of the executed scripts.
+- `StarFusionByCell_EqualsTheScript`, `FusionsOfCells_FromCalls_EqualThoseOfTheTable` (F177): the abridged table by cell against `starF_partition_final_by_sc.pl` followed by `util/column_exclusions.pl`, 16 cases (key `abridged` of `fusion_scripts_oracle.jsonl.gz`).
+- `VirusExpression_OptionsOutOfRange_AreRefused` (F175): contract; the limits themselves are those of `quantify_virus_expression.sh`.
+- `OncologyAnalyzer_StarFusionOutput_Tests.ReadPfamDomainTable_CountsTheColumnsAsPerlDoes` (F178): lines with empty fields at the end or at the start, read by the executed `parse_pfam`.
+- `OncologyAnalyzer_MatchKnownFusions_Tests.MatchKnownFusions_Arriba*` (F179): see ONCO-FUSION-002.
+
+Sensitivity: 12 single changes (one round) in the code of WP33 on the fusion side, among them the second enumeration that gives no records, the cDNA without the base at the junction and the columns counted with empty fields at the end. All 12 were found.

@@ -1899,16 +1899,57 @@ public static partial class OncologyAnalyzer
         bool orientationAmbiguous = false)
     {
         ArgumentNullException.ThrowIfNull(knownFusions);
+        return MatchKnownFusion(fusion.Gene5Prime, fusion.Gene3Prime, fusion.IsReadThrough || fusion.Candidate is not { Geometry: not null }, orientationAmbiguous, knownFusions);
+    }
 
-        string designation = GetFusionAnnotation(fusion.Gene5Prime, fusion.Gene3Prime);
-        bool mayBeReadThrough = fusion.IsReadThrough || fusion.Candidate is not { Geometry: not null };
+    /// <summary>
+    /// <see cref="MatchKnownFusions(FusionCall, IReadOnlyDictionary{string, string}, bool)"/> for an event of <see cref="RunArriba"/>. What the caller states there follows from the event: the 5' gene from
+    /// <see cref="ArribaFusionEvent.TranscriptStartsInGene1"/>, a possible read-through transcript from <see cref="ArribaFusionEvent.IsReadThrough"/>, and the reciprocal key is tried when <c>recover_known_fusions</c> does it:
+    /// <see cref="ArribaFusionEvent.TranscriptStartAmbiguous"/>, and the breakpoints are on different contigs or at least 1 Mb apart.
+    /// </summary>
+    /// <remarks>
+    /// The set is searched by gene names. Arriba itself compares coordinates: with <see cref="ArribaOptions.Tags"/> = <see cref="GetBundledArribaKnownFusionLines"/> the column <see cref="ArribaOutputRow.Tags"/> says <c>Mitelman</c>
+    /// for a known pair, whatever name the annotation gives to the genes, but only in the given order of the genes.
+    /// </remarks>
+    /// <param name="fusion">The event. A breakpoint between genes has no gene and is written <c>?</c>, the HGNC notation of an unknown partner (<c>ABL1::?</c>).</param>
+    /// <param name="knownFusions">As for the overload with a <see cref="FusionCall"/>.</param>
+    /// <returns>The designation of the event and, if present, its annotation.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A gene has no name.</exception>
+    public static KnownFusionMatch MatchKnownFusions(ArribaFusionEvent fusion, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        ArgumentNullException.ThrowIfNull(fusion);
+        ArgumentNullException.ThrowIfNull(knownFusions);
+        (ArribaGene five, ArribaGene three) = fusion.TranscriptStartsInGene1 ? (fusion.Gene1, fusion.Gene2) : (fusion.Gene2, fusion.Gene1);
+        return MatchKnownFusion(NameOf(five), NameOf(three), fusion.IsReadThrough, MaySwapKnownFusion(fusion), knownFusions);
 
-        if (TryFindDesignation(fusion.Gene5Prime, fusion.Gene3Prime, out string matched, out string? annotation))
+        static string NameOf(ArribaGene gene) => gene.IsDummy ? UnknownFusionPartner : gene.Source?.GeneName ?? gene.Name!;
+    }
+
+    /// <summary>As the overload with an <see cref="ArribaFusionEvent"/>, for the event of a row of <c>fusions.tsv</c> (<see cref="GetArribaOutputRows"/>).</summary>
+    /// <param name="fusion">The row; <see cref="ArribaOutputRow.Event"/> is used.</param>
+    /// <param name="knownFusions">As for the overload with a <see cref="FusionCall"/>.</param>
+    /// <returns>The designation of the event and, if present, its annotation.</returns>
+    /// <exception cref="ArgumentNullException">An argument or the event is null.</exception>
+    /// <exception cref="ArgumentException">A gene has no name.</exception>
+    public static KnownFusionMatch MatchKnownFusions(ArribaOutputRow fusion, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        ArgumentNullException.ThrowIfNull(fusion);
+        return MatchKnownFusions(fusion.Event, knownFusions);
+    }
+
+    /// <summary>HGNC: a partner that is not known, <c>ABL1::?</c>.</summary>
+    private const string UnknownFusionPartner = "?";
+
+    private static KnownFusionMatch MatchKnownFusion(string gene5Prime, string gene3Prime, bool mayBeReadThrough, bool orientationAmbiguous, IReadOnlyDictionary<string, string> knownFusions)
+    {
+        string designation = GetFusionAnnotation(gene5Prime, gene3Prime);
+        if (TryFindDesignation(gene5Prime, gene3Prime, out string matched, out string? annotation))
         {
             return new KnownFusionMatch(matched, IsKnown: true, annotation);
         }
 
-        if (orientationAmbiguous && TryFindDesignation(fusion.Gene3Prime, fusion.Gene5Prime, out _, out annotation))
+        if (orientationAmbiguous && TryFindDesignation(gene3Prime, gene5Prime, out _, out annotation))
         {
             return new KnownFusionMatch(designation, IsKnown: true, annotation, IsReciprocalMatch: true);
         }

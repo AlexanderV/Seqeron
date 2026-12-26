@@ -232,6 +232,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `RankSolution.Replicates` | `IReadOnlyList<ReplicateFit>` | One row of `*_NMF_Convergence_Information.txt` per replicate (rounded to 3 decimals there) |
 | `RankSolution.SampleFits` | `IReadOnlyList<SampleFit>` | One row of `*_Samples_stats.txt` per sample: how well S·E fits the counts, see 2.2. `SampleRelativeL2Errors` is its `RelativeL2Norm` |
 | `RankSelectionResult.GetSelectedSolution()` | `RankSolution` | The solution of `SelectedRank` |
+| `Channels` (of `SignatureExtractionResult` and `RankSelectionResult`), `GetLabelledSignatures()` | `IReadOnlyList<string>`, `IReadOnlyList<LabelledSignatureColumn>` | Only when the catalogs had labels: the labels in the order of the vectors, and the signatures (of the selected rank) with labels and the names `SBS96A`, `SBS96B`, ...; without labels `Channels` is empty and the method throws `InvalidOperationException` |
 | `RankSelectionResult.SampleIndices` | `IReadOnlyList<int>` | Column of `countMatrix` behind each sample of the solutions; samples without mutations do not occur |
 | `SignatureMatch` | record | Per extracted signature: best reference index + cosine similarity |
 
@@ -310,6 +311,9 @@ similarity to every reference and emit the index + cosine of the maximum.
 - `OncologyAnalyzer.MatchToReferenceSignatures(extracted, references)`: cosine matching → `IReadOnlyList<SignatureMatch>`.
 - `OncologyAnalyzer.DecomposeAndAssignSignatures(countMatrix, deNovo, references, options)`: the step after the extraction, decomposition and
   refit of the samples; see [Mutational_Signature_Fitting](Mutational_Signature_Fitting.md) §2.3.
+- `ExtractSignatures`, `SelectRank`, `MatchToReferenceSignatures` and `DecomposeAndAssignSignatures` for catalogs and signatures with channel labels
+  ([OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureCatalogs.cs), F176): they build the
+  matrix with the channels in ordinal order of the labels and call the overloads above. All catalogs and signatures must have the same labels.
 - `NmfInitialization` and its SVD: [OncologyAnalyzer.NmfInitialization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.NmfInitialization.cs),
   [SingularValueDecomposition.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/SingularValueDecomposition.cs).
 - `OncologyAnalyzer.SignatureExtractionResult`: the extraction result record.
@@ -440,6 +444,22 @@ var solution = selection.GetSelectedSolution();
 var attribution = OncologyAnalyzer.DecomposeAndAssignSignatures(
     countMatrix, OncologyAnalyzer.NameDeNovoSignatures(solution.Signatures), references);
 // attribution.Decomposed.Exposures[j][s] = mutations of attribution.Decomposed.Signatures[j] in sample s.
+```
+
+From called variants to reference signatures, all steps by channel label:
+
+```csharp
+// samples: the variants (contig, 1-based position, reference allele, alternate allele) of each sample.
+var catalogs = samples.Select(variants => OncologyAnalyzer.Build96ContextCatalog(variants, referenceSequence).Catalog).ToList();
+var cosmic = OncologyAnalyzer.ReadSignatureMatrix(File.ReadLines("COSMIC_v3.4_SBS_GRCh37.txt"));
+
+var selection = OncologyAnalyzer.SelectRank(catalogs, minRank: 1, maxRank: 10, runs: 100);
+var deNovo = selection.GetLabelledSignatures();                                             // SBS96A, SBS96B, ...
+var nearest = OncologyAnalyzer.MatchToReferenceSignatures(deNovo, cosmic);                   // cosmic[nearest[j].ReferenceIndex].Name
+var attribution = OncologyAnalyzer.DecomposeAndAssignSignatures(catalogs, deNovo, cosmic);   // spa_analyze
+
+var fit = OncologyAnalyzer.FitSignatures(catalogs[0], cosmic);                               // fit.Exposures[j] belongs to cosmic[j]
+var intervals = OncologyAnalyzer.BootstrapExposures(catalogs[0], cosmic);
 ```
 
 ### 7.2 Applications and Use Cases

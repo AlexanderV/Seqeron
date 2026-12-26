@@ -1,5 +1,5 @@
 // ONCO-FUSION-001 — the scripts that work on the results: exon numbers, VCF file, supporting alignments and expression of viruses of Arriba, fusions by cell of STAR-Fusion (review campaign 2026-09, B23, WP30 / A3-8, A3-17).
-// The expected values come from EXECUTING the unmodified scripts of Arriba v2.5.1 (suhrig/arriba 02bfd7d, scripts/) and STAR-Fusion (b200123, util/sc/starF_partition_final_by_sc.pl) with bash, awk, samtools 1.19 and perl.
+// The expected values come from EXECUTING the unmodified scripts of Arriba v2.5.1 (suhrig/arriba 02bfd7d, scripts/) and STAR-Fusion (b200123, util/sc/starF_partition_final_by_sc.pl, util/column_exclusions.pl) with bash, awk, samtools 1.19 and perl.
 // Data: TestData/Oncology/fusion_scripts_oracle.jsonl.gz (fusion_scripts_oracle.py next to it).
 // TestSpec: tests/TestSpecs/ONCO-FUSION-001.md   Evidence: docs/Evidence/ONCO-FUSION-001-Evidence.md
 
@@ -130,7 +130,11 @@ public class OncologyAnalyzer_FusionScripts_Tests
 
     [Test]
     public void StarFusionByCell_EqualsTheScript() =>
-        ForEachCase("cells", (c, name) => Assert.That(Written(w => WriteStarFusionOutputByCell(w, Strings(c, "table"))), Is.EqualTo(Text(Strings(c, "cells"))), name));
+        ForEachCase("cells", (c, name) =>
+        {
+            Assert.That(Written(w => WriteStarFusionOutputByCell(w, Strings(c, "table"))), Is.EqualTo(Text(Strings(c, "cells"))), name);
+            Assert.That(Written(w => WriteStarFusionOutputByCell(w, Strings(c, "table"), abridged: true)), Is.EqualTo(Text(Strings(c, "abridged"))), $"{name} abridged");
+        });
 
     // ------------------------------------------------------------------------------------------------ rules
 
@@ -180,6 +184,31 @@ public class OncologyAnalyzer_FusionScripts_Tests
         });
     }
 
+    /// <summary>The same alignments for the caller and for the scripts that work on its result, as in the example of Fusion_Gene_Detection.md. Before F173 the scripts found one record or none, without an error.</summary>
+    [Test]
+    public void AlignmentsOfAReader_AreRefusedAfterTheCaller_AndServeAllStepsAsAList()
+    {
+        string[] lines = [.. ArribaPipelineOracle.Resource("arriba_output_oracle.txt.gz").SkipWhile(l => l != "CASE 2001212").TakeWhile(l => l != "ENDCASE")];
+        ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(ArribaPipelineOracle.ByKind(lines));
+        (SequenceIO.SamHeader Header, IEnumerable<SequenceIO.SamRecord> Records) alignments = input.Records;
+        ArribaRun run = RunArriba(input.Assembly, input.Annotation, alignments, input.ChimericRecords, input.Options);
+        ArribaOutputRow[] rows = [.. GetArribaOutputRows(run)];
+        Assert.That(rows, Is.Not.Empty);
+        Assert.Throws<InvalidOperationException>(() => GetArribaSupportingAlignments(rows[0], alignments));
+        Assert.Throws<InvalidOperationException>(() => QuantifyArribaVirusExpression(alignments));
+        Assert.Throws<InvalidOperationException>(() => RunArriba(input.Assembly, input.Annotation, alignments, input.ChimericRecords, input.Options));
+
+        alignments.Records = input.Records.Item2.ToList();
+        ArribaRun again = RunArriba(input.Assembly, input.Annotation, alignments, input.ChimericRecords, input.Options);
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetArribaOutputLines(again), Is.EqualTo(GetArribaOutputLines(run)));
+            int[] supporting = [.. rows.Select(row => GetArribaSupportingAlignments(row, alignments).Count)];
+            Assert.That(supporting, Is.EqualTo(rows.Select(row => GetArribaSupportingAlignments(row, input.Records).Count)));
+            Assert.That(supporting.Sum(), Is.GreaterThan(rows.Length));
+        });
+    }
+
     [Test]
     public void FusionsOfCells_FromCalls_EqualThoseOfTheTable()
     {
@@ -192,6 +221,10 @@ public class OncologyAnalyzer_FusionScripts_Tests
             Assert.That(lines[0].Split('\t').Take(4), Is.EqualTo(new[] { "#FusionName", "Cell", "JunctionReadCount", "SpanningFragCount" }));
             Assert.That(lines[0], Does.Not.Contain("est_").And.Not.Contain("FFPM"));
             Assert.That(lines.Skip(1).Select(l => string.Join(' ', l.Split('\t').Take(4))), Is.EqualTo(new[] { "A--B AC 2 0", "A--B CC 0 1", "A--B GT 1 1", "" }));
+            string[] kept = [.. lines[0].Split('\t').Except(["JunctionReads", "SpanningFrags"])];
+            string[] abridged = Written(w => WriteStarFusionOutputByCell(w, calls, abridged: true)).Split('\n');
+            Assert.That(abridged[0].Split('\t'), Is.EqualTo(kept).And.Length.EqualTo(lines[0].Split('\t').Length - 2));
+            Assert.That(abridged, Has.Length.EqualTo(lines.Length));
         });
     }
 
@@ -221,6 +254,36 @@ public class OncologyAnalyzer_FusionScripts_Tests
             Assert.Throws<ArgumentNullException>(() => WriteStarFusionOutputByCell(TextWriter.Null, (IEnumerable<string>)null!));
             Assert.Throws<ArgumentNullException>(() => WriteArribaVcf(null!, [], genome, ""));
             Assert.Throws<ArgumentNullException>(() => QuantifyArribaVirusExpression((null!, [])));
+        });
+    }
+
+    /// <summary>
+    /// The script looks at the share of common words only for strains that have one, so a negative limit acts as 0 there; here it would also remove strains without a common word. "nan" and other negative limits have no meaning either.
+    /// </summary>
+    [Test]
+    public void VirusExpression_OptionsOutOfRange_AreRefused()
+    {
+        (SequenceIO.SamHeader, SequenceIO.SamRecord[]) sam = Sam(["@SQ\tSN:NC_1\tLN:10"]);
+        var defaults = new ArribaVirusExpressionOptions();
+        Assert.Multiple(() =>
+        {
+            foreach (double value in new[] { -1, -1e-9, double.NaN, double.NegativeInfinity })
+            {
+                foreach ((string name, ArribaVirusExpressionOptions options) in new[]
+                {
+                    (nameof(defaults.MaxSharedKmersPercent), defaults with { MaxSharedKmersPercent = value }),
+                    (nameof(defaults.MinCoveredGenomePercent), defaults with { MinCoveredGenomePercent = value }),
+                    (nameof(defaults.MinCoveredGenomeBases), defaults with { MinCoveredGenomeBases = value }),
+                })
+                {
+                    Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => QuantifyArribaVirusExpression(sam, options))!.ParamName, Is.EqualTo(name));
+                }
+            }
+
+            Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => QuantifyArribaVirusExpression(sam, defaults with { OtherMappedReads = -1 }))!.ParamName, Is.EqualTo("OtherMappedReads"));
+            Assert.Throws<ArgumentNullException>(() => QuantifyArribaVirusExpression(sam, defaults with { ViralContigs = null! }));
+            Assert.That(QuantifyArribaVirusExpression(sam, new ArribaVirusExpressionOptions(".", 1, 0, 0, 0)), Is.Empty, "0 is a limit");
+            Assert.That(QuantifyArribaVirusExpression(sam, defaults with { MaxSharedKmersPercent = double.PositiveInfinity }), Is.Empty);
         });
     }
 

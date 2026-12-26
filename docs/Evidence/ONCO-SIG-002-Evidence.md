@@ -664,3 +664,8 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - `sigProfilerExtractor(clustering_distance="correlation")` on 120 random cases (239 ranks): stabilities, signatures (2.2e-16), 3 837 exposures, standard errors, replicate fits, p-values and the selected rank equal.
 - Boutsidis C., Gallopoulos E. (2008). SVD based initialization: A head start for nonnegative matrix factorization. Pattern Recognition 41(4):1350-1362. https://doi.org/10.1016/j.patcog.2007.09.010 (cited in `nndsvd.py`'s
   method; the text of the article was not consulted).
+
+## Review 2026-12 (B23, WP33) - the chain with labels and the fits of the samples
+
+- The 12 cases of the chain test have a new key `fits`: the statistics of every sample and their summary for every rank, as `sigProfilerExtractor()` 1.6.1 writes them to `*_Samples_stats.txt` and `All_solutions_stat.csv`. All other keys are the same after the new run.
+- The labelled overloads (F176) have no counterpart in the originals, which take tables with row names: `spa_analyze` and `sigProfilerExtractor()` take the order of the rows of the input, and `whichSignatures` selects the columns by name. The expected values are those of the vector overloads and of the chain.
