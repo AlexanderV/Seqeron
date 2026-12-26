@@ -11,7 +11,8 @@ namespace Seqeron.Genomics.Analysis;
 /// the single-residue TOP-IDP scale averaged over a sliding window (<see cref="PredictDisorder"/>, Campen et al. 2008),
 /// the IUPred2A / IUPred3 pairwise-energy models and ANCHOR2 (<see cref="PredictIupred2Long"/>, <see cref="PredictIupred3"/>,
 /// <see cref="PredictAnchor2"/>), the MoRFchibi 2.0 ensemble of convolutional networks (<see cref="PredictMoRFchibi"/>),
-/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>) and the MobiDB-lite consensus
+/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>), the metapredict bidirectional-LSTM regressors V1-V3
+/// (<see cref="PredictMetapredict"/>, Emenecker et al. 2021; MIT package, the caller's network files) and the MobiDB-lite consensus
 /// (<see cref="PredictMobiDbLiteConsensus"/>). The composition-only members (TOP-IDP window, Kyte-Doolittle hydropathy,
 /// Shannon entropy) use no evolutionary information; the model-based members run the published parameters,
 /// which for IUPred2A/3 and MoRFchibi are the caller's licensed copies (not bundled).</para>
@@ -49,8 +50,8 @@ namespace Seqeron.Genomics.Analysis;
 ///
 /// <para><b>MobiDB-lite consensus.</b> <see cref="PredictMobiDbLiteConsensus"/> is the 5-of-8 consensus of MobiDB-lite
 /// (release 4.0 by default); its members are <see cref="PredictDisEmbl"/>, <see cref="PredictGlobPlot"/>,
-/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors, closed-source programs whose scores
-/// are supplied by the caller.</para>
+/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors (<see cref="PredictEspritz"/>, the
+/// forward pass of the caller's model files).</para>
 ///
 /// <para><b>Recommended use.</b>
 /// The TOP-IDP window and the composition profiles are coarse first-pass screens. For publication-grade or clinical

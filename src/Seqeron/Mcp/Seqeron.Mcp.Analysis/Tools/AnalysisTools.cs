@@ -3865,6 +3865,7 @@ public class AnalysisTools
     }
 
     private const string Mc2DataVariable = "SEQERON_MC2_DATA";
+    private const string MetapredictDataVariable = "SEQERON_METAPREDICT_DATA";
     private const string Iupred1DataVariable = "SEQERON_IUPRED1_DATA";
     private const string DisEmblDataVariable = "SEQERON_DISEMBL_DATA";
     private const string EspritzDataVariable = "SEQERON_ESPRITZ_DATA";
@@ -3899,6 +3900,24 @@ public class AnalysisTools
         var parameters = LoadWithDirectory(parametersDirectory, Mc2DataVariable, "MoRFchibi 2.0 parameters", nameof(parametersDirectory),
             DisorderPredictor.MoRFchibiParameters.LoadFromDirectory);
         return new ResidueScoresResult(DisorderPredictor.PredictMoRFchibi(sequence, parameters));
+    }
+
+    [McpServerTool(Name = "predict_disorder_metapredict", Title = "Disorder — metapredict BiLSTM", ReadOnly = true)]
+    [Description("metapredict (Emenecker, Griffith & Holehouse 2021; V2 2022; V3 2024) per-residue consensus-disorder score: one-hot bidirectional LSTM (V1 5x1, V2 10x2, V3 52x2 + LayerNorm) with a linear read-out, clipped to [0,1] (higher = more disordered; default thresholds V1 0.42, V2/V3 0.5). Needs the caller's network file from the metapredict PyPI package (metapredict/backend/networks; the weights are not bundled).")]
+    public static MetapredictResult PredictDisorderMetapredict(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Network generation: V1, V2 or V3 (default).")] string version = "V3",
+        [Description("Server-side path to the network file, or to a directory holding it (a metapredict checkout/install root also works); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Clip the scores to [0,1] as metapredict does (default); false returns the raw regression output.")] bool normalized = true)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.MetapredictVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown metapredict version '{version}': use V1, V2 or V3.", nameof(version));
+
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        return new MetapredictResult(DisorderPredictor.PredictMetapredict(sequence, network, normalized), network.DefaultThreshold);
     }
 
     [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]

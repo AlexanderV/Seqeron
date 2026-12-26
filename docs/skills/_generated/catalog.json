@@ -1519,6 +1519,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238"
   },
   {
+    "tool": "predict_disorder_metapredict",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictMetapredict",
+    "docPath": "docs/mcp/tools/analysis/predict_disorder_metapredict.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L233"
+  },
+  {
     "tool": "predict_globplot",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictGlobPlot",
