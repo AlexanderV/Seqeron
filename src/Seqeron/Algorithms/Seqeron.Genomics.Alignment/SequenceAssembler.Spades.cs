@@ -2323,6 +2323,7 @@ public static partial class SequenceAssembler
 
             if (first != cfg)
             {
+                ClearIdState();                                 // every stage restarts the id distributors
                 SimplificationCycle(rl, ecBound, first);        // simplification_preliminary
                 LateGapCloser();                                // prelim_gapcloser
                 preliminaryRepeatResolution!();                 // pair info, distance estimation and repeat resolution of the first phase
