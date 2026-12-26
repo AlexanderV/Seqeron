@@ -214,6 +214,27 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   0 differences in the rank choices of the four settings, standard errors and replicate fits within 1e-15, the matrix
   given to the NMF equal to the last bit (57 cases stored). The number of iterations of a replicate is that of this
   library's stopping rule and is not comparable with the reference's.
+- WP31 added the fit of every sample by the solution of a rank (`RankSolution.SampleFits`, `*_Samples_stats.txt`) and its
+  summary per rank (`RankStability.SampleFits`, the columns behind the stabilities in `All_solutions_stat.csv`). Oracle:
+  the same program on 1 050 cases (1 774 ranks): 86 592 values of samples and 17 740 of ranks equal to the last bit; the two
+  functions alone on 3 000 random pairs of matrices: 1 of 294 512 values differs, a correlation of exactly −0.1375 that
+  SciPy rounds the other way. A negative cell of a reconstruction makes the divergence infinite (1000), as in SciPy; before
+  it was undefined.
+  16 mutants of the statistics, their roundings and summaries and of the cosine limits all fail a test (2026-12-26).
+- WP32 added the step after the extraction: `DecomposeAndAssignSignatures` refits the samples to the de-novo signatures, decomposes these into
+  the caller's reference signatures and refits the samples to the signatures found, with the penalties and the label rules of
+  SigProfilerAssignment 1.1.6 (`spa_analyze`). Oracle: the unmodified function on 3 000 random cases: the same signatures and the same novel ones in
+  9 158 decompositions (shares differ by at most 0.02 points in 8), activities equal in 17 912 refitted samples except for 3 samples with one
+  mutation elsewhere and 22 with a novel signature called SBS1 or SBS5 (44 cases stored). `SelectRank` and `ExtractSignatures` have the NNDSVD
+  starts of `nmf_init` (3 000 matrices; equal unless rounding noise decides in the reference) and `SelectRank` the distance
+  `clustering_distance="correlation"` (120 cases, 239 ranks, no difference). Documented deviations: `Mutational_Signature_Fitting.md` §5.3 and
+  `Mutational_Signature_Extraction_NMF.md` §5.3.
+  26 of 29 mutants fail a test (2026-12-26). The 3 others give the same results on all 3 000 cases: two change what happens when a fit gets better by
+  rounding noise after a signature was removed, one the sign rule of the first singular pair.
+- WP33 added overloads that take catalogs and signatures with channel labels for the fits, the extraction, the rank selection, the matching and the assignment (F176). The chain test uses them and compares the fits of the samples too
+  (`SampleFits`, key `fits` of the 12 stored cases, written by the same run of `sigProfilerExtractor()`).
+- The cophenetic correlation agrees with R `hclust` on 4 678 matrices, 4 641 of them with equal distances (1.4e-14). The
+  average linkage of the Infrastructure library gives another value for 1 099 of them, up to 0.095, and is not used here.
 - Equal costs in the assignment (clustering of the replicates, `oneToOne` matching) are resolved as in SciPy 1.18.1:
   40 000 random matrices, 0 other assignments; the former solver differed in 6 989 of them, always at equal cost.
 - **Chain test (A2-40 c, F125):** `OncologyAnalyzer_SignatureChainOracle_Tests` runs variants → SBS96 catalog →

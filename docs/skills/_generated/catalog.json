@@ -2128,6 +2128,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L63"
   },
   {
+    "tool": "call_variants_in_peaks",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CallVariantsInPeaks",
+    "docPath": "docs/mcp/tools/annotation/call_variants_in_peaks.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L120"
+  },
+  {
     "tool": "can_pair",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.CanPair",
@@ -5212,14 +5219,14 @@
     "server": "Parsers",
     "methodId": "SequenceIO.ReadSam",
     "docPath": "docs/mcp/tools/parsers/sam_parse.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L209"
   },
   {
     "tool": "sam_write",
     "server": "Parsers",
     "methodId": "SequenceIO.WriteSam",
     "docPath": "docs/mcp/tools/parsers/sam_write.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L416"
   },
   {
     "tool": "tabix_index",

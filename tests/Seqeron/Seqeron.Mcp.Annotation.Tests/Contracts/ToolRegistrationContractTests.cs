@@ -192,6 +192,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "bedgraph_operate",
         "combine_bedgraph_replicates",
         "differential_peaks",
+        "call_variants_in_peaks",
         "refine_peak_summits",
         "call_hmmratac",
         "site_accessibility",

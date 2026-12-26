@@ -212,6 +212,7 @@
 | bedgraph_operate | Annotation | EpigeneticsAnalyzer.OperateBedGraph | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L385 | 0/0 | – | – | Build-Ready |
 | combine_bedgraph_replicates | Annotation | EpigeneticsAnalyzer.CombineBedGraphReplicates | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507 | 0/0 | – | – | Build-Ready |
 | differential_peaks | Annotation | EpigeneticsAnalyzer.CallDifferentialPeaks | Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626 | 0/0 | – | – | Build-Ready |
+| call_variants_in_peaks | Annotation | EpigeneticsAnalyzer.CallVariantsInPeaks | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L120 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |

@@ -5,7 +5,7 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (STAR-Fusion from `Chimeric.out.junction` to the final table: `PredictStarFusionCandidates` and `DetectFusions`; Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages, the three viral-contig filters, genomic support, confidence and mismappers ported, see 5.5; Arriba from SAM records to the list of events: `RunArriba`, and its two output files: `WriteArribaOutput`) |
+| Implementation Status | Implemented (STAR-Fusion from `Chimeric.out.junction` to the final table: `PredictStarFusionCandidates` and `DetectFusions`; Arriba rules; in `DetectFusions` alone the genome-bound filters are predicates of the caller; 13 Arriba event-level filters, 10 record-level filters, coverage/recover/blacklist/in_vitro/spliced stages, the three viral-contig filters, genomic support, confidence and mismappers ported, see 5.5; Arriba from SAM records to the list of events: `RunArriba`, and its two output files: `WriteArribaOutput`) |
 | Last Reviewed | 2026-09 (B23 review) |
 
 ## 1. Overview
@@ -463,8 +463,11 @@ Check: 460 generated inputs (cases 5000000-5000059 and 5000100-5000499 of `harne
 | `convert_fusions_to_vcf.sh` | `WriteArribaVcf(writer, lines, assembly, reference)`, or with a function for the reference base | VCF 4.3, two breakend records per fusion; QUAL 0.5, 2 or 5 for low, medium or high confidence; the non-template bases stand in ALT. For an inversion the bases in the second record are not complemented a second time, as in the original |
 | `annotate_exon_numbers.sh` | `AnnotateArribaExonNumbers(lines, records)` | `exon_number` of the exon of the selected isoform that contains the breakpoint, two bases tolerance; the two columns go into the VCF file as `EXON_NUMBER`. The attribute is read from the GTF records, the gene models do not hold it |
 | `extract_fusion-supporting_alignments.sh` | `GetArribaSupportingAlignments(row, alignments)` | Alignments of the reads in `read_identifiers` that overlap the million bases on both sides of a breakpoint, sorted, equal records once |
-| `quantify_virus_expression.sh` | `QuantifyArribaVirusExpression(alignments, options)`, `WriteArribaVirusExpression` | Per viral contig (`AC_`, `NC_`) the alignments that cover the whole read (`M`, `X`, `N`), form a proper pair and have no tandem repeat; RPKM; a strain that shares more than 10 % of its 12-mers with one of higher expression is left out; at least 100 bases and more than 5 % of the genome covered |
+| `quantify_virus_expression.sh` | `QuantifyArribaVirusExpression(alignments, options)`, `WriteArribaVirusExpression` | Per viral contig (`AC_`, `NC_`) the alignments that cover the whole read (`M`, `X`, `N`), form a proper pair and have no tandem repeat; RPKM; a strain that shares more than 10 % of its 12-mers with one of higher expression is left out; at least 100 bases and more than 5 % of the genome covered. Limits below 0 or NaN are refused (row 23 of 5.4) |
+| `run_arriba_on_prealigned_bam.sh` | not ported | Realigns the unmapped and clipped reads of an existing BAM file with STAR and starts Arriba on the result; the aligner is an external program. `RunArriba` takes the alignments that this script or STAR has written |
 | `draw_fusions.R` | not ported | Plotting only |
+
+`SequenceIO.ReadSam` reads the records once, while they are enumerated: `RunArriba`, `GetArribaSupportingAlignments` and `QuantifyArribaVirusExpression` on the same alignments need `Records.ToList()`; a second enumeration of the records of a reader throws `InvalidOperationException` (F173).
 
 The reader of the script loses a tab at the start of a line, so that all columns of a fusion move when `gene1` is empty; here an empty name stays a column. Differences: rows 20 and 21 of 5.4. Check: 16 stored cases for each of the four kinds (table, viruses, reads, cells; `fusion_scripts_oracle.py`, unmodified scripts), and once 300 cases of each: 2 102 lines with exon numbers, 6 879 lines of VCF and 7 179 with exon numbers, 745 lines of viruses, 769 fusions with 5 790 alignments, 4 987 lines by cell, no difference. Also the tables of 23 whole runs of Arriba (741 lines), no difference; there the two comparisons of positions in `annotate_exon_numbers.sh` were made numeric (row 20).
 
@@ -529,6 +532,7 @@ data are not embedded (47-159 MB); the filter takes them as lines from the calle
 | 20 | `AnnotateArribaExonNumbers` compares positions as numbers and takes the first of several attributes that end with `transcript_id` | Fidelity | `annotate_exon_numbers.sh` compares them as text, so an exon whose bounds have different numbers of digits (99990 to 100100) is not found and the script writes `.` (executed with mawk and gawk). It takes the last of these attributes, Arriba the first, so that with `orig_transcript_id` behind `transcript_id` it finds no exon (executed) | accepted | The other scripts of Arriba compute with numbers |
 | 21 | `QuantifyArribaVirusExpression` counts records only | Fidelity | `quantify_virus_expression.sh` also counts every header line but `@SQ` as a mapped read, among them the lines that samtools adds; RPKM differs by the share of these few lines in the total | accepted | `OtherMappedReads` can add them; with it the numbers are those of the script |
 | 22 | Cells and read names of `WriteStarFusionOutputByCell` are in ordinal order | Determinism | The original leaves them in the random order of a Perl hash | accepted | |
+| 23 | `QuantifyArribaVirusExpression` refuses limits below 0 and NaN | Contract | `quantify_virus_expression.sh` takes any text of its environment variables; it applies `MAX_SHARED_KMERS` only to strains that share a word, so a negative value acts as 0 there | accepted | `ArgumentOutOfRangeException` (F175) |
 
 ### 5.6 STAR-Fusion from `Chimeric.out.junction` to candidates (review 2026-09, B23 WP20, A2-6)
 
@@ -576,6 +580,7 @@ The later scripts of STAR-Fusion read the tables with `DelimParser.pm`, which ne
 
 **Single cells** (`util/sc/starF_partition_final_by_sc.pl`, A3-17, WP30). For reads with names of the form `barcode@UMI@read`, `WriteStarFusionOutputByCell` writes one line per cell and fusion: the column `Cell` behind the name of the fusion, counts and names of the reads of this cell, and no `est_J`, `est_S` and `FFPM`. The lines of a cell are sorted by the number of
 junction reads; a fusion that has spanning fragments only is left out when the cell has a line with junction reads for the same pair of genes. The UMI is not evaluated: two reads with one UMI count twice, as in the original.
+With `abridged: true` the columns `JunctionReads` and `SpanningFrags` are left out, as `util/column_exclusions.pl` does for `star-fusion.fusion_predictions.tsv.samples_deconvolved.abridged.tsv` (A4-6, WP33; the 16 stored cases, no difference).
 
 Differences from the original: rows 15 to 19 and 22 of 5.4.
 
@@ -598,7 +603,8 @@ Differences from the original: rows 15 to 19 and 22 of 5.4.
 
 ### 6.2 Limitations
 
-Arriba read-through (`IsReadThrough`, `IsMarginalReadThrough`, `IsProximalReadThroughFragment`) needs genomic geometry/fragment coordinates supplied by the caller. Reciprocal fusions are treated as distinct
+`RunArriba` takes everything from the alignments, the annotation and the assembly. Only the functions for one event or fragment (`IsReadThrough`, `IsMarginalReadThrough`, `IsProximalReadThroughFragment`) and `DetectFusions` need
+geometry, fragment coordinates or predicates from the caller; for `DetectFusions` `PredictStarFusionCandidates` supplies them from the junction file. Not included are the aligner (STAR) and with it `run_arriba_on_prealigned_bam.sh`, and the figures. Reciprocal fusions are treated as distinct
 candidates (different 5'/3' assignment).
 
 ## 7. Examples and Related Material (Optional)

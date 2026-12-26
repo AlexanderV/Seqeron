@@ -208,7 +208,7 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         return blocks;
     }
 
-    private static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
+    internal static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
     {
         int number = 0;
         return ArribaPipelineOracle.Resource("arriba_output_oracle.txt.gz").GroupBy(l => number += l.StartsWith("CASE ", StringComparison.Ordinal) ? 1 : 0)

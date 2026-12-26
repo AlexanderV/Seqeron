@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-12-25 (B23 review, SelectRank: exome and stability-drop rules, standard errors, fit of the replicates) |
+| Last Reviewed | 2026-12-26 (B23 review, SVD-based start values, correlation distance, decomposition into reference signatures) |
 
 ## 1. Overview
 
@@ -73,15 +73,33 @@ W_ia ← W_ia · ( Σ_μ H_aμ V_iμ/(WH)_iμ ) / ( Σ_μ H_aμ )
 
 D(V‖WH) is monotonically non-increasing under these updates (Theorem 2) [1]. The caller selects Frobenius vs KL.
 
+**Start values (`NmfInitialization`, SigProfilerExtractor `nmf_init`).** The default is uniform random numbers. The NNDSVD starts (Boutsidis &
+Gallopoulos 2008 [9]) come from the singular value decomposition V = Σ s_j u_j v_jᵀ. With x⁺ = max(x, 0) and x⁻ = max(−x, 0), component 1 is √s₁·u₁⁺ and √s₁·v₁⁺.
+Component j > 1 takes the pair (u_j⁺, v_j⁺) or (u_j⁻, v_j⁻), whichever has the larger product of norms, scaled to unit norm and multiplied by √(s_j·‖u‖‖v‖). Components beyond
+the smaller dimension of V stay 0. What happens to the zeros depends on the variant:
+
+| `NmfInitialization` | `nmf_init` | Zeros in W and H |
+|---------------------|------------|------------------|
+| `Random` (default) | `random` | none |
+| `Nndsvd` | `nndsvd` | raised to 1e-12 (`NmfEpsilon`), because a multiplicative update cannot move a 0; the reference raises all values to 1e-16 after every update instead |
+| `NndsvdAverage` | `nndsvda` | mean of V |
+| `NndsvdRandom` | `nndsvdar` | uniform random numbers below mean(V)/100 |
+| `NndsvdMinimum` | `nndsvd_min` | as `NndsvdRandom`, then all values below the smallest positive cell of V are raised to it |
+
+The sign of a pair (u_j, v_j) is arbitrary and differs between SVD programs. For j > 1 it does not matter, except that the pair with the positive parts is taken
+when both products are equal. For j = 1 it matters if u₁ or v₁ has values of both signs. That needs a zero in V, because the first pair of a positive matrix has one sign (Perron–Frobenius).
+The replicates in `SelectRank` have no zeros (floor 1e-4).
+
 **Automatic rank selection (SigProfilerExtractor; Brunet 2004).** Samples without mutations are removed first
 (`check_input_samples`), and both ends of the rank range are lowered to the number of samples left. For each candidate rank k, `runs` NMF replicates
 are made as in `sigpro.py` / `pnmf`: multinomial bootstrap of every sample, cells floored at 1e-4, sample
-normalisation (`gmm` cutoff = default, `100X`, `log2`, `none`, or a manual cutoff), NMF from a seeded random start. The runs × k
+normalisation (`gmm` cutoff = default, `100X`, `log2`, `none`, or a manual cutoff), NMF from the chosen start. The runs × k
 replicate signatures are partitioned into k clusters with one signature per replicate and cluster
 (`reclustering`: Hungarian assignment on cosine distance to the centroids, centroids = cluster means, repeated until
 the average silhouette stops changing, at most 10 updates; best of 50 random restarts, `cluster_converge_*`). A
 cluster's **stability** is its mean silhouette width (Rousseeuw 1987, cosine distance), rounded to 3 decimals; rank 1 has stability 1.0 by
-the `silhouette_stability` convention. The cluster means are the consensus signatures S; every original sample is
+the `silhouette_stability` convention. With `clusteringDistance: SignatureDistance.Correlation` (`clustering_distance="correlation"`) the centroid assignment and the silhouettes use
+1 − Pearson correlation instead of the cosine distance. The cluster means are the consensus signatures S; every original sample is
 refitted to them by NNLS, scaled to its mutation count and rounded (`fit_signatures_pool`), which gives the exposures E and the relative L2
 error of the sample (`L2_Norm_%`). Signatures are ordered by their number of mutations (row sums of E), descending. S and E are the solution of the rank;
 its relative error is ‖V − S·E‖_F / ‖V‖_F (`Matrix Frobenius%`). `stabVsRError` then picks the rank: stable = average ≥ 0.80, minimum ≥ 0.20, sum
@@ -100,10 +118,26 @@ activities, i.e. the H of each replicate scaled back to the sample totals of tha
 the replicate factorisations; the exposures E themselves come from the refit. `Replicates` holds, for every replicate, how well W·H fits the matrix the NMF was given
 (`replicate_diagnostics`: means over the samples of L1, L1 %, L2, L2 %, Kullback-Leibler divergence and Pearson correlation) and the number of iterations until convergence.
 
+`SampleFits` holds, for every sample, how well S·E fits its counts (`calculate_similarities` on the original matrix). The values have the rounding of the reference:
+
+| Property | Value for counts v and reconstruction r | Rounding |
+|----------|------------------------------------------|----------|
+| `TotalMutations` | Σ v | none |
+| `CosineSimilarity` | v·r / (‖v‖ ‖r‖) | 3 decimals |
+| `L1Norm`, `RelativeL1Norm` | Σ abs(v − r), and the same in percent of Σ v | 3 decimals; the percentage is computed from the rounded norm and rounded to 3 decimals |
+| `L2Norm`, `RelativeL2Norm` | ‖v − r‖, and the same in percent of ‖v‖ | the same |
+| `KullbackLeiblerDivergence` | Σ p ln(p/q) with p = v/Σv and q = r/Σr (`scipy.stats.entropy`); 1000 when it is infinite | 5 decimals |
+| `Correlation` | Pearson correlation of v and r; NaN when one of them is constant | 3 decimals |
+
+The summary over the samples, `RankStability.SampleFits`, has the columns that `stabVsRError` writes behind the stabilities: median and maximum of L1 % and L2 % (2 decimals; the reference calls
+the medians `Mean Sample L1%` and `Mean Sample L2%`), mean and maximum of the divergence (4 decimals) and of the cosine distance 1 − cosine (3 decimals), and mean and minimum of the correlation
+(3 decimals). Undefined values are left out, as pandas does.
+
 **Reference matching.** Each extracted signature is labelled with the caller-supplied reference signature of
 maximal cosine similarity (first reference on ties), as MutationalPatterns `rename_nmf_signatures` does before it
 applies its 0.85 cutoff; the caller applies any cutoff to the returned cosine. By default it is not a one-to-one
-assignment and not SigProfilerExtractor's decomposition into several references. With `oneToOne: true` the pairing is
+assignment. SigProfilerExtractor's decomposition of a signature into several references is `DecomposeSignatures`; with the refit of the samples it is described in
+[Mutational_Signature_Fitting](Mutational_Signature_Fitting.md) §2.3. With `oneToOne: true` the pairing is
 SigProfilerExtractor's `subroutines.evaluation` (cosine-distance matrix, `scipy.optimize.linear_sum_assignment`,
 Hungarian method, smaller set as rows): no reference is used twice, surplus extracted signatures get
 `ReferenceIndex = -1` and cosine NaN. The solver is a port of SciPy's (`rectangular_lsap.cpp`, Crouse 2016 [8]) and resolves equal costs as SciPy does;
@@ -128,7 +162,7 @@ dumped with R. Verified against R running the real function (5 Poisson catalogs 
 |----|------------|--------------------------|
 | ASM-NMF-01 | The catalog is a non-negative linear mixture of k signatures | If the true rank ≠ k, the factorisation under/over-fits; signatures blend or split |
 | ASM-NMF-02 | Noise model = the chosen objective (Frobenius squared-error or KL/Poisson) | The KL objective matches count data with low totals; Frobenius assumes additive Gaussian-like error |
-| ASM-NMF-03 | Non-negative random initialisation is adequate to reach a useful local optimum | NMF is non-convex; a poor initialisation can stall at a worse local minimum |
+| ASM-NMF-03 | The start values lead to a useful local optimum | NMF is non-convex; a poor start can stall at a worse local minimum. `Nndsvd` and `NndsvdAverage` always give the same start for a matrix, so more replicates do not help without resampling |
 | ASM-NMF-04 | Consensus clustering = argmax-metagene assignment + average-linkage cophenetic distance (R `hclust` tie order) | Diagnostic only; tied consensus distances give different cophenetic values under other tie rules (scipy differs from R on 58 of 300 tied test matrices) |
 
 ### 2.4 Properties and Invariants
@@ -168,6 +202,8 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `objective` | `NmfObjective` | `Frobenius` (extract) / `KullbackLeibler` (`SelectRank`) | Frobenius or KL/Poisson update variant | enum |
 | `maxIterations` | `int` | `10_000` | Max multiplicative-update iterations | > 0 |
 | `tolerance` | `double` | `1e-10` | Relative-improvement convergence stop | ≥ 0, not NaN |
+| `initialization` | `NmfInitialization` | `Random` | Start values of W and H, see 2.2 | enum |
+| `clusteringDistance` | `SignatureDistance` | `Cosine` (`SelectRank`) | Distance between replicate signatures: `Cosine` or `Correlation` | enum |
 | `seed` | `int` | `42` | RNG seed (base seed for the derived per-run sequence in `SelectRank`) | any |
 | `minRank`,`maxRank` | `int` | required (`SelectRank`) | Candidate-rank range; both are lowered to the number of samples with mutations | 1 ≤ minRank ≤ maxRank ≤ channels |
 | `runs` | `int` | `20` (`SelectRank`; SigProfilerExtractor uses 100) | NMF replicates per candidate rank | ≥ 2 (≥ 1 when rank 1 is the only one evaluated) |
@@ -194,7 +230,9 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `RankSelectionResult.Solutions` | `IReadOnlyList<RankSolution>` | Per rank: consensus `Signatures`, `Exposures` (signature × sample, whole numbers) of the original matrix, `SignatureStabilities` and `SampleRelativeL2Errors` (percent) |
 | `RankSolution.SignatureStandardErrors`, `.ExposureStandardErrors` | `IReadOnlyList<IReadOnlyList<double>>` | Standard errors over the replicates (`*_Signatures_SEM_Error.txt`, `*_NMF_Activities_SEM_Error.txt`, printed there with 3 significant digits), arranged like `Signatures` and `Exposures`; NaN with one replicate |
 | `RankSolution.Replicates` | `IReadOnlyList<ReplicateFit>` | One row of `*_NMF_Convergence_Information.txt` per replicate (rounded to 3 decimals there) |
+| `RankSolution.SampleFits` | `IReadOnlyList<SampleFit>` | One row of `*_Samples_stats.txt` per sample: how well S·E fits the counts, see 2.2. `SampleRelativeL2Errors` is its `RelativeL2Norm` |
 | `RankSelectionResult.GetSelectedSolution()` | `RankSolution` | The solution of `SelectedRank` |
+| `Channels` (of `SignatureExtractionResult` and `RankSelectionResult`), `GetLabelledSignatures()` | `IReadOnlyList<string>`, `IReadOnlyList<LabelledSignatureColumn>` | Only when the catalogs had labels: the labels in the order of the vectors, and the signatures (of the selected rank) with labels and the names `SBS96A`, `SBS96B`, ...; without labels `Channels` is empty and the method throws `InvalidOperationException` |
 | `RankSelectionResult.SampleIndices` | `IReadOnlyList<int>` | Column of `countMatrix` behind each sample of the solutions; samples without mutations do not occur |
 | `SignatureMatch` | record | Per extracted signature: best reference index + cosine similarity |
 
@@ -207,6 +245,7 @@ factorisation is essentially unique (e.g. under a separability / pure-pixel cond
 | `MedianSampleRelativeL2Error` | Median of `SampleRelativeL2Errors`; enters the rank choice | `Mean Sample L2%` (a median in spite of its name) |
 | `AverageStability`, `MinimumStability` | Mean and minimum of `SignatureStabilities` | `Stability (Avg Silhouette)`, `Minimum Stability` (rounded to 2 decimals there) |
 | `RankSumPValue` | p-value of the comparison made in the walk, NaN if none | `P-value` |
+| `SampleFits` | Median and maximum, or mean and maximum or minimum, of the sample fits | `Mean Sample L1%` to `Minimum Correlation` |
 | `CopheneticCorrelation` | Brunet consensus diagnostic | not reported |
 
 ### 3.3 Preconditions and Validation
@@ -223,7 +262,7 @@ opaque indices, so any channel layout (SBS-96 or otherwise) is accepted.
 ### 4.1 High-Level Steps
 
 1. Validate the count matrix and parameters; copy V into a dense jagged array.
-2. Initialise W (channels × k) and H (k × samples) with seeded non-negative random values floored above zero.
+2. Initialise W (channels × k) and H (k × samples) with seeded non-negative random values floored above zero, or with an NNDSVD start (2.2).
 3. Repeat up to `maxIterations`:
    a. Update H: `H ← H ⊙ (WᵀV) ⊘ (WᵀWH)`.
    b. Update W: `W ← W ⊙ (VHᵀ) ⊘ (WHHᵀ)`.
@@ -244,9 +283,12 @@ similarity to every reference and emit the index + cosine of the maximum.
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 - **Denominator floor:** the update denominators (WᵀWH, WHHᵀ) and the random initialisation are floored by
-  `NmfEpsilon = 1e-12` to avoid 0/0 when a row/column collapses to zero [2].
+  `NmfEpsilon = 1e-12` to avoid 0/0 when a row/column collapses to zero [2]. The NNDSVD starts have the same floor.
+- **NNDSVD:** a component whose product of norms is at most 1e-6 stays 0, and 1e-6 is added to a norm before dividing by it (`nndsvd.py`).
 - **Convergence test:** relative improvement `(prevObjective − objective) / max(prevObjective, 1)`; the objective
-  is non-increasing (INV-NMF-03), so the decrease is non-negative.
+  is non-increasing (INV-NMF-03), so the decrease is non-negative. With the `Nndsvd` start the test does not end the iterations while a value below 1e-6 of the largest
+  one of its factor grows by more than 0.1 % per iteration: such a value was a zero of the start, it does not change the objective yet, but it will. The reference has a minimum
+  number of iterations (10 000) instead.
 
 ### 4.3 Complexity
 
@@ -261,12 +303,19 @@ similarity to every reference and emit the index + cosine of the maximum.
 
 **Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
-- `OncologyAnalyzer.ExtractSignatures(countMatrix, rank, [objective], maxIterations, tolerance, seed)`: de-novo
+- `OncologyAnalyzer.ExtractSignatures(countMatrix, rank, [objective], maxIterations, tolerance, seed, [initialization])`: de-novo
   NMF extraction; the original 5-arg overload (Frobenius) is preserved and now delegates to the objective overload.
 - `OncologyAnalyzer.NmfObjective`: `Frobenius` (Theorem 1) or `KullbackLeibler` (Theorem 2 / Poisson).
 - `OncologyAnalyzer.SelectRank(countMatrix, minRank, maxRank, …)`: automatic rank selection; returns
   `RankSelectionResult` with the diagnostics (`RankStability`) and the signatures and exposures (`RankSolution`) of every rank.
 - `OncologyAnalyzer.MatchToReferenceSignatures(extracted, references)`: cosine matching → `IReadOnlyList<SignatureMatch>`.
+- `OncologyAnalyzer.DecomposeAndAssignSignatures(countMatrix, deNovo, references, options)`: the step after the extraction, decomposition and
+  refit of the samples; see [Mutational_Signature_Fitting](Mutational_Signature_Fitting.md) §2.3.
+- `ExtractSignatures`, `SelectRank`, `MatchToReferenceSignatures` and `DecomposeAndAssignSignatures` for catalogs and signatures with channel labels
+  ([OncologyAnalyzer.SignatureCatalogs.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureCatalogs.cs), F176): they build the
+  matrix with the channels in ordinal order of the labels and call the overloads above. All catalogs and signatures must have the same labels.
+- `NmfInitialization` and its SVD: [OncologyAnalyzer.NmfInitialization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.NmfInitialization.cs),
+  [SingularValueDecomposition.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/SingularValueDecomposition.cs).
 - `OncologyAnalyzer.SignatureExtractionResult`: the extraction result record.
 
 ### 5.2 Current Behavior
@@ -317,8 +366,14 @@ the repository suffix tree is not applicable.
 - `ReplicateFit.ConvergenceIterations` counts the iterations until the `tolerance` rule of this library was met. The reference tests the loss every
   `nmf_test_conv` iterations, relative to the first loss and after `min_nmf_iterations`, and reports the zero-based index of the iteration, so the two numbers are not comparable. 0 stands for "ended by the limit" in both.
 - Signatures with the same number of mutations keep the order of their clusters; `np.argsort` leaves that order open.
+- `SampleFit.Correlation` can differ by 0.001 when the exact correlation lies halfway between two values of 3 decimals: the last bit before the rounding decides then, and SciPy adds in another order
+  (1 of 36 814 samples in the comparison with random matrices; exact value −0.1375, −0.138 here and −0.137 there).
 - A matrix without mutations and `Log2` with a sample total below 1 are rejected. The reference stops with an `IndexError` for the first and gives negative cells to the NMF for the second.
 - A maximum rank above the channel count is rejected; the reference has no such check.
+- NNDSVD starts equal those of `Nndsvd.initialize` to rounding error unless V leaves them open: equal products of norms (3 of 2 032 replicate-like matrices of full rank), equal singular values,
+  or rank-deficient V (there the reference takes components from rounding noise, here they are 0). For V with zeros a cell that should be 0 can be 1e-17 in the reference, which then does not fill it.
+  In the first pair such a cell can have the other sign; the reference then takes the wrong half of the vector and starts with a component of noise. Here the half with the larger sum is taken.
+- The correlation with a constant signature is undefined. Its distance to every signature is 1 here; the reference stops with an error (NaN).
 
 The largest exposure of a sample takes up the rounding difference, as in `fit_signatures_pool`. With few mutations spread over many signatures it can become
 negative (ten exposures of 0.6: nine times 1 and once −3), in the reference as well.
@@ -354,6 +409,7 @@ negative (ten exposures of 0.6: nine times 1 and once −3), in the reference as
 | `SelectRank`: no sample with mutations | `ArgumentException` | nothing to factorise |
 | `SelectRank`: one replicate (only possible when rank 1 is the only one) | standard errors are NaN | `scipy.stats.sem` with `ddof=1` |
 | `SelectRank`: a sample of a replicate is constant, not explained at all, or W·H has a zero where the sample has none | correlation or divergence of that sample left out of the mean of `ReplicateFit`; divergence 1000 in the last case | `calculate_similarities`, pandas `mean` |
+| `SelectRank`: the reconstruction of a sample has a negative cell, or a zero where the sample has mutations | divergence 1000 (infinite in `scipy.special.rel_entr`) | `calculate_similarities` |
 | Exactly factorable V = W₀·H₀ | residual → 0; planted signatures recovered up to perm/scale | INV-NMF-04 [2] |
 | `ExtractSignatures`: all-zero V | factors remain near zero; residual 0 | trivially factorable |
 
@@ -383,6 +439,27 @@ foreach (var signature in result.Signatures)
 var selection = OncologyAnalyzer.SelectRank(countMatrix, minRank: 1, maxRank: 10, runs: 100);
 var solution = selection.GetSelectedSolution();
 // solution.Exposures[j][i] = mutations of signature j in column selection.SampleIndices[i] of countMatrix.
+
+// Explain them by reference signatures (e.g. COSMIC, read with ReadSignatureMatrix) and refit the samples.
+var attribution = OncologyAnalyzer.DecomposeAndAssignSignatures(
+    countMatrix, OncologyAnalyzer.NameDeNovoSignatures(solution.Signatures), references);
+// attribution.Decomposed.Exposures[j][s] = mutations of attribution.Decomposed.Signatures[j] in sample s.
+```
+
+From called variants to reference signatures, all steps by channel label:
+
+```csharp
+// samples: the variants (contig, 1-based position, reference allele, alternate allele) of each sample.
+var catalogs = samples.Select(variants => OncologyAnalyzer.Build96ContextCatalog(variants, referenceSequence).Catalog).ToList();
+var cosmic = OncologyAnalyzer.ReadSignatureMatrix(File.ReadLines("COSMIC_v3.4_SBS_GRCh37.txt"));
+
+var selection = OncologyAnalyzer.SelectRank(catalogs, minRank: 1, maxRank: 10, runs: 100);
+var deNovo = selection.GetLabelledSignatures();                                             // SBS96A, SBS96B, ...
+var nearest = OncologyAnalyzer.MatchToReferenceSignatures(deNovo, cosmic);                   // cosmic[nearest[j].ReferenceIndex].Name
+var attribution = OncologyAnalyzer.DecomposeAndAssignSignatures(catalogs, deNovo, cosmic);   // spa_analyze
+
+var fit = OncologyAnalyzer.FitSignatures(catalogs[0], cosmic);                               // fit.Exposures[j] belongs to cosmic[j]
+var intervals = OncologyAnalyzer.BootstrapExposures(catalogs[0], cosmic);
 ```
 
 ### 7.2 Applications and Use Cases
@@ -396,6 +473,8 @@ var solution = selection.GetSelectedSolution();
 - Tests: [OncologyAnalyzer_NmfRankSelectionReference_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_NmfRankSelectionReference_Tests.cs) — sklearn / scipy / R / SigProfiler locked values
 - Tests: [OncologyAnalyzer_SelectRank_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SelectRank_Tests.cs) — KL objective, rank selection, cosine matching; covers `INV-NMF-03`, `INV-NMF-06`, `INV-NMF-07`
 - Tests: [OncologyAnalyzer_SigProfilerSolutions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SigProfilerSolutions_Tests.cs) — solutions of every rank against the executed `sigProfilerExtractor()`
+- Tests: [OncologyAnalyzer_NmfInitialization_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_NmfInitialization_Tests.cs) — start values against the executed `_initialise_wh`
+- Tests: [OncologyAnalyzer_SignatureDecomposition_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureDecomposition_Tests.cs) — decomposition and refit against the executed `spa_analyze()`
 - Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — extraction, rank choice and matching inside the chain that starts at called variants
 - Evidence: [ONCO-SIG-002-Evidence.md](../../../docs/Evidence/ONCO-SIG-002-Evidence.md)
 - Related algorithms: [Mutational_Signature_Fitting](Mutational_Signature_Fitting.md), [Mutational_Signature_Exposure_Bootstrap](Mutational_Signature_Exposure_Bootstrap.md), [SBS96_Trinucleotide_Context_Catalog](SBS96_Trinucleotide_Context_Catalog.md)
@@ -410,3 +489,4 @@ var solution = selection.GetSelectedSolution();
 6. Brunet J-P., Tamayo P., Golub T.R., Mesirov J.P. (2004). Metagenes and molecular pattern discovery using matrix factorization. PNAS 101(12):4164–4169. https://doi.org/10.1073/pnas.0308531101
 7. Rousseeuw P.J. (1987). Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. J. Comput. Appl. Math. 20:53–65. https://doi.org/10.1016/0377-0427(87)90125-7
 8. Crouse D.F. (2016). On implementing 2D rectangular assignment algorithms. IEEE Transactions on Aerospace and Electronic Systems 52(4):1679–1696. https://doi.org/10.1109/TAES.2016.140952 ; SciPy `scipy/optimize/rectangular_lsap/rectangular_lsap.cpp`, v1.18.1
+9. Boutsidis C., Gallopoulos E. (2008). SVD based initialization: A head start for nonnegative matrix factorization. Pattern Recognition 41(4):1350–1362. https://doi.org/10.1016/j.patcog.2007.09.010

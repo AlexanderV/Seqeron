@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-26 |
 
 ## 1. Overview
 
@@ -52,6 +52,39 @@ must be non-negative because "negative contributions make no biological sense" [
 into proportions ("the weights W are normalized between 0 and 1" [2]). The cosine similarity between d and
 S·x is the reconstruction-quality measure; ≥ 0.95 indicates a successful reconstruction [1].
 
+### 2.3 Penalised Refit and Decomposition (SigProfilerAssignment)
+
+NNLS gives most signatures of a large reference set a small exposure. SigProfilerAssignment 1.1.6 therefore searches for a small composition
+that explains the sample nearly as well. `AssignSignatures` does this for the samples, `DecomposeSignatures` for the de-novo signatures of an
+extraction (each scaled to 5 000 mutations), and `DecomposeAndAssignSignatures` does what `sigProfilerExtractor()` does last:
+
+1. refit the samples to the de-novo signatures (initial penalty 0);
+2. decompose the de-novo signatures into the reference signatures, always with the penalties 0.05 and 0.01;
+3. refit the samples to the references found, the background signatures and the novel signatures.
+
+The error of a composition is e = ‖v − S·x‖ / ‖v‖ with the NNLS weights x of its signatures. The search:
+
+1. **First pass (samples only).** Start with the NNLS fit of all signatures. Remove the signature whose loss raises e least, as long as the rise is at most
+   `InitialRemovePenalty`. Add the background signatures to what is left. A decomposition starts with the background signatures alone.
+2. **Round.** Complete the composition with the background signatures and with all members of every connected group that it touches. For each signature that is not in the
+   composition: add it if e falls by more than `AddPenalty`; then remove signatures one by one, each time the one whose loss raises e least, while the rise is at most `RemovePenalty`. Background signatures are not removed.
+3. Keep the trial with the smallest e. Repeat with its composition while e falls.
+4. Scale the weights to the number of mutations and round them so that the sum is kept (`roundConserveSum`).
+
+A de-novo signature is **novel** unless the cosine similarity of its mixture is above `NovelSignatureThreshold` (0.8). The reference applies the same threshold to the cosine similarity that the
+composition had in the last round that ended with four signatures, if there was one.
+
+| `SignatureAssignmentOptions` | Default | SigProfilerAssignment / SigProfilerExtractor |
+|------------------------------|---------|-----------------------------------------------|
+| `AddPenalty`, `RemovePenalty`, `InitialRemovePenalty` | 0.05, 0.01, 0.05 | `nnls_add_penalty`, `nnls_remove_penalty`, `initial_remove_penalty` |
+| `NovelSignatureThreshold` | 0.8 | `new_signature_thresh_hold` |
+| `BackgroundSignatures` | SBS1, SBS5 | `add_background_signatures` |
+| `ConnectedSignatures` | SBS2/13, SBS7a–d, SBS10a/b, SBS17a/b | `connected_sigs` |
+| `ExcludedSignatures` | none | `exclude_signature_subgroups`; the caller lists the signatures, the library has no table of the subgroups |
+| `HinderedSignatures`, `HinderedSignaturePenalty` | none, 1.5 | mm9, mm10 and mm39: e is multiplied by 1.5 when the signature at position 1 or 16 (0-based) of the list is added. These positions are SBS2 and SBS11 in the COSMIC list, but other signatures in the shorter list of the last refit |
+
+All rules go by name. Signatures with other names are not affected.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -71,6 +104,8 @@ S·x is the reconstruction-quality measure; ≥ 0.95 indicates a successful reco
 | Objective | exact convex minimiser of ‖Sx−d‖², x≥0 [1][3] | iterative SSE reduction with a contribution threshold [2] |
 | Determinism | deterministic, reproducible | heuristic forward-selection [2]; implemented as `FitSignaturesGreedy` |
 
+The penalised refit of 2.3 lies between the two: exact NNLS for a composition, heuristic choice of the composition.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -81,6 +116,9 @@ S·x is the reconstruction-quality measure; ≥ 0.95 indicates a successful reco
 | `catalog` | `IReadOnlyList<double>` | required | observed catalog d | length = signature channel count; non-negative |
 | `signatures` | `IReadOnlyList<IReadOnlyList<double>>` | required | reference signatures S (one vector per signature) | ≥1 signature, equal-length, non-empty |
 | `exposures` | `IReadOnlyList<double>` | required | per-signature weights for reconstruction | count = signature count |
+| `countMatrix` | `IReadOnlyList<IReadOnlyList<double>>` | required (`AssignSignatures`, `DecomposeAndAssignSignatures`) | counts, one row per channel | as for `SelectRank` |
+| `signatures`, `references`, `deNovo` | `IReadOnlyList<NamedSignature>` | required (2.3) | signatures with names | ≥ 1, same channels, names differ (also between `deNovo` and `references`); a de-novo signature is not negative and sums to 1 (rejected below 1/5000) |
+| `options` | `SignatureAssignmentOptions?` | `null` = defaults of 2.3 | penalties and label rules | penalties ≥ 0 and finite, threshold in [0, 1] |
 
 ### 3.2 Output / Return Value
 
@@ -90,6 +128,9 @@ S·x is the reconstruction-quality measure; ≥ 0.95 indicates a successful reco
 | `NormalizedExposures` | `IReadOnlyList<double>` | exposures / Σexposures (sum 1 when Σ>0, else all 0) |
 | `Reconstruction` | `IReadOnlyList<double>` | S·x |
 | `ReconstructionCosineSimilarity` | `double` | cosine similarity of d and S·x |
+| `SignatureAttribution` | record | the three results of 2.3: `DeNovo`, `Decomposition`, `Decomposed` |
+| `SignatureDecompositionResult` | record | per de-novo signature the shares of the references in percent, whether it is novel, and the errors of the mixture (`De_Novo_map_to_COSMIC_*.csv`); `Signatures` = references found in the order given, then the novel ones |
+| `SignatureAssignment` | record | whole numbers of mutations per signature and sample (`*_Activities.txt`) and the fit of every sample (`*_Samples_Stats.txt`, `SampleFit` of ONCO-SIG-002 Appendix A) |
 
 ### 3.3 Preconditions and Validation
 
@@ -129,6 +170,7 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
 |-----------|------|-------|-------|
 | CosineSimilarity | O(n) | O(1) | n = vector length |
 | ReconstructCatalog | O(k·n) | O(n) | k signatures, n channels |
+| AssignSignatures, per sample | at most k² NNLS fits per round and k² in the first pass | O(k·n) | k = #signatures |
 | FitSignatures (NNLS) | O(k·n) per Householder/Givens update; ≤ min(n, k) passive columns, ≤ 3k secondary iterations | O(k·n) | k = #signatures, n = #channels |
 
 ## 5. Implementation Notes
@@ -137,7 +179,10 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
 
 **Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
-- `OncologyAnalyzer.CosineSimilarity(a, b)`: cosine similarity of two vectors.
+- `OncologyAnalyzer.CosineSimilarity(a, b)`: cosine similarity of two vectors. The values are not checked and not scaled, as in
+  SigProfilerExtractor `cos_sim`: a NaN or infinite component gives NaN (0.0 when the other vector is all zero), components above about 1e154
+  overflow when squared and give NaN, or 0.0 when the dot product stays finite, and a vector with all components below about 1e-162 counts as
+  all zero. `FitSignatures` and the other callers reject NaN and infinite input before they call it.
 - `OncologyAnalyzer.FitSignatures(catalog, signatures)`: NNLS refit → `SignatureFitResult`.
 - `OncologyAnalyzer.ReconstructCatalog(signatures, exposures)`: S·x.
 - `OncologyAnalyzer.SolveNonNegativeLeastSquares(double[,] A, double[] b, int maxIterations = 0)` (internal):
@@ -146,9 +191,17 @@ reference default 3·k; exceeding it throws `InvalidOperationException` (referen
   label-keyed overloads) → `GreedySignatureFitResult`.
 - `OncologyAnalyzer.FitSignatures(catalog, signatures, order)` and the label-keyed overloads of
   `NormalizeToTrinucleotideFrequencies` / `FitSignaturesGreedy` (`OncologyAnalyzer.SignatureCatalogs.cs`): the same
-  fits on a catalog keyed by channel label, so that catalog → normalisation → fit needs no conversion.
+  fits on a catalog keyed by channel label.
+- `OncologyAnalyzer.FitSignatures(catalog, columns)`, `FitSignaturesGreedy(counts, columns, ...)`,
+  `DecomposeAndAssignSignatures(catalogs, deNovo, references, options)` with `LabelledSignatureColumn` (F176): catalog
+  and signatures both have labels, e.g. those of `ReadSignatureMatrix`. The channels are aligned by label; a label that
+  one side does not have is an `ArgumentException`. The channel vectors in the results are in ordinal order of the
+  labels, for `FitSignaturesGreedy` in the order of `EnumerateSbs96Channels`.
 - `OncologyAnalyzer.RefitExposures(catalog, signatures, refit, fitOptions)`: the sigminer fits (sum-constrained,
   likelihood, likelihood-ratio), documented with ONCO-SIG-003.
+- `OncologyAnalyzer.DecomposeAndAssignSignatures(countMatrix, deNovo, references, options)`, `DecomposeSignatures(deNovo, references, options)`,
+  `AssignSignatures(countMatrix, signatures, options)`, `NameDeNovoSignatures(signatures, prefix)`: the algorithm of 2.3, in
+  [OncologyAnalyzer.SignatureDecomposition.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SignatureDecomposition.cs).
 
 ### 5.2 Current Behavior
 
@@ -185,8 +238,26 @@ applicable** to this unit.
   overload; an empty candidate set after filtering throws `InvalidOperationException` (R raises an index error); the 78-channel DBS
   rule (`tri.counts.method` forced to default) is not needed because the library normalises SBS-96 only.
 
+**SigProfilerAssignment 1.1.6 `spa_analyze` with `denovo_refit_option` and `decompose_fit_option` (2.3):**
+
+- Port of `signature_decomposition`, `process_sample`, `add_signatures`, `remove_all_single_signatures`, `add_remove_signatures` and `roundConserveSum` for SBS signatures.
+- Compared with the unmodified `spa_analyze()` on 3 000 random cases (mixtures of COSMIC v3.4 or artificial signatures, all options): 9 158 decompositions and 17 912 refitted samples. The
+  signatures and the novel ones are the same in all of them. In 8 decompositions the shares differ by at most 0.02 points and in 3 samples one mutation is with another signature (next point).
+- Two trials of a round can end with the same composition, one by adding and one by adding and removing, and then have equal errors but different rounding. The first trial counts; the reference
+  goes through a Python `set`, whose order is not always ascending.
+- Kept from the reference: when the first pass leaves nothing to add, the exposures of that pass are cut to whole numbers instead of rounded, so their sum can be below the number of mutations;
+  a background signature is recognised by its exposure while signatures are removed, so another signature with the same exposure can be protected in its place.
+- Counts that are not whole numbers: when a total ends in .5, the last bit of a sum decides to which side it is rounded, and the exposures can differ by a mutation or by the choice of a signature. The
+  reference itself stops with `Mutation count not conserved` in 69 of 150 random cases with such totals; in the others 17 of 372 samples differ.
+- Results where the reference stops with an error: a sample without mutations, or without a channel in common with the signatures, has exposures of 0; a reference without a channel in common with a de-novo signature
+  is passed over; when all references are background signatures, their fit is the composition.
+- A novel signature that is called SBS1 or SBS5 is no background signature in the last refit. The reference treats it as one, but only if the other of the two is among the references found.
+- For a novel signature the table of the reference shows only the signature itself with errors of 0; `SignatureDecomposition` has the composition that did not suffice.
+
 **Not implemented here:**
 
+- The rules of SigProfilerAssignment for DBS, ID, CNV and SV signatures, `cosmic_fit` (a refit to all references without extraction; `AssignSignatures` with the references is the same search, but its defaults
+  were not compared with `cosmic_fit`), the assignment of single mutations (`Decomposed_Mutation_Probabilities`) and the plots.
 - Bootstrap confidence intervals and de novo NMF extraction are separate units (`BootstrapExposures` ONCO-SIG-003 and
   `ExtractSignatures` ONCO-SIG-002 Appendix A, both implemented in this assembly); they are not part of `FitSignatures`.
 
@@ -207,6 +278,9 @@ applicable** to this unit.
 | null / empty / dimension mismatch | `ArgumentNullException` / `ArgumentException` | input validation |
 
 ### 6.2 Limitations
+
+The penalised search is a heuristic; it can miss the best small composition. The penalties apply to the error relative to the sample, so in a sample with few mutations noise can make
+a signature worth adding.
 
 Reference signatures must be supplied by the caller (not bundled). The NNLS solver targets small signature
 counts (dense k×n working copy); it is not tuned for thousands of signatures. Collinear signatures make the
@@ -234,6 +308,7 @@ var fit = OncologyAnalyzer.FitSignatures(catalog, signatures);
 
 - Tests: [OncologyAnalyzer_FitSignatures_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FitSignatures_Tests.cs) — covers INV-01..INV-07
 - Tests: [OncologyAnalyzer_GreedyFit_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_GreedyFit_Tests.cs) — the 249 fits of the real deconstructSigs R functions
+- Tests: [OncologyAnalyzer_SignatureDecomposition_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureDecomposition_Tests.cs) — 2.3 against the executed `spa_analyze()`
 - Tests: [OncologyAnalyzer_SignatureChainOracle_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SignatureChainOracle_Tests.cs) — the refit inside the chain, against scipy `nnls` and sigminer `sig_fit`
 - Evidence: [ONCO-SIG-002-Evidence.md](../../../docs/Evidence/ONCO-SIG-002-Evidence.md)
 - Related algorithms: [SBS96 Trinucleotide Context Catalog](./SBS96_Trinucleotide_Context_Catalog.md)

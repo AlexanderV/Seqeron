@@ -14,7 +14,7 @@ ONCO-FUSION-001 is a candidate gene-fusion *caller*: it consumes already-grouped
 candidates with per-class supporting-read counts (Arriba schema: split_reads1, split_reads2,
 discordant_mates) and applies the STAR-Fusion minimum-support decision rule to report passing
 fusions, ordered by abundance, with a codon-phase reading-frame annotation. Raw-BAM chimeric-read
-extraction is explicitly out of scope (separate unit). This is a deterministic rule, not a
+extraction is explicitly out of scope (separate unit). **[outdated]** `ReadArribaChimericAlignments` and `ReadStarChimericJunctions` read the output of STAR (F91, F97). This is a deterministic rule, not a
 statistical model, so every threshold and formula has an exact sourced expected value.
 
 ## Stage A — Description
@@ -83,7 +83,7 @@ biologically correct by literature.
 
 None substantive. The unit honestly documents two assumptions (candidate-level counts rather
 than raw BAM; codon-phase in-frame test does not scan for premature stop codons — Arriba's
-"stop-codon" value is out of scope, requiring transcript reconstruction). Both are source-grounded
+"stop-codon" value is out of scope, requiring transcript reconstruction **[outdated]**, F17 and F93). Both are source-grounded
 and explicitly recorded. Stage A PASS.
 
 ## Stage B — Implementation
@@ -146,7 +146,7 @@ None. No code or test change was required.
 - **Test-quality gate: PASS.**
 - **End-state: ✅ CLEAN** — no defect found; algorithm fully functional.
 - Note (not a defect): premature-stop-codon ("stop-codon" reading_frame) detection is deliberately
-  deferred to the transcript-reconstruction unit (ONCO-FUSION-003); documented as an assumption. **[outdated]** `DetectFusions` returns `StopCodon`.
+  deferred to the transcript-reconstruction unit (ONCO-FUSION-003); documented as an assumption. **[outdated]** `DetectFusions` returns `StopCodon`, and `RunArriba` assembles the transcript from the reads (F93).
 
 ## Re-review B23 (2026-12-23) — supersedes the 2026-06-16 verdicts
 
@@ -155,11 +155,32 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`; sources and or
 - Stage A: ❌ → fixed. The "junction ≥ 1 ⇒ total ≥ 2, else spanning ≥ 5" rule above is not what STAR-Fusion does: the driver passes `--min_junction_reads 1`, so a candidate without junction reads is always dropped at the defaults, and the floor of 5 acts only when `MinJunctionReads = 0`. **The row CD74–ROS1 (0, 0, 5) "DETECTED" above is therefore wrong at default settings.** Ordering is by score (4J + S, halved for a non-reference splice), not by total support.
 - Stage B: ❌ → fixed. `DetectFusions` now follows the STAR-Fusion driver from end to end: sort, merge neighbouring non-reference splices, support filter, best isoform per breakpoint, read-assignment EM, minor-isoform removal, paralog (blast) filter, promiscuity, FFPM, annotation filter, RT-artifact filter, minimum FFPM (F15–F17, F22–F33). The original Perl subs were executed on random candidate sets and the ordered outputs, with scores, are locked in tests.
 - Reading frame: the peptide decides when it is given (`is_in_frame`, F17). Without a peptide the site table and the numbers of coding bases are tested first and the modulo-3 rule last, also when no site is known (F34, F55; ordered rules in `Fusion_Gene_Detection.md` 2.2). The compiled Arriba code was executed on 11 994 synthetic fusions (`gen5.py`, seeds 3 to 5).
-- The Arriba event, read and coverage filters are available as separate methods (F42–F54); the triage table is `Fusion_Gene_Detection.md` 5.5.
-- Default behaviour changed: non-reference splices with fewer than 3 junction reads, candidates with S = 0 and no large-anchor information, and HLA / IG–IG / chrM pairs, are dropped, as in the tool. Paralog, FFPM and gene-span rules act only when the caller supplies their data.
+- The Arriba event, read and coverage filters are available as separate methods (F42–F54) and, since round 2, as the whole program `RunArriba` (F92, next section); the triage table is `Fusion_Gene_Detection.md` 5.5.
+- Default behaviour of `DetectFusions` changed: non-reference splices with fewer than 3 junction reads, candidates with S = 0 and no large-anchor information, and HLA / IG–IG / chrM pairs, are dropped, as in the tool. Paralog, FFPM and gene-span rules act only when their data are given; `PredictStarFusionCandidates` (F97) takes FFPM and spans from the junction file and the gene models.
 - Audit round 2 (WP16):
   - Read counts whose sum exceeds `int` raise an `ArgumentException` that names the pair; before, the sum became negative and the call was dropped silently (F81).
   - A gene without a stored span raises an `ArgumentException` when the promiscuity or paralog rule needs the span; `Gene_overlap_check.pm` aborts there too. Before, the gene was left out of the locus count, so that a promiscuous partner passed, or counted as not overlapping (F80).
   - `default(FusionFilterOptions)` counts as "no options given"; before, it switched off almost every filter. `default(FusionDetectionThresholds)` stays 0 / 0 / 0 (F82).
   - Every call carries its candidate, so the table `fusion_predictions.tsv` can be written from the calls alone; compared with the table that the original scripts wrote for 12 random inputs (F84).
   - The generators and harnesses of all stored oracles run from the repository (`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md`, F85).
+
+## Rounds 2 to 4 of the B23 review (2026-12-24 to 2026-12-26)
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`, which has the numbers of cases and mutants of every package.
+
+| Added or corrected | Findings | Evidence: executed originals against the library |
+|---|---|---|
+| Last three stages of Arriba: genomic support, confidence, mismappers | F58–F60 (WP12) | Compiled Arriba v2.5.1, 5 103 cases, 0 differences |
+| The stages share one state: read lists of merged duplications, exonic reads, soft-masked bases | F73–F78 (WP15) | 700 cases in the order of `main()`, 8 627 489 values; before 244 971 (upper case) to 2 401 228 of them differed, now 0 |
+| `find_fusions` and everything before it; `ReadArribaChimericAlignments`; `RunArriba` from SAM records to the list of events | F87–F92 (WP17, WP18) | 9 000 cases with 34 074 134 values and 6 001 whole runs with 33 204 303 values, 0 differences |
+| `fusions.tsv`, `fusions.discarded.tsv`, tags, fusion transcript and peptide from the reads | F93–F96 (WP19) | 1 800 whole runs, 8 113 801 values, 0 differences |
+| STAR-Fusion from `Chimeric.out.junction` to the candidates; score of candidates without junction reads | F97–F99 (WP20) | Unmodified Perl scripts, 3 999 cases, 6 202 449 values, 0 differences |
+| Strand of a partner, isoform and domains by the predicted strand | F100–F102, F128–F131 (WP25, WP26) | 3 300 whole runs with 16 169 224 values; 1 500 after the refactoring, 0 differences |
+| Limits of the mismatch filter, transcripts above 3 Mb, order of contigs, attribute names | F139–F145 (WP28) | 1 750 whole runs, 6 668 309 values: 18 differed in 8 cases; 7 of the cases are F152, one is a tie that `std::sort` leaves open |
+| Tables, annotations and coding effects of STAR-Fusion | F146–F151 (WP29) | 2 000 annotation cases, 3 differ (one gene identifier on `chr9` and `9`); 13 107 best and 25 171 single coding effects, 0 differences |
+| Repeated and overlapping exons, option `-G`, domain file; `ArribaScripts`; fusions by cell | F152–F158 (WP30) | 460 irregular annotations with 1 779 983 values and 300 cases of each script, 0 differences |
+| Second use of the alignments of a reader is refused; checked limits of the virus table; abridged table by cell; columns of the Pfam table as Perl counts them | F173, F175, F177, F178 (WP33) | 16 stored cases of `starF_partition_final_by_sc.pl` followed by `column_exclusions.pl` and 10 lines read by `parse_pfam`, 0 differences; the other two are contract |
+
+- Not covered: the aligners (STAR, BLAST) with `run_arriba_on_prealigned_bam.sh`, `draw_fusions.R`, FusionInspector, and the figures; BAM and CRAM files are not read. All comparisons but EML4–ALK use generated input, no sequencing data of a tumour.
+- Documented deviations: `Fusion_Gene_Detection.md` 5.4 (rows 1 to 23) and 5.5.
+- **Verdict after round 4:** Stage A ✅, Stage B ✅ for the scope above. The unit covers both programs from their input files to their result files.

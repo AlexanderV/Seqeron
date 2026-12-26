@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the unmodified scripts for the results of Arriba v2.5.1 (directory scripts) and STAR-Fusion (util/sc) on random input.
+"""Runs the unmodified scripts for the results of Arriba v2.5.1 (directory scripts) and STAR-Fusion (util) on random input.
 
 usage: python3 -I fusion_scripts_oracle.py <arriba/scripts> <STAR-Fusion> <work directory> [cases of each kind] [seed] | gzip -9n > fusion_scripts_oracle.jsonl.gz
 
@@ -7,7 +7,7 @@ One JSON object per line. Needs bash, awk, samtools and perl.
   table   fusions.tsv, GTF file and genome -> annotate_exon_numbers.sh, convert_fusions_to_vcf.sh (without and with the exon numbers)
   virus   SAM file and environment variables -> quantify_virus_expression.sh (without and with BAM index, both must agree); "headerLines": lines of the header that the script counts as mapped reads
   reads   SAM file and fusions.tsv -> extract_fusion-supporting_alignments.sh, the records of each BAM file
-  cells   fusion_predictions.tsv -> starF_partition_final_by_sc.pl; the order of cells and reads is random in the original, here both are sorted (stable, by byte)
+  cells   fusion_predictions.tsv -> starF_partition_final_by_sc.pl ("cells"), then column_exclusions.pl JunctionReads,SpanningFrags ("abridged"), as STAR-Fusion runs them; the order of cells and reads is random in the original, here both are sorted (stable, by byte)
 All coordinates of the kind "table" have three digits, because annotate_exon_numbers.sh compares them as text.
 """
 import json, os, random, shutil, subprocess, sys
@@ -210,13 +210,16 @@ def cells_case(r, number):
         table.append("\t".join(values.get(c, "v%d" % i) for c in columns))
     write("table.tsv", table)
     result = run("perl", os.path.join(star, "util/sc/starF_partition_final_by_sc.pl"), "table.tsv").split("\n")[:-1]
+    write("deconvolved.tsv", result)
+    abridged = run("perl", os.path.join(star, "util/column_exclusions.pl"), "deconvolved.tsv", "JunctionReads,SpanningFrags").split("\n")[:-1]
     header = result[0].split("\t")
     lists = [header.index("JunctionReads"), header.index("SpanningFrags")]
     lines = [line.split("\t") for line in result[1:]]
     for line in lines:
         for column in lists:
             line[column] = ",".join(sorted(line[column].split(",")))
-    return {"table": table, "cells": ["\t".join(line) for line in [header] + sorted(lines, key=lambda line: line[1].encode())]}
+    return {"table": table, "cells": ["\t".join(line) for line in [header] + sorted(lines, key=lambda line: line[1].encode())],
+            "abridged": abridged[:1] + sorted(abridged[1:], key=lambda line: line.split("\t")[1].encode())}
 
 
 if os.path.exists(work):

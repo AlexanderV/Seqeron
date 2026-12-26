@@ -254,6 +254,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `bedgraph_operate` | A | MACS3 bdgopt multiply/add/max/min/p2q | `EpigeneticsAnalyzer.OperateBedGraph` |
 | `combine_bedgraph_replicates` | A | MACS3 cmbreps fisher/max/mean | `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | `differential_peaks` | A | MACS3 bdgdiff differential regions | `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| `call_variants_in_peaks` | A | MACS3 callvar (--fermi off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
 | `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |

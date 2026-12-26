@@ -16,9 +16,11 @@ Parse SAM text (SAMv1): header lines, @SQ reference dictionary, and alignment re
 
 Parses SAM text (SAMv1 specification): header lines, the `@SQ` reference dictionary and the alignment records with the 11 mandatory fields and optional `TAG:TYPE:VALUE` fields. Values are as written (POS/PNEXT 1-based, `*` = unavailable, RNEXT `=` = same as RNAME). Every header and returned alignment line is validated; a violation is an error naming the line. BAM is not read.
 
+In the C# API `SequenceIO.ReadSam` and `SequenceIO.ParseSam` read the records from the reader while they are enumerated, so they can be enumerated once; a second enumeration throws `InvalidOperationException`, `ToList()` keeps the records.
+
 ## Core Documentation Reference
 
-- Source: [SequenceIO.Sam.cs#L197](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197)
+- Source: [SequenceIO.Sam.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L209)
 
 ## Input Schema
 

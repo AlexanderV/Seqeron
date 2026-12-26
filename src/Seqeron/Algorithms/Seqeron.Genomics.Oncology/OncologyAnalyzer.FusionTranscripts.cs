@@ -376,6 +376,21 @@ public static partial class OncologyAnalyzer
         /// </summary>
         public FusionBreakpoint CdsBreakpoint =>
             Breakpoint with { FivePrimeCodingBases = FivePrimeCdsLength, ThreePrimeStartPhase = ThreePrimeCdsOffset };
+
+        /// <summary>
+        /// The exon bases of the 5' transcript up to the breakpoint, UTRs included (AGFusion <c>cdna_5prime</c>). <see langword="null"/> without reference sequence or when a breakpoint lies outside its transcript.
+        /// </summary>
+        public string? RetainedFivePrimeCdna { get; init; }
+
+        /// <summary>The exon bases of the 3' transcript from the breakpoint on (AGFusion <c>cdna_3prime</c>); <see langword="null"/> as <see cref="RetainedFivePrimeCdna"/>.</summary>
+        public string? RetainedThreePrimeCdna { get; init; }
+
+        /// <summary>
+        /// The spliced fusion transcript, which AGFusion writes to <c>*_cdna.fa</c>, also without coding potential: <see cref="RetainedFivePrimeCdna"/> and <see cref="RetainedThreePrimeCdna"/>. A breakpoint in an intron adds
+        /// no intron bases, and <see cref="FusionTranscriptOptions.NonTemplateBases"/> are not part of it. The base at a breakpoint is always retained, as in <see cref="FivePrimeCds"/> and <see cref="ThreePrimeCds"/>; AGFusion
+        /// drops it when it is the first base of a 5' exon or the last base of a 3' exon.
+        /// </summary>
+        public string? FusionCdna => RetainedFivePrimeCdna is null ? null : RetainedFivePrimeCdna + RetainedThreePrimeCdna;
     }
 
     /// <summary>Result of <see cref="ResolveFusionTranscripts(FusionGeneAnnotation, FusionGene, FusionGenomicBreakpoint, FusionGene, FusionGenomicBreakpoint, FusionTranscriptOptions)"/>.</summary>
@@ -1371,6 +1386,11 @@ public static partial class OncologyAnalyzer
             && CodingPotential[(int)side5.Location][(int)side3.Location] == '1';
         var pair = new FusionTranscriptPair(side5.Transcript, side3.Transcript, breakpoint, CallFrame(side5, breakpoint, peptide), peptide,
             side5.Location, side3.Location, codingPotential, (int)side5.CdsJunction, (int)side3.CdsJunction, side5.Cds, side3.Cds, null);
+        if (side5.RetainedCdna is { } cdna5 && side3.RetainedCdna is { } cdna3)
+        {
+            pair = pair with { RetainedFivePrimeCdna = cdna5, RetainedThreePrimeCdna = cdna3 };
+        }
+
         return codingPotential && pair.FivePrimeCds is { } cds5 && pair.ThreePrimeCds is { } cds3
             ? pair with { Protein = PredictFusionProtein(pair.CdsBreakpoint, (cds5, cds3)) }
             : pair;
@@ -1515,6 +1535,12 @@ public static partial class OncologyAnalyzer
             CdsJunction = cdsWithStop.Sum(c => Overlap(c, (long.MinValue, isFivePrime ? _breakpoint : _breakpoint - 1)));
             HasCompleteCodingAnnotation = transcript.HasStartCodon == true && transcript.StopCodon.Count > 0 && _coding.Length > 0;
             Location = ClassifyAgFusionLocation(cdsWithStop);
+            if (Bases is { Sequence: var bases } && Location != FusionJunctionLocation.OutsideTranscript)
+            {
+                // Bases holds the exons up to the breakpoint, then intron bases (5'), or intron bases, then the exons behind it (3').
+                int exonic = (int)_exons.Sum(e => Overlap(e, isFivePrime ? (long.MinValue, _breakpoint) : (_breakpoint, long.MaxValue)));
+                RetainedCdna = isFivePrime ? bases[..exonic] : bases[^exonic..];
+            }
         }
 
         public FusionTranscript Transcript { get; }
@@ -1543,6 +1569,9 @@ public static partial class OncologyAnalyzer
         /// <summary>Transcribed bases (sense strand) with their sense coordinate; null without reference sequence.</summary>
         public (string Sequence, long[] Positions)? Bases { get; }
         public string? Cds { get; }
+
+        /// <summary>The exon bases of the transcript in the fusion; null without reference sequence or when the breakpoint lies outside the transcript.</summary>
+        public string? RetainedCdna { get; }
 
         /// <summary>
         /// The three genome bases at the CDS start read ATG (Arriba does not splice them); without reference sequence: a start codon is not

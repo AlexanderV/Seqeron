@@ -11,6 +11,7 @@
   <ItemGroup>
     <None Include="CollinearityChainer.LICENSE.md" Pack="true" PackagePath="licenses/" />
     <None Include="CopyNumberMath.LICENSE.md" Pack="true" PackagePath="licenses/" />
+    <None Include="NumPy.LICENSE.md" Pack="true" PackagePath="licenses/" />
     <None Include="Apache-2.0.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 

@@ -438,5 +438,18 @@ public class OncologyAnalyzer_StarFusionOutput_Tests
         Assert.Throws<FormatException>(() => OncologyAnalyzer.ReadPfamDomainTable([Line.Replace(" 126 ", " x ", StringComparison.Ordinal)]));
     }
 
+    /// <summary>Expected: <c>parse_pfam</c> of <c>index_pfam_domain_info.pl</c>, executed on the same lines. Perl's <c>split</c> drops empty fields at the end of a line, but keeps the one before leading white space.</summary>
+    [Test]
+    public void ReadPfamDomainTable_CountsTheColumnsAsPerlDoes()
+    {
+        const string Columns21 = "SH2 PF00017.27 77 T1 - 158 3.8e-42 142.7 0.0 1 1 2.8e-46 4.5e-42 142.4 0.0 1 115 12 126 9 122", Columns22 = Columns21 + " 0.99";
+        string withoutWord = string.Join(' ', Enumerable.Repeat("-", 22));
+        IReadOnlyDictionary<string, IReadOnlyList<PfamHit>> domains = OncologyAnalyzer.ReadPfamDomainTable(
+            [Columns22, Columns21, Columns21 + " ", Columns21 + " \t  ", " " + Columns21, " " + Columns22.Replace("SH2", "LEAD", StringComparison.Ordinal), withoutWord, Columns22 + "  ", "\t" + Columns21.Replace("T1", "T9", StringComparison.Ordinal) + " \t", "   #" + Columns22]);
+        Assert.That(domains.Keys, Is.EquivalentTo(new[] { "T1", "77" }));
+        Assert.That(domains["T1"], Is.EqualTo(new[] { new PfamHit("SH2", 12, 126, "2.8e-46"), new PfamHit("SH2", 12, 126, "2.8e-46") }));
+        Assert.That(domains["77"], Is.EqualTo(Enumerable.Repeat(new PfamHit("", 115, 12, "1"), 4)));
+    }
+
     #endregion
 }

@@ -105,6 +105,7 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_commands_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
@@ -599,6 +600,8 @@
     <EmbeddedResource Include="TestData\Oncology\starfusion_eml4_alk_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_coding_effect_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\sigprofiler_selectrank_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_assignment_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_nndsvd_oracle.jsonl.gz" />
     <!-- ONCO-SIG-003 (B23 WP23): the unmodified bootstrap functions of MSA run_NNLS.py, sig_fit / sig_fit_bootstrap of sigminer 2.4.1, and
          NumPy 2.5.3 / R 4.3.3 random numbers; see the README of the directory. -->
     <EmbeddedResource Include="TestData\Oncology\msa_bootstrap_oracle.jsonl.gz" />
