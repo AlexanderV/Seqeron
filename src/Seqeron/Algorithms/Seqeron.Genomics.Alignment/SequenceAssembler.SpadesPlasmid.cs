@@ -99,9 +99,10 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// <c>ConnectedComponentCounter::CalculateComponents</c>: the connected component of every edge (conjugates and edges sharing a vertex are connected), numbered by decreasing total edge length of the
-    /// component; components of equal length in reverse order of discovery (ascending edge id).
+    /// component; components of equal length in reverse order of discovery. Discovery follows <c>ConstEdgeBegin</c>: the outgoing edges (by id) of every vertex in vertex order
+    /// (<paramref name="vertexPositions"/>, the reference vertex ids; without them ascending edge id).
     /// </summary>
-    internal static IReadOnlyDictionary<int, int> SpadesConnectedComponents(IReadOnlyList<SpadesGraphEdge> edges)
+    internal static IReadOnlyDictionary<int, int> SpadesConnectedComponents(IReadOnlyList<SpadesGraphEdge> edges, IReadOnlyDictionary<string, int>? vertexPositions = null)
     {
         var byId = edges.ToDictionary(e => e.Id);
         var atVertex = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -123,7 +124,7 @@ public static partial class SequenceAssembler
 
         var found = new Dictionary<int, int>();
         var sizes = new List<(long Length, int Component)>();
-        foreach (var first in edges.OrderBy(e => e.Id))
+        foreach (var first in edges.OrderBy(e => vertexPositions?.GetValueOrDefault(Ends(e).Start, int.MaxValue) ?? 0).ThenBy(e => e.Id))
         {
             if (found.ContainsKey(first.Id)) continue;
             int component = sizes.Count;
@@ -214,8 +215,13 @@ public static partial class SequenceAssembler
 
         private int VertexCount() => VertexStrings().Count();
 
-        /// <summary><c>ChromosomeRemover::CompressAll</c>: every vertex (both strands) in id order; vertices without edges are already gone.</summary>
-        private void PlasmidCompressAll() => CompressVertices(InIdOrder(VertexStrings()));
+        /// <summary><c>ChromosomeRemover::CompressAll</c>: <c>Graph::CompressVertex</c> (the edge pair at the vertex, not the longest path of <c>Compressor</c>) of every vertex, both strands, in id order;
+        /// vertices without edges are already gone.</summary>
+        private void PlasmidCompressAll()
+        {
+            foreach (string v in InIdOrder(VertexStrings()))
+                Compress(v);
+        }
 
         private void PlasmidSimplify()
         {

@@ -116,6 +116,7 @@ public static partial class SequenceAssembler
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
+            if (_edges.Count == 0) return new List<SpadesContigPath>();        // nothing to map on (--plasmid can remove every edge)
             var deGraph = new SpadesDeGraph(PairInfoEdges());
             var result = new List<SpadesContigPath>();
             foreach (string contig in contigs)

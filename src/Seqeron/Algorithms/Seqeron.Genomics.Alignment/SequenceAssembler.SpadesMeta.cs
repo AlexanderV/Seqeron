@@ -79,6 +79,10 @@ public static partial class SequenceAssembler
             : main;
     }
 
+    /// <summary>The BayesHammer options of <paramref name="mode"/>: <c>spades.py</c> sets <c>count_filter_singletons</c> for <c>--meta</c> (<c>options_parser.py</c>).</summary>
+    private static BayesHammerOptions? SpadesHammerOptionsFor(SpadesAssemblyMode mode, BayesHammerOptions? options)
+        => mode == SpadesAssemblyMode.Meta ? (options ?? new BayesHammerOptions()) with { FilterSingletons = true } : options;
+
     /// <summary>
     /// The input restrictions of <c>spades.py --meta</c> / <c>MetaCompatibleLibraries</c>: exactly one paired-end library (its own single reads included), optionally one PacBio or Nanopore library;
     /// no <c>--careful</c>, <c>--mismatch-correction</c> or <c>--cov-cutoff</c>.

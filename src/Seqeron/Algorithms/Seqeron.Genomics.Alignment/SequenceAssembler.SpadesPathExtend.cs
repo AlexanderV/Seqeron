@@ -269,7 +269,7 @@ public static partial class SequenceAssembler
         // --plasmid (PathExtendLauncher, IsPlasmidPipeline / cfg.pd): no single-read, contig or long-read extenders, no main unique-edge storage, full unrolling of short loops
         bool plasmid = pairInfo.ChromosomeRemoval != null;
         var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges), pairInfo.VertexPositions) { PlasmidFullLoops = plasmid };
-        var components = plasmid ? SpadesConnectedComponents(pairInfo.Edges) : null;
+        var components = plasmid ? SpadesConnectedComponents(pairInfo.Edges, pairInfo.VertexPositions) : null;
         double covSum = 0.0, lenSum = 0.0;
         foreach (int e in g.Edges) { covSum += g.Coverage(e) * g.Length(e); lenSum += g.Length(e); }
         double avgCoverage = covSum / lenSum;

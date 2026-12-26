@@ -179,7 +179,7 @@ public static partial class SequenceAssembler
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllPaddedReads();
+        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
         var raw = mode == SpadesAssemblyMode.Isolate ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
         return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, null, raw);
     }
@@ -231,7 +231,7 @@ public static partial class SequenceAssembler
         if (mode == SpadesAssemblyMode.Isolate)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
 
-        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
+        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, SpadesHammerOptionsFor(mode, hammerOptions));
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
         var all = corrected.GetAllPaddedReads();
@@ -286,7 +286,7 @@ public static partial class SequenceAssembler
 
         var all = new List<string>();
         var paired = new List<SpadesPairedLibrary>();
-        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
+        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), SpadesHammerOptionsFor(mode, hammerOptions));
         for (int i = 0; i < libraries.Count; i++)
         {
             int start = all.Count, n = corrected[i].LeftReads.Count;
