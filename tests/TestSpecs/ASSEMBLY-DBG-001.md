@@ -1019,3 +1019,69 @@ Oracle: `tools/review/oracles/B10/spades_r32a_hammer_reads_real.py` (installed s
 | `UnknownKmerOrder_Throws` | an undefined `BayesHammerKmerOrder` is rejected |
 
 `SequenceAssembler_DeBruijnSpadesR30a_Tests.CorrectedCareful_RealBinaryRows_ContigsAreEqual` now also holds the former misses 120, 135, 148, 151; `TrimmedEnds_AreRemoved_AndNonAcgtIsN` asserts the reference trimming. `bayeshammer_oracle.py` (143 rows) carries the same numbering and trimming. MCP: `CorrectReadsBayesHammer_Binding_KmerOrderAndFastq`.
+
+## R33d tests (2026-12-25): SPAdes incoming-edge order (F3120-F3122)
+
+| Test (`SequenceAssembler_SpadesIncomingOrder_Tests`) | Asserts |
+|---|---|
+| `IncomingEdges_AreOrderedByConjugateId_OutgoingEdgesById` | incoming by conjugate id (2, 3, 1 for ids 1, 2, 3 with conjugates 13, 11, 12), outgoing by id (`graph_core.hpp`) |
+| `ProcessPaths_EqualDistanceAndCoverage_VisitsPathsInConjugateIdOrder` | equal-distance, equal-coverage paths are reported in the conjugate order |
+
+## R33c tests (2026-12-25): bwa aln / samse / sampe, bwa index files, FASTA / FASTQ / BAM input, @PG (F3080-F3084)
+
+| Test | Asserts |
+|---|---|
+| `BwaAln_Tests.IndexAlnSamseSampe_MatchRealBwaByteForByte` | 54 frozen cases of the real bwa 0.7.17 (of 56; 2 where bwa itself fails): `.amb .ann .bwt .pac .sa` and `.sai` byte for byte, every SAM and header line unchanged |
+| `BwaAln_Tests.AlignAlnSamse_WritesTheOptionalFieldsOfBwa_AndCanOmitThem` | hand row: tags of `samse`, `@PG` with and without `CL`, `OmitOptionalFields`, `OmitProgramLine` |
+| `BwaAln_Tests.ReadReads_ReadsFastaAndGzipFastq_AndRefusesOtherFiles` | canonical parsers, gzip, comment kept, non-FASTX refused |
+| `BwaAln_Tests.Sampe_RefusesPairsWithDifferentNamesOrCounts_AndForeignSai` | error paths |
+| `BwaAlnToolTests` (MCP) | `bwa_index`, `bwa_aln` single / paired, file inputs of `bwa_mem` and `bwa_bwasw` |
+
+## R34a tests (2026-12-26): spades.py --plasmid (F3200-F3204)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR34a_Tests.Plasmid_RealBinaryRows_HeadersSequencesAndOrderEqual` | real `spades.py --plasmid` rows (`spades_r34a_plasmid_real.jsonl.gz`): headers, sequences and order of `contigs.fasta` / `scaffolds.fasta`, k list |
+| `SequenceAssembler_DeBruijnSpadesR34a_Tests` rule tests | plasmid k list; a closed circle below 150000 is kept while a linear chromosome is removed; component ranking; `Plasmid` mode of `AssembleDeBruijnSpades` equals the named result; default mode unchanged and without component ids |
+| `SpadesPlasmidTests` (MCP) | `mode: plasmid`, `componentId`, `name`, `chromosomeCoverage`; omitted outside the mode |
+
+
+
+## R34b - metaSPAdes (`SpadesAssemblyMode.Meta`, F3300-F3309)
+
+Fixture: `SequenceAssembler_SpadesMeta_R34b_Tests` (+ `R34bSpadesMetaToolsTests` in the MCP project).
+
+| ID | Case | Expectation |
+|----|------|-------------|
+| META-07 | rows `fork900`, `fork903` (edge above 8000, 200 bp repeat, two continuations) | meta preset `MaxRepeatLength` = `int.MaxValue` (no `RemoveContradictional`); with 8000 passed explicitly the contigs differ from real (F3630) |
+| META-01 | 18 real-output rows (assembler, `--disable-rr`, `-s`, `--pacbio`, full pipeline with BayesHammer) | `before_rr`, `first_pe_contigs`, `contigs`, `scaffolds` equal as canonical multisets (hammer row: contigs; disable-rr: no first phase) |
+| META-02 | `AssembleDeBruijnSpades(mode: Meta)` | the real `contigs.fasta` |
+| META-03 | reads of 250 bases | k list 21,33,55 |
+| META-04 | no / two paired libraries, careful, mismatch correction, cov-cutoff, trusted contigs | `ArgumentException` |
+| META-05 | presets of simplification, pair info, path extension | the values of `meta_mode.info`; Default mode unchanged |
+| META-06 | MCP `mode: meta` | equals the core; meta pair-info defaults apply; refusals surface |
+
+## R34d: BayesHammer singleton filter (F3600)
+
+`Unit/Alignment/SequenceAssembler_BayesHammerSingletonFilter_R34d_Tests.cs`, corpus `spades_r34d_hammer_filter_real.jsonl.gz` (real `spades-hammer` 3.15.5, 9 datasets, 4 of them over-filling the filter).
+
+| ID | Test | Invariant |
+|---|---|---|
+| R34d-1 | `DefaultFilter_EqualsRealHammer_ReadsAndIndexedKmers` | default filter: corrected FASTQ records and indexed k-mer count equal the real tool |
+| R34d-2 | `ExactFilter_IsTheOptInOldMode_AndDiffersFromRealHammer` | `Exact` is opt-in; its k-mer count differs from the real one on every row |
+| R34d-3 | `CountingQuotientFilter_AtLowLoad_CountsEveryFingerprintExactly` | counts 1-600 per fingerprint (every counter encoding), absent keys 0, only `qbits + 8` bits used |
+
+
+## R34c: rnaSPAdes (`SpadesAssemblyMode.Rna`, F3450-F3459)
+
+Fixture: `Unit/Alignment/SequenceAssembler_SpadesRna_R34c_Tests.cs` (+ `R34cSpadesRnaToolsTests` in the MCP project), corpus `spades_r34c_rna_real.jsonl.gz` (real `spades.py --rna -t 1` 3.15.5).
+
+| ID | Test | Invariant |
+|---|---|---|
+| RNA-01 | `Transcripts_EqualRealRnaSpades` (16 rows) | k list, names, sequences, strand and order of `transcripts`, soft and hard filtered files equal the real tool: paired, poly-A, 50 / 76 / 150 bp, single-end, `--ss fr/rf`, PacBio, Nanopore, fl-rna, trusted, untrusted, and the four defect rows |
+| RNA-02 | `BeforeRepeatResolution_EqualsRealRnaSpades` | the graph edges equal `before_rr.fasta` (strand included) |
+| RNA-03 | `RnaMode_OfTheAssemblyMethod_ReturnsTheTranscriptSequences` | `mode: Rna` of `AssembleDeBruijnSpades` |
+| RNA-04 | `AutoKSizes_FollowTheReadLength`, `ReadLength_IsTheSmallestOfTheFiles` | `rna_k_values` / `get_reads_length` |
+| RNA-05 | `RnaMode_RefusesWhatSpadesRefuses` | `--careful`, mate pairs, `--sanger`, `--fl-rna` outside RNA, unknown strand value |
+| RNA-06 | `DefaultMode_IsNotChangedByTheRnaOptions` | default presets keep the old values |
+| RNA-07 | MCP `assemble_spades_rna`, `mode: rna` | equals the core; no BayesHammer; refusals surface |
