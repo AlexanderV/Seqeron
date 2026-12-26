@@ -1106,7 +1106,6 @@ public static partial class ComparativeGenomics
         }
     }
 
-    // merge_ares_chains(): two chains of alignments of one library sequence, each headed by its best.
     // ELK_to_s(): the score whose expectation is e under the Karlin-Altschul parameters, with the length correction.
     private static int FastaScoreOfExpect(double e, int n0, int n1, double lambda, double k, double h)
     {
