@@ -24,7 +24,7 @@ public static partial class SequenceAssembler
             graph.ConcatenateGraph(true);
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
             graph.SortAllArcs();   // run2.c: exportGraph(Graph2) after correctGraph sorts the arc lists in place (F1992), also when the file is not wanted
-            if (report is { ExportFiles: true })
+            if (report is { ExportFiles: true, Cleanup: not VelvetCleanup.VeryClean })
                 report.Graph2Text = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
         }
 
@@ -98,7 +98,7 @@ public static partial class SequenceAssembler
         {
             var exportSetup = setup ?? CreatePebbleSetup(folded, libraries, input, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, localCorrection, references?.Count ?? 0, longReadStart, longLibrary, shortSlot, longSlot);
             report.StatsText = graph.ExportStatsText(exportSetup.Categories);
-            report.LastGraphText = graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true);
+            report.LastGraphText = report.Cleanup == VelvetCleanup.None ? graph.ExportGraphText(folded.Count, options?.DoubleStrand ?? true) : null;
             report.AmosText = graph.ExportAmosText(folded, exportSetup.Categories, exportSetup.InsertLength, exportSetup.InsertDeviation, minKmers);
             if (references is { Count: > 0 } && report.ReferenceHeaders is { } headers)
                 report.AlignmentsText = graph.ExportAlignmentsText(minKmers, VelvetReferenceCoordinate.FromFastaHeaders(headers));

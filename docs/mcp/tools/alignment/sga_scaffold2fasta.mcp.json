@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_scaffold2fasta",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaScaffoldToFasta",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold2Fasta.cs#L72",
+  "description": "sga scaffold2fasta of SGA 0.10.15: FASTA of the scaffolds of a .scaf file. Give contigs and contigIds (-f) or asqg (-a, the contig graph of sga assemble); only with the graph are gaps filled by walks (graphResolve unique, best-unique, best-any or none). useOverlap joins contigs with a negative estimate by their overlap (≥ 20 bases, error rate < 0.05); other gaps become at least minGapLength N.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffolds": {
+        "description": "Text of the .scaf file.",
+        "type": "string"
+      },
+      "contigs": {
+        "description": "Contig sequences (-f).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "contigIds": {
+        "description": "Contig ids (-f).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "asqg": {
+        "description": "ASQG contig graph text (-a).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "graphResolve": {
+        "description": "-g: unique (default), best-unique, best-any or none.",
+        "type": "string",
+        "default": "unique"
+      },
+      "distanceFactor": {
+        "description": "-d accepted distance in standard deviations (default 3).",
+        "type": "number",
+        "default": 3
+      },
+      "useOverlap": {
+        "description": "--use-overlap (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "minGapLength": {
+        "description": "--min-gap-length (default 25).",
+        "type": "integer",
+        "default": 25
+      },
+      "noSingletons": {
+        "description": "--no-singleton (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "writeUnplaced": {
+        "description": "--write-unplaced (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "writeNames": {
+        "description": "--write-names (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "minLength": {
+        "description": "-m shortest unplaced contig written (default 200).",
+        "type": "integer",
+        "default": 200
+      }
+    },
+    "required": [
+      "scaffolds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "The FASTA file the program writes."
+      },
+      "scaffoldCount": {
+        "type": "integer",
+        "description": "Scaffolds written."
+      },
+      "gapsAttempted": {
+        "type": "integer",
+        "description": "Links processed."
+      },
+      "gapsResolved": {
+        "type": "integer",
+        "description": "Links closed by a walk or an overlap."
+      }
+    }
+  }
+}

@@ -160,3 +160,7 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 ## R33b: remaining `sga preprocess` options and `sga_overlap_asqg`
 
 `SequenceAssembler_SgaPreprocessOptions_R33b_Tests`: `SgaPreprocess_AllOptions_EqualsRealSgaPreprocess` (600 real sga 0.10.15 runs: `-p 0/1/2`, orphans, `--phred64`, `--suffix`, `--discard-quality`, `-r/-c`, GC filter, `--permute-ambiguous`, `-s`, `--seed`; ids, sequences and qualities of both outputs equal), `GlibcRandom_SeedOne_IsTheCSequence`, `AdapterRemoval_CutsFirstForwardOccurrence_ElseReverse_WithQualities`, `Paired_EqualIds_GetSuffixAndMateNumbers_FailedMateMakesAnOrphan`, `SingleEnd_PermuteGcPhred64DiscardQuality`. MCP: `SgaPreprocess_PairedModes_OrphansAndRemainingOptions`, `SgaOverlapAsqg_ReadsToAsqg_FeedsSgaAssemble`.
+
+## R35b: the other SGA programs
+
+`SequenceAssembler_SgaTools_R35b_Tests` (Genomics): frozen real-program rows `sga_r35b_tools_real_oracle.jsonl.gz` (rmdup, fm-merge, correct with all three algorithms, byte equal) and `sga_r35b_scaffold_real_oracle.jsonl.gz` (scaffold then scaffold2fasta, byte equal); `sga preqc` JSON rows `sga_r35b_preqc_real_oracle.jsonl.gz` (full, `--simple`, `--diploid-reference-mode`); the string order of `rmdup` duplicate indices; argument and malformed-input errors; the `std::unordered_map` order model. `SequenceAssembler_VelvetFiles_R15b_Tests.Cleanup_DropsOnlyTheFilesVelvetgRemoves`. `SgaToolsR35bTests` (MCP): the five tools.

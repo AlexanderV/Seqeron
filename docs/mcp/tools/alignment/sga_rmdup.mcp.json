@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_rmdup",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaRmdup",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaRmdupMerge.cs#L63",
+  "description": "sga rmdup of SGA 0.10.15: every read is aligned over its full length to the FM-index of the read set (both strands, errorRate mismatches). A read inside a longer read is removed; of identical (or reverse-complement) reads one is kept, the one whose decimal input index sorts first as a string (read 10 before read 2), as the program does. fasta and duplicateFasta are the program's .rmdup.fa and .rmdup.dups.fa byte for byte. Reads are A/C/G/T only (run sga_preprocess first).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads in file order (A, C, G, T).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "readIds": {
+        "description": "Read ids (default r0, r1, ...).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "errorRate": {
+        "description": "-e: mismatch fraction allowed between duplicates (default 0 = exact).",
+        "type": "number",
+        "default": 0
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "readIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read ids."
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read sequences."
+      },
+      "numDuplicates": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "NumDuplicates of each kept read."
+      },
+      "substringRemoved": {
+        "type": "integer",
+        "description": "Reads removed as substrings."
+      },
+      "identicalRemoved": {
+        "type": "integer",
+        "description": "Reads removed as duplicates."
+      },
+      "fasta": {
+        "type": "string",
+        "description": "The FASTA file the program writes."
+      },
+      "duplicateFasta": {
+        "type": "string",
+        "description": "The .rmdup.dups.fa file."
+      }
+    }
+  }
+}
