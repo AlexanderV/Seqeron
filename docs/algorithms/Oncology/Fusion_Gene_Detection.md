@@ -416,7 +416,7 @@ Four settings of `ArribaOptions` belong to the output only: `Tags` (`-t`), `Prot
 | `fusion_transcript` | See below |
 | `transcript_id1`, `transcript_id2` | The isoforms that fit the assembled transcript best (as in `ResolveFusionTranscripts` with the predicted strands, ONCO-FUSION-003). If several fit equally well, the first pair that is in frame; without an isoform of the 3' part only the first one of the 5' part is tried |
 | `reading_frame`, `peptide_sequence` | Translation of the assembled transcript between the gaps next to the junction, from the start codon of the 5' isoform or in its frame; needs `ATG` at the start of the coding region. The peptide is left out when the frame is `stop-codon` |
-| `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains` with `ArribaFusionEvent.TranscribedStrand1/2`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
+| `retained_protein_domains` | Domains of gene 1, a pipe, domains of gene 2 with their retained fractions (`GetRetainedProteinDomains(domains, event)`); nothing for a gene that is transcribed in antisense direction or in unknown direction |
 | `tags` | Labels of the lines of `Tags` whose first gene or range matches gene 1 and whose second one matches gene 2 (rules of the blacklist, without its keywords); characters outside of `!`-`~` and commas become `_` |
 | `filters` | Filter of the event, and the filters of its reads with the number of reads, in alphabetical order |
 

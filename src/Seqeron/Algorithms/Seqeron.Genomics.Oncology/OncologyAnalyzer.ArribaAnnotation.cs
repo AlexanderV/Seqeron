@@ -20,10 +20,10 @@ public static partial class OncologyAnalyzer
         /// <exception cref="ArgumentNullException">The value is <c>null</c>.</exception>
         public required ArribaGene Gene { get; init => field = value ?? throw new ArgumentNullException(nameof(Gene)); }
 
-        /// <summary>First base of the exon.</summary>
+        /// <summary>First base of the exon, 0-based.</summary>
         public int Start { get; init; }
 
-        /// <summary>Last base of the exon.</summary>
+        /// <summary>Last base of the exon, 0-based.</summary>
         public int End { get; init; }
 
         /// <summary><c>previous_exon != NULL</c>: the transcript has an exon before this one (in genome coordinates).</summary>
@@ -32,13 +32,13 @@ public static partial class OncologyAnalyzer
         /// <summary><c>next_exon != NULL</c>; <c>true</c> as soon as <see cref="NextExonStart"/> is given.</summary>
         public bool HasNextExon { get => field || NextExonStart is not null; init; }
 
-        /// <summary><c>next_exon-&gt;start</c>: first base of the next exon of the transcript (<c>null</c>: there is none or it is not known). Only <see cref="ArribaExonIndex.GetSplicedDistance"/> needs it.</summary>
+        /// <summary><c>next_exon-&gt;start</c>: first base of the next exon of the transcript, 0-based (<c>null</c>: there is none or it is not known). Only <see cref="ArribaExonIndex.GetSplicedDistance"/> needs it.</summary>
         public int? NextExonStart { get; init; }
 
-        /// <summary><c>coding_region_start</c> (-1 when the transcript is not coding).</summary>
+        /// <summary><c>coding_region_start</c>: lowest coding base of the exon, 0-based (-1 when the exon has none).</summary>
         public int CodingRegionStart { get; init; } = -1;
 
-        /// <summary><c>coding_region_end</c>.</summary>
+        /// <summary><c>coding_region_end</c>: highest coding base of the exon, 0-based (-1 when it has none).</summary>
         public int CodingRegionEnd { get; init; } = -1;
 
         /// <summary><c>transcript</c> and the position of the exon in <see cref="FusionTranscript.Exons"/>; <c>null</c> for exons made by the caller.</summary>
@@ -210,7 +210,7 @@ public static partial class OncologyAnalyzer
         /// <summary>
         /// <c>get_annotation_by_coordinate</c> on the exon index: for a single position the exons of the index bucket; for a range the intersection of the exons
         /// at the start (bucket and, within 2 bases, the next one) and at the end (bucket and, within 2 bases, the previous one), or their union when the intersection is empty
-        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>).
+        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>). Positions are 0-based.
         /// </summary>
         public HashSet<ArribaExon> GetExons(int contig, int start, int end) => _index.Find(contig, start, end).Select(i => _exons[i]).ToHashSet();
 
@@ -243,7 +243,7 @@ public static partial class OncologyAnalyzer
         /// <summary>
         /// <c>is_breakpoint_spliced</c>: the breakpoint is within <see cref="ArribaMaxSpliceSiteDistance"/> of an exon boundary of the gene
         /// (start for <see cref="BreakpointDirection.Upstream"/>, end for <see cref="BreakpointDirection.Downstream"/>) that is not a terminal one
-        /// (unless the transcript has a single coding exon or the exon boundary is coding), looked up in the index bucket of the breakpoint and its two neighbours.
+        /// (unless the transcript has a single coding exon or the exon boundary is coding), looked up in the index bucket of the breakpoint and its two neighbours. The breakpoint is 0-based.
         /// </summary>
         public bool IsBreakpointSpliced(ArribaGene gene, BreakpointDirection direction, int breakpoint)
         {
@@ -266,8 +266,8 @@ public static partial class OncologyAnalyzer
         /// exon of that transcript, unless the next exon lies beyond the second position. Contigs without exons give the plain distance.
         /// </summary>
         /// <param name="contig">Contig of both positions.</param>
-        /// <param name="position1">One position.</param>
-        /// <param name="position2">The other position (in any order).</param>
+        /// <param name="position1">One position, 0-based.</param>
+        /// <param name="position2">The other position (in any order), 0-based.</param>
         /// <param name="gene">The gene whose introns are skipped.</param>
         /// <exception cref="InvalidOperationException">An exon of the gene in this range has a next exon (<see cref="ArribaExon.HasNextExon"/>), but <see cref="ArribaExon.NextExonStart"/> was not given.</exception>
         public int GetSplicedDistance(int contig, int position1, int position2, ArribaGene gene)
@@ -414,10 +414,10 @@ public static partial class OncologyAnalyzer
             _index = new ArribaRegionIndex(_genes.Select(g => (g.Contig, g.Start, g.End)));
         }
 
-        /// <summary>The genes that contain a position; fits <see cref="ArribaGenesAt"/>.</summary>
+        /// <summary>The genes that contain a 0-based position; fits <see cref="ArribaGenesAt"/>.</summary>
         public IReadOnlyList<ArribaGene> GetGenes(int contig, int position) => GetGenes(contig, position, position);
 
-        /// <summary>The genes of an alignment from <paramref name="start"/> to <paramref name="end"/>: those at both ends (within 2 bases) or, when no gene is at both, those at either end.</summary>
+        /// <summary>The genes of an alignment from <paramref name="start"/> to <paramref name="end"/> (0-based, inclusive): those at both ends (within 2 bases) or, when no gene is at both, those at either end.</summary>
         public IReadOnlyList<ArribaGene> GetGenes(int contig, int start, int end) => _index.Find(contig, start, end).Select(i => _genes[i]).ToArray();
 
         /// <summary>Positions of the genes in the list instead of the genes.</summary>

@@ -29,12 +29,16 @@ public static partial class OncologyAnalyzer
     {
         private readonly Dictionary<string, (long[] Boundaries, ILookup<FusionGene, FusionProteinDomain> ByGene)> _index;
 
+        private readonly HashSet<FusionGene> _genes;
+
         /// <param name="domains">Domain segments of genes.</param>
+        /// <param name="genes">All genes of the annotation, also those without domains.</param>
         /// <param name="skippedRecords"><see cref="SkippedRecords"/>.</param>
         /// <param name="others">Domain segments of no gene, which cut the segments of genes into intervals like the others.</param>
-        internal FusionProteinDomainAnnotation(IReadOnlyList<FusionProteinDomain> domains, int skippedRecords, IEnumerable<(string Contig, long Start, long End)> others)
+        internal FusionProteinDomainAnnotation(IReadOnlyList<FusionProteinDomain> domains, IEnumerable<FusionGene> genes, int skippedRecords, IEnumerable<(string Contig, long Start, long End)> others)
         {
             ILookup<string, (long, long)> otherSegments = others.ToLookup(o => NormalizeContig(o.Contig), o => (o.Start, o.End), StringComparer.Ordinal);
+            _genes = [.. genes];
             Domains = domains;
             SkippedRecords = skippedRecords;
             _index = domains
@@ -50,6 +54,9 @@ public static partial class OncologyAnalyzer
         /// Records that were not used: malformed line, <c>gene_name</c>, <c>gene_id</c> or <c>Name</c> missing, contig without annotated gene, unknown gene.
         /// </summary>
         public int SkippedRecords { get; }
+
+        /// <summary>Whether the domains were loaded for this gene (<see langword="null"/>: an intergenic region, which has none).</summary>
+        internal bool HasGeneModel(FusionGene? gene) => gene is null || _genes.Contains(gene);
 
         internal (long[] Boundaries, IEnumerable<FusionProteinDomain> Domains) Of(string contig, FusionGene gene) =>
             _index.TryGetValue(NormalizeContig(contig), out var entry) ? (entry.Boundaries, entry.ByGene[gene]) : ([], []);
@@ -166,7 +173,7 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        return new FusionProteinDomainAnnotation(domains, skipped, intergenic);
+        return new FusionProteinDomainAnnotation(domains, annotation.Genes, skipped, intergenic);
     }
 
     /// <summary>
