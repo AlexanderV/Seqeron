@@ -246,6 +246,17 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
   semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
 
+## Audit R3-A1 (B15): `callpeak --ratio` and `--SPMR`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources; compiled objects were not inspected): `Signal/PeakDetect.py` (`__call_peaks_w_control`: `if self.opt.ratio != 1.0:
+  self.ratio_treat2control = self.opt.ratio`, then `treat_scale = 1/ratio` / the control window scales; `__call_peaks_wo_control` ignores it), `Signal/CallPeakUnit.py`
+  (`__write_bedGraph_for_a_chromosome`: `denominator = treat.total/1e6` if `treat_scaling_factor == 1` else `ctrl.total/1e6` when `save_SPMR`; float32 divisor),
+  `Commands/callpeak_cmd.py` (`tocontrol`), `Utilities/OptValidator.py`, the `macs3` CLI script (argparse groups), `macs3 callpeak --help` and `macs3 bdgcmp --help` (`-S`).
+- Finding: `--ratio` is listed under "Obsolete options ... now it won't have any effect" in `--help`, but `PeakDetect.py` applies it and every output changes
+  (checked: `--ratio 2` 16 -> 12 peaks, `--ratio 0.5` -> 75 peaks on one simulated set); the library follows the code and the output.
+- Oracle: `macs3 callpeak -B` on 32 simulated sets (19 `--ratio`, 16 `--SPMR`) and `macs3 bdgcmp -m ppois -S depth` on the 12 SPMR sets with a control;
+  generator `macs3_callpeak_scaling_simulate.py`, data `macs3_callpeak_scaling_oracle.tsv.gz` under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+
 ## Audit R2-A3.6 (B15): `macs3 hmmratac`
 
 - MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
@@ -281,8 +292,47 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Findings in the oracle (jar behaviour, not replicated): plain-text `MergeBinary -splitrows` keeps only the first row of each split; stale `bpresentcontrol` across cells;
   `-splitcols -t` writes signal to the wrong directory; empty gene-table fields are misparsed by the tokenizer.
 
+## Audit R3-A4 (B15): ChromHMM `EvalSubset -many / -scalebeta / -lowmem` (and `MakeSegmentation -many / -scalebeta`)
+
+- Sources opened: ChromHMM v1.28 Java source (`ChromHMM.java` `makeSegmentationConfusion`, `makeSegmentationConfusionWithLoad`, the `EvalSubset`/`MakeSegmentation` option parsing; `raw.githubusercontent.com/jernst98/ChromHMM`), and the ChromHMM v1.28 manual text (`-many`: "slower, but more numerically stable procedure for evaluating the emission parameters ... only reason to use this if there are many features (at least several hundred)"; `-scalebeta`: "backward variables are rescaled based on the sum of their values ... beta/alpha floored at 10^-300"; `-lowmem`: "reduces the memory usage at the cost of additional run time").
+- Reading of the jar: `-many` -> `bscaleemissions` (emission products rescaled to maximum 1 after every mark; backward emission term divided by its maximum); `-scalebeta` -> `bscalebeta` (normalised backward variables, 1e-300 floors on alpha/beta, `1/numstates` initial beta); `-lowmem` selects `makeSegmentationConfusionWithLoad`, a line-by-line copy of the default routine that loads one chromosome's binary file at a time (a `diff` of the two routines shows only data-loading differences). All three are the same recursions as `LearnModel`'s E-step, so the library shares `EmissionRow` and `ScaledForwardBackward` with it.
+- Oracle: the jar **built from its Java source** with `javac` (image/BAM libraries replaced by empty stubs; `-noimage`, text input) - no downloaded binary was executed. Sanity: it reproduces the earlier unmodified-jar outputs of the 4-mask/3-mode corpus byte for byte (12 files) and gives the same file for all 8 flag combinations there (96 runs). A new stress corpus (`evalsubset_flags_simulate.py`: 5 states x 300 marks, log-uniform emissions down to 1e-12, noisy bins) makes the full-mark emission products underflow, so the default, `-many` and `-scalebeta` paths give three different confusion matrices; `-lowmem` equals its non-lowmem twin in all 96 runs; `MakeSegmentation` default / `-scalebeta` / `-many` give different state paths.
+- Library result: 96 `EvalSubset` runs (3 modes x 4 masks x 8 combinations) and 4 `MakeSegmentation` flag sets (states and segments of two chromosomes) are byte-/state-equal to the oracle.
+
+## 10c2. Audit R3-A2 (B15): `callpeak -f ELAND | ELANDMULTI | ELANDEXPORT | BOWTIE` and the `-f BAMPE` rule on SAM text
+
+- Sources opened: MACS3 3.1.0 installed `IO/Parser.py` (`ELANDResultParser`, `ELANDMultiParser`, `ELANDExportParser`, `BowtieParser`, `GenericParser.tsize`, `_bam_load_petrack`, `BAMPEParser`), MACS2 2.2.9.1 `IO/Parser.pyx` (`raw.githubusercontent.com/macs3-project/MACS/v2.2.9.1`, ELAND multi format description), `macs3 filterdup --help`.
+- Tag size = MACS3 `tsize()`: the mean of the first 10 positive `tlen_parse_line` results within the first 10000 lines (ELAND/ELANDMULTI: sequence field not all digits, aligned or not; ELANDEXPORT: lines with a position; BOWTIE: every line), integer part; BAMPE: mean fragment length (float32).
+- MACS3 3.1.0 defects observed and not copied: `ELANDMultiParser` raises `TypeError` on every line with 4 or more fields (and compares an int with bytes for the strand); `BowtieParser` aborts on a reference name containing `.fa` and on files with fewer than 10 lines; `_bam_load_petrack` stores `(-1,-1)`-like fragments for single-end / `TLEN 0` records.
+- Oracle: `macs3_callpeak_formats_oracle.tsv.gz` (generator `macs3_callpeak_formats_simulate.py`): 8 cases (ELAND with/without `.fa`, ELANDEXPORT, BOWTIE, ELANDMULTI x2, BAMPE x2), each with the narrowPeak file, tag size, treatment/control totals and the `filterdup --keep-dup all` 5' ends of the treatment file. ELANDMULTI runs MACS3's `-f BED` on the file the documented format denotes; BAMPE runs on a BAM made from the SAM text by samtools.
+- Library result: every case equal (peaks, tag size, totals, all 5' ends / fragments).
+
+## 10c3. Audit R3-A3 (B15): `filterdup`, `randsample`, `predictd`, `pileup`, `bdgopt`, `cmbreps`, `bdgdiff`
+
+- Sources opened: MACS3 3.1.0 installed `Commands/{filterdup,randsample,predictd,pileup_v2,bdgopt,cmbreps,bdgdiff}_cmd.py`, `Signal/{FixWidthTrack,PairedEndTrack,PeakModel,PileupV2,BedGraph,ScoreTrack}.py`, `IO/BedGraphIO.py`, MACS3 3.0.3 and master `BedGraph.py` (`raw.githubusercontent.com/macs3-project/MACS`), MACS3 3.0.2 sdist (`BedGraph.pyx`, `ScoreTrack.pyx`) and MACS2 2.2.9.1 `Signal/bedGraphTrackI` / `BedGraph.pyx` (`raw.githubusercontent.com/macs3-project/MACS`), `macs3 <cmd> --help`.
+- MACS3 3.1.0 defects observed and not copied: (1) `BedGraph.p2q` never increments the BH rank (`# k += l`), q = p - log10(N); present in 3.0.3 and master, absent in 3.0.0-3.0.2 and MACS2; the three p2q oracle cases are the output of MACS3 3.0.2 built from its sdist, the generator also stores the 3.1.0 output (differs in all three); (2) `filterdup_cmd.py` calls `cal_max_dup_tags(options.gsize, t0)` without `options.pvalue`, so `-p` has no effect on `--keep-dup auto`; (3) `randsample` iterates the single-end chromosomes of a Python `set` (bytes hash-randomised), so with a seed the output depends on `PYTHONHASHSEED`; the paired-end path uses `sorted()`.
+- Reproduced MACS3 behaviour: `filter_dup_i4` keeps the first element of an array unconditionally (`--keep-dup 0` leaves one tag per strand and chromosome), `filter_dup_lr` the first of every run (one fragment per distinct pair); `sample_percent` casts the percentage to float32 and cuts with `int(round(n * f, 5))` (numpy `RandomState` for single-end, `RandomState(MT19937(SeedSequence(seed)))` for paired-end); `pileup` lists single-end chromosomes in dict insertion order and paired-end sorted, `-B` uses d = 2 x extsize split `d // 2` / `d - d // 2`; `bdgopt apply_func` does not merge rows, `p2q` does; `cmbreps` uses `chisq_logp_e(2 sum / log10(e), 2n)` with a Python-double `LOG10_E`; `bdgdiff` stores `(previous breakpoint, scores of the segment ending at the next breakpoint)` per row and `call_peaks` reads flagged row i as `pos[i-1]..pos[i]` (identical in MACS2), the first row starts at 0; `ScoreTrack.py` `LOG10_E` is a double although annotated `cython.float` (the float value changes the last bit of one oracle score).
+- Oracle: `macs3_commands_oracle.jsonl.gz` (generator `macs3_commands_simulate.py`, inputs stored once by hash): 102 runs of the installed `macs3` 3.1.0 CLI (black box) plus MACS3 3.0.2 built from the PyPI sdist for p2q; filterdup 20, randsample 11, predictd 10, pileup 8, bdgdiff 12, bdgopt 27 + p2q 3, cmbreps 11.
+- Library result: every case equal (text byte for byte; bdgdiff scores at the printed `%.6g`).
+- Open (superseded): `macs3 callvar` was added afterwards (10c4); `--fermi auto|on` stays DOABLE.
+
 ## Change History
 
+- **2026-12-26 (B15 audit R3-A3)**: `filterdup`, `randsample`, `predictd`, `pileup`, `bdgopt`, `cmbreps`, `bdgdiff` (`MacsCommands` API + 7 MCP tools); MACS3 3.1.0 `p2q` regression recorded.
+
+## 10c4. Audit R3-A3.5 (B15): `callvar` (`--fermi off`), `samtools calmd` MD tags
+
+- Sources opened: MACS3 3.1.0 `Commands/callvar_cmd.py`, `Signal/{PosReadsInfo,VariantStat,PeakVariants,RACollection,ReadAlignment}.py`, `IO/BAM.py` (`get_reads_in_region`, `__fw_binary_parse`), MACS3 3.0.2 sdist (the same `fix_indels` text), `MACS3/fermi-lite` (read, not ported), htslib `bam_md.c` (`bam_fillmd1_core`), `macs3 callvar --help`.
+- Oracle: `macs3_callvar_oracle.jsonl.gz` (generator `macs3_callvar_simulate.py`): 74 `macs3 callvar --fermi off` runs of the installed 3.1.0 CLI on simulated libraries (BAM from `samtools sort` + `calmd` + `index`, SAM text of the same BAM for the library), 3 `samtools calmd` MD cases and one recorded macs3 multi-chromosome defect count.
+- Reproduced MACS3 behaviour: single-precision options and statistics (`-Q`, `--top2alleles-mratio`, `--max-ar`, BIC, AR), integer truncation of `-g`/`-G`, GQ and PL; `str(bytes)` anchor of `fix_indels` (anchor base two positions to the left, `b` / `'` at the first two); always-true `top1isreference` method test; odd-length `=` padding; first-read-past-the-peak scan stop; previous-read duplicate cap; a read without MD / SEQ `*` / `=` base skips the peak; control header lacking the chromosome skips the peak; VCF text with Python `%.2f`.
+- MACS3 3.1.0 defects not copied: (1) `get_reads_in_region` never compares the chromosome of a record, so a BAM block that holds several chromosomes yields reads of the neighbours (macs3 113 / 347 / 311 variants against 39 / 41 / 36 from per-chromosome BAMs on 3 simulated datasets); the library takes the peak's chromosome only and equals the per-chromosome macs3 concatenation; (2) N-operation reads shorten the rebuilt reference and macs3 dies with IndexError, the library throws `FormatException`.
+- Not provided (DOABLE): `--fermi auto|on` (fermi-lite assembly), binary BAM input (B27).
+- Library result: every non-error oracle case equal (VCF data rows byte for byte), every macs3 failure matched by an exception, 3 MD cases equal to `samtools calmd`.
+
+- **2026-12-26 (B15 audit R3-A3.5)**: `macs3 callvar --fermi off` (`CallVariantsInPeaks`, `FormatVariantsAsVcf`, `AddMdTags`) + MCP `call_variants_in_peaks`.
+- **2026-12-26 (B15 audit R3-A2)**: `callpeak -f ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE` parsers and the BAMPE rule on SAM text (`ParseSamFragments`).
+- **2026-12-26 (B15 audit R3-A1)**: `callpeak --ratio` (`ScalingRatio`) and `--SPMR` (`Spmr`).
+- **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.
 - **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
 - **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.
 - **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.

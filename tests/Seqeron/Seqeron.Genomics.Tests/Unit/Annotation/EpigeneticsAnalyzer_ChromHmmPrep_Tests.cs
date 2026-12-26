@@ -425,9 +425,11 @@ public class EpigeneticsAnalyzer_ChromHmmPrep_Tests
     // ---------------------------------------------------------------------------------------------------------------
 
     private static List<Analyzer.ChromHmmSubsetSequence> EvalSequences(ChromHmmModel model, string mode)
+        => EvalSequences(model, mode, Under("eval/data"), Under("eval/seg"));
+
+    private static List<Analyzer.ChromHmmSubsetSequence> EvalSequences(
+        ChromHmmModel model, string mode, Dictionary<string, string> data, Dictionary<string, string> seg)
     {
-        var data = Under("eval/data");
-        var seg = Under("eval/seg");
         var sequences = new List<Analyzer.ChromHmmSubsetSequence>();
         foreach (string file in data.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
@@ -482,6 +484,133 @@ public class EpigeneticsAnalyzer_ChromHmmPrep_Tests
         var result = Analyzer.EvalSubset(model, EvalSequences(model, mode), include);
 
         Assert.That(result.ToText(), Is.EqualTo(Under("eval/out")[$"c_{include}_{mode}.txt"]));
+    }
+
+    // R3-A4: the jar's numerical switches. Oracle: ChromHMM v1.28 built from its Java source, 5 states x 300 marks (the emission
+    // products of the full mark set underflow double precision, so -many / -scalebeta take different numerical paths than the
+    // default), 3 input modes x 4 masks x the 8 flag combinations (evalsubset_flags_oracle.txt).
+    private static readonly Lazy<Dictionary<string, string>> FlagOracle = new(() =>
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string block in Input("evalsubset_flags_oracle.txt").Split("##### ", StringSplitOptions.RemoveEmptyEntries))
+        {
+            int eol = block.IndexOf('\n');
+            map[block[..eol]] = block[(eol + 1)..];
+        }
+
+        return map;
+    });
+
+    private static Dictionary<string, string> FlagUnder(string prefix) => FlagOracle.Value
+        .Where(kv => kv.Key.StartsWith(prefix + "/", StringComparison.Ordinal))
+        .ToDictionary(kv => kv.Key[(prefix.Length + 1)..], kv => kv.Value, StringComparer.Ordinal);
+
+    private static string FlagMask(string name) => FlagOracle.Value["masks.txt"]
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).Single(t => t[0] == name)[1];
+
+    private static string FlagTag(bool many, bool scaleBeta, bool lowMemory)
+    {
+        string tag = (many ? "many" : "") + (scaleBeta ? "scalebeta" : "") + (lowMemory ? "lowmem" : "");
+        return tag.Length == 0 ? "default" : tag;
+    }
+
+    private static Analyzer.ChromHmmEvalSubsetResult EvalFlags(string mode, string maskName, bool many, bool scaleBeta, bool lowMemory)
+    {
+        var model = ChromHmmModel.Parse(new StringReader(FlagOracle.Value["model.txt"].Replace("\r", "")));
+        var sequences = EvalSequences(model, mode, FlagUnder("data"), FlagUnder("seg"));
+        return Analyzer.EvalSubset(model, sequences, FlagMask(maskName),
+            new Analyzer.ChromHmmEvalSubsetOptions { Many = many, ScaleBeta = scaleBeta, LowMemory = lowMemory });
+    }
+
+    [Test]
+    public void EvalSubset_NumericalSwitches_AreByteEqualToTheJar(
+        [Values("", "readstatesbyline", "readposterior")] string mode,
+        [Values("all", "half", "alt", "five")] string mask,
+        [Values(false, true)] bool many,
+        [Values(false, true)] bool scaleBeta,
+        [Values(false, true)] bool lowMemory)
+    {
+        var result = EvalFlags(mode, mask, many, scaleBeta, lowMemory);
+
+        Assert.That(result.ToText(), Is.EqualTo(FlagOracle.Value[$"out/{FlagTag(many, scaleBeta, lowMemory)}_{mask}_{mode}.txt"]));
+    }
+
+    [TestCase("")]
+    [TestCase("readstatesbyline")]
+    public void EvalSubset_Many_And_ScaleBeta_SelectDifferentNumericalPaths_LowMemoryDoesNot(string mode)
+    {
+        // With all 300 marks the default, -many and -scalebeta runs of the jar give three different confusion matrices (the
+        // products underflow); -lowmem only changes how much data is held, never the numbers.
+        string defaults = EvalFlags(mode, "all", false, false, false).ToText();
+        string many = EvalFlags(mode, "all", true, false, false).ToText();
+        string scaleBeta = EvalFlags(mode, "all", false, true, false).ToText();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(new[] { defaults, many, scaleBeta }.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(EvalFlags(mode, "all", false, false, true).ToText(), Is.EqualTo(defaults));
+            Assert.That(EvalFlags(mode, "all", true, false, true).ToText(), Is.EqualTo(many));
+            Assert.That(EvalFlags(mode, "all", false, true, true).ToText(), Is.EqualTo(scaleBeta));
+        });
+    }
+
+    [Test]
+    public void EvalSubset_NumericalSwitches_LeaveWellConditionedDataUnchanged(
+        [Values("", "readstatesbyline", "readposterior")] string mode,
+        [Values("11110000", "01100110")] string include,
+        [Values(false, true)] bool many,
+        [Values(false, true)] bool scaleBeta,
+        [Values(false, true)] bool lowMemory)
+    {
+        // The jar gives the same file for all eight flag combinations on the 6-state x 8-mark corpus (checked for all 96 runs).
+        var model = ChromHmmModel.Parse(new StringReader(Input("model_6.txt")));
+
+        var result = Analyzer.EvalSubset(model, EvalSequences(model, mode), include,
+            new Analyzer.ChromHmmEvalSubsetOptions { Many = many, ScaleBeta = scaleBeta, LowMemory = lowMemory });
+
+        Assert.That(result.ToText(), Is.EqualTo(Under("eval/out")[$"c_{include}_{mode}.txt"]));
+    }
+
+    [Test]
+    public void MakeSegmentation_NumericalSwitches_AreIdenticalToTheJar(
+        [Values("default", "many", "scalebeta", "manyscalebeta")] string tag)
+    {
+        // jar: MakeSegmentation [-many] [-scalebeta] -printstatebyline on the 300-mark corpus; the default and -scalebeta paths
+        // underflow and give other states than the -many path.
+        bool many = tag.Contains("many"), scaleBeta = tag.Contains("scalebeta");
+        var model = ChromHmmModel.Parse(new StringReader(FlagOracle.Value["model.txt"].Replace("\r", "")));
+        var jarSegments = FlagOracle.Value[$"makeseg/{tag}/cellA_5_segments.bed"].Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        foreach ((string file, string text) in FlagUnder("data").OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)))
+        {
+            string chromosome = file.Split('_')[1];
+            var bins = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(2)
+                .Select(l => (IReadOnlyList<int>)l.Split('\t').Select(int.Parse).ToArray()).ToList();
+            int[] jarStates = FlagOracle.Value[$"makeseg/{tag}/STATEBYLINE/cellA_5_{chromosome}_statebyline.txt"]
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(l => int.Parse(l) - 1).ToArray();
+
+            var segments = Analyzer.SegmentChromatinStates(model, bins, 200, many, scaleBeta)
+                .Select(g => $"{chromosome}\t{g.Start}\t{g.End}\tE{g.StateIndex + 1}");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(model.DecodeStates(bins, many, scaleBeta), Is.EqualTo(jarStates), tag + " " + chromosome);
+                Assert.That(segments, Is.EqualTo(jarSegments.Where(l => l.StartsWith(chromosome + "\t", StringComparison.Ordinal))),
+                    tag + " " + chromosome + " segments");
+            });
+        }
+    }
+
+    [Test]
+    public void EvalSubset_Options_AreRequired_AndPosteriorSwitchesAreConsistent()
+    {
+        var model = ChromHmmModel.Parse(new StringReader(Input("model_6.txt")));
+        var sequence = EvalSequences(model, "readstatesbyline")[0];
+
+        Assert.Throws<ArgumentNullException>(() => Analyzer.EvalSubset(model, [sequence], "11111111", null!));
+        var viaOverload = model.Posterior(sequence.Bins, scaleEmissions: false, scaleBeta: false);
+        Assert.That(model.Posterior(sequence.Bins), Is.EqualTo(viaOverload));   // the jar's default path is the default
+        Assert.Throws<ArgumentOutOfRangeException>(() => model.Posterior([new[] { 3, 0, 0, 0, 0, 0, 0, 0 }], false, false));
     }
 
     [Test]

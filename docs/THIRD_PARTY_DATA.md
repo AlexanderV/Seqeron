@@ -22,6 +22,10 @@ their own provenance and licence notes next to the data (`src/Seqeron/Algorithms
 `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/Resources/*.md`, `src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/*.LICENSE.md`,
 `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/Resources/*_NOTICE.txt`).
 
+Licence notices for program code that was ported to C# are in `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/Resources/PORTS_NOTICE.txt`
+(BSD and MIT sources: Arriba, STAR-Fusion, SigProfiler, SciPy and others), `LIBSVM_NOTICE.txt` in the same directory and
+`src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/*.LICENSE.md` (NumPy among them).
+
 ## RNA secondary structure (`RnaSecondaryStructure`)
 
 ### 0. ViennaRNA Turner 1999 parameter file — `Resources/ViennaRNA/rna_turner1999.par`

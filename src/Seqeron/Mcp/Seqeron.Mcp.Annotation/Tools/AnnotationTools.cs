@@ -3062,7 +3062,7 @@ public partial class AnnotationTools
     #endregion
 
     // ================================================================
-    // StructuralVariantAnalyzer tools (12)
+    // StructuralVariantAnalyzer tools
     // ================================================================
 
     #region StructuralVariantAnalyzer
@@ -3074,7 +3074,7 @@ public partial class AnnotationTools
         [Description("Read pairs to evaluate")] IReadOnlyList<ReadPairInputDto> readPairs,
         [Description("Expected insert size (nt) for the library")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
-        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000,
+        [Description("Optional: also report pairs whose |insert size| exceeds this (nt); omitted = only the mean ± cutoffSd·sd criterion")] int? maxInsertSize = null,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
         [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
@@ -3094,7 +3094,7 @@ public partial class AnnotationTools
     [Description("Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax region-linking algorithm (quality = BreakDancer score).")]
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
-        [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
+        [Description("BreakDancer window d (nt) between consecutive reads of a region; omitted = derived as BreakDancer does")] int? clusterDistance = null,
         [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
@@ -3115,12 +3115,48 @@ public partial class AnnotationTools
         return new ClusterDiscordantPairsResult(variants);
     }
 
+    /// <summary>Paired-end SV calling (BreakDancerMax) over one or several libraries.</summary>
+    [McpServerTool(Name = "detect_svs", Title = "SV — Detect SVs From Read Pairs", ReadOnly = true)]
+    [Description("Call structural variants (deletion, insertion, inversion, duplication, translocation) from ALL mapped read pairs of one or several libraries with the BreakDancerMax algorithm (concordant pairs set the score background and copy number). Returns position, size estimate, score, supporting pairs, per-library (or per-BAM) support and copy number, and allele frequency. With mapq1/mapq2 a mate is used only if its quality is greater than minMappingQuality.")]
+    public static DetectSvsResult DetectSvs(
+        [Description("Libraries: read pairs (all mapped pairs) with mean insert size and standard deviation; optional name, bamFile (libraries sharing it are reported together) and minMappingQuality")] IReadOnlyList<PairedEndLibraryDto> libraries,
+        [Description("Insert-size cutoff in standard deviations (-c)")] double cutoffSd = 3.0,
+        [Description("BreakDancer window d (nt); omitted = derived as BreakDancer does")] int? clusterDistance = null,
+        [Description("Minimum supporting read pairs (-r)")] int minSupport = 2,
+        [Description("Report only calls with a score above this (-y); negative keeps all")] int minScore = 30,
+        [Description("Read length (nt), 0 if unknown")] int readLength = 0,
+        [Description("Reference length covered by the libraries; derived from the reads when omitted")] long? coveredReferenceLength = null,
+        [Description("Minimum anchoring-region length (-s)")] int minRegionLength = 7,
+        [Description("Combine the libraries' P-values with Fisher's method (-f)")] bool useFisher = false,
+        [Description("Minimum mapping quality (-q), applied to pairs that give mapq1 and mapq2")] int minMappingQuality = 35,
+        [Description("Only interchromosomal pairs are analysed (-t)")] bool transchromosomalOnly = false,
+        [Description("Report support and copy number per library (-a) instead of per bamFile")] bool perLibraryCopyNumber = false)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+
+        var input = libraries.Select(ToPairedEndLibrary).ToList();
+
+        var variants = StructuralVariantAnalyzer
+            .DetectSVs(input, cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength,
+                minRegionLength, useFisher, minMappingQuality, transchromosomalOnly, perLibraryCopyNumber)
+            .Select(v => new DetectedSvDto(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
+                v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+            {
+                Chromosome2 = v.Chromosome2,
+                SizeEstimate = v.SizeEstimate,
+                Libraries = v.Libraries!.Select(l => new LibrarySupportDto(l.Library, l.SupportingPairs, l.CopyNumber)).ToList(),
+                AlleleFrequency = v.AlleleFrequency
+            })
+            .ToList();
+        return new DetectSvsResult(variants);
+    }
+
     /// <summary>Find split reads from soft-clipped CIGAR alignments.</summary>
     [McpServerTool(Name = "find_split_reads", Title = "SV — Find Split Reads", ReadOnly = true)]
     [Description("Find split reads from soft-clipped CIGAR alignments (SAM semantics); each read reports its junction coordinate and clip side.")]
     public static FindSplitReadsResult FindSplitReads(
         [Description("Aligned reads with CIGAR strings")] IReadOnlyList<AlignmentInputDto> alignments,
-        [Description("Minimum soft-clip length (nt) to call a split read")] int minClipLength = 20)
+        [Description("Minimum soft-clip length (nt) to call a split read (samblaster --minClipSize default 20)")] int minClipLength = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
@@ -3134,20 +3170,35 @@ public partial class AnnotationTools
 
     /// <summary>Two-sided breakpoints from split alignments (DELLY split-read method).</summary>
     [McpServerTool(Name = "find_split_read_breakpoints", Title = "SV — Find Split-Read Breakpoints", ReadOnly = true)]
-    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ.")]
+    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ. With referenceSequences (and SEQ on the records) the split reads of each cluster are assembled into a consensus and re-aligned (DELLY assembly): only confirmed, base-exact breakpoints are returned, with consensus, homology, inserted length and alleles; quality is then the median MAPQ and position2 of a deletion is DELLY's (first base after it).")]
     public static FindSplitReadBreakpointsResult FindSplitReadBreakpoints(
-        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR)")] IReadOnlyList<SamAlignmentInputDto> alignments,
+        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, and SEQ for assembly)")] IReadOnlyList<SamAlignmentInputDto> alignments,
         [Description("Clips must be longer than this (nt)")] int minClipLength = 25,
         [Description("CIGAR indels and breakend separation must exceed this (nt)")] int minReferenceSeparation = 25,
         [Description("Maximum read-offset gap between paired junctions (nt)")] int maxReadSeparation = 40,
         [Description("Minimum supporting templates (values below 2 act as 2)")] int minSupport = 2,
         [Description("Minimum mapping quality of a record")] int minMappingQuality = 1,
-        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null)
+        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null,
+        [Description("Reference sequence per chromosome name; enables split-read consensus assembly and re-alignment")] Dictionary<string, string>? referenceSequences = null,
+        [Description("Reads assembled per breakpoint (assembly only)")] int maxReadsPerBreakpoint = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
         var records = alignments.Select(a => new SequenceIO.SamRecord(
-            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, "*", "*"));
+            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, a.Sequence ?? "*", "*"));
+        if (referenceSequences is not null)
+        {
+            var assembled = StructuralVariantAnalyzer.AssembleSplitReadBreakpoints(records, referenceSequences,
+                minClipLength, minReferenceSeparation, maxReadSeparation, minSupport, minMappingQuality,
+                maxReadsPerBreakpoint, chromosomeOrder);
+            return new FindSplitReadBreakpointsResult(assembled.Select(a => ToDto(a.Breakpoint)).ToList())
+            {
+                Assemblies = assembled.Select(a => new SplitReadAssemblyDto(a.HomologyLength, a.InsertionLength,
+                    a.ConfidenceInterval, a.AlignmentQuality, a.Consensus, a.ConsensusBreakpoint,
+                    a.ReferenceAllele, a.AlternateAllele)).ToList()
+            };
+        }
+
         var breakpoints = StructuralVariantAnalyzer
             .FindSplitReadBreakpoints(records, minClipLength, minReferenceSeparation, maxReadSeparation,
                 minSupport, minMappingQuality, chromosomeOrder)
@@ -3161,7 +3212,7 @@ public partial class AnnotationTools
     [Description("Cluster split reads into one-sided breakpoints by junction coordinate and clip side (quality = supporting reads).")]
     public static ClusterSplitReadsResult ClusterSplitReads(
         [Description("Split reads to cluster")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Maximum gap (nt) between adjacent junction positions in a cluster")] int clusterDistance = 10,
+        [Description("Maximum gap (nt) between adjacent junction positions in a cluster (ClipCrop: 5)")] int clusterDistance = 5,
         [Description("Minimum supporting reads per cluster")] int minSupport = 2)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
@@ -3175,7 +3226,7 @@ public partial class AnnotationTools
 
     /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS. Copy number is called as CNVkit call -m clonal for the given ploidy, purity and sample sex; with purity < 1 the returned log2 ratio and BAF are rescaled. With segmentPValues each segment followed by another carries changePoint: DNAcopy segments.p() statistic, approximate p-value and permutation confidence limits (probe positions) of that change point.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
         [Description("Significance level for accepting a change point")] double alpha = 0.01,
@@ -3184,9 +3235,19 @@ public partial class AnnotationTools
         [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
         [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
         [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
-        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null,
+        [Description("Ploidy of the sample cells (>= 1)")] double ploidy = 2,
+        [Description("Tumour cell fraction (purity), in (0, 1]; 1 = pure sample")] double purity = 1,
+        [Description("Sample sex: female or male; omit to treat chrX / chrY like autosomes")] string? sampleSex = null,
+        [Description("The log2 reference is male (one X); requires sampleSex")] bool maleReference = false,
+        [Description("Treat pseudo-autosomal regions of this build as diploid: grch37 or grch38; requires sampleSex")] string? diploidParXGenome = null,
+        [Description("Add change-point p-values and confidence limits (DNAcopy segments.p)")] bool segmentPValues = false,
+        [Description("segments.p: confidence level of the limits is 1 - confidenceAlpha")] double confidenceAlpha = 0.05,
+        [Description("segments.p: the change point is re-estimated within +/- searchRange probes")] int searchRange = 100,
+        [Description("segments.p: number of permutations of the confidence limits")] int confidencePermutations = 1000)
     {
         ArgumentNullException.ThrowIfNull(probes);
+        var callOptions = ToCallOptions(ploidy, purity, sampleSex, maleReference, diploidParXGenome);
 
         var options = new CircularBinarySegmentation.Options
         {
@@ -3201,29 +3262,65 @@ public partial class AnnotationTools
                 _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
             },
             SmoothOutliers = smoothOutliers,
-            Seed = seed
+            Seed = seed,
+            PValues = segmentPValues
+                ? new CircularBinarySegmentation.SegmentPValueOptions
+                {
+                    Alpha = confidenceAlpha,
+                    SearchRange = searchRange,
+                    Permutations = confidencePermutations
+                }
+                : null
         };
 
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, options, weights)
+            .SegmentCopyNumber(input, options, weights);
+        return new SegmentCopyNumberResult(StructuralVariantAnalyzer
+            .CallCopyNumbers(segments, callOptions)
             .Select(ToDto)
-            .ToList();
-        return new SegmentCopyNumberResult(segments);
+            .ToList());
     }
+
+    private static StructuralVariantAnalyzer.CopyNumberCallOptions ToCallOptions(
+        double ploidy, double purity, string? sampleSex, bool maleReference, string? diploidParXGenome) =>
+        new()
+        {
+            Ploidy = ploidy,
+            Purity = purity,
+            IsSampleFemale = sampleSex?.ToLowerInvariant() switch
+            {
+                null => null,
+                "female" => true,
+                "male" => false,
+                _ => throw new ArgumentException("sampleSex must be female or male.", nameof(sampleSex))
+            },
+            IsHaploidXReference = maleReference,
+            DiploidParXGenome = diploidParXGenome
+        };
 
     /// <summary>Convert non-baseline copy-number segments into deletion / duplication SVs.</summary>
     [McpServerTool(Name = "identify_cnvs", Title = "SV — Identify CNVs", ReadOnly = true)]
-    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants.")]
+    [Description("Convert non-baseline copy-number segments into deletion / duplication structural variants. With ploidy or sampleSex the baseline is the copy number expected per chromosome (CNVkit export vcf); otherwise normalCopyNumber.")]
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0,
+        [Description("Ploidy of the sample cells (>= 1); replaces normalCopyNumber")] double? ploidy = null,
+        [Description("Sample sex: female or male; sets the expected copies of chrX / chrY")] string? sampleSex = null,
+        [Description("Pseudo-autosomal build (grch37 or grch38); requires sampleSex")] string? diploidParXGenome = null)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
-        var variants = StructuralVariantAnalyzer
-            .IdentifyCNVs(segments.Select(FromDto), normalCopyNumber, minLength)
+        var input = segments.Select(FromDto);
+        bool perChromosome = ploidy is not null || sampleSex is not null || diploidParXGenome is not null;
+        if (perChromosome && normalCopyNumber != 2)
+            throw new ArgumentException("Give either normalCopyNumber or ploidy / sampleSex, not both.", nameof(normalCopyNumber));
+
+        var variants = (perChromosome
+                ? StructuralVariantAnalyzer.IdentifyCNVs(
+                    input, ToCallOptions(ploidy ?? 2, 1, sampleSex, false, diploidParXGenome), minLength)
+                : StructuralVariantAnalyzer.IdentifyCNVs(input, normalCopyNumber, minLength))
             .Select(ToDto)
             .ToList();
         return new IdentifyCnvsResult(variants);
@@ -3254,7 +3351,7 @@ public partial class AnnotationTools
         [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
         [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
-        [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
+        [Description("Maximum SV length (nt); unbounded by default")] int maxLength = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
@@ -3317,7 +3414,7 @@ public partial class AnnotationTools
     [Description("Assemble the junction sequence from the clipped sequences of the split reads of one breakpoint with an overlap-layout-consensus assembler; returns the longest contig, or null without sequences.")]
     public static AssembleBreakpointSequenceResult AssembleBreakpointSequence(
         [Description("Split reads supporting a breakpoint")] IReadOnlyList<SplitReadDto> splitReads,
-        [Description("Minimum overlap (nt) between assembled fragments")] int minOverlap = 10)
+        [Description("Minimum overlap (nt) between assembled fragments (library default; raise for long clips)")] int minOverlap = 10)
     {
         ArgumentNullException.ThrowIfNull(splitReads);
 
@@ -3327,11 +3424,11 @@ public partial class AnnotationTools
 
     /// <summary>Find shared microhomology at the junction of two flanking sequences.</summary>
     [McpServerTool(Name = "find_microhomology", Title = "SV — Find Microhomology", ReadOnly = true)]
-    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt).")]
+    [Description("Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (optionally capped at maxLength nt).")]
     public static FindMicrohomologyResult FindMicrohomology(
         [Description("Left flanking sequence (5' side of the junction)")] string leftFlank,
         [Description("Right flanking sequence (3' side of the junction)")] string rightFlank,
-        [Description("Maximum microhomology length to search (nt)")] int maxLength = 20)
+        [Description("Maximum microhomology length to search (nt); bounded only by the flanks by default")] int maxLength = int.MaxValue)
     {
         if (string.IsNullOrEmpty(leftFlank))
             throw new ArgumentException("Left flank cannot be null or empty", nameof(leftFlank));
@@ -3345,6 +3442,27 @@ public partial class AnnotationTools
     // ================================
     // StructuralVariantAnalyzer mapping helpers
     // ================================
+
+    private static StructuralVariantAnalyzer.PairedEndLibrary ToPairedEndLibrary(PairedEndLibraryDto library)
+    {
+        if (library?.ReadPairs is null)
+            throw new ArgumentException("A library has no readPairs.", nameof(library));
+
+        var pairs = library.ReadPairs;
+        bool hasQualities = pairs.Any(p => p.Mapq1 is not null || p.Mapq2 is not null);
+        if (hasQualities && pairs.Any(p => p.Mapq1 is null || p.Mapq2 is null))
+            throw new ArgumentException("Give mapq1 and mapq2 for every read pair of a library, or for none.", nameof(library));
+
+        return new StructuralVariantAnalyzer.PairedEndLibrary(
+            pairs.Select(p => (p.ReadId, p.Chr1, p.Pos1, p.Strand1, p.Chr2, p.Pos2, p.Strand2, p.InsertSize)),
+            library.MeanInsertSize, library.InsertSizeStdDev, library.MatePair)
+        {
+            Name = library.Name,
+            BamFile = library.BamFile,
+            MinMappingQuality = library.MinMappingQuality,
+            MappingQualities = hasQualities ? pairs.Select(p => (p.Mapq1!.Value, p.Mapq2!.Value)).ToList() : null
+        };
+    }
 
     private static StructuralVariantDto ToDto(StructuralVariantAnalyzer.StructuralVariant v) =>
         new(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
@@ -3402,7 +3520,16 @@ public partial class AnnotationTools
         };
 
     private static CopyNumberSegmentDto ToDto(StructuralVariantAnalyzer.CopyNumberSegment s) =>
-        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);
+        new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount)
+        {
+            ChangePoint = s.ChangePoint is { } point ? ToDto(point) : null
+        };
+
+    // NaN (undefined) has no JSON representation.
+    private static SegmentChangePointDto ToDto(StructuralVariantAnalyzer.SegmentChangePoint p) =>
+        new(double.IsFinite(p.Statistic) ? p.Statistic : null,
+            double.IsFinite(p.PValue) ? p.PValue : null,
+            p.LowerPosition, p.UpperPosition);
 
     private static StructuralVariantAnalyzer.CopyNumberSegment FromDto(CopyNumberSegmentDto s) =>
         new(s.Chromosome, s.Start, s.End, s.LogRatio, s.CopyNumber, s.BAlleleFrequency, s.ProbeCount);

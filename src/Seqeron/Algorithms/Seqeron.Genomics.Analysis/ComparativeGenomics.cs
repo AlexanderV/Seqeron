@@ -600,40 +600,21 @@ public static partial class ComparativeGenomics
         return eValue <= DefaultRbhMaxEValue;
     }
 
-    /// <summary>Maximum-scoring ungapped segment on the diagonal <c>queryPosition − targetPosition = diagonal</c>.</summary>
-    private static int BestSegmentScore(string query, string target, int diagonal) =>
-        BestSegment(query, target, diagonal).Score;
-
     /// <summary>
-    /// <see cref="BestSegmentScore"/> with the segment's query start (inclusive) and end (exclusive) under
-    /// <see cref="SequenceAligner.BlastDna"/>. With <paramref name="xDrop"/> a segment also ends where its running
-    /// score falls more than that below its maximum (the BLAST ungapped X-drop rule), so a segment never bridges a
-    /// deeper dip.
+    /// Maximum score of an ungapped segment on the diagonal <c>queryPosition − targetPosition = diagonal</c> under
+    /// <see cref="SequenceAligner.BlastDna"/>.
     /// </summary>
-    private static (int Score, int QueryStart, int QueryEnd) BestSegment(
-        string query, string target, int diagonal, int xDrop = int.MaxValue, Func<char, char, int>? columnScore = null)
+    private static int BestSegmentScore(string query, string target, int diagonal)
     {
         var scoring = SequenceAligner.BlastDna;
-        int best = 0, running = 0, runMax = 0, runStart = 0, bestStart = 0, bestEnd = 0;
+        int best = 0, running = 0;
         for (int i = Math.Max(0, diagonal); i < query.Length && i - diagonal < target.Length; i++)
         {
-            if (running == 0)
-                runStart = i;
-            char q = query[i], t = target[i - diagonal];
-            int column = columnScore?.Invoke(q, t) ?? (q == t ? scoring.Match : scoring.Mismatch);
-            running = Math.Max(0, running + column);
-            runMax = Math.Max(runMax, running);
-            if (running == 0 || runMax - running > xDrop)
-                running = runMax = 0;
-            if (running > best)
-            {
-                best = running;
-                bestStart = runStart;
-                bestEnd = i + 1;
-            }
+            running = Math.Max(0, running + (query[i] == target[i - diagonal] ? scoring.Match : scoring.Mismatch));
+            best = Math.Max(best, running);
         }
 
-        return (best, bestStart, bestEnd);
+        return best;
     }
 
     private static bool IsNucleotideSequence(string sequence)
@@ -1473,30 +1454,21 @@ public static partial class ComparativeGenomics
     /// <summary>Connected components of the bipartite ortholog graph.</summary>
     private static int CountOrthologGroups(ILookup<string, string> partners1, ILookup<string, string> partners2)
     {
-        var visited1 = new HashSet<string>();
-        var pending = new Stack<string>();
-        int groups = 0;
-        foreach (var seed in partners1)
+        // Nodes: the genome 1 genes with a partner, then the genome 2 genes with a partner.
+        var node2 = partners2
+            .Select((group, i) => (Id: group.Key, Node: partners1.Count + i))
+            .ToDictionary(g => g.Id, g => g.Node);
+        var sets = new DisjointSets(partners1.Count + partners2.Count);
+        int node1 = 0;
+        foreach (var group in partners1)
         {
-            if (!visited1.Add(seed.Key))
-                continue;
-
-            groups++;
-            pending.Push(seed.Key);
-            while (pending.Count > 0)
-            {
-                foreach (var id2 in partners1[pending.Pop()])
-                {
-                    foreach (var id1 in partners2[id2])
-                    {
-                        if (visited1.Add(id1))
-                            pending.Push(id1);
-                    }
-                }
-            }
+            foreach (var id2 in group)
+                sets.Union(node1, node2[id2]);
+            node1++;
         }
 
-        return groups;
+        // Every component holds a genome 1 gene.
+        return Enumerable.Range(0, partners1.Count).Select(sets.Find).Distinct().Count();
     }
 
     // --- Conserved gene clusters ---

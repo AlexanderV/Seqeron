@@ -14,7 +14,7 @@ Prefer code? The same algorithms are a normal C# API. Prefer your own agent? The
 [![Status](https://img.shields.io/badge/status-beta-f5a623)](#project-status--validation)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-22k%2B%20green-3fb950)](#build--test)
-[![MCP](https://img.shields.io/badge/MCP-826%20tools-6f42c1)](#3-mcp-integration)
+[![MCP](https://img.shields.io/badge/MCP-871%20tools-6f42c1)](#3-mcp-integration)
 
 > 🧪 **Beta — research-grade software, not for clinical or diagnostic use.**
 > Seqeron is feature-complete with a stabilizing public API on the road to 1.0, and every algorithm
@@ -54,7 +54,7 @@ calculator or drowning in schemas.
 
 | What you gain | Why it matters |
 |---|---|
-| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **826 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
+| 🤖 **LLM-native and context-smart** | 21 skills discover and chain **871 strict-schema tools** on demand, without loading the whole catalog into context. You state the biology; Seqeron handles tools, order, parameters, units, coordinates, and provenance. |
 | ⚙️ **Executable answers, not plausible prose** | The LLM orchestrates; Seqeron computes. Alignments, variants, trees, structures, scores, and primer properties come from tested code — never model arithmetic. |
 | 🧭 **One question, an end-to-end workflow** | Move from parsing and QC through alignment, assembly, annotation, RNA, oncology, or assay design. More than 250 algorithms share models and conventions instead of behaving like unrelated utilities. |
 | 🔁 **Conversation today, production code tomorrow** | Skills, MCP tools, and C# reach the same implementations. Explore interactively, then embed the pipeline without rewriting the biology. |
@@ -94,7 +94,7 @@ and let the skills do the rest.
 You hand the assistant two **753 bp** fragments of the *Mycobacterium tuberculosis* **`rpoB`** gene,
 which encodes the RNA polymerase β subunit — the molecular target of rifampicin. The reference
 fragment is taken **verbatim from NCBI RefSeq**: the *M. tuberculosis* H37Rv genome
-[`NC_000962.3`](https://www.ncbi.nlm.nih.gov/nuccore/NC_000962.3), positions 760,854–761,606
+[`NC_000962.3`](https://www.ncbi.nlm.nih.gov/nuccore/NC_000962.3), positions 760,855–761,606
 (**1-based inclusive**) — i.e. `rpoB` (locus `Rv0667`) codons 350–600. That fully spans the 81 bp
 **rifampicin resistance-determining region (RRDR)**, codons 426–452, with hundreds of base pairs of
 flanking sequence on either side. The second record is an **in-silico isolate derived from that fragment** by introducing a
@@ -114,11 +114,11 @@ returned by NCBI E-utilities, with **no nucleotide edits**; only the FASTA heade
 make the example self-describing. Re-fetch and diff the sequence:
 
 ```bash
-curl "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_000962.3&rettype=fasta&retmode=text&seq_start=760854&seq_stop=761606"
+curl "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=NC_000962.3&rettype=fasta&retmode=text&seq_start=760855&seq_stop=761606"
 ```
 
 ```fasta
->rpoB_350_600_reference   NC_000962.3:760854-761606 (1-based incl.)  M. tuberculosis H37Rv, rpoB codons 350-600
+>rpoB_350_600_reference   NC_000962.3:760855-761606 (1-based incl.)  M. tuberculosis H37Rv, rpoB codons 350-600
 ACCGTTCCGGGCGGCGTCGAGGTGCCGGTGGAAACCGACGACATCGACCACTTCGGCAACCGCCGCCTGC
 GTACGGTCGGCGAGCTGATCCAAAACCAGATCCGGGTCGGCATGTCGCGGATGGAGCGGGTGGTCCGGGA
 GCGGATGACCACCCAGGACGTGGAGGCGATCACACCGCAGACGTTGATCAACATCCGGCCGGTGGTCGCC
@@ -187,7 +187,7 @@ notations then map those computed results onto the cited RefSeq annotation):
 > template also checks the primers *against that template only* — full specificity needs a genome-wide
 > check (Primer-BLAST against the whole `NC_000962.3` genome and, ideally, an *M. tuberculosis* complex
 > database), which the assistant flags as a limitation rather than asserting.
-> Provenance travels with every number: reference `NC_000962.3` positions 760,854–761,606 (1-based
+> Provenance travels with every number: reference `NC_000962.3` positions 760,855–761,606 (1-based
 > inclusive) = `rpoB` codons 350–600; the g./c./p. notations are mapped onto that RefSeq annotation
 > (`NC_000962.3` / `NP_215181.1`), while the fragment-relative coordinates are computed from the
 > alignment.
@@ -207,7 +207,7 @@ biological tasks — not just single tool calls. The [Agent Skills](https://docs
 live under [`.claude/skills/`](.claude/skills) (Claude Code) with a byte-identical mirror under
 [`.github/skills/`](.github/skills) (Copilot / VS Code).
 
-**Why a skill layer at all?** With **826 tools**, an LLM drowns if you attach every schema. The
+**Why a skill layer at all?** With **871 tools**, an LLM drowns if you attach every schema. The
 skills keep tool descriptions **out of the model's context** and instead teach it to **discover** the
 right tool, **orchestrate** a correct multi-step pipeline, and stay **scientifically honest** (compute
 with tools — never guess; respect each algorithm's validated envelope; carry provenance). Every recipe
@@ -217,7 +217,7 @@ don't need MCP at all; the algorithms are identical either way.
 **The 21 skills:**
 
 - **Cross-cutting** — `seqeron-setup` (one-command install for a fresh clone) · `seqeron-discovery`
-  (find the right tool among 826 without loading schemas) · `bio-rigor` (tool-only computation,
+  (find the right tool among 871 without loading schemas) · `bio-rigor` (tool-only computation,
   provenance, envelope STOP rules) · `seqeron-dev` (the C# API path: namespaces, `LimitationPolicy`,
   `TryCreate`) · `seqeron-python-client` (wrap any tool in a small Python script).
 - **Domains** — `bio-qc` · `bio-alignment` · `bio-assembly` · `bio-annotation` · `bio-moldesign` ·

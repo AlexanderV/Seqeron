@@ -17,7 +17,8 @@ public class OncologyAnalyzer_ArribaOutput_Tests
     /// <summary>
     /// The text of both files, line by line, for cases that are made for them (genes with UTRs and open reading frames, a sample that differs from the reference, non-template bases). The lines of the cases of
     /// arriba_pipeline_oracle.txt.gz are compared in OncologyAnalyzer_ArribaPipeline_Tests. VIRAL: also proper pairs on two contigs, one of them viral (A2-45).
-    /// ABORT: a hard-clipped primary alignment ends the original with an exception.
+    /// ABORT: a hard-clipped primary alignment ends the original with an exception. In the cases from 5000000 on, exons of a transcript occur twice or overlap, transcripts have versions, the GTF file uses other names (<c>-G</c>), and attributes of the
+    /// domain file have names that end in <c>gene_name</c>, occur twice or are empty (A3-10, A3-16).
     /// </summary>
     [Test]
     public void OutputFiles_EqualArriba()
@@ -26,10 +27,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(cases.SelectMany(c => c.Differences).Take(20), Is.Empty);
-            Assert.That(cases, Has.Count.EqualTo(25));
+            Assert.That(cases, Has.Count.EqualTo(32));
             Assert.That(cases.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
             {
-                ["ABORT"] = 1, ["DROW"] = 1153, ["ERROR"] = 24, ["LENGTH"] = 24, ["MAPPED"] = 24, ["ROW"] = 110, ["STAGE"] = 1892, ["STRANDED"] = 19, ["VIRAL"] = 200, ["WARNINGS"] = 48
+                ["ABORT"] = 1, ["DROW"] = 1401, ["ERROR"] = 31, ["LENGTH"] = 31, ["MAPPED"] = 31, ["ROW"] = 155, ["STAGE"] = 2412, ["STRANDED"] = 26, ["VIRAL"] = 259, ["WARNINGS"] = 62
             }));
         });
     }
@@ -74,7 +75,9 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         int rows = 0;
         var mismatches = new List<string>();
         var differences = new List<(ArribaOutputRow Row, string FromBreakpoint)>();
-        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DOMAIN") && c.Contains("DROW")))
+        // A domain with an empty identifier belongs to an intergenic region of the sample, which LoadProteinDomains does not know; such files are compared in OutputFiles_EqualArriba only.
+        static bool HasEmptyIdentifier(string line) => line.Split("gene_id=", 2) is [_, var rest] && rest.Split(';')[0].Length == 0;
+        foreach (ILookup<string, string> stored in StoredOutputCases.Value.Where(c => c.Contains("DOMAIN") && c.Contains("DROW") && !c["DOMAIN"].Any(HasEmptyIdentifier)))
         {
             ArribaPipelineOracle.Input input = ArribaPipelineOracle.Input.Parse(stored);
             ArribaRun run = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
@@ -103,10 +106,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(mismatches, Is.Empty);
-            Assert.That(rows, Is.EqualTo(731));
-            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(50));
-            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(37));
-            Assert.That(differences, Has.Count.EqualTo(50 + 37));
+            Assert.That(rows, Is.EqualTo(809));
+            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(56));
+            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(40));
+            Assert.That(differences, Has.Count.EqualTo(56 + 40));
         });
     }
 
@@ -175,7 +178,7 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(mismatches, Is.Empty);
-            Assert.That((unknown, other, withIsoform, wrongWithoutStrand, nonTemplateBasesFirst, framesOfTheFarEnd), Is.EqualTo((73, 4, 4, 68, 4, 2)));
+            Assert.That((unknown, other, withIsoform, wrongWithoutStrand, nonTemplateBasesFirst, framesOfTheFarEnd), Is.EqualTo((88, 4, 4, 81, 4, 2)));
         });
     }
 
@@ -205,7 +208,7 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         return blocks;
     }
 
-    private static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
+    internal static readonly Lazy<ILookup<string, string>[]> StoredOutputCases = new(() =>
     {
         int number = 0;
         return ArribaPipelineOracle.Resource("arriba_output_oracle.txt.gz").GroupBy(l => number += l.StartsWith("CASE ", StringComparison.Ordinal) ? 1 : 0)

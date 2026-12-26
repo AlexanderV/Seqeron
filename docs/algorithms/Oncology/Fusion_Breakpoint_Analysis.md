@@ -54,7 +54,7 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 | Annotation loading, gene bounds, dropped records | Arriba `annotation.cpp` (`read_annotation_gtf`) |
 | Breakpoint base retained on both sides, `site1`/`site2` | Arriba `get_fusion_site` |
 | Reported isoform pair, `reading_frame`, `peptide_sequence` | Arriba `get_transcripts`, isoform loop of `write_fusions_to_file`, `get_fusion_peptide_sequence`, `is_in_frame` |
-| All isoform pairs, junction location classes, coding potential of a location pair, spliced CDS pieces | AGFusion `model.py` (`FusionTranscript`), `utils.py` (`CODING_COMBINATIONS`) |
+| All isoform pairs, junction location classes, coding potential of a location pair, spliced CDS and cDNA pieces | AGFusion `model.py` (`FusionTranscript`), `utils.py` (`CODING_COMBINATIONS`) |
 
 Arriba scores each isoform by the transcribed exon bases and boundaries it explains, keeps the best-scored isoforms on both sides and tries the pairs, largest coding length first, until one is in-frame; if none is, it reports the pair of the largest isoforms. Arriba reads the RNA, so bases of an intron up to the breakpoint are translated; AGFusion starts from DNA breakpoints and splices introns and UTRs out. Use `FrameStatus`/`FusionPeptide` for an RNA-seq breakpoint and `Protein` for a DNA breakpoint inside an intron.
 
@@ -122,6 +122,7 @@ The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePri
 | FusionTranscriptPair.Breakpoint / CdsBreakpoint | FusionBreakpoint | Input of `AnalyzeBreakpoint` / `PredictFusionProtein` |
 | FusionTranscriptPair.FusionPeptide | string? | Arriba `peptide_sequence` notation (`\|` junction, lower case = not in the native frame) |
 | FusionTranscriptPair.FivePrimeLocation, ThreePrimeLocation, HasCodingPotential, Protein | - | AGFusion location classes, coding potential and protein |
+| FusionTranscriptPair.FusionCdna, RetainedFivePrimeCdna, RetainedThreePrimeCdna | string? | The spliced fusion transcript with UTRs (AGFusion `*_cdna.fa`) and its two parts, also without coding potential; `null` without reference sequence or when a breakpoint lies outside its transcript |
 | AnnotateRetainedProteinDomains | string | Arriba `retained_protein_domains`, e.g. `HELP_motif(100%)\|Protein_kinase_domain(100%)` |
 
 ### 3.3 Preconditions and Validation
@@ -183,13 +184,13 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 - Arriba `reading_frame` site table (`.` / `stop-codon` / `out-of-frame` / frame rule), shared with `DetectFusions` [1].
 - Codon-phase in-frame rule `(b − p) mod 3 == 0` [2][3].
 - Chimeric CDS = 5' prefix ++ 3' suffix; translate; truncate at first stop; out-of-frame trims to whole codons [2].
-- Isoform resolution: Arriba annotation loading, sites, reported isoform pair, reading frame and peptide; AGFusion isoform pairs, location classes and coding potential [1][2].
+- Isoform resolution: Arriba annotation loading, sites, reported isoform pair, reading frame and peptide; AGFusion isoform pairs, location classes, coding potential and cDNA [1][2].
 - Arriba `load_protein_domains` / `annotate_retained_protein_domains` [1].
 
 **Intentionally deviating:**
 
 - AGFusion's `protein_seq[0:protein_seq.find("*")]` evaluates `find` = −1 when no stop exists and so drops the last residue (`ATGAAAGATGGT` → AGFusion "MKD", Biopython `translate()` = "MKDG"). This is a slicing defect of the reference, not a modelled behaviour: the full peptide is returned.
-- AGFusion loses the junction base when a 5' junction lies on the first base of a CDS segment or a 3' junction on the last base of one (executed: exactly these 816 + 624 of 17 518 coding pairs have a 1-base shorter CDS). Here the breakpoint base is always retained, as in Arriba.
+- AGFusion loses the junction base when a 5' junction lies on the first base of a CDS segment or a 3' junction on the last base of one (executed: exactly these 816 + 624 of 17 518 coding pairs have a 1-base shorter CDS). For the cDNA the same holds with the bounds of the exons. Here the breakpoint base is always retained, as in Arriba.
 - AGFusion 1.5.0 with a current pyensembl (2.47.0 executed) assembles wrong CDS pieces for reverse-strand genes, because pyensembl now returns the CDS ranges in ascending order (executed: 1 539 of 2 736 coding pairs with a reverse-strand partner change). The comparison restores the transcript order that pyensembl 2.3.13 returned; with 2.3.13 itself the effect class of every pair with equal locations is the same.
 - Arriba's choice between equally scored isoforms depends on memory addresses (`unordered_map` keyed by pointers in `get_transcripts`). Annotation order is used here; the reported isoform then differs from the unmodified binary in 0 to 0.9 % of the synthetic fusions, and is identical to a build with an ordered map.
 - When the 3' part ends inside the junction-spanning codon the peptide has no `|`; Arriba's `is_in_frame` then compares with `npos` and reads past the end of the string. The frame is reported as NotPredicted.
@@ -231,7 +232,9 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 | Breakpoint site that is no value of `BreakpointSite` | ArgumentOutOfRangeException | |
 | Reference base `N` in a transcribed part | counts as a base; the codon is `?` unless the residue does not depend on it | Arriba `get_fusion_transcript_sequence`, `dna_to_protein` |
 | Two genes share a transcript identifier | only the exons of the gene itself count for its site and its isoforms | Arriba `get_fusion_site`, `get_transcripts` |
-| Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
+| Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig, line with fewer than nine columns | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
+| Domain record that starts below 1 or behind its end | skipped and counted in `SkippedRecords` | GFF3 allows no such interval; Arriba keeps it (executed) and computes percentages with a length that is wrong or, unsigned, very large |
+| Domain attribute under a longer name (`ref_gene_name=`), twice, or empty | the first occurrence of `gene_name=`, `gene_id=`, `Name=` counts; an empty value is a value | Arriba `get_gff3_attribute` |
 | ThreePrimeStartPhase ∉ {0,1,2} in `AnalyzeBreakpoint` (CDS::CDS) | ArgumentOutOfRangeException via IsInFrame | Phase is a codon offset (0,1,2) |
 
 ### 6.2 Limitations
@@ -298,4 +301,5 @@ The junctions E2, E6, E13, E18 and E20 to ALK exon 20 are in-frame, E14, E15 and
 ## Review 2026-12 (B23 WP13)
 - A1-14: isoform resolution from `GffParser` records (`BuildFusionGeneAnnotation`, `ResolveFusionTranscripts`); executed Arriba v2.5.1 and AGFusion 1.5.0 as oracles.
 - A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains` (WP25: also with the transcribed strand, F100); executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.
+- WP33 (A4-14): `FusionCdna` and its parts (F174); equal to the cDNA of AGFusion for 186 426 isoform pairs, 3 240 of them stored, except for the junction base (5.3).
 - WP26: `ResolveFusionTranscripts` with the transcribed strands (F128) and `ThreePrimeTranscript` (F129); executed Arriba v2.5.1 as oracle.

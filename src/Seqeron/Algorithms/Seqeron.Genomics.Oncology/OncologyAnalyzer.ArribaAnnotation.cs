@@ -545,7 +545,7 @@ public static partial class OncologyAnalyzer
             {
                 for (int e = 0; e < transcript.Exons.Count; e++)
                 {
-                    (int order, int owner) = transcript.ExonRecords[e];
+                    (int order, int owner, _, _) = transcript.ExonRecords[e];
                     if (owner == models[g].Gene.Order)
                     {
                         records.Add((order, g, transcript, e));
@@ -587,10 +587,11 @@ public static partial class OncologyAnalyzer
         {
             IReadOnlyList<FusionExon> exons = r.Transcript.Exons;
             FusionExon exon = exons[r.Exon];
+            FusionExonRecord record = r.Transcript.ExonRecords[r.Exon];
             return new ArribaExon
             {
-                Gene = genes[r.Gene], Start = (int)exon.Start - 1, End = (int)exon.End - 1, HasPreviousExon = r.Exon > 0,
-                NextExonStart = r.Exon + 1 < exons.Count ? (int)exons[r.Exon + 1].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1, Source = (r.Transcript, r.Exon)
+                Gene = genes[r.Gene], Start = (int)exon.Start - 1, End = (int)exon.End - 1, HasPreviousExon = record.Previous is not null,
+                NextExonStart = record.Next is { } next ? (int)exons[next].Start - 1 : null, CodingRegionStart = (int)exon.CodingStart - 1, CodingRegionEnd = (int)exon.CodingEnd - 1, Source = (r.Transcript, r.Exon)
             };
         }).ToArray();
         return new ArribaGeneAnnotation(genes, new ArribaExonIndex(exonRecords, index), contigs);

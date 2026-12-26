@@ -48,6 +48,11 @@
     <EmbeddedResource Include="TestData\Disorder\mdb_member_seqs.tsv" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_driver_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
@@ -98,8 +103,12 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_modes_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_hmmratac_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_formats_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_scaling_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_commands_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
@@ -584,10 +593,18 @@
     <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\fusion_scripts_oracle.jsonl.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />
+    <!-- ONCO-FUSION-001 (B23 WP29): FusionAnnotator and fusion_to_coding_region_effect.pl, unmodified (gen_starfusion_output.py). -->
+    <EmbeddedResource Include="TestData\Oncology\starfusion_annotator_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_chain_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_eml4_alk_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\starfusion_coding_effect_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\sigprofiler_selectrank_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_assignment_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_nndsvd_oracle.jsonl.gz" />
     <!-- ONCO-SIG-003 (B23 WP23): the unmodified bootstrap functions of MSA run_NNLS.py, sig_fit / sig_fit_bootstrap of sigminer 2.4.1, and
          NumPy 2.5.3 / R 4.3.3 random numbers; see the README of the directory. -->
     <EmbeddedResource Include="TestData\Oncology\msa_bootstrap_oracle.jsonl.gz" />

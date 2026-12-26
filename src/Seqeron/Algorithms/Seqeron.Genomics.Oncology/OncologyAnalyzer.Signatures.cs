@@ -201,9 +201,19 @@ public static partial class OncologyAnalyzer
     /// returns 0.0 for that degenerate case (no shared direction) — the convention of SigProfilerAssignment
     /// <c>cos_sim</c> (<c>decompose_subroutines.py</c>: returns 0.0 when either vector sums to 0).
     /// </summary>
+    /// <remarks>
+    /// Values are not validated and the squares are not scaled, so no exception is thrown and the result is outside [0, 1] or
+    /// without meaning in these cases, which mutation counts and signature weights do not reach. A NaN or infinite component
+    /// gives <see cref="double.NaN"/> (0.0 when the other vector is all-zero). Components above about 1e154, whose squares
+    /// overflow, give <see cref="double.NaN"/>, or 0.0 when the dot product stays finite; <c>cos_sim</c> returns the same. A
+    /// vector with all components below about 1e-162, whose squares are 0, counts as all-zero.
+    /// </remarks>
     /// <param name="a">First vector (e.g. a mutational profile / 96-channel catalog).</param>
     /// <param name="b">Second vector of the same length as <paramref name="a"/>.</param>
-    /// <returns>Cosine similarity in [0, 1]; 0.0 when either vector is all-zero.</returns>
+    /// <returns>
+    /// Cosine similarity: in [0, 1] for non-negative vectors, where rounding can exceed 1 by a few units in the last place; 0.0
+    /// when either vector is all-zero; NaN for the values named in the remarks.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     /// <exception cref="ArgumentException">The two vectors have different lengths, or are empty.</exception>
     public static double CosineSimilarity(IReadOnlyList<double> a, IReadOnlyList<double> b)
@@ -918,7 +928,17 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<IReadOnlyList<double>> Exposures,
         double FinalResidual,
         int Iterations,
-        IReadOnlyList<double> ObjectiveHistory);
+        IReadOnlyList<double> ObjectiveHistory)
+    {
+        /// <summary>
+        /// The labels of the channels in the order of the vectors in <see cref="Signatures"/> when the catalogs had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
+
+        /// <summary><see cref="Signatures"/> with their channel labels, named as by <see cref="NameDeNovoSignatures"/>.</summary>
+        /// <exception cref="InvalidOperationException">There are no <see cref="Channels"/>.</exception>
+        public IReadOnlyList<LabelledSignatureColumn> GetLabelledSignatures() => LabelSignatures(Signatures, Channels);
+    }
 
     /// <summary>
     /// De-novo mutational-signature extraction by Non-negative Matrix Factorization (NMF). Given a non-negative
@@ -964,7 +984,7 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Selects the NMF objective (and hence the multiplicative-update variant) used by
-    /// <see cref="ExtractSignatures(IReadOnlyList{IReadOnlyList{double}}, int, NmfObjective, int, double, int)"/>.
+    /// <see cref="ExtractSignatures(IReadOnlyList{IReadOnlyList{double}}, int, NmfObjective, int, double, int, NmfInitialization)"/>.
     /// Both variants are from Lee &amp; Seung (2001) and both are monotonically non-increasing in their respective
     /// objective (Theorems 1 and 2).
     /// </summary>
@@ -1005,22 +1025,26 @@ public static partial class OncologyAnalyzer
     /// <param name="maxIterations">Maximum multiplicative-update iterations (&gt; 0).</param>
     /// <param name="tolerance">Relative-improvement convergence tolerance (≥ 0).</param>
     /// <param name="seed">RNG seed for the non-negative random initialisation (reproducibility).</param>
+    /// <param name="initialization">Start values of W and H; random numbers by default.</param>
     /// <returns>The extracted signatures W (L1-normalised), exposures H, objective value, iteration count, history.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="countMatrix"/> or any row is null.</exception>
     /// <exception cref="ArgumentException">Invalid matrix, rank, maxIterations or tolerance (see other overload).</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="initialization"/> is undefined.</exception>
     public static SignatureExtractionResult ExtractSignatures(
         IReadOnlyList<IReadOnlyList<double>> countMatrix,
         int rank,
         NmfObjective objective,
         int maxIterations = DefaultNmfMaxIterations,
         double tolerance = DefaultNmfTolerance,
-        int seed = DefaultNmfSeed)
+        int seed = DefaultNmfSeed,
+        NmfInitialization initialization = NmfInitialization.Random)
     {
         double[][] v = ValidateCountMatrix(countMatrix, out int channelCount, out int sampleCount);
         ValidateRankAndStop(rank, channelCount, maxIterations, tolerance);
+        RequireDefined(initialization, nameof(initialization));
 
         (double[][] w, double[][] h, double finalObjective, int iterations, List<double> history, _) =
-            RunNmf(v, rank, objective, maxIterations, tolerance, PositiveUniforms(new Random(seed)), channelCount, sampleCount);
+            RunNmf(v, rank, objective, maxIterations, tolerance, PositiveUniforms(new Random(seed)), initialization, channelCount, sampleCount);
 
         IReadOnlyList<IReadOnlyList<double>> signatures = TransposeColumnsToSignatures(w, channelCount, rank);
         IReadOnlyList<IReadOnlyList<double>> exposures = RowsToReadOnly(h);
@@ -1063,11 +1087,9 @@ public static partial class OncologyAnalyzer
     /// </summary>
     private static (double[][] W, double[][] H, double FinalObjective, int Iterations, List<double> History, bool Converged) RunNmf(
         double[][] v, int rank, NmfObjective objective, int maxIterations, double tolerance, Func<double> uniform,
-        int channelCount, int sampleCount)
+        NmfInitialization initialization, int channelCount, int sampleCount)
     {
-        // Non-negative random initialisation (Lee & Seung do not prescribe one; uniform (0,1] is standard).
-        double[][] w = InitializeNonNegativeFactor(uniform, channelCount, rank);   // channels × k
-        double[][] h = InitializeNonNegativeFactor(uniform, rank, sampleCount);    // k × samples
+        (double[][] w, double[][] h) = StartFactors(v, rank, initialization, uniform); // channels × k, k × samples
 
         var history = new List<double>();
         double previousObjective = double.PositiveInfinity;
@@ -1076,6 +1098,7 @@ public static partial class OncologyAnalyzer
 
         for (int iter = 0; iter < maxIterations; iter++)
         {
+            (double[][] W, double[][] H)? before = initialization == NmfInitialization.Nndsvd ? (Copy(w), Copy(h)) : null;
             if (objective == NmfObjective.KullbackLeibler)
             {
                 // H_aμ ← H_aμ · (Σ_i W_ia V_iμ/(WH)_iμ) / (Σ_i W_ia)   — Lee & Seung (2001), Theorem 2.
@@ -1101,7 +1124,8 @@ public static partial class OncologyAnalyzer
             // previousObjective ≥ currentObjective; the decrease is non-negative.
             double decrease = previousObjective - currentObjective;
             double denominator = previousObjective > NmfEpsilon ? previousObjective : 1.0;
-            if (!double.IsInfinity(previousObjective) && decrease / denominator < tolerance)
+            if (!double.IsInfinity(previousObjective) && decrease / denominator < tolerance
+                && !(before is { } b && (IsLeavingZero(b.W, w) || IsLeavingZero(b.H, h))))
             {
                 converged = true;
                 break;
@@ -1120,6 +1144,15 @@ public static partial class OncologyAnalyzer
             : FrobeniusResidualSquared(w, h, v, channelCount, rank, sampleCount);
 
         return (w, h, finalObjective, iterations, history, converged);
+    }
+
+    private static void RequireDefined<T>(T value, string paramName)
+        where T : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, $"Unrecognised {typeof(T).Name}.");
+        }
     }
 
     /// <summary>
@@ -1542,6 +1575,19 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// Distance between replicate signatures in the clustering of <see cref="SelectRank"/> and in the silhouettes, i.e. the
+    /// stabilities (SigProfilerExtractor <c>clustering_distance</c>).
+    /// </summary>
+    public enum SignatureDistance
+    {
+        /// <summary><c>"cosine"</c>, the default: 1 − cosine similarity.</summary>
+        Cosine = 0,
+
+        /// <summary><c>"correlation"</c>: 1 − Pearson correlation.</summary>
+        Correlation = 1,
+    }
+
+    /// <summary>
     /// Per-candidate-rank diagnostics produced by <see cref="SelectRank"/>, making the rank choice auditable.
     /// </summary>
     /// <param name="Rank">The candidate rank k.</param>
@@ -1583,7 +1629,46 @@ public static partial class OncologyAnalyzer
         double MeanReconstructionError,
         double MedianSampleRelativeL2Error = double.NaN,
         double RankSumPValue = double.NaN,
-        double RelativeFrobeniusError = double.NaN);
+        double RelativeFrobeniusError = double.NaN)
+    {
+        /// <summary>
+        /// The columns of SigProfilerExtractor <c>All_solutions_stat.csv</c> that summarise <see cref="RankSolution.SampleFits"/>;
+        /// only the median of the L2 errors enters the rank choice, unrounded as <see cref="MedianSampleRelativeL2Error"/>.
+        /// </summary>
+        public SampleFitSummary SampleFits { get; init; } = SampleFitSummary.Undefined;
+    }
+
+    /// <summary>
+    /// The fit of all samples at one rank, as SigProfilerExtractor <c>stabVsRError</c> derives it from <see cref="SampleFit"/>, with
+    /// its roundings: 2 decimals for the percentages, 4 for the divergence, 3 for the others. Undefined values (NaN) of a sample
+    /// are left out; a value is NaN when it is undefined for all samples.
+    /// </summary>
+    /// <param name="MedianRelativeL1Norm">Median of <see cref="SampleFit.RelativeL1Norm"/> (<c>Mean Sample L1%</c>, a median in spite of its name).</param>
+    /// <param name="MaximumRelativeL1Norm">Largest <see cref="SampleFit.RelativeL1Norm"/> (<c>Maximum Sample L1%</c>).</param>
+    /// <param name="MedianRelativeL2Norm">Median of <see cref="SampleFit.RelativeL2Norm"/> (<c>Mean Sample L2%</c>, a median in spite of its name).</param>
+    /// <param name="MaximumRelativeL2Norm">Largest <see cref="SampleFit.RelativeL2Norm"/> (<c>Maximum Sample L2%</c>).</param>
+    /// <param name="MeanKullbackLeiblerDivergence">Mean of <see cref="SampleFit.KullbackLeiblerDivergence"/> (<c>Mean Sample KL</c>).</param>
+    /// <param name="MaximumKullbackLeiblerDivergence">Largest <see cref="SampleFit.KullbackLeiblerDivergence"/> (<c>Maximum Sample KL</c>).</param>
+    /// <param name="MeanCosineDistance">Mean of 1 − <see cref="SampleFit.CosineSimilarity"/> (<c>Mean Cosine Distance</c>).</param>
+    /// <param name="MaximumCosineDistance">Largest 1 − <see cref="SampleFit.CosineSimilarity"/> (<c>Max Cosine Distance</c>).</param>
+    /// <param name="MeanCorrelation">Mean of <see cref="SampleFit.Correlation"/> (<c>Mean Correlation</c>).</param>
+    /// <param name="MinimumCorrelation">Smallest <see cref="SampleFit.Correlation"/> (<c>Minimum Correlation</c>).</param>
+    public readonly record struct SampleFitSummary(
+        double MedianRelativeL1Norm,
+        double MaximumRelativeL1Norm,
+        double MedianRelativeL2Norm,
+        double MaximumRelativeL2Norm,
+        double MeanKullbackLeiblerDivergence,
+        double MaximumKullbackLeiblerDivergence,
+        double MeanCosineDistance,
+        double MaximumCosineDistance,
+        double MeanCorrelation,
+        double MinimumCorrelation)
+    {
+        /// <summary>The summary of no samples: every value is NaN.</summary>
+        internal static SampleFitSummary Undefined { get; } = new(
+            double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
+    }
 
     /// <summary>
     /// The signatures and exposures of one candidate rank of <see cref="SelectRank"/> as SigProfilerExtractor reports
@@ -1633,7 +1718,41 @@ public static partial class OncologyAnalyzer
         /// The fit of every replicate, in replicate order (SigProfilerExtractor <c>*_NMF_Convergence_Information.txt</c>).
         /// </summary>
         public IReadOnlyList<ReplicateFit> Replicates { get; init; } = [];
+
+        /// <summary>
+        /// How well <see cref="Signatures"/> and <see cref="Exposures"/> describe each original sample, in the order of
+        /// <see cref="RankSelectionResult.SampleIndices"/> (SigProfilerExtractor <c>*_Samples_stats.txt</c>).
+        /// </summary>
+        public IReadOnlyList<SampleFit> SampleFits { get; init; } = [];
     }
+
+    /// <summary>
+    /// How well signatures S and exposures e describe one sample v of <see cref="SelectRank"/>: one row of
+    /// <c>*_Samples_stats.txt</c> of SigProfilerExtractor (<c>calculate_similarities</c>), with its roundings: 3 decimals, 5 for
+    /// the divergence.
+    /// </summary>
+    /// <param name="TotalMutations">Σv, not rounded.</param>
+    /// <param name="CosineSimilarity">Cosine similarity of v and S·e; 0 when S·e is zero.</param>
+    /// <param name="L1Norm">‖v − S·e‖₁.</param>
+    /// <param name="RelativeL1Norm">100·‖v − S·e‖₁/‖v‖₁.</param>
+    /// <param name="L2Norm">‖v − S·e‖₂.</param>
+    /// <param name="RelativeL2Norm">100·‖v − S·e‖₂/‖v‖₂, the same as <see cref="RankSolution.SampleRelativeL2Errors"/>.</param>
+    /// <param name="KullbackLeiblerDivergence">
+    /// Σ p·ln(p/q) in nats, where p and q are v and S·e scaled to sum 1; 1000 in place of an infinite value (S·e is zero in a
+    /// channel with mutations, or negative in any), NaN when S·e is zero in all channels.
+    /// </param>
+    /// <param name="Correlation">
+    /// Pearson correlation of v and S·e over the channels; NaN when one of them is constant.
+    /// </param>
+    public readonly record struct SampleFit(
+        double TotalMutations,
+        double CosineSimilarity,
+        double L1Norm,
+        double RelativeL1Norm,
+        double L2Norm,
+        double RelativeL2Norm,
+        double KullbackLeiblerDivergence,
+        double Correlation);
 
     /// <summary>
     /// How well one NMF replicate of <see cref="SelectRank"/> fits the matrix it was given (resampled, floored, normalised):
@@ -1680,6 +1799,17 @@ public static partial class OncologyAnalyzer
         /// the analysis, so their columns do not occur.
         /// </summary>
         public IReadOnlyList<int> SampleIndices { get; init; } = [];
+
+        /// <summary>
+        /// The labels of the channels in the order of the signature vectors in <see cref="Solutions"/> when the catalogs had labels, otherwise empty.
+        /// </summary>
+        public IReadOnlyList<string> Channels { get; init; } = [];
+
+        /// <summary>
+        /// The signatures of <see cref="GetSelectedSolution"/> with their channel labels, named as by <see cref="NameDeNovoSignatures"/>.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">There are no <see cref="Channels"/>, or no solution of the selected rank.</exception>
+        public IReadOnlyList<LabelledSignatureColumn> GetLabelledSignatures() => LabelSignatures(GetSelectedSolution().Signatures, Channels);
 
         /// <summary>The signatures and exposures of <see cref="SelectedRank"/>.</summary>
         /// <exception cref="InvalidOperationException"><see cref="Solutions"/> has no entry for the selected rank.</exception>
@@ -1768,6 +1898,13 @@ public static partial class OncologyAnalyzer
     /// The walk visits every stable rank below the largest one, also those with a lower average stability
     /// (SigProfilerExtractor <c>allow_stability_drop=True</c>).
     /// </param>
+    /// <param name="initialization">
+    /// Start values of W and H in every replicate (SigProfilerExtractor <c>nmf_init</c>). Without <paramref name="resample"/> all
+    /// replicates of a start without random numbers are the same, so that every rank has stability 1.
+    /// </param>
+    /// <param name="clusteringDistance">
+    /// Distance between signatures in the clustering and the stabilities (SigProfilerExtractor <c>clustering_distance</c>).
+    /// </param>
     /// <returns>The selected rank plus the diagnostics and the solution of every rank.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="countMatrix"/> or a row is null.</exception>
     /// <exception cref="ArgumentException">
@@ -1777,8 +1914,9 @@ public static partial class OncologyAnalyzer
     /// outside [0, 2]; or both <paramref name="manualCutoff"/> and another <paramref name="normalization"/> than the default.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="stream"/> or <paramref name="normalization"/> is undefined, <paramref name="manualCutoff"/> is not
-    /// positive, or <paramref name="seed"/> is negative with a NumPy stream.
+    /// <paramref name="stream"/>, <paramref name="normalization"/>, <paramref name="initialization"/> or
+    /// <paramref name="clusteringDistance"/> is undefined, <paramref name="manualCutoff"/> is not positive, or
+    /// <paramref name="seed"/> is negative with a NumPy stream.
     /// </exception>
     public static RankSelectionResult SelectRank(
         IReadOnlyList<IReadOnlyList<double>> countMatrix,
@@ -1797,7 +1935,9 @@ public static partial class OncologyAnalyzer
         RandomStream stream = RandomStream.DotNet,
         long? manualCutoff = null,
         bool exome = false,
-        bool allowStabilityDrop = false)
+        bool allowStabilityDrop = false,
+        NmfInitialization initialization = NmfInitialization.Random,
+        SignatureDistance clusteringDistance = SignatureDistance.Cosine)
     {
         double[][] v = ValidateCountMatrix(countMatrix, out int channelCount, out _);
 
@@ -1838,6 +1978,8 @@ public static partial class OncologyAnalyzer
 
         ValidateRankAndStop(minRank, channelCount, maxIterations, tolerance);
         ValidateNormalization(normalization, manualCutoff);
+        RequireDefined(initialization, nameof(initialization));
+        RequireDefined(clusteringDistance, nameof(clusteringDistance));
 
         return SelectRank(
             v, minRank, maxRank, runs,
@@ -1846,9 +1988,10 @@ public static partial class OncologyAnalyzer
             (replicate, rank, _, uniform) =>
             {
                 var factors = RunNmf(
-                    replicate, rank, objective, maxIterations, tolerance, uniform, channelCount, replicate[0].Length);
+                    replicate, rank, objective, maxIterations, tolerance, uniform, initialization, channelCount, replicate[0].Length);
                 return (factors.W, factors.H, factors.FinalObjective, factors.Converged ? factors.Iterations : 0);
-            });
+            },
+            clusteringDistance);
     }
 
     /// <summary>
@@ -1872,10 +2015,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     private static void ValidateNormalization(NmfMatrixNormalization normalization, long? manualCutoff)
     {
-        if (!Enum.IsDefined(normalization))
-        {
-            throw new ArgumentOutOfRangeException(nameof(normalization), normalization, "Unrecognised normalisation.");
-        }
+        RequireDefined(normalization, nameof(normalization));
 
         if (manualCutoff <= 0)
         {
@@ -1890,13 +2030,13 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// <see cref="SelectRank(IReadOnlyList{IReadOnlyList{double}}, int, int, NmfObjective, int, double, double, int, double, int, bool, double, NmfMatrixNormalization, RandomStream, long?, bool, bool)"/>
+    /// <see cref="SelectRank(IReadOnlyList{IReadOnlyList{double}}, int, int, NmfObjective, int, double, double, int, double, int, bool, double, NmfMatrixNormalization, RandomStream, long?, bool, bool, NmfInitialization, SignatureDistance)"/>
     /// on a validated matrix and with the factorisation of the replicates supplied by the caller.
     /// </summary>
     internal static RankSelectionResult SelectRank(
         double[][] countMatrix, int minRank, int maxRank, int runs, StabilityThresholds thresholds, int seed,
         RandomStream stream, bool resample, NmfMatrixNormalization normalization, long? manualCutoff,
-        ReplicateFactorization factorize)
+        ReplicateFactorization factorize, SignatureDistance clusteringDistance = SignatureDistance.Cosine)
     {
         // Samples without mutations are removed from the input (sigpro.py check_input_samples).
         int[] sampleIndices = Enumerable.Range(0, countMatrix[0].Length)
@@ -1952,7 +2092,7 @@ public static partial class OncologyAnalyzer
         {
             ReplicateFactors factors = FactorizeReplicates(replicates, k, streams, factorize);
             (double[][] centroids, double[] silhouettes, int[] cluster) = PartitionSignatures(
-                factors.Signatures, k, runs, v.Length, streams);
+                factors.Signatures, k, runs, v.Length, streams, clusteringDistance);
             double[][] refitted = RefitSamples(centroids, v);
 
             // sigpro.py orders the signatures by their mutations before it derives anything from them.
@@ -1961,7 +2101,8 @@ public static partial class OncologyAnalyzer
             double[][] exposures = order.Select(a => refitted[a]).ToArray();
             double[] stability = order.Select(a => Math.Round(silhouettes[a], 3)).ToArray();
 
-            (double[] errors, double matrixError) = RelativeErrors(signatures, exposures, v);
+            (SampleFit[] fits, double matrixError) = MeasureSolution(signatures, exposures, v);
+            double[] errors = fits.Select(fit => fit.RelativeL2Norm).ToArray();
             sampleErrors.Add(errors);
             double[][] signatureErrors = ClusterStandardErrors(factors.Signatures, cluster, k);
             double[][] exposureErrors = ClusterStandardErrors(factors.Activities, cluster, k);
@@ -1970,6 +2111,7 @@ public static partial class OncologyAnalyzer
                 SignatureStandardErrors = order.Select(a => signatureErrors[a]).ToArray(),
                 ExposureStandardErrors = order.Select(a => exposureErrors[a]).ToArray(),
                 Replicates = factors.Fits,
+                SampleFits = fits,
             });
             perRank.Add(new RankStability(
                 k,
@@ -1978,7 +2120,10 @@ public static partial class OncologyAnalyzer
                 stability.Min(),
                 factors.MeanObjective,
                 StatisticsHelper.Median(errors),
-                RelativeFrobeniusError: matrixError));
+                RelativeFrobeniusError: matrixError)
+            {
+                SampleFits = Summarize(fits),
+            });
         }
 
         int selected = ChooseRank(
@@ -2063,38 +2208,83 @@ public static partial class OncologyAnalyzer
     {
         int samples = v[0].Length;
         double[][] product = MultiplyWh(w, h, v.Length, h.Length, samples);
-        var measures = new List<double[]>(samples);
-        for (int s = 0; s < samples; s++)
-        {
-            double[] observed = v.Select(row => row[s]).ToArray(), fitted = product.Select(row => row[s]).ToArray();
-            double[] difference = observed.Zip(fitted, (x, y) => x - y).ToArray();
-            double l1 = NumPyReductions.Sum(difference.Select(Math.Abs).ToArray()), l2 = Math.Sqrt(difference.Sum(x => x * x));
-            double divergence = Math.Round(RelativeEntropy(observed, fitted), 5);
-            measures.Add(
-            [
-                Math.Round(l1, 3), RoundedPercentage(l1, NumPyReductions.Sum(observed)),
-                Math.Round(l2, 3), RoundedPercentage(l2, Math.Sqrt(observed.Sum(x => x * x))),
-                double.IsPositiveInfinity(divergence) ? InfiniteDivergence : divergence,
-                Math.Round(StatisticsHelper.PearsonCorrelation(observed, fitted), 3),
-            ]);
-        }
+        SampleFit[] fits = Enumerable.Range(0, samples)
+            .Select(s => MeasureSample(v.Select(row => row[s]).ToArray(), product.Select(row => row[s]).ToArray()))
+            .ToArray();
+        double Mean(Func<SampleFit, double> measure) => MeanOfDefined(fits.Select(measure));
+        return new ReplicateFit(
+            Mean(fit => fit.L1Norm), Mean(fit => fit.RelativeL1Norm), Mean(fit => fit.L2Norm), Mean(fit => fit.RelativeL2Norm),
+            Mean(fit => fit.KullbackLeiblerDivergence), Mean(fit => fit.Correlation), convergenceIterations);
+    }
 
-        // pandas DataFrame.mean leaves out NaN.
-        double Mean(int measure) => measures.Select(row => row[measure]).Where(x => !double.IsNaN(x)).DefaultIfEmpty(double.NaN).Average();
-        return new ReplicateFit(Mean(0), Mean(1), Mean(2), Mean(3), Mean(4), Mean(5), convergenceIterations);
+    /// <summary>One row of SigProfilerExtractor <c>calculate_similarities</c>: a sample against its reconstruction.</summary>
+    internal static SampleFit MeasureSample(double[] observed, double[] fitted)
+    {
+        double[] difference = observed.Zip(fitted, (x, y) => x - y).ToArray();
+        double total = NumPyReductions.Sum(observed);
+        double l1 = NumPyReductions.Sum(difference.Select(Math.Abs).ToArray()), l2 = Math.Sqrt(difference.Sum(x => x * x));
+        double divergence = Math.Round(RelativeEntropy(observed, fitted), 5);
+        return new SampleFit(
+            total,
+            Math.Round(CosineSimilarity(observed, fitted), 3),
+            Math.Round(l1, 3), RoundedPercentage(l1, total),
+            Math.Round(l2, 3), RoundedPercentage(l2, Math.Sqrt(observed.Sum(x => x * x))),
+            double.IsPositiveInfinity(divergence) ? InfiniteDivergence : divergence,
+            Math.Round(StatisticsHelper.PearsonCorrelation(observed, fitted), 3));
+    }
+
+    /// <summary>The columns that SigProfilerExtractor <c>stabVsRError</c> derives from the fit of the samples.</summary>
+    internal static SampleFitSummary Summarize(IReadOnlyList<SampleFit> fits)
+    {
+        double[] Defined(Func<SampleFit, double> measure)
+            => fits.Select(measure).Where(x => !double.IsNaN(x)).DefaultIfEmpty(double.NaN).ToArray();
+        double Mean(Func<SampleFit, double> measure) => MeanOfDefined(fits.Select(measure));
+        static double CosineDistance(SampleFit fit) => 1.0 - fit.CosineSimilarity;
+
+        return new SampleFitSummary(
+            Math.Round(StatisticsHelper.Median(Defined(fit => fit.RelativeL1Norm)), 2),
+            Math.Round(Defined(fit => fit.RelativeL1Norm).Max(), 2),
+            Math.Round(StatisticsHelper.Median(Defined(fit => fit.RelativeL2Norm)), 2),
+            Math.Round(Defined(fit => fit.RelativeL2Norm).Max(), 2),
+            Math.Round(Mean(fit => fit.KullbackLeiblerDivergence), 4),
+            Math.Round(Defined(fit => fit.KullbackLeiblerDivergence).Max(), 4),
+            Math.Round(Mean(CosineDistance), 3),
+            Math.Round(Defined(CosineDistance).Max(), 3),
+            Math.Round(Mean(fit => fit.Correlation), 3),
+            Math.Round(Defined(fit => fit.Correlation).Min(), 3));
+    }
+
+    /// <summary>
+    /// <c>mean</c> of a pandas column: undefined values are 0 in NumPy's sum and do not count; NaN when all are undefined.
+    /// </summary>
+    private static double MeanOfDefined(IEnumerable<double> column)
+    {
+        double[] values = column.ToArray();
+        int defined = values.Count(x => !double.IsNaN(x));
+        return NumPyReductions.Sum(values.Select(x => double.IsNaN(x) ? 0.0 : x).ToArray()) / defined;
     }
 
     /// <summary>What SigProfilerExtractor <c>calculate_similarities</c> writes in place of an infinite divergence.</summary>
     private const double InfiniteDivergence = 1000.0;
 
-    /// <summary>Relative entropy Σ p·ln(p/q) of two vectors scaled to sum 1 (<c>scipy.stats.entropy(p, q)</c>).</summary>
+    /// <summary>
+    /// Relative entropy Σ p·ln(p/q) of two vectors scaled to sum 1 (<c>scipy.stats.entropy(p, q)</c>): infinite when q is
+    /// negative, or zero where p is positive (<c>scipy.special.rel_entr</c>).
+    /// </summary>
     private static double RelativeEntropy(double[] observed, double[] fitted)
     {
         double observedTotal = observed.Sum(), fittedTotal = fitted.Sum(), sum = 0.0;
         for (int c = 0; c < observed.Length; c++)
         {
             double p = observed[c] / observedTotal, q = fitted[c] / fittedTotal;
-            sum += p > 0.0 ? p * Math.Log(p / q) : 0.0;
+            if (q < 0.0 || (q == 0.0 && p > 0.0))
+            {
+                sum += double.PositiveInfinity;
+            }
+            else if (p > 0.0 || double.IsNaN(q))
+            {
+                sum += p * Math.Log(p / q);
+            }
         }
 
         return sum;
@@ -2420,12 +2610,12 @@ public static partial class OncologyAnalyzer
     /// SigProfilerExtractor partition clustering of the replicate signatures (<c>reclustering</c> /
     /// <c>cluster_converge_outerloop</c>). <paramref name="signatures"/> holds runs × k signatures, replicate by
     /// replicate. From random centroids, each replicate's k signatures are assigned one-to-one to the centroids
-    /// (Hungarian, cosine distance), the centroids become the cluster means, until the average silhouette stops
+    /// (Hungarian, <paramref name="metric"/>), the centroids become the cluster means, until the average silhouette stops
     /// changing (at most 10 updates); the restart with the highest average silhouette of 50 wins. Returns the
     /// centroids (consensus signatures), the mean silhouette of each cluster and the cluster of every signature.
     /// </summary>
     internal static (double[][] Centroids, double[] Stability, int[] Cluster) PartitionSignatures(
-        double[][] signatures, int k, int runs, int channels, NmfRandomStreams streams)
+        double[][] signatures, int k, int runs, int channels, NmfRandomStreams streams, SignatureDistance metric = SignatureDistance.Cosine)
     {
         int total = signatures.Length;
         var distance = new double[total][];
@@ -2438,7 +2628,7 @@ public static partial class OncologyAnalyzer
         {
             for (int j = i + 1; j < total; j++)
             {
-                double d = 1.0 - CosineSimilarity(signatures[i], signatures[j]);
+                double d = Distance(signatures[i], signatures[j], metric);
                 distance[i][j] = d;
                 distance[j][i] = d;
             }
@@ -2466,7 +2656,7 @@ public static partial class OncologyAnalyzer
                         cost[c] = new double[k];
                         for (int a = 0; a < k; a++)
                         {
-                            cost[c][a] = 1.0 - CosineSimilarity(centroids[c], signatures[(r * k) + a]);
+                            cost[c][a] = Distance(centroids[c], signatures[(r * k) + a], metric);
                         }
                     }
 
@@ -2513,6 +2703,21 @@ public static partial class OncologyAnalyzer
         }
 
         return (bestCentroids, bestStability, bestCluster);
+    }
+
+    /// <summary>
+    /// Distance of two signatures. The correlation with a constant signature is undefined and counts as 0; the reference
+    /// (<c>scipy.spatial.distance.cdist</c>, NaN) stops there.
+    /// </summary>
+    private static double Distance(double[] a, double[] b, SignatureDistance metric)
+    {
+        if (metric == SignatureDistance.Cosine)
+        {
+            return 1.0 - CosineSimilarity(a, b);
+        }
+
+        double correlation = StatisticsHelper.PearsonCorrelation(a, b);
+        return double.IsNaN(correlation) ? 1.0 : 1.0 - correlation;
     }
 
     /// <summary>
@@ -2705,13 +2910,9 @@ public static partial class OncologyAnalyzer
         {
             double[] observed = v.Select(row => row[s]).ToArray();
             double[] exposures = FitSignatures(observed, signatures).Exposures.ToArray();
-            double fitted = exposures.Sum();
-            if (fitted > 0.0)
+            if (exposures.Sum() > 0.0)
             {
-                double total = observed.Sum();
-                double[] scaled = exposures.Select(x => x / fitted * total).ToArray();
-                exposures = scaled.Select(x => Math.Round(x)).ToArray();
-                exposures[Array.IndexOf(scaled, scaled.Max())] += Math.Round(NumPyReductions.Sum(observed)) - exposures.Sum();
+                exposures = ScaleToWholeNumbers(exposures, observed);
             }
 
             for (int a = 0; a < refitted.Length; a++)
@@ -2723,32 +2924,43 @@ public static partial class OncologyAnalyzer
         return refitted;
     }
 
-    /// <summary>
-    /// Relative L2 error of each sample and relative Frobenius error of the whole matrix, both in percent, of
-    /// V ≈ signatures · exposures. The errors of the samples are rounded to 3 decimals like <c>L2_Norm_%</c> of
-    /// SigProfilerExtractor <c>calculate_similarities</c>. No sample may be without mutations.
-    /// </summary>
-    internal static (double[] Samples, double Matrix) RelativeErrors(double[][] signatures, double[][] exposures, double[][] v)
+    /// <summary>Fitted weights, not all 0, scaled to the sum of the sample.</summary>
+    private static double[] ScaleToTotal(double[] weights, double[] observed)
     {
-        var errors = new double[v[0].Length];
-        double residualSum = 0.0, normSum = 0.0;
-        for (int s = 0; s < errors.Length; s++)
-        {
-            IReadOnlyList<double> reconstruction = ReconstructCatalog(signatures, exposures.Select(row => row[s]).ToArray());
-            double residual = 0.0, norm = 0.0;
-            for (int c = 0; c < v.Length; c++)
-            {
-                double difference = v[c][s] - reconstruction[c];
-                residual += difference * difference;
-                norm += v[c][s] * v[c][s];
-            }
+        double fitted = weights.Sum(), total = observed.Sum();
+        return weights.Select(x => x / fitted * total).ToArray();
+    }
 
-            errors[s] = RoundedPercentage(Math.Sqrt(residual), Math.Sqrt(norm));
-            residualSum += residual;
-            normSum += norm;
+    /// <summary>
+    /// The same in whole numbers: the largest one takes up the difference to the rounded sum of the sample, and can become
+    /// negative that way.
+    /// </summary>
+    private static double[] ScaleToWholeNumbers(double[] weights, double[] observed)
+    {
+        double[] scaled = ScaleToTotal(weights, observed);
+        double[] rounded = scaled.Select(x => Math.Round(x)).ToArray();
+        rounded[Array.IndexOf(scaled, scaled.Max())] += Math.Round(NumPyReductions.Sum(observed)) - rounded.Sum();
+        return rounded;
+    }
+
+    /// <summary>
+    /// The fit of V ≈ signatures · exposures: every sample (SigProfilerExtractor <c>calculate_similarities</c>) and the relative
+    /// Frobenius error of the whole matrix in percent. No sample may be without mutations.
+    /// </summary>
+    internal static (SampleFit[] Samples, double Matrix) MeasureSolution(double[][] signatures, double[][] exposures, double[][] v)
+    {
+        var fits = new SampleFit[v[0].Length];
+        double residualSum = 0.0, normSum = 0.0;
+        for (int s = 0; s < fits.Length; s++)
+        {
+            double[] observed = v.Select(row => row[s]).ToArray();
+            double[] fitted = ReconstructCatalog(signatures, exposures.Select(row => row[s]).ToArray()).ToArray();
+            fits[s] = MeasureSample(observed, fitted);
+            residualSum += observed.Zip(fitted, (x, y) => (x - y) * (x - y)).Sum();
+            normSum += observed.Sum(x => x * x);
         }
 
-        return (errors, Math.Sqrt(residualSum) / Math.Sqrt(normSum) * 100.0);
+        return (fits, Math.Sqrt(residualSum) / Math.Sqrt(normSum) * 100.0);
     }
 
     /// <summary>

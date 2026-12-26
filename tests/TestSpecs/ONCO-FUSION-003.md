@@ -245,3 +245,8 @@ All expected values are outputs of the executed originals unless noted.
 - F143: `HasPrematureStop` was true for every stop codon, also for the regular one at the end of the chimeric CDS, and was described as Arriba's `stop-codon`. It now means that the first stop codon is not the last whole codon; Arriba's value is `Effect` = StopCodon (a stop codon before the junction). Three expected values of `OncologyAnalyzer_AnalyzeBreakpoint_Tests`,
   the Biopython comparison and the property test follow the definition; new test `PredictFusionProtein_StopCodon_IsPrematureOnlyBeforeTheLastCodon`. M9 is unchanged: its stop codon is followed by `GGT`.
 - F144: `AnalyzeBreakpoint` refuses a site that is no value of `BreakpointSite` (`AnalyzeBreakpoint_UndefinedSite_Throws`).
+
+## Review 2026-12 (B23 WP33)
+- F174: `FusionTranscriptPair.FusionCdna`, `RetainedFivePrimeCdna`, `RetainedThreePrimeCdna`. Test `ResolveFusionTranscripts_EveryIsoformPairHasTheCdnaOfExecutedAgFusion`: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 240 pairs of isoforms. 269 of them have a breakpoint outside of a transcript (no cDNA
+  in AGFusion, `null` here). The rest is equal, except for the base at the junction that AGFusion loses when the breakpoint is the first base of an exon of the 5' transcript or the last base of an exon of the 3' transcript; the test adds this base to the value of AGFusion and counts the cases.
+  `ResolveFusionTranscripts_WithoutReferenceSequence_HasNoCdna`: contract.

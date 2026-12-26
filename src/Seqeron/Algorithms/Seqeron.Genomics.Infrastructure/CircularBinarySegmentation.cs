@@ -9,8 +9,10 @@ namespace Seqeron.Genomics.Infrastructure;
 /// (2007), Bioinformatics 23:657–663. Port of <c>segment()</c> of the Bioconductor package DNAcopy 1.88.0
 /// (<c>R/segment.R</c>, <c>R/changepoints.R</c>, <c>src/changepoints.f</c>, <c>cbststats.f</c>,
 /// <c>changepoints-wtd.f</c>, <c>cbsWtstats.f</c>, <c>tailprobs.f</c>, <c>getbdry.f</c>, <c>prune.f</c>,
-/// <c>smoothCNA.f</c>; GPL (≥ 2)) for log-ratio data, including R's random number stream, so that the same data,
-/// parameters and seed give the change points of <c>set.seed(seed); segment(CNA(...))</c>.
+/// <c>smoothCNA.f</c>; GPL (≥ 2)) for log-ratio and binary data, and of <c>segments.p()</c>
+/// (<c>R/segmentp.R</c>, <c>src/segmentp.f</c>, <c>btailp</c> of <c>tailprobs.f</c>), including R's random number
+/// stream, so that the same data, parameters and seed give the change points of
+/// <c>set.seed(seed); segment(CNA(...))</c> and the values of a following <c>segments.p()</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,8 +26,9 @@ namespace Seqeron.Genomics.Infrastructure;
 /// <para>
 /// One deliberate difference from DNAcopy: <see cref="UndoMethod.Prune"/> returns the best single change point
 /// when one change point already satisfies the pruning criterion; DNAcopy 1.88.0 <c>prune.f</c> then returns the
-/// last change point it enumerated (it reads the combination work array instead of the best set). Binary data and
-/// <c>segments.p</c> (change-point p-values and confidence limits) are not ported.
+/// last change point it enumerated (it reads the combination work array instead of the best set).
+/// Binary data (<see cref="ProbeDataType.Binary"/>) is stricter than DNAcopy: values other than 0 and 1,
+/// probe weights (the reference's weighted routine silently ignores the data type) and smoothing are rejected.
 /// </para>
 /// </remarks>
 public static class CircularBinarySegmentation
@@ -38,6 +41,7 @@ public static class CircularBinarySegmentation
     private const double SmallStatisticRoot = 0.1f;
     private const double ResidualGuard = 0.0001f;
     private const double BoundaryStepUp = 1.1f;
+    private const double SqrtTwoPiSingle = 2.506628275f;
     private static readonly double Log2SinglePrecision = MathF.Log(2f);
 
     // R all.equal(diff(range(x)), 0): sqrt(.Machine$double.eps).
@@ -54,6 +58,54 @@ public static class CircularBinarySegmentation
         /// <summary>Full permutation reference distribution.</summary>
         Permutation
     }
+
+    /// <summary>Type of the probe values (DNAcopy <c>CNA(data.type=)</c>).</summary>
+    public enum ProbeDataType
+    {
+        /// <summary>Copy-number log ratios.</summary>
+        LogRatio,
+
+        /// <summary>0/1 indicators, e.g. loss of heterozygosity per marker; segment means are proportions.</summary>
+        Binary
+    }
+
+    /// <summary>Parameters of DNAcopy <c>segments.p()</c> (same defaults).</summary>
+    public sealed record SegmentPValueOptions
+    {
+        /// <summary>The confidence level of the change-point limits is 1 − alpha (<c>alpha</c>).</summary>
+        public double Alpha { get; init; } = 0.05;
+
+        /// <summary>Number of grid points of the tail-probability integral (<c>ngrid</c>).</summary>
+        public int GridPoints { get; init; } = 100;
+
+        /// <summary>Convergence tolerance of Siegmund's ν function (<c>tol</c>).</summary>
+        public double Tolerance { get; init; } = 1e-6;
+
+        /// <summary>The change point is re-estimated within ± this many probes (<c>search.range</c>).</summary>
+        public int SearchRange { get; init; } = 100;
+
+        /// <summary>Number of permutations of the confidence limits (<c>nperm</c>).</summary>
+        public int Permutations { get; init; } = 1000;
+    }
+
+    /// <summary>
+    /// DNAcopy <c>segments.p()</c> result for the change point at the right end of a segment (<c>bstat</c>,
+    /// <c>pval</c>, <c>lcl</c>, <c>ucl</c>).
+    /// </summary>
+    /// <param name="Statistic">
+    /// Maximal binary-segmentation statistic of the two adjacent segments; NaN (as is the p-value, and both limits
+    /// are the change point itself) when neither segment has any variation, where DNAcopy stops with an error.
+    /// </param>
+    /// <param name="PValue">
+    /// Siegmund's tail approximation, capped at 1; approximate (values above 0.1 can have large error) and NaN when
+    /// undefined (two or three probes, or no variation within the two segments).
+    /// </param>
+    /// <param name="LowerIndex">
+    /// Lower confidence limit of the change point: 0-based index, in the chromosome's value list, of the last probe
+    /// of the left segment.
+    /// </param>
+    /// <param name="UpperIndex">Upper confidence limit, as <paramref name="LowerIndex"/>.</param>
+    public readonly record struct ChangePointEstimate(double Statistic, double PValue, int LowerIndex, int UpperIndex);
 
     /// <summary>Removal of change points after segmentation (DNAcopy <c>undo.splits</c>).</summary>
     public enum UndoMethod
@@ -121,6 +173,16 @@ public static class CircularBinarySegmentation
 
         /// <summary>Distance from the neighbourhood median an outlier is moved to, in trimmed SDs (<c>smooth.SD.scale</c>).</summary>
         public double SmoothSdScale { get; init; } = 2;
+
+        /// <summary>Type of the probe values (<c>data.type</c>).</summary>
+        public ProbeDataType DataType { get; init; } = ProbeDataType.LogRatio;
+
+        /// <summary>
+        /// When set, each segment followed by another one carries the <c>segments.p()</c> estimate of that change
+        /// point (<see cref="Segment.ChangePoint"/>). The permutations continue the random number stream of the
+        /// segmentation, as <c>set.seed(seed); segments.p(segment(...))</c> does.
+        /// </summary>
+        public SegmentPValueOptions? PValues { get; init; }
     }
 
     /// <summary>A segment of one chromosome.</summary>
@@ -129,7 +191,14 @@ public static class CircularBinarySegmentation
     /// <param name="Mean">
     /// Segment mean, weighted when weights are given (<c>seg.mean</c>, not rounded to 4 decimals as DNAcopy prints it).
     /// </param>
-    public readonly record struct Segment(int Start, int Count, double Mean);
+    public readonly record struct Segment(int Start, int Count, double Mean)
+    {
+        /// <summary>
+        /// Estimate for the change point after this segment; null for the last segment of a chromosome and when
+        /// <see cref="Options.PValues"/> is not set.
+        /// </summary>
+        public ChangePointEstimate? ChangePoint { get; init; }
+    }
 
     /// <summary>
     /// Segments each chromosome's log ratios. Chromosomes are processed in the given order with one random
@@ -173,6 +242,14 @@ public static class CircularBinarySegmentation
                 throw new ArgumentException("All weights must be positive.", nameof(weights));
         }
 
+        if (options.DataType == ProbeDataType.Binary)
+        {
+            if (weights is not null)
+                throw new ArgumentException("Binary data cannot be weighted.", nameof(weights));
+            if (data.Any(d => !Array.TrueForAll(d, v => v is 0 or 1)))
+                throw new ArgumentException("Binary data must be 0 or 1.", nameof(chromosomes));
+        }
+
         double trimmedSd = options.SmoothOutliers || options.Undo == UndoMethod.SdUndo
             ? Math.Sqrt(TrimmedVariance(data.SelectMany(x => x).ToArray(), options.Trim))
             : 0;
@@ -187,9 +264,17 @@ public static class CircularBinarySegmentation
         }
 
         var run = new Run(options);
-        var result = new IReadOnlyList<Segment>[data.Length];
+        var result = new Segment[data.Length][];
         for (int c = 0; c < data.Length; c++)
             result[c] = run.ChangePoints(data[c], probeWeights?[c], trimmedSd);
+
+        // segments.p() runs after all chromosomes are segmented, on the (smoothed) data.
+        if (options.PValues is { } inference)
+        {
+            for (int c = 0; c < data.Length; c++)
+                run.EstimateChangePoints(data[c], result[c], inference);
+        }
+
         return result;
     }
 
@@ -216,6 +301,22 @@ public static class CircularBinarySegmentation
             throw new ArgumentOutOfRangeException(nameof(options), "undo.prune and undo.SD must be non-negative.");
         if (o.SmoothRegion < 1 || !(o.OutlierSdScale >= 0) || !(o.SmoothSdScale >= 0))
             throw new ArgumentOutOfRangeException(nameof(options), "Smoothing parameters must be non-negative (smooth.region positive).");
+        if (!Enum.IsDefined(o.DataType))
+            throw new ArgumentOutOfRangeException(nameof(options), o.DataType, "Unknown data type.");
+        if (o.DataType == ProbeDataType.Binary && o.SmoothOutliers)
+            throw new ArgumentException("Binary data are not smoothed.", nameof(options));
+        if (o.PValues is not { } p)
+            return;
+        if (!(p.Alpha > 0 && p.Alpha < 1))
+            throw new ArgumentOutOfRangeException(nameof(options), p.Alpha, "segments.p alpha must be in (0, 1).");
+        if (p.GridPoints < 1 || p.GridPoints > 1_000_000)
+            throw new ArgumentOutOfRangeException(nameof(options), p.GridPoints, "ngrid must be in [1, 1000000].");
+        if (!(p.Tolerance > 0))
+            throw new ArgumentOutOfRangeException(nameof(options), p.Tolerance, "tol must be positive.");
+        if (p.SearchRange < 0)
+            throw new ArgumentOutOfRangeException(nameof(options), p.SearchRange, "search.range must be non-negative.");
+        if (p.Permutations < 1 || p.Permutations > 1_000_000)
+            throw new ArgumentOutOfRangeException(nameof(options), p.Permutations, "nperm must be in [1, 1000000].");
     }
 
     /// <summary>State of one <c>segment()</c> call: parameters, boundary and the random number stream.</summary>
@@ -244,7 +345,7 @@ public static class CircularBinarySegmentation
         }
 
         /// <summary>changepoints.R: recursive splitting of one chromosome.</summary>
-        public IReadOnlyList<Segment> ChangePoints(double[] data, double[]? weights, double trimmedSd)
+        public Segment[] ChangePoints(double[] data, double[]? weights, double trimmedSd)
         {
             int n = data.Length;
             if (n == 0)
@@ -288,6 +389,149 @@ public static class CircularBinarySegmentation
             for (int i = 0, start = 0; i < lengths.Count; start += lengths[i], i++)
                 segments[i] = new Segment(start, lengths[i], Mean(data, weights, start, lengths[i]));
             return segments;
+        }
+
+        /// <summary>segmentp.R / segmentp.f: statistic, p-value and limits of each change point of a chromosome.</summary>
+        public void EstimateChangePoints(double[] data, Segment[] segments, SegmentPValueOptions options)
+        {
+            if (segments.Length < 2)
+                return;
+
+            // segments.p() takes residuals from the segment means of the output table, rounded to 4 decimals.
+            var residuals = new double[data.Length];
+            foreach (var segment in segments)
+            {
+                double mean = RoundToFourDecimals(segment.Mean);
+                for (int i = segment.Start; i < segment.Start + segment.Count; i++)
+                    residuals[i] = data[i] - mean;
+            }
+
+            for (int i = 0; i < segments.Length - 1; i++)
+            {
+                int low = segments[i].Start;
+                int k = segments[i].Count;
+                int n = k + segments[i + 1].Count;
+                segments[i] = segments[i] with
+                {
+                    ChangePoint = Estimate(data.AsSpan(low, n), residuals.AsSpan(low, n), low, k, options)
+                };
+            }
+        }
+
+        private ChangePointEstimate Estimate(
+            ReadOnlySpan<double> segment, ReadOnlySpan<double> residuals, int low, int k, SegmentPValueOptions options)
+        {
+            int n = segment.Length;
+            double average = StatisticsHelper.ExtendedPrecisionMean(segment);
+            double sd = Math.Sqrt(StatisticsHelper.ExtendedPrecisionVariance(residuals));
+            // No variation within either segment: the standardisation is undefined (DNAcopy stops with an error).
+            if (!(sd > 0))
+                return new ChangePointEstimate(double.NaN, double.NaN, low + k - 1, low + k - 1);
+
+            var x = new double[n + 1];
+            for (int i = 1; i <= n; i++)
+                x[i] = (segment[i - 1] - average) / sd;
+
+            // btmax: arcs [1, i] with 2 <= i <= n - 2.
+            double sum = x[1], best = 0;
+            for (int i = 2; i <= n - 2; i++)
+            {
+                sum += x[i];
+                double value = n * (sum * sum) / ((double)i * (n - i));
+                if (best < value)
+                    best = value;
+            }
+
+            double statistic = Math.Sqrt(best);
+            double pValue = BinaryTailProbability(statistic, n, options.GridPoints, options.Tolerance);
+            if (pValue > 1)
+                pValue = 1;
+
+            // bsegci: permute left and right of the change point and relocate the maximum within the search range.
+            int searchLow = (int)Math.Max(2, (long)k - options.SearchRange);
+            int searchHigh = (int)Math.Min(n - 2, (long)k + options.SearchRange);
+            // R sum(): extended precision.
+            double sumK = StatisticsHelper.ExtendedPrecisionSum(x.AsSpan(1, k));
+
+            // n / (i (n - i)), 0 for i = n.
+            var factor = new double[n + 1];
+            for (int i = 1; i < n; i++)
+                factor[i] = n / ((double)i * (n - i));
+
+            var permuted = new double[n + 1];
+            var locations = new int[options.Permutations];
+            for (int permutation = 0; permutation < locations.Length; permutation++)
+            {
+                PermuteBlock(x, permuted, 0, k);
+                PermuteBlock(x, permuted, k, n - k);
+                locations[permutation] = Relocate(permuted, factor, k, sumK, searchLow, searchHigh);
+            }
+
+            Array.Sort(locations);
+            int lower = QuantileTypeOne(locations, options.Alpha / 2);
+            int upper = QuantileTypeOne(locations, 1 - options.Alpha / 2);
+            return new ChangePointEstimate(statistic, pValue, low + lower - 1, low + upper - 1);
+        }
+
+        // btmxci: location of the maximal two-sample statistic near the change point k.
+        private static int Relocate(double[] x, double[] factor, int k, double sumK, int searchLow, int searchHigh)
+        {
+            double best = factor[k] * (sumK * sumK);
+            int location = k;
+            double sum = sumK;
+            for (int i = k - 1; i >= searchLow; i--)
+            {
+                sum -= x[i + 1];
+                double value = factor[i] * (sum * sum);
+                if (best < value)
+                {
+                    best = value;
+                    location = i;
+                }
+            }
+
+            sum = sumK;
+            for (int i = k + 1; i <= searchHigh; i++)
+            {
+                sum += x[i];
+                double value = factor[i] * (sum * sum);
+                if (best < value)
+                {
+                    best = value;
+                    location = i;
+                }
+            }
+
+            return location;
+        }
+
+        // xperm on x[offset+1 .. offset+length] into px.
+        private void PermuteBlock(double[] x, double[] px, int offset, int length)
+        {
+            Array.Copy(x, offset + 1, px, offset + 1, length);
+            for (int i = length; i >= 1; i--)
+            {
+                int j = (int)(_random.NextUniform() * i) + 1;
+                (px[offset + i], px[offset + j]) = (px[offset + j], px[offset + i]);
+            }
+        }
+
+        // R quantile(type = 1): the inverse of the empirical distribution function.
+        private static int QuantileTypeOne(int[] sorted, double probability)
+        {
+            double position = sorted.Length * probability;
+            int below = (int)Math.Floor(position);
+            int index = position > below ? below + 1 : below;
+            return sorted[Math.Clamp(index, 1, sorted.Length) - 1];
+        }
+
+        // R round(x, 4): the closer of the two 4-decimal neighbours, ties to the even one.
+        private static double RoundToFourDecimals(double value)
+        {
+            double scaled = 10000.0 * value;
+            double floor = Math.Floor(scaled);
+            double below = floor / 10000.0, above = Math.Ceiling(scaled) / 10000.0;
+            return above - value < value - below || (above - value == value - below && floor % 2 != 0) ? above : below;
         }
 
         private static double Mean(double[] data, double[]? weights, int start, int count)
@@ -340,7 +584,8 @@ public static class CircularBinarySegmentation
             var sx = new double[n + 1];
             var px = new double[n + 1];
 
-            double statistic = MaxStatistic(n, x, sx, ref tss, _o.MinWidth, out int first, out int second);
+            bool binary = _o.DataType == ProbeDataType.Binary;
+            double statistic = MaxStatistic(n, x, sx, ref tss, _o.MinWidth, binary, out int first, out int second);
             double root = Math.Sqrt(statistic);
             double threshold = statistic * Shrink;
 
@@ -369,8 +614,8 @@ public static class CircularBinarySegmentation
                 {
                     Permute(n, x, px);
                     double permuted = hybrid
-                        ? MaxShortArcStatistic(n, _o.KMax, tss, px, sx, _o.MinWidth)
-                        : PermutedMaxStatistic(n, ref tss, px, sx, _o.MinWidth);
+                        ? MaxShortArcStatistic(n, _o.KMax, tss, px, sx, _o.MinWidth, binary)
+                        : PermutedMaxStatistic(n, ref tss, px, sx, _o.MinWidth, binary);
                     if (threshold <= permuted)
                     {
                         rejections++;
@@ -713,25 +958,45 @@ public static class CircularBinarySegmentation
     private static Blocks SquareRootBlocks(int n) => new(n, n >= 50 ? Nint(Math.Sqrt(n)) : 1);
 
     // tmaxo: maximal statistic over all arcs of the observed data and the arc achieving it.
-    private static double MaxStatistic(int n, double[] x, double[] sx, ref double tss, int al0, out int first, out int second)
+    private static double MaxStatistic(int n, double[] x, double[] sx, ref double tss, int al0, bool binary, out int first, out int second)
     {
-        double bss = MaxBetweenSumOfSquares(n, x, sx, al0, constantIsZero: true, out first, out second);
-        if (tss <= bss + ResidualGuard)
-            tss = bss + 1.0;
-        return bss / ((tss - bss) / (n - 2.0));
+        double bss = MaxBetweenSumOfSquares(n, x, sx, al0, binary, constantIsZero: true, out first, out second);
+        return Studentize(bss, ref tss, n, binary);
     }
 
     // tmaxp: the same maximum for permuted data.
-    private static double PermutedMaxStatistic(int n, ref double tss, double[] px, double[] sx, int al0)
+    private static double PermutedMaxStatistic(int n, ref double tss, double[] px, double[] sx, int al0, bool binary)
     {
-        double bss = MaxBetweenSumOfSquares(n, px, sx, al0, constantIsZero: false, out _, out _);
+        double bss = MaxBetweenSumOfSquares(n, px, sx, al0, binary, constantIsZero: false, out _, out _);
+        return Studentize(bss, ref tss, n, binary);
+    }
+
+    // Log ratios: divide by the residual variance. Binary data (ibin): divide by the null variance tss / n.
+    // As in the reference, a degenerate total sum of squares is replaced and stays replaced.
+    private static double Studentize(double bss, ref double tss, int n, bool binary)
+    {
+        if (binary)
+        {
+            if (tss <= ResidualGuard)
+                tss = 1.0;
+            return bss / (tss / n);
+        }
+
         if (tss <= bss + ResidualGuard)
             tss = bss + 1.0;
         return bss / ((tss - bss) / (n - 2.0));
     }
 
+    // (maximal partial-sum difference)², with the continuity correction of 0.5 for binary data (ibin).
+    private static double SquaredDifference(double difference, bool binary)
+    {
+        if (binary)
+            difference -= 0.5;
+        return difference * difference;
+    }
+
     private static double MaxBetweenSumOfSquares(
-        int n, double[] x, double[] sx, int al0, bool constantIsZero, out int tmaxi, out int tmaxj)
+        int n, double[] x, double[] sx, int al0, bool binary, bool constantIsZero, out int tmaxi, out int tmaxj)
     {
         double rn = n;
         var blocks = SquareRootBlocks(n);
@@ -740,7 +1005,7 @@ public static class CircularBinarySegmentation
 
         double psdiff = blocks.GlobalMax - blocks.GlobalMin;
         double rj = Math.Abs(blocks.GlobalArgMax - blocks.GlobalArgMin);
-        double bssmax = rn / (rj * (rn - rj)) * (psdiff * psdiff);
+        double bssmax = rn / (rj * (rn - rj)) * SquaredDifference(psdiff, binary);
         tmaxi = Math.Min(blocks.GlobalArgMax, blocks.GlobalArgMin);
         tmaxj = Math.Max(blocks.GlobalArgMax, blocks.GlobalArgMin);
         if (constantIsZero && psdiff <= 0)
@@ -771,7 +1036,7 @@ public static class CircularBinarySegmentation
                 double sij2 = Math.Abs(blocks.Max[i] - blocks.Min[j]);
                 double sijmx = Math.Max(sij1, sij2);
                 double rjlo = alenlo;
-                double limit = rn / Math.Min(rjlo * (rn - rjlo), rjhi * (rn - rjhi)) * (sijmx * sijmx);
+                double limit = rn / Math.Min(rjlo * (rn - rjlo), rjhi * (rn - rjhi)) * SquaredDifference(sijmx, binary);
                 if (!(bssmax <= limit))
                     continue;
 
@@ -793,7 +1058,7 @@ public static class CircularBinarySegmentation
                 }
 
                 double length = arcLength[l];
-                sortKey[l] = rn / (length * (rn - length)) * (sij * sij);
+                sortKey[l] = rn / (length * (rn - length)) * SquaredDifference(sij, binary);
             }
         }
 
@@ -820,14 +1085,14 @@ public static class CircularBinarySegmentation
             if (rjlo <= rnov2 && alenlo <= alenmax)
             {
                 for (int i2j = alenlo; i2j <= alenmax; i2j++)
-                    ScanArcLength(i2j, ilo, ihi, jlo, jhi, sx, rn, ref bssmax, ref tmaxi, ref tmaxj);
+                    ScanArcLength(i2j, ilo, ihi, jlo, jhi, sx, rn, binary, ref bssmax, ref tmaxi, ref tmaxj);
             }
 
             alenmax = n - alenmax;
             if (rjhi >= rnov2 && alenhi >= alenmax)
             {
                 for (int i2j = alenhi; i2j >= alenmax; i2j--)
-                    ScanArcLength(i2j, ilo, ihi, jlo, jhi, sx, rn, ref bssmax, ref tmaxi, ref tmaxj);
+                    ScanArcLength(i2j, ilo, ihi, jlo, jhi, sx, rn, binary, ref bssmax, ref tmaxi, ref tmaxj);
             }
         }
 
@@ -835,7 +1100,7 @@ public static class CircularBinarySegmentation
     }
 
     private static void ScanArcLength(
-        int i2j, int ilo, int ihi, int jlo, int jhi, double[] sx, double rn, ref double bssmax, ref int tmaxi, ref int tmaxj)
+        int i2j, int ilo, int ihi, int jlo, int jhi, double[] sx, double rn, bool binary, ref double bssmax, ref int tmaxi, ref int tmaxj)
     {
         int ixlo = Math.Max(0, jlo - ilo - i2j);
         int ixhi = Math.Max(0, ihi + i2j - jhi);
@@ -852,7 +1117,7 @@ public static class CircularBinarySegmentation
         }
 
         double rj = i2j;
-        double bss = rn / (rj * (rn - rj)) * (max * max);
+        double bss = rn / (rj * (rn - rj)) * SquaredDifference(max, binary);
         if (bss > bssmax)
         {
             bssmax = bss;
@@ -862,7 +1127,7 @@ public static class CircularBinarySegmentation
     }
 
     // htmaxp: maximum over arcs of at most k probes, for the hybrid permutation.
-    private static double MaxShortArcStatistic(int n, int k, double tss, double[] px, double[] sx, int al0)
+    private static double MaxShortArcStatistic(int n, int k, double tss, double[] px, double[] sx, int al0, bool binary)
     {
         double rn = n;
         int nb = (int)(rn / k);
@@ -873,7 +1138,7 @@ public static class CircularBinarySegmentation
         double Arc(double difference, int length)
         {
             double rj = length;
-            return rn / (rj * (rn - rj)) * (difference * difference);
+            return rn / (rj * (rn - rj)) * SquaredDifference(difference, binary);
         }
 
         for (int j = 1; j <= nb; j++)
@@ -942,6 +1207,13 @@ public static class CircularBinarySegmentation
                 double bss = Arc(sxmx, j);
                 if (max < bss) max = bss;
             }
+        }
+
+        if (binary)
+        {
+            if (tss <= 0.0001)
+                tss = 1.0;
+            return max / (tss / rn);
         }
 
         if (tss <= max + 0.0001)
@@ -1247,12 +1519,34 @@ public static class CircularBinarySegmentation
             lower += step;
             t += step;
             double x = scaled / Math.Sqrt(t * (1 - t));
-            double nu = Nu(x);
+            double nu = Nu(x, Tolerance);
             sum += nu * nu * IntegralOfInverseSquare(lower, step);
         }
 
         double tail = 9.973557e-2 * (b * b * b) * Math.Exp(-(b * b) / 2) * sum;
         return 2.0 * tail;
+    }
+
+    // btailp: tail approximation of the binary-segmentation statistic (Siegmund 1986, p. 387).
+    private static double BinaryTailProbability(double b, int m, int gridPoints, double tolerance)
+    {
+        double lower = b * Math.Sqrt(1.0 / (m - 2) - 1.0 / m);
+        double upper = b * Math.Sqrt(1.0 / 2 - 1.0 / m);
+        double step = (upper - lower) / gridPoints;
+
+        double x = lower;
+        double previous = Nu(x + b * b / (m * x), tolerance) / x;
+        double sum = 0;
+        for (int i = 0; i < gridPoints; i++)
+        {
+            x += step;
+            double current = Nu(x + b * b / (m * x), tolerance) / x;
+            sum += (current + previous) * step;
+            previous = current;
+        }
+
+        double integral = b * Math.Exp(-(b * b) / 2) * sum / SqrtTwoPiSingle;
+        return integral + 2 * (1.0 - 0.5 * StatisticsHelper.Erfc(-b / Math.Sqrt(2)));
     }
 
     // Integral of 1/(t(1-t))^2 from x to x+a.
@@ -1264,7 +1558,7 @@ public static class CircularBinarySegmentation
         return value - 8.0 * y / (1.0 - 4.0 * (y * y)) - 2.0 * Math.Log((1.0 + 2.0 * y) / (1.0 - 2.0 * y));
     }
 
-    private static double Nu(double x)
+    private static double Nu(double x, double tolerance)
     {
         if (!(x > 0.01))
             return Math.Exp(-0.583 * x);
@@ -1285,7 +1579,7 @@ public static class CircularBinarySegmentation
         }
 
         Add(k);
-        while (Math.Abs((current - previous) / current) > Tolerance)
+        while (Math.Abs((current - previous) / current) > tolerance)
         {
             previous = current;
             Add(k);

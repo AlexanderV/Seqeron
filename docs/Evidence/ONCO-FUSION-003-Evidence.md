@@ -165,3 +165,10 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 
 - **Transcribed strands (F128, F129):** `harness13.cpp` with given strands on 120 600 synthetic fusions (600 stored in `fusion_transcripts_strands_arriba_oracle.tsv.gz`): sites, isoforms, frame and domains identical; lines of the whole program whose strands do not follow from the breakpoints: 16 818 without strand identical; 1 781 with the other strand, isoforms identical in 1 540, the others are the deviation for non-template bases (section 5.3 of the algorithm document). Details:
   [ONCO-FUSION-001-Evidence.md](ONCO-FUSION-001-Evidence.md), "Audit round 2, WP26".
+
+## Executed oracles (B23 WP33, 2026-12)
+
+- **cDNA of the fusion transcript (F174):** `agfusion.model.FusionTranscript` 1.5.0, `cdna`, `transcript_cdna_junction_5prime` and `transcript_cdna_junction_3prime` (`agf13.py`, same run as for A1-14) for the pairs of isoforms of the stored cases: section `C` of `fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, 3 240 pairs, 269 of them with a breakpoint
+  outside of a transcript. The two whole runs of the generator, from which these cases are chosen: 186 426 pairs, 20 781 outside, all equal to the library after 8 336 missing bases at the junction are added.
+  AGFusion stops for pairs without any cDNA (`molecular_weight requires a non-empty sequence`); they are left out, as in section `A`.
+- **Deviation:** `_fetch_transcript_cdna` counts the bases of an exon in front of a breakpoint on its first base (5' gene) or behind a breakpoint on its last base (3' gene) without the breakpoint itself, so this base is missing in the cDNA. The library keeps it, as for the CDS (F64).

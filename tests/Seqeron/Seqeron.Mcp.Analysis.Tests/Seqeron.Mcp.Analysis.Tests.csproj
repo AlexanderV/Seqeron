@@ -25,6 +25,11 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <!-- synthetic ESpritz ensemble (random-weight BRNN 3.01 networks) and the library driver's scores -->
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synA.model" Link="TestData\Disorder\espritz\synA.model" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synB.model" Link="TestData\Disorder\espritz\synB.model" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\atchley.txt" Link="TestData\Disorder\espritz\atchley.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\espritz_driver_oracle.tsv" Link="TestData\Disorder\espritz\espritz_driver_oracle.tsv" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_excerpt.dat" Link="TestData\Prosite\prosite_excerpt.dat" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_profile_synthetic.dat" Link="TestData\Prosite\prosite_profile_synthetic.dat" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_profile_sequences.fa" Link="TestData\Prosite\prosite_profile_sequences.fa" />

@@ -6,6 +6,8 @@
 // for the output files: genes with UTRs, start codon and open reading frame, differences between sample and reference, non-template bases that belong to a junction; and proper pairs on two contigs, one of them viral.
 // WP28 (A3-1, A3-2, A3-4): the cases from 4000000 on have reads of 77 to 300 bases with up to 15 % errors, IUPAC codes in the genome, identifiers of transcripts that occur in two genes, contigs of more than 3 Mb, the transcripts that Arriba
 // removes by name, and attributes such as ref_gene_name.
+// WP30 (A3-10, A3-16): in the cases from 5000000 on, exons of a transcript occur twice or overlap, a transcript has two versions, features and attributes of the GTF file have other names (-G), and attributes of the domain file end in the names that
+// Arriba looks for. `harness18 features` prints the cases of parse_gtf_features. Case 6000000 + n is case n with a read that only the rounding in filter_mismatches discards.
 // Case 1000000 is the example of docs/algorithms/Oncology/Fusion_Gene_Detection.md, case 3000000 is made by hand (two_isoforms). `harness18 match` prints the cases of is_interesting_contig, `harness18 types` those of get_fusion_type, `harness18 blacklist` those of matches_blacklist_item.
 //   CASE number | ARG argument (the command line without the files) | CONTIG name sequence | GTF line | CHIM line of Chimeric.out.sam | SAM line of the SAM file | REPEAT n (the records of the SAM file are there
 //   n times, the names end in _0 .. _n-1) | BLACK / KNOWN / SV / TAG / DOMAIN line | ABORT text (rows: the original ended with an exception; no other output) | EXIT code | ERR line of stderr
@@ -38,6 +40,7 @@
 #include "read_chimeric_alignments.hpp"
 #include "output_fusions.hpp"
 #include "filter_blacklisted_ranges.hpp"
+#include "annotate_protein_domains.hpp"
 using namespace std;
 
 // ascending addresses that are never used twice: see harness17.cpp. With "rows" there is a gap between two blocks, as with malloc: get_fusion_transcript_sequence compares iterators of two lists, and the end of one
@@ -471,6 +474,86 @@ static void add_output_options(const int c, input& in) {
 // ------------------------------------------------------------------------------------------------ one run
 
 static void write(const string& path, const vector<string>& lines) { ofstream o(path); for (auto& l : lines) o << l << "\n"; }
+// WP30: changes the lines of the GTF file and of the domain file; has random numbers of its own
+static void make_irregular(const int c, input& in) {
+	rng.seed(c * 104729 + 20);
+	auto columns = [](const string& l) { vector<string> v; stringstream s(l); string x; while (getline(s, x, '\t')) v.push_back(x); return v; };
+	auto joined = [](const vector<string>& v) { string s; for (auto& x : v) s += (s.empty() ? "" : "\t") + x; return s; };
+	auto attribute = [](const string& l, const string& name) { size_t a = l.find(name + " \""); if (a == string::npos) return string(); a += name.size() + 2; return l.substr(a, l.find('"', a) - a); };
+	auto replaced = [](string l, const string& from, const string& to) { size_t a = l.find(from); return a == string::npos ? l : l.replace(a, from.size(), to); };
+	auto plain = [](string contig) { contig = contig.substr(0, contig.find(' ')); if (contig.compare(0, 3, "chr") == 0) contig = contig.substr(3); return contig == "M" ? string("MT") : contig; };
+	map<string,int> length; for (size_t i = 0; i < in.contig_names.size(); i++) length[plain(in.contig_names[i])] = in.contig_lines[i].size();
+
+	map<string,vector<string>> transcripts; for (auto& l : in.gtf) if (columns(l)[2] == "exon") transcripts[attribute(l, "transcript_id")].push_back(l);
+	if (P(0.9)) for (auto& t : transcripts) if (P(0.6)) for (int k = R(1, 3); k > 0; k--) { // exons that occur twice, lie in another one, overlap or touch it
+		auto v = columns(pick(t.second)); int start = atoi(v[3].c_str()), end = atoi(v[4].c_str()), l = end - start + 1;
+		switch (R(0, 6)) { case 0: break; case 1: start += R(0, l / 2); end -= R(0, l / 3); break; case 2: { const int by = R(1, l); start += by; end += by; break; } case 3: { const int by = R(1, l); start -= by; end -= by; break; } case 4: start -= R(0, 60); end += R(0, 60); break;
+			case 5: start = end + 1; end += R(10, 90); break; default: end = start - 1; start -= R(10, 90); }
+		start = max(start, 1); if (length.count(plain(v[0]))) end = min(end, length[plain(v[0])]); if (end < start) continue; v[3] = to_string(start); v[4] = to_string(end);
+		const size_t at = P(0.5) ? find(in.gtf.begin(), in.gtf.end(), t.second.back()) - in.gtf.begin() : R(0, in.gtf.size() - 1); in.gtf.insert(in.gtf.begin() + at + P(0.5), joined(v));
+		if (P(0.5)) { v[2] = "CDS"; in.gtf.insert(in.gtf.begin() + R(0, in.gtf.size()), joined(v)); }
+	}
+	if (P(0.2)) for (auto& t : transcripts) if (P(0.5)) { const double other = P(0.5) ? 0 : 0.3; for (auto& l : in.gtf) l = replaced(l, "transcript_id \"" + t.first + "\"", "transcript_id \"ENST0" + t.first + (P(other) ? ".2\"" : ".1\"")); }
+	if (P(0.1)) for (auto& l : in.gtf) if (P(0.2)) l = replaced(l, "gene_name \"", "gene_name \"\"; ref_gene_name \"");
+
+	if (P(0.5)) { // other names
+		vector<string> list; auto names = [&](const string& feature, const string& name, const string& other, const string& last) {
+			const bool only = P(0.15), first = P(0.5); const double share = P(0.3) ? 0 : P(0.4) ? 1 : 0.5; const bool type = feature.compare(0, 7, "feature") == 0; if (!only || share < 1) for (auto& l : in.gtf) if (P(share)) l = type ? replaced(l, "\t" + name + "\t", "\t" + other + "\t") : replaced(l, " " + name + " \"", " " + other + " \"");
+			if (!type) for (auto& l : in.gtf) if (l.find("\t" + name + " \"") != string::npos && P(share)) l = replaced(l, "\t" + name + " \"", "\t" + other + " \"");
+			string value = only && share < 1 ? name : first ? name + "|" + other : other + "|" + name; if (P(0.1)) value = "|" + value + "||none"; if (!last.empty() && P(0.7)) value += "|" + last; list.push_back(feature + "=" + value);
+		};
+		names("gene_name", "gene_name", pick(vector<string>{"symbol", "gene", "name"}), "gene_id"); names("gene_id", "gene_id", pick(vector<string>{"locus", "gid"}), ""); names("transcript_id", "transcript_id", pick(vector<string>{"tx", "isoform"}), "");
+		names("feature_exon", "exon", "exonic_region", ""); names("feature_CDS", "CDS", pick(vector<string>{"cds", "coding"}), ""); if (P(0.1)) list.push_back("feature_CDS=exon|stop_codon"); if (P(0.1)) list.push_back("gene_id=other=x");
+		if (P(0.5)) for (size_t i = list.size(); i > 1; i--) swap(list[i - 1], list[R(0, i - 1)]); string value; for (auto& x : list) value += (value.empty() ? "" : P(0.5) ? "," : P(0.8) ? " " : ", ") + x; in.arguments.push_back("-G"); in.arguments.push_back(value);
+	}
+	const double changed = P(0.5) ? 0 : 0.2;
+	for (auto& l : in.domains) if (l[0] != '#' && P(changed)) switch (R(0, 9)) {
+		case 0: l = replaced(l, "gene_name=", "ref_gene_name="); break; case 1: l = replaced(l, "gene_id=", "ensembl_gene_id="); break; case 2: l = replaced(l, "Name=", "ShortName="); break; case 3: l = replaced(l, "Name=", "Alias=Name=x;Name="); break;
+		case 4: l = replaced(l, "gene_id=", "old_gene_id=none;gene_id="); break; case 5: l = replaced(l, ";gene_name=", "%FF%c3%A9%2;gene_name="); break; case 6: l = replaced(l, "Name=", "Name=%25%32%zz%"); break; case 7: l = replaced(l, "Name=", "Name=;Name="); break;
+		case 8: l = replaced(l, ";gene_id=", ";;x;gene_id=;gene_id="); break; default: l = replaced(l, "\tprotein_domain\t", "\t\t"); }
+}
+
+// WP30 (A3-16): one mate gets so many mismatches that filter_mismatches discards it only because `1 - genome_size/number_of_permutations_of_bases` is rounded to a multiple of 2^-64
+static void make_rounded(input& in) {
+	string interesting = "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 X Y AC_* NC_*"; map<string,string> sequence; unsigned long genome_size = 0; auto plain = [](const string& name) { return name.compare(0, 3, "chr") ? name : name.substr(3); };
+	for (size_t i = 0; i < in.arguments.size(); i++) if (in.arguments[i] == "-i") interesting = in.arguments[i + 1]; else if (in.arguments[i] == "-V" || in.arguments[i] == "-f") { in.arguments.erase(in.arguments.begin() + i, in.arguments.begin() + i + 2); i--; }
+	for (const char* x : {"-V", "0", "-f", "blacklist"}) in.arguments.push_back(x); // the binomial test discards nothing
+	for (size_t i = 0; i < in.contig_names.size(); i++) { string name = in.contig_names[i].substr(0, in.contig_names[i].find(' ')); sequence[plain(name)] = in.contig_lines[i]; if (is_interesting_contig(name, interesting)) genome_size += in.contig_lines[i].size(); }
+	for (auto& line : in.sam) {
+		vector<string> v; stringstream s(line); string x; while (getline(s, x, '\t')) v.push_back(x); const int flag = atoi(v[1].c_str()), read_length = v[9].size();
+		if ((flag & 0x907) != 1 || v[5] != to_string(read_length) + "M" || !sequence.count(plain(v[2])) || v[2].find('_') != string::npos || !is_interesting_contig(v[2], interesting)) continue;
+		for (int length = read_length; length > 40; length--) for (int m = 1; m < length; m++) { // the read may lose its last bases; the usual result is 64 bases with 24 mismatches
+			double ways = 1; for (int i = length - m + 1; i <= length; i++) ways *= i; for (int i = 1; i <= m; i++) ways /= i;
+			const long double portion = genome_size / (long double) pow(4, length - m);
+			if (portion >= 1 || !(1 - pow(1 - portion, ways) > 0.01) || -expm1l(ways * log1pl(-portion)) > 0.01) continue;
+			v[5] = to_string(length) + "M"; v[9].resize(length); if (v[10] != "*") v[10].resize(length);
+			for (int i = 0; i < m; i++) { const int at = (long) i * length / m; const char base = toupper(sequence[plain(v[2])][atoi(v[3].c_str()) - 1 + at]); v[9][at] = base == 'A' ? 'C' : base == 'C' ? 'G' : base == 'G' ? 'T' : 'A'; }
+			line = ""; for (auto& y : v) line += (line.empty() ? "" : "\t") + y; return;
+		}
+	}
+}
+
+static void domains() { // load_protein_domains: domain file from stdin, line by line, one gene ENSG7 with the name G on contig 1; prints the domains
+	contigs_t contigs; contigs["1"] = 0; gene_annotation_t genes; gene_annotation_record_t g; g.contig = 0; g.start = 1000; g.end = 1999; g.strand = FORWARD; g.id = 0; g.gene_id = "ENSG7"; g.name = "G"; g.exonic_length = 1000; g.is_dummy = false; g.is_protein_coding = true;
+	genes.push_back(g); unordered_map<string,gene_t> names; names["G"] = (gene_t) &*genes.begin(); string line; const string path = "/tmp/domains." + to_string(getpid());
+	while (getline(cin, line)) {
+		ofstream(path) << line << "\n1\tx\tx\t1900\t1950\t.\t+\t.\tName=last;gene_id=ENSG7;gene_name=G\n"; protein_domain_annotation_t annotation; protein_domain_annotation_index_t index; load_protein_domains(path, contigs, genes, names, annotation, index);
+		cout << (annotation.size() < 2 ? "none" : annotation.begin()->gene->name + " " + to_string(annotation.begin()->start + 1) + " " + to_string(annotation.begin()->end + 1) + " " + annotation.begin()->name) << "\n";
+	}
+	unlink(path.c_str());
+}
+
+static void features() { // parse_gtf_features: some cases, and a checksum of random ones
+	auto text = [](const string& s) { gtf_features_t f; const bool good = parse_gtf_features(s, f); string r; for (auto v : {f.gene_name, f.gene_id, f.transcript_id, f.feature_exon, f.feature_cds}) { for (auto& x : v) r += (r.empty() || r.back() == '/' ? "" : "|") + x; r += "/"; } return good ? r : string("malformed"); };
+	const string t = "transcript_id=t feature_exon=e feature_CDS=c";
+	for (const string& s : vector<string>{DEFAULT_GTF_FEATURES, "gene_name=n,gene_id=i," + t, "gene_name=n gene_id=i " + t, " gene_name=a|b,,gene_id=|i|\t" + t + " ", "gene_name=a gene_name=b gene_id=i " + t, "gene_name=a=b gene_id=i " + t, "gene_name=n gene_id=i =x " + t, "gene_name=| gene_id=i " + t,
+		"gene_name= gene_id=i " + t, "gene_name gene_id=i " + t, "gene_id=i " + t, "Gene_name=n gene_id=i " + t, "gene_name=n gene_id=i feature_cds=c transcript_id=t feature_exon=e", "gene_name = n gene_id=i " + t, ""}) cout << "[TestCase(\"" << s << "\", \"" << text(s) << "\")]\n";
+	uint32_t x = 1; auto r = [&](uint32_t n) { x = x * 1103515245 + 12345; return (x >> 16 & 0x7FFF) % n; }; int good = 0; string results;
+	const char* parts[] = {"gene_name=", "gene_id=", "transcript_id=", "feature_exon=", "feature_CDS=", "a", "b", "|", "=", ",", " "};
+	for (int i = 0; i < 50000; i++) { string s; for (int k = 0; k < 5; k++) { for (int n = r(12) ? 0 : 1 + r(3); n > 0; n--) s += parts[r(11)]; if (r(30)) s += parts[k]; for (int n = r(20) ? 1 + r(3) : 0; n > 0; n--) s += parts[5 + (r(4) ? r(3) : r(5))]; s += r(2) ? "," : " "; } const string y = text(s); good += y != "malformed"; results += y + "\n"; }
+	cout << good << " " << hash_of(results) << "\n";
+}
+
 static const vector<pair<string,string>> STAGES = {{"Reading chimeric alignments", "read_chimeric_alignments"}, {"Marking multi-mapping", "mark_multimappers"}, {"Filtering duplicates", "duplicates"}, {"Filtering mates which do not map", "uninteresting_contigs"}, {"Filtering mates which only map", "viral_contigs"},
 	{"Filtering viral contigs with expression", "top_expressed_viral_contigs"}, {"Filtering viral contigs with less", "low_coverage_viral_contigs"}, {"Filtering read-through fragments", "read_through"}, {"Filtering inconsistently", "inconsistently_clipped"}, {"Filtering breakpoints adjacent to homopolymers", "homopolymer"},
 	{"Filtering fragments with small", "small_insert_size"}, {"Filtering alignments with long gaps", "long_gap"}, {"Filtering fragments with both mates", "same_gene"}, {"Filtering fusions arising from hairpin", "hairpin"}, {"Filtering reads with a mismatch", "mismatches"}, {"Filtering reads with low entropy", "low_entropy"},
@@ -480,7 +563,7 @@ static const vector<pair<string,string>> STAGES = {{"Reading chimeric alignments
 	{"Filtering fusions with anchors", "short_anchor"}, {"Filtering end-to-end", "end_to_end"}, {"Filtering fusions with no coverage", "no_coverage"}, {"Filtering genes with", "homologs"}, {"Re-aligning", "mismappers"}, {"Searching for fusions with support", "genomic_support"}, {"Searching for additional isoforms", "isoforms"}};
 
 static void run(const int c) {
-	input in = generate(c); if (rows && c != 3000000) add_output_options(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
+	input in = generate(c >= 6000000 ? c - 6000000 : c); if (rows && c != 3000000) add_output_options(c, in); if (c >= 6000000) { make_rounded(in); } else if (c >= 5000000) make_irregular(c, in); auto path = [&](const string& name) { return tmp + "/" + name; };
 	cout << "CASE " << c << "\n"; for (auto& a : in.arguments) cout << "ARG " << a << "\n";
 	{ ofstream o(path("genome.fa")); for (size_t i = 0; i < in.contig_names.size(); i++) { const string& s = in.contig_lines[i]; o << ">" << in.contig_names[i] << "\n"; for (size_t k = 0; k < s.size(); k += 70) o << s.substr(k, 70) << "\n"; cout << "CONTIG " << in.contig_names[i].substr(0, in.contig_names[i].find(' ')) << " " << s << "\n"; } }
 	auto echo = [](const char* tag, const vector<string>& lines) { for (auto& l : lines) cout << tag << " " << l << "\n"; };
@@ -551,6 +634,7 @@ static void blacklist() { // matches_blacklist_item: matches of every type at br
 
 int main(int argc, char** argv) {
 	if (string(argv[1]) == "match") { match(); return 0; }
+	if (string(argv[1]) == "features") { features(); return 0; } if (string(argv[1]) == "domains") { domains(); return 0; }
 	if (string(argv[1]) == "types") { types(); return 0; }
 	if (string(argv[1]) == "blacklist") { blacklist(); return 0; }
 	tmp = argv[3]; rows = argc > 4; gap = rows;

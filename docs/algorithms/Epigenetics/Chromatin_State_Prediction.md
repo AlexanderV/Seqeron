@@ -179,11 +179,31 @@ of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale 
 (`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
 zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
 text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
-cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie input and binary BAM (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
+cutoff_analysis files) and 6 parser runs. `ScalingRatio` (`--ratio`) replaces the library-size ratio (treatment sum / control sum of the pileup lengths) that
+scales the control lambda to the treatment or the treatment to the control (`PeakDetect.__call_peaks_w_control`: `if opt.ratio != 1.0: ratio_treat2control = opt.ratio`);
+which side is scaled and the background lambda still follow the library sizes, and it has no effect without a control. MACS3 3.1.0 prints `--ratio` as "obsolete ...
+won't have any effect" in `--help`, but the code applies it and the output changes (checked: `--ratio 2` and `0.5` change peaks and tracks), so the code and the output
+are the reference. `Spmr` (`--SPMR`) divides the treatment and lambda values of the returned `-B` track by the depth in millions of the library both tracks were scaled to
+(the control when the treatment was scaled down to it, i.e. `treat_scaling_factor != 1` in float32, else the treatment); peaks, p- and q-scores keep the raw pileup, as
+in MACS3, and the SPMR bedGraphs fed to `CompareBedGraphs(..., scalingFactor: depth)` (`macs3 bdgcmp -S`) give back the ppois track. Verified against 32 further
+`macs3 callpeak -B` runs (19 with `--ratio`, 16 with `--SPMR`; single-end and paired-end, with and without control, `--scale-to large`, `--down-sample`, `--nolambda`,
+`-p`, `--shift`, a float32-rounding ratio) and 12 `bdgcmp -S` round trips. Alignment text formats: `-f BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE` and the `-f BAMPE` rule on SAM text (`ParseBedReads`, `ParseBedpeFragments`, `ParseSamReads`, `ParseElandReads`, `ParseElandMultiReads`, `ParseElandExportReads`, `ParseBowtieReads`, `ParseSamFragments`; ELAND/ELANDEXPORT/BOWTIE/BAMPE checked against `macs3 callpeak -f` peaks, tag sizes and `filterdup` 5' ends on eight simulated inputs; MACS3 3.1.0 cannot parse ELANDMULTI at all and aborts on BOWTIE names containing `.fa`, so ELANDMULTI is checked through its BED parser on the file the documented format denotes and `.fa` is cut as in the other parsers). Not provided for `callpeak`: binary BAM/BAMPE (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
 
 *Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
 against the macs3 3.1.0 output files.
+
+*Sibling sub-commands (R3-A3).* `FilterDuplicateReads` (+ `FormatReadsAsBed`) is `macs3 filterdup` (`--keep-dup auto|all|N`; single-end tags keep the first element of
+every strand array even at 0, fragments the first of every run; MACS3 3.1.0 ignores `-p` in the auto rule, this API honours it), `RandomSampleReads` is `macs3 randsample`
+(`-p` / `-n`, numpy `RandomState` parity, one shared sampler with `callpeak --down-sample`), `PredictFragmentSize` is `macs3 predictd` (the `callpeak` model without
+duplicate filtering; paired-end: mean fragment length), `PileupReads` is `macs3 pileup` (`--extsize`, `-B`, fragments), `OperateBedGraph` is `macs3 bdgopt`
+(multiply, add, max, min, p2q), `CombineBedGraphReplicates` is `macs3 cmbreps` (fisher through `StatisticsHelper.Macs3ChiSquareEvenLogPValue`, max, mean) and
+`CallDifferentialPeaks` (+ `FormatDifferentialPeaks`) is `macs3 bdgdiff` (three log10 likelihood ratios in float32, the same helpers as `bdgcmp`). `CreateParsedReads` wraps
+intervals that did not come from a parser. All are checked against the files macs3 3.1.0 wrote on 102 simulated runs (`macs3_commands_oracle.jsonl.gz`). **MACS3 3.1.0
+regression:** `BedGraph.p2q` (also in the 3.0.3 and master sources) has the rank update `# k += l` commented out, so `bdgopt -m p2q` returns p - log10(N) instead of the
+Benjamini-Hochberg q-value; the implementation keeps the rank (MACS2 2.2.9.1 and MACS3 3.0.0-3.0.2, verified on MACS3 3.0.2). `bdgdiff` reproduces MACS3's pairing of a flagged
+row with the preceding segment (also in MACS2). MCP: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`,
+`combine_bedgraph_replicates`, `differential_peaks`. *callvar (R3-A3.5).* `CallVariantsInPeaks` is `macs3 callvar --fermi off` (SAPPER) on coordinate-sorted SAM text with MD tags (`AddMdTags` computes them from reference sequences exactly as `samtools calmd`): per peak the reads overlapping it (FLAG 4/256/512/2048 dropped, paired reads need FLAG 2 without 8, MAPQ 0/255 dropped, at most `-D` identical consecutive reads, top 5 % by edit count removed) rebuild the reference from CIGAR + MD, every position collects treatment and control allele counts with Phred base qualities (`-Q`), the two top alleles are scored by four binomial-quality likelihood models (homozygous major / minor, heterozygous without / with allele preference by greedy EM) with a BIC penalty, and the best model's genotype is reported if its genotype quality passes `-g` / `-G`; neighbouring deletions are merged and anchored as `fix_indels` does (including its `str(bytes)` anchor quirk). `FormatVariantsAsVcf` writes the macs3 VCF. Checked against macs3 3.1.0 on 74 simulated runs (`macs3_callvar_oracle.jsonl.gz`). MACS3 defects not copied: the BAM reader returns reads of neighbouring chromosomes from a shared BGZF block (the port reads the peak's chromosome only), and N-operation reads that shorten the rebuilt reference crash macs3 (the port throws `FormatException`). MCP: `call_variants_in_peaks`. Not provided (DOABLE): `--fermi auto|on` (fermi-lite local assembly; `auto` equals the implemented path for peaks without an indel or a reference-biased 0/1 variant) and binary BAM input (B27).
 
 *HMMRATAC (R2-A3.6).* `CallHmmRatac` is `macs3 hmmratac` (Tarbell & Liu 2019, NAR 47:e91) on BEDPE fragments (`ReadInterval` / `ParsedReads`) or fragment-file
 records (`ParseFragFragments`, count-weighted `PETrackII`, `Barcodes`, `MaxCount`). Steps, each equal to MACS3 3.1.0: `--remove-dup` and blacklist
@@ -269,13 +289,18 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 - `MergeBinary` (`-t binary|signal`, row splitting) and `ConvertGeneTable` (RefSeq-style and bigGenePred tables; TSS, TES, Gene, Exon, TSS window files
   and TSS/TES anchors; `-w`, `-nobin`, `-noheader`, `-biggenepred`; the chromosome-length table is an explicit argument).
 - `StatePruning` (Euclidean or `-correlation`; nested `elim_N_<model>` initialization files, `Double.toString` number format) and `EvalSubset` (hard
-  states, segments or posterior input; the confusion file with `NumberFormat` rounding).
+  states, segments or posterior input; the confusion file with `NumberFormat` rounding). `ChromHmmEvalSubsetOptions` maps the jar's numerical switches to
+  its code paths: `Many` (`-many`: emission products rescaled to maximum 1 after every mark, backward emission terms divided by their maximum),
+  `ScaleBeta` (`-scalebeta`: backward variables normalised by their sum, alpha/beta floored at 1e-300) and `LowMemory` (`-lowmem`: one sequence's table of
+  emission rows at a time, as `makeSegmentationConfusionWithLoad`; the numbers are those of the default path). Without options `EvalSubset` follows the jar's
+  default path (emission products used directly, floored at 1e-300 when no state reaches it), which differs from `-many` only when the products underflow
+  (hundreds of marks): `ChromHmmModel.Posterior(bins, scaleEmissions, scaleBeta)` is the one engine (`EmissionRow` + `ScaledForwardBackward`, shared with `LearnModel`);
+  `Posterior(bins)`, `DecodeStates(bins)` and `SegmentChromatinStates(model, bins, binSize)` use the jar's default path, and the overloads with `scaleEmissions`/`scaleBeta`
+  are `MakeSegmentation -many` / `-scalebeta` (MCP `segment_chromatin_states` `many`, `scaleBeta`; `eval_chromatin_subset` `many`, `scaleBeta`, `lowMemory`).
 - MCP: `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset`.
 
 **Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
-named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
-`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the posterior used here is the scaled forward-backward of `LearnModel`, `ScaledForwardBackward`, with per-bin emission scaling and both options off, so it needs
-none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
+named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.
 
@@ -346,7 +371,7 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 
 ## MCP exposure
 
-MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`.
+MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`; sibling MACS3 commands: `filter_duplicate_reads`, `random_sample_reads`, `predict_fragment_size`, `pileup_reads`, `bedgraph_operate`, `combine_bedgraph_replicates`, `differential_peaks`, `call_variants_in_peaks` (with `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
 
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
 

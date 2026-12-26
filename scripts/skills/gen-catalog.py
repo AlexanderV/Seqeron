@@ -11,7 +11,7 @@ counter-measure is a SINGLE generator (this script) that reads the source of
 truth and emits every tool table, wrapped in machine-owned markers.
 
 SOURCE OF TRUTH (never edited by this script):
-  * docs/mcp/tools/<server>/*.md   -- the per-tool docs (11 servers)
+  * docs/mcp/tools/<server>/*.md   -- the per-tool docs (12 servers)
   * docs/mcp/MCP_STATUS.md         -- (referenced by strategy; not parsed here)
 
 GENERATED (owned by this script; do not hand-edit inside the markers):
@@ -71,16 +71,17 @@ EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
     "parsers": 62,
-    "alignment": 89,
+    "alignment": 102,
     "analysis": 167,
-    "annotation": 181,
-    "chromosome": 85,
-    "metagenomics": 19,
-    "moltools": 76,
+    "annotation": 196,
+    "chromosome": 87,
+    "metagenomics": 37,
+    "moltools": 94,
     "phylogenetics": 18,
     "population": 37,
+    "workspace": 10,
 }
-EXPECTED_TOTAL = 787
+EXPECTED_TOTAL = 863
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

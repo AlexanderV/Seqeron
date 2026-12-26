@@ -114,7 +114,8 @@ of the library scores on ln(length) (500 sequences or more) or from 500 shuffles
 of the last library sequence, and they are seeded from the clock; the port keeps the former and takes a fixed seed
 (`SsearchOptions.ShuffleSeed`), so for small libraries its E() and bit scores are one of the values `ssearch36` can print.
 Not offered: other matrices, `-S`, libraries above 60,000 sequences; gap penalties without FASTA parameters are rejected
-when the statistics need them.
+when the statistics need them. Gap costs are limited to 32,767 and queries to 40,000 residues. The search corresponds to
+`ssearch36 -p`: without `-p`, `ssearch36` reads an `ACGTUN`-rich first query as DNA.
 
 Search (ii) can be run in the library too: `SearchDnaFasta` (`ComparativeGenomics.Fasta.cs`, or `otherGenome` of the
 method) is a port of the DNA search of `fasta36` 36.3.8i (Apache-2.0): both query strands, ktup 6 word heuristic (3, 2, 1

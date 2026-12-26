@@ -4,7 +4,8 @@
 //   - Saxonov, Berg & Brutlag 2006 (PNAS 103:1412) Table 1 (observed/normalized CpG fractions) and the
 //     TaJoCGI `winAnalyze` formula (independent Python evaluation);
 //   - EMBOSS 6.6.0 `newcpgreport` (the apt package, executed) — TestData/CpGIslands/emboss_newcpgreport_6.6.0.tsv;
-//   - UCSC kent `cpg_lh.c` (cpgIslandExt) — TestData/CpGIslands/ucsc_cpg_lh.tsv (line-by-line transcription).
+//   - UCSC kent `cpg_lh.c` (cpgIslandExt) — TestData/CpGIslands/ucsc_cpg_lh.tsv + ucsc_cpg_lh_stats.tsv
+//     (output of the original program built with gcc from the kent sources; tools/review/oracles/B15/cpg_lh_oracle.sh).
 
 using System.Globalization;
 using Seqeron.Genomics.Annotation;
@@ -252,11 +253,27 @@ public class EpigeneticsAnalyzer_CpGIslandVariants_Tests
         ReadRows("ucsc_cpg_lh.tsv").Select(r => new TestCaseData(r[0], r[1]).SetName($"FindCpGIslandsUcsc_{r[0]}"));
 
     [TestCaseSource(nameof(UcscCases))]
-    public void FindCpGIslandsUcsc_MatchesCpgLhTranscription(string id, string expected)
+    public void FindCpGIslandsUcsc_MatchesCpgLhBinary(string id, string expected)
     {
         var islands = EpigeneticsAnalyzer.FindCpGIslandsUcsc(Sequences.Value[id]);
 
         Assert.That(islands.Select(i => (i.Start, i.End)).ToList(), Is.EqualTo(ParseRanges(expected)));
+    }
+
+    [Test]
+    public void FindCpGIslandsUcsc_GcAndObsExp_MatchCpgLhBinaryColumns()
+    {
+        // cpg_lh prints GC percent with %.1f and the Gardiner-Garden & Frommer obs/exp with %.2f.
+        var rows = ReadRows("ucsc_cpg_lh_stats.tsv").ToList();
+        Assert.That(rows, Has.Count.EqualTo(29));
+        foreach (var r in rows)
+        {
+            var island = EpigeneticsAnalyzer.FindCpGIslandsUcsc(Sequences.Value[r[0]])
+                .Single(i => i.Start == int.Parse(r[1], CultureInfo.InvariantCulture));
+            Assert.That(island.End, Is.EqualTo(int.Parse(r[2], CultureInfo.InvariantCulture)), r[0]);
+            Assert.That(island.GcContent * 100.0, Is.EqualTo(double.Parse(r[5], CultureInfo.InvariantCulture)).Within(0.05 + 1e-9), r[0]);
+            Assert.That(island.CpGRatio, Is.EqualTo(double.Parse(r[7], CultureInfo.InvariantCulture)).Within(0.005 + 1e-6), r[0]);
+        }
     }
 
     [Test]

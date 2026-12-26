@@ -1,0 +1,2 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+F37	the finder of the collection has the options of a finder of length 1	CollectionSeedFinder.cs	killed	1	no	TheSeedFinderOfTheCollection_RefusesAQueryThatHoldsTheSeparator_OnTheStrandsItSearches_AndKeepsTheOtherChecks	72

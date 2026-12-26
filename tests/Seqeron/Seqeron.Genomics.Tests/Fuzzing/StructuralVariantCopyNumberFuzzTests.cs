@@ -262,15 +262,14 @@ public sealed class StructuralVariantCopyNumberFuzzTests
     }
 
     [Test]
-    public void DetectCNV_NonPositiveExplicitReference_YieldsNoSegments()
+    public void DetectCNV_ZeroReference_NoSegments_NegativeReferenceThrows()
     {
-        // A supplied reference ≤ 0 is unusable (§3.1: "≤ 0 reference ⇒ no calls"). Both 0
-        // and a negative reference must short-circuit to an empty result, never a log2 of a
-        // negative ratio (which would be NaN) leaking into a segment.
+        // A zero reference cannot anchor a ratio (no calls, §3.1); a negative depth is not a read count.
         int[] depth = Enumerable.Repeat(30, 8).ToArray();
 
         DetectCNV(depth, windowSize: 4, referenceDepth: 0).Should().BeEmpty("zero reference ⇒ no calls (§3.1)");
-        DetectCNV(depth, windowSize: 4, referenceDepth: -10).Should().BeEmpty("negative reference ⇒ no calls (§3.1)");
+        Action negative = () => DetectCNV(depth, windowSize: 4, referenceDepth: -10);
+        negative.Should().Throw<ArgumentOutOfRangeException>("a read depth cannot be negative (§3.1)");
     }
 
     [Test]

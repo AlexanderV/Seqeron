@@ -469,6 +469,34 @@ public record ParsedAlignmentReadsResult(IReadOnlyList<ReadIntervalDto> Reads, i
 /// <summary>A bedGraph row of compare_bedgraphs.</summary>
 public record BedGraphRecordDto(string Chromosome, int Start, int End, double Value);
 
+/// <summary>Result of filter_duplicate_reads: the kept reads (single-end: 5' ends extended to the tag size), the counts, the duplicate limit applied (null = all kept) and the BED text macs3 filterdup writes.</summary>
+public record FilterDuplicateReadsResult(
+    IReadOnlyList<ReadIntervalDto> Reads, long TotalBefore, long TotalAfter, long? MaxDuplicates, int TagSize, bool PairedEnd, string Bed);
+
+/// <summary>Result of predict_fragment_size (macs3 predictd): the fragment size d, the other candidate maxima of the cross-correlation, the tag size, the tags read and the paired peaks the model used.</summary>
+public record PredictedFragmentSizeResult(int FragmentSize, IReadOnlyList<int> AlternativeFragmentSizes, int TagSize, long TotalTags, long PairedPeaks);
+
+/// <summary>A region of differential_peaks: 0-based half-open, with the mean log10 likelihood ratio (float32).</summary>
+public record DifferentialPeakDto(string Chromosome, int Start, int End, double Score);
+
+/// <summary>Result of differential_peaks (macs3 bdgdiff): the three region sets and the BED-like text MACS3 writes for each (names prefix_cond1_N, prefix_cond2_N, prefix_common_N).</summary>
+public record DifferentialPeaksResult(
+    IReadOnlyList<DifferentialPeakDto> Condition1, IReadOnlyList<DifferentialPeakDto> Condition2, IReadOnlyList<DifferentialPeakDto> Common,
+    string Condition1Text, string Condition2Text, string CommonText);
+
+/// <summary>A reference sequence (name as in the SAM @SQ / RNAME, sequence of the whole reference) for call_variants_in_peaks.</summary>
+public record ReferenceSequenceDto(string Name, string Sequence);
+
+/// <summary>A variant of call_variants_in_peaks (macs3 callvar): 0-based Position, VCF-style alleles, quality and the allele evidence; BIC / ratio values are single precision as in MACS3.</summary>
+public record PeakVariantDto(
+    string Chromosome, int Position, string ReferenceAllele, string AlternateAllele, int Quality, string Filter, string Model, string MutationType, string Genotype, int Depth,
+    int DepthTreatment, int DepthControl, string Top1Allele, string Top2Allele, int Top1Treatment, int Top2Treatment, int Top1Control, int Top2Control,
+    int Top1PlusStrand, int Top2PlusStrand, int Top1MinusStrand, int Top2MinusStrand, double DeltaBic, double BicHomoMajor, double BicHomoMinor,
+    double BicHeterNoAs, double BicHeterAs, double AlleleRatio, int PhredLikelihood00, int PhredLikelihood01, int PhredLikelihood11);
+
+/// <summary>Result of call_variants_in_peaks: the variants in VCF order and the VCF text macs3 callvar writes.</summary>
+public record CallVariantsInPeaksResult(IReadOnlyList<PeakVariantDto> Variants, string Vcf);
+
 /// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
 public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 
@@ -1025,6 +1053,52 @@ public record StructuralVariantDto(
     public int? SizeEstimate { get; init; }
 }
 
+/// <summary>Support and copy number of one library (or BAM file) in a paired-end call.</summary>
+public record LibrarySupportDto(string Library, int SupportingPairs, double? CopyNumber);
+
+/// <summary>A detect_svs call: the structural variant with BreakDancer's library, copy-number and AF columns.</summary>
+public record DetectedSvDto(
+    string Id,
+    string Chromosome,
+    int Start,
+    int End,
+    string Type,
+    int Length,
+    double Quality,
+    int SupportingReads,
+    string? InsertedSequence)
+    : StructuralVariantDto(Id, Chromosome, Start, End, Type, Length, Quality, SupportingReads, InsertedSequence)
+{
+    /// <summary>Supporting pairs and copy number per library (or BAM file), ordered by name.</summary>
+    public IReadOnlyList<LibrarySupportDto> Libraries { get; init; } = Array.Empty<LibrarySupportDto>();
+
+    /// <summary>BreakDancer allele frequency (-h); null when undefined.</summary>
+    public double? AlleleFrequency { get; init; }
+}
+
+/// <summary>A mapped read pair with optional per-mate mapping qualities (detect_svs input).</summary>
+public record PairedEndReadPairDto(
+    string ReadId,
+    string Chr1,
+    int Pos1,
+    char Strand1,
+    string Chr2,
+    int Pos2,
+    char Strand2,
+    int InsertSize,
+    int? Mapq1 = null,
+    int? Mapq2 = null);
+
+/// <summary>One paired-end library (detect_svs input).</summary>
+public record PairedEndLibraryDto(
+    IReadOnlyList<PairedEndReadPairDto> ReadPairs,
+    int MeanInsertSize = 400,
+    int InsertSizeStdDev = 50,
+    bool MatePair = false,
+    string? Name = null,
+    string? BamFile = null,
+    int? MinMappingQuality = null);
+
 /// <summary>A breakpoint joining two genomic loci.</summary>
 public record BreakpointDto(
     string Chromosome1,
@@ -1051,7 +1125,14 @@ public record CopyNumberSegmentDto(
     double LogRatio,
     int CopyNumber,
     double BAlleleFrequency,
-    int ProbeCount);
+    int ProbeCount)
+{
+    /// <summary>segments.p() estimate of the change point after this segment (segment_copy_number with segmentPValues).</summary>
+    public SegmentChangePointDto? ChangePoint { get; init; }
+}
+
+/// <summary>Change point after a segment (DNAcopy segments.p); statistic / p-value are null when undefined.</summary>
+public record SegmentChangePointDto(double? Statistic, double? PValue, int LowerPosition, int UpperPosition);
 
 /// <summary>A read-pair signature (potentially discordant).</summary>
 public record ReadPairSignatureDto(
@@ -1085,7 +1166,19 @@ public record SamAlignmentInputDto(
     string Chromosome,
     int Position,
     int MappingQuality,
-    string Cigar);
+    string Cigar,
+    string? Sequence = null);
+
+/// <summary>Consensus-assembly details of one split-read breakpoint (DELLY).</summary>
+public record SplitReadAssemblyDto(
+    int HomologyLength,
+    int InsertionLength,
+    int ConfidenceInterval,
+    double AlignmentQuality,
+    string Consensus,
+    int ConsensusBreakpoint,
+    string? ReferenceAllele,
+    string? AlternateAllele);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -1162,6 +1255,9 @@ public record FindDiscordantPairsResult(IReadOnlyList<ReadPairSignatureDto> Pair
 /// <summary>Result of cluster_discordant_pairs.</summary>
 public record ClusterDiscordantPairsResult(IReadOnlyList<StructuralVariantDto> Variants);
 
+/// <summary>Result of detect_svs.</summary>
+public record DetectSvsResult(IReadOnlyList<DetectedSvDto> Variants);
+
 /// <summary>Result of find_split_reads.</summary>
 public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 
@@ -1169,7 +1265,11 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
 /// <summary>Result of find_split_read_breakpoints.</summary>
-public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints)
+{
+    /// <summary>Assembly details, one per breakpoint in the same order; null without reference sequences.</summary>
+    public IReadOnlyList<SplitReadAssemblyDto>? Assemblies { get; init; }
+}
 
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);

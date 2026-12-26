@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **187 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **195 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (187)
+## Tools (195)
 
 | Tool | Description |
 |------|-------------|
@@ -35,6 +35,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
+| `call_variants_in_peaks` | MACS3 callvar (--fermi off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
 | `can_pair` | Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble). |
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |
@@ -56,6 +57,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
 | `detect_differential_splicing` | Select splicing events whose PSI differs between two conditions by at least the delta-PSI threshold (no significance test). |
 | `detect_isoform_switching` | Detect genes whose isoform usage fractions shift between two conditions (one isoform rises, another falls). |
+| `detect_svs` | Call structural variants from all read pairs of one or several libraries (BreakDancerMax; per-library copy number, allele frequency). |
 | `differential_expression` | Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR c… |
 | `enrichment_score` | Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list. |
 | `epigenetic_age` | Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn). |
@@ -90,7 +92,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_skipped_exon_events` | Compute Percent Spliced In (PSI) of skipped-exon events from read counts, optionally length-normalized (rMATS). |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
 | `find_snps_direct` | Detect SNPs by direct positional comparison without alignment. |
-| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method). |
+| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method; consensus assembly with reference sequences). |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |
 | `find_targetscan_site_groups` | Port of targetscan_70.pl: finds 8mer / 7mer-m8 / 7mer-A1 / 6mer seed-match sites of a miRNA family in every species of a multi-species 3'UTR alignment (alignedUtrs: species identifier → aligned UTR with '-' gaps; lower-case letters flag ORF overlap; the first 14 nt of each UTR are masked as TargetScan does) and groups sites that |
 | `find_three_prime_compensatory_sites` | Find 3'-compensatory miRNA target sites (Friedman et al. 2009 Table 1): a 7mer/8mer with exactly one G:U wobble or mismatch opposite miRNA nt 2-7 and 3'-pairing score >= 6.0 / 7.0; optional conservation filter (branch length >= minBranchLength, default 1.0 = Friedman's tree, other trees differ in scale) from alignedUtrs + newick / targetScanBin. |
@@ -99,7 +101,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `generate_seed_variants` | Enumerate single-nucleotide variants of a seed sequence (the original plus all single-position substitutions over A/C/G/U). |
 | `genotype_sv` | Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts. |
 | `group_by_seed_family` | Group miRNAs by identical seed sequence (seed family). |
-| `identify_cnvs` | Convert non-baseline copy-number segments into deletion / duplication structural variants. |
+| `identify_cnvs` | Convert non-baseline copy-number segments into deletion / duplication structural variants; optional ploidy / sample sex baseline. |
 | `impact_level` | Map a ConsequenceType to an ImpactLevel (High/Moderate/Low/Modifier). |
 | `is_within_coding_region` | Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before it. |
 | `is_wobble_pair` | Test whether two bases form a G-U wobble pair. |
@@ -138,7 +140,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `score_target_site_context_plus_plus` | TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). |
 | `score_target_site_grimson` | TargetScan 5.0 / Grimson et al. (2007, Mol Cell 27:91) context score of an 8mer, 7mer-m8 or 7mer-A1 site in a 3'UTR (index 0 = first nt after the stop codon): site type + 3' pairing + local AU + position contributions in log2 fold-change units (negative = repressed). |
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
-| `segment_copy_number` | Segment copy-number probe data with circular binary segmentation (DNAcopy `segment()`). |
+| `segment_copy_number` | Segment copy-number probe data with circular binary segmentation (DNAcopy `segment()`); copy number as CNVkit `call` with ploidy, purity, sample sex. |
 | `simulate_bisulfite_conversion` | Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result). |
 | `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |

@@ -427,6 +427,99 @@ public class StructuralVariantAnalyzer_DetectCNV_Tests
 
     #endregion
 
+    #region Mappability and GC correction (B21 WP22, F73)
+
+    private static double[] PerWindow(params double[] values) =>
+        values.SelectMany(v => Enumerable.Repeat(v, Window)).ToArray();
+
+    // Expected corrected depths "10 10 NA 20 0 NA 24" are the output of ReadDepth doMapCorrect (github
+    // chrisamiller/readDepth 090b3bc) on these windows with minMapability 0.25.
+    [Test]
+    public void DetectCNV_Mappability_MatchesReadDepthMapCorrect()
+    {
+        int[] depth = new[] { 10, 5, 2, 15, 0, 9, 6 }.SelectMany(d => FlatWindow(d)).ToArray();
+        double[] map = PerWindow(1, 0.5, 0.2, 0.75, 1, double.NaN, 0.25);
+        map[13] = double.NaN; // one unknown position of window 3 is skipped in the mean
+
+        var segments = DetectCNV(depth, Window, referenceDepth: 10, mappability: map).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(segments.Select(s => s.Start / Window), Is.EqualTo(new[] { 0, 1, 3, 4, 6 }));
+            Assert.That(segments.Select(s => s.LogRatio),
+                Is.EqualTo(new[] { 0.0, 0.0, 1.0, -20.0, Math.Log2(2.4) }).Within(1e-12));
+            Assert.That(segments.Select(s => s.CopyNumber), Is.EqualTo(new[] { 2, 2, 4, 0, 5 }));
+        });
+    }
+
+    [Test]
+    public void DetectCNV_Mappability_FilteredWindowsDoNotEnterTheReferenceMedian()
+    {
+        int[] depth = new[] { 8, 1, 1, 4 }.SelectMany(d => FlatWindow(d)).ToArray();
+        double[] map = PerWindow(1, 0.1, 0.1, 0.5); // corrected 8, excluded, excluded, 8
+
+        var segments = DetectCNV(depth, Window, mappability: map).ToList();
+
+        Assert.That(segments.Select(s => (s.Start, s.CopyNumber)), Is.EqualTo(new[] { (0, 2), (12, 2) }));
+    }
+
+    [Test]
+    public void DetectCNV_Mappability_ThresholdIsInclusiveAndZeroIsNeverCorrected()
+    {
+        var depth = FlatWindow(6);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DetectCNV(depth, Window, 8, mappability: PerWindow(0.75), minMappability: 0.75).Single().CopyNumber,
+                Is.EqualTo(2));
+            Assert.That(DetectCNV(depth, Window, 8, mappability: PerWindow(0.74), minMappability: 0.75), Is.Empty);
+            Assert.That(DetectCNV(depth, Window, 8, mappability: PerWindow(0), minMappability: 0), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void DetectCNV_Mappability_RunsBeforeGcCorrection()
+    {
+        // Mappability-corrected depths 20, 20, 40 in one G+C class: median 20, factors 1.
+        int[] depth = new[] { 10, 20, 40 }.SelectMany(d => FlatWindow(d)).ToArray();
+        string sequence = string.Concat(Enumerable.Repeat("GCAT", 3));
+
+        var segments = DetectCNV(depth, Window, 20, referenceSequence: sequence, mappability: PerWindow(0.5, 1, 1)).ToList();
+
+        Assert.That(segments.Select(s => s.LogRatio), Is.EqualTo(new[] { 0.0, 0.0, 1.0 }).Within(1e-12));
+    }
+
+    [Test]
+    public void DetectCNV_Mappability_RejectsInvalidInput()
+    {
+        var depth = FlatWindow(6);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => DetectCNV(depth, Window, mappability: new[] { 1.0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => DetectCNV(depth, Window, mappability: PerWindow(1.1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => DetectCNV(depth, Window, mappability: PerWindow(-0.1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => DetectCNV(depth, Window, minMappability: double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => DetectCNV(depth, Window, minMappability: 1.5));
+        });
+    }
+
+    // 200 bp windows with 88, 89 (44.5 %) and 90 G+C bases. CNVnator HisMaker::correctGC (abyzovlab/CNVnator df36b5c),
+    // compiled unmodified, puts 44.5 % into the 45 % class and returns 30, 22.5, 37.5 for global average 30 (each class
+    // here has mean = median). Rounding half to even put it into the 44 % class (15, 45, 30).
+    [Test]
+    public void DetectCNV_GcClasses_RoundHalfUpAsCnvnator()
+    {
+        int[] depth = new[] { 10, 30, 50 }.SelectMany(d => FlatWindow(d, 200)).ToArray();
+        string sequence = string.Concat(new[] { 88, 89, 90 }.Select(gc => new string('G', gc) + new string('A', 200 - gc)));
+
+        var segments = DetectCNV(depth, 200, referenceDepth: 30, referenceSequence: sequence).ToList();
+
+        Assert.That(segments.Select(s => Math.Pow(2, s.LogRatio) * 30), Is.EqualTo(new[] { 30.0, 22.5, 37.5 }).Within(1e-9));
+    }
+
+    #endregion
+
     #region IdentifyCNVs
 
     // CNVkit export vcf: copy number below the expected -> DEL, above -> DUP. Closed coordinates.

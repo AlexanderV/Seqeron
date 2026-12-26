@@ -39,7 +39,7 @@ Defaults follow the standard definition: `minLength = 200`, `minGc = 0.5`, `minC
 override it. `expectedModel` (`takai_jones` only) selects the O/E expected value: `gardiner_garden_frommer`
 (C·G/N, default) or `saxonov` (Saxonov, Berg & Brutlag 2006: (GC content/2)², O/E = 4·CpG·N/(C+G)²). Validated
 against EMBOSS 6.6.0 `newcpgreport` (6 parameter sets on 200 random sequences, plus 183 truncated / lower-case variants: 1 774 islands, 0 mismatches) and the
-`cpg_lh.c` source (200 random sequences, 0 mismatches; Python transcription of the C code).
+the original `cpg_lh` program built from the kent source (32 sequences, 29 islands, 0 mismatches in coordinates, GC and obs/exp).
 
 ## Core Documentation Reference
 

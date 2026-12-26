@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Numerics;
 using Seqeron.Genomics.Annotation;
 
 namespace Seqeron.Genomics.Oncology;
@@ -631,6 +632,283 @@ public static partial class OncologyAnalyzer
 
         return converted;
     }
+
+    #endregion
+
+    #region The whole chain with channel labels (ONCO-SIG-001 to -003)
+
+    /// <summary>
+    /// <see cref="FitSignatures(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}})"/> for a labelled catalog, e.g.
+    /// <see cref="Sbs96CatalogBuild.Catalog"/>, and signatures of <see cref="ReadSignatureMatrix"/> or
+    /// <see cref="RankSelectionResult.GetLabelledSignatures"/>.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <returns>
+    /// The fit; exposures in the order of <paramref name="signatures"/>, <see cref="SignatureFitResult.Reconstruction"/> in ordinal
+    /// order of the labels, for SBS-96 that of <see cref="EnumerateSbs96ChannelsInFileOrder"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">No signatures, one without values, or the channels of catalog and signatures differ.</exception>
+    public static SignatureFitResult FitSignatures<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog, IReadOnlyList<LabelledSignatureColumn> signatures)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return FitSignatures(Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)));
+    }
+
+    /// <summary>
+    /// <see cref="FitSignaturesGreedy(IReadOnlyDictionary{string, double}, IReadOnlyList{IReadOnlyList{double}}, TrinucleotideNormalization, IReadOnlyList{int}?, int?, double)"/>
+    /// with labelled signatures.
+    /// </summary>
+    /// <param name="counts">Counts by SBS-96 channel label.</param>
+    /// <param name="signatures">The signatures with the 96 channels.</param>
+    /// <param name="method">Trinucleotide normalisation (R <c>tri.counts.method</c>).</param>
+    /// <param name="associated">See the vector overload.</param>
+    /// <param name="signaturesLimit">See the vector overload.</param>
+    /// <param name="signatureCutoff">See the vector overload.</param>
+    /// <returns>
+    /// Weights in the order of <paramref name="signatures"/>; the vectors over the channels are in the order of <see cref="EnumerateSbs96Channels"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The channels of the counts or of a signature are not the 96 SBS channels, or as the vector overload.</exception>
+    /// <exception cref="InvalidOperationException">As the vector overload.</exception>
+    public static GreedySignatureFitResult FitSignaturesGreedy<TCount>(
+        IReadOnlyDictionary<string, TCount> counts,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        TrinucleotideNormalization method = TrinucleotideNormalization.Default,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        IReadOnlyList<string> channels = EnumerateSbs96Channels();
+        return FitSignaturesGreedy(
+            ToLabelledCatalog(Align(counts, channels, nameof(counts)), channels), AlignSignatures(signatures, channels, nameof(signatures)),
+            method, associated, signaturesLimit, signatureCutoff);
+    }
+
+    /// <summary>
+    /// <see cref="ExtractSignatures(IReadOnlyList{IReadOnlyList{double}}, int, NmfObjective, int, double, int, NmfInitialization)"/> for the
+    /// labelled catalogs of the samples. The rows of the matrix are the channels in ordinal order of their labels.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="rank">Number of signatures; at least 1 and at most the number of channels.</param>
+    /// <param name="objective">See the matrix overload.</param>
+    /// <param name="maxIterations">See the matrix overload.</param>
+    /// <param name="tolerance">See the matrix overload.</param>
+    /// <param name="seed">See the matrix overload.</param>
+    /// <param name="initialization">See the matrix overload.</param>
+    /// <returns>The result of the matrix overload with <see cref="SignatureExtractionResult.Channels"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalogs"/> is null.</exception>
+    /// <exception cref="ArgumentException">No catalogs, a catalog is null, their channels differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="initialization"/> is undefined.</exception>
+    public static SignatureExtractionResult ExtractSignatures<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        int rank,
+        NmfObjective objective = NmfObjective.Frobenius,
+        int maxIterations = DefaultNmfMaxIterations,
+        double tolerance = DefaultNmfTolerance,
+        int seed = DefaultNmfSeed,
+        NmfInitialization initialization = NmfInitialization.Random)
+        where TCount : struct, INumber<TCount>
+    {
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return ExtractSignatures(matrix, rank, objective, maxIterations, tolerance, seed, initialization) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// The matrix overload of <c>SelectRank</c> for the labelled catalogs of the samples. The rows of the matrix are the channels in
+    /// ordinal order of their labels, as in the files that SigProfilerExtractor reads.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="minRank">See the matrix overload, also for the other parameters.</param>
+    /// <param name="maxRank">Largest candidate rank.</param>
+    /// <param name="objective">NMF objective.</param>
+    /// <param name="runs">NMF replicates per candidate rank.</param>
+    /// <param name="stabilityThreshold">Minimum average signature stability.</param>
+    /// <param name="minStability">Minimum per-signature stability.</param>
+    /// <param name="maxIterations">Maximum iterations per run.</param>
+    /// <param name="tolerance">Convergence tolerance.</param>
+    /// <param name="seed">Base seed.</param>
+    /// <param name="resample">Bootstrap each replicate.</param>
+    /// <param name="combinedStability">Minimum average + minimum stability.</param>
+    /// <param name="normalization">Replicate-matrix normalisation.</param>
+    /// <param name="stream">Random stream.</param>
+    /// <param name="manualCutoff">Number of mutations to which larger samples are scaled down.</param>
+    /// <param name="exome">The samples are exomes.</param>
+    /// <param name="allowStabilityDrop">The walk visits every stable rank below the largest one.</param>
+    /// <param name="initialization">Start values of the factors.</param>
+    /// <param name="clusteringDistance">Distance between signatures in the clustering.</param>
+    /// <returns>
+    /// The result of the matrix overload with <see cref="RankSelectionResult.Channels"/>; <see cref="RankSelectionResult.SampleIndices"/>
+    /// count the <paramref name="catalogs"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalogs"/> is null.</exception>
+    /// <exception cref="ArgumentException">No catalogs, a catalog is null, their channels differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the matrix overload.</exception>
+    public static RankSelectionResult SelectRank<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        int minRank,
+        int maxRank,
+        NmfObjective objective = NmfObjective.KullbackLeibler,
+        int runs = DefaultRankSelectionRuns,
+        double stabilityThreshold = DefaultRankStabilityThreshold,
+        double minStability = DefaultMinSignatureStability,
+        int maxIterations = DefaultNmfMaxIterations,
+        double tolerance = DefaultNmfTolerance,
+        int seed = DefaultNmfSeed,
+        bool resample = true,
+        double combinedStability = DefaultCombinedStabilityThreshold,
+        NmfMatrixNormalization normalization = NmfMatrixNormalization.GaussianMixture,
+        RandomStream stream = RandomStream.DotNet,
+        long? manualCutoff = null,
+        bool exome = false,
+        bool allowStabilityDrop = false,
+        NmfInitialization initialization = NmfInitialization.Random,
+        SignatureDistance clusteringDistance = SignatureDistance.Cosine)
+        where TCount : struct, INumber<TCount>
+    {
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return SelectRank(
+            matrix, minRank, maxRank, objective, runs, stabilityThreshold, minStability, maxIterations, tolerance, seed, resample, combinedStability,
+            normalization, stream, manualCutoff, exome, allowStabilityDrop, initialization, clusteringDistance) with { Channels = channels };
+    }
+
+    /// <summary>
+    /// <see cref="BootstrapExposures(IReadOnlyList{int}, IReadOnlyList{IReadOnlyList{double}}, int, double, int, BootstrapResampling, RandomStream)"/>
+    /// for a labelled catalog and labelled signatures. The resampling goes through the channels in ordinal order of their labels, so that the
+    /// replicates are those of the vector overload for a catalog in the order of <see cref="EnumerateSbs96ChannelsInFileOrder"/>.
+    /// </summary>
+    /// <param name="catalog">The observed catalog by channel label.</param>
+    /// <param name="signatures">The signatures; their channels must be those of the catalog.</param>
+    /// <param name="replicates">See the vector overload.</param>
+    /// <param name="confidence">See the vector overload.</param>
+    /// <param name="seed">See the vector overload.</param>
+    /// <param name="resampling">See the vector overload.</param>
+    /// <param name="stream">See the vector overload.</param>
+    /// <returns>One interval per signature, in the order of <paramref name="signatures"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">No signatures, one without values, the channels of catalog and signatures differ, or a count is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">As the vector overload.</exception>
+    public static IReadOnlyList<ExposureConfidenceInterval> BootstrapExposures<TCount>(
+        IReadOnlyDictionary<string, TCount> catalog,
+        IReadOnlyList<LabelledSignatureColumn> signatures,
+        int replicates = DefaultBootstrapReplicates,
+        double confidence = DefaultBootstrapConfidence,
+        int seed = DefaultBootstrapSeed,
+        BootstrapResampling resampling = BootstrapResampling.Multinomial,
+        RandomStream stream = RandomStream.DotNet)
+        where TCount : struct, INumber<TCount>
+    {
+        string[] channels = ChannelsOf(catalog);
+        return BootstrapExposures(
+            Align(catalog, channels, nameof(catalog)), AlignSignatures(signatures, channels, nameof(signatures)), replicates, confidence, seed, resampling, stream);
+    }
+
+    /// <summary>
+    /// <see cref="MatchToReferenceSignatures(IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{IReadOnlyList{double}}, bool)"/> for
+    /// labelled signatures, whose channels are aligned by label.
+    /// </summary>
+    /// <param name="extractedSignatures">The signatures to label, e.g. of <see cref="RankSelectionResult.GetLabelledSignatures"/>.</param>
+    /// <param name="referenceSignatures">The reference signatures, e.g. of <see cref="ReadSignatureMatrix"/>; the same channels.</param>
+    /// <param name="oneToOne">See the vector overload.</param>
+    /// <returns>One match per extracted signature; the indices are those of the two lists.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A list is empty, a signature has no values or a value that is not finite, or the channels differ.</exception>
+    public static IReadOnlyList<SignatureMatch> MatchToReferenceSignatures(
+        IReadOnlyList<LabelledSignatureColumn> extractedSignatures,
+        IReadOnlyList<LabelledSignatureColumn> referenceSignatures,
+        bool oneToOne = false)
+    {
+        ArgumentNullException.ThrowIfNull(extractedSignatures);
+        string[] channels = extractedSignatures.Count > 0 && extractedSignatures[0].Values is { } first ? ChannelsOf(first) : [];
+        return MatchToReferenceSignatures(
+            AlignSignatures(extractedSignatures, channels, nameof(extractedSignatures)),
+            AlignSignatures(referenceSignatures, channels, nameof(referenceSignatures)), oneToOne);
+    }
+
+    /// <summary>
+    /// <see cref="DecomposeAndAssignSignatures(IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{NamedSignature}, IReadOnlyList{NamedSignature}, SignatureAssignmentOptions?)"/>
+    /// for the labelled catalogs of the samples and labelled signatures. The weights in the result are in ordinal order of the labels.
+    /// </summary>
+    /// <param name="catalogs">One catalog per sample, all with the same channels.</param>
+    /// <param name="deNovo">The extracted signatures, e.g. of <see cref="RankSelectionResult.GetLabelledSignatures"/>.</param>
+    /// <param name="references">The reference signatures, e.g. of <see cref="ReadSignatureMatrix"/>.</param>
+    /// <param name="options">Penalties and label rules; null uses the defaults.</param>
+    /// <returns>Both refits and the decomposition.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">The channels of catalogs and signatures differ, or as the matrix overload.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
+    public static SignatureAttribution DecomposeAndAssignSignatures<TCount>(
+        IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs,
+        IReadOnlyList<LabelledSignatureColumn> deNovo,
+        IReadOnlyList<LabelledSignatureColumn> references,
+        SignatureAssignmentOptions? options = null)
+        where TCount : struct, INumber<TCount>
+    {
+        (double[][] matrix, string[] channels) = ToCountMatrix(catalogs);
+        return DecomposeAndAssignSignatures(matrix, Named(deNovo, nameof(deNovo)), Named(references, nameof(references)), options);
+
+        NamedSignature[] Named(IReadOnlyList<LabelledSignatureColumn> signatures, string parameter) =>
+            [.. AlignSignatures(signatures, channels, parameter).Select((weights, j) => new NamedSignature(signatures[j].Name, weights))];
+    }
+
+    /// <summary>The labels of a catalog in ordinal order, the order of the COSMIC files.</summary>
+    private static string[] ChannelsOf<TCount>(IReadOnlyDictionary<string, TCount> catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        return [.. catalog.Keys.Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The values in the order of <paramref name="channels"/>, which must be all labels of the catalog.</summary>
+    private static double[] Align<TCount>(IReadOnlyDictionary<string, TCount> catalog, IReadOnlyList<string> channels, string parameter)
+        where TCount : struct, INumber<TCount>
+    {
+        if (catalog.Count != channels.Count)
+        {
+            throw new ArgumentException($"There are {catalog.Count} channels where {channels.Count} are expected.", parameter);
+        }
+
+        return [.. channels.Select(channel => catalog.TryGetValue(channel, out TCount value)
+            ? double.CreateChecked(value)
+            : throw new ArgumentException($"Channel '{channel}' is missing.", parameter))];
+    }
+
+    private static double[][] AlignSignatures(IReadOnlyList<LabelledSignatureColumn> signatures, IReadOnlyList<string> channels, string parameter)
+    {
+        if (signatures is null)
+        {
+            throw new ArgumentNullException(parameter);
+        }
+
+        return [.. signatures.Select(signature =>
+            Align(signature.Values ?? throw new ArgumentException("A signature has no values.", parameter), channels, parameter))];
+    }
+
+    /// <summary>Channels × samples, the channels in ordinal order of their labels.</summary>
+    private static (double[][] Matrix, string[] Channels) ToCountMatrix<TCount>(IEnumerable<IReadOnlyDictionary<string, TCount>> catalogs)
+        where TCount : struct, INumber<TCount>
+    {
+        ArgumentNullException.ThrowIfNull(catalogs);
+        IReadOnlyDictionary<string, TCount>[] samples = [.. catalogs];
+        if (samples.Length == 0 || Array.Exists(samples, sample => sample is null))
+        {
+            throw new ArgumentException("There is no catalog, or a catalog is null.", nameof(catalogs));
+        }
+
+        string[] channels = ChannelsOf(samples[0]);
+        double[][] columns = Array.ConvertAll(samples, sample => Align(sample, channels, nameof(catalogs)));
+        return ([.. channels.Select((_, k) => Array.ConvertAll(columns, column => column[k]))], channels);
+    }
+
+    /// <summary>De-novo signatures with the labels of their channels and the names of <see cref="NameDeNovoSignatures"/>.</summary>
+    private static IReadOnlyList<LabelledSignatureColumn> LabelSignatures(IReadOnlyList<IReadOnlyList<double>> signatures, IReadOnlyList<string> channels) =>
+        channels is { Count: > 0 }
+            ? [.. NameDeNovoSignatures(signatures).Select(s => new LabelledSignatureColumn(s.Name, ToLabelledCatalog(s.Weights, channels)))]
+            : throw new InvalidOperationException("The channels have no labels, because the signatures were extracted from a matrix without labels.");
 
     #endregion
 
