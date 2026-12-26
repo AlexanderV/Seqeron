@@ -85,6 +85,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Multiply/add/max/min or p2q a bedGraph (MACS3 bdgopt) | `bedgraph_operate` / `EpigeneticsAnalyzer.OperateBedGraph` |
 | Combine replicate bedGraphs, Fisher/max/mean (MACS3 cmbreps) | `combine_bedgraph_replicates` / `EpigeneticsAnalyzer.CombineBedGraphReplicates` |
 | Differential regions between two conditions (MACS3 bdgdiff) | `differential_peaks` / `EpigeneticsAnalyzer.CallDifferentialPeaks` |
+| Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
 | Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
 | Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |

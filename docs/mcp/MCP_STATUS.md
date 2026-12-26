@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 193 | 193/193 | 193/193 | 193/193 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 196 | 196/196 | 196/196 | 196/196 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
@@ -415,7 +415,7 @@
 | 167 | `find_inparanoid_groups` | ☑ | ☑ | ☑ |
 | 167 | `hmmalign` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 193 tools
+### Annotation (Seqeron.Mcp.Annotation) — 196 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -612,6 +612,9 @@
 | 191 | `combine_bedgraph_replicates` | ☑ | ☑ | ☑ |
 | 192 | `differential_peaks` | ☑ | ☑ | ☑ |
 | 193 | `detect_svs` | ☑ | ☑ | ☑ |
+| 194 | `call_variants_in_peaks` | ☑ | ☑ | ☑ |
+| 195 | `filter_methylation_by_coverage` | ☑ | ☑ | ☑ |
+| 196 | `normalize_methylation_coverage` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

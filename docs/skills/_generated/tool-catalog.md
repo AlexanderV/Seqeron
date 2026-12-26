@@ -283,7 +283,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (195 tools)
+## Annotation (196 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -322,6 +322,7 @@
 | `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../mcp/tools/annotation/call_peaks.md) |
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |
+| `call_variants_in_peaks` | `EpigeneticsAnalyzer.CallVariantsInPeaks` | [doc](../../mcp/tools/annotation/call_variants_in_peaks.md) |
 | `can_pair` | `MiRnaAnalyzer.CanPair` | [doc](../../mcp/tools/annotation/can_pair.md) |
 | `chromatin_browser_bed` | `EpigeneticsAnalyzer.ToBrowserDenseBed` | [doc](../../mcp/tools/annotation/chromatin_browser_bed.md) |
 | `chromatin_neighborhood_enrichment` | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | [doc](../../mcp/tools/annotation/chromatin_neighborhood_enrichment.md) |

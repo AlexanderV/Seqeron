@@ -484,6 +484,19 @@ public record DifferentialPeaksResult(
     IReadOnlyList<DifferentialPeakDto> Condition1, IReadOnlyList<DifferentialPeakDto> Condition2, IReadOnlyList<DifferentialPeakDto> Common,
     string Condition1Text, string Condition2Text, string CommonText);
 
+/// <summary>A reference sequence (name as in the SAM @SQ / RNAME, sequence of the whole reference) for call_variants_in_peaks.</summary>
+public record ReferenceSequenceDto(string Name, string Sequence);
+
+/// <summary>A variant of call_variants_in_peaks (macs3 callvar): 0-based Position, VCF-style alleles, quality and the allele evidence; BIC / ratio values are single precision as in MACS3.</summary>
+public record PeakVariantDto(
+    string Chromosome, int Position, string ReferenceAllele, string AlternateAllele, int Quality, string Filter, string Model, string MutationType, string Genotype, int Depth,
+    int DepthTreatment, int DepthControl, string Top1Allele, string Top2Allele, int Top1Treatment, int Top2Treatment, int Top1Control, int Top2Control,
+    int Top1PlusStrand, int Top2PlusStrand, int Top1MinusStrand, int Top2MinusStrand, double DeltaBic, double BicHomoMajor, double BicHomoMinor,
+    double BicHeterNoAs, double BicHeterAs, double AlleleRatio, int PhredLikelihood00, int PhredLikelihood01, int PhredLikelihood11);
+
+/// <summary>Result of call_variants_in_peaks: the variants in VCF order and the VCF text macs3 callvar writes.</summary>
+public record CallVariantsInPeaksResult(IReadOnlyList<PeakVariantDto> Variants, string Vcf);
+
 /// <summary>A refined summit of refine_peak_summits (0-based; the summit interval is [Position, Position + 1)).</summary>
 public record RefinedSummitDto(string Chromosome, int Position, string Name, double Score);
 

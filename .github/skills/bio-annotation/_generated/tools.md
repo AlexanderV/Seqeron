@@ -208,6 +208,7 @@
 | `call_peaks` | Annotation | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../../../docs/mcp/tools/annotation/call_peaks.md) |
 | `call_variants` | Annotation | `VariantCaller.CallVariants` | [doc](../../../../docs/mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | Annotation | `VariantCaller.CallVariantsFromAlignment` | [doc](../../../../docs/mcp/tools/annotation/call_variants_from_alignment.md) |
+| `call_variants_in_peaks` | Annotation | `EpigeneticsAnalyzer.CallVariantsInPeaks` | [doc](../../../../docs/mcp/tools/annotation/call_variants_in_peaks.md) |
 | `can_pair` | Annotation | `MiRnaAnalyzer.CanPair` | [doc](../../../../docs/mcp/tools/annotation/can_pair.md) |
 | `chromatin_browser_bed` | Annotation | `EpigeneticsAnalyzer.ToBrowserDenseBed` | [doc](../../../../docs/mcp/tools/annotation/chromatin_browser_bed.md) |
 | `chromatin_neighborhood_enrichment` | Annotation | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | [doc](../../../../docs/mcp/tools/annotation/chromatin_neighborhood_enrichment.md) |

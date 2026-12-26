@@ -317,7 +317,7 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 
 - Tests: `EpigeneticsAnalyzer_MacsCommands_Tests` (19: the oracle matrix per command, hand-worked examples (keep-dup of a 5-tag set, a pileup of one read, p2q of two segments = `2 - log10(20)`, Fisher of two `-log10 p = 1` tracks = `-log10(0.01 (1 + 2 ln 10))`) and the argument errors); MCP `MacsCommandToolsTests` (14: keep-dup modes and BED text, paired-end fragments, seeded reproducibility and `-n == -p`, predictd paired-end and not-enough-pairs, pileup 5' extension and `-B`, bdgopt arithmetic without merging and p2q, cmbreps hand values, bdgdiff delegation, argument errors) plus the stdio contract and registration tests of the seven tools.
 - Documented MACS3 3.1.0 deviations: `p2q` rank update commented out (not copied); `filterdup` ignores `-p` in the auto rule (the API honours it); `randsample` walks single-end chromosomes in hash-randomised `set` order (ordinal order is the oracle's, selected with `PYTHONHASHSEED`).
-- Not provided: `macs3 callvar` (DOABLE, see B15.md R3-A3); binary BAM.
+- Not provided: binary BAM.
 
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
@@ -367,3 +367,15 @@ Not provided: gzip and directory handling (caller), binary BAM (IO-BAM). (`EvalS
 | D1 | `FindAccessibleRegions(track)` with no options on a 12,382-sample track = `macs3 bdgpeakcall` with no options (`-c 5 -l 200 -g 30`); the former 0.5/100/50 give a different result | 20 peaks, start-end-summit equal; constants 5 / 200 / 30 | macs3 3.1.0, `macs3_bdgpeakcall_defaults_oracle.tsv` (`..._simulate.py`) |
 | D2 | `PredictChromatinState` / `AnnotateHistoneModifications` / `PredictRoadmap(15)ChromatinState` take a required `presenceThreshold` (compile-time; MCP `presenceThreshold` required) | existing Roadmap-model oracle (numpy decode of the model files) unchanged with the explicit 0.5 | model files |
 | D3 | The nine-class collapse of the Roadmap mnemonics is an API-level summary, not a result of the model | documented in the enum/collapse remarks (the release publishes only mnemonic, description and colour) | `labelmap_/colormap_*.tab`, Kundaje-lab visualizer copy of the 18-state table |
+
+## 10e. Audit R3-A3.5 (B15): `macs3 callvar --fermi off`, `samtools calmd` MD tags
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallVariantsInPeaks`, `ParseCallVariantPeaks` | Canonical | `macs3_callvar_oracle.jsonl.gz` (74 runs of macs3 3.1.0, generator `macs3_callvar_simulate.py`): 10 dataset profiles with default options (odd read lengths, no control, allele bias, duplicates, noisy qualities, soft/hard clips, reads across the peak ends, N operations), 39 option runs (`-Q`, `-D`, `-g/-G`, `--top2alleles-mratio`, `--altallele-count`, `--max-ar`), 3 fractional GQ cut-offs, 19 edge cases (FLAG/MAPQ filters, MD/SEQ/QUAL defects, extra peaks, no control), control header without the chromosome, 3 chromosomes: VCF data rows byte for byte; a macs3 crash (N operations shortening the reference) = `FormatException` |
+| `FormatVariantsAsVcf`, `ReadSamReferences` | Canonical | header of macs3 3.1.0 (`##source=MACS_V3.1.0`, `##Program_Args`, `##contig`) and rows; `%.2f` half to even (0.625 -> 0.62) |
+| `AddMdTags` | Canonical | `samtools calmd` on 3 simulated libraries with lower-case, N and IUPAC reference letters and I/D/S/N operations: MD:Z per read; recomputation inside `CallVariantsInPeaks` gives the same rows as input with MD |
+
+- Tests: `EpigeneticsAnalyzer_CallVariants_Tests` (18, oracle by group + header + rounding + MD + argument errors); MCP `CallVariantsInPeaksToolTests` (5: macs3 row of a 30-read library from references, options incl. truncated `-g`, missing-MD skip, the documented example row, argument errors) plus the stdio contract and registration tests for `call_variants_in_peaks`.
+- Documented MACS3 3.1.0 deviations: reads of the peak's chromosome only (macs3's BAM scan mixes neighbouring chromosomes); an N-operation read that shortens the peak reference throws instead of IndexError. Reproduced as written: the `fix_indels` `str(bytes)` anchor and the always-true `top1isreference`.
+- Not provided: `--fermi auto|on` (DOABLE), binary BAM (B27).
