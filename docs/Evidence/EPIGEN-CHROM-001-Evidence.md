@@ -246,6 +246,17 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
   semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
 
+## Audit R3-A1 (B15): `callpeak --ratio` and `--SPMR`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources; compiled objects were not inspected): `Signal/PeakDetect.py` (`__call_peaks_w_control`: `if self.opt.ratio != 1.0:
+  self.ratio_treat2control = self.opt.ratio`, then `treat_scale = 1/ratio` / the control window scales; `__call_peaks_wo_control` ignores it), `Signal/CallPeakUnit.py`
+  (`__write_bedGraph_for_a_chromosome`: `denominator = treat.total/1e6` if `treat_scaling_factor == 1` else `ctrl.total/1e6` when `save_SPMR`; float32 divisor),
+  `Commands/callpeak_cmd.py` (`tocontrol`), `Utilities/OptValidator.py`, the `macs3` CLI script (argparse groups), `macs3 callpeak --help` and `macs3 bdgcmp --help` (`-S`).
+- Finding: `--ratio` is listed under "Obsolete options ... now it won't have any effect" in `--help`, but `PeakDetect.py` applies it and every output changes
+  (checked: `--ratio 2` 16 -> 12 peaks, `--ratio 0.5` -> 75 peaks on one simulated set); the library follows the code and the output.
+- Oracle: `macs3 callpeak -B` on 32 simulated sets (19 `--ratio`, 16 `--SPMR`) and `macs3 bdgcmp -m ppois -S depth` on the 12 SPMR sets with a control;
+  generator `macs3_callpeak_scaling_simulate.py`, data `macs3_callpeak_scaling_oracle.tsv.gz` under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
+
 ## Audit R2-A3.6 (B15): `macs3 hmmratac`
 
 - MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
@@ -290,6 +301,7 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 
 ## Change History
 
+- **2026-12-26 (B15 audit R3-A1)**: `callpeak --ratio` (`ScalingRatio`) and `--SPMR` (`Spmr`).
 - **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.
 - **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
 - **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.

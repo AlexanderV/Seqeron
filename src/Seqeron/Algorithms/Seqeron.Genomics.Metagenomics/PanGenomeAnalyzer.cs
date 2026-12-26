@@ -1535,10 +1535,14 @@ public static partial class PanGenomeAnalyzer
     private static int[] ClustersByOccupancy(bool[][] presence)
     {
         var counts = new int[presence.Length + 1];
-        for (int c = 0; c < presence[0].Length; c++)
-            counts[presence.Count(row => row[c])]++;
+        foreach (int occupancy in ColumnOccupancies(presence))
+            counts[occupancy]++;
         return counts;
     }
+
+    /// <summary>Number of genomes that have each cluster (column) of a non-empty presence matrix.</summary>
+    private static IEnumerable<int> ColumnOccupancies(bool[][] presence)
+        => Enumerable.Range(0, presence[0].Length).Select(c => presence.Count(row => row[c]));
 
     /// <summary>
     /// Mean number of new clusters at positions N = 2..G over all G! genome orderings.

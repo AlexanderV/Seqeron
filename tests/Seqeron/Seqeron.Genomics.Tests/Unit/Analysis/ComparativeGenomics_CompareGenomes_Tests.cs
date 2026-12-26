@@ -386,4 +386,44 @@ public class ComparativeGenomics_CompareGenomes_Tests
     }
 
     #endregion
+
+    // Duplication sweep (B18): ConservedGenes counts the connected components of the ortholog graph, now with the
+    // shared DisjointSets; compared with a naive flood fill on random many-to-many ortholog pairs.
+    [Test]
+    public void ConservedGenes_RandomManyToManyPairs_EqualsConnectedComponents()
+    {
+        var random = new Random(18);
+        for (int trial = 0; trial < 200; trial++)
+        {
+            int n1 = random.Next(1, 9), n2 = random.Next(1, 9);
+            var genome1 = Enumerable.Range(0, n1)
+                .Select(i => new ComparativeGenomics.Gene($"g{i}", "a", i * 10, i * 10 + 5, '+')).ToList();
+            var genome2 = Enumerable.Range(0, n2)
+                .Select(i => new ComparativeGenomics.Gene($"g{i}", "b", i * 10, i * 10 + 5, '+')).ToList();
+            var pairs = Enumerable.Range(0, random.Next(0, 10))
+                .Select(_ => new ComparativeGenomics.OrthologPair(
+                    $"g{random.Next(n1)}", $"g{random.Next(n2)}", 1, 1, 1))
+                .ToList();
+
+            var label = pairs.SelectMany(p => new[] { "1" + p.Gene1Id, "2" + p.Gene2Id })
+                .Distinct().Select((node, i) => (node, i)).ToDictionary(x => x.node, x => x.i);
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach (var p in pairs)
+                {
+                    string a = "1" + p.Gene1Id, b = "2" + p.Gene2Id;
+                    if (label[a] != label[b])
+                    {
+                        label[a] = label[b] = Math.Min(label[a], label[b]);
+                        changed = true;
+                    }
+                }
+            }
+
+            var result = ComparativeGenomics.CompareGenomes(genome1, genome2, pairs);
+
+            Assert.That(result.ConservedGenes, Is.EqualTo(label.Values.Distinct().Count()), $"trial {trial}");
+        }
+    }
 }

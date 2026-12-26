@@ -551,10 +551,112 @@ public class OncologyAnalyzer_FusionTranscripts_Tests
     [TestCase("""gene_id "g"; transcript_id "t"; gene_name "OWN"; ref_gene_name "REF";""", "g", "t", "OWN")]
     [TestCase("""gene_id "g"; transcript_id "t"; gene_name "ONE"; gene_name "TWO";""", "g", "t", "ONE")]
     [TestCase("""my_gene_id "K"; gene_id "g"; old_transcript_id "o"; transcript_id "t"; gene_names "N";""", "K", "o", "K")]
+    [TestCase("""gene_id "g"; transcript_id "t"; gene_name ""; ref_gene_name "REF";""", "g", "t", "")] // A3-16: the empty name counts (STAR-Fusion reads REF)
     public void BuildFusionGeneAnnotation_GtfAttribute_IsTheFirstWhoseNameEndsWithTheTag(string attributes, string gene, string transcript, string symbol)
     {
         FusionGene result = BuildFusionGeneAnnotation(ParseGtf([Row("exon", 100, 200, attributes)])).Genes.Single();
         Assert.That((result.GeneId, result.Transcripts.Single().TranscriptId, result.GeneName), Is.EqualTo((gene, transcript, symbol)));
+    }
+
+    // A3-10: the names of the option -G.  The first name that a record has counts; "gene" is found at the end of "ref_gene"; a feature in both lists is an exon.
+    [Test]
+    public void BuildFusionGeneAnnotation_OtherGtfFeatureNames()
+    {
+        string[] gtf =
+        [
+            Row("noncoding", 100, 200, """gid "g"; tid "t"; ref_gene "N"; symbol "S";"""), Row("part", 300, 400, """gid "g"; tid "t"; symbol "S";"""), Row("part", 320, 370, """gid "g"; tid "u"; symbol "S";"""),
+            Row("cds", 310, 399, """gid "g"; tid "t"; symbol "S";"""), Row("exon", 500, 600, """gid "g"; tid "t"; symbol "S";"""),
+        ];
+        GtfFeatureNames names = GtfFeatureNames.Parse("gene_name=gene|symbol gene_id=gid transcript_id=tid feature_exon=part|noncoding feature_CDS=part|cds");
+        FusionGene gene = BuildFusionGeneAnnotation(ParseGtf(gtf), null, null, names).Genes.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That((gene.GeneId, gene.GeneName, gene.Start, gene.End), Is.EqualTo(("g", "N", 100L, 400L)));
+            Assert.That(gene.Transcripts.Select(t => (t.TranscriptId, t.Exons.Count, t.CodingLength)), Is.EqualTo(new[] { ("t", 2, 90), ("u", 1, 0) }));
+            Assert.That(BuildFusionGeneAnnotation(ParseGtf(gtf)).Genes, Is.Empty, "with the default names");
+            Assert.Throws<ArgumentNullException>(() => BuildFusionGeneAnnotation(ParseGtf(gtf), null, null, null!));
+            Assert.Throws<ArgumentException>(() => BuildFusionGeneAnnotation(ParseGtf(gtf), null, null, names with { Exon = [] }));
+            Assert.Throws<ArgumentException>(() => BuildFusionGeneAnnotation(ParseGtf(gtf), null, null, names with { GeneId = ["a", ""] }));
+        });
+    }
+
+    // Printed by "harness18 features", which calls parse_gtf_features of annotation.cpp.
+    [TestCase("gene_name=gene_name|gene_id gene_id=gene_id transcript_id=transcript_id feature_exon=exon feature_CDS=CDS", "gene_name|gene_id/gene_id/transcript_id/exon/CDS/")]
+    [TestCase("gene_name=n,gene_id=i,transcript_id=t feature_exon=e feature_CDS=c", "n/i/t/e/c/")]
+    [TestCase(" gene_name=a|b,,gene_id=|i|\ttranscript_id=t feature_exon=e feature_CDS=c ", "a|b/i/t/e/c/")]
+    [TestCase("gene_name=a gene_name=b gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "a|b/i/t/e/c/")]
+    [TestCase("gene_name=a=b gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "a/i/t/e/c/")]
+    [TestCase("gene_name=n gene_id=i =x transcript_id=t feature_exon=e feature_CDS=c", "n/i/t/e/c/")]
+    [TestCase("gene_name=| gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("gene_name= gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("gene_name gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("Gene_name=n gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("gene_name=n gene_id=i feature_cds=c transcript_id=t feature_exon=e", "malformed")]
+    [TestCase("gene_name = n gene_id=i transcript_id=t feature_exon=e feature_CDS=c", "malformed")]
+    [TestCase("", "malformed")]
+    public void GtfFeatureNames_Parse_EqualsArriba(string text, string expected) => Assert.That(FeatureText(text), Is.EqualTo(expected));
+
+    private static string FeatureText(string text)
+    {
+        try
+        {
+            GtfFeatureNames names = GtfFeatureNames.Parse(text);
+            return string.Concat(new[] { names.GeneName, names.GeneId, names.TranscriptId, names.Exon, names.Cds }.Select(v => string.Join('|', v) + "/"));
+        }
+        catch (ArgumentException e) when (e is not ArgumentNullException)
+        {
+            return "malformed";
+        }
+    }
+
+    [Test]
+    public void GtfFeatureNames_RandomTexts_EqualArriba()
+    {
+        uint x = 1;
+        int R(uint n)
+        {
+            x = unchecked(x * 1103515245 + 12345);
+            return (int)((x >> 16 & 0x7FFF) % n);
+        }
+
+        string[] parts = ["gene_name=", "gene_id=", "transcript_id=", "feature_exon=", "feature_CDS=", "a", "b", "|", "=", ",", " "];
+        int accepted = 0;
+        ulong hash = 14695981039346656037;
+        for (int i = 0; i < 50000; i++)
+        {
+            var text = new System.Text.StringBuilder();
+            for (int k = 0; k < 5; k++)
+            {
+                for (int n = R(12) != 0 ? 0 : 1 + R(3); n > 0; n--)
+                {
+                    text.Append(parts[R(11)]);
+                }
+
+                text.Append(R(30) != 0 ? parts[k] : "");
+                for (int n = R(20) != 0 ? 1 + R(3) : 0; n > 0; n--)
+                {
+                    text.Append(parts[5 + (R(4) != 0 ? R(3) : R(5))]);
+                }
+
+                text.Append(R(2) != 0 ? ',' : ' ');
+            }
+
+            string result = FeatureText(text.ToString());
+            accepted += result == "malformed" ? 0 : 1;
+            hash = (result + "\n").Aggregate(hash, (h, c) => unchecked((h ^ c) * 1099511628211));
+        }
+
+        Assert.That((accepted, hash), Is.EqualTo((4776, 8033033674868858730UL)));
+    }
+
+    [Test]
+    public void GtfFeatureNames_DefaultAndText()
+    {
+        Assert.That(GtfFeatureNames.Default.ToString(), Is.EqualTo("gene_name=gene_name|gene_id gene_id=gene_id transcript_id=transcript_id feature_exon=exon feature_CDS=CDS")); // DEFAULT_GTF_FEATURES
+        const string Refseq = "gene_name=gene|gene_id gene_id=gene_id transcript_id=transcript_id|ID feature_exon=exon feature_CDS=CDS|cds";
+        Assert.That(GtfFeatureNames.Parse(Refseq).ToString(), Is.EqualTo(Refseq));
+        Assert.Throws<ArgumentNullException>(() => GtfFeatureNames.Parse(null!));
     }
 
     // read_annotation_gtf (executed) numbers the contigs by the first line that names a gene, whatever its feature is: KI1 by a CDS, GL5 by a gene that is left out, X by a gene line.

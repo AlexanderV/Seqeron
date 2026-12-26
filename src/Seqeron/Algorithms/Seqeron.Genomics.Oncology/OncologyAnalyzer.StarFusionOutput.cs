@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Oncology;
 
 /// <content>
 /// The result tables of STAR-Fusion (commit b200123): number formats of <c>STAR-Fusion.filter</c>, <c>incorporate_FFPM_into_final_report.pl</c>, <c>append_breakpoint_junction_info.pl</c>, columns of <c>column_exclusions.pl</c> and
-/// <c>fusion_to_coding_region_effect.pl</c>, field rules of <c>DelimParser.pm</c>, with which the later scripts of STAR-Fusion read the tables. BSD 3-clause licence (Broad Institute).
+/// <c>fusion_to_coding_region_effect.pl</c>, the table by cell of <c>util/sc/starF_partition_final_by_sc.pl</c>, field rules of <c>DelimParser.pm</c>, with which the later scripts of STAR-Fusion read the tables. BSD 3-clause licence (Broad Institute).
 /// </content>
 public static partial class OncologyAnalyzer
 {
@@ -24,9 +24,9 @@ public static partial class OncologyAnalyzer
 
     private static readonly (string Name, Func<FusionCall, FusionCandidate, string?> Value)[] StarFusionColumns =
     [
-        ("#FusionName", (call, _) => call.Gene5Prime + "--" + call.Gene3Prime),
-        ("JunctionReadCount", (call, _) => call.JunctionReads.ToString(CultureInfo.InvariantCulture)),
-        ("SpanningFragCount", (call, _) => call.DiscordantMates.ToString(CultureInfo.InvariantCulture)),
+        (StarFusionNameColumn, (call, _) => call.Gene5Prime + "--" + call.Gene3Prime),
+        (StarJunctionReadCountColumn, (call, _) => call.JunctionReads.ToString(CultureInfo.InvariantCulture)),
+        (StarSpanningFragCountColumn, (call, _) => call.DiscordantMates.ToString(CultureInfo.InvariantCulture)),
         ("est_J", (call, _) => StarFixed(call.EstimatedJunctionReads, 2)),
         ("est_S", (call, _) => StarFixed(call.EstimatedSpanningFragments, 2)),
         ("SpliceType", (_, c) => StarSpliceType(c)),
@@ -59,6 +59,7 @@ public static partial class OncologyAnalyzer
         ("PFAM_RIGHT", e => e.RightDomains),
     ];
 
+    private const string StarFusionNameColumn = "#FusionName", StarJunctionReadCountColumn = "JunctionReadCount", StarSpanningFragCountColumn = "SpanningFragCount";
     private const string StarJunctionReadsColumn = "JunctionReads", StarSpanningFragmentsColumn = "SpanningFrags", StarFfpmColumn = "FFPM", StarNotAvailable = "NA";
 
     /// <summary>
@@ -111,6 +112,89 @@ public static partial class OncologyAnalyzer
 
         // DelimParser::Writer::write_row: "don't allow any delimiters to contaminate the field value", "also avoid newlines"; an undefined value is empty
         void WriteLine(IEnumerable<string?> fields) => writer.Write(string.Join('\t', fields.Select(f => f?.Replace('\t', ' ').Replace('\n', ' '))) + "\n");
+    }
+
+    /// <summary>
+    /// Writes the fusions of single cells as <c>starF_partition_final_by_sc.pl</c> does from the table of <see cref="WriteStarFusionOutput"/>: one line per cell and fusion with the reads of this cell. The name of a read starts with the barcode of its cell and an
+    /// <c>@</c> (<c>&amp;</c> in front of it is ignored), as in <c>ACGTACGT@UMI@read</c>; several reads with one UMI count one by one.
+    /// </summary>
+    /// <param name="writer">Receives the text.</param>
+    /// <param name="calls">Result of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> or <paramref name="calls"/> is null.</exception>
+    /// <exception cref="ArgumentException">A call has no <see cref="FusionCall.Candidate"/>.</exception>
+    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<FusionCall> calls)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        using var table = new StringWriter(CultureInfo.InvariantCulture);
+        WriteStarFusionOutput(table, calls);
+        WriteStarFusionOutputByCell(writer, table.ToString().TrimEnd('\n').Split('\n'));
+    }
+
+    /// <summary>
+    /// <c>starF_partition_final_by_sc.pl</c>: divides the lines of <c>star-fusion.fusion_predictions.tsv</c> among the cells. The result has the column <c>Cell</c> behind the first one and none of the columns <c>est_J</c>, <c>est_S</c> and <c>FFPM</c>; the read
+    /// columns and their counts are those of the cell. The lines of a cell are sorted by the number of junction reads; a fusion with spanning fragments only is left out in a cell that has a line with junction reads for the same pair of genes.
+    /// </summary>
+    /// <remarks>Cells and reads are in ordinal order (in the original in the random order of a Perl hash); lines of a cell with equally many junction reads keep the order of the table, as in the original.</remarks>
+    /// <param name="writer">Receives the text, every line with <c>\n</c> at its end.</param>
+    /// <param name="table">Lines of the table with its header, without line breaks.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table has no header or no column <c>JunctionReads</c>, <c>SpanningFrags</c> (they are missing in the abridged table) or <c>#FusionName</c>, or a line has another number of fields.</exception>
+    public static void WriteStarFusionOutputByCell(TextWriter writer, IEnumerable<string> table)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(table);
+        string[][] lines = [.. table.Select(line => line.Split('\t'))];
+        string[] header = lines.FirstOrDefault() ?? [];
+        int junctionReads = Array.IndexOf(header, StarJunctionReadsColumn), spanningFragments = Array.IndexOf(header, StarSpanningFragmentsColumn), name = Array.IndexOf(header, StarFusionNameColumn);
+        if (junctionReads < 0 || spanningFragments < 0 || name < 0 || Array.Exists(lines, line => line.Length != header.Length))
+        {
+            throw new ArgumentException($"The table lacks one of the columns {StarFusionNameColumn}, {StarJunctionReadsColumn} and {StarSpanningFragmentsColumn}, or a line has not as many fields as the header.", nameof(table));
+        }
+
+        var rows = new List<(string Cell, int JunctionReads, string[] Fields)>();
+        foreach (string[] line in lines.Skip(1))
+        {
+            ILookup<string, string> junctionByCell = StarReadsByCell(line[junctionReads]), spanningByCell = StarReadsByCell(line[spanningFragments]);
+            rows.AddRange(junctionByCell.Concat(spanningByCell).Select(g => g.Key).Distinct().Select(cell =>
+            {
+                string[] fields = [.. line.Select((field, i) => header[i] switch
+                {
+                    StarJunctionReadCountColumn => Count(junctionByCell[cell]),
+                    StarSpanningFragCountColumn => Count(spanningByCell[cell]),
+                    StarJunctionReadsColumn => StarReadNames([.. junctionByCell[cell]]),
+                    StarSpanningFragmentsColumn => StarReadNames([.. spanningByCell[cell]]),
+                    _ => field
+                })];
+                return (cell, junctionByCell[cell].Count(), fields);
+            }));
+        }
+
+        bool[] isWritten = [.. header.Select((column, i) => i == 0 || !(column.Contains("est_J", StringComparison.Ordinal) || column.Contains("est_S", StringComparison.Ordinal) || column.Contains(StarFfpmColumn, StringComparison.Ordinal)))];
+        void WriteLine(string[] fields, string cell) => writer.Write(string.Join('\t', fields.Where((_, i) => isWritten[i]).Take(1).Append(cell).Concat(fields.Where((_, i) => isWritten[i]).Skip(1))) + "\n");
+        WriteLine(header, "Cell");
+        foreach (var cell in rows.GroupBy(r => r.Cell).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            // a line without junction reads comes after all with some
+            HashSet<string> withJunctionReads = [.. cell.Where(r => r.JunctionReads > 0).Select(r => r.Fields[name])];
+            foreach (var row in cell.Where(r => r.JunctionReads > 0 || !withJunctionReads.Contains(r.Fields[name])).OrderByDescending(r => r.JunctionReads))
+            {
+                WriteLine(row.Fields, row.Cell);
+            }
+        }
+
+        static string Count(IEnumerable<string> reads) => reads.Count().ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary><c>partition_by_cell</c>.</summary>
+    private static ILookup<string, string> StarReadsByCell(string reads)
+    {
+        string[] names = reads is "." or "" ? [] : reads.TrimEnd(',').Split(',');
+        return names.Distinct().ToLookup(
+            read =>
+            {
+                string cell = read.Split('@')[0];
+                return cell.StartsWith('&') ? cell[1..] : cell;
+            }, StringComparer.Ordinal);
     }
 
     private static string StarSpliceType(FusionCandidate candidate)

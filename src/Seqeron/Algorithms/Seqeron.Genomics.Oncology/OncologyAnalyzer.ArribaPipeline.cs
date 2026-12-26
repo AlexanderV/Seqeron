@@ -122,6 +122,12 @@ public static partial class OncologyAnalyzer
         /// <summary><c>-I</c>: parts of the transcript that the reads do not cover are filled in from the reference sequence.</summary>
         public bool FillSequenceGaps { get; init; }
 
+        /// <summary>
+        /// <c>-G</c>: names of the features and attributes of the GTF file (<see cref="GtfFeatureNames.Parse"/> reads the text of the command line); <c>null</c>: those of Arriba. It belongs to the reading of the annotation, so only the overload of
+        /// <c>RunArriba</c> that gets the records of the file uses it; for the others give the names to <see cref="BuildFusionGeneAnnotation(IEnumerable{GffParser.GffRecord}, bool?, Func{string, long, long, string?}?, GtfFeatureNames)"/>.
+        /// </summary>
+        public GtfFeatureNames? GtfFeatures { get; init; }
+
         internal string EffectiveInterestingContigs => DisabledFilters.Contains(ArribaFilter.UninterestingContigs) ? "*" : InterestingContigs;
 
         internal void Check()
@@ -161,6 +167,7 @@ public static partial class OncologyAnalyzer
             Fraction(MaxHomologIdentity, nameof(MaxHomologIdentity));
             Fraction(MaxMismapperFraction, nameof(MaxMismapperFraction));
             Require(EValueCutoff >= 0 && float.IsFinite(EValueCutoff), nameof(EValueCutoff), EValueCutoff, "at least 0");
+            GtfFeatures?.Check(nameof(GtfFeatures));
         }
     }
 
@@ -249,6 +256,26 @@ public static partial class OncologyAnalyzer
 
         /// <summary><c>max_mate_gap</c>.</summary>
         public int MaxMateGap { get; init; }
+    }
+
+    /// <summary>
+    /// The same from the records of the annotation file, with <see cref="ArribaOptions.GtfFeatures"/> as the names of its features and attributes.
+    /// </summary>
+    /// <param name="assembly">Names and sequences of the contigs, in the order of the FASTA file.</param>
+    /// <param name="annotation">Records of a GTF or GFF3 file (<c>GffParser.ParseFile(path)</c>).</param>
+    /// <param name="alignments">Header and records of the aligned reads (<see cref="SequenceIO.ReadSam"/>).</param>
+    /// <param name="chimericAlignments">Header and records of STAR's <c>Chimeric.out.sam</c>, if the chimeric alignments are in a file of their own.</param>
+    /// <param name="options">Options; <c>null</c>: the defaults of Arriba without the optional files.</param>
+    /// <exception cref="ArgumentException">An input is malformed, no record of an exon has the names, an interesting contig has no sequence, or the records contain no reads or no chimeric ones.</exception>
+    public static ArribaRun RunArriba(
+        IEnumerable<(string Name, string Sequence)> assembly, IEnumerable<GffParser.GffRecord> annotation, (SequenceIO.SamHeader Header, IEnumerable<SequenceIO.SamRecord> Records) alignments,
+        (SequenceIO.SamHeader Header, IEnumerable<SequenceIO.SamRecord> Records)? chimericAlignments = null, ArribaOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        FusionGeneAnnotation genes = BuildFusionGeneAnnotation(annotation, null, null, options?.GtfFeatures ?? GtfFeatureNames.Default);
+        return genes.HasExonRecords
+            ? RunArriba(assembly, genes, alignments, chimericAlignments, options)
+            : throw new ArgumentException($"No record of an exon has the names {options?.GtfFeatures ?? GtfFeatureNames.Default}; see {nameof(ArribaOptions.GtfFeatures)}.", nameof(annotation));
     }
 
     /// <summary>

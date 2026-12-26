@@ -179,7 +179,15 @@ of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale 
 (`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
 zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
 text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
-cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie input and binary BAM (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
+cutoff_analysis files) and 6 parser runs. `ScalingRatio` (`--ratio`) replaces the library-size ratio (treatment sum / control sum of the pileup lengths) that
+scales the control lambda to the treatment or the treatment to the control (`PeakDetect.__call_peaks_w_control`: `if opt.ratio != 1.0: ratio_treat2control = opt.ratio`);
+which side is scaled and the background lambda still follow the library sizes, and it has no effect without a control. MACS3 3.1.0 prints `--ratio` as "obsolete ...
+won't have any effect" in `--help`, but the code applies it and the output changes (checked: `--ratio 2` and `0.5` change peaks and tracks), so the code and the output
+are the reference. `Spmr` (`--SPMR`) divides the treatment and lambda values of the returned `-B` track by the depth in millions of the library both tracks were scaled to
+(the control when the treatment was scaled down to it, i.e. `treat_scaling_factor != 1` in float32, else the treatment); peaks, p- and q-scores keep the raw pileup, as
+in MACS3, and the SPMR bedGraphs fed to `CompareBedGraphs(..., scalingFactor: depth)` (`macs3 bdgcmp -S`) give back the ppois track. Verified against 32 further
+`macs3 callpeak -B` runs (19 with `--ratio`, 16 with `--SPMR`; single-end and paired-end, with and without control, `--scale-to large`, `--down-sample`, `--nolambda`,
+`-p`, `--shift`, a float32-rounding ratio) and 12 `bdgcmp -S` round trips. Not provided for `callpeak`: ELAND/Bowtie input and binary BAM (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
 
 *Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row

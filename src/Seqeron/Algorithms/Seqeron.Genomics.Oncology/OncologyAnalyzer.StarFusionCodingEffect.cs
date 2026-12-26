@@ -178,7 +178,7 @@ public static partial class OncologyAnalyzer
     /// <summary>The entry of <c>ref_annot.prot_info.dbm</c>, by identifier or else by symbol. One identifier on several contigs: the first contig counts (<c>GTF_utils.pm</c>).</summary>
     private static IEnumerable<(FusionGene Gene, FusionTranscript Transcript)> FindStarCodingTranscripts(FusionGeneAnnotation annotation, string gene)
     {
-        FusionGene? found = annotation.Genes.FirstOrDefault(g => g.GeneId == gene) ?? annotation.Genes.LastOrDefault(g => g.HasSymbol && g.GeneName == gene && g.IsProteinCoding);
+        FusionGene? found = annotation.Genes.FirstOrDefault(g => g.GeneId == gene) ?? annotation.Genes.LastOrDefault(g => g.StarSymbol == gene && g.IsProteinCoding);
         return found is null ? [] : annotation.Genes.Where(g => g.GeneId == found.GeneId && g.Chromosome == found.Chromosome).SelectMany(g => g.Transcripts.Select(t => (g, t)));
     }
 

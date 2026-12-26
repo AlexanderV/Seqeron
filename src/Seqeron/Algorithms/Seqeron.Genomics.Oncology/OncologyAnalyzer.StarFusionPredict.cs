@@ -169,9 +169,9 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>The identifier of the CTAT genome library, <c>SYMBOL^GENE_ID</c>; the identifier alone when the annotation has no symbol.</summary>
-    private static string StarGeneKey(FusionGene gene) => gene.HasSymbol ? gene.GeneName + "^" + gene.GeneId : gene.GeneId;
+    private static string StarGeneKey(FusionGene gene) => gene.StarSymbol is { } symbol ? symbol + "^" + gene.GeneId : gene.GeneId;
 
-    private static string StarGeneSymbol(FusionGene gene) => gene.HasSymbol ? gene.GeneName : gene.GeneId; // gene_name "" is no symbol
+    private static string StarGeneSymbol(FusionGene gene) => gene.StarSymbol ?? gene.GeneId;
 
     /// <summary>
     /// Makes the fusion candidates of STAR-Fusion from the chimeric alignments of STAR. The result is the input of <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds?, FusionFilterOptions?)"/>.
