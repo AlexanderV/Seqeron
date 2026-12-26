@@ -1,0 +1,35 @@
+S3.7 fix round, the Exhaustive tests of the round (the extended streams of the default rotation of the separator, the four new tests with a separator that is a letter of the complement table, the allocation test at 10^5 calls with the new cells, the round trip of 10,000 containers) on the code of the round, Release build, one test host
+filter: Category=Exhaustive, fixture CollectionIndexExhaustiveTests, names At1e5 | Generated10000 | TheAllocationTest, not the legacy test (the legacy form is unchanged and its stream has no separator)
+S37-REPORT definition=CountLocate stage=exhaustive backing=memory cases=3991302 patterns=3991302 values=44158234 differences=0
+S37-REPORT definition=CountLocate stage=exhaustive backing=container cases=7965 patterns=7965 values=28891 differences=0
+Passed CountLocate_EqualTheOracle_DocumentOffsetStrand_At1e5 [46 s]
+S37-REPORT definition=CountLocate stage=exhaustive-letters backing=memory cases=5400000 patterns=5400000 values=45638972 differences=0
+S37-REPORT definition=CountLocate stage=exhaustive-letters backing=container cases=10800 patterns=10800 values=29668 differences=0
+Passed CountLocate_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5 [53 s]
+S37-REPORT definition=ContainerRoundTrip stage=exhaustive backing=container cases=1575720 patterns=1575720 values=14124496 differences=0
+Passed Generated10000Collections_ContainersAnswerLikeTheMemoryForm [14 m 57 s]
+S37-REPORT definition=KCommon stage=exhaustive backing=memory cases=100000 patterns=100000 values=1539290 differences=0
+S37-REPORT definition=KCommon stage=exhaustive backing=container cases=200 patterns=200 values=2104 differences=0
+Passed KCommon_EqualsTheOracle_AndFindLongestCommonSubstrings_At1e5 [34 s]
+S37-REPORT definition=KCommon stage=exhaustive-letters backing=memory cases=100000 patterns=100000 values=1543616 differences=0
+S37-REPORT definition=KCommon stage=exhaustive-letters backing=container cases=200 patterns=200 values=2270 differences=0
+Passed KCommon_EqualsTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5 [33 s]
+S37-REPORT definition=Listing stage=exhaustive backing=memory cases=3991302 patterns=3991302 values=26430549 differences=0
+S37-REPORT definition=Listing stage=exhaustive backing=legacy cases=3691302 patterns=3691302 values=25831657 differences=0
+S37-REPORT definition=Listing stage=exhaustive backing=container cases=7965 patterns=7965 values=24049 differences=0
+Passed Listing_AndCounting_EqualTheOracle_At1e5 [1 m 16 s]
+S37-REPORT definition=Listing stage=exhaustive-letters backing=memory cases=5400000 patterns=5400000 values=29282698 differences=0
+S37-REPORT definition=Listing stage=exhaustive-letters backing=legacy cases=5100000 patterns=5100000 values=28685286 differences=0
+S37-REPORT definition=Listing stage=exhaustive-letters backing=container cases=10800 patterns=10800 values=29864 differences=0
+Passed Listing_AndCounting_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5 [1 m 22 s]
+S37-REPORT definition=Walks stage=exhaustive backing=memory cases=10250930 patterns=10250930 values=222386887 differences=0
+S37-REPORT definition=Walks stage=exhaustive backing=container cases=10378 patterns=10378 values=237796 differences=0
+Passed MsMemMumSmem_PerDocument_EqualTheOracle_At1e5 [5 m 20 s]
+S37-REPORT definition=Walks stage=exhaustive-letters backing=memory cases=12041635 patterns=12041635 values=232053375 differences=0
+S37-REPORT definition=Walks stage=exhaustive-letters backing=container cases=12153 patterns=12153 values=214853 differences=0
+Passed MsMemMumSmem_PerDocument_EqualTheOracle_WithASeparatorThatIsALetterOfTheComplementTable_At1e5 [5 m 49 s]
+Passed TheAllocationTest_At1e5Calls_InFiveWindows [24 s]
+Test Run Successful.
+Total tests: 10
+Passed: 10
+Total time: 31.9993 Minutes

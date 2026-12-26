@@ -591,6 +591,62 @@ public static partial class EpigeneticsAnalyzer
         return trace;
     }
 
+    /// <summary>
+    /// The emission row of one mark combination as ChromHMM computes it (<c>LearnModel</c>, <c>MakeSegmentation</c>,
+    /// <c>EvalSubset</c>): P(combination | state) as the product over the non-missing marks, floored at 1e-300 for every state when
+    /// no state reaches it; with <c>-many</c> (<paramref name="scaleEmissions"/>) the row is rescaled to maximum 1 after every
+    /// mark and the log of the removed factors is returned (the row is reset to 1 when it underflows to 0).
+    /// </summary>
+    /// <param name="obs">0/1/2 per mark.</param>
+    /// <param name="emission">P(value | state, mark): <c>[state, mark, 0 = absent / 1 = present]</c>.</param>
+    /// <param name="scaleEmissions">The jar's <c>-many</c> procedure.</param>
+    /// <param name="e">Receives the row (one entry per state).</param>
+    /// <returns>The accumulated log scale (0 without <c>-many</c>).</returns>
+    private static double EmissionRow(ReadOnlySpan<int> obs, double[,,] emission, bool scaleEmissions, double[] e)
+    {
+        int states = e.Length, marks = obs.Length;
+        if (scaleEmissions)
+        {
+            Array.Fill(e, 1.0);
+            double log = 0;
+            for (int m = 0; m < marks; m++)
+            {
+                double max = 0;
+                for (int s = 0; s < states; s++)
+                {
+                    if (obs[m] != ChromHmmModel.MissingObservation) e[s] *= emission[s, m, obs[m]];
+                    if (e[s] > max) max = e[s];
+                }
+
+                if (max <= 0)
+                {
+                    Array.Fill(e, 1.0);
+                    log += Math.Log(ChromHmmEpsilon);
+                }
+                else
+                {
+                    for (int s = 0; s < states; s++) e[s] /= max;
+                    log += Math.Log(max);
+                }
+            }
+
+            return log;
+        }
+
+        bool allZero = true;
+        for (int s = 0; s < states; s++)
+        {
+            double product = 1;
+            for (int m = 0; m < marks; m++)
+                if (obs[m] != ChromHmmModel.MissingObservation) product *= emission[s, m, obs[m]];
+            e[s] = product;
+            if (product >= ChromHmmEpsilon) allZero = false;
+        }
+
+        if (allZero) Array.Fill(e, ChromHmmEpsilon);
+        return 0;
+    }
+
     /// <summary>Scaled forward-backward of one sequence as ChromHMM computes it; returns the sequence log-likelihood.</summary>
     private static double ExpectationStep(
         ChromHmmTrainingData data, int sequence, ChromHmmParameters p, ChromHmmLearnOptions options, ChromHmmStatistics stats,
@@ -603,49 +659,7 @@ public static partial class EpigeneticsAnalyzer
 
         foreach (int c in combinations)
         {
-            int[] obs = data.Combinations[c];
-            double[] e = emit[c];
-            if (scaleEmissions)
-            {
-                Array.Fill(e, 1.0);
-                emitLog[c] = 0;
-                for (int m = 0; m < marks; m++)
-                {
-                    double max = 0;
-                    for (int s = 0; s < states; s++)
-                    {
-                        if (obs[m] != ChromHmmModel.MissingObservation) e[s] *= p.Emission[s, m, obs[m]];
-                        if (e[s] > max) max = e[s];
-                    }
-
-                    if (max <= 0)
-                    {
-                        Array.Fill(e, 1.0);
-                        emitLog[c] += Math.Log(ChromHmmEpsilon);
-                    }
-                    else
-                    {
-                        for (int s = 0; s < states; s++) e[s] /= max;
-                        emitLog[c] += Math.Log(max);
-                    }
-                }
-            }
-            else
-            {
-                bool allZero = true;
-                for (int s = 0; s < states; s++)
-                {
-                    double product = 1;
-                    for (int m = 0; m < marks; m++)
-                        if (obs[m] != ChromHmmModel.MissingObservation) product *= p.Emission[s, m, obs[m]];
-                    e[s] = product;
-                    if (product >= ChromHmmEpsilon) allZero = false;
-                }
-
-                if (allZero) Array.Fill(e, ChromHmmEpsilon);
-                emitLog[c] = 0;
-            }
-
+            emitLog[c] = EmissionRow(data.Combinations[c], p.Emission, scaleEmissions, emit[c]);
             for (int s = 0; s < states; s++) combinationGamma[c, s] = 0;
         }
 
@@ -676,8 +690,8 @@ public static partial class EpigeneticsAnalyzer
 
     /// <summary>
     /// The scaled forward-backward recursion shared by <see cref="ExpectationStep"/> (ChromHMM <c>LearnModel</c>, with the jar's
-    /// <c>-scalebeta</c> clamps) and <see cref="ChromHmmModel.Posterior"/> (<c>MakeSegmentation -printposterior</c>, both options
-    /// off): per-position forward scaling, backward pass, and the posterior state probabilities γ_t(s) = α_t(s) β_t(s) / Σ
+    /// <c>-scalebeta</c> clamps) and <see cref="ChromHmmModel.Posterior(IReadOnlyList{IReadOnlyList{int}}, bool, bool)"/>
+    /// (<c>MakeSegmentation</c> / <c>EvalSubset</c> with their <c>-many</c>/<c>-scalebeta</c> switches): per-position forward scaling, backward pass, and the posterior state probabilities γ_t(s) = α_t(s) β_t(s) / Σ
     /// handed to <paramref name="onGamma"/> for t = L−1 … 0. Returns the sequence log-likelihood. When
     /// <paramref name="xiSum"/> is given the normalised pair posteriors ξ_t(i, j) are added to it.
     /// </summary>

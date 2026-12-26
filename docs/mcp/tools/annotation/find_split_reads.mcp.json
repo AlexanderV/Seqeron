@@ -25,7 +25,7 @@
           "required": ["readId", "chromosome", "position", "cigar", "sequence"]
         }
       },
-      "minClipLength": { "type": "integer", "description": "Minimum soft-clip length (nt) to call a split read", "default": 20 }
+      "minClipLength": {"type": "integer", "description": "Minimum soft-clip length (nt) to call a split read (samblaster --minClipSize default 20)", "default": 20}
     },
     "required": ["alignments"]
   },
