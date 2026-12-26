@@ -250,6 +250,7 @@
 | `eval_chromatin_subset` | Annotation | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../../../docs/mcp/tools/annotation/eval_chromatin_subset.md) |
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | Annotation | `GenomeAnnotator.CalculateFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_score.md) |
+| `filter_methylation_by_coverage` | Annotation | `EpigeneticsAnalyzer.FilterByCoverage` | [doc](../../../../docs/mcp/tools/annotation/filter_methylation_by_coverage.md) |
 | `filter_svs` | Annotation | `StructuralVariantAnalyzer.FilterSVs` | [doc](../../../../docs/mcp/tools/annotation/filter_svs.md) |
 | `find_acceptor_branch_point` | Annotation | `SpliceSitePredictor.FindAcceptorBranchPoint` | [doc](../../../../docs/mcp/tools/annotation/find_acceptor_branch_point.md) |
 | `find_acceptor_sites` | Annotation | `SpliceSitePredictor.FindAcceptorSites` | [doc](../../../../docs/mcp/tools/annotation/find_acceptor_sites.md) |
@@ -314,6 +315,7 @@
 | `methylation_from_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | Annotation | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../../../docs/mcp/tools/annotation/methylation_profile.md) |
 | `mirna_seed_sequence` | Annotation | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../../../docs/mcp/tools/annotation/mirna_seed_sequence.md) |
+| `normalize_methylation_coverage` | Annotation | `EpigeneticsAnalyzer.NormalizeCoverage` | [doc](../../../../docs/mcp/tools/annotation/normalize_methylation_coverage.md) |
 | `normalize_variant` | Annotation | `VariantAnnotator.NormalizeVariant` | [doc](../../../../docs/mcp/tools/annotation/normalize_variant.md) |
 | `over_representation_analysis` | Annotation | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../../../docs/mcp/tools/annotation/over_representation_analysis.md) |
 | `parse_alignment_reads` | Annotation | `EpigeneticsAnalyzer.ParseBedReads` | [doc](../../../../docs/mcp/tools/annotation/parse_alignment_reads.md) |

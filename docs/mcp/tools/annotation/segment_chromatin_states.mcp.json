@@ -47,6 +47,16 @@
         "description": "Also return the posterior probability of every state for every bin",
         "type": "boolean",
         "default": false
+      },
+      "many": {
+        "description": "-many: numerically stable emission procedure (several hundred marks)",
+        "type": "boolean",
+        "default": false
+      },
+      "scaleBeta": {
+        "description": "-scalebeta: rescale the backward variables by their sum, floor alpha/beta at 1e-300",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [

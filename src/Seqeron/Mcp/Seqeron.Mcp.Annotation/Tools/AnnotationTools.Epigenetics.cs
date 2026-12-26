@@ -236,22 +236,24 @@ public partial class AnnotationTools
 
     /// <summary>ChromHMM MakeSegmentation.</summary>
     [McpServerTool(Name = "segment_chromatin_states", Title = "Epigenetics — Segment Chromatin States", ReadOnly = true)]
-    [Description("Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools.")]
+    [Description("Segment one chromosome into chromatin states as ChromHMM MakeSegmentation: forward-backward over the binarized bins, each bin takes its maximum-posterior state, equal neighbours are merged. Models: embedded 'Roadmap18' (default; mark order H3K27ac, H3K27me3, H3K36me3, H3K4me1, H3K4me3, H3K9me3) / 'Roadmap15' (the same without H3K27ac) or ChromHMM model file text. Segments use 1-based state numbers and can be fed to the chromatin_* tools. many / scaleBeta are the jar's -many and -scalebeta numerical switches (default: neither, as the jar).")]
     public static SegmentChromatinStatesResult SegmentChromatinStates(
         [Description("Binarized bins in genomic order, one 0/1/2 value per mark in the model's mark order (see marks in the result)")] int[][] bins,
         [Description("'Roadmap18' (default) or 'Roadmap15'; ignored with modelText")] string model = "Roadmap18",
         [Description("ChromHMM model file text to use instead of the embedded models")] string? modelText = null,
         [Description("Bin size in bp (ChromHMM default 200)")] int binSize = 200,
         [Description("Chromosome name written on the segments")] string chromosome = "chr1",
-        [Description("Also return the posterior probability of every state for every bin")] bool includePosteriors = false)
+        [Description("Also return the posterior probability of every state for every bin")] bool includePosteriors = false,
+        [Description("-many: numerically stable emission procedure (several hundred marks)")] bool many = false,
+        [Description("-scalebeta: rescale the backward variables by their sum, floor alpha/beta at 1e-300")] bool scaleBeta = false)
     {
         ArgumentNullException.ThrowIfNull(bins);
         var (hmm, _) = SelectChromHmm(model, modelText);
         var rows = bins.Select(b => (IReadOnlyList<int>)b).ToList();
-        var segments = EpigeneticsAnalyzer.SegmentChromatinStates(hmm, rows, binSize)
+        var segments = EpigeneticsAnalyzer.SegmentChromatinStates(hmm, rows, binSize, many, scaleBeta)
             .Select(s => new ChromatinStateSegmentDto(chromosome, s.Start, s.End, s.StateIndex + 1, s.StateName))
             .ToList();
-        return new SegmentChromatinStatesResult(hmm.MarkNames, segments, includePosteriors ? hmm.Posterior(rows) : null);
+        return new SegmentChromatinStatesResult(hmm.MarkNames, segments, includePosteriors ? hmm.Posterior(rows, many, scaleBeta) : null);
     }
 
     /// <summary>ChromHMM BinarizeSignal.</summary>
