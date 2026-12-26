@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallPeaks",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229",
-  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250",
+  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Not provided: ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -233,6 +233,19 @@
           "null"
         ],
         "default": null
+      },
+      "ratio": {
+        "description": "Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes)",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "spmr": {
+        "description": "Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [

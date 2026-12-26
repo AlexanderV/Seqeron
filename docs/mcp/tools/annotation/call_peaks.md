@@ -20,12 +20,16 @@ Runs MACS3 3.1.0 `callpeak` (Zhang 2008) on aligned reads or fragments: duplicat
 parameter sets of simulated single-end and paired-end reads. `--call-summits` (sub-peaks `4a`, `4b`, ...), `--broad` with
 `--broad-cutoff` (bdgbroadcall: broadPeak and gappedPeak fields), `--cutoff-analysis` and `--down-sample` with `--seed` (numpy
 `RandomState` parity) are checked against 27 further `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak and cutoff_analysis
-files, field by field). BED, BEDPE and SAM text is parsed by `parse_alignment_reads`. Not provided: `--ratio`, `--SPMR`,
-ELAND/Bowtie/FRAG input and binary BAM.
+files, field by field). `--ratio` (`ratio`: a custom treatment-to-control scaling that replaces the library-size ratio; needs a
+control) and `--SPMR` (`spmr`: the returned `track` values divided by the depth in millions of the library both tracks were
+scaled to; peaks and scores unchanged; needs `includeTrack`) are checked against 32 further `macs3 callpeak -B` runs (narrowPeak,
+`treat_pileup.bdg`, `control_lambda.bdg`). MACS3 3.1.0 lists `--ratio` as "obsolete, no effect" in `--help` but applies it; this
+tool follows the code and the output. BED, BEDPE and SAM text is parsed by `parse_alignment_reads`. Not provided: ELAND/Bowtie/FRAG
+input and binary BAM.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L229](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229)
+- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L250](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229)
 
 ## Input Schema
 
@@ -62,6 +66,8 @@ ELAND/Bowtie/FRAG input and binary BAM.
 | `cutoffAnalysis` | boolean | No (default false) | Return the cutoff analysis table (--cutoff-analysis); default false |
 | `downSample` | boolean | No (default false) | Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false |
 | `seed` | integer | No | Random seed of the down-sampling (--seed); default none (0) |
+| `ratio` | number | No | Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes) |
+| `spmr` | boolean | No (default false) | Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false |
 
 ## Output Schema
 
@@ -71,7 +77,7 @@ ELAND/Bowtie/FRAG input and binary BAM.
 | `fragmentSize` | number | d used to extend reads (mean fragment length for paired-end) |
 | `tagSize`, `treatmentTotal`, `controlTotal` | integer | Tag size and tags after duplicate filtering |
 | `alternativeFragmentSizes` | integer[] | Other candidate d of the model |
-| `track` | object[] or null | With `includeTrack`: pileup, lambda, p and q score segments |
+| `track` | object[] or null | With `includeTrack`: pileup, lambda, p and q score segments (pileup and lambda per million reads with `spmr`) |
 | `broadPeaks[]` | object or null | With `broad`: `chromosome`, `start`, `end`, `peakNumber`, `pileup`, `foldEnrichment`, `pValueScore`, `qValueScore`, `score`, `thickStart`, `thickEnd`, `blockSizes`, `blockStarts` (gappedPeak) |
 | `cutoffAnalysis[]` | object or null | With `cutoffAnalysis`: `pValueScore`, `qValueScore`, `peakCount`, `totalLength`, `averageLength` (descending, as MACS3 writes) |
 | `usedTreatmentTotal`, `usedControlTotal` | integer | Tags used after down-sampling (equal to the totals otherwise) |
