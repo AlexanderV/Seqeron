@@ -15,10 +15,12 @@ public static partial class ComparativeGenomics
     /// <summary>Options of <see cref="SearchProteinsSsearch"/>; the defaults are those of <c>ssearch36</c>.</summary>
     public sealed record SsearchOptions
     {
-        /// <summary>Gap opening cost (<c>-f -10</c>); a gap of k residues costs <c>GapOpen + k * GapExtend</c>.</summary>
+        /// <summary>Gap opening cost (<c>-f -10</c>), 0 .. 32,767; a gap of k residues costs <c>GapOpen + k * GapExtend</c>.
+        /// The upper limit is the range of FASTA's 16-bit Smith-Waterman scores (<c>ssearch36</c> reads any int, but its
+        /// SSE2 kernels truncate gap costs to 8 and 16 bits) and keeps this port's 32-bit arithmetic exact.</summary>
         public int GapOpen { get; init; } = 10;
 
-        /// <summary>Gap extension cost (<c>-g -2</c>).</summary>
+        /// <summary>Gap extension cost (<c>-g -2</c>), 1 .. 32,767.</summary>
         public int GapExtend { get; init; } = 2;
 
         /// <summary>Report library sequences with E() below this (<c>-E</c>, default 10). Further alignments of one
@@ -76,6 +78,9 @@ public static partial class ComparativeGenomics
     }
 
     private const int FastaShuffleCount = 500;          // MAX_RSTATS
+    private const int FastaMaxGapCost = short.MaxValue;
+    private const int FastaMaxShuffleSeed = int.MaxValue - 1; // the generator's modulus 2^31 - 1 is a fixed point
+    private const int FastaSsearchMaxQuery = 40000;     // MAXTST
     private const int FastaMaxLibrarySequences = 60000; // MAX_STATS / MAX_BEST
 
     /// <summary>
@@ -88,16 +93,20 @@ public static partial class ComparativeGenomics
     /// As in FASTA 36.3.8i, the shuffles of a small library are all made from its <em>last</em> sequence, so E() and bit
     /// scores then depend on the library order and on <see cref="SsearchOptions.ShuffleSeed"/>. Not offered: other scoring
     /// matrices, low-complexity filtering (<c>-S</c>), and libraries above 60,000 sequences (FASTA then estimates from a
-    /// random sample).
+    /// random sample). The search is the protein search, <c>ssearch36 -p</c>: without <c>-p</c>, <c>ssearch36</c> takes a
+    /// first query of more than 20 residues with over 85 % of the letters A C G T U N (poly-alanine, say) for DNA and also
+    /// reports its reverse strand.
     /// </remarks>
     /// <param name="queries">Query proteins (<see cref="Gene.Sequence"/> = amino acids, FASTA alphabet, any case).</param>
     /// <param name="subjects">Library proteins.</param>
     /// <param name="options">Options; null for the FASTA defaults.</param>
     /// <returns>Alignments query by query, sequences by increasing E(), alignments of one sequence by decreasing score.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
-    /// <exception cref="ArgumentException">A sequence is empty or has a character outside the alphabet, or the library has
-    /// more than 60,000 sequences.</exception>
+    /// <exception cref="ArgumentException">A sequence is empty or has a character outside the alphabet, a query is longer
+    /// than 40,000 residues (where FASTA truncates it), or the library has more than 60,000 sequences.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    /// <exception cref="NotSupportedException">The library scores cannot be fitted (degenerate statistics) and FASTA has no
+    /// tabulated statistical parameters for the chosen gap costs to fall back on.</exception>
     public static IReadOnlyList<SsearchAlignment> SearchProteinsSsearch(
         IReadOnlyList<Gene> queries,
         IReadOnlyList<Gene> subjects,
@@ -107,8 +116,11 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(subjects);
         options ??= new SsearchOptions();
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapOpen);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.GapOpen, FastaMaxGapCost);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.GapExtend);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.GapExtend, FastaMaxGapCost);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.ShuffleSeed);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.ShuffleSeed, FastaMaxShuffleSeed);
         if (!(options.MaxEValue > 0)) throw new ArgumentOutOfRangeException(nameof(options), "MaxEValue must be positive.");
         if (subjects.Count > FastaMaxLibrarySequences)
             throw new ArgumentException($"More than {FastaMaxLibrarySequences} library sequences.", nameof(subjects));
@@ -122,6 +134,12 @@ public static partial class ComparativeGenomics
 
         var library = subjects.Select(s => Encode(s, nameof(subjects))).ToArray();
         var encodedQueries = queries.Select(q => Encode(q, nameof(queries))).ToArray();
+        for (int q = 0; q < queries.Count; q++)
+        {
+            if (encodedQueries[q].Length > FastaSsearchMaxQuery)
+                throw new ArgumentException($"Query '{queries[q].Id}' is longer than {FastaSsearchMaxQuery} residues.", nameof(queries));
+        }
+
         var results = new List<SsearchAlignment>();
         if (library.Length == 0) return results;
 
