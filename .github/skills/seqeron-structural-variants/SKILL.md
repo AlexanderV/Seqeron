@@ -62,7 +62,7 @@ Three boundaries to draw:
 | Cluster discordant pairs → SV candidates | `cluster_discordant_pairs` / `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | Find split reads (soft-clip CIGAR) | `find_split_reads` / `StructuralVariantAnalyzer.FindSplitReads` |
 | Cluster split reads → breakpoints | `cluster_split_reads` / `StructuralVariantAnalyzer.ClusterSplitReads` |
-| Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
+| Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints`; base-exact with `referenceSequences` + SEQ (`AssembleSplitReadBreakpoints`) |
 | Assemble breakpoint-junction sequence | `assemble_breakpoint_sequence` / `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | Microhomology at a junction | `find_microhomology` / `StructuralVariantAnalyzer.FindMicrohomology` |
 | Segment copy-number probes (circular binary segmentation) | `segment_copy_number` / `StructuralVariantAnalyzer.SegmentCopyNumber` |
@@ -105,7 +105,7 @@ Three boundaries to draw:
 (the algorithm docs' Test-Unit IDs `SV-DETECT-001`, `SV-BREAKPOINT-001`, `SV-CNV-001` do **not**
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
 rule to fabricate**. Report the **model floors** instead: paired-end calls are a BreakDancerMax port over the
-supplied pairs; split-read calls are not re-aligned against the reference (no DELLY consensus assembly);
+supplied pairs; split-read calls are re-aligned against the reference only when `find_split_read_breakpoints` gets `referenceSequences` and SEQ (DELLY consensus assembly);
 `segment_copy_number` is DNAcopy circular binary segmentation with one non-allelic copy number per segment; purity and
 ploidy are caller-supplied, not estimated. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
@@ -127,7 +127,7 @@ Provenance
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
-Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; no consensus re-alignment, no purity estimation.
+Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: calls from supplied read evidence; consensus re-alignment only with referenceSequences, no purity estimation.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
 ```
 

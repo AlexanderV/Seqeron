@@ -161,7 +161,7 @@
 | cluster_discordant_pairs | Annotation | StructuralVariantAnalyzer.ClusterDiscordantPairs | Annotation/StructuralVariantAnalyzer.cs#L480 | 0/0 | – | – | Build-Ready |
 | find_split_reads | Annotation | StructuralVariantAnalyzer.FindSplitReads | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L111 | 0/0 | – | – | Build-Ready |
 | cluster_split_reads | Annotation | StructuralVariantAnalyzer.ClusterSplitReads | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L183 | 0/0 | – | – | Build-Ready |
-| find_split_read_breakpoints | Annotation | StructuralVariantAnalyzer.FindSplitReadBreakpoints | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391 | 0/0 | – | – | Build-Ready |
+| find_split_read_breakpoints | Annotation | StructuralVariantAnalyzer.FindSplitReadBreakpoints | Annotation/StructuralVariantAnalyzer.SplitReads.cs#L399 | 0/0 | – | – | Build-Ready |
 | segment_copy_number | Annotation | StructuralVariantAnalyzer.SegmentCopyNumber | Annotation/StructuralVariantAnalyzer.cs#L800 | 0/0 | – | – | Build-Ready |
 | identify_cnvs | Annotation | StructuralVariantAnalyzer.IdentifyCNVs | Annotation/StructuralVariantAnalyzer.cs#L878 | 0/0 | – | – | Build-Ready |
 | merge_overlapping_svs | Annotation | StructuralVariantAnalyzer.MergeOverlappingSVs | Annotation/StructuralVariantAnalyzer.cs#L1146 | 0/0 | – | – | Build-Ready |

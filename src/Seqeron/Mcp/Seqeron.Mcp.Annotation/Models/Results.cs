@@ -1100,7 +1100,19 @@ public record SamAlignmentInputDto(
     string Chromosome,
     int Position,
     int MappingQuality,
-    string Cigar);
+    string Cigar,
+    string? Sequence = null);
+
+/// <summary>Consensus-assembly details of one split-read breakpoint (DELLY).</summary>
+public record SplitReadAssemblyDto(
+    int HomologyLength,
+    int InsertionLength,
+    int ConfidenceInterval,
+    double AlignmentQuality,
+    string Consensus,
+    int ConsensusBreakpoint,
+    string? ReferenceAllele,
+    string? AlternateAllele);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -1184,7 +1196,11 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
 /// <summary>Result of find_split_read_breakpoints.</summary>
-public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints)
+{
+    /// <summary>Assembly details, one per breakpoint in the same order; null without reference sequences.</summary>
+    public IReadOnlyList<SplitReadAssemblyDto>? Assemblies { get; init; }
+}
 
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);

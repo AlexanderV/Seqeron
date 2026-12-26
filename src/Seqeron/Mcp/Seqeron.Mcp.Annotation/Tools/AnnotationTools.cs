@@ -3134,20 +3134,35 @@ public partial class AnnotationTools
 
     /// <summary>Two-sided breakpoints from split alignments (DELLY split-read method).</summary>
     [McpServerTool(Name = "find_split_read_breakpoints", Title = "SV — Find Split-Read Breakpoints", ReadOnly = true)]
-    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ.")]
+    [Description("Detect two-sided SV breakpoints (deletion, duplication, inversion, insertion, translocation) from split alignments with the DELLY short-read split-read method. Give every alignment record (primary and supplementary) of each read. Positions are VCF-style (base left of the breakend); quality is the mean MAPQ. With referenceSequences (and SEQ on the records) the split reads of each cluster are assembled into a consensus and re-aligned (DELLY assembly): only confirmed, base-exact breakpoints are returned, with consensus, homology, inserted length and alleles; quality is then the median MAPQ and position2 of a deletion is DELLY's (first base after it).")]
     public static FindSplitReadBreakpointsResult FindSplitReadBreakpoints(
-        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR)")] IReadOnlyList<SamAlignmentInputDto> alignments,
+        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, and SEQ for assembly)")] IReadOnlyList<SamAlignmentInputDto> alignments,
         [Description("Clips must be longer than this (nt)")] int minClipLength = 25,
         [Description("CIGAR indels and breakend separation must exceed this (nt)")] int minReferenceSeparation = 25,
         [Description("Maximum read-offset gap between paired junctions (nt)")] int maxReadSeparation = 40,
         [Description("Minimum supporting templates (values below 2 act as 2)")] int minSupport = 2,
         [Description("Minimum mapping quality of a record")] int minMappingQuality = 1,
-        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null)
+        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null,
+        [Description("Reference sequence per chromosome name; enables split-read consensus assembly and re-alignment")] Dictionary<string, string>? referenceSequences = null,
+        [Description("Reads assembled per breakpoint (assembly only)")] int maxReadsPerBreakpoint = 20)
     {
         ArgumentNullException.ThrowIfNull(alignments);
 
         var records = alignments.Select(a => new SequenceIO.SamRecord(
-            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, "*", "*"));
+            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, a.Sequence ?? "*", "*"));
+        if (referenceSequences is not null)
+        {
+            var assembled = StructuralVariantAnalyzer.AssembleSplitReadBreakpoints(records, referenceSequences,
+                minClipLength, minReferenceSeparation, maxReadSeparation, minSupport, minMappingQuality,
+                maxReadsPerBreakpoint, chromosomeOrder);
+            return new FindSplitReadBreakpointsResult(assembled.Select(a => ToDto(a.Breakpoint)).ToList())
+            {
+                Assemblies = assembled.Select(a => new SplitReadAssemblyDto(a.HomologyLength, a.InsertionLength,
+                    a.ConfidenceInterval, a.AlignmentQuality, a.Consensus, a.ConsensusBreakpoint,
+                    a.ReferenceAllele, a.AlternateAllele)).ToList()
+            };
+        }
+
         var breakpoints = StructuralVariantAnalyzer
             .FindSplitReadBreakpoints(records, minClipLength, minReferenceSeparation, maxReadSeparation,
                 minSupport, minMappingQuality, chromosomeOrder)

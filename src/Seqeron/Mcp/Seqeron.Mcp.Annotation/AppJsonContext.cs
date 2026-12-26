@@ -387,6 +387,8 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(FindSplitReadsResult))]
 [JsonSerializable(typeof(ClusterSplitReadsResult))]
 [JsonSerializable(typeof(FindSplitReadBreakpointsResult))]
+[JsonSerializable(typeof(SplitReadAssemblyDto))]
+[JsonSerializable(typeof(IReadOnlyList<SplitReadAssemblyDto>))]
 [JsonSerializable(typeof(SegmentCopyNumberResult))]
 [JsonSerializable(typeof(IdentifyCnvsResult))]
 [JsonSerializable(typeof(MergeOverlappingSvsResult))]
