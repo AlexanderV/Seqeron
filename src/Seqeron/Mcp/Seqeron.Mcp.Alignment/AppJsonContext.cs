@@ -84,6 +84,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(AlignReadPairResult))]
 [JsonSerializable(typeof(AlignReadMultiResult))]
 [JsonSerializable(typeof(BwaMemResult))]
+[JsonSerializable(typeof(BwaAlnToolResult))]
+[JsonSerializable(typeof(BwaIndexResult))]
 [JsonSerializable(typeof(ReportedAlignmentDto))]
 [JsonSerializable(typeof(ReportedAlignmentDto[]))]
 [JsonSerializable(typeof(AlignReadPairMateDto))]

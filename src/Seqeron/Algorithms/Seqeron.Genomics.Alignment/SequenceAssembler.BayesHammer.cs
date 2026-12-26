@@ -33,6 +33,9 @@ public sealed record BayesHammerOptions
     /// <summary><c>count_filter_singletons</c> (default 0; <c>spades.py</c> sets it for <c>--meta</c> and <c>--large-genome</c>): k-mers occurring once (both strands together) are not indexed.</summary>
     public bool FilterSingletons { get; init; }
 
+    /// <summary>How singletons are recognised when <see cref="FilterSingletons"/> is set; default <see cref="BayesHammerSingletonFilter.CountingQuotientFilter"/> (as <c>spades-hammer</c>).</summary>
+    public BayesHammerSingletonFilter SingletonFilter { get; init; }
+
     /// <summary><c>bayes_singleton_threshold</c> (0.995).</summary>
     public double SingletonThreshold { get; init; } = 0.995;
 
@@ -179,7 +182,7 @@ public static partial class SequenceAssembler
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllPaddedReads();
+        var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
         var raw = mode == SpadesAssemblyMode.Isolate ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
         return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, null, raw);
     }
@@ -231,7 +234,7 @@ public static partial class SequenceAssembler
         if (mode == SpadesAssemblyMode.Isolate)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
 
-        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
+        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, SpadesHammerOptionsFor(mode, hammerOptions));
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
         var all = corrected.GetAllPaddedReads();
@@ -286,7 +289,7 @@ public static partial class SequenceAssembler
 
         var all = new List<string>();
         var paired = new List<SpadesPairedLibrary>();
-        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), hammerOptions);
+        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), SpadesHammerOptionsFor(mode, hammerOptions));
         for (int i = 0; i < libraries.Count; i++)
         {
             int start = all.Count, n = corrected[i].LeftReads.Count;
@@ -1287,33 +1290,23 @@ public static partial class SequenceAssembler
             var flat = new List<HammerRead>();
             foreach (var l in libs) { flat.AddRange(l.Left); flat.AddRange(l.Right); flat.AddRange(l.Single); }
             // BuildKMerIndex
-            Dictionary<ulong, int>? counts = null;
+            HashSet<ulong> set;
             if (o.FilterSingletons)
             {
-                counts = new Dictionary<ulong, int>();
+                set = HammerNonSingletons(flat, o);
+            }
+            else
+            {
+                set = new HashSet<ulong>();
                 foreach (var r in flat)
                 {
                     var rr = r.Clone();
                     if (rr.Trim(o.TrimQuality) < HammerK) continue;
                     foreach (var (kmer, _, _) in HammerKmers(rr.Seq, rr.Qual))
                     {
-                        counts[kmer] = counts.GetValueOrDefault(kmer) + 1;
-                        ulong k2 = HammerRc(kmer);
-                        counts[k2] = counts.GetValueOrDefault(k2) + 1;
+                        set.Add(kmer);
+                        set.Add(HammerRc(kmer));
                     }
-                }
-            }
-
-            var set = new HashSet<ulong>();
-            foreach (var r in flat)
-            {
-                var rr = r.Clone();
-                if (rr.Trim(o.TrimQuality) < HammerK) continue;
-                foreach (var (kmer, _, _) in HammerKmers(rr.Seq, rr.Qual))
-                {
-                    if (counts != null && counts[kmer] <= 1) continue;
-                    set.Add(kmer);
-                    set.Add(HammerRc(kmer));
                 }
             }
 

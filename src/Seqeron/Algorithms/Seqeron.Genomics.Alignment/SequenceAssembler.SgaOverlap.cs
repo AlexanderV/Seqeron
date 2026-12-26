@@ -40,7 +40,43 @@ public sealed record SgaPreprocessOptions
 
     /// <summary><c>-h/--hard-clip</c> (0 = off): keep only the first this many bases.</summary>
     public int HardClip { get; init; }
+
+    /// <summary><c>--phred64</c>: the input qualities are Phred+64; they are converted to Phred+33 before every quality step and in the output.</summary>
+    public bool Phred64 { get; init; }
+
+    /// <summary><c>--discard-quality</c>: the quality steps use the qualities, the output carries none.</summary>
+    public bool DiscardQuality { get; init; }
+
+    /// <summary><c>--permute-ambiguous</c>: every IUPAC ambiguity code (and '.', read as N) is replaced by one of its bases drawn with <c>rand()</c> instead of discarding the read.</summary>
+    public bool PermuteAmbiguous { get; init; }
+
+    /// <summary><c>-r/--remove-adapter-fwd</c>: the first exact occurrence is cut out of the read (needs <see cref="AdapterReverse"/>).</summary>
+    public string? AdapterForward { get; init; }
+
+    /// <summary><c>-c/--remove-adapter-rev</c>: searched only when <see cref="AdapterForward"/> does not occur; the string is used as given (not reverse complemented).</summary>
+    public string? AdapterReverse { get; init; }
+
+    /// <summary><c>--min-gc</c> (null = 0): giving either GC bound switches the GC filter on; a read whose G+C fraction is below it is discarded.</summary>
+    public double? MinGc { get; init; }
+
+    /// <summary><c>--max-gc</c> (null = 1): a read whose G+C fraction is above it is discarded.</summary>
+    public double? MaxGc { get; init; }
+
+    /// <summary><c>-s/--sample</c> (1 = off): keep a read (or pair) that passed with this probability (<c>rand()/(RAND_MAX+1.0f) &lt; s</c>).</summary>
+    public double SampleFraction { get; init; } = 1.0;
+
+    /// <summary><c>--seed</c> of <c>srand</c>, used by <see cref="PermuteAmbiguous"/> and <see cref="SampleFraction"/>; 0 (default) = the current time, as the program does.</summary>
+    public uint Seed { get; init; }
+
+    /// <summary><c>--suffix</c>: appended to the identifier of every kept read. In the paired modes the program appends it only to pairs whose two identifiers are equal (before <c>/1</c>, <c>/2</c>).</summary>
+    public string? Suffix { get; init; }
 }
+
+/// <summary>Output of the paired modes of <c>sga preprocess</c> (<c>-p 1</c>, <c>-p 2</c>).</summary>
+/// <param name="Reads">The pairs with both reads kept, interleaved (the <c>-o</c> stream).</param>
+/// <param name="Orphans">Reads that passed while their mate failed (the <c>--pe-orphans</c> file).</param>
+/// <param name="MismatchedPairReads">Number of reads in pairs whose identifiers are not of the <c>/1,/2</c>, <c>A,B</c> or <c>f,r</c> form (the program only warns and counts them).</param>
+public sealed record SgaPreprocessPairedResult(IReadOnlyList<SgaRead> Reads, IReadOnlyList<SgaRead> Orphans, int MismatchedPairReads);
 
 /// <summary>The whole SGA route of <see cref="SequenceAssembler.AssembleSgaStringGraph"/>.</summary>
 /// <param name="Result">Contigs (in <c>-contigs.fa</c> order, SGA strand) and statistics; reads = input reads, assembled reads = summed contig coverage.</param>
@@ -65,53 +101,184 @@ public static partial class SequenceAssembler
         SgaPreprocess(reads, new SgaPreprocessOptions { MinLength = minLength });
 
     /// <summary>
-    /// <c>sga preprocess -p 0</c> (<c>SGA/preprocess.cpp</c> <c>processRead</c>, in its order): sequences are upper-cased, reads with an ambiguous base (anything but A, C, G, T; no
-    /// <c>--permute-ambiguous</c>) are discarded, then hard clip (<c>-h</c>), 3' quality trim (<c>-q</c>), quality filter (<c>-f</c>), dust filter (<c>--dust</c>), the primer screen
-    /// (on by default: the read is discarded when its first 14 bases, or the whole read if shorter, occur in one of the two Sanger PCR-free primers; forward strand only) and the
-    /// minimum length. Survivors keep their identifier and input order; their sequence and quality are the clipped ones. Not ported: <c>--permute-ambiguous</c>, <c>--sample</c>
-    /// (both depend on the C library random generator), adapter removal, GC filter, <c>--phred64</c>, <c>--suffix</c> and the paired modes.
+    /// <c>sga preprocess -p 0</c> (<c>SGA/preprocess.cpp</c> <c>processRead</c>, in its order): sequences are upper-cased; the adapter is cut out (<c>-r</c>/<c>-c</c>); ambiguity codes are
+    /// permuted (<c>--permute-ambiguous</c>) and reads with any other symbol than A, C, G, T are discarded; qualities are converted from Phred+64 (<c>--phred64</c>) and checked; then hard clip
+    /// (<c>-h</c>), 3' quality trim (<c>-q</c>), quality filter (<c>-f</c>), dust filter (<c>--dust</c>), GC filter (<c>--min-gc</c>/<c>--max-gc</c>), the primer screen
+    /// (on by default: the read is discarded when its first 14 bases, or the whole read if shorter, occur in one of the two Sanger PCR-free primers; forward strand only),
+    /// <c>--discard-quality</c>, the minimum length and, for survivors, <c>--sample</c> and <c>--suffix</c>. Survivors keep their input order. Paired input:
+    /// <see cref="SgaPreprocessPaired"/> (<c>-p 1</c>) and <see cref="SgaPreprocessInterleaved"/> (<c>-p 2</c>).
     /// </summary>
-    /// <exception cref="ArgumentException">A read sequence is null, or its quality string has another length or a score outside Phred+33 0..60 (the real program exits).</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A negative <see cref="SgaPreprocessOptions.MinLength"/>, <see cref="SgaPreprocessOptions.QualityTrim"/> or <see cref="SgaPreprocessOptions.HardClip"/>, or a NaN dust threshold.</exception>
+    /// <exception cref="ArgumentException">A read sequence is null, its quality string has another length or a score outside 0..60 of the declared encoding (the real program exits), or only one adapter is given.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A negative <see cref="SgaPreprocessOptions.MinLength"/>, <see cref="SgaPreprocessOptions.QualityTrim"/> or <see cref="SgaPreprocessOptions.HardClip"/>, or a NaN threshold or fraction.</exception>
     public static IReadOnlyList<SgaRead> SgaPreprocess(IReadOnlyList<SgaRead> reads, SgaPreprocessOptions options)
     {
         ArgumentNullException.ThrowIfNull(reads);
+        var random = SgaPreprocessRandom(options);
+        var kept = new List<SgaRead>();
+        foreach (var r in reads)
+        {
+            // Short-circuit as in the program: a failed read draws no sampling number.
+            if (SgaProcessRead(r, options, random) is { } read && SgaSamplePass(options, random))
+                kept.Add(string.IsNullOrEmpty(options.Suffix) ? read : read with { Id = read.Id + options.Suffix });
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// <c>sga preprocess -p 1</c>: the i-th read of <paramref name="reads1"/> pairs with the i-th of <paramref name="reads2"/> (surplus reads of the longer list are ignored, as the program does).
+    /// Equal identifiers get <see cref="SgaPreprocessOptions.Suffix"/> and then <c>/1</c>, <c>/2</c>. A pair is written when both reads pass; otherwise the passing one is an orphan.
+    /// <see cref="SgaPreprocessOptions.SampleFraction"/> samples pairs (orphans included).
+    /// </summary>
+    /// <exception cref="ArgumentException">As <see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/>, or an empty identifier.</exception>
+    public static SgaPreprocessPairedResult SgaPreprocessPaired(IReadOnlyList<SgaRead> reads1, IReadOnlyList<SgaRead> reads2, SgaPreprocessOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads1);
+        ArgumentNullException.ThrowIfNull(reads2);
+        return SgaPreprocessPairs(Enumerable.Range(0, Math.Min(reads1.Count, reads2.Count)).Select(i => (reads1[i], reads2[i])), options ?? new SgaPreprocessOptions());
+    }
+
+    /// <summary><c>sga preprocess -p 2</c>: <see cref="SgaPreprocessPaired"/> on one interleaved list (an odd last read is ignored).</summary>
+    public static SgaPreprocessPairedResult SgaPreprocessInterleaved(IReadOnlyList<SgaRead> reads, SgaPreprocessOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        return SgaPreprocessPairs(Enumerable.Range(0, reads.Count / 2).Select(i => (reads[2 * i], reads[2 * i + 1])), options ?? new SgaPreprocessOptions());
+    }
+
+    private static SgaPreprocessPairedResult SgaPreprocessPairs(IEnumerable<(SgaRead, SgaRead)> pairs, SgaPreprocessOptions options)
+    {
+        var random = SgaPreprocessRandom(options);
+        var kept = new List<SgaRead>();
+        var orphans = new List<SgaRead>();
+        int mismatched = 0;
+        foreach (var (first, second) in pairs)
+        {
+            string? id1 = first.Id, id2 = second.Id;
+            if (string.IsNullOrEmpty(id1) || string.IsNullOrEmpty(id2))
+                throw new ArgumentException("Paired reads need non-empty identifiers.", nameof(pairs));
+            if (id1 == id2)
+                (id1, id2) = (id1 + options.Suffix + "/1", id2 + options.Suffix + "/2");
+            if (SgaPairId(id2) != id1 || SgaPairId(id1) != id2) mismatched += 2;
+            var p1 = SgaProcessRead(first with { Id = id1 }, options, random);
+            var p2 = SgaProcessRead(second with { Id = id2 }, options, random);
+            if (!SgaSamplePass(options, random)) continue;
+            if (p1 is { } a && p2 is { } b)
+            {
+                kept.Add(a);
+                kept.Add(b);
+            }
+            else if ((p1 ?? p2) is { } orphan)
+            {
+                orphans.Add(orphan);
+            }
+        }
+
+        return new SgaPreprocessPairedResult(kept, orphans, mismatched);
+    }
+
+    // Util/Util.cpp getPairID: the identifier of the mate ("" when the last character names no end).
+    private static string SgaPairId(string id)
+    {
+        char? mate = id[^1] switch { 'A' => 'B', 'B' => 'A', '1' => '2', '2' => '1', 'f' => 'r', 'r' => 'f', _ => null };
+        return mate is null ? string.Empty : id[..^1] + mate;
+    }
+
+    // Validates the options and seeds rand() as preprocessMain does.
+    private static GlibcRandom SgaPreprocessRandom(SgaPreprocessOptions options)
+    {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinLength);
         ArgumentOutOfRangeException.ThrowIfNegative(options.QualityTrim);
         ArgumentOutOfRangeException.ThrowIfNegative(options.HardClip);
         if (double.IsNaN(options.DustThreshold)) throw new ArgumentOutOfRangeException(nameof(options), "The dust threshold is NaN.");
-        var kept = new List<SgaRead>();
-        foreach (var r in reads)
+        if (double.IsNaN(options.SampleFraction) || options.MinGc is double.NaN || options.MaxGc is double.NaN)
+            throw new ArgumentOutOfRangeException(nameof(options), "The sample fraction or a GC bound is NaN.");
+        if (string.IsNullOrEmpty(options.AdapterForward) != string.IsNullOrEmpty(options.AdapterReverse))
+            throw new ArgumentException("Forward and reverse adapter sequences are both necessary to perform adapter removal.", nameof(options));
+        return new GlibcRandom(options.Seed != 0 ? options.Seed : unchecked((uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+    }
+
+    private static bool SgaSamplePass(SgaPreprocessOptions options, GlibcRandom random) =>
+        options.SampleFraction >= 1.0 || (float)random.Next() / 2147483648f < options.SampleFraction;
+
+    // preprocess.cpp processRead; null = the read is discarded.
+    private static SgaRead? SgaProcessRead(SgaRead r, SgaPreprocessOptions options, GlibcRandom random)
+    {
+        if (r.Sequence is null) throw new ArgumentException("A read sequence is null.", nameof(r));
+        string s = SequenceCase.ToUpperAscii(r.Sequence);
+        string? q = string.IsNullOrEmpty(r.Quality) ? null : r.Quality;
+
+        if (!string.IsNullOrEmpty(options.AdapterForward))
         {
-            if (r.Sequence is null) throw new ArgumentException("A read sequence is null.", nameof(reads));
-            string s = SequenceCase.ToUpperAscii(r.Sequence);
-            if (s.Any(c => c is not ('A' or 'C' or 'G' or 'T'))) continue;
-            string? q = string.IsNullOrEmpty(r.Quality) ? null : r.Quality;
-            if (q is not null && (q.Length != s.Length || q.Any(c => c is < '!' or > ']')))
-                throw new ArgumentException($"Read '{r.Id}' has a quality string of the wrong length or out of the Phred+33 range 0..60.", nameof(reads));
-
-            if (options.HardClip > 0 && s.Length > options.HardClip)
-                (s, q) = (s[..options.HardClip], q?[..options.HardClip]);
-            if (options.QualityTrim > 0 && q is not null)
+            string adapter = options.AdapterForward;
+            int found = s.IndexOf(adapter, StringComparison.Ordinal);
+            if (found < 0)
             {
-                int end = SgaSoftClipEnd(q, options.QualityTrim);
-                (s, q) = (s[..end], q[..end]);
+                adapter = options.AdapterReverse!;
+                found = s.IndexOf(adapter, StringComparison.Ordinal);
             }
 
-            if (options.QualityFilter >= 0 && q is not null && q.Count(c => c - 33 <= 3) > options.QualityFilter) continue;
-            if (options.DustFilter && !(SgaDustScore(s) < options.DustThreshold)) continue;
-            if (options.PrimerCheck)
+            if (found >= 0)
             {
-                string head = s.Length > 14 ? s[..14] : s;
-                if (SgaPrimers.Any(p => p.Contains(head, StringComparison.Ordinal))) continue;
+                if (q is not null && q.Length == s.Length) q = q.Remove(found, adapter.Length);
+                s = s.Remove(found, adapter.Length);
             }
-
-            if (s.Length == 0 || s.Length < options.MinLength) continue;
-            kept.Add(new SgaRead(r.Id, s) { Quality = q });
         }
 
-        return kept;
+        if (options.PermuteAmbiguous)
+        {
+            var symbols = s.ToCharArray();
+            for (int i = 0; i < symbols.Length; i++)
+            {
+                if (symbols[i] == '.') symbols[i] = 'N';
+                string? bases = symbols[i] switch
+                {
+                    'M' => "AC", 'R' => "AG", 'W' => "AT", 'S' => "CG", 'Y' => "CT", 'K' => "GT",
+                    'V' => "ACG", 'H' => "ACT", 'D' => "AGT", 'B' => "CGT", 'N' => "ACGT", _ => null,
+                };
+                if (bases is not null) symbols[i] = bases[random.Next() % bases.Length];
+            }
+
+            s = new string(symbols);
+        }
+
+        if (s.Any(c => c is not ('A' or 'C' or 'G' or 'T'))) return null;
+
+        if (q is not null)
+        {
+            if (options.Phred64) q = string.Create(q.Length, q, static (span, source) =>
+            {
+                for (int i = 0; i < span.Length; i++) span[i] = (char)(source[i] - 31);
+            });
+            if (q.Length != s.Length || q.Any(c => c is < '!' or > ']'))
+                throw new ArgumentException($"Read '{r.Id}' has a quality string of the wrong length or out of the Phred+{(options.Phred64 ? 64 : 33)} range 0..60.", nameof(r));
+        }
+
+        if (options.HardClip > 0 && s.Length > options.HardClip)
+            (s, q) = (s[..options.HardClip], q?[..options.HardClip]);
+        if (options.QualityTrim > 0 && q is not null)
+        {
+            int end = SgaSoftClipEnd(q, options.QualityTrim);
+            (s, q) = (s[..end], q[..end]);
+        }
+
+        if (options.QualityFilter >= 0 && q is not null && q.Count(c => c - 33 <= 3) > options.QualityFilter) return null;
+        if (options.DustFilter && !(SgaDustScore(s) < options.DustThreshold)) return null;
+        if (options.MinGc is not null || options.MaxGc is not null)
+        {
+            double gc = (double)s.Count(c => c is 'G' or 'C') / s.Length; // NaN for an empty read: passes here, fails the length test
+            if (gc < (options.MinGc ?? 0.0) || gc > (options.MaxGc ?? 1.0)) return null;
+        }
+
+        if (options.PrimerCheck)
+        {
+            string head = s.Length > 14 ? s[..14] : s;
+            if (SgaPrimers.Any(p => p.Contains(head, StringComparison.Ordinal))) return null;
+        }
+
+        if (options.DiscardQuality) q = null;
+        if (s.Length == 0 || s.Length < options.MinLength) return null;
+        return new SgaRead(r.Id, s) { Quality = q };
     }
 
     // preprocess.cpp softClip (bwa's formula without bwa's minimum length): the number of bases to keep.

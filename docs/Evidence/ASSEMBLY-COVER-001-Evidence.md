@@ -559,3 +559,7 @@ First run on a 9,352-row corpus: 3 rows differed (2 x F1600, 1 x the F1358 mirro
 
 - **Audit item D9 (tied 2-4 base placements):** fixed earlier by F2662 (suffix array: end of text after every base). Oracle `tools/review/oracles/B10/bowtie2_short_ties_real_oracle.py`, apt bowtie2 2.5.2, references with N / IUPAC codes, 2-6 base reads, end-to-end and `--local`: seeds 5511, 5512 and 1-6, 96,000 reads, 0 differences. With the F2662 ordering reverted (private copy) seeds 5511+5512 give 819 differences in 24,000 reads. Frozen: seed 5511, 24 references x 100 reads (46 rows differ with the old ordering).
 - **`Bowtie2ReferenceIndex` (B15 R2-A6):** the suffix array is built once; `AlignRead` / `AlignReads` / `AlignReadMulti` / `AlignReadPair` / `AlignReadPairMulti` equal the static methods (tested, also concurrently).
+
+## R33b: `--score-min` with one to three tokens (bowtie2 2.5.2)
+
+Sources read as text (tag v2.5.2): `bt2_search.cpp` (`ARG_SCORE_MIN`, match-bonus check), `aligner_seed_policy.cpp` (`PARSE_FUNC`, `MIN=`), `simple_func.h`, `tokenize.h`. Oracle `tools/review/oracles/B10/bowtie2_scoremin_real_oracle.py` (apt bowtie2 2.5.2): 25 forms x end-to-end/local, corpus `bowtie2_scoremin_real_oracle.jsonl.gz`. Examples (aligned reads of 30): `C` end-to-end 10 (constant -0.6), local 21 (constant 20); `C,-20` end-to-end 20, local rejected ("match penalty is greater than 0 ... --score-min ... can be less than or equal to zero"); `-0.6`, `,L`, `L,1,2,3`, `Q,1` rejected.

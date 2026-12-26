@@ -133,6 +133,7 @@
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\abyss_r29a_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_sw_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_aln_r33c.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_bwasw_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_bowtie_db_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl.gz" />
@@ -140,6 +141,8 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_corrector_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_careful_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r30a_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34a_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34b_meta_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_libs_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
@@ -303,6 +306,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 R16-WP10 (F1390-F1399): real spades 3.15.5 rows of the driver options k auto, cov-cutoff, sc, isolate, disable-rr (tools/review/oracles/B10/spades_modes_real.py, kinds preset 16031 24, careful 16035 8, autok 16032 26, cov 16023 16, norr 16034 10, concatenated in this order). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r16_modes_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r34d_hammer_filter_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />
@@ -315,6 +319,7 @@
     <EmbeddedResource Include="TestData\Assembly\blast_prelim_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\windowmasker_counts_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\quast_meta_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle_unbiased.jsonl.gz" />
     <!-- ASSEMBLY-OLC-001 (B10 R4-WP11b, A21-42): OLC tip-pruning oracle rows (tools/review/oracles/B10/olc_tip_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\olc_tip_oracle.jsonl.gz" />
@@ -451,6 +456,10 @@
     <!-- ASSEMBLY-DBG-001 (B10 R8-WP3, F750-F754): SPAdes BayesHammer rows (tools/review/oracles/B10/bayeshammer_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\bayeshammer_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_preprocess_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_preprocess_options_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_scoremin_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\emboss_merger_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt_length_tag_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_short_ties_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_seg_marker_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />

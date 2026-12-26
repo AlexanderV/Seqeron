@@ -156,11 +156,25 @@ public record SpadesLibraryDistancesDto(
 public record SpadesDistanceEstimationResultDto(SpadesPairInfoResultDto PairInfo, SpadesLibraryDistancesDto[] Libraries);
 
 /// <summary>A path of the PathExtend result: edge ids, gap before each edge, scaffold sequence, mean coverage.</summary>
-public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage);
+public record SpadesPathExtendPathDto(int[] Edges, int[] Gaps, string Sequence, double Coverage)
+{
+    /// <summary>mode plasmid: the connected component of the path (0 = the largest); omitted otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ComponentId { get; init; }
+
+    /// <summary>mode plasmid: the SPAdes contig / scaffold header; omitted otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}
 
 /// <summary>SPAdes RepeatResolution (PathExtend): the graph edges, the scaffolds (scaffolds.fasta) and the contigs (contigs.fasta = scaffolds broken at gaps);
 /// with the scaffold graph switched on, the text of <c>scaffold_graph.data</c> and <c>scaffold_graph_single.dot</c>.</summary>
-public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null, string? ScaffoldGraphData = null, string? ScaffoldGraphDot = null);
+public record SpadesPathExtendResultDto(SpadesGraphEdgeDto[] Edges, SpadesPathExtendPathDto[] Scaffolds, SpadesPathExtendPathDto[] Contigs, SpadesUniqueEdgeStorageDto[]? UniqueEdgeStorages = null, string? ScaffoldGraphData = null, string? ScaffoldGraphDot = null)
+{
+    /// <summary>mode plasmid: the chromosome coverage found by the chromosome-removal stage (0 = no edge longer than 1000); omitted otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? ChromosomeCoverage { get; init; }
+}
 
 /// <summary>A unique-edge storage of the mate-pair stage of PathExtend: the length cutoff and the unique edges (ids of <see cref="SpadesGraphEdgeDto"/>, both strands).</summary>
 public record SpadesUniqueEdgeStorageDto(int MinLength, int[] Edges);

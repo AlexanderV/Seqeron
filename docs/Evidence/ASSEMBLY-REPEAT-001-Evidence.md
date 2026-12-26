@@ -165,3 +165,13 @@ Binary oracle (`/usr/bin/windowmasker`, BLAST+ 2.12.0, run as a black box; `tool
 ## R10-WP11 (2026-12-15): real trf 4.09.1 (F900)
 
 Distro package trf 4.09.1-6 (`trf file M X D PM PI Minscore MaxPeriod -h -d`; the port is TRF 4.10.0). 360 generated sequences (units of 1-300 bases, 0-25 % divergence, flanks, N runs, lowercase) under nine parameter sets (`2 7 7 80 10 50 500` and variants incl. PM 75, PI 20, Minscore 30-60, MaxPeriod 100-2000, `1 3 3`, `2 5 5`, `3 7 7`): all 432 data rows of the real `.dat` files (indices, period, copies, consensus size, % matches, % indels, score, A/C/G/T, entropy, consensus, repeat text) are produced by `FindApproximateTandemRepeats` + `FormatTrfDatLines` identically, and no extra row (360 sequences; the frozen corpus has 240 sequences / 263 rows). One order difference: in one sequence (period 45, 136, 449 arrays starting at the same base) 4.09.1 lists the period-45 array first, the port (4.10.0 order) last - the sort between rows of equal start is a version difference, not scored (`orderOnly <= 1` in the test). Oracle `tools/review/oracles/B10/trf_real_oracle.py`. The hand-off wish for TRF 4.10 stays with the owner (4.09.1 is what the distro ships).
+
+## R33a (2026-12-25): WindowMasker counts of unit 13-16 and large -smem (F3000-F3003)
+
+Oracle: the installed `/usr/bin/windowmasker` (BLAST+ 2.12.0, apt `ncbi-blast+`); sources read as text: `src/algo/winmask/seq_masker_ostat_opt.cpp`, `seq_masker_istat_oascii.cpp`, `seq_masker_istat_obinary.cpp`, `win_mask_counts_converter.cpp`, `win_mask_config.cpp`.
+
+- Hash parameters the binary chooses (6 x 3 kb corpus, M k roff bc): unit 13 `8 25 0 2`, 14 `8 26 0 2`, 15 `21 26 1 2`, 16 `23 26 3 2` (smem 512); unit 15 smem 4096 `2 29 0 2`, unit 16 smem 4096 `6 29 2 2`. The toolkit has no 28-bit limit.
+- `-smem 66048` behaves as 512 and `-smem 65536` fails with "insufficient memory": the value is kept in a `Uint2`.
+- `tools/review/oracles/B10/windowmasker_large_units.py` (+ `windowmasker_large_units_harness.cs.txt`): units 13-16 `-mk_counts` x 4 formats, `-convert` oascii/obinary x 4 formats, `-ustat` x 4 formats (6 intervals each), and `-smem` 2048/4096/66048 (files to 1.6 GB): byte / interval identical.
+- Default-tier lock hashes (units 13 smem 4, 14 smem 16) in `GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`.
+- Not run: keys of 30-31 bits (unit 16, smem > 4096), which need an 8-16 GB table.

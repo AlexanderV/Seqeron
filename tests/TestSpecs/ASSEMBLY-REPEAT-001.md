@@ -202,3 +202,7 @@ Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
 ## R10-WP11 tests (2026-12-15): real trf 4.09.1 (F900)
 
 `GenomeAssemblyAnalyzer_TrfRealBinary_R10WP11_Tests.DatRows_AreIdenticalToRealTrf` (240 sequences, 263 real rows; oracle `tools/review/oracles/B10/trf_real_oracle.py`, frozen `trf_real_oracle.jsonl.gz`). Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R10-WP11).
+
+## R33a addendum (2026-12-25): unit 13-16 counts files
+
+`GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`: `LargeUnit_MkCounts_Convert_AndUstat_MatchWindowMasker` (unit 13 and 14, real-binary SHA-256 of 4 formats, convert from oascii and obinary, `-ustat` intervals), `ReadWindowMaskerCounts_Stream_ReadsEveryFormat_AndWriteToEqualsToBytes`, `Smem_WrapsAtSixteenBits_AsTheToolkit`, `TruncatedOptimisedFiles_Throw`. Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R33a).
