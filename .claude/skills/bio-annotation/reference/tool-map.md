@@ -74,6 +74,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `detect_svs` | A | Paired-end SV calling, multi-library (BreakDancerMax) | `StructuralVariantAnalyzer.DetectSVs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `call_structural_variants` | A | Genotyped SV calls from paired reads (DELLY) | `StructuralVariantAnalyzer.CallStructuralVariants` |
 | `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |

@@ -91,7 +91,6 @@
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
-| `predict_sift` | `VariantAnnotator.PredictSift` | [doc](../../mcp/tools/annotation/predict_sift.md) |
 | `process_sga_asqg` | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../mcp/tools/alignment/process_sga_asqg.md) |
 | `process_sga_string_graph` | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |
@@ -284,7 +283,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (196 tools)
+## Annotation (198 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -321,6 +320,7 @@
 | `calculate_tpm` | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../mcp/tools/annotation/calculate_tpm.md) |
 | `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | [doc](../../mcp/tools/annotation/call_hmmratac.md) |
 | `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../mcp/tools/annotation/call_peaks.md) |
+| `call_structural_variants` | `StructuralVariantAnalyzer.CallStructuralVariants` | [doc](../../mcp/tools/annotation/call_structural_variants.md) |
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |
 | `call_variants_in_peaks` | `EpigeneticsAnalyzer.CallVariantsInPeaks` | [doc](../../mcp/tools/annotation/call_variants_in_peaks.md) |
@@ -458,6 +458,7 @@
 | `predict_introns` | `SpliceSitePredictor.PredictIntrons` | [doc](../../mcp/tools/annotation/predict_introns.md) |
 | `predict_pathogenicity` | `VariantAnnotator.PredictPathogenicity` | [doc](../../mcp/tools/annotation/predict_pathogenicity.md) |
 | `predict_roadmap_chromatin_state` | `EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus` | [doc](../../mcp/tools/annotation/predict_roadmap_chromatin_state.md) |
+| `predict_sift` | `VariantAnnotator.PredictSift` | [doc](../../mcp/tools/annotation/predict_sift.md) |
 | `predict_tf_binding_change` | `VariantAnnotator.PredictTfBindingChange` | [doc](../../mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | `VariantCaller.PredictEffect` | [doc](../../mcp/tools/annotation/predict_variant_effect.md) |
 | `prune_chromatin_states` | `EpigeneticsAnalyzer.StatePruning` | [doc](../../mcp/tools/annotation/prune_chromatin_states.md) |

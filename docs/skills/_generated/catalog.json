@@ -581,13 +581,6 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4135"
   },
   {
-    "tool": "predict_sift",
-    "server": "Annotation",
-    "methodId": "VariantAnnotator.PredictSift",
-    "docPath": "docs/mcp/tools/annotation/predict_sift.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.Sift.cs"
-  },
-  {
     "tool": "process_sga_asqg",
     "server": "Alignment",
     "methodId": "SequenceAssembler.ProcessSgaAsqg",
@@ -2121,6 +2114,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250"
   },
   {
+    "tool": "call_structural_variants",
+    "server": "Annotation",
+    "methodId": "StructuralVariantAnalyzer.CallStructuralVariants",
+    "docPath": "docs/mcp/tools/annotation/call_structural_variants.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.DellyCall.cs"
+  },
+  {
     "tool": "call_variants",
     "server": "Annotation",
     "methodId": "VariantCaller.CallVariants",
@@ -3078,6 +3078,13 @@
     "methodId": "EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus",
     "docPath": "docs/mcp/tools/annotation/predict_roadmap_chromatin_state.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L272"
+  },
+  {
+    "tool": "predict_sift",
+    "server": "Annotation",
+    "methodId": "VariantAnnotator.PredictSift",
+    "docPath": "docs/mcp/tools/annotation/predict_sift.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.Sift.cs"
   },
   {
     "tool": "predict_tf_binding_change",

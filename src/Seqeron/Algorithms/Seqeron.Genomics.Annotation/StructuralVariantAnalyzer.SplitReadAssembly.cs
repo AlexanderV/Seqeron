@@ -92,6 +92,26 @@ public static partial class StructuralVariantAnalyzer
         ArgumentNullException.ThrowIfNull(referenceSequences);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxReadsPerBreakpoint);
 
+        var (records, chromosomeIndex, references, _) = AssembleSplitReadRecords(alignments, referenceSequences,
+            minClipLength, minReferenceSeparation, maxReadSeparation, minSupport, minMappingQuality,
+            maxReadsPerBreakpoint, chromosomeOrder);
+
+        return RemovePreciseDuplicates(records, out _)
+            .Select(r => WithReferenceHomology(r, references[r.Chromosome]))
+            .OrderBy(a => chromosomeIndex[a.Breakpoint.Chromosome1])
+            .ThenBy(a => a.Breakpoint.Position1)
+            .ThenBy(a => chromosomeIndex[a.Breakpoint.Chromosome2])
+            .ThenBy(a => a.Breakpoint.Position2)
+            .ToList();
+    }
+
+    /// <summary>shortpe.h <c>assembleSplitReads</c>: one record per split-read cluster, assembled where possible.</summary>
+    private static (List<SrRecord> Records, Dictionary<string, int> ChromosomeIndex, string[] References, SplitReadInput Input)
+        AssembleSplitReadRecords(
+            IEnumerable<SequenceIO.SamRecord> alignments, IReadOnlyDictionary<string, string> referenceSequences,
+            int minClipLength, int minReferenceSeparation, int maxReadSeparation, int minSupport,
+            int minMappingQuality, int maxReadsPerBreakpoint, IReadOnlyList<string>? chromosomeOrder)
+    {
         var (calls, chromosomeIndex, input) = DetectSplitReadCalls(alignments, minClipLength, minReferenceSeparation,
             maxReadSeparation, minSupport, minMappingQuality, chromosomeOrder);
 
@@ -131,13 +151,7 @@ public static partial class StructuralVariantAnalyzer
             records.Add(SrRecord.From(call, assembled, qualities.Sum()));
         }
 
-        return RemovePreciseDuplicates(records)
-            .Select(r => WithReferenceHomology(r, references[r.Chromosome]))
-            .OrderBy(a => chromosomeIndex[a.Breakpoint.Chromosome1])
-            .ThenBy(a => a.Breakpoint.Position1)
-            .ThenBy(a => chromosomeIndex[a.Breakpoint.Chromosome2])
-            .ThenBy(a => a.Breakpoint.Position2)
-            .ToList();
+        return (records, chromosomeIndex, references, input);
     }
 
     /// <summary>
@@ -291,20 +305,10 @@ public static partial class StructuralVariantAnalyzer
 
         int svClass = call.SvClass;
         string chromosome1 = references[call.Chromosome], chromosome2 = references[call.Chromosome2];
-        int boundary = svClass == DellyInsertion
-            ? Math.Max((consensus.Length - call.InsertLength) / 3, DellyMinFlankSize)
-            : consensus.Length;
-        var window = BreakpointWindow.Create(svClass, call.Start, call.End, boundary, chromosome1.Length, chromosome2.Length);
-        string reference = BreakpointReference(window, svClass, chromosome1, chromosome2);
-
-        var alignment = svClass == DellyInsertion
-            ? SplitReadConsensusAlignment.SplitInsertion(consensus, reference, DnaSequence.GetReverseComplementString)
-            : SplitReadConsensusAlignment.SplitNeedle(consensus, reference, DnaSequence.GetReverseComplementString);
-        if (alignment is not { } rows)
+        if (SplitAlign(svClass, call.Start, call.End, consensus, call.InsertLength, chromosome1, chromosome2)
+            is not { } aligned)
             return null;
-
-        if (FindSplit(consensus, reference, rows.Consensus, rows.Reference, svClass) is not { } split)
-            return null;
+        var (window, reference, rows, split) = aligned;
 
         if (TransformCoordinates(window, reference.Length, split, svClass) is not { } position)
             return null;
@@ -337,6 +341,31 @@ public static partial class StructuralVariantAnalyzer
             ConsensusBreakpoint: split.ConsensusStart,
             ReferenceAllele: referenceAllele,
             AlternateAllele: alternateAllele);
+    }
+
+    /// <summary>
+    /// split.h <c>_getSVRef</c>, <c>_consRefAlignment</c> and <c>_findSplit</c>: the reference slice around a
+    /// breakpoint, the consensus alignment to it and its split; null when the consensus does not support one.
+    /// </summary>
+    private static (BreakpointWindow Window, string Reference, (char[] Consensus, char[] Reference) Rows, SplitDescriptor Split)?
+        SplitAlign(
+            int svClass, int start, int end, string consensus, int insertLength, string chromosome1, string chromosome2)
+    {
+        int boundary = svClass == DellyInsertion
+            ? Math.Max((consensus.Length - insertLength) / 3, DellyMinFlankSize)
+            : consensus.Length;
+        var window = BreakpointWindow.Create(svClass, start, end, boundary, chromosome1.Length, chromosome2.Length);
+        string reference = BreakpointReference(window, svClass, chromosome1, chromosome2);
+
+        var alignment = svClass == DellyInsertion
+            ? SplitReadConsensusAlignment.SplitInsertion(consensus, reference, DnaSequence.GetReverseComplementString)
+            : SplitReadConsensusAlignment.SplitNeedle(consensus, reference, DnaSequence.GetReverseComplementString);
+        if (alignment is not { } rows)
+            return null;
+
+        return FindSplit(consensus, reference, rows.Consensus, rows.Reference, svClass) is { } split
+            ? (window, reference, rows, split)
+            : null;
     }
 
     /// <summary>Reference windows around both breakends (0-based, half-open; tags.h <c>_initBreakpoint</c>).</summary>
@@ -580,9 +609,13 @@ public static partial class StructuralVariantAnalyzer
                     assembled.Consensus, assembled);
     }
 
-    /// <summary>shortpe.h <c>mergeSort</c> without paired-end calls: assembled records minus precise duplicates.</summary>
-    private static List<SrRecord> RemovePreciseDuplicates(List<SrRecord> records)
+    /// <summary>
+    /// shortpe.h <c>mergeSort</c> for split-read calls no paired-end call takes: assembled records minus precise
+    /// duplicates. <paramref name="sorted"/> is the whole list in DELLY's record order.
+    /// </summary>
+    private static List<SrRecord> RemovePreciseDuplicates(List<SrRecord> records, out List<SrRecord> sorted)
     {
+        sorted = records;
         records.Sort((a, b) =>
         {
             int c = (a.Chromosome, a.Start, a.Chromosome2, a.End).CompareTo((b.Chromosome, b.Start, b.Chromosome2, b.End));

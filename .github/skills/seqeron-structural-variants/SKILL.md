@@ -63,6 +63,7 @@ Three boundaries to draw:
 | Call SVs from all read pairs, one or several libraries (copy number, AF) | `detect_svs` / `StructuralVariantAnalyzer.DetectSVs` |
 | Find split reads (soft-clip CIGAR) | `find_split_reads` / `StructuralVariantAnalyzer.FindSplitReads` |
 | Cluster split reads → breakpoints | `cluster_split_reads` / `StructuralVariantAnalyzer.ClusterSplitReads` |
+| Genotyped germline SV calls of one sample from paired reads (DELLY `sr`) | `call_structural_variants` / `StructuralVariantAnalyzer.CallStructuralVariants` |
 | Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints`; base-exact with `referenceSequences` + SEQ (`AssembleSplitReadBreakpoints`) |
 | Assemble breakpoint-junction sequence | `assemble_breakpoint_sequence` / `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | Microhomology at a junction | `find_microhomology` / `StructuralVariantAnalyzer.FindMicrohomology` |

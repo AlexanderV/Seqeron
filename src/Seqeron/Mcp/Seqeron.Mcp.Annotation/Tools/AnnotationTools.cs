@@ -3229,6 +3229,40 @@ public partial class AnnotationTools
         return new FindSplitReadBreakpointsResult(breakpoints);
     }
 
+    /// <summary>Germline SV calling and genotyping of one sample (DELLY short reads).</summary>
+    [McpServerTool(Name = "call_structural_variants", Title = "SV — Call Structural Variants (DELLY)", ReadOnly = true)]
+    [Description("Germline structural-variant calls of one sample from short paired reads as DELLY 2.8.5 `delly sr` makes them: paired-end clusters merged with assembled split-read breakpoints, genotyped (GT, PL, GQ, reference/variant pairs and junction reads, read depth) and filtered (calls with fewer than 2 variant observations are dropped; FILTER LowQual for weak support). Give every record of the sample with SEQ and mate fields. The library (median read length, insert median and MAD) is estimated from the records when at least 1000 reads are given; otherwise pass library. Position1 is VCF POS; end is VCF INFO/END.")]
+    public static CallStructuralVariantsResult CallStructuralVariants(
+        [Description("SAM alignment records (read name, FLAG, chromosome, 1-based POS, MAPQ, CIGAR, SEQ, RNEXT, PNEXT, TLEN)")] IReadOnlyList<PairedSamAlignmentInputDto> alignments,
+        [Description("Reference sequence per chromosome name")] Dictionary<string, string> referenceSequences,
+        [Description("Reference chromosome order; unlisted chromosomes follow in ordinal order")] IReadOnlyList<string>? chromosomeOrder = null,
+        [Description("Library statistics to use instead of estimating them (median insert size 0: split reads only)")] SvLibraryInputDto? library = null)
+    {
+        ArgumentNullException.ThrowIfNull(alignments);
+        ArgumentNullException.ThrowIfNull(referenceSequences);
+
+        var records = alignments.Select(a => new SequenceIO.SamRecord(
+            a.ReadName, a.Flag, a.Chromosome, a.Position, a.MappingQuality, a.Cigar, a.Sequence, "*")
+        {
+            MateReferenceName = a.MateChromosome,
+            MatePosition = a.MatePosition,
+            TemplateLength = a.TemplateLength
+        });
+        var calls = StructuralVariantAnalyzer.CallStructuralVariants(records, referenceSequences, chromosomeOrder,
+            library is null
+                ? null
+                : new StructuralVariantAnalyzer.DellyLibrary(library.ReadLength, library.MedianInsertSize, library.InsertSizeMad));
+        return new CallStructuralVariantsResult(calls.Select(c => new CalledSvDto(
+            ToDto(c.Breakpoint), c.Precise, c.End, c.Filter, c.PairedEndSupport, c.PairedEndMapQuality,
+            c.SplitReadSupport, c.SplitReadMapQuality,
+            c.ConfidenceIntervalPosition.Low, c.ConfidenceIntervalPosition.High,
+            c.ConfidenceIntervalEnd.Low, c.ConfidenceIntervalEnd.High,
+            c.InsertionLength, c.HomologyLength, c.AlignmentQuality, c.Consensus, c.ConsensusBreakpoint,
+            c.ReferenceAllele, c.AlternateAllele, c.Genotype, c.PhredLikelihoods, c.GenotypeQuality, c.GenotypeFilter,
+            c.ReferencePairs, c.VariantPairs, c.ReferenceJunctionReads, c.VariantJunctionReads,
+            c.LeftReadCount, c.ReadCount, c.RightReadCount, c.CopyNumber)).ToList());
+    }
+
     /// <summary>Cluster split reads into breakpoint candidates.</summary>
     [McpServerTool(Name = "cluster_split_reads", Title = "SV — Cluster Split Reads", ReadOnly = true)]
     [Description("Cluster split reads into one-sided breakpoints by junction coordinate and clip side (quality = supporting reads).")]

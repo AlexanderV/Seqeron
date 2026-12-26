@@ -668,6 +668,16 @@ internal static class SplitReadConsensusAlignment
 
     #endregion
 
+    #region Infix edit distance (edlib HW)
+
+    /// <summary>
+    /// Unit-cost edit distance of the whole <paramref name="query"/> to its best infix of <paramref name="target"/>
+    /// (edlib mode HW), as DELLY's genotyping compares a read with a breakpoint probe (coverage.h).
+    /// </summary>
+    internal static int InfixEditDistance(string query, string target) => LastRow(query, target, infix: true).Min();
+
+    #endregion
+
     #region Breakpoint homology (needle.h longestHomology)
 
     /// <summary>

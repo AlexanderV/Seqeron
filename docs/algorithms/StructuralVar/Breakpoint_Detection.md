@@ -127,7 +127,21 @@ Null collections throw `ArgumentNullException`. A malformed CIGAR (unknown opera
 
 **Verification (2026-12-26):** DELLY 2.8.5 built from the v2.8.5 sources (`delly sr`) and `AssembleSplitReadBreakpoints` gave identical results on 4095 precise calls from 300 simulated data sets (deletions, duplications, both inversions, insertions, four translocation types, microhomology, sequencing errors): positions, orientation, SR, SRMAPQ, INSLEN, HOMLEN, CIPOS, CONSBP, REF / ALT and consensus exactly, SRQ within printed precision. The compared binary had one change: the genotyping-support filter of `vcfOutput` disabled.
 
-**Not implemented:** DELLY's paired-end integration (paired-end calling: [SV_Detection](SV_Detection.md)) and genotyping; the long-read assembly of `assemble.h`.
+**Not implemented in this method:** paired-end evidence and genotyping (see 5.1); the long-read assembly of `assemble.h`.
+
+### 5.1 DELLY short-read calling and genotyping (`CallStructuralVariants`)
+
+[StructuralVariantAnalyzer.DellyCall.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.DellyCall.cs) ports `delly sr` of DELLY 2.8.5 with default options for one sample (MCP `call_structural_variants`):
+
+1. **Library** (`util.h`): median read length, median and MAD of the insert size from at least 1000 pairs on one chromosome. Without a usable FR library only split reads are used.
+2. **Paired ends** (`shortpe.h`, `cluster.h`): pairs abnormal in chromosome, orientation or insert size (deletion: above max(median + 9 MAD, 2 read lengths, 500)) are clustered into cliques of at least two pairs.
+3. **Merge**: an assembled split-read call inside both confidence intervals of a paired-end call of its class replaces its coordinates (PRECISE, PE and SR both reported); other split-read calls are added.
+4. **Genotyping** (`coverage.h`, `bolog.h`): reads (MAPQ >= 5) crossing the breakpoints are matched by edit distance to reference and variant probes, spanning pairs are counted (at most 250 observations), every second reference observation is dropped, and PL / GQ come from the junction reads (precise) or pairs (imprecise). RC / RCL / RCR give the copy number RDCN.
+5. **Output** (`modvcf.h`): calls with fewer than 2 variant-supporting reads or pairs are dropped; FILTER and FT `LowQual`.
+
+The genotype model is DELLY's, not the SVTyper model of `GenotypeSV` ([SV_Detection](SV_Detection.md)). **Not ported:** several samples, sex-aware ploidy (every locus diploid, `--sex none`), exclude regions, genotyping of given sites (`-v`), the SUBTYPE annotation; non-default options are not exposed.
+
+**Verification (2026-12-26):** the unmodified DELLY 2.8.5 binary and `CallStructuralVariants` gave identical records on every compared VCF field (POS, REF, ALT, QUAL, FILTER, PRECISE, END, CHR2, POS2, PE, MAPQ, CT, CIPOS, CIEND, SR, SRMAPQ, INSLEN, HOMLEN, SRQ, CONSBP, CONSENSUS, GT, PL, GQ, FT, DR, DV, RR, RV, RCL, RC, RCR, RDCN) for 2012 calls of 328 simulated paired-end data sets (coverage up to 3500, all SV classes).
 
 ## 6. Edge Cases and Limitations
 
