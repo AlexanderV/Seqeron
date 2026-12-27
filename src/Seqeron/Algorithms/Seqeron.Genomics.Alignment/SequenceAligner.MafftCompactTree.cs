@@ -22,8 +22,11 @@ public static partial class SequenceAligner
         /// <summary><c>maxdistmtxsize</c>: the limit of RAM of <c>compact</c> (bytes).</summary>
         private double _maxDistMtxSize = 10.0 * 1000 * 1000 * 1000;
 
+        /// <summary>The bytes of a block of glibc that was asked for <paramref name="bytes"/> (the chunk is rounded up to 16 and keeps 8 bytes for itself): what a program may write without damaging its heap.</summary>
+        private static int MallocUsable(int bytes) => Math.Max(32, (bytes + 8 + 15) & ~15) - 8;
+
         /// <summary>The UB of the program that the port cannot copy: it reads memory that does not belong to the data (the reason is the message).</summary>
-        private static NotSupportedException UndefinedBehaviour(string what) => new("The program has undefined behaviour here and its result is not reproducible: " + what);
+        internal static NotSupportedException UndefinedBehaviour(string what) => new("The program has undefined behaviour here and its result is not reproducible: " + what);
 
         // -------------------------------------------------------------------- scanf and fgets as the programs use them
 
@@ -120,6 +123,17 @@ public static partial class SequenceAligner
                 SkipSpace();
                 int start = _pos;
                 while (More && Peek is not (' ' or '\t' or '\n' or '\r' or '\v' or '\f'))
+                    _pos++;
+                value = _s[start.._pos];
+                return value.Length > 0;
+            }
+
+            /// <summary><c>%3s</c> and its like: at most <paramref name="max"/> characters of the next word; the rest of the word is left for the next conversion.</summary>
+            internal bool Word(int max, out string value)
+            {
+                SkipSpace();
+                int start = _pos;
+                while (More && _pos - start < max && Peek is not (' ' or '\t' or '\n' or '\r' or '\v' or '\f'))
                     _pos++;
                 value = _s[start.._pos];
                 return value.Length > 0;
@@ -370,8 +384,8 @@ public static partial class SequenceAligner
                 Report("loadtree.\n");
                 return ('l', seed, npick, limitram);
             }
-            if (line.Length > 99)
-                throw UndefinedBehaviour("the first line of _guidetree is longer than 98 characters: fgets( string, 999, fp ) overflows the buffer string[100] and the program aborts with a message that names a process id");
+            if (line.Length > 99) // fgets( string, 999, fp ) into string[100]: the fortified fgets aborts the program
+                throw new MafftCrashException(_isTbfast ? "tbfast" : "disttbfast", "*** buffer overflow detected ***: terminated\n", "Aborted");
             string str = line;
             if (str.StartsWith("shuffle", StringComparison.Ordinal))
             {
@@ -479,8 +493,10 @@ public static partial class SequenceAligner
         {
             var sb = new StringBuilder();
             Report("nseq = " + nseq.ToString(CultureInfo.InvariantCulture) + ", nlenmax=" + _nlenmax.ToString(CultureInfo.InvariantCulture) + ", seed=" + seed.ToString(CultureInfo.InvariantCulture) + "\n");
-            if (npick > nseq)
-                throw UndefinedBehaviour("more sequences are picked than there are: the program reads the list of sequences beyond its end");
+            // the list of sequences is calloc( nseq, sizeof( int ) ): the picks behind it read the rest of its block, which is zero (the first sequence); behind the block they read the header of the next one
+            int usable = MallocUsable(4 * nseq) / 4;
+            if (npick > usable)
+                throw UndefinedBehaviour("more sequences are picked than the block of the list holds: the program reads what its heap has behind it (installed mafft 7.505: a segmentation fault in most runs)");
             var rand = new GlibcRandom(unchecked((uint)seed));
             var slist = new int[nseq];
             for (int i = 0; i < nseq; i++)
@@ -488,8 +504,8 @@ public static partial class SequenceAligner
             StringShuffle(slist, nseq, rand);
             var pickseq = new string[npick];
             for (int i = 0; i < npick; i++)
-                pickseq[i] = seq[slist[i]].Replace("-", "");
-            if (_nlenmax % 16 == 8 && pickseq.Any(x => x.Length == _nlenmax))
+                pickseq[i] = seq[i < nseq ? slist[i] : 0].Replace("-", "");
+            if (MafftTableHeap.Chunk(_nlenmax) - 8 == _nlenmax && pickseq.Any(x => x.Length == _nlenmax))
                 throw UndefinedBehaviour("the program writes the terminating NUL of a picked sequence of the longest length one byte behind its buffer (calloc( nlenmax )): the next block of the heap is damaged and the program may abort with a message that names a process id");
             double scoreav = 0.0, scoreav2 = 0.0;
             int npair = npick * (npick - 1) / 2;
@@ -557,7 +573,7 @@ public static partial class SequenceAligner
         }
 
         /// <summary><c>loadtree</c> (<c>--treein</c>): the tree of <c>_guidetree</c> (one line per node: two sequence numbers and two branch lengths); the groups keep their full membership.</summary>
-        private void LoadTree(int nseq, int[][] topol0, int[][] topol1, double[][] len, Treedep[] dep, bool treeout, IReadOnlyList<string> names)
+        private void LoadTree(string program, int nseq, int[][] topol0, int[][] topol1, double[][] len, Treedep[] dep, bool treeout, IReadOnlyList<string> names)
         {
             Report("Loading a tree\n");
             var fp = new FgetsReader(GuideTreeText);
@@ -576,6 +592,12 @@ public static partial class SequenceAligner
                 nmemar[i] = 1;
             }
             next[nseq - 1] = -1;
+            bool sizeWordWritten = false;
+            // "0 1": the chain of the groups writes a pointer in front of its block, into the two entries of hist from here on
+            int overwritten = (int)((MafftTableHeap.Chunk(4L * nseq) - 24) / 4);
+            bool histOverwritten = false;
+            // hist[-1] / nmemar[-1] after a "0 y" line: the members of the node it made (node 0 has the two of the first line) and the count that the next one asks a block for
+            int zeroMembers = 2, zeroCount = 0;
             Report("\n");
             for (int k = 0; k < nseq - 1; k++)
             {
@@ -593,7 +615,28 @@ public static partial class SequenceAligner
                 if (len[k][1] < 0.0)
                     len[k][1] = 0.0;
                 if (im < 0)
-                    throw UndefinedBehaviour("a node names the sequence 0: the program reads hist[-1]");
+                {
+                    // "0 y": hist[-1] is the upper half of the size word of its block (zero). In the first line it makes node 0 its own child, and with --treeout tree[-1] is the size word of the
+                    // array of names taken for a string: the program is killed here. In a later line nothing that the next lines test is changed; hist[im] = k writes into the size word, and
+                    // free(hist) behind the loop stops the program
+                    if (k == 0 || tree != null)
+                        throw new MafftCrashException(program);
+                    // topol[k][0] is asked for one more than nmemar[-1] ints and takes the members of the node of hist[-1] and the end mark
+                    if ((sizeWordWritten ? zeroMembers + 1 : 3) * 4L > MafftTableHeap.Chunk((zeroCount + 1) * 4L) - 8)
+                        throw UndefinedBehaviour("a second node that names the sequence 0 copies more members than its block holds: the program damages its heap, and which of glibc's messages stops it "
+                            + "depends on the other blocks");
+                    zeroMembers = (sizeWordWritten ? zeroMembers : 2) + nmemar[jm];
+                    zeroCount += nmemar[jm];
+                    sizeWordWritten = true;
+                    histOverwritten |= jm == 0;
+                    continue;
+                }
+
+                // an entry of hist that may hold half of a pointer: the program is killed if hist lies in front of the chain's block, and not otherwise (glibc's free lists decide)
+                if (histOverwritten && (im == overwritten || im == overwritten + 1 || jm == overwritten || jm == overwritten + 1))
+                    throw UndefinedBehaviour("after a node \"0 1\" a later node names a sequence whose entry of hist a pointer may have overwritten: whether it did depends on the free blocks of glibc's heap");
+                if (tree != null && (tree[im] == null || tree[jm] == null))
+                    throw new MafftCrashException(program); // strlen(NULL): a node that an earlier line has absorbed
                 int prevnode = hist[im];
                 dep[k].Child0 = prevnode;
                 int nmemim = nmemar[im];
@@ -619,6 +662,9 @@ public static partial class SequenceAligner
                 height[im] += len[k][0];
                 dep[k].DistFromTip = height[im];
             }
+
+            if (sizeWordWritten)
+                throw new MafftCrashException(program, "double free or corruption (out)\n", "Aborted");
             if (tree != null)
                 TreeFile = treetmp + ";\n#by loadtree\n";
         }

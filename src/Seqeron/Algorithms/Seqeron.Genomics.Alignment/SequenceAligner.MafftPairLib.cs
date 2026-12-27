@@ -29,6 +29,9 @@ public static partial class SequenceAligner
         internal double FastaThreshold;
         internal int OutputHat23;
 
+        /// <summary>The stop of <c>arguments()</c> of <c>pairlocalalign</c> inside <c>tbfast</c>: it happens when <c>tbfast</c> calls the pair stage, after its own messages.</summary>
+        internal MafftProgramFailureException? ArgumentFailure;
+
         /// <summary><c>arguments()</c> of <c>pairlocalalign.c</c> for the options the script <c>mafft</c> passes in <c>tbfast _ ... _</c>.</summary>
         internal static MafftGlobals ParsePairlocalalign(IReadOnlyList<string> argv)
         {
@@ -36,7 +39,8 @@ public static partial class SequenceAligner
             g.PenaltyShiftFactor = 1000.0;
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -45,12 +49,12 @@ public static partial class SequenceAligner
                     char c = a[ci];
                     switch (c)
                     {
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'O': g.PpenaltyOp = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'E': g.PpenaltyExGenaf = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'O': g.PpenaltyOp = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'E': g.PpenaltyExGenaf = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -73,10 +77,19 @@ public static partial class SequenceAligner
                         case 'A': g.Alg = 'A'; break;
                         case 'Z': g.UseNaiveScore = true; break;
                         case ':': g.NWildcard = 1; break;
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of pairlocalalign is not available in this port.");
+                        case 's' or 'G' or 'B' or 'T' or 'H': g.Alg = c; break;
+                        case 'd': g.Report("whereispairalign = " + Next() + "\n"); rest = true; break;
+                        case 'p': g.Report("laraparams = " + Next() + "\n"); rest = true; break;
+                        case 'o':
+                            g.FoldalignOptions = string.Concat(g.FoldalignOptions, " ", Next());
+                            g.Report("foldalignopt = " + g.FoldalignOptions + "\n");
+                            rest = true;
+                            break;
+                        default: g.IllegalOption(c, PairlocalalignLetters, "pairlocalalign"); illegal = true; break;
                     }
                 }
             }
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "pairlocalalign options: Check source file !\n");
             return g;
         }
 
@@ -87,11 +100,13 @@ public static partial class SequenceAligner
         internal static MafftGlobals ParseTbfast(IReadOnlyList<string> argv)
         {
             var g = new MafftGlobals { Nthread = 1, Ppenalty = NotSpecified, PpenaltyEx = NotSpecified, Poffset = NotSpecified, PpenaltyDist = NotSpecified, KimuraR = NotSpecified, PamN = NotSpecified, Alg = 'A', Outgap = 1 };
+            g.ArgumentCount = argv.Count + 1; // argc: the name of the program and its words
             g.PenaltyShiftFactor = 1000.0;
             g.MinimumWeight = 0.00001;
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : throw new ArgumentException("A MAFFT option is missing its argument.");
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -100,11 +115,11 @@ public static partial class SequenceAligner
                     char c = a[ci];
                     switch (c)
                     {
-                        case 'V': g.PpenaltyDist = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'V': g.PpenaltyDist = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -146,15 +161,17 @@ public static partial class SequenceAligner
                         case '@': g.Alg = 'd'; break;
                         case 'r': g.ConsweightRna = CAtof(Next()); g.RnaKozo = true; rest = true; break;
                         case 'c': g.ConsweightMulti = CAtof(Next()); rest = true; break;
-                        case 'o': g.RnaPpenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'e': g.RnaPthr = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'o': g.RnaPpenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'e': g.RnaPthr = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'R': g.RnaAlifold = true; g.Fmodel = 1; break; // tbfast.c: "case 'R':" falls through into "case 'a':"
                         case '+': g.OutputHat23 = CAtoi(Next()); g.Report("outputhat23=" + g.OutputHat23.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of tbfast is not available in this port.");
+                        default: g.IllegalOption(c, TbfastLetters, "tbfast"); illegal = true; break;
                     }
                 }
             }
             if (g.FastaThreshold < 0.0001)
                 g.Constraint = 0;
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "argc=" + (illegal ? -1 : argv.Count - k).ToString(CultureInfo.InvariantCulture) + ", tbfast options: Check source file !\n");
             return g;
         }
     }
@@ -177,8 +194,10 @@ public static partial class SequenceAligner
         /// <c>pairlocalalign</c> as <c>tbfast</c> calls it (<c>pairlocalalign( njob, nlenmax, name, seq, iscore, localhomtable, ...)</c>): the pairwise alignment of every pair of sequences, the distance of every pair
         /// (<c>iscore[i][j - i]</c>) and the ungapped blocks of the alignments (<c>localhomtable[i][j - i]</c>). The messages go to <see cref="MafftGlobals.Log"/>.
         /// </summary>
-        internal (double[][] Iscore, MafftLocalHom[][] LocalHom) PairLocalAlign(string[] seq, double[][]? expdist = null)
+        internal (double[][] Iscore, MafftLocalHom[][] LocalHom) PairLocalAlign(string[] seq, double[][]? expdist = null, bool standalone = false)
         {
+            if (G.ArgumentFailure is { } stop)
+                throw new MafftProgramFailureException(stop.Text, stop.ExitCode);
             int njob = seq.Length;
             G.Constants(seq);
             var bseq = new string[njob];
@@ -219,6 +238,8 @@ public static partial class SequenceAligner
             for (int i = 0; i < njob; i++)
                 iscore[i] = new double[njob - i];
             Report("All-to-all alignment.\n");
+            if (IsProgramAlgorithm(G.Alg))
+                PreparePairProgram(bseq);
             var selfscore = new double[njob];
             for (int i = 0; i < njob; i++)
             {
@@ -227,7 +248,7 @@ public static partial class SequenceAligner
                     s += G.AminoDis[c][c];
                 selfscore[i] = s;
             }
-            if (G.Alg is not ('A' or 'L' or 'N'))
+            if (G.Alg is not ('A' or 'L' or 'N') && !IsProgramAlgorithm(G.Alg))
                 throw new NotSupportedException("The pair library of this alignment method is not available in this port.");
             for (int i = 0; i < njob - 1; i++)
             {
@@ -249,12 +270,19 @@ public static partial class SequenceAligner
                         iscore[i][j - i] = 3.0;
                         continue;
                     }
+                    // the threads of pairalign (-C n with n > 0) have no case for FOLDALIGN and LaRA (it is inside "#if 0"): the first pair ends the program
+                    if (G.Nthread > 0 && G.Alg is 'H' or 'B' or 'T')
+                        throw new MafftProgramFailureException("\n\nERROR IN SOURCE FILE\n\n\n");
                     var m1 = new[] { bseq[i] };
                     var m2 = new[] { bseq[j] };
                     int tx = thereisx[i] + thereisx[j];
                     double pscore;
                     int off1 = 0, off2 = 0;
-                    if (G.Alg == 'A')
+                    if (IsProgramAlgorithm(G.Alg))
+                    {
+                        pscore = AlignByProgram(i, j, ref m1[0], ref m2[0], out off1, out off2);
+                    }
+                    else if (G.Alg == 'A')
                     {
                         if (G.UseNaiveScore)
                         {
@@ -318,7 +346,11 @@ public static partial class SequenceAligner
                     if (m1[0].Length != 0 && m2[0].Length != 0)
                     {
                         if (G.StoreLocalhom != 0)
-                            PutLocalHom2(m1[0], m2[0], localhom[i][j - i], off1, off2);
+                        {
+                            if (G.Alg == 'H' && i > 0 && j >= njob - i)
+                                throw FoldalignHeapOverflow(i, j, njob);
+                            PutLocalHom2(m1[0], m2[0], localhom[i][j - i], off1, off2, unitScore: G.Alg == 'H');
+                        }
                         pscore = Score2Dist(pscore, selfscore[i], selfscore[j]);
                     }
                     else
@@ -328,7 +360,9 @@ public static partial class SequenceAligner
                     iscore[i][j - i] = pscore;
                 }
             }
-            Report("tbfast-pair (" + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
+            if (standalone && G.StoreLocalhom != 0)
+                Report("\n\n##### writing hat3\n");
+            Report((standalone ? "pairlocalalign (" : "tbfast-pair (") + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
                 + G.Nthread.ToString(CultureInfo.InvariantCulture) + " thread(s)\n\n");
             return (iscore, localhom);
         }
@@ -727,7 +761,8 @@ public static partial class SequenceAligner
         }
 
         /// <summary><c>putlocalhom2</c> (<c>io.c</c>, <c>divpairscore</c> 0): the ungapped runs of the aligned pair become blocks; every block gets the mean score per aligned column of all blocks (<c>opt</c>).</summary>
-        internal void PutLocalHom2(string al1, string al2, MafftLocalHom head, int off1, int off2, char korh = 'h')
+        /// <remarks><paramref name="unitScore"/>: <c>putlocalhom_ext</c> (FOLDALIGN), the same blocks with the score 600 (5.8) each.</remarks>
+        internal void PutLocalHom2(string al1, string al2, MafftLocalHom head, int off1, int off2, char korh = 'h', bool unitScore = false)
         {
             var tmppt = head;
             int pos1 = off1, pos2 = off2, start1 = 0, start2 = 0, end1, end2;
@@ -794,7 +829,9 @@ public static partial class SequenceAligner
             for (tmppt = head; tmppt != null; tmppt = tmppt.Next)
             {
                 tmppt.Overlapaa = sumoverlap;
-                if (tmppt.Overlapaa > 0)
+                if (unitScore)
+                    tmppt.Opt = (double)600 * 5.8 / 600;
+                else if (tmppt.Overlapaa > 0)
                     tmppt.Opt = (double)isumscore * 5.8 / (600 * sumoverlap);
                 else
                     tmppt.Opt = -1.0;
@@ -802,6 +839,16 @@ public static partial class SequenceAligner
         }
 
         // -------------------------------------------------------------------- mltaln9.c: the importance of the blocks and the match matrix of a pair of groups
+
+        /// <summary>The positions <paramref name="start"/>..<paramref name="end"/> of a block get <paramref name="value"/>. A block that leaves the vector (dndblast makes such blocks from the lines of the hit before when a query has no
+        /// hit) makes the program write beside it: it is killed, or goes on with a damaged heap.</summary>
+        private static void AddImportance(double[] importance, int start, int end, double value)
+        {
+            if (start <= end && (start < 0 || end >= importance.Length))
+                throw UndefinedBehaviour("a block of the pair library lies outside the arrays of the alignment: the program writes beside them");
+            for (int pos = start; pos <= end; pos++)
+                importance[pos] += value;
+        }
 
         /// <summary><c>calcimportance_half</c>: the importance of every block = the mean over its residues of the weighted number of sequences that have a block there, times the score of the block (the two sequences' values averaged).</summary>
         private static void CalcImportanceHalf(int nseq, double[] eff, string[] seq, MafftLocalHom[][] localhom, int alloclen)
@@ -833,8 +880,7 @@ public static partial class SequenceAligner
                         {
                             if (t.Opt == -1)
                                 continue;
-                            for (int pos = t.Start1; pos <= t.End1; pos++)
-                                importance[pos] += ieff[j];
+                            AddImportance(importance, t.Start1, t.End1, ieff[j]);
                         }
                     }
                     else
@@ -843,8 +889,7 @@ public static partial class SequenceAligner
                         {
                             if (t.Opt == -1)
                                 continue;
-                            for (int pos = t.Start2; pos <= t.End2; pos++)
-                                importance[pos] += ieff[j];
+                            AddImportance(importance, t.Start2, t.End2, ieff[j]);
                         }
                     }
                 }
@@ -1053,7 +1098,8 @@ public static partial class SequenceAligner
                         MoveReg(seq1[i], seq2[j], t, swap, out int start1, out int start2, out int end1, out int end2);
                         int k1 = start1, k2 = start2;
                         string s1 = seq1[i], s2 = seq2[j];
-                        while (k1 < s1.Length && k2 < s2.Length)
+                        // a position -1 is that of an empty sequence: the program reads the byte before it, the zero top byte of the size of its heap block, and stops
+                        while (k1 >= 0 && k2 >= 0 && k1 < s1.Length && k2 < s2.Length)
                         {
                             char c1 = s1[k1], c2 = s2[k2];
                             if (c1 != '-' && c2 != '-')
@@ -1235,7 +1281,7 @@ public static partial class SequenceAligner
                 skip[i] = MakeSkipTable(seq[i]);
             var selfscore = new int[njob];
             for (int i = 0; i < njob; i++)
-                selfscore[i] = (int)NaivePairScoreFast(seq[i], seq[i], skip[i], skip[i], G.PenaltyDist);
+                selfscore[i] = MafftGlobals.CInt(NaivePairScoreFast(seq[i], seq[i], skip[i], skip[i], G.PenaltyDist));
             var iscore = new double[njob][];
             for (int i = 0; i < njob; i++)
                 iscore[i] = new double[njob - i];
@@ -1297,8 +1343,6 @@ public static partial class SequenceAligner
                 }
                 else if (treein == 'n')
                 {
-                    if (nodePair == null)
-                        throw UndefinedBehaviour("the guide tree file says nodepair: the program reads the directory hat3dir that nodepair writes, and it does not exist (segmentation fault, process id in the message)");
                     _compactTree = 3;
                     treein = '\0';
                     G.UseFft = false;
@@ -1312,7 +1356,7 @@ public static partial class SequenceAligner
                 return new Result(Array.Empty<string>(), Array.Empty<int>());
             }
             Report(StackSizeText(njob));
-            MafftSubalignments? merge = G.Subalignment ? ReadSubalignmentsTable(njob) : null;
+            MafftSubalignments? merge = G.Subalignment ? ReadSubalignmentsTable(njob, MafftTableHeap.Tbfast(G.ArgumentCount)) : null;
             var topol0 = new int[njob][];
             var topol1 = new int[njob][];
             var len = new double[njob][];
@@ -1322,7 +1366,7 @@ public static partial class SequenceAligner
             double[][]? expdist = null;
             if (treein != '\0')
             {
-                LoadTree(njob, topol0, topol1, len, dep, G.TreeOut != 0, names ?? DefaultNames(njob));
+                LoadTree("tbfast", njob, topol0, topol1, len, dep, G.TreeOut != 0, names ?? DefaultNames(njob));
                 Report("\ndone.\n\n");
                 if (pairG != null && G.SpecificityConsideration > 0.0)
                 {
@@ -1370,6 +1414,8 @@ public static partial class SequenceAligner
                     for (int i = 0; i < njob; i++)
                         zero[i] = new double[njob - i];
                     DistFile = WriteHat2(zero, fileNames);
+                    if (hat2Text != null)
+                        hat2Text = DistFile; // the file that the program loads below is the one it has just written over
                 }
             }
             else if (_compactTree == 3)
@@ -1408,7 +1454,7 @@ public static partial class SequenceAligner
                 pairG.RnaPthr = G.RnaPthr;
                 pairG.ConsweightMulti = G.ConsweightMulti;
                 pairG.Common = G.Common; // one process: tbfast calls pairlocalalign itself, the trace-back matrices are shared
-                var pairRun = new MafftRun(pairG) { _njob = njob, _nlenmax = _nlenmax };
+                var pairRun = new MafftRun(pairG) { _njob = njob, _nlenmax = _nlenmax, Hat4Text = Hat4Text, PairProgram = PairProgram };
                 (double[][] Iscore, MafftLocalHom[][] LocalHom) pairResult;
                 try
                 {
@@ -1469,6 +1515,7 @@ public static partial class SequenceAligner
                     localhom = null!;
                 }
             }
+            G.SecondMatrixLoad = pairG != null;
             G.Constants(seq);
             Report("Gap Penalty = " + MafftGlobals.F((double)G.Ppenalty / 1000, 5, 2, true) + ", " + MafftGlobals.F((double)G.PpenaltyEx / 1000, 5, 2, true) + ", " + MafftGlobals.F((double)G.Poffset / 1000, 5, 2, true) + "\n");
             if (G.DistOut != 0 && G.TreeOut == 0 && G.NoAlign != 0)
@@ -1497,6 +1544,12 @@ public static partial class SequenceAligner
                         Report("\nwriting hat2 (2)\n");
                         DistFile = WriteHat2(iscore, fileNames);
                     }
+                }
+                else if (pairG == null)
+                {
+                    // the tbfast after nodepair that has lost its "-U": no file hat2 was written
+                    Report("Loading 'hat2' ... ");
+                    throw new MafftProgramFailureException("Make hat2.\n");
                 }
 
                 double[][]? iscoreKozo = null;
@@ -1544,13 +1597,15 @@ public static partial class SequenceAligner
             {
                 // treein_bin: the tree that nodepair wrote
                 Report("tbutree = 1, compacttree = 3\n");
+                if (nodePair == null) // the guide tree file says nodepair: the program reads hat3dir/tree, which only nodepair writes (fopen gives NULL)
+                    throw new MafftCrashException("tbfast");
                 double[][]? iscoreKozo3 = null;
                 if (nkozo > 0)
                 {
                     // the distances between the seeds: the dynamic program without the alignment on the rows of the seed alignments (gaps included); the program prints every pair
                     var selfscore = new int[njob];
                     for (int i = 0; i < njob; i++)
-                        selfscore[i] = kozo[i] ? (int)NaivePairScore11(seq[i], seq[i], 0) : -1;
+                        selfscore[i] = kozo[i] ? MafftGlobals.CInt(NaivePairScore11(seq[i], seq[i], 0)) : -1;
                     iscoreKozo3 = new double[nkozo][];
                     for (int i = 0; i < nkozo; i++)
                         iscoreKozo3[i] = new double[nkozo - i];
@@ -1596,9 +1651,10 @@ public static partial class SequenceAligner
                 Report("\ndone.\n\n");
             }
             var tree = new GuideTree(topol0, topol1, dep, len);
-            int[] order = tree.Order(njob - 2, 2);
+            var order = new int[njob];
+            WriteOrder(tree.Order(njob - 2, 2), order);
             if (G.TreeOut != 0 && G.NoAlign != 0)
-                return NoAlignResult(seq, njob, "tbfast");
+                return NoAlignResult(seq, njob, "tbfast", order);
             double[] eff = new double[njob];
             if (G.Tbrweight != 0)
             {
@@ -1647,7 +1703,7 @@ public static partial class SequenceAligner
                 for (int i = 0; i < njob; i++)
                     bseq[i] = seq[i].Replace("-", "");
             }
-            if (G.RnaKozo)
+            if (G.RnaKozo && !G.RnaAlifold)
                 LoadHat4(bseq);
             int alloclen = _nlenmax * 2 + 1;
             Report("Progressive alignment ... \n");
@@ -1656,8 +1712,9 @@ public static partial class SequenceAligner
             TreeBase(bseq, tree, eff, ref alloclen, localhom, tbfast: G.Constraint == 0, add: addState, nodePair: _compactTree == 3 ? nodePair : null, effarrKozo: effKozo, seedHom: seedHom, nseed: nseed, threadsTb: threadsTb);
             Report("\ndone.\n");
             var (deletedRuns, deleteMap, newNames, ndeleted) = KeepLength(njob, seq, bseq, originalGaps, addbk, fileNames);
-            if (G.SpScoreOut != 0)
-                throw UndefinedBehaviour("tbfast with -S (--scoreout with a pair library, --hybridpair, --seed ...: every run of tbfast): sumofpairsscore runs after freeconstants() and reads a table that the program has released (valgrind: 'Invalid read of size 8', address 0x308 = NULL + 97 * 8; the program ends with a segmentation fault whose message names a process id)");
+            // --scoreout: sumofpairsscore runs after freeconstants() has released the table of scores (the pointer is NULL), so the first column with a letter in both rows of a pair kills the program
+            if (G.SpScoreOut != 0 && !ReportSumOfPairs(bseq, tableReleased: true))
+                throw new MafftCrashException("tbfast");
             Report("tbfast (" + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
                 + Math.Max(G.Nthread, 1).ToString(CultureInfo.InvariantCulture) + " thread(s)\n\n");
             if (ndeleted > 0)
@@ -1665,7 +1722,7 @@ public static partial class SequenceAligner
                 Report("\nTo keep the alignment length, " + ndeleted.ToString(CultureInfo.InvariantCulture) + " letters were DELETED.\n");
                 Report(G.MapOut != 0 ? "The deleted letters are shown in the (filename).map file.\n" : "To know the positions of deleted letters, rerun the same command with the --mapout option.\n");
             }
-            return new Result(bseq, order) { Deleted = deletedRuns, DeleteMap = deleteMap, NewNames = newNames };
+            return new Result(bseq, order) { Deleted = deletedRuns, DeleteMap = deleteMap, NewNames = newNames, OrderOutOfRange = Array.IndexOf(order, -1) >= 0 };
         }
     }
 

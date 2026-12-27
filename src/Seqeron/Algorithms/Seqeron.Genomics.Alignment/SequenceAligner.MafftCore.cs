@@ -37,6 +37,7 @@ public static partial class SequenceAligner
                     }
                 }
             }
+            g.EndOfArguments(argv.Count - k, "options: Check source file !\n");
             return g;
         }
     }
@@ -73,8 +74,6 @@ public static partial class SequenceAligner
                 return (Array.Empty<string>(), Array.Empty<string>());
             }
             int nlenmax;
-            if (G.FftWinSize < 0)
-                throw new NotSupportedException("--corewin with a negative window: the program writes outside its arrays.");
             var seq = (string[])rows.Clone();
             if (G.Dorp == '\0')
                 G.Dorp = GuessNucleotideFromRows(rows) ? 'd' : 'p';
@@ -120,6 +119,12 @@ public static partial class SequenceAligner
             var eff = new double[njob];
             CountEffSimpleFull(njob, topol, len, eff);
             int winsize = G.FftWinSize;
+            if (winsize < 0)
+            {
+                // the columns of dashes in front of a row are written by while( m-- ) with m = winsize: it runs until setcore is killed (after writes before its arrays). The script does not test the status: the output is empty
+                Report(ShellSegmentationFault("\"$prefix/setcore\" -w $corewin -i $corethr $coreext < pre > pre2"));
+                return (Array.Empty<string>(), Array.Empty<string>());
+            }
             var gapc = new double[Math.Max(nlenmax, winsize) + 1];
             for (int i = 0; i < nlenmax; i++)
             {

@@ -23,7 +23,8 @@ public static partial class SequenceAligner
             var g = new MafftGlobals { Nthread = 1, Ppenalty = NotSpecified, PpenaltyEx = NotSpecified, Poffset = NotSpecified, PpenaltyDist = NotSpecified, KimuraR = 2, PamN = 200, Alg = 'm' };
             int k = 0;
             string Next() => k < argv.Count ? argv[k++] : "";
-            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-')
+            bool illegal = false;
+            while (k < argv.Count && argv[k].Length > 0 && argv[k][0] == '-' && !illegal)
             {
                 string a = argv[k++];
                 bool rest = false;
@@ -35,9 +36,9 @@ public static partial class SequenceAligner
                         case 'i': g.Report("inputfile = " + Next() + "\n"); rest = true; break;
                         case 'I': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Nadd.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'C': g.Nthread = CAtoi(Next()); g.Report("nthread = " + g.Nthread.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 't': g.ThresholdToRev = CAtof(Next()); g.Report("thresholdtorev = " + g.ThresholdToRev.ToString("F6", CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -54,10 +55,13 @@ public static partial class SequenceAligner
                         case 'D': g.Dorp = 'd'; break;
                         case 'P': g.Dorp = 'p'; break;
                         default:
-                            throw new NotSupportedException($"The MAFFT option -{c} of makedirectionlist is not available in this port.");
+                            g.IllegalOption(c, "iICfghkjtorcdFaSMmGDP", "makedirectionlist");
+                            illegal = true;
+                            break;
                     }
                 }
             }
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             return g;
         }
     }
@@ -163,7 +167,7 @@ public static partial class SequenceAligner
         {
             int njob = rows.Count;
             int nadd = G.Nadd;
-            int nlenmax = rows.Max(r => r.Length);
+            int nlenmax = rows.Select(r => r.Length).DefaultIfEmpty(0).Max(); // no sequence: "Not necessary!" (the type is then protein)
             _njob = njob;
             _nlenmax = nlenmax;
             char dorp = MafftEngine.GuessNucleotide(rows, new MafftOptions()) ? 'd' : 'p';
@@ -256,9 +260,11 @@ public static partial class SequenceAligner
                             break;
                         string s = seq[istart + j];
                         string rev = SReverse(s);
-                        res[j] = L__align11(G.NDisConsweightMulti, 0.0, new[] { s }, new[] { s }, nlenmax * 2, false, out _, out _);
-                        res[j] -= L__align11(G.NDisConsweightMulti, 0.0, new[] { s }, new[] { rev }, nlenmax * 2, false, out _, out _);
+                        res[j] = DirectionScore(s, s);
+                        res[j] -= DirectionScore(s, rev);
                     }
+
+                    FreeDirectionScore();
                 }
                 else
                 {
@@ -332,13 +338,18 @@ public static partial class SequenceAligner
                     Report(G.Nthread > 0 ? " " + i.ToString(CultureInfo.InvariantCulture) + " / " + njob.ToString(CultureInfo.InvariantCulture) + " (" + G.Nthread.ToString(CultureInfo.InvariantCulture) + " threads)   \r" : " " + i.ToString(CultureInfo.InvariantCulture) + " / " + njob.ToString(CultureInfo.InvariantCulture) + "   \r");
                 for (int j = 0; j < iend; j++)
                 {
-                    resf[j] = dodp ? (int)L__align11(G.NDisConsweightMulti, 0.0, new[] { fwd }, new[] { seq[map[j]] }, nlenmax * 2, false, out _, out _) : ShortCommon(table1!, spointt[map[j]], maxl, tsize);
+                    resf[j] = dodp ? (int)DirectionScore(fwd, seq[map[j]]) : ShortCommon(table1!, spointt[map[j]], maxl, tsize);
                 }
 
+                if (dodp)
+                    FreeDirectionScore(); // every directionthread ends with L__align11_noalign( NULL )
                 for (int j = 0; j < iend; j++)
                 {
-                    resr[j] = dodp ? (int)L__align11(G.NDisConsweightMulti, 0.0, new[] { revseq }, new[] { seq[map[j]] }, nlenmax * 2, false, out _, out _) : ShortCommon(table1Rev!, spointt[map[j]], maxl, tsize);
+                    resr[j] = dodp ? (int)DirectionScore(revseq, seq[map[j]]) : ShortCommon(table1Rev!, spointt[map[j]], maxl, tsize);
                 }
+
+                if (dodp)
+                    FreeDirectionScore();
 
                 double resForward, resReverse;
                 char mode = G.DirectionMode;
@@ -416,6 +427,36 @@ public static partial class SequenceAligner
             return new DirectionList(name, 0);
         }
 
+        // the static arrays of L__align11_noalign: whether they are there, and the lengths they are made for
+        private bool _directionArrays;
+        private int _directionLength1, _directionLength2;
+
+        /// <summary><c>L__align11_noalign</c> of <c>makedirectionlist -d</c>. The arrays are made when a sequence is longer than what they are made for; for two sequences without residues
+        /// at a time when there are none, the program writes to NULL and is killed.</summary>
+        private double DirectionScore(string a, string b)
+        {
+            if (a.Length > _directionLength1 || b.Length > _directionLength2)
+            {
+                _directionLength1 = Math.Max((int)(1.3 * a.Length), _directionLength1);
+                _directionLength2 = Math.Max((int)(1.3 * b.Length), _directionLength2);
+                _directionArrays = true;
+            }
+            else if (!_directionArrays)
+                throw new MafftCrashException("makedirectionlist");
+
+            return L__align11(G.NDisConsweightMulti, 0.0, new[] { a }, new[] { b }, Math.Max(a.Length, b.Length) * 2 + 2, false, out _, out _);
+        }
+
+        /// <summary><c>L__align11_noalign( NULL )</c>: frees the arrays only when both lengths are above 0.</summary>
+        private void FreeDirectionScore()
+        {
+            if (_directionLength1 > 0 && _directionLength2 > 0)
+            {
+                _directionArrays = false;
+                _directionLength1 = _directionLength2 = 0;
+            }
+        }
+
         private static double BestTwoMean(int[] r, int iend)
         {
             int mres = 0, mres2 = 0;
@@ -450,8 +491,8 @@ public static partial class SequenceAligner
             Report("inputfile = " + (originalFile ? "orig" : "infile") + "\n");
             Report("subalignment = " + (subalignment ? 1 : 0).ToString(CultureInfo.InvariantCulture) + "\n");
             Report("subalignmentoffset = " + (subalignment ? G.SubalignmentOffset : 0).ToString(CultureInfo.InvariantCulture) + "\n");
-            int nlenmax = rows.Max(r => r.Length);
-            int nlenmin = rows.Min(r => r.Length);
+            int nlenmax = rows.Select(r => r.Length).DefaultIfEmpty(0).Max(); // no sequence: "Not necessary!" (the type is then protein)
+            int nlenmin = rows.Select(r => r.Length).DefaultIfEmpty(99999999).Min(); // the initial minimum of countlen
             char dorp = MafftEngine.GuessNucleotide(rows, new MafftOptions()) ? 'd' : 'p';
             Report(njob.ToString(CultureInfo.InvariantCulture) + " x " + nlenmax.ToString(CultureInfo.InvariantCulture) + " - " + nlenmin.ToString(CultureInfo.InvariantCulture) + " " + dorp + "\n");
             var seq = rows.ToArray();
@@ -483,7 +524,7 @@ public static partial class SequenceAligner
 
             if (subalignment)
             {
-                var sub = ReadSubalignmentsTable(njob);
+                var sub = ReadSubalignmentsTable(njob, MafftTableHeap.SetDirection(njob, nlenmax, directions.Contains('R')));
                 for (int j = 0; j < sub.Groups.Count; j++)
                 {
                     Report("Checking directions of sequences in subalignment" + j.ToString(CultureInfo.InvariantCulture) + "\n");

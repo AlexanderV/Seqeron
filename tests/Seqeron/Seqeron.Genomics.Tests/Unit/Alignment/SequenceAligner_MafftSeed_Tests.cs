@@ -154,16 +154,24 @@ public class SequenceAligner_MafftSeed_Tests
         Assert.That(r.Stderr, Does.EndWith("Gap Penalty = -1.53, +0.00, +0.00\n\ntuplesize must be 6 for aa sequence\n"));
     }
 
+    /// <summary>
+    /// <c>readlocalhomtable2_half</c> keeps the variables of the line before where <c>sscanf</c> stops early. A first line without any number leaves i and j unset (valgrind: "Conditional jump or move depends on uninitialised value(s)"); the installed
+    /// tbfast reads them as 0 0 and stops with "Check hat3" (240 of 240 tables of junk first lines, 227 stops and 13 finished runs, equal to the port; B09 WP117). A first line with some of the numbers makes it compute with the stack: refused.
+    /// </summary>
     [Test]
-    public void SeedTable_WithAShortLine_IsRefused()
+    public void SeedTable_WithAShortFirstLine_StopsAsTbfastOrIsRefused()
     {
-        // valgrind on the installed tbfast with hat3 = "x y z": "Conditional jump or move depends on uninitialised value(s)" - readlocalhomtable2_half reads i, j and the kind of a line that sscanf did not fill
         var files = new Dictionary<string, string>
         {
             [SequenceAligner_MafftProgram_Tests.InputName] = ">a\nMKVLAAGIVG\n>b\nMKVLAGIVG\n>c\nMKVIAAGLVG\n",
             ["t.txt"] = "x y z\n",
         };
-        Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--quiet", "--seedtable", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], files));
+        var r = MafftProgram.Run(["--quiet", "--seedtable", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], files);
+        const string Warning = "############################################################################\n# Warning:\n#   Progressive alignment method is incompatible with the --seed option.\n"
+            + "#   Automatically switched to the iterative refinement method.\n#   \n# Also consider using the '--add' option, which is compatible with\n#   the progressive method and FASTER than the '--seed' option.\n"
+            + "#   Usage is:\n#   % mafft --add newSequences existingAlignment > output\n############################################################################\n";
+        Assert.That((r.ExitCode, r.Stdout, r.Stderr), Is.EqualTo((1, "", Warning)));
+        Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--quiet", "--seedtable", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], new Dictionary<string, string>(files) { ["t.txt"] = "0 1\n" }));
     }
 
     [TestCaseSource(nameof(Groups))]

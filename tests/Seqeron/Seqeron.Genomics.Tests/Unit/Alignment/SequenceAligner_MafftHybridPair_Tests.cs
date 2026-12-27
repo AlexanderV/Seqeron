@@ -89,21 +89,34 @@ public class SequenceAligner_MafftHybridPair_Tests
     [TestCase("--scoreout")]
     [TestCase("--localpair", "--scoreout")]
     [TestCase("--globalpair", "--scoreout")]
-    public void ScoreoutWithTbfast_IsRefusedAsTheProgramReadsAReleasedTable(params string[] options)
+    public void ScoreoutWithTbfast_TbfastIsKilledAsInTheInstalledMafft(params string[] options)
     {
-        // installed mafft 7.505-1 (valgrind on tbfast): sumofpairsscore runs after freeconstants(): "Invalid read of size 8", address 0x308 = NULL + 97 * 8, segmentation fault
-        string[] all = options.Contains("--localpair") || options.Contains("--globalpair") ? options : ["--hybridpair", .. options];
-        var ex = Assert.Throws<NotSupportedException>(() => Run(FourProteins, all))!;
-        Assert.That(ex.Message, Does.Contain("freeconstants"));
+        // installed mafft 7.505-1 (valgrind on tbfast): sumofpairsscore runs after freeconstants(): "Invalid read of size 8", address 0x308 = NULL + 97 * 8, segmentation fault; the script exits with status 1
+        bool ownStrategy = options.Contains("--localpair") || options.Contains("--globalpair");
+        var r = Run(FourProteins, ownStrategy ? options : ["--hybridpair", .. options]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.Contain("line 2816: <pid> Segmentation fault      \"$prefix/tbfast\""));
+            Assert.That(r.Stderr, Does.EndWith(ownStrategy
+                ? @"$gop -Q $spfactor -h $aof $param_fft $localparam $algopt $treealg $scoreoutarg $focusarg < infile > /dev/null 2>> ""$progressfile""" + "\n"
+                : @"del -f ""-""$gop -Q $spfactor -h $aof $param_fft $localparam $algopt $treealg $scoreoutarg < infile > /dev/null 2>> ""$progressfile""" + "\n"));
+        });
     }
 
     [TestCase("--thread", "2")]
     [TestCase("--thread", "-1")]
-    public void ThreadsWithoutAddedSequences_AreRefusedAsPairlocalalignReadsAJobThatDoesNotExist(params string[] options)
+    public void ThreadsWithoutAddedSequences_PairlocalalignIsKilledAsInTheInstalledMafft(params string[] options)
     {
-        // installed mafft 7.505-1 (valgrind on pairlocalalign -Y): "Invalid read of size 1", address 0x0 in a thread, segmentation fault
-        var ex = Assert.Throws<NotSupportedException>(() => Run(FourProteins, ["--hybridpair", .. options]))!;
-        Assert.That(ex.Message, Does.Contain("pairlocalalign -Y"));
+        // installed mafft 7.505-1 (valgrind on pairlocalalign -Y): "Invalid read of size 1", address 0x0 in a thread, segmentation fault; the script exits with status 1
+        var r = Run(FourProteins, ["--hybridpair", .. options]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.EndWith(@"/usr/bin/mafft: line 2816: <pid> Segmentation fault      ""$prefix/pairlocalalign"" $addarg -C $numthreads $seqtype $model -g $lexp -f $lgop -Q $spfactor -h $laof -Y < infile > /dev/null 2>> ""$progressfile""" + "\n"));
+        });
     }
 
     [Test]

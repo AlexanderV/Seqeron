@@ -138,7 +138,8 @@ public class SequenceAligner_MafftPartTree_Tests
             Assert.That(SequenceAligner.RunMafft(seqs, o with { PartTree = MafftPartTree.DynamicProgramming }).StandardError, Does.Contain("FFT-NS-DPPartTree-1"));
             Assert.That(SequenceAligner.RunMafft(seqs, o with { Retree = 3, Fft = false }).StandardError, Does.Contain("NW-NS-PartTree-3"));
             Assert.Catch<ArgumentException>(() => SequenceAligner.RunMafft(seqs, o with { MaxIterate = 1 }), "dvtditr cannot read the missing distance matrix");
-            Assert.Catch<ArgumentException>(() => SequenceAligner.RunMafft(seqs, o with { DistOut = true }));
+            // installed mafft 7.505-1: `--parttree --distout` aligns, and only the cp of the script finds no matrix
+            Assert.That(SequenceAligner.RunMafft(seqs, o with { DistOut = true }).DistanceFile, Is.Null, "splittbfast holds no distance matrix");
             Assert.Catch<ArgumentException>(() => SequenceAligner.RunMafft([.. seqs, "ACDE"], o), "sequences of fewer than 6 letters");
             Assert.That(SequenceAligner.RunMafft(seqs, o with { TreeOut = true }).TreeFile, Is.Not.Null);
             Assert.That(SequenceAligner.RunMafft(seqs, o).TreeFile, Is.Null);

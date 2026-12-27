@@ -490,8 +490,8 @@ public static partial class SequenceAligner
                     continue;
                 }
                 int c1 = G.AminoN[s1[a]], c2 = G.AminoN[s2[a]];
-                if (c1 < 0)
-                    throw UndefinedBehaviour("naivepairscore11_dynmtx reads mtx[-1] for the character '" + s1[a] + "' (the new gap character of --add that is not a letter of the alphabet): the program reads a pointer from the header of the heap block and stops with a segmentation fault");
+                if (c1 < 0) // the new gap character of --add that is not a letter: mtx[-1] is the size field of the heap block, read as a pointer
+                    throw new MafftCrashException(_isTbfast ? "tbfast" : "disttbfast");
                 if (c2 >= 0) // mtx[c1][-1] is the size field of the heap block read as a double (a denormal number, 0 in the sum)
                     vali += mtx[c1][c2];
                 a++;

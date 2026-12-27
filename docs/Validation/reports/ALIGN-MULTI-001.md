@@ -497,3 +497,7 @@ Verdict: `parasail_ssw`, `parasail_ssw_init` / `parasail_ssw_profile` and the pr
 ## B09 WP116 (F656 - F662): accuracy against a reference alignment
 
 Verdict: `t_coffee -other_pg aln_compare` (all compare modes) and the ProbCons programs `compare`, `project`, `makegnuplot` equal the installed programs wherever these define a value (903 and 500 recorded runs, byte for byte). `MsaAccuracy` gives the Q and TC of `muscle -qscore` and hand-counted values of the other measures. `BaliScore` (bali_score 3.01 and 4.0) is covered by hand-counted tests only; its comparison with the programs, and that of the FastSP measures, is pending in the hand-off package `R15-16-msa-scorers`. Tests: `MsaAccuracy_Tests`, `BaliScore_Tests`, `AlignmentAccuracyPrograms_Oracle_Tests`, `AlignmentAccuracyToolTests` (two MCP projects). Evidence: `docs/Evidence/ALIGN-MULTI-001-Evidence.md`, `B09.md` (WP116). Open: further `-output_aln_format` names (row R15-26).
+
+## B09 WP117 (F663 - F668): the refusals of the MAFFT port
+
+The refusals of the port were classified and those that the script `mafft` reaches were ported, except the RNA step with `--maxiterate` (WP119). Committed evidence: 6 258 recorded runs of the installed 7.505-1. The package was paused before the open items of "Leftovers (WP117)" in `docs/Validation/review-2026-09/B09.md` were closed (groups below 200 runs or without committed rows, bash word splitting of option values, `--focus`, the trees that name an absorbed sequence again).

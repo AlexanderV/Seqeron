@@ -91,11 +91,21 @@ public class SequenceAligner_MafftText_Tests
     }
 
     [Test]
-    public void OneIterationWithText_IsRefused()
+    public void OneIterationWithText_EndsAsTheCrashOfDisttbfast()
     {
-        // installed mafft 7.505-1: 24 of 24 inputs make dooneiteration crash (valgrind: "Invalid write of size 8", "stack overflow in your program's main thread"), the message of the script names a process id
+        // installed mafft 7.505-1: 24 of 24 inputs make dooneiteration crash (valgrind: "Invalid write of size 8", "stack overflow in your program's main thread"); the run below is its standard error read through a pipe, the process id of the shell's message written as <pid>
         var files = new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = ">a\nabcab\n>b\nabab\n>c\nbcab\n" };
-        Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--text", "--oneiteration", SequenceAligner_MafftProgram_Tests.InputName], files));
+        var r = MafftProgram.Run(["--text", "--oneiteration", SequenceAligner_MafftProgram_Tests.InputName], files);
+        const string Steps = "\rSTEP     1 / 2  d\b\b\rSTEP     2 / 2  d\b\b\ndone.\n\n";
+        const string Tree = "\r    0 / 3\ndone.\n\n";
+        Assert.Multiple(() =>
+        {
+            Assert.That((r.ExitCode, r.Stdout), Is.EqualTo((1, "")));
+            Assert.That(r.Stderr, Does.StartWith("nthread = 0\nnthreadpair = 0\nnthreadtb = 0\nppenalty_ex = 0\nstacksize: 8192 kb\nnalphabets = 256\nGap Penalty = -1.53, +0.00, +0.00\n\n\n\nMaking a distance matrix ..\n\r    1 / 3\ndone.\n\n"
+                + "Constructing a UPGMA tree (efffree=0) ... \n" + Tree + "Progressive alignment 1/2... \n" + Steps + "Making a distance matrix from msa.. \n" + Tree + "Constructing a UPGMA tree (efffree=1) ... \n" + Tree + "Progressive alignment 2/2... \n" + Steps
+                + "Iterative refinement (one vs others)\n\rIteration     1 / 6  d\b\b\rIteration     2 / 6  d\b\b/usr/bin/mafft: line 2816: <pid> Segmentation fault      \"$prefix/disttbfast\" -q $npickup"));
+            Assert.That(r.Stderr, Does.EndWith("$oneiterationopt < infile > pre 2>> \"$progressfile\"\n"));
+        });
     }
 
     [TestCaseSource(nameof(Groups))]

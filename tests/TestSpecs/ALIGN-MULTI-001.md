@@ -1395,3 +1395,9 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - `BaliScore_Tests` (`Seqeron.Genomics.Tests`; F657): hand-counted SP / TC with an MSF reference and with XML core blocks, the `-v` listing, the column score of a core block, the reliable form with a SEQERR sequence, refusals. The comparison with the programs is pending (hand-off `R15-16-msa-scorers`).
 - `AlignmentAccuracyPrograms_Oracle_Tests` (`Seqeron.Genomics.TCoffee.Tests`; F658 - F661): `aln_compare` 903 rows and `pc-*` 500 rows byte for byte (stdout, files, exit status); the refusals for behaviour without a defined value (digit / `?` in a form that must be reconciled, `>` inside a sequence line, a residue beyond the table of `-compare_mode column`, a library residue number beyond the length or negative).
 - `AlignmentAccuracyToolTests` in `Seqeron.Mcp.Alignment.Tests` and `Seqeron.Mcp.MultipleAlignment.Tests` (F662): the seven tools with hand-counted results.
+
+## B09 WP117 (F663 - F668): the refusals of the MAFFT port
+
+- `SequenceAligner_MafftScriptPorts_Tests`: one case per group of `mafft_wp117_oracle.jsonl.gz` (6 258 runs of the installed `mafft` 7.505-1: standard output, standard error, exit status, files), plus the missing-program messages and the library call of `--blastpair`. A run that the port refuses for heap content passes only if the recorded program was killed.
+- Updated expectations (the port now does what the program does): `SequenceAligner_MafftCompactTree` / `HybridPair` / `Merge` / `PartTree` / `Program` / `Rna` / `Seed` / `SingleSequence` / `Sp` / `Text` tests and `MafftCommandTests` (MCP).
+- Open: see `docs/Validation/review-2026-09/B09.md`, "Leftovers (WP117)".

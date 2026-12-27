@@ -8,112 +8,64 @@ public static partial class SequenceAligner
 {
     internal sealed partial class MafftScriptRun
     {
+        /// <summary>The refusal of a run that calls a program which <see cref="MafftInstallation"/> does not hold (the configuration of the library, not a behaviour of mafft).</summary>
+        private static NotSupportedException ProgramNotSupplied(string member) => new("The run calls a program of the installation that is not supplied: MafftInstallation." + member + ".");
+
+        private static Func<string, string> MissingPredictor(string member) => _ => throw ProgramNotSupplied(member);
+
         /// <summary>
-        /// The RNA options in an installation that has the extensions (<see cref="MafftInstallation.Mxscarna"/>), as far as they stop before the base-pairing probabilities are needed (A2-19c-rna, run 2 of the Docker package, MAFFT 7.505 built with its extensions):
-        /// <list type="bullet">
-        /// <item><c>--mccaskill</c> with protein input: <c>mccaskillwrap -s -C n -d prefix -i infile &gt; hat4</c> prints its arguments, <c>getnumlen</c> finds no nucleotides and it says "nuc only" (exit 1; <c>mccaskillwrap.c</c>, <c>main</c> after <c>arguments</c>).</item>
-        /// <item><c>--scarnapair</c> without <c>--mccaskill</c> (<c>--dafs</c>, <c>--contrafold</c>): the script calls <c>tbfast _ ... -s -d prefix _ -+ n ...</c> directly; the progressive program prints its arguments, <c>treein</c> / <c>compacttree</c>, the stack size, <c>whereispairalign</c>,
-        /// the scoring matrix, "All-to-all alignment.", <c>pairlocalalign</c> (alg 's') prepares the base-pairing probabilities with "Preparing bpp" and finds no file <c>hat4</c> (<c>preparebpp</c>, <c>pairlocalalign.c</c>): "Cannot open hat4", exit 1 - the file is written only by <c>mccaskillwrap</c> /
-        /// <c>contrafoldwrap</c> of the three options that set it.</item>
-        /// </list>
-        /// Everything else (the base-pairing probabilities of <c>mxscarnamod -m -writebpp</c>, the profile scores of <c>RNAalifold</c>) is not ported: <see cref="NeedPort"/>.
+        /// The pairwise aligner of an X-INS-i distance (<c>mafft.tmpl</c> 2503 - 2533; the programs of <see cref="MafftInstallation"/>); null for the other distances. LaRA and FOLDALIGN are tested by the script itself; MXSCARNA and DAFS are part of an installation
+        /// that has them, and the run asks for them only after it has read the base-pairing probabilities.
         /// </summary>
-        /// <returns>The exit status of the stop, or null when the run does not stop here.</returns>
-        private int? RnaExtensionStop(List<MafftProgramIo.Record> recs, int nseq)
+        private MafftExternalPairs? ExternalAligner()
         {
-            if (!_installation.Mxscarna || _nadd > 0 || _seed != "x" || _seedtable != "x" || _fragment != 0)
+            if (_fragment != 0)
                 return null;
-            bool scarnaDirect = _distance == "scarna" && !_mccaskill && !_dafs && !_contrafold;
-            bool dafspairDirect = _distance == "dafs" && !_mccaskill && !_dafs && !_contrafold;
-            if (!_mccaskill && !_dafs && !scarnaDirect && !dafspairDirect)
-                return null;
-            var originals = recs.Select(r => MafftEngine.PlainOrAnyResidues(r.Raw, _anysymbol)).ToList();
-            bool nuc = MafftEngine.GuessNucleotide(originals, new MafftOptions { SequenceType = _seqtype == "-D" ? MafftSequenceType.Nucleotide : _seqtype == "-P" ? MafftSequenceType.Amino : MafftSequenceType.Auto });
-            if (_mccaskill || _dafs)
+            string directory = _installation.LibraryDirectory;
+            static Func<string, string, string> Missing(string member) => (_, _) => throw ProgramNotSupplied(member);
+            switch (_distance)
             {
-                // mccaskillwrap -s|-G -C n -d prefix -i infile > hat4: the arguments are printed in the order they are read
-                string args = "nthread = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nwhereismccaskillmea = " + _installation.LibraryDirectory + "\ninputfile = infile\n";
-                if (!nuc)
-                {
-                    if (_anysymbol)
-                        Prog(MafftEngine.ReplaceuLog(originals, nuc));
-                    Err(args + "nuc only\n");
-                    return 1;
-                }
-                if (!_dafs || _installation.DafsMafftInterface)
+                case "scarna":
+                    var mxscarna = _installation.MxscarnaAligner ?? Missing(nameof(MafftInstallation.MxscarnaAligner));
+                    return new MafftExternalPairs('s', (bpp, input) => mxscarna(bpp, input), directory);
+                case "dafs":
+                    // the public releases of DAFS reject --mafft-in: the program fails (MafftInstallation.DafsMafftInterface)
+                    Func<string, string, string> dafs = _installation.DafsMafftInterface ? _installation.DafsAligner ?? Missing(nameof(MafftInstallation.DafsAligner)) : static (_, _) => throw new ArgumentException("dafs has no --mafft-in");
+                    return new MafftExternalPairs('G', (bpp, input) => dafs(bpp, input), directory);
+                case "lara" or "slara":
+                    bool simplified = _distance == "slara";
+                    return new MafftExternalPairs(simplified ? 'T' : 'B', (parameters, input) => _installation.Lara!(input, parameters, simplified), directory, _laraparams, MafftScript.NormalizeScriptFile(ReadFile(_laraparams)));
+                case "foldalignlocal" or "foldalignglobal":
+                    return new MafftExternalPairs('H', (options, input) => _installation.Foldalign!(options, input), directory, GlobalFoldalign: _distance == "foldalignglobal");
+                default:
                     return null;
-                // --dafs: every sequence is cut from its gaps and written to _mccaskillin; `dafs --mafft-out _mccaskillout _mccaskillin` is rejected by the DAFS that is installed (see MafftInstallation.DafsMafftInterface), so the first sequence
-                // that has a residue ends the run ("1 / n" for the program without threads; the threads of mccaskillwrap race for the jobs, the order of their messages is not defined: not ported)
-                if (_numthreads > 1)
-                    return null;
-                var g0 = MafftGlobals.Parse(Array.Empty<string>());
-                g0.Dorp = 'd';
-                g0.Constants(Array.Empty<string>());
-                var sb = new System.Text.StringBuilder(args).Append(g0.Log).Append("Running DAFS (Sato et al. 2012; http://www.ncrna.org/).\n");
-                int njob = originals.Count;
-                for (int i = 0; i < njob; i++)
-                {
-                    bool hasResidue = originals[i].Any(c => c != '-');
-                    if (_numthreads > 0)
-                    {
-                        if (!hasResidue)
-                            continue; // athread: an empty sequence is skipped before its message
-                        sb.Append(CultureInfo.InvariantCulture, $"{i + 1} / {njob} (by thread {0,4})\n");
-                    }
-                    else
-                    {
-                        sb.Append(CultureInfo.InvariantCulture, $"{i + 1} / {njob}\n");
-                    }
-                    if (hasResidue)
-                    {
-                        if (_anysymbol)
-                            Prog(MafftEngine.ReplaceuLog(originals, nuc));
-                        Err(sb.Append("ERROR IN mccaskill_mea\n").ToString());
-                        return 1;
-                    }
-                }
-                return null;
             }
-            if (_anysymbol)
-                Prog(MafftEngine.ReplaceuLog(originals, nuc));
-            var o = BuildOptions(recs.Select(r => r.Name).ToList(), nuc) with { PairLibrary = MafftPairLibrary.Local };
-            var (_, tb) = MafftScript.TbfastArguments(o, nseq);
-            var g = MafftGlobals.Parse(MafftScript.ModelArguments(o));
-            g.Dorp = nuc ? 'd' : 'p';
-            g.Constants(Array.Empty<string>());
-            if (dafspairDirect)
-            {
-                // pairlocalalign ... -G -d prefix: the same missing hat4, without the arguments of tbfast
-                Err("whereispairalign = " + _installation.LibraryDirectory + "\n" + g.Log + "All-to-all alignment.\nPreparing bpp\nCannot open hat4\n");
-                return 1;
-            }
-            Err(MafftGlobals.ParseTbfast(tb).Log + "treein = " + (o.GuideTree != MafftGuideTree.Default ? "1" : "0") + "\ncompacttree = 0\n"
-                + MafftRun.StackSizeMessage(8192, nseq) + "whereispairalign = " + _installation.LibraryDirectory + "\n" + g.Log + "All-to-all alignment.\nPreparing bpp\nCannot open hat4\n");
-            return 1;
         }
 
-        /// <summary>The conditions under which the port runs the CONTRAfold branch: the installation has <c>contrafoldwrap</c> and <c>contrafold</c>, a pair library (global, local or generalized affine) and the progressive method (no iterative refinement, no <c>--add</c>, <c>--seed</c>, fragments).</summary>
-        private bool ContrafoldSupported() =>
-            _installation.Contrafold && !_mccaskill && !_dafs && !_rnaalifold && _nadd == 0 && _seed == "x" && _seedtable == "x" && _fragment == 0 && _iterate == 0
-            && _distance is "global" or "local" or "localgenaf" && _mergetable == "/dev/null";
+        /// <summary>The lines of the epilogue about the program of the pair alignments of an X-INS-i distance.</summary>
+        private string ExternalAlignerNote() => _distance switch
+        {
+            "scarna" => "Pairwise alignments were computed by MXSCARNA\n(Tabei et al., 2008, BMC Bioinformatics 9:33).\n",
+            "dafs" => "Pairwise alignments were computed by DAFS\n(Sato et al., 2012,,,,).\n",
+            "lara" or "slara" => "Pairwise alignments were computed by LaRA\n(Bauer et al., 2007, BMC Bioinformatics 8:271).\n",
+            "foldalignlocal" => "Pairwise alignments were computed by FOLDALIGN (local)\n(Havgaard et al., 2007, PLoS Computational Biology 3:e193).\n",
+            "foldalignglobal" => "Pairwise alignments were computed by FOLDALIGN (global)\n(Havgaard et al., 2007, PLoS Computational Biology 3:e193).\n",
+            _ => "",
+        };
+
+        /// <summary>The conditions under which the port runs the CONTRAfold branch: the installation has <c>contrafoldwrap</c> and <c>contrafold</c>.</summary>
+        private bool ContrafoldSupported() => _installation.Contrafold && !_mccaskill && !_dafs;
 
         /// <summary>
         /// <c>contrafoldwrap -d prefix -i infile &gt; hat4</c> (<c>contrafoldwrap.c</c>): for every sequence (letters other than A, C, G, U / T are N, gaps are removed) it runs <c>contrafold predict _contrafoldin --posteriors 0.01 _contrafoldout</c>
         /// (<see cref="ContrafoldProgram"/>), reads the file as <c>readcontrafold</c> does (the last line is read twice at the end of the file) and writes the pairs <c>i j %f</c> (i &lt; j, zero-based positions) to <c>hat4</c>.
         /// </summary>
-        /// <returns>The pairing (hat4 and the messages), or <c>null</c> when the program stopped (the messages are written to standard error).</returns>
-        private (MafftRnaPairing? Pairing, int Rc) ContrafoldWrap(List<MafftProgramIo.Record> recs)
+        /// <returns><c>hat4</c> and the messages; no <c>hat4</c> when the program stopped.</returns>
+        private (string? Hat4, string Messages) ContrafoldWrap(IReadOnlyList<string> originals)
         {
-            var originals = recs.Select(r => MafftEngine.PlainOrAnyResidues(r.Raw, _anysymbol)).ToList();
-            bool nuc = MafftEngine.GuessNucleotide(originals, new MafftOptions { SequenceType = _seqtype == "-D" ? MafftSequenceType.Nucleotide : _seqtype == "-P" ? MafftSequenceType.Amino : MafftSequenceType.Auto });
             var sb = new System.Text.StringBuilder("whereiscontrafold = " + _installation.LibraryDirectory + "\ninputfile = infile\n");
-            if (_anysymbol)
-                Prog(MafftEngine.ReplaceuLog(originals, nuc));
-            if (!nuc)
-            {
-                Err(sb.Append("nuc only\n").ToString());
-                return (null, 1);
-            }
+            if (!WrapperInputIsNucleotide(originals))
+                return (null, sb.Append("nuc only\n").ToString());
             var g0 = MafftGlobals.Parse(Array.Empty<string>());
             g0.Dorp = 'd';
             g0.Constants(Array.Empty<string>());
@@ -138,8 +90,7 @@ public static partial class SequenceAligner
                 }
                 catch (ArgumentException)
                 {
-                    Err(sb.Append("ERROR: Zero-length sequence read.\nerror in contrafold\n=================================================================\n=================================================================\n==\n== This version of MAFFT supports CONTRAfold v2.02.\n== If you have a lower version of CONTRAfold installed in the\n== " + _installation.LibraryDirectory + " directory,\n== please update it!\n==\n=================================================================\n=================================================================\n").ToString());
-                    return (null, 1);
+                    return (null, sb.Append("ERROR: Zero-length sequence read.\nerror in contrafold\n=================================================================\n=================================================================\n==\n== This version of MAFFT supports CONTRAfold v2.02.\n== If you have a lower version of CONTRAfold installed in the\n== " + _installation.LibraryDirectory + " directory,\n== please update it!\n==\n=================================================================\n=================================================================\n").ToString());
                 }
                 var pairprob = new List<RnaPair>[nogap.Length];
                 for (int k = 0; k < pairprob.Length; k++)
@@ -177,35 +128,44 @@ public static partial class SequenceAligner
                         if (pt.Pos > k)
                             hat4.Append(CultureInfo.InvariantCulture, $"{k} {pt.Pos} {pt.Score:F6}\n");
             }
-            return (new MafftRnaPairing(hat4.ToString(), Messages: sb.ToString()), 0);
+            return (hat4.ToString(), sb.ToString());
         }
 
-        /// <summary>The conditions under which the port runs the McCaskill branch (protein input stopped before in <c>RnaExtensionStop</c>): MXSCARNA is installed and given (<see cref="MafftInstallation.MxscarnaPredictor"/>), a pair library (global, local or generalized affine), the progressive method, at most one thread (the messages of several threads are a race).</summary>
-        private bool McCaskillSupported() =>
-            _installation.Mxscarna && _installation.MxscarnaPredictor != null && !_dafs && !_rnaalifold && !_contrafold && _nadd == 0 && _seed == "x" && _seedtable == "x" && _fragment == 0 && _iterate == 0
-            && _distance is "global" or "local" or "localgenaf" && _mergetable == "/dev/null" && _numthreads <= 1;
+        /// <summary>
+        /// The wrappers get no <c>-D</c> / <c>-P</c>: <c>getnumlen</c> takes the type from the letters, whatever <c>--nuc</c> / <c>--amino</c> say ("nuc only" otherwise; <c>mccaskillwrap.c</c>, <c>contrafoldwrap.c</c>, <c>main</c>).
+        /// </summary>
+        private static bool WrapperInputIsNucleotide(IReadOnlyList<string> originals) => MafftEngine.GuessNucleotide(originals, new MafftOptions { SequenceType = MafftSequenceType.Auto });
 
+        /// <summary>The conditions under which the port runs the <c>mccaskillwrap</c> branch: the installation has the wrapper (the extensions).</summary>
+        private bool McCaskillSupported() => _installation.Mxscarna;
 
         /// <summary>
-        /// <c>mccaskillwrap -s -C n -d prefix -i infile &gt; hat4</c> (<c>mccaskillwrap.c</c>): for every sequence without its gaps the program <c>mxscarnamod -m -writebpp</c> (<see cref="MafftInstallation.MxscarnaPredictor"/>), <c>readrawmccaskill</c> (the threshold 0.01,
-        /// both directions; a last line without a line end is dropped) and <c>outmccaskill</c> (<c>"%d %d %50.40f"</c>). The thread of <c>-C 1</c> numbers its messages ("i / n (by thread %4d)") and skips an empty sequence before the message.
+        /// <c>mccaskillwrap -s|-G -C n -d prefix -i infile &gt; hat4</c> (<c>mccaskillwrap.c</c>): for every sequence without its gaps the program <c>mxscarnamod -m -writebpp</c> (<see cref="MafftInstallation.MxscarnaPredictor"/>) or <c>dafs --mafft-out</c>
+        /// (<see cref="MafftInstallation.DafsPredictor"/>), <c>readrawmccaskill</c> (the threshold 0.01, both directions; a last line without a line end is dropped) and <c>outmccaskill</c> (<c>"%d %d %50.40f"</c>). The threads of <c>-C n</c> number their messages
+        /// ("i / n (by thread %4d)") and skip an empty sequence before the message. With several threads the program's messages come in the order in which the threads take the jobs; the run here is the one in which the first thread takes every job (the file <c>hat4</c> is
+        /// written after all threads have ended and does not depend on that order). With an empty <c>$numthreads</c> <c>-C</c> takes <c>-d</c> (<c>atoi</c>: 0) and the word of the prefix is left over, so the wrapper stops before it reads anything. With the DAFS of the
+        /// public releases <c>--dafs</c> ends at the first sequence that has a residue (<see cref="MafftInstallation.DafsMafftInterface"/>).
         /// </summary>
-        private (MafftRnaPairing? Pairing, int Rc) McCaskillWrap(List<MafftProgramIo.Record> recs)
+        private (string? Hat4, string Messages) McCaskillWrap(IReadOnlyList<string> originals)
         {
-            var originals = recs.Select(r => MafftEngine.PlainOrAnyResidues(r.Raw, _anysymbol)).ToList();
-            var sb = new System.Text.StringBuilder("nthread = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nwhereismccaskillmea = " + _installation.LibraryDirectory + "\ninputfile = infile\n");
-            if (_anysymbol)
-                Prog(MafftEngine.ReplaceuLog(originals, true));
+            if (_numthreads is not { } threads)
+                return (null, "nthread = 0\noptions: Check source file !\n");
+            var sb = new System.Text.StringBuilder("nthread = " + Atoi(threads).ToString(CultureInfo.InvariantCulture) + "\nwhereismccaskillmea = " + _installation.LibraryDirectory + "\ninputfile = infile\n");
+            if (!WrapperInputIsNucleotide(originals))
+                return (null, sb.Append("nuc only\n").ToString());
             var g0 = MafftGlobals.Parse(Array.Empty<string>());
             g0.Dorp = 'd';
             g0.Constants(Array.Empty<string>());
-            sb.Append(g0.Log).Append("Running mxscarna with the mccaskill_mea mode.\n");
+            sb.Append(g0.Log).Append(_dafs ? "Running DAFS (Sato et al. 2012; http://www.ncrna.org/).\n" : "Running mxscarna with the mccaskill_mea mode.\n");
+            Func<string, string> predictor = !_dafs ? _installation.MxscarnaPredictor ?? MissingPredictor(nameof(MafftInstallation.MxscarnaPredictor))
+                : _installation.DafsMafftInterface ? _installation.DafsPredictor ?? MissingPredictor(nameof(MafftInstallation.DafsPredictor))
+                : static _ => throw new ArgumentException("dafs has no --mafft-out");
             var hat4 = new System.Text.StringBuilder();
             int njob = originals.Count;
             int nlenmax = originals.Max(o => o.Length);
             for (int i = 0; i < njob; i++)
             {
-                string nogap = originals[i].Replace("-", "", StringComparison.Ordinal);
+                string nogap = SequenceCase.ToLowerAscii(originals[i].Replace("-", "", StringComparison.Ordinal)); // readData_pointer: nucleotides in lower case
                 if (_numthreads > 0)
                 {
                     if (nogap.Length == 0)
@@ -227,12 +187,11 @@ public static partial class SequenceAligner
                 string output;
                 try
                 {
-                    output = _installation.MxscarnaPredictor!(nogap);
+                    output = predictor(nogap);
                 }
                 catch (ArgumentException)
                 {
-                    Err(sb.Append("ERROR IN mccaskill_mea\n").ToString());
-                    return (null, 1);
+                    return (null, sb.Append("ERROR IN mccaskill_mea\n").ToString());
                 }
                 var pairprob = new List<RnaPair>[nlenmax];
                 for (int k = 0; k < nlenmax; k++)
@@ -254,7 +213,7 @@ public static partial class SequenceAligner
                     if (left != right && prob > 0.0)
                     {
                         if (left < 0 || right < 0 || left >= nlenmax || right >= nlenmax)
-                            throw new NotSupportedException("mxscarnamod wrote a position outside the sequences: the program reads outside its table there.");
+                            throw MafftRun.UndefinedBehaviour("a position outside the sequences in the base-pairing probabilities: mccaskillwrap writes outside its table (readrawmccaskill)");
                         pairprob[left].Add(new RnaPair(right, prob));
                         pairprob[right].Add(new RnaPair(left, prob));
                     }
@@ -266,7 +225,7 @@ public static partial class SequenceAligner
                             hat4.Append(CultureInfo.InvariantCulture, $"{k} {pt.Pos} {pt.Score.ToString("F40", CultureInfo.InvariantCulture),50}\n");
             }
             sb.Append(CultureInfo.InvariantCulture, $"{_numthreads} thread(s)\n");
-            return (new MafftRnaPairing(hat4.ToString(), Messages: sb.ToString()), 0);
+            return (hat4.ToString(), sb.ToString());
         }
     }
 }

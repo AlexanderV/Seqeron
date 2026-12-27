@@ -20,18 +20,59 @@ public class SequenceAligner_MafftRna_Tests
     public static IEnumerable<TestCaseData> StopGroups() =>
         new[] { "dafs-error", "dafspair-stop", "scarnapair-stop", "mccaskill-stop", "contrafold" }.Select(g => new TestCaseData(g).SetArgDisplayNames(g));
 
-    /// <summary>Groups that need the base-pairing probabilities of mxscarnamod / McCaskill or the profile scores of RNAalifold.</summary>
-    public static IEnumerable<TestCaseData> ComputedGroups() =>
-        new[] { "mccaskill", "rnaalifold", "rnaalifold-abort" }.Select(g => new TestCaseData(g).SetArgDisplayNames(g));
-
     private static MafftProgramResult Run(SequenceAligner_MafftProgram_Tests.Case c, MafftInstallation installation)
         => MafftProgram.Run([.. c.Args, SequenceAligner_MafftProgram_Tests.InputName], installation, new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = c.Input });
 
     /// <summary>100 further <c>--rnaalifold</c> sets (10 option lines) run in the sandbox with the installed mafft 7.505 and RNAalifold 2.5.1, the versions of the archive (the 25 sets of the archive give equal output here: WP83, F374).</summary>
     private static readonly Lazy<List<SequenceAligner_MafftProgram_Tests.Case>> SandboxRnaalifold = new(() => SequenceAligner_MafftProgram_Tests.Load("mafft_rnaalifold_oracle.tsv"));
 
+    /// <summary>
+    /// The answers of the real <c>RNAalifold</c> 2.5.1 (the file <c>alifold.out</c> and its standard error) for the alignments that <c>tbfast</c> gave it in the runs without <c>--maxiterate</c> of this list and of the archive (B09 WP117, the same generator):
+    /// with them in <see cref="MafftInstallation.RnaAlifold"/> the port writes what <c>mafft</c> wrote.
+    /// </summary>
+    private static readonly Lazy<Dictionary<string, MafftAlifoldResult>> RnaalifoldCalls = new(() =>
+    {
+        using var stream = TestDataResource.Open("Seqeron.Genomics.Tests.TestData.Alignment.mafft_rnaalifold_calls.jsonl") ?? throw new InvalidOperationException("mafft_rnaalifold_calls.jsonl missing");
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var d = new Dictionary<string, MafftAlifoldResult>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(line);
+            var call = doc.RootElement;
+            d.Add(call[0].GetString()!, new MafftAlifoldResult(call[1].GetString(), call[2].GetString()!));
+        }
+        return d;
+    });
+
+    private static void AssertEqualsMafftWithTheRecordedRnaalifold(IEnumerable<SequenceAligner_MafftProgram_Tests.Case> cases, MafftInstallation installation, int refined, int compared)
+    {
+        var answered = installation with { RnaAlifold = given => RnaalifoldCalls.Value[given] };
+        var failures = new List<string>();
+        int nRefined = 0, nCompared = 0;
+        foreach (var c in cases)
+        {
+            if (c.Args.Contains("--maxiterate"))
+            {
+                // the iterative refinement with the RNA step is not ported (WP119)
+                nRefined++;
+                Assert.Throws<NotSupportedException>(() => Run(c, answered), c.Id);
+                continue;
+            }
+            nCompared++;
+            var r = Run(c, answered);
+            if (r.ExitCode != c.Rc || r.Stdout != c.Out || r.Stderr != c.Err)
+                failures.Add(c.Id + " (" + string.Join(' ', c.Args) + "): rc " + r.ExitCode + " / " + c.Rc + ", standard output " + (r.Stdout == c.Out ? "equal" : "differs") + ", standard error " + (r.Stderr == c.Err ? "equal" : "differs"));
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That((nRefined, nCompared), Is.EqualTo((refined, compared)));
+            Assert.That(failures, Is.Empty, string.Join("\n", failures.Take(5)));
+        });
+    }
+
     [Test]
-    public void SandboxRnaalifoldOracle_Shape_AndTheRunsAreRefusedNotGuessed()
+    public void SandboxRnaalifoldOracle_Shape()
     {
         var rows = SandboxRnaalifold.Value;
         Assert.Multiple(() =>
@@ -42,8 +83,23 @@ public class SequenceAligner_MafftRna_Tests
             Assert.That(rows.Count(r => System.Text.RegularExpressions.Regex.IsMatch(r.Err, @"^\d+-\d+, \d+\.\d+$", System.Text.RegularExpressions.RegexOptions.Multiline)), Is.GreaterThan(50), "the base pair lists of RNAalifold -p in the standard error");
             Assert.That(rows.Select(r => string.Join(' ', r.Args)).Distinct().Count(), Is.EqualTo(10));
         });
-        foreach (var c in rows.Take(10))
-            Assert.Throws<NotSupportedException>(() => Run(c, MafftInstallation.WithExtensions), c.Id);
+    }
+
+    [Test]
+    public void SandboxRnaalifoldOracle_EqualsMafftWithTheRecordedRnaalifold()
+        => AssertEqualsMafftWithTheRecordedRnaalifold(SandboxRnaalifold.Value, MafftInstallation.Debian, refined: 30, compared: 70);
+
+    /// <summary>Without <c>RNAalifold</c> (<see cref="MafftInstallation.RnaAlifold"/> is <c>null</c>) <c>tbfast</c> stops with the message of the shell and its own, like the Debian installation without the package <c>vienna-rna</c>.</summary>
+    [Test]
+    public void WithoutRnaalifold_TheRunStopsAsTbfastDoes()
+    {
+        var r = Run(SandboxRnaalifold.Value[0], MafftInstallation.Debian);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.Contain("sh: 1: RNAalifold: not found\nCannot open /tmp/_rnaalifoldin\n"));
+        });
     }
 
     /// <summary>
@@ -214,13 +270,25 @@ public class SequenceAligner_MafftRna_Tests
         Assert.That(failures, Is.Empty, string.Join("\n", failures.Take(5)));
     }
 
-    /// <summary>
-    /// The runs that need the computed base-pairing probabilities are not answered by the port (it throws instead of printing a different alignment): the day the port computes them, this test is replaced by the byte-for-byte comparison of the group.
-    /// </summary>
-    [TestCaseSource(nameof(ComputedGroups))]
-    public void ComputedRuns_AreRefusedNotGuessed(string group)
+    /// <summary>The 25 complete <c>--rnaalifold</c> runs of the archive (8 of them with <c>--maxiterate</c>), with the recorded answers of <c>RNAalifold</c> 2.5.1.</summary>
+    [Test]
+    public void RnaalifoldOfTheArchive_EqualsMafft()
+        => AssertEqualsMafftWithTheRecordedRnaalifold(Oracle.Value.Where(x => x.Group == "rnaalifold"), MafftInstallation.WithExtensions, refined: 8, compared: 17);
+
+    /// <summary>A protein input with <c>--rnaalifold</c>: the installed <c>tbfast</c> writes outside its tables and aborts (the recorded run of the archive: status 1, no output); refused.</summary>
+    [Test]
+    public void RnaalifoldWithProtein_IsRefusedAsTheProgramAborts()
     {
-        foreach (var c in Oracle.Value.Where(x => x.Group == group))
+        var c = Oracle.Value.Single(x => x.Group == "rnaalifold-abort");
+        Assert.That((c.Rc, c.Out), Is.EqualTo((1, "")));
+        Assert.Throws<NotSupportedException>(() => Run(c, MafftInstallation.WithExtensions with { RnaAlifold = given => RnaalifoldCalls.Value[given] }));
+    }
+
+    /// <summary><c>--mccaskill</c> takes the base-pairing probabilities from MXSCARNA, which is not part of the library: without <see cref="MafftInstallation.MxscarnaPredictor"/> the run is refused, not guessed.</summary>
+    [Test]
+    public void McCaskillWithoutMxscarna_IsRefused()
+    {
+        foreach (var c in Oracle.Value.Where(x => x.Group == "mccaskill"))
             Assert.Throws<NotSupportedException>(() => Run(c, MafftInstallation.WithExtensions), c.Id);
     }
 

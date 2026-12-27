@@ -91,7 +91,10 @@ public class MafftCommandTests
             var sp = AlignmentTools.MafftCommand(["--sp", "in.fa"], Files());
             Assert.That(sp.ExitCode, Is.Zero, "--sp (D__align of Dalignmm.c) is ported (B09 F357)");
             Assert.That(sp.Stderr, Does.Contain("alg=d, model=").And.Contain("sequences, len="));
-            Assert.Throws<NotSupportedException>(() => AlignmentTools.MafftCommand(["--maxiterate", "2", "--scoreout", "in.fa"], Files()), "dvtditr -S reads a freed block: a segmentation fault of the program");
+            // installed mafft 7.505-1 on this input: dvtditr -S reads a freed block and is killed, status 1 (B09 WP117; refused before)
+            var scoreout = AlignmentTools.MafftCommand(["--maxiterate", "2", "--scoreout", "in.fa"], Files());
+            Assert.That((scoreout.ExitCode, scoreout.Stdout), Is.EqualTo((1, "")));
+            Assert.That(scoreout.Stderr, Does.Contain("line 2816: <pid> Segmentation fault      \"$prefix/dvtditr\""));
         });
     }
 

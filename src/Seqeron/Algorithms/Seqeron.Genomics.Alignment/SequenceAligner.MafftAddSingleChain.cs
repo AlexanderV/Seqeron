@@ -26,8 +26,6 @@ public static partial class SequenceAligner
             if (G.Alg is not ('L' or 'Y'))
                 throw new NotSupportedException("pairlocalalign of this algorithm is not available in the chain of addsingle.");
             bool part = G.Alg == 'Y';
-            if (part && nadd == 0 && G.Nthread > 0)
-                throw UndefinedBehaviour("pairlocalalign -Y with threads and no sequence added (--hybridpair --thread n without --add): the threads take the pair (njob - nadd - 1, njob) of the job list that does not exist (valgrind: 'Invalid read of size 1', address 0x0 in a thread; segmentation fault whose message names a process id)");
             var seq = seq0.ToArray();
             _njob = njob;
             _nlenmax = seq.Max(x => x.Length);
@@ -77,6 +75,9 @@ public static partial class SequenceAligner
                 distance[i] = new double[part ? nadd : njob - i];
             var selfscore = new double[njob];
             Report("All-to-all alignment.\n");
+            // -Y with threads and no sequence added (--hybridpair --thread n): a thread takes the pair (njob - nadd - 1, njob) of the job list, which does not exist, and reads through a null pointer
+            if (part && nadd == 0 && G.Nthread > 0)
+                throw new MafftCrashException("pairlocalalign");
             for (int i = 0; i < njob; i++)
             {
                 double s = 0.0;
@@ -167,19 +168,18 @@ public static partial class SequenceAligner
             if (G.StoreLocalhom != 0)
             {
                 Report("\n\n##### writing hat3\n");
-                for (int i = 0; i < ilim; i++)
+                if (!part)
+                    hat3.Append(WriteHat3Half(localhom, njob));
+                for (int i = 0; part && i < norg; i++)
                 {
-                    int jst = part ? norg : i;
-                    int jj = 0;
-                    for (int j = jst; j < njob; j++, jj++)
+                    for (int jj = 0; jj < nadd; jj++)
                     {
                         for (var t = localhom[i][jj]; t != null; t = t.Next)
                         {
                             if (t.Opt == -1.0)
                                 continue;
-                            if (i < j)
-                                hat3.Append(i).Append(' ').Append(j).Append(' ').Append(t.Overlapaa).Append(' ').Append(MafftGlobals.F(t.Opt, 7, 5)).Append(' ')
-                                    .Append(t.Start1).Append(' ').Append(t.End1).Append(' ').Append(t.Start2).Append(' ').Append(t.End2).Append(" h\n");
+                            hat3.Append(i).Append(' ').Append(norg + jj).Append(' ').Append(t.Overlapaa).Append(' ').Append(MafftGlobals.F(t.Opt, 7, 5)).Append(' ')
+                                .Append(t.Start1).Append(' ').Append(t.End1).Append(' ').Append(t.Start2).Append(' ').Append(t.End2).Append(" h\n");
                         }
                     }
                 }
@@ -256,23 +256,24 @@ public static partial class SequenceAligner
         // -------------------------------------------------------------------- hat3 as addsingle reads it
 
         /// <summary>The table of blocks that <c>addsingle</c> reads from the file <c>hat3</c>: <c>readlocalhomtable_one</c> (<c>-d</c>: the old sequences against the new ones, one column per new sequence) or <c>readlocalhomtable</c> (every pair, both directions).</summary>
-        private static MafftLocalHom[][] ReadHat3ForAddsingle(string hat3Text, int norg, int nadd, bool one, bool[] kozo)
+        private static MafftLocalHom[][] ReadHat3ForAddsingle(string hat3Text, int norg, int nadd, bool one)
         {
             int njob = norg + nadd;
             int rows = one ? norg : njob;
             int cols = one ? nadd : njob;
             var table = new MafftLocalHom[rows][];
             var count = new int[rows][];
-            var last = new MafftLocalHom[rows][];
             for (int i = 0; i < rows; i++)
             {
                 table[i] = new MafftLocalHom[cols];
                 count[i] = new int[cols];
-                last[i] = new MafftLocalHom[cols];
                 for (int j = 0; j < cols; j++)
                     table[i][j] = new MafftLocalHom();
             }
 
+            // the two chain pointers of the reader: a further block of a pair is linked behind the block of the line BEFORE, whatever pair that was (readlocalhomtable and readlocalhomtable_one do not look up the
+            // end of the chain; the files of --dash name a pair again after other pairs)
+            MafftLocalHom tail1 = null!, tail2 = null!;
             foreach (string buff in SplitFgetsLines(hat3Text, 256))
             {
                 var sc = new CScanner(buff);
@@ -283,35 +284,33 @@ public static partial class SequenceAligner
                     if (infor.Length > 0 && infor[0] == 'k')
                         throw new MafftProgramFailureException("Not supported!\n");
                     j -= norg;
-                    Append(table[i], count[i], last[i], j, start1, end1, start2, end2, opt, overlapaa, infor[0]);
+                    Append(table[i], count[i], ref tail1, j, start1, end1, start2, end2, opt, overlapaa, infor[0]);
                 }
                 else
                 {
-                    if (infor.Length > 0 && infor[0] == 'k')
-                        kozo[i] = kozo[j] = true;
                     if (j <= i)
                         throw new MafftProgramFailureException("Check hat3.  The first sequence must be younger than the second one.\n");
-                    Append(table[i], count[i], last[i], j, start1, end1, start2, end2, opt, overlapaa, infor[0]);
-                    Append(table[j], count[j], last[j], i, start2, end2, start1, end1, opt, overlapaa, infor[0]);
+                    Append(table[i], count[i], ref tail1, j, start1, end1, start2, end2, opt, overlapaa, infor[0]);
+                    Append(table[j], count[j], ref tail2, i, start2, end2, start1, end1, opt, overlapaa, infor[0]);
                 }
             }
 
             return table;
 
-            static void Append(MafftLocalHom[] row, int[] cnt, MafftLocalHom[] lst, int j, int s1, int e1, int s2, int e2, double opt, int overlapaa, char korh)
+            static void Append(MafftLocalHom[] row, int[] cnt, ref MafftLocalHom tail, int j, int s1, int e1, int s2, int e2, double opt, int overlapaa, char korh)
             {
                 MafftLocalHom node;
                 if (cnt[j]++ > 0)
                 {
                     node = new MafftLocalHom { Importance = 0.0 };
-                    lst[j].Next = node;
+                    tail.Next = node;
                 }
                 else
                 {
                     node = row[j];
                 }
 
-                lst[j] = node;
+                tail = node;
                 node.Start1 = s1;
                 node.Start2 = s2;
                 node.End1 = e1;

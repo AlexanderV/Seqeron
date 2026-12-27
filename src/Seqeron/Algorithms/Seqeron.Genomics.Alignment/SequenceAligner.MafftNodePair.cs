@@ -52,12 +52,12 @@ public static partial class SequenceAligner
                     switch (c)
                     {
                         case 'i': g.NodeInput = Next(); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'O': g.PpenaltyOp = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
-                        case 'E': g.PpenaltyExGenaf = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'O': g.PpenaltyOp = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'E': g.PpenaltyExGenaf = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; rest = true; break;
@@ -175,6 +175,16 @@ public static partial class SequenceAligner
             PutLocalHom2(a[0], b[0], head, off1, off2);
         }
 
+        /// <summary>The algorithms that <c>nodepair</c> refuses before it looks at the sequences: its message, or null.</summary>
+        internal static string? NodePairAlgorithmRefusal(MafftGlobals g)
+        {
+            if (g.Alg is not ('A' or 'L' or 'N'))
+                return "alg " + g.Alg + " is not yet supported\n";
+            if (g.Alg != 'N' && g.UseNaiveScore)
+                return "The combination of usenaivescoreinsteadofalignmentscore and alg " + g.Alg + " is not yet supported\n";
+            return null;
+        }
+
         /// <summary>
         /// <c>nodepair</c> (<c>nodepair.c</c> with <c>pairalign_node</c> of <c>pairlocalalign.c</c>): the guide tree from the dynamic-programming distance of every sequence to the earlier ones (<c>compacttreedpdist</c>, the tree of
         /// <see cref="CompactTreeGivenDist"/>) or the tree of the user, then the pairwise alignment of every pair of sequences at the node that joins them (only pairs with a sequence of <c>uselh</c>): their blocks are what <c>tbfast</c> reads.
@@ -183,10 +193,8 @@ public static partial class SequenceAligner
         {
             int njob = seq0.Count;
             _njob = njob;
-            if (G.Alg is not ('A' or 'L' or 'N'))
-                throw new MafftProgramFailureException("alg " + G.Alg + " is not yet supported\n");
-            if (G.Alg != 'N' && G.UseNaiveScore)
-                throw new MafftProgramFailureException("The combination of usenaivescoreinsteadofalignmentscore and alg " + G.Alg + " is not yet supported\n");
+            if (NodePairAlgorithmRefusal(G) is { } unsupported)
+                throw new MafftProgramFailureException(unsupported);
             int lhlimit = G.LhLimit;
             int constraint = G.Constraint;
             if (G.FastaThreshold < 0.0001)
@@ -217,7 +225,7 @@ public static partial class SequenceAligner
             bool treeout = G.TreeOut != 0;
             bool treegiven = G.TreeIn != 0;
             if (treegiven)
-                LoadTree(njob, topol0, topol1, len, dep, treeout, fileNames);
+                LoadTree("nodepair", njob, topol0, topol1, len, dep, treeout, fileNames);
 
             // ---- pairalign_node
             var bseq = new string[njob];
@@ -250,8 +258,13 @@ public static partial class SequenceAligner
                     int neighbor = 0;
                     for (int i = pos - 1; i > -1; i--)
                     {
-                        if (dseq[pos].Length == 0 || dseq[i].Length == 0)
-                            throw UndefinedBehaviour("an empty sequence: the program reads the byte before the sequence");
+                        // genL__align11 (-N, the alignment with its trace back) reads outside its matrices for an empty sequence. G__align11_noalign and L__align11_noalign allocate nothing for two empty ones, so the first call of a thread on such a pair
+                        // writes through a null table
+                        bool bothEmpty = dseq[pos].Length == 0 && dseq[i].Length == 0;
+                        if (G.Alg == 'N' && (dseq[pos].Length == 0 || dseq[i].Length == 0) || bothEmpty && pos == njob - 1 && i == pos - 1)
+                            throw new MafftCrashException("nodepair");
+                        if (bothEmpty && G.Nthread > 1 && i == pos - 1)
+                            throw UndefinedBehaviour("two empty sequences next to each other with several threads: the program is killed when a thread starts with this pair, which the order of the threads decides");
                         double tmpdist = DistFuncNoAlign(dseq[pos], dseq[i], selfscore[pos], selfscore[i]);
                         if (mindist > tmpdist)
                         {
@@ -284,8 +297,8 @@ public static partial class SequenceAligner
             double sizeav = 0.0;
             for (int n = 0; n < njob - 1; n++)
             {
-                int[] mem0 = dep[n].Child0 == -1 ? new[] { topol0[n][0] } : memhist[dep[n].Child0];
-                int[] mem1 = dep[n].Child1 == -1 ? new[] { topol1[n][0] } : memhist[dep[n].Child1];
+                int[] mem0 = dep[n].Child0 == -1 ? new[] { topol0[n][0] } : TakeMembers(memhist, dep[n].Child0);
+                int[] mem1 = dep[n].Child1 == -1 ? new[] { topol1[n][0] } : TakeMembers(memhist, dep[n].Child1);
                 memhist[n] = mem0.Concat(mem1).ToArray();
                 mem0s[n] = mem0;
                 mem1s[n] = mem1;
@@ -360,8 +373,9 @@ public static partial class SequenceAligner
                         if (uselh[m11] == 0 && uselh[m00] == 0)
                             continue;
                         int m0 = Math.Min(m00, m11), m1 = Math.Max(m00, m11);
-                        if (bseq[m0].Length == 0 || bseq[m1].Length == 0)
-                            throw UndefinedBehaviour("an empty sequence: the program reads the byte before the aligned sequence");
+                        // L__align11 and genL__align11 with their trace back read outside their matrices for an empty sequence (G__align11 fills the other row with gaps)
+                        if (G.Alg != 'A' && (bseq[m0].Length == 0 || bseq[m1].Length == 0))
+                            throw new MafftCrashException("nodepair");
                         var head = new MafftLocalHom();
                         DistFunc(mtxptr, bseq[m0], bseq[m1], head);
                         // readlocalhomtable2_single_bin_noseek: the blocks as tbfast reads them back (opt and importance are the mean score per column, rescaled)

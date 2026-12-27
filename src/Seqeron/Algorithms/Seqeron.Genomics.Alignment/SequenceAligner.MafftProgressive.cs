@@ -30,6 +30,12 @@ public static partial class SequenceAligner
 
             /// <summary>--merge: the file <c>GuideTree</c> that <c>system( "cp infile.tree GuideTree" )</c> left in the directory of the run when a subalignment is no group of the guide tree (the script copies it to the current directory).</summary>
             internal string? GuideTreeCopy { get; init; }
+
+            /// <summary>The program stopped before it wrote the file <c>order</c> (the distance matrix only: <c>--retree 0 --distout</c>), so <c>f2cl -r</c> of the script finds none.</summary>
+            internal bool NoOrderFile { get; init; }
+
+            /// <summary><c>--sparsepickup</c>: the file <c>order</c> (of an earlier guide tree, over all sequences) names a sequence that the alignment of the picked ones does not hold.</summary>
+            internal bool OrderOutOfRange { get; init; }
         }
 
         /// <summary>The stack size that <c>setstacksize</c> reports (the limit of the process: 8192 kb by default; the message is the only place where it shows).</summary>
@@ -87,7 +93,7 @@ public static partial class SequenceAligner
                     seq[i] = SequenceCase.ToLowerAscii(seq[i]);
 
             Report(StackSizeText(njob));
-            MafftSubalignments? merge = G.Subalignment ? ReadSubalignmentsTable(njob) : null;
+            MafftSubalignments? merge = G.Subalignment ? ReadSubalignmentsTable(njob, MafftTableHeap.Disttbfast()) : null;
             if (G.UseExternalAnchors)
                 PrepareExternalAnchors(njob, seq);
             G.Constants(seq);
@@ -159,10 +165,6 @@ public static partial class SequenceAligner
                 Report("Use conventional tree.\n");
                 _compactTree = 0;
             }
-            if (G.DistOut != 0 && treein != '\0' && !DistFileRewrittenLater)
-                throw new NotSupportedException("--distout with --pileup / --randomchain / --treein: the program writes no distance matrix and the message of the script's cp names a random temporary directory (cp: cannot stat '/tmp/mafft.XXXXXXXXXX/hat2').");
-            if (G.DistOut != 0 && _compactTree != 0)
-                throw new NotSupportedException("--distout with --large / --memsavetree / --stepadd / --youngestlinkage: the program writes the distance matrix that it does not hold and stops with a segmentation fault whose message names a process id.");
             double[][]? mtx = null;
             int[][]? pointt = null;
             int[]? mindistfrom = null;
@@ -191,6 +193,7 @@ public static partial class SequenceAligner
                         mindist[i] = 999.9;
                         mindistfrom[i] = -1;
                     }
+                    ThreadCountCheck();
                     CompactDistancesKmer(njob, pointt, compactSelfscore, mindist, mindistfrom);
                     for (int i = 0; i < njob; i++)
                         mindist[i] -= PreferenceVal(i, mindistfrom[i], njob);
@@ -214,8 +217,10 @@ public static partial class SequenceAligner
             GuideTree? lastTree = null;
             double[]? lastEff = null;
             int lastAlloclen = 0;
+            char algbackup = G.Alg;
             for (int iguidetree = 0; iguidetree < nguidetree; iguidetree++)
             {
+                G.Alg = algbackup; // the switch to the memsave mode of the pass before does not last
                 bool calcpairdists = iguidetree != nguidetree - 1;
                 var topol0 = new int[njob][];
                 var topol1 = new int[njob][];
@@ -229,7 +234,7 @@ public static partial class SequenceAligner
                     calcpairdists = false;
                     if (treein == 'l')
                     {
-                        LoadTree(njob, topol0, topol1, len, dep, treeOut, names ?? DefaultNames(njob));
+                        LoadTree("disttbfast", njob, topol0, topol1, len, dep, treeOut, names ?? DefaultNames(njob));
                     }
                     else if (treein is 's' or 'p')
                     {
@@ -248,6 +253,8 @@ public static partial class SequenceAligner
                 {
                     if (G.DistOut != 0)
                     {
+                        if (_compactTree != 0)
+                            throw DisttbfastSegmentationFault(); // the compact trees hold no matrix: WriteFloatHat2_pointer_halfmtx reads a null pointer
                         DistFile = WriteHat2(mtx!, names ?? DefaultNames(njob));
                         if (G.TreeOut == 0 && G.NoAlign != 0)
                             return NoAlignResult(seq, njob);
@@ -271,12 +278,12 @@ public static partial class SequenceAligner
                     else if (treeOut)
                     {
                         Report("Constructing a UPGMA tree (treeout, efffree=" + (calcpairdists ? 0 : 1) + ") ... ");
-                        MuscleSupg(njob, mtx!, topol0, topol1, len, dep, false, names ?? DefaultNames(njob));
+                        MuscleSupg(njob, mtx!, topol0, topol1, len, dep, false, names ?? DefaultNames(njob), freeingProgram: calcpairdists ? null : "disttbfast");
                     }
                     else
                     {
                         Report("Constructing a UPGMA tree (efffree=" + (calcpairdists ? 0 : 1) + ") ... ");
-                        MuscleSupg(njob, mtx!, topol0, topol1, len, dep);
+                        MuscleSupg(njob, mtx!, topol0, topol1, len, dep, freeingProgram: calcpairdists ? null : "disttbfast");
                     }
                 }
                 Report("\ndone.\n\n");
@@ -284,6 +291,13 @@ public static partial class SequenceAligner
                 {
                     Report("Sparsepickup! \n");
                     var picked = Pickup(njob, seq, topol0, topol1, names ?? DefaultNames(njob), treein != '\0');
+                    // the file "order" is the one of the guide tree before (none with one guide tree): f2cl of --reorder reads one line per picked sequence
+                    if (iguidetree == 0)
+                        picked = picked with { NoOrderFile = true };
+                    else if (order.Take(picked.Rows.Length).All(k => k < picked.Rows.Length))
+                        picked = picked with { Order = order.Take(picked.Rows.Length).ToArray() };
+                    else
+                        picked = picked with { OrderOutOfRange = true };
                     Report("done. \n");
                     Report("disttbfast (" + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
                         + G.Nthread.ToString(CultureInfo.InvariantCulture) + " thread(s)\n\n");
@@ -302,9 +316,9 @@ public static partial class SequenceAligner
                 {
                     lm = tree.Order(njob - 2, 2);
                 }
-                Array.Copy(lm, order, njob);
+                WriteOrder(lm, order);
                 if ((G.TreeOut != 0 || G.DistOut != 0) && G.NoAlign != 0)
-                    return NoAlignResult(seq, njob);
+                    return NoAlignResult(seq, njob, order: order);
                 double[] eff = new double[njob];
                 if (G.Tbrweight != 0)
                 {
@@ -341,7 +355,7 @@ public static partial class SequenceAligner
                 {
                     selfscore = new int[njob];
                     for (int i = 0; i < njob; i++)
-                        selfscore[i] = (int)NaivePairScore11(seq[i], seq[i], G.PenaltyDist);
+                        selfscore[i] = MafftGlobals.CInt(NaivePairScore11(seq[i], seq[i], G.PenaltyDist));
                 }
                 Report("Progressive alignment " + (iguidetree + 1) + "/" + nguidetree + "... \n");
                 TreeBase(bseq, tree, eff, ref alloclen, add: addState);
@@ -352,6 +366,7 @@ public static partial class SequenceAligner
                 if (calcpairdists && _compactTree == 0)
                 {
                     Report("Making a distance matrix from msa.. \n");
+                    ThreadCountCheck();
                     mtx = MsaDistanceMatrix(njob, selfscore, bseq);
                     Report("\ndone.\n\n");
                 }
@@ -366,6 +381,7 @@ public static partial class SequenceAligner
                         mindist[i] = 999.9;
                         mindistfrom[i] = -1;
                     }
+                    ThreadCountCheck();
                     CompactDistancesMsa(njob, bseq, selfscore, mindist, mindistfrom);
                     for (int i = 0; i < njob; i++)
                         mindist[i] -= PreferenceVal(i, mindistfrom[i], njob);
@@ -375,14 +391,13 @@ public static partial class SequenceAligner
             }
             if (G.OneIteration)
             {
-                if (G.TextMode)
-                    throw new NotSupportedException("--text with --oneiteration: dooneiteration of the program stops with a segmentation fault (a stack overflow: valgrind 'Invalid write of size 8', the message of the script names a process id) on every text input.");
                 Report("Iterative refinement (one vs others)\n");
                 DoOneIteration(bseq!, lastTree!, lastEff!, ref lastAlloclen);
             }
             var (deletedRuns, deleteMap, newNames, ndeleted) = KeepLength(njob, seq, bseq!, originalGaps, addbk, names);
             if (G.SpScoreOut != 0)
                 ReportSumOfPairs(bseq!);
+            G.Nthread = G.NthreadTb; // "toriaezu": the version block at the end names the threads of the progressive stage
             Report("disttbfast (" + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
                 + G.Nthread.ToString(CultureInfo.InvariantCulture) + " thread(s)\n\n");
             if (ndeleted > 0)
@@ -390,8 +405,39 @@ public static partial class SequenceAligner
                 Report("\nTo keep the alignment length, " + ndeleted.ToString(CultureInfo.InvariantCulture) + " letters were DELETED.\n");
                 Report(G.MapOut != 0 ? "The deleted letters are shown in the (filename).map file.\n" : "To know the positions of deleted letters, rerun the same command with the --mapout option.\n");
             }
-            return new Result(bseq!, order) { Deleted = deletedRuns, DeleteMap = deleteMap, NewNames = newNames };
+            return new Result(bseq!, order) { Deleted = deletedRuns, DeleteMap = deleteMap, NewNames = newNames, OrderOutOfRange = Array.IndexOf(order, -1) >= 0 };
         }
+
+        /// <summary>
+        /// The thread functions of the distance stages of <c>disttbfast</c> lock their mutex <c>if( nthreadpair )</c>, but the threads are only started <c>if( nthreadpair &gt; 0 )</c>: with a negative number (the script writes <c>-C -16</c> when
+        /// <c>$numthreads</c> is empty) the single thread that does the work locks a mutex that was never set, and the program stops with a segmentation fault (installed mafft 7.505-1; valgrind: invalid read in <c>pthread_mutex_lock</c>).
+        /// The script then ends with the message of bash; the process id in it is written as <c>&lt;pid&gt;</c>.
+        /// </summary>
+        private void ThreadCountCheck()
+        {
+            if (G.NthreadPair < 0)
+                throw DisttbfastSegmentationFault();
+        }
+
+        /// <summary>The end of the script when <c>disttbfast</c> is killed: the message of bash with the line and the text of the command; the process id is written as <c>&lt;pid&gt;</c>.</summary>
+        private static MafftProgramFailureException DisttbfastSegmentationFault() => SegmentationFault(DisttbfastCommandText);
+
+        private static MafftProgramFailureException SegmentationFault(string command)
+        {
+            string message = ShellSegmentationFault(command);
+            return new MafftProgramFailureException(message) { ShellText = message };
+        }
+
+        /// <summary>The command of <c>dndpre</c> in the chain of the fragments (<c>--multipair</c> and the default), which is killed when no original sequence exists.</summary>
+        private const string DndpreCommandText = "\"$prefix/dndpre\" $model -M 2 $addarg -C $numthreads $seqtype $model -g $lexp -f $lgop -h $laof $usenaivepairscore < infile > /dev/null 2>> \"$progressfile\"";
+
+        /// <summary>The command of <c>addsingle</c> in the script: <c>-d</c> in the chains of <c>--multipair</c> / <c>--6mermultipair</c>, <c>-W $tuplesize</c> in those of the 6-mer distances.</summary>
+        private string AddsingleCommandText() =>
+            "\"$prefix/addsingle\" $codonposopt $codonscoreopt -Q 100 $legacygapopt" + (G.MultiDist ? " -d" : "") + (G.TupleSize > 0 ? " -W $tuplesize" : "")
+            + " -O $outnum $addsinglearg $addarg $add2ndhalfarg -C $numthreads $memopt $weightopt $treeinopt $treeoutopt $distoutopt $seqtype $model -f \"-\"$gop -h $aof $param_fft $localparam $algopt $treealg < infile > /dev/null 2>> \"$progressfile\"";
+
+        /// <summary>The command line of <c>disttbfast</c> as bash writes it in its message (the text of the script, variables and all).</summary>
+        private const string DisttbfastCommandText = "\"$prefix/disttbfast\" -q $npickup -E $cycledisttbfast -V \"-\"$gopdist -s $unalignlevel $legacygapopt $mergearg -W $tuplesize $termgapopt $outnum $addarg $add2ndhalfarg -C $numthreads-$numthreadstb $memopt $weightopt $treeinopt $treeoutopt $distoutopt $seqtype $model -g $gexp -f \"-\"$gop -Q $spfactor -h $aof $param_fft $algopt $treealg $scoreoutarg $anchoropt -x $maxanchorseparation $oneiterationopt < infile > pre 2>> \"$progressfile\"";
 
         // -------------------------------------------------------------------- distances
 
@@ -548,18 +594,25 @@ public static partial class SequenceAligner
             return value;
         }
 
-        /// <summary><c>sumofpairsscore</c> (<c>--scoreout</c>, <c>-S</c>): the message "Unweighted sum-of-pairs score".</summary>
-        private void ReportSumOfPairs(IReadOnlyList<string> seq)
+        /// <summary>
+        /// <c>sumofpairsscore</c> (<c>--scoreout</c>, <c>-S</c>): the message "Unweighted sum-of-pairs score". With <paramref name="tableReleased"/> the table of scores is gone: false, and no message, when a score has to be read.
+        /// </summary>
+        private bool ReportSumOfPairs(IReadOnlyList<string> seq, bool tableReleased = false)
         {
             double v = 0;
             for (int i = 1; i < seq.Count; i++)
                 for (int j = 0; j < i; j++)
-                    v += NaivePairScore11(seq[i], seq[j], G.Penalty) / 600;
+                    v += NaivePairScore11(seq[i], seq[j], G.Penalty, tableReleased ? null : G.AminoDis) / 600;
+            if (double.IsNaN(v))
+                return false;
             Report("Unweighted sum-of-pairs score = " + MafftGlobals.F(v, 10, 5) + "\n");
+            return true;
         }
 
         /// <summary><c>naivepairscore11</c>: the score of a pair of aligned sequences, a run of gaps costs <paramref name="penal"/> once.</summary>
-        private double NaivePairScore11(string seq1, string seq2, int penal)
+        private double NaivePairScore11(string seq1, string seq2, int penal) => NaivePairScore11(seq1, seq2, penal, G.AminoDis);
+
+        private static double NaivePairScore11(string seq1, string seq2, int penal, int[][]? table)
         {
             var s1 = new StringBuilder(seq1.Length);
             var s2 = new StringBuilder(seq1.Length);
@@ -570,10 +623,11 @@ public static partial class SequenceAligner
                 s1.Append(seq1[i]);
                 s2.Append(seq2[i]);
             }
-            return PairScore(s1.ToString(), s2.ToString(), penal);
+            return PairScore(s1.ToString(), s2.ToString(), penal, table);
         }
 
-        private double PairScore(string p1, string p2, int penal)
+        /// <summary>NaN when a score has to be read and <paramref name="table"/> is null.</summary>
+        private static double PairScore(string p1, string p2, int penal, int[][]? table)
         {
             double vali = 0.0;
             int a = 0;
@@ -594,7 +648,9 @@ public static partial class SequenceAligner
                         a++;
                     continue;
                 }
-                vali += G.AminoDis[p1[a]][p2[a]];
+                if (table == null)
+                    return double.NaN;
+                vali += table[p1[a]][p2[a]];
                 a++;
             }
             return vali;
@@ -637,7 +693,7 @@ public static partial class SequenceAligner
                 r2.Append(seq2[a]);
                 a++;
             }
-            return PairScore(r1.ToString(), r2.ToString(), penal);
+            return PairScore(r1.ToString(), r2.ToString(), penal, G.AminoDis);
         }
 
         private static int[] MakeSkipTable(string seq)
@@ -753,8 +809,12 @@ public static partial class SequenceAligner
         }
 
         /// <summary><c>fixed_musclesupg_double_realloc_nobk_halfmtx_memsave</c>: the UPGMA (mixed linkage, <c>-X</c>) of the half matrix <paramref name="eff"/> (MUSCLE's nearest-neighbour bookkeeping); step k joins the two closest groups.</summary>
-        private void MuscleSupg(int nseq, double[][] eff, int[][] topol0, int[][] topol1, double[][] len, Treedep[] dep, bool fullMembership = false, IReadOnlyList<string>? treeNames = null, bool progress = true)
+        /// <remarks><paramref name="freeingProgram"/> is the program whose call frees the row of an absorbed group (<c>efffree</c>), null when the rows stay. A distance that is not below 999.9 (NaN, or what
+        /// infinite penalties give) is never taken; when no group has a nearest one left, the program takes the pair of the step before again and is killed as soon as it reads the freed row.</remarks>
+        private void MuscleSupg(int nseq, double[][] eff, int[][] topol0, int[][] topol1, double[][] len, Treedep[] dep, bool fullMembership = false, IReadOnlyList<string>? treeNames = null, bool progress = true, string? freeingProgram = null)
         {
+            var freed = new bool[nseq];
+            double[] Row(int i) => freed[i] ? throw new MafftCrashException(freeingProgram!) : eff[i];
             string[]? tree = null;
             double[]? density = null;
             if (treeNames != null)
@@ -815,6 +875,8 @@ public static partial class SequenceAligner
                         minscore = mindisfrom[i];
                     }
                 }
+                if (im < 0)
+                    throw new MafftCrashException(freeingProgram ?? "tbfast"); // nothing is below 999.9 at the first step: the program reads nearest[-1]
                 jm = nearest[im];
                 if (jm < im)
                     (im, jm) = (jm, im);
@@ -852,8 +914,8 @@ public static partial class SequenceAligner
                         {
                             miniim = im; maxiim = i; minijm = jm; maxijm = i;
                         }
-                        double eff0 = eff[miniim][maxiim - miniim];
-                        double eff1 = eff[minijm][maxijm - minijm];
+                        double eff0 = Row(miniim)[maxiim - miniim];
+                        double eff1 = Row(minijm)[maxijm - minijm];
                         double tmpdouble = eff[miniim][maxiim - miniim] = cluster(eff0, eff1);
                         if (tmpdouble < mindisfrom[i])
                         {
@@ -879,6 +941,8 @@ public static partial class SequenceAligner
                 next[acjmprev] = acjmnext;
                 if (acjmnext != -1)
                     prev[acjmnext] = acjmprev;
+                if (freeingProgram != null)
+                    freed[jm] = true;
                 for (int a = 0; a != -1; a = next[a])
                 {
                     int i = a;
@@ -893,7 +957,7 @@ public static partial class SequenceAligner
                         {
                             miniim = im; maxiim = i;
                         }
-                        if (eff[miniim][maxiim - miniim] > mindisfrom[i])
+                        if (Row(miniim)[maxiim - miniim] > mindisfrom[i])
                             SetNearest(eff, next, mindisfrom, nearest, i);
                     }
                 }
@@ -1011,12 +1075,13 @@ public static partial class SequenceAligner
         private static string Hat2Number(double v) => v.ToString("F3", CultureInfo.InvariantCulture).PadLeft(6);
 
         /// <summary>The output of <c>disttbfast -T</c> (<c>--retree 0</c>, or the guide tree / distances only): the sequences as they were read, not aligned.</summary>
-        private Result NoAlignResult(string[] seq, int njob, string program = "disttbfast")
+        private Result NoAlignResult(string[] seq, int njob, string program = "disttbfast", int[]? order = null)
         {
             Report("\n");
             Report(program + " (" + G.KindName + ") Version 7.505\nalg=" + G.Alg + ", model=" + G.ModelName + ", amax=" + G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture) + "\n"
                 + G.Nthread.ToString(CultureInfo.InvariantCulture) + " thread(s)\n\n");
-            return new Result((string[])seq.Clone(), Enumerable.Range(0, njob).ToArray());
+            // the program has written the file 'order' of its guide tree before it stops here (--retree 0 --treeout --reorder: f2cl -r writes the sequences in that order)
+            return new Result((string[])seq.Clone(), order == null ? Enumerable.Range(0, njob).ToArray() : (int[])order.Clone()) { OrderOutOfRange = order != null && Array.IndexOf(order, -1) >= 0, NoOrderFile = order == null };
         }
 
         /// <summary>The members of the group formed at step <paramref name="prevnode"/> (the two groups, the one whose first member is smaller first); only the first member with the memory-saving tree of <c>disttbfast</c>.</summary>
@@ -1072,8 +1137,8 @@ public static partial class SequenceAligner
             var memhist = new int[nseq - 1][];
             CountEffCore(nseq, tree.Len, node, i =>
             {
-                int[] m0 = tree.Dep[i].Child0 == -1 ? new[] { tree.Topol0[i] } : memhist[tree.Dep[i].Child0];
-                int[] m1 = tree.Dep[i].Child1 == -1 ? new[] { tree.Topol1[i] } : memhist[tree.Dep[i].Child1];
+                int[] m0 = tree.Dep[i].Child0 == -1 ? new[] { tree.Topol0[i] } : TakeMembers(memhist, tree.Dep[i].Child0);
+                int[] m1 = tree.Dep[i].Child1 == -1 ? new[] { tree.Topol1[i] } : TakeMembers(memhist, tree.Dep[i].Child1);
                 var all = new int[m0.Length + m1.Length];
                 m0.CopyTo(all, 0);
                 m1.CopyTo(all, m0.Length);
@@ -1131,6 +1196,35 @@ public static partial class SequenceAligner
                 node[i] = rootnode[i] / total;
         }
 
+        /// <summary>The members of the node <paramref name="node"/> (<c>memhist</c>): <c>treebase</c>, <c>counteff_simple_double_nostatic_memsave</c> and <c>recalcpairs_para4</c> free the list when the
+        /// node has been taken as a child. Only a tree of <c>--treein</c> can take a node twice (a sequence that a line has joined to another is named again as the second of a later line): the program
+        /// then reads the freed list and frees it again.</summary>
+        private static int[] TakeMembers(int[]?[] memhist, int node)
+        {
+            int[] members = memhist[node] ?? throw UndefinedBehaviour("a node of the guide tree is a child of two later nodes (a sequence is named again after a line has joined it to another): the program "
+                + "reads the list of the members of the node after it has freed it and frees it a second time; it is killed by a segmentation fault or by one of glibc's double free aborts, which of the two "
+                + "depending on its heap and on address randomisation");
+            memhist[node] = null;
+            return members;
+        }
+
+        /// <summary>A tree of <c>--treein</c> that names an absorbed sequence again puts a row into both groups of a step, or twice into one; the rows are written back into the same buffers, so that the
+        /// rows of a group can get different lengths. From then on the program reads and writes beside its row buffers. A step is taken to kill it (segmentation fault) when a row is shorter than the
+        /// first row of its group, and a step by dynamic programming (not by <c>Falign</c>) also when the groups share a row and their first rows differ in length; every other such step runs as usual.
+        /// That is what the recorded runs of the installed mafft 7.505-1 show for most such trees, not all: which overflow stops it, at which step, and whether one does depends on its heap
+        /// (valgrind: invalid writes behind blocks sized from the first row), so the message of a stopped run can differ and a run the program does not survive can end here with rows.</summary>
+        private static bool RowsKillTheProgram(string[] group1, string[] group2, int[] members1, int[] members2, bool fft) =>
+            group1.Any(s => s.Length < group1[0].Length) || group2.Any(s => s.Length < group2[0].Length) || !fft && group1[0].Length != group2[0].Length && members1.Intersect(members2).Any();
+
+        /// <summary>The numbers of the file "order": <c>topolorderz</c> writes the leaves it reaches and -1 behind them into <c>localmem[0]</c>, and the file holds its first njob numbers. A tree of
+        /// <c>--treein</c> whose root does not hold every sequence leaves the rest of <paramref name="order"/> as it was (zeros at first).</summary>
+        private static void WriteOrder(int[] leaves, int[] order)
+        {
+            Array.Copy(leaves, order, Math.Min(leaves.Length, order.Length));
+            if (leaves.Length < order.Length)
+                order[leaves.Length] = -1;
+        }
+
         // -------------------------------------------------------------------- treebase
 
         /// <summary><c>treebase</c> (<c>disttbfast.c</c>, all groups aligned: <c>mergeoralign[l] == 'a'</c>): joins the groups in the order of the guide tree. <paramref name="threadsTb"/> &gt; 0: the program runs <c>treebasethread</c> of <c>tbfast.c</c>
@@ -1163,8 +1257,8 @@ public static partial class SequenceAligner
                 int m1 = tree.Topol0[l];
                 int m2 = tree.Topol1[l];
                 int child0 = tree.Dep[l].Child0, child1 = tree.Dep[l].Child1;
-                int[] localmem0 = child0 == -1 ? new[] { m1 } : memhist[child0];
-                int[] localmem1 = child1 == -1 ? new[] { m2 } : memhist[child1];
+                int[] localmem0 = child0 == -1 ? new[] { m1 } : TakeMembers(memhist, child0);
+                int[] localmem1 = child1 == -1 ? new[] { m2 } : TakeMembers(memhist, child1);
                 int clus1 = localmem0.Length, clus2 = localmem1.Length;
                 if (l != njob - 2)
                 {
@@ -1212,6 +1306,11 @@ public static partial class SequenceAligner
                 int[]? gapmap = null;
                 char mergeOrAlign = add?.MergeOrAlign[l] ?? 'a';
                 G.NewGapChar = mergeOrAlign is '1' or '2' ? '=' : '-';
+                void CheckRows(string program, bool fft = false)
+                {
+                    if (RowsKillTheProgram(mseq1, mseq2, localmem0, localmem1, fft))
+                        throw new MafftCrashException(program);
+                }
                 if (mergeOrAlign == '1')
                 {
                     gapmap = FindCommonGaps(clus2, mseq2);
@@ -1239,6 +1338,7 @@ public static partial class SequenceAligner
                     }
                     if (G.Alg == 'M')
                         throw new MafftProgramFailureException("\n\nMemory saving mode is not supported.\n\n");
+                    CheckRows("tbfast"); // only tbfast has a library of pair alignments
                     var shrink = nodePair != null ? NodeShrink(nodePair, l, clus1, clus2) : ShrinkLocalHom(localmem0, localmem1, localhom!);
                     var imp = FillImp(clus1, clus2, mseq1[0].Length, mseq2[0].Length, mseq1, mseq2, effarr1, effarr2, shrink, localmem0, localmem1, false, effarr1Kozo, effarr2Kozo, seedShrink, seedIn1, seedIn2, G.Alg == 'd');
                     if (G.RnaKozo)
@@ -1260,12 +1360,14 @@ public static partial class SequenceAligner
                     if (G.ForceFft || (G.UseFft && tryFft))
                     {
                         Report(" f\b\b");
+                        CheckRows("tbfast", fft: true);
                         Falign(dynamicmtx, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen);
                         fftlog[m1] = FftlogResult;
                     }
                     else
                     {
                         Report(" d\b\b");
+                        CheckRows("tbfast");
                         fftlog[m1] = 0;
                         if (G.Alg == 'd')
                         {
@@ -1304,10 +1406,12 @@ public static partial class SequenceAligner
                     {
                         if (l < 500 || l % 100 == 0)
                             Report("m");
+                        CheckRows("disttbfast", fft: true);
                         Falign(dynamicmtx, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, memsave: true);
                     }
                     else
                     {
+                        CheckRows("disttbfast", fft: true);
                         Falign(dynamicmtx, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen);
                     }
                 }
@@ -1315,6 +1419,7 @@ public static partial class SequenceAligner
                 {
                     if (l < 500 || l % 100 == 0)
                         Report(" d\b\b");
+                    CheckRows("disttbfast");
                     switch (G.Alg)
                     {
                         case 'M':
@@ -1604,8 +1709,10 @@ public static partial class SequenceAligner
             var notIdx = new List<int>();
             for (int i = 0; i < n; i++)
                 { if (select[i]) outIdx.Add(i); else notIdx.Add(i); }
+            // a tree of --treein that names an absorbed sequence again can pick more or fewer sequences than the steps counted: writeData_pointer then takes a name and a row from an entry that
+            // nothing has filled (a null pointer), in the output when fewer were picked and in the file "notused" when more were
             if (outIdx.Count != count)
-                throw new NotSupportedException("The program writes " + count + " sequences but picked " + outIdx.Count + ": it reads names that do not exist and stops with a segmentation fault (the message names a process id).");
+                throw new MafftCrashException("disttbfast");
             string Strip(int i) => names[i][1..];
             string notUsed = MafftProgramIo.Fasta(notIdx.Select(Strip).ToList(), notIdx.Select(i => seq[i]).ToList());
             return new Result(outIdx.Select(i => seq[i]).ToArray(), Enumerable.Range(0, outIdx.Count).ToArray()) { Picked = outIdx.ToArray(), NotUsed = notUsed };
@@ -1687,6 +1794,7 @@ public static partial class SequenceAligner
                         if (l < 500 || l % 100 == 0)
                             Report("m");
                         MsAlign(dynamicmtx, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, null, null, null, null, G.Outgap, G.Outgap, null, -1, -1, 0, orieff1, orieff2);
+                        WriteFreedHistory(l);
                     }
                     else if (G.Alg == 'd')
                     {
@@ -1705,7 +1813,11 @@ public static partial class SequenceAligner
                     else if (clus1 == 1 && clus2 == 1)
                         G__align11(dynamicmtx, mseq1, mseq2, alloclen, G.Outgap, G.Outgap);
                     else
+                    {
                         AAlign(dynamicmtx, G.Penalty, G.PenaltyEx, mseq1, mseq2, effarr1, effarr2, clus1, clus2, alloclen, null, null, null, null, G.Outgap, G.Outgap, null, -1, -1, 0, orieff1, orieff2);
+                        if (G.SpecificityConsideration == 0.0)
+                            WriteFreedHistory(l);
+                    }
                 }
                 double nscore = IntergroupScore(mseq1, mseq2, effarr1, effarr2, clus1, clus2, mseq1[0].Length);
                 if (nscore < oscore)
@@ -1722,6 +1834,16 @@ public static partial class SequenceAligner
                     aseq[localmem1[k]] = mseq2[k];
             }
             FreeStatics();
+        }
+
+        /// <summary>
+        /// <c>dooneiteration</c> hands <c>cpmxhist + l</c> to <c>A__align</c> / <c>MSalignmm</c> for the profile of the new group, but the guide tree loop has freed <c>cpmxhist</c> and set it to NULL: from the second sequence on the
+        /// profile's address is written to the address 8 x l and <c>disttbfast</c> is killed. Only the FFT alignment, <c>D__align</c> (<c>--sp</c>) and <c>G__align11</c> (two sequences) do not write it.
+        /// </summary>
+        private static void WriteFreedHistory(int l)
+        {
+            if (l > 0)
+                throw DisttbfastSegmentationFault();
         }
 
         /// <summary><c>makedynamicmtx</c> with <c>dist2offset</c> (<c>mltaln9.c</c>): a copy of the matrix, the letters' scores raised by <c>offset x 600</c> where the offset is half the distance (at most 0) minus <c>--amax</c>.</summary>

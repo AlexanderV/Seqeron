@@ -156,7 +156,9 @@ public class SequenceAligner_MafftProgram_Tests
             Assert.That(MafftProgram.Run(["--quiet", "--progress", "/tmp/p.txt", InputName], files).Files["/tmp/p.txt"], Is.Empty.Or.Not.Null, "the progress file is a file of the run");
             Assert.Throws<ArgumentNullException>(() => MafftProgram.Run(null!));
             Assert.Throws<ArgumentNullException>(() => MafftProgram.Run(["a", null!]));
-            Assert.Throws<NotSupportedException>(() => MafftProgram.Run([]), "no arguments: the interactive wizard");
+            // no arguments: the questions on /dev/tty; `setsid -w mafft </dev/null` of the installed 7.505 (no controlling terminal) ends with status 0 and the message of awk
+            var wizard = MafftProgram.Run([]);
+            Assert.That((wizard.ExitCode, wizard.Stdout, wizard.Stderr), Is.EqualTo((0, "", "awk: cannot open \"/dev/tty\" for output (No such device or address)\n")));
         });
     }
 }

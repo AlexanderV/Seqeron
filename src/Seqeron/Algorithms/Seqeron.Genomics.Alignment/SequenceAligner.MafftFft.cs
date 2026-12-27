@@ -431,6 +431,9 @@ public static partial class SequenceAligner
         private readonly int[] _fKouho = new int[NKouhoLong];
         private const int NKouhoLong = 500;
 
+        /// <summary>The length the vectors of <c>Falign</c> and of <c>Falign_udpari_long</c> were last allocated for (<c>localalloclen</c>): a process keeps them and only ever lets them grow.</summary>
+        private int _fftHeld, _fftLongHeld;
+
         /// <summary><c>*fftlog</c> after the last <see cref="Falign"/>: the number of segments of the alignment minus 2 (-1 for a single stretch).</summary>
         internal int FftlogResult;
 
@@ -448,6 +451,11 @@ public static partial class SequenceAligner
             while (nlentmp >= nlen)
                 nlen <<= 1;
             int nlen2 = nlen / 2;
+            if (memsave)
+                _fftLongHeld = Math.Max(_fftLongHeld, nlen);
+            else
+                _fftHeld = Math.Max(_fftHeld, nlen);
+            int held = memsave ? _fftLongHeld : _fftHeld;
             var tmpseq1 = new string[clus1];
             var tmpseq2 = new string[clus2];
             for (int j = 0; j < clus1; j++)
@@ -469,9 +477,9 @@ public static partial class SequenceAligner
                 // Falign_udpari_long (alg M) codes a nucleotide as a complex number (seq_vec_4: a = +1, t = -1, g = +i, c = -i); Falign uses the indicator of a (seq_vec_3, one vector)
                 bool complexNucleotides = memsave && G.Scoremtx == -1;
                 for (int i = 0; i < clus1; i++)
-                    SeqVec(vec1R, vec1I, eff1[i], tmpseq1[i], scoreVec, complexNucleotides);
+                    SeqVec(vec1R, vec1I, eff1[i], tmpseq1[i], scoreVec, complexNucleotides, held, memsave);
                 for (int i = 0; i < clus2; i++)
-                    SeqVec(vec2R, vec2I, eff2[i], tmpseq2[i], scoreVec, complexNucleotides);
+                    SeqVec(vec2R, vec2I, eff2[i], tmpseq2[i], scoreVec, complexNucleotides, held, memsave);
                 Fft(nlen, vec2R, vec2I);
                 Fft(nlen, vec1R, vec1I);
                 var nR = new double[nlen];
@@ -685,7 +693,12 @@ public static partial class SequenceAligner
                 for (int j = 0; j < clus2; j++)
                     tmpres2[j] = seq2[j].Substring(cut2[i], cut2[i + 1] - cut2[i]);
                 if (memsave)
+                {
                     Report("DP " + (i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(5, '0') + " / " + (count - 1).ToString(CultureInfo.InvariantCulture).PadLeft(5, '0') + " \b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b\b");
+                    if (cut2[i + 1] - cut2[i] <= 0) // Falign_udpari_long says so for every row of the second group
+                        for (int j = 0; j < clus2; j++)
+                            Report("### cut2[i+1]=" + cut2[i + 1].ToString(CultureInfo.InvariantCulture) + ", cut2[i]=" + cut2[i].ToString(CultureInfo.InvariantCulture) + "\n");
+                }
                 if (kobetsu && G.FftKeika != 0)
                 {
                     CommonGapPick(tmpres1);
@@ -761,11 +774,21 @@ public static partial class SequenceAligner
         }
 
         /// <summary><c>seq_vec_5</c> / <c>seq_vec_3</c>: adds the weighted physico-chemical value (polarity, volume) of every residue (amino acids) or the indicator of the letter 'a' (nucleotides) to the vectors.</summary>
-        private void SeqVec(double[] resR, double[] resI, double incr, string seq, bool scoreVec, bool complexNucleotides)
+        private void SeqVec(double[] resR, double[] resI, double incr, string seq, bool scoreVec, bool complexNucleotides, int held, bool memsave)
         {
+            // This transform is sized from the first row of a group; only a tree of --treein that names an absorbed sequence again gives the group a longer one. The program copies the row into a
+            // buffer of <held> bytes and writes its values into vectors of <held> + 1 complex numbers, so a row that is longer than this transform but not longer than an earlier one changes nothing
+            // that is read. One further number is free space of the block where only its first half is written (Falign_udpari_long writes both halves of a number for two properties and for DNA).
+            int last = held + (memsave && (scoreVec || complexNucleotides) ? 0 : 1);
+            bool overflows = seq.Length + 1 > MallocUsable(held);
+            for (int i = Math.Max(resR.Length, last + 1); i < seq.Length && !overflows; i++)
+                overflows = seq[i] != '-';
+            if (overflows)
+                throw UndefinedBehaviour("a row of a group of the guide tree is longer than every buffer the FFT has allocated so far (they are sized from the first row of the group): the program writes behind them");
+            int length = Math.Min(seq.Length, resR.Length);
             if (complexNucleotides)
             {
-                for (int i = 0; i < seq.Length; i++)
+                for (int i = 0; i < length; i++)
                 {
                     char c = seq[i];
                     if (c == 'a')
@@ -780,7 +803,7 @@ public static partial class SequenceAligner
             }
             else if (scoreVec)
             {
-                for (int i = 0; i < seq.Length; i++)
+                for (int i = 0; i < length; i++)
                 {
                     int n = G.AminoN[seq[i]];
                     if (n > 20)
@@ -791,7 +814,7 @@ public static partial class SequenceAligner
             }
             else
             {
-                for (int i = 0; i < seq.Length; i++)
+                for (int i = 0; i < length; i++)
                 {
                     int n = G.AminoN[seq[i]];
                     if (n < 1 && n >= 0)

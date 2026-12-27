@@ -54,6 +54,8 @@ public enum MafftPairLibrary
     Hybrid = 6,
     /// <summary><c>--lastpair</c> (no fragment option): <c>pairlocalalign -R</c> (the alignments of the program <c>lastal</c> of LAST for every pair: <c>hat2</c>, <c>hat3</c>; see <see cref="MafftOptions.LastPrograms"/>) and <c>tbfast</c> that loads both files (Last-INS-1).</summary>
     Last = 7,
+    /// <summary><c>--blastpair</c>: <c>dndblast</c> (the alignments of <c>blastall</c> of NCBI BLAST for the pair library, the optimised scores of FASTA 3.4 for the distances; see <see cref="MafftOptions.BlastPrograms"/>) and <c>tbfast</c> that loads both files (B-INS-1).</summary>
+    Blast = 8,
 }
 
 /// <summary>How the distances between the new and the old sequences are made when fragments are added (<c>--addfragments</c> and the other options of the program <c>addsingle</c>; <c>--6merpair</c> ... <c>--hybridpair</c>).</summary>
@@ -118,7 +120,28 @@ public enum MafftGuideTree
 /// <param name="ConsistencyWeight"><c>--weightm</c> (default 1.0), the argument of <c>-c</c>.</param>
 /// <param name="StructureWeight"><c>--weightr</c> (default 0.0), the argument of <c>-r</c>.</param>
 /// <param name="Messages">The messages that the program writing <c>hat4</c> printed to the progress stream (they come before those of <c>tbfast</c>).</param>
-public sealed record MafftRnaPairing(string Hat4, string GapOpen = "-1.530", string ConsistencyWeight = "1.0", string StructureWeight = "0.0", string Messages = "");
+public sealed record MafftRnaPairing(string Hat4, string GapOpen = "-1.530", string ConsistencyWeight = "1.0", string StructureWeight = "0.0", string Messages = "")
+{
+    /// <summary><c>--rnaalifold</c> (<c>-R</c>, <c>rnaprediction</c> 'r'): the base-pairing probabilities of every group come from <c>RNAalifold -p</c> of the group's alignment; <see cref="Hat4"/> is not read.</summary>
+    public bool Alifold { get; init; }
+
+    /// <summary>The program <c>RNAalifold</c> of the ViennaRNA package that <c>tbfast</c> runs; <c>null</c> = not installed (the run stops with "RNAalifold: not found").</summary>
+    public Func<string, MafftAlifoldResult>? AlifoldProgram { get; init; }
+
+    /// <summary><c>--rep</c>, the argument of <c>-e</c> that the script gives to <c>tbfast</c> with <c>--rnaalifold</c>.</summary>
+    public string GapExtension { get; init; } = "-0.000";
+
+    /// <summary><c>--ribosum</c> with <c>--rnaalifold</c>: the script adds the word <c>-s</c>, so that <c>tbfast</c> takes the word behind it as the value of <c>-s</c>.</summary>
+    public bool Ribosum { get; init; }
+
+    /// <summary>The wrapper that writes <c>hat4</c> (<c>mccaskillwrap</c> / <c>contrafoldwrap</c>) of a run of the script: it reads the sequences as <c>infile</c> holds them (after <c>--adjustdirection</c>); no <c>hat4</c> = it stopped, and the script with it.</summary>
+    internal Func<IReadOnlyList<string>, (string? Hat4, string Messages)>? Wrapper { get; init; }
+}
+
+/// <summary>One run of <c>RNAalifold -p FILE</c> as <c>tbfast --rnaalifold</c> calls it (<c>rnaalifoldcall</c>, <c>rna.c</c>): FILE is a CLUSTAL alignment (names "eq0", "eq1", ..., 60 columns a block, <c>t</c> for <c>u</c>).</summary>
+/// <param name="PairTable">The file <c>alifold.out</c> that the run wrote; <c>null</c> = it wrote none (the program then reads the table of the run before, if there was one).</param>
+/// <param name="StandardError">What the run wrote to standard error (it goes to the progress stream of <c>mafft</c>).</param>
+public sealed record MafftAlifoldResult(string? PairTable, string StandardError = "");
 
 /// <summary>
 /// Options of the MAFFT 7.505 command <c>mafft [--anysymbol] [--nuc | --amino] [--op x] [--ep y] [--bl n | --jtt n | --tm n] [--retree n] [--fft | --nofft] [--6merpair | --10merpair] ... input</c>: the plain progressive
@@ -200,7 +223,9 @@ public sealed record MafftOptions
     /// with several threads is written in the order the threads run, which is not reproducible, so the port writes the text of the single-thread run with the thread counts.</summary>
     public int Threads { get; init; }
 
-    /// <summary><c>--threadit n</c>: the number of threads of the iterative refinement (default: the script's rule, <c>min(--thread, 8)</c>). With more than zero threads the installed program is NON-DETERMINISTIC (the branches are refined in the order the threads finish: ten runs of the same input gave ten different alignments, B09.md F284), so such a run is refused; <c>--thread 4 --threadit 0</c> is deterministic and equals the single-thread run.</summary>
+    /// <summary><c>--threadit n</c>: the number of threads of the iterative refinement (default: the script's rule, <c>min(--thread, 8)</c>). 0 = the refinement of <c>TreeDependentIteration</c>; 1 = the worker of <c>athread</c>, which refines the branches in its own order and stops by its own checks (deterministic, and not
+    /// the same alignment as with 0). With two or more threads the installed program is NON-DETERMINISTIC (the branches are refined in the order the threads finish: ten runs of the same input gave ten different alignments, B09.md F284), so such a run is refused, except with
+    /// <c>--bestfirst</c> (the best alignment of a pass is taken at its end) and with two sequences (one branch).</summary>
     public int? ThreadsIterate { get; init; }
 
     /// <summary><c>--maxiterate n</c>: the number of cycles of iterative refinement (FFT-NS-i: <c>dndpre</c> distances of the first alignment and <c>dvtditr</c>, the tree-dependent refinement of every branch of the guide tree); default 0 = the progressive method. The script lets at most 16 iterations run.</summary>
@@ -263,7 +288,7 @@ public sealed record MafftOptions
     /// <summary><c>--nodeout</c>: as <see cref="TreeOut"/> with the numbers of the nodes (progressive methods only).</summary>
     public bool NodeOut { get; init; }
 
-    /// <summary><c>--distout</c>: the matrix of distances is returned in <see cref="MafftRunResult.DistanceFile"/> (the file <c>input.hat2</c>).</summary>
+    /// <summary><c>--distout</c>: the matrix of distances is returned in <see cref="MafftRunResult.DistanceFile"/> (the file <c>input.hat2</c>); it stays <c>null</c> where no program writes the matrix (<c>--parttree</c>, <c>--pileup</c>, <c>--randomchain</c>, a tree file).</summary>
     public bool DistOut { get; init; }
 
     /// <summary>The names of the sequences (the lines after '&gt;'): they appear in the files <see cref="MafftRunResult.TreeFile"/> and <see cref="MafftRunResult.DistanceFile"/> (<c>--treeout</c>, <c>--nodeout</c>, <c>--distout</c>); default <c>seq1</c>, <c>seq2</c> ...</summary>
@@ -301,7 +326,7 @@ public sealed record MafftOptions
     /// <summary><c>--noscore</c> (<c>dvtditr -Z</c>): no score is calculated during the iterative refinement.</summary>
     public bool NoScore { get; init; }
 
-    /// <summary><c>--bestfirst</c> / <c>--adhoc0</c> / <c>--adhoc1</c> / <c>--adhoc2</c> (<c>dvtditr -p</c>): BESTFIRST, BAATARI0, BAATARI1 or BAATARI2 (default); they differ only with several threads in the refinement.</summary>
+    /// <summary><c>--bestfirst</c> / <c>--adhoc0</c> / <c>--adhoc1</c> / <c>--adhoc2</c> (<c>dvtditr -p</c>): BESTFIRST, BAATARI0, BAATARI1 or BAATARI2 (default); they differ only in the refinement with threads (one thread: <c>--bestfirst</c> takes the best alignment of a pass, the other three are the same).</summary>
     public string ParallelizationStrategy { get; init; } = "BAATARI2";
 
     /// <summary><c>--scoreout</c> (<c>-S -B</c>): the program reports the score of the alignment.</summary>
@@ -332,6 +357,12 @@ public sealed record MafftOptions
     /// stops with its "Install LAST" message.
     /// </summary>
     public ILastPrograms? LastPrograms { get; init; }
+
+    /// <summary>
+    /// The programs <c>formatdb</c> / <c>blastall</c> of NCBI BLAST that <see cref="MafftPairLibrary.Blast"/> (<c>--blastpair</c>) starts; <c>null</c>: BLAST is not supplied and a run that needs it stops with a <see cref="NotSupportedException"/>
+    /// (<see cref="MafftProgram"/> prints the failure of the installation without BLAST instead).
+    /// </summary>
+    public IBlastPrograms? BlastPrograms { get; init; }
 
     /// <summary>The directory of the LAST programs (the path that <c>lastal</c> writes in front of its messages).</summary>
     public string LastDirectory { get; init; } = "/opt/last/bin";
@@ -387,6 +418,9 @@ public sealed record MafftOptions
     /// <summary>The names are the complete titles the programs hold after <c>replaceu</c> and <c>--outnum</c> (the script layer computes them).</summary>
     internal bool NamesAreProgramTitles { get; init; }
 
+    /// <summary>The external pairwise aligner of an X-INS-i strategy of the script (<see cref="PairLibrary"/> is <see cref="MafftPairLibrary.Global"/>; the pair stage runs the aligner instead of the alignment of MAFFT).</summary>
+    internal SequenceAligner.MafftExternalPairs? ExternalPairs { get; init; }
+
     /// <summary><c>--oldgenafpair</c>: the parameters of E-INS-i before version 7.243 (the offset and the extension of the pair stage as given, the alignment score of the pair).</summary>
     public bool OldGenafParameters { get; init; }
 
@@ -417,6 +451,18 @@ public sealed record MafftOptions
 
     /// <summary>The standard error of the runs of <c>replaceu</c> that the script made before the first program (one per seed file and one for the input, with <c>--seed --anysymbol</c>), replacing the line of the single run.</summary>
     internal string? ReplaceuLogOverride { get; init; }
+
+    /// <summary>The variables of the script <c>mafft</c> that are empty: the programs get no word for them.</summary>
+    internal SequenceAligner.MafftUnsetVariables Unset { get; init; }
+
+    /// <summary><c>$npickup</c> of the script (the words of the argument of <c>--sparsepickup</c> as the shell splits them), when it is not the number <see cref="SparsePickup"/>.</summary>
+    internal string[]? SparsePickupWords { get; init; }
+
+    /// <summary><c>$gopdist</c> of the script as text: with an empty <c>$cycledisttbfast</c> <c>disttbfast</c> reads <c>-$gopdist</c> as a bundle of option letters and names each of them.</summary>
+    internal string? GapOpenDistanceWord { get; init; }
+
+    /// <summary>The text that marks in the standard error of a run where the script's loop over the later tree passes stands (the script writes its own messages there).</summary>
+    internal string? ScriptPassMarker { get; init; }
 
     /// <summary>
     /// <c>--merge table</c> (the script writes <c>-H 0</c> for every program and copies the file to <c>_subalignmentstable</c>): the text of that file, one line per subalignment with the numbers (1-based, in the input order) of its sequences,
@@ -474,6 +520,16 @@ public sealed record MafftRunResult(MultipleAlignmentResult Alignment, string St
 
     /// <summary>--merge: the file <c>GuideTree</c> that the script copies to the current directory when disttbfast stopped because a subalignment is no group of the guide tree.</summary>
     internal string? GuideTreeCopy { get; init; }
+
+    /// <summary>No program wrote the file <c>order</c> of the script (<c>--retree 0 --distout</c> without a tree file): with <c>--reorder</c>, <c>f2cl</c> then stops.</summary>
+    internal bool NoOrderFile { get; init; }
+
+    /// <summary><c>--sparsepickup</c> with <c>--reorder</c> and no iterative stage: <c>f2cl</c> of the script is killed (the public entry throws).</summary>
+    internal bool ReorderCrash { get; init; }
+
+    /// <summary><c>--reorder</c> with a tree of <c>--treein</c> whose file "order" is no permutation (a sequence twice, another one missing): all the rows that <c>f2cl</c> reads, which it takes the
+    /// conservation marks of the Clustal format from; otherwise null (the marks of a permutation are those of the rows of the output).</summary>
+    internal string[]? MarkRows { get; init; }
 
     /// <summary>With <see cref="MafftOptions.GroupSize"/> 2 or more the program writes <c>Group-n</c> / <c>Group-para</c> in front of the name of every sequence: that label per row of the output; otherwise null.</summary>
     public string[]? GroupLabels { get; init; }
@@ -575,7 +631,7 @@ public static partial class SequenceAligner
 
         /// <summary>The standard error of <c>replaceu</c> (<c>--anysymbol</c>): the input file and "n x longest - shortest d|p".</summary>
         internal static string ReplaceuLog(IReadOnlyList<string> originals, bool nucleotide) =>
-            "inputfile = orig\n" + originals.Count + " x " + originals.Max(x => x.Length) + " - " + originals.Min(x => x.Length) + " " + (nucleotide ? 'd' : 'p') + "\n";
+            "inputfile = orig\n" + originals.Count + " x " + originals.Select(x => x.Length).DefaultIfEmpty(0).Max() + " - " + originals.Select(x => x.Length).DefaultIfEmpty(99999999).Min() + " " + (nucleotide ? 'd' : 'p') + "\n"; // countlen of no sequence: 0 and its initial minimum
 
         private static bool IsAsciiLetter(char c) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 
@@ -607,35 +663,70 @@ public static partial class SequenceAligner
         }
 
         /// <summary>
-        /// One sequence in a run of the script (installed mafft 7.505-1, 90 command lines of plain, <c>--seedtable</c> and <c>--dash</c> runs; A2-19c-dash part 4): what the programs of the chain write to the progress file. The first program of the chain
-        /// (<c>disttbfast</c>, or <c>tbfast</c> with the pair stage inside, or <c>splittbfast</c>) reads the single sequence, writes it back with "Warning: Only 1 sequence found." and stops; the programs that follow either stop the same way (<c>tbfast -J</c> of the further
-        /// cycles, <c>dvtditr</c> after a pair library) or refuse the input (<c>dndpre</c> before <c>dvtditr</c> of the iterative refinement without a pair library, <c>splittbfast</c>): "At least 2 sequences should be input!", exit status 1. The echo of every program is the text
-        /// of its <c>arguments()</c> (the same functions as the run of two or more sequences). <c>--anysymbol</c>: the line of <c>replaceu</c> comes first.
+        /// No or one sequence in a run of the script (installed mafft 7.505-1, 90 command lines of plain, <c>--seedtable</c> and <c>--dash</c> runs with one sequence, A2-19c-dash part 4; 0 and 1 sequence across the strategies, F663 ff.): what the programs of
+        /// the chain write to the progress file. The first program of the chain (<c>disttbfast</c>, or <c>tbfast</c> with the pair stage inside) reads the sequence, writes it back with "Warning: Only n sequence found." and stops with status 0; the programs that
+        /// follow either stop the same way (<c>tbfast -J</c> of the further cycles, <c>dvtditr</c> after a pair library) or refuse the input with "At least 2 sequences should be input!" and status 1: <c>dndpre</c> before <c>dvtditr</c> of the iterative refinement
+        /// without a pair library, <c>splittbfast</c>, the <c>nodepair</c> of the memory-saving guide trees and the <c>pairlocalalign</c> of the chains that start with it (hybrid, FASTA, LAST). The echo of every program is the text of its
+        /// <c>arguments()</c> (the same functions as the run of two or more sequences). <c>--anysymbol</c>: the line of <c>replaceu</c> comes first.
         /// </summary>
         /// <returns>The progress text and the exit status (1 = a program of the chain refused the input: the script ends there, no strategy text follows).</returns>
-        internal static (string Text, int Exit) SingleSequenceChain(MafftOptions o, string original, string? replaceuLog, int cycletbfast)
+        internal static (string Text, int Exit) ShortInputChain(MafftOptions o, IReadOnlyList<string> sequences, string? replaceuLog, int cycletbfast)
         {
-            string[] originals = [LoadResidues(original, o.AnySymbol)];
+            string[] originals = sequences.Select(x => LoadResidues(x, o.AnySymbol)).ToArray();
+            int count = originals.Length;
             if (o.Auto)
-                o = ApplyAuto(o, 1, NoGaps(originals[0]).Length);
-            bool nuc1 = GuessNucleotide(originals, o);
+                o = ApplyAuto(o, count, count == 0 ? 0 : NoGaps(originals[0]).Length);
             var sb = new System.Text.StringBuilder();
             if (o.AnySymbol)
-                sb.Append(replaceuLog ?? ReplaceuLog(originals, nuc1));
-            const string warning = "Warning: Only 1 sequence found.\n";
-            const string refusal = "At least 2 sequences should be input!\nOnly 1 sequence found.\n";
+                sb.Append(replaceuLog ?? ReplaceuLog(originals, GuessNucleotide(originals, o)));
+            try
+            {
+                RunDirectionBlock(o, originals, sb);
+
+                return ShortInputPrograms(o, originals, cycletbfast, sb);
+            }
+            catch (MafftArgumentsException stop)
+            {
+                return (sb + stop.Text, stop.ExitCode);
+            }
+        }
+
+        private static (string Text, int Exit) ShortInputPrograms(MafftOptions o, string[] sequences, int cycletbfast, System.Text.StringBuilder sb)
+        {
+            int count = sequences.Length;
+            string found = "Only " + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " sequence found.\n";
+            string warning = "Warning: " + found;
+            string refusal = "At least 2 sequences should be input!\n" + found;
             int iterate = MafftScript.Iterations(o);
             if (o.PartTree != MafftPartTree.None)
             {
-                var (cycle, groupsize) = MafftScript.PartTreeCycle(o, 1);
-                sb.Append(MafftGlobals.ParseSplittbfast(MafftScript.SplittbfastArguments(o, 1, false, cycle, groupsize)).Log).Append(refusal);
+                var (cycle, groupsize) = MafftScript.PartTreeCycle(o, count);
+                sb.Append(MafftGlobals.ParseSplittbfast(MafftScript.SplittbfastArguments(o, count, false, cycle, groupsize)).Log).Append(refusal);
                 return (sb.ToString(), 1);
             }
+
+            if (o.Fragment != 0)
+            {
+                // one sequence, which is added to no alignment: the first program of the chain of the fragments (dndpre, pairlocalalign or addsingle) refuses it
+                if (o.FragmentPairs == MafftFragmentPairs.MultiPair)
+                    sb.Append(MafftGlobals.ParseDndpre(MafftScript.DndpreFragmentArguments(o)).Log);
+                else if (o.FragmentPairs is MafftFragmentPairs.LocalPair or MafftFragmentPairs.HybridPair)
+                    sb.Append(MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignFragmentArguments(o)).Log);
+                else if (o.FragmentPairs is MafftFragmentPairs.LastPair)
+                    sb.Append(MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignLastArguments(o)).Log);
+                else
+                    sb.Append(MafftGlobals.ParseAddsingle(MafftScript.AddsingleArguments(o)).Log);
+                sb.Append(refusal);
+                return (sb.ToString(), 1);
+            }
+
             if (o.PairLibrary == MafftPairLibrary.None)
             {
-                sb.Append(MafftGlobals.Parse(MafftScript.DisttbfastArguments(o, 1)).Log).Append(warning);
+                var g = MafftGlobals.Parse(MafftScript.DisttbfastArguments(o, count));
+                sb.Append(g.Log).Append(warning);
                 for (int c = cycletbfast; c > 1; c--)
                     sb.Append("treein = 0\ncompacttree = 0\n").Append(warning); // tbfast -J of the further cycles
+                sb.Append(o.ScriptPassMarker);
                 if (iterate > 0)
                 {
                     sb.Append(refusal); // dndpre -M 2 before dvtditr
@@ -643,7 +734,50 @@ public static partial class SequenceAligner
                 }
                 return (sb.ToString(), 0);
             }
-            sb.Append(TextReadPrefix(o, 1)).Append(warning); // tbfast with the pair stage inside (-+ iterate); no further tbfast -J cycle follows in the 30 command lines checked
+
+            if (o.PairLibrary is MafftPairLibrary.Hybrid or MafftPairLibrary.Fasta or MafftPairLibrary.FastaSmithWaterman or MafftPairLibrary.Last
+                || o.GuideTree is MafftGuideTree.MemSaveTree or MafftGuideTree.StepAdd || o.ExternalPairs is { Algorithm: not 's' })
+            {
+                // the first program is nodepair or pairlocalalign: it reads its arguments, then refuses the input
+                if (o.GuideTree is MafftGuideTree.MemSaveTree or MafftGuideTree.StepAdd)
+                {
+                    var ng = MafftGlobals.ParseNodepair(MafftScript.NodepairArguments(o));
+                    sb.Append(ng.Log);
+                    if (MafftRun.NodePairAlgorithmRefusal(ng) is { } unsupported) // nodepair tests its algorithm before it counts the sequences
+                        return (sb + unsupported, 1);
+                }
+                else if (o.PairLibrary == MafftPairLibrary.Hybrid)
+                    sb.Append(MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignFragmentArguments(o)).Log);
+                else if (o.PairLibrary == MafftPairLibrary.Last)
+                    sb.Append(MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignLastArguments(o)).Log);
+                else if (o.ExternalPairs != null)
+                    sb.Append(MafftGlobals.ParsePairlocalalign(MafftScript.TbfastArguments(o, count).Pair).Log);
+                sb.Append(refusal);
+                return (sb.ToString(), 1);
+            }
+
+            if (o.PairLibrary == MafftPairLibrary.Blast)
+            {
+                // dndblast does not look at the number of the sequences: with one it searches it against itself, with none it only writes its files
+                bool nucleotide = GuessNucleotide(sequences, o);
+                var prepared = o.AnySymbol ? sequences.Select(s => ReplaceUnusual(s, nucleotide)).ToArray() : sequences; // the file that replaceu wrote
+                MafftRun.Dndfast7Result pairs;
+                try
+                {
+                    pairs = MafftRun.Dndblast(prepared, prepared, o.BlastPrograms);
+                }
+                catch (MafftCrashException crash)
+                {
+                    throw crash.After(sb.ToString()); // the script layer writes the message of its shell
+                }
+
+                sb.Append(pairs.Err);
+                if (pairs.ExitCode != 0)
+                    return (sb.ToString(), pairs.ExitCode);
+            }
+
+            sb.Append(TextReadPrefix(o, count)).Append(warning); // tbfast with the pair stage inside (-+ iterate); no further tbfast -J cycle follows in the 30 command lines checked
+            sb.Append(o.ScriptPassMarker);
             if (iterate > 0)
                 sb.Append(MafftGlobals.ParseDvtditr(MafftScript.DvtditrArguments(o)).Log).Append(warning);
             return (sb.ToString(), 0);
@@ -654,10 +788,35 @@ public static partial class SequenceAligner
         {
             using var aaMatrix = MafftGlobals.UseAaMatrix(o.AaMatrix);
             using var mergeTable = MafftGlobals.UseSubalignmentsTable(o.MergeTable);
-            return AlignManyCore(list, o, epilogue);
+            var log = new System.Text.StringBuilder();
+            try
+            {
+                return AlignManyCore(list, o, epilogue, log);
+            }
+            catch (MafftArgumentsException stop)
+            {
+                throw stop.After(log.ToString());
+            }
         }
 
-        private static MafftRunResult AlignManyCore(IReadOnlyList<string> list, MafftOptions o, bool epilogue)
+        private const string RnaRefinementRefusal = "--contrafold / --mccaskill / --rnaalifold with --maxiterate: the iterative refinement (dvtditr -F with the RNA step of tditeration.c) is not ported yet.";
+
+        /// <summary>The arguments of the pair stage inside <c>tbfast</c>: a stop of <c>arguments()</c> is kept for the point where <c>tbfast</c> calls <c>pairlocalalign</c>.</summary>
+        private static MafftGlobals ParsePairStage(IReadOnlyList<string> argv)
+        {
+            try
+            {
+                return MafftGlobals.ParsePairlocalalign(argv);
+            }
+            catch (MafftProgramFailureException stop)
+            {
+                var g = MafftGlobals.ParsePairlocalalign(Array.Empty<string>());
+                g.ArgumentFailure = stop;
+                return g;
+            }
+        }
+
+        private static MafftRunResult AlignManyCore(IReadOnlyList<string> list, MafftOptions o, bool epilogue, System.Text.StringBuilder log)
         {
             if (o.TextMode)
             {
@@ -665,9 +824,10 @@ public static partial class SequenceAligner
                     throw new ArgumentException("--text and --anysymbol cannot be combined (MAFFT: 'The combination of --text and ( --anysymbol or --preservecase ) is impossible.').", nameof(o));
                 o = o with { ScoringModel = MafftScoringModel.Blosum, Blosum = -2, SequenceType = MafftSequenceType.Amino, FrequencyModel = true };
             }
-            if (o.Blosum is not (30 or 45 or 50 or 62 or 80 or 90 or 100 or 0) && !(o.Blosum == -1 && o.AaMatrix != null) && !(o.Blosum == -2 && o.TextMode))
+            // checks of the library call; the script (NamesAreProgramTitles) hands every number to the programs as it is, and their own stops apply ("blosum 40 ?", "nblosum=0??", DNA without a look at --bl)
+            if (!o.NamesAreProgramTitles && o.Blosum is not (30 or 45 or 50 or 62 or 80 or 90 or 100 or 0) && !(o.Blosum == -1 && o.AaMatrix != null) && !(o.Blosum == -2 && o.TextMode))
                 throw new ArgumentException($"--bl must be 30, 45, 50, 62, 80, 90, 100 or 0, got {o.Blosum}.", nameof(o));
-            if (!double.IsFinite(o.GapOpen) || !double.IsFinite(o.Offset) || !double.IsFinite(o.GapExtension))
+            if (!o.NamesAreProgramTitles && (!double.IsFinite(o.GapOpen) || !double.IsFinite(o.Offset) || !double.IsFinite(o.GapExtension)))
                 throw new ArgumentException("--op, --ep and --exp must be finite.", nameof(o));
             if (o.NodeOut && o.MaxIterate > 0 && o.Retree != 0)
                 throw new ArgumentException("The --nodeout option supports only the progressive method (--maxiterate 0) for now (MAFFT stops).");
@@ -692,7 +852,6 @@ public static partial class SequenceAligner
             if (o.Auto)
                 o = ApplyAuto(o, list.Count, originals.Max(x => NoGaps(x).Length));
             bool nuc1 = GuessNucleotide(originals, o);
-            var log = new System.Text.StringBuilder();
             if (o.AnySymbol)
                 log.Append(o.ReplaceuLogOverride ?? ReplaceuLog(originals, nuc1));
             string[] replaced = originals;
@@ -701,18 +860,43 @@ public static partial class SequenceAligner
                     ? originals.Select(s => ReplaceUnusual(s, nuc1)).ToArray()
                     : originals.Select(s => nuc1 ? SequenceCase.ToLowerAscii(s) : SequenceCase.ToUpperAscii(s)).ToArray();
             bool nuc = GuessNucleotide(replaced, o);
+            // a program that gets no "-D" / "-P" (no --nuc / --amino, or the word was taken by the option before it) counts the letters itself, whatever the script was told
+            bool dataNuc = GuessNucleotide(replaced, o with { SequenceType = MafftSequenceType.Auto });
             if (!o.TextMode)
                 replaced = nuc ? replaced.Select(s => SequenceCase.ToLowerAscii(s)).ToArray() : replaced.Select(s => SequenceCase.ToUpperAscii(s)).ToArray();
+            // readData_pointer: each program turns the letters to the case of its own sequence type
+            string[] AsRead(MafftGlobals g)
+            {
+                if (o.TextMode || (g.Dorp == 'd') == nuc)
+                    return replaced;
+                return replaced.Select(x => g.Dorp == 'd' ? SequenceCase.ToLowerAscii(x) : SequenceCase.ToUpperAscii(x)).ToArray();
+            }
+
             var header = o.Names ?? Enumerable.Range(0, list.Count).Select(i => "seq" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             if (header.Count != list.Count)
                 throw new ArgumentException("Names must have one entry per sequence.", nameof(o));
             string TitlePrefix(int i) => o.AnySymbol && !o.NamesAreProgramTitles ? "_os_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_oe_" : "";
             var programNames = header.Select((h, i) => "=" + TitlePrefix(i) + h).ToArray();
-            if (o.PartTree != MafftPartTree.None)
-                return AlignPartTree(list.Count, originals, replaced, nuc, o, log, epilogue, programNames);
             string?[]? directionNames = null;
             if (o.AdjustDirection > 0)
                 (replaced, programNames, originals, directionNames) = AdjustDirections(o, replaced, programNames, originals, header, log);
+            if (o.RnaPairing is { Wrapper: { } wrapper } wrapped)
+            {
+                var (hat4, messages) = wrapper(replaced);
+                log.Append(messages);
+                if (hat4 == null)
+                    throw new MafftProgramFailureException(log.ToString(), 1);
+                o = o with { RnaPairing = wrapped with { Hat4 = hat4, Wrapper = null } };
+            }
+            // Salignmm with base-pairing probabilities (hat4, or RNAalifold) and the protein type: the installed tbfast / dvtditr write in front of their tables (valgrind: invalid write) and abort or segfault
+            if (!nuc && o.RnaPairing is { } basePairs && (!basePairs.Alifold || basePairs.AlifoldProgram != null) && list.Count > 1)
+                throw MafftRun.UndefinedBehaviour("the RNA structure step with the protein score matrix: tbfast / dvtditr write outside their tables (the installed program aborts or segfaults)");
+            if (o.PartTree != MafftPartTree.None)
+            {
+                var split = AlignPartTree(list.Count, originals, replaced, nuc, o, log, epilogue, programNames);
+                return directionNames?.Any(x => x != null) == true ? split with { ChangedNames = directionNames } : split;
+            }
+
             MafftRun.Result result;
             string guideTreeText = MafftScript.GuideTreeFile(o);
             string outputPrefix = "";
@@ -720,52 +904,19 @@ public static partial class SequenceAligner
             double[][]? pairHat2 = null;
             MafftLocalHom[][]? pairHat3 = null;
             bool[]? seedKozo = null;
-            if (o.PairLibrary is MafftPairLibrary.Fasta or MafftPairLibrary.FastaSmithWaterman)
-            {
-                // the script: dndfast7 [-A] < infile (hat2, hat3), then tbfast without a pair stage: it loads hat3 and hat2 (hat3.seed in front of hat3)
-                var d7 = MafftRun.Dndfast7(programNames, replaced, o.PairLibrary == MafftPairLibrary.FastaSmithWaterman);
-                log.Append(d7.Err);
-                if (d7.Segfault)
-                    throw new MafftProgramFailureException(log + MafftProgram.ProgramPath + ": line 2816: <pid> Segmentation fault      \"$prefix/dndfast7\" $swopt < infile > /dev/null 2>> \"$progressfile\"\n", 1);
-                if (d7.ExitCode != 0)
-                    throw new MafftProgramFailureException(log.ToString(), d7.ExitCode);
-                string hat3Text = (o.SeedTable ?? "") + d7.Hat3;
-                var (_, fastaTbArgs) = MafftScript.TbfastArguments(o, list.Count);
-                var tg = MafftGlobals.ParseTbfast(fastaTbArgs);
-                if (tg.Dorp == '\0')
-                    tg.Dorp = nuc ? 'd' : 'p';
-                var trun = new MafftRun(tg) { GuideTreeText = MafftScript.GuideTreeFile(o) };
-                result = GuardRun(trun, log, () => trun.Tbfast(replaced, null, programNames, null, hat3Text, d7.Hat2));
-                log.Append(trun.Log);
-                treeFile = trun.TreeFile;
-                distFile = trun.DistFile ?? d7.Hat2;
-                if (o.WeightI >= 0.0001 && result.Rows.Length > 0)
-                {
-                    seedKozo = new bool[list.Count];
-                    pairHat3 = MafftRun.ReadLocalHomTable2Half(hat3Text, list.Count, seedKozo);
-                }
 
-                pairHat2 = MafftRun.ReadHat2Full(d7.Hat2, list.Count);
-            }
-            else if (o.PairLibrary == MafftPairLibrary.Last)
+            // the tbfast that loads the files hat2 and hat3 of a pair program (hat3.seed in front of hat3)
+            void TbfastOfPairFiles(MafftRun.PairlocalalignResult pairs)
             {
-                // --lastpair without a fragment option (mafft.tmpl 2575 - 2588): pairlocalalign -R (the alignments of LAST for every pair: hat2, hat3), hat3.seed in front of hat3, tbfast that loads both files
-                if (o.LastPrograms is null)
-                    throw new NotSupportedException("--lastpair needs the programs lastdb and lastal of LAST: supply an implementation of ILastPrograms in MafftOptions.LastPrograms or MafftInstallation.Last.");
-                var pg = MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignLastArguments(o));
-                pg.Alg = 'R';
-                if (pg.Dorp == '\0')
-                    pg.Dorp = nuc ? 'd' : 'p';
-                var prun = new MafftRun(pg);
-                var pairs = GuardRun(prun, log, () => prun.PairlocalalignLastProgram(replaced, programNames, o.LastPrograms, o.LastDirectory, o.LibraryDirectory, o.LastE, o.LastM, o.LastSubOptimal));
-                log.Append(prun.Log);
                 string hat3Text = (o.SeedTable ?? "") + pairs.Hat3;
-                var (_, lastTbArgs) = MafftScript.TbfastArguments(o, list.Count);
-                var tg = MafftGlobals.ParseTbfast(lastTbArgs);
+                var (_, tbArgs) = MafftScript.TbfastArguments(o, list.Count);
+                var tg = MafftGlobals.ParseTbfast(tbArgs);
                 if (tg.Dorp == '\0')
-                    tg.Dorp = nuc ? 'd' : 'p';
-                var trun = new MafftRun(tg) { GuideTreeText = MafftScript.GuideTreeFile(o) };
-                result = GuardRun(trun, log, () => trun.Tbfast(replaced, null, programNames, null, hat3Text, pairs.Hat2));
+                    tg.Dorp = dataNuc ? 'd' : 'p';
+                if (o.RnaPairing is { } pairing && MafftScript.Iterations(o) > 0 && (!pairing.Alifold || pairing.AlifoldProgram != null))
+                    throw new NotSupportedException(RnaRefinementRefusal);
+                var trun = new MafftRun(tg) { GuideTreeText = MafftScript.GuideTreeFile(o), Hat4Text = o.RnaPairing?.Hat4, AlifoldProgram = o.RnaPairing?.AlifoldProgram };
+                result = GuardRun(trun, log, () => trun.Tbfast(AsRead(tg), null, programNames, null, hat3Text, pairs.Hat2));
                 log.Append(trun.Log);
                 treeFile = trun.TreeFile;
                 distFile = trun.DistFile ?? pairs.Hat2;
@@ -775,7 +926,71 @@ public static partial class SequenceAligner
                     pairHat3 = MafftRun.ReadLocalHomTable2Half(hat3Text, list.Count, seedKozo);
                 }
 
-                pairHat2 = MafftRun.ReadHat2Full(pairs.Hat2, list.Count);
+                pairHat2 = MafftRun.ReadHat2Full(trun.DistFile ?? pairs.Hat2, list.Count); // the file hat2 as tbfast leaves it (--weighti 0 writes it again)
+            }
+            if (o.PairLibrary is MafftPairLibrary.Fasta or MafftPairLibrary.FastaSmithWaterman or MafftPairLibrary.Blast)
+            {
+                // the script: dndfast7 [-A] < infile or dndblast < infile (hat2, hat3), then tbfast without a pair stage: it loads hat3 and hat2 (hat3.seed in front of hat3)
+                MafftRun.Dndfast7Result d7;
+                try
+                {
+                    d7 = o.PairLibrary == MafftPairLibrary.Blast
+                        ? MafftRun.Dndblast(programNames, replaced, o.BlastPrograms)
+                        : MafftRun.Dndfast7(programNames, replaced, o.PairLibrary == MafftPairLibrary.FastaSmithWaterman);
+                }
+                catch (MafftCrashException crash)
+                {
+                    throw crash.After(log.ToString());
+                }
+
+                log.Append(d7.Err);
+                if (d7.Segfault)
+                    throw new MafftProgramFailureException(log + ShellSegmentationFault("\"$prefix/dndfast7\" $swopt < infile > /dev/null 2>> \"$progressfile\""), 1);
+                if (d7.ExitCode != 0)
+                    throw new MafftProgramFailureException(log.ToString(), d7.ExitCode);
+                string hat3Text = (o.SeedTable ?? "") + d7.Hat3;
+                var (_, fastaTbArgs) = MafftScript.TbfastArguments(o, list.Count);
+                var tg = MafftGlobals.ParseTbfast(fastaTbArgs);
+                if (tg.Dorp == '\0')
+                    tg.Dorp = dataNuc ? 'd' : 'p';
+                var trun = new MafftRun(tg) { GuideTreeText = MafftScript.GuideTreeFile(o) };
+                result = GuardRun(trun, log, () => trun.Tbfast(AsRead(tg), null, programNames, null, hat3Text, d7.Hat2));
+                log.Append(trun.Log);
+                treeFile = trun.TreeFile;
+                distFile = trun.DistFile ?? d7.Hat2;
+                if (o.WeightI >= 0.0001 && result.Rows.Length > 0)
+                {
+                    seedKozo = new bool[list.Count];
+                    pairHat3 = MafftRun.ReadLocalHomTable2Half(hat3Text, list.Count, seedKozo);
+                }
+
+                pairHat2 = MafftRun.ReadHat2Full(trun.DistFile ?? d7.Hat2, list.Count);
+            }
+            else if (o.PairLibrary == MafftPairLibrary.Last)
+            {
+                // --lastpair without a fragment option (mafft.tmpl 2575 - 2588): pairlocalalign -R (the alignments of LAST for every pair: hat2, hat3), hat3.seed in front of hat3, tbfast that loads both files
+                if (o.LastPrograms is null)
+                    throw new NotSupportedException("--lastpair needs the programs lastdb and lastal of LAST: supply an implementation of ILastPrograms in MafftOptions.LastPrograms or MafftInstallation.Last.");
+                var pg = MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignLastArguments(o));
+                pg.Alg = 'R';
+                if (pg.Dorp == '\0')
+                    pg.Dorp = dataNuc ? 'd' : 'p';
+                var prun = new MafftRun(pg);
+                var pairs = GuardRun(prun, log, () => prun.PairlocalalignLastProgram(AsRead(pg), programNames, o.LastPrograms, o.LastDirectory, o.LibraryDirectory, o.LastE, o.LastM, o.LastSubOptimal));
+                log.Append(prun.Log);
+                TbfastOfPairFiles(pairs);
+            }
+            else if (o.ExternalPairs is { Algorithm: not 's' } aligner)
+            {
+                // --larapair / --slarapair / --foldalignlocalpair / --foldalignglobalpair / --dafspair (mafft.tmpl 2503 - 2533): pairlocalalign with the external program (hat2, hat3), hat3.seed in front of hat3, tbfast that loads both files
+                var (pairArgs, _) = MafftScript.TbfastArguments(o, list.Count);
+                var pg = MafftGlobals.ParsePairlocalalign(pairArgs);
+                if (pg.Dorp == '\0')
+                    pg.Dorp = dataNuc ? 'd' : 'p';
+                var prun = new MafftRun(pg) { PairProgram = aligner, Hat4Text = o.RnaPairing?.Hat4 };
+                var pairs = GuardRun(prun, log, () => prun.PairlocalalignExternal(AsRead(pg), programNames));
+                log.Append(prun.Log);
+                TbfastOfPairFiles(pairs);
             }
             else if (o.PairLibrary == MafftPairLibrary.Hybrid)
             {
@@ -783,26 +998,26 @@ public static partial class SequenceAligner
                 // disttbfast -E 1 -T -y (the 6-mer distances: hat2) and tbfast, which loads both files
                 var pg = MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignFragmentArguments(o));
                 if (pg.Dorp == '\0')
-                    pg.Dorp = nuc ? 'd' : 'p';
+                    pg.Dorp = dataNuc ? 'd' : 'p';
                 var prun = new MafftRun(pg);
-                var pairs = GuardRun(prun, log, () => prun.PairlocalalignProgram(replaced, programNames));
+                var pairs = GuardRun(prun, log, () => prun.PairlocalalignProgram(AsRead(pg), programNames));
                 log.Append(prun.Log);
                 string hat3Text = (o.SeedTable ?? "") + pairs.Hat3;
                 var hg = MafftGlobals.Parse(MafftScript.HybridDisttbfastArguments(o));
                 if (hg.Dorp == '\0')
-                    hg.Dorp = nuc ? 'd' : 'p';
+                    hg.Dorp = dataNuc ? 'd' : 'p';
                 var hrun = new MafftRun(hg) { GuideTreeText = guideTreeText, DistFileRewrittenLater = true };
-                GuardRun(hrun, log, () => hrun.Disttbfast(replaced, programNames));
+                GuardRun(hrun, log, () => hrun.Disttbfast(AsRead(hg), programNames));
                 log.Append(hrun.Log);
                 string hat2Text = hrun.DistFile ?? pairs.Hat2;
                 var (_, hybridTbArgs) = MafftScript.TbfastArguments(o, list.Count);
                 var tg = MafftGlobals.ParseTbfast(hybridTbArgs);
                 if (tg.Dorp == '\0')
-                    tg.Dorp = nuc ? 'd' : 'p';
+                    tg.Dorp = dataNuc ? 'd' : 'p';
                 var trun = new MafftRun(tg) { GuideTreeText = MafftScript.GuideTreeFile(o) };
-                result = GuardRun(trun, log, () => trun.Tbfast(replaced, null, programNames, null, hat3Text, hat2Text));
+                result = GuardRun(trun, log, () => trun.Tbfast(AsRead(tg), null, programNames, null, hat3Text, hat2Text));
                 log.Append(trun.Log);
-                treeFile = trun.TreeFile;
+                treeFile = trun.TreeFile ?? hrun.TreeFile; // tbfast overwrites the file of disttbfast, unless "-C $numthreadstb" (empty) has taken its tree option
                 distFile = trun.DistFile ?? hat2Text;
                 if (o.WeightI >= 0.0001 && result.Rows.Length > 0)
                 {
@@ -810,7 +1025,7 @@ public static partial class SequenceAligner
                     pairHat3 = MafftRun.ReadLocalHomTable2Half(hat3Text, list.Count, seedKozo);
                 }
 
-                pairHat2 = MafftRun.ReadHat2Full(hat2Text, list.Count);
+                pairHat2 = MafftRun.ReadHat2Full(trun.DistFile ?? hat2Text, list.Count);
             }
             else if (o.PairLibrary != MafftPairLibrary.None)
             {
@@ -829,23 +1044,30 @@ public static partial class SequenceAligner
                     }
                     catch (MafftProgramFailureException e)
                     {
-                        throw new MafftProgramFailureException(log.ToString() + e.Text, e.ExitCode);
+                        throw e.After(log.ToString());
                     }
                     if (ng.Dorp == '\0')
-                        ng.Dorp = nuc ? 'd' : 'p';
+                        ng.Dorp = dataNuc ? 'd' : 'p';
                     var nrun = new MafftRun(ng) { GuideTreeText = o.GuideTreeText != null ? MafftScript.NormalizeScriptFile(o.GuideTreeText) : "" };
-                    nodePair = GuardRun(nrun, log, () => nrun.NodePair(replaced, programNames));
+                    nodePair = GuardRun(nrun, log, () => nrun.NodePair(AsRead(ng), programNames));
                     log.Append(nrun.Log);
                     tbGuideTree = "nodepair\n";
                     treeFile = nodePair.TreeFile;
                 }
                 var tg = MafftGlobals.ParseTbfast(tbArgs);
                 if (tg.Dorp == '\0')
-                    tg.Dorp = nuc ? 'd' : 'p';
-                if (o.RnaPairing != null && MafftScript.Iterations(o) > 0)
-                    throw new NotSupportedException("--contrafold / --mccaskill with --maxiterate: the iterative refinement (dvtditr -F with the RNA step of tditeration.c) is not ported yet.");
-                var trun = new MafftRun(tg) { GuideTreeText = tbGuideTree, Hat4Text = o.RnaPairing?.Hat4 };
-                result = GuardRun(trun, log, () => trun.Tbfast(replaced, MafftGlobals.ParsePairlocalalign(pairArgs), programNames, nodePair, o.SeedTable));
+                    tg.Dorp = dataNuc ? 'd' : 'p';
+                // without the program RNAalifold the progressive stage stops before the refinement
+                if (o.RnaPairing is { } pairing && MafftScript.Iterations(o) > 0 && (!pairing.Alifold || pairing.AlifoldProgram != null))
+                    throw new NotSupportedException(RnaRefinementRefusal);
+                var trun = new MafftRun(tg) { GuideTreeText = tbGuideTree, Hat4Text = o.RnaPairing?.Hat4, AlifoldProgram = o.RnaPairing?.AlifoldProgram, PairProgram = o.ExternalPairs };
+                // the tbfast after nodepair has no pair stage: when "-C $numthreadstb" (empty) has taken its "-U", it loads a file hat3 that nothing wrote
+                bool lostNodePair = nodePair != null && tg.TreeIn == 0;
+                if (nodePair == null)
+                    tg.ArgumentCount += pairArgs.Count + 2; // "tbfast _ (pair arguments) _ (arguments)" is one command line
+                result = GuardRun(trun, log, () => lostNodePair
+                    ? trun.Tbfast(AsRead(tg), null, programNames)
+                    : trun.Tbfast(AsRead(tg), ParsePairStage(pairArgs), programNames, nodePair, o.SeedTable));
                 log.Append(trun.Log);
                 pairHat2 = trun.Hat2Table;
                 pairHat3 = trun.Hat3Table;
@@ -876,21 +1098,21 @@ public static partial class SequenceAligner
                         }
                         catch (MafftProgramFailureException e)
                         {
-                            throw new MafftProgramFailureException(log + e.Text, e.ExitCode);
+                            throw e.After(log.ToString());
                         }
 
-                        throw new NotSupportedException("dndpre accepted -Q: the chain of --lastmultipair (pairlocalalign -r, addsingle -d) is not ported.");
+                        throw new NotSupportedException("dndpre accepted -Q: it does not know the option, so the script cannot go on with the chain of --lastmultipair (not reachable).");
                     }
 
                     var lg = MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignLastArguments(o));
                     lg.Alg = 'R';
                     lg.Nadd = o.AddCount;
                     if (lg.Dorp == '\0')
-                        lg.Dorp = nuc ? 'd' : 'p';
+                        lg.Dorp = dataNuc ? 'd' : 'p';
                     var lrun = new MafftRun(lg);
-                    var lastPairs = GuardRun(lrun, log, () => lrun.PairlocalalignLastProgram(replaced, programNames, o.LastPrograms, o.LastDirectory, o.LibraryDirectory, o.LastE, o.LastM, o.LastSubOptimal));
+                    var lastPairs = GuardRun(lrun, log, () => lrun.PairlocalalignLastProgram(AsRead(lg), programNames, o.LastPrograms, o.LastDirectory, o.LibraryDirectory, o.LastE, o.LastM, o.LastSubOptimal));
                     log.Append(lrun.Log);
-                    files = (files ?? new MafftRun.AddSingleFiles()) with { Hat2 = lastPairs.Hat2, Hat3 = lastPairs.Hat3 };
+                    files = (files ?? new MafftRun.AddSingleFiles()) with { Hat2 = lastPairs.Hat2, Hat3 = (o.SeedTable ?? "") + lastPairs.Hat3 }; // cat hat3.seed hat3
                 }
                 else if (o.FragmentPairs is MafftFragmentPairs.MultiPair or MafftFragmentPairs.HybridPair or MafftFragmentPairs.LocalPair)
                 {
@@ -899,32 +1121,33 @@ public static partial class SequenceAligner
                     {
                         var dg = MafftGlobals.ParseDndpre(MafftScript.DndpreFragmentArguments(o));
                         var drun = new MafftRun(dg);
-                        GuardRun(drun, log, () => drun.Dndpre(replaced, programNames));
+                        GuardRun(drun, log, () => drun.Dndpre(AsRead(dg), programNames));
                         log.Append(drun.Log);
                         hat2i = drun.DistFile;
                     }
 
                     var pg = MafftGlobals.ParsePairlocalalign(MafftScript.PairlocalalignFragmentArguments(o));
                     if (pg.Dorp == '\0')
-                        pg.Dorp = nuc ? 'd' : 'p';
+                        pg.Dorp = dataNuc ? 'd' : 'p';
                     var prun = new MafftRun(pg);
-                    var pairs = GuardRun(prun, log, () => prun.PairlocalalignProgram(replaced, programNames));
+                    var pairs = GuardRun(prun, log, () => prun.PairlocalalignProgram(AsRead(pg), programNames));
                     log.Append(prun.Log);
                     string hat2 = pairs.Hat2;
                     if (o.FragmentPairs == MafftFragmentPairs.HybridPair)
                     {
                         var hg = MafftGlobals.Parse(MafftScript.HybridDisttbfastArguments(o));
                         if (hg.Dorp == '\0')
-                            hg.Dorp = nuc ? 'd' : 'p';
+                            hg.Dorp = dataNuc ? 'd' : 'p';
                         var hrun = new MafftRun(hg) { GuideTreeText = guideTreeText, DistFileRewrittenLater = true };
-                        GuardRun(hrun, log, () => hrun.Disttbfast(replaced, programNames));
+                        GuardRun(hrun, log, () => hrun.Disttbfast(AsRead(hg), programNames));
                         log.Append(hrun.Log);
                         hat2 = hrun.DistFile ?? hat2;
                     }
 
+                    string hat3 = (o.SeedTable ?? "") + pairs.Hat3; // cat hat3.seed hat3 (--dash: the blocks of the structural alignments)
                     files = o.FragmentPairs == MafftFragmentPairs.MultiPair
-                        ? (files ?? new MafftRun.AddSingleFiles()) with { Hat2I = hat2i, Hat2N = hat2, Hat3 = pairs.Hat3 }
-                        : (files ?? new MafftRun.AddSingleFiles()) with { Hat2 = hat2, Hat3 = pairs.Hat3 };
+                        ? (files ?? new MafftRun.AddSingleFiles()) with { Hat2I = hat2i, Hat2N = hat2, Hat3 = hat3 }
+                        : (files ?? new MafftRun.AddSingleFiles()) with { Hat2 = hat2, Hat3 = hat3 };
                 }
 
                 MafftGlobals ag;
@@ -934,12 +1157,12 @@ public static partial class SequenceAligner
                 }
                 catch (MafftProgramFailureException e)
                 {
-                    throw new MafftProgramFailureException(log + e.Text, e.ExitCode); // --sp: addsingle does not know -@ (the stop follows the output of the programs before it)
+                    throw e.After(log.ToString()); // --sp: addsingle does not know -@ (the stop follows the output of the programs before it)
                 }
                 if (ag.Dorp == '\0')
-                    ag.Dorp = nuc ? 'd' : 'p';
+                    ag.Dorp = dataNuc ? 'd' : 'p';
                 var arun = new MafftRun(ag) { GuideTreeText = guideTreeText };
-                result = GuardRun(arun, log, () => arun.AddSingle(replaced, programNames, files));
+                result = GuardRun(arun, log, () => arun.AddSingle(AsRead(ag), programNames, files));
                 log.Append(arun.Log);
                 treeFile = arun.TreeFile;
                 distFile = arun.DistFile;
@@ -948,10 +1171,10 @@ public static partial class SequenceAligner
             {
                 var g = MafftGlobals.Parse(MafftScript.DisttbfastArguments(o, list.Count));
                 if (g.Dorp == '\0')
-                    g.Dorp = nuc ? 'd' : 'p';
+                    g.Dorp = dataNuc ? 'd' : 'p';
                 g.ExternalAnchorsText = o.ExternalAnchors == null ? null : MafftScript.NormalizeScriptFile(o.ExternalAnchors);
                 var run = new MafftRun(g) { GuideTreeText = guideTreeText, DistFileRewrittenLater = MafftScript.Iterations(o) > 0 };
-                result = GuardRun(run, log, () => run.Disttbfast(replaced, programNames));
+                result = GuardRun(run, log, () => run.Disttbfast(AsRead(g), programNames));
                 guideTreeText = run.GuideTreeText;
                 outputPrefix = run.StdoutPrefix;
                 treeFile = run.TreeFile;
@@ -964,7 +1187,7 @@ public static partial class SequenceAligner
                     {
                         var tg = MafftGlobals.ParseTbfast(MafftScript.TbfastJArguments(o));
                         if (tg.Dorp == '\0')
-                            tg.Dorp = nuc ? 'd' : 'p';
+                            tg.Dorp = dataNuc ? 'd' : 'p';
                         var trun = new MafftRun(tg);
                         var previousRows = result.Rows;
                         result = GuardRun(trun, log, () => trun.Tbfast(previousRows, null, programNames, null, o.SeedTable));
@@ -980,10 +1203,11 @@ public static partial class SequenceAligner
                     }
                     catch (MafftProgramFailureException e)
                     {
-                        throw new MafftProgramFailureException(log + e.Text, e.ExitCode);
+                        throw e.After(log.ToString());
                     }
                 }
             }
+            log.Append(o.ScriptPassMarker); // the script's loop over the later passes and its test for the refinement
             if (result.Rows.Length == 0 && list.Count > 0)
             {
                 // the program stopped after its message (the original sequences of --add are not aligned)
@@ -1014,8 +1238,9 @@ public static partial class SequenceAligner
                 int threads = o.Threads < 0 ? Environment.ProcessorCount : o.Threads;
                 int threadsIt = o.ThreadsIterate ?? Math.Min(threads, 8);
                 var previousOrder = result.Order;
-                if (threadsIt > 0)
-                    throw new NotSupportedException("The iterative refinement of MAFFT with threads (--thread n --maxiterate m without --threadit 0) is non-deterministic in the program (the branches are refined in the order the threads finish: repeated runs of one input give different alignments); use Threads = 0 or ThreadsIterate = 0, which equal the single-thread program.");
+                // two sequences make one branch: nothing is left to the order of the threads
+                if (threadsIt > 1 && o.ParallelizationStrategy != "BESTFIRST" && result.Rows.Length > 2)
+                    throw new NotSupportedException("The iterative refinement of MAFFT with several threads (--thread n / --threadit n with n of 2 or more, without --bestfirst) is non-deterministic in the program (the branches are refined in the order the threads finish: repeated runs of one input give different alignments); use ThreadsIterate = 0 or 1, or ParallelizationStrategy BESTFIRST.");
                 double[][] hat2;
                 if (pairHat2 != null)
                 {
@@ -1033,11 +1258,22 @@ public static partial class SequenceAligner
                 if (result.Order.Length == 0)
                     result = result with { Order = previousOrder }; // --skipiterate with a large value: dvtditr leaves the file 'order' as it was
                 log.Append(run3.Log);
-                treeFile = run3.TreeFile; // dvtditr writes the file infile.tree (fixed_musclesupg_double_treeout) whatever the options say
+                treeFile = run3.TreeFile ?? treeFile; // dvtditr writes the file infile.tree (fixed_musclesupg_double_treeout) whatever the options say, unless no sequence has a residue
             }
-            string[] rows = o.AnySymbol && !o.CoreOut
-                ? result.Rows.Select((r, i) => Restore(DeleteRuns(originals[picked?[i] ?? i], deletedRuns, i), r)).ToArray()
-                : result.Rows;
+            // no stage of the script has added the sequences (--retree 0): the file of the deleted residues that restoreu -Y reads was not written
+            if (o.AnySymbol && !o.CoreOut && o.AddCount > 0 && (o.KeepLength || o.MapOut != 0) && result.Deleted == null)
+                throw new MafftProgramFailureException(log + "Cannot open _deletefile\n", 1);
+            string[] rows;
+            try
+            {
+                rows = o.AnySymbol && !o.CoreOut
+                    ? result.Rows.Select((r, i) => Restore(DeleteRuns(originals[picked?[i] ?? i], deletedRuns, i), r)).ToArray()
+                    : result.Rows;
+            }
+            catch (MafftProgramFailureException e)
+            {
+                throw e.After(log.ToString());
+            }
             string[]? coreNames = null;
             string coreText = "";
             if (o.CoreOut)
@@ -1047,11 +1283,17 @@ public static partial class SequenceAligner
                 (rows, coreNames) = crun.SetCore(result.Rows, activeNames, distFile);
                 coreText = crun.Log.ToString();
             }
-            if (picked != null && o.Reorder)
-                throw new NotSupportedException("--sparsepickup with --reorder: the program stops before it writes the file 'order'.");
-            if (o.Reorder && rows.Length == result.Order.Length)
+            // --sparsepickup stops disttbfast before it writes the file "order" of its guide tree, and the file of the tree before names all sequences; dvtditr writes a new one
+            bool refined = MafftScript.Iterations(o) > 0;
+            bool lostOrder = !refined && result.NoOrderFile;
+            bool orderCrash = !refined && result.OrderOutOfRange;
+            bool reordered = o.Reorder && !lostOrder && !orderCrash && rows.Length == result.Order.Length;
+            string[]? markRows = null;
+            if (reordered)
             {
                 var previous = rows;
+                if (result.Order.Distinct().Count() < rows.Length)
+                    markRows = previous;
                 var previousNames = coreNames;
                 rows = result.Order.Select(i => previous[i]).ToArray();
                 if (previousNames != null)
@@ -1060,11 +1302,20 @@ public static partial class SequenceAligner
             string stderr = "";
             if (!o.Quiet)
                 stderr = epilogue ? log + MafftScript.Epilogue(o, list.Count) : log.ToString();
-            int[] inputIndex = picked ?? (o.Reorder ? result.Order.ToArray() : Enumerable.Range(0, rows.Length).ToArray());
+            int[] inputIndex;
+            if (picked != null)
+                inputIndex = reordered ? result.Order.Select(i => picked[i]).ToArray() : picked; // the order counts the picked sequences
+            else
+                inputIndex = reordered ? result.Order.ToArray() : Enumerable.Range(0, rows.Length).ToArray();
             if (coreNames != null && rows.Length != inputIndex.Length)
                 inputIndex = Enumerable.Range(0, rows.Length).ToArray();
+            if (orderCrash && o.Reorder && epilogue)
+                throw new MafftProgramFailureException(stderr + F2clSegmentationFault(false));
             return new MafftRunResult(ToResult(rows, nuc), stderr)
             {
+                NoOrderFile = lostOrder || orderCrash,
+                ReorderCrash = orderCrash && o.Reorder,
+                MarkRows = markRows,
                 CoreNames = coreNames,
                 TerminalText = coreText,
                 InputIndex = inputIndex,
@@ -1077,13 +1328,27 @@ public static partial class SequenceAligner
             };
         }
 
+        /// <summary>The messages of <c>--adjustdirection</c> alone, where no program of the chain follows: <c>makedirectionlist</c> and <c>setdirection</c> run before the first program, whatever the number of sequences.</summary>
+        internal static void RunDirectionBlock(MafftOptions o, string[] originals, System.Text.StringBuilder log)
+        {
+            if (o.AdjustDirection == 0)
+                return;
+            var header = o.Names ?? Enumerable.Range(0, originals.Length).Select(i => "seq" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            bool nucleotide = GuessNucleotide(originals, o);
+            var replaced = originals.Select(x => o.AnySymbol ? ReplaceUnusual(x, nucleotide) : x).Select(x => nucleotide ? SequenceCase.ToLowerAscii(x) : SequenceCase.ToUpperAscii(x)).ToArray();
+            AdjustDirections(o, replaced, header.Select(h => "=" + h).ToArray(), originals, header, log);
+        }
+
         /// <summary>
         /// The block of the script for <c>--adjustdirection</c> (<c>--adjustdirectionaccurately</c>): <c>makedirectionlist -F -C n -m -I nadd -i infile -t 0.00 -r 5000 -o a [-d] &gt; _direction</c> (its exit status is not looked at), then <c>setdirection [-H 0] -d _direction -i infile</c>
         /// (the sequences and the titles that the programs read) and, with <c>--anysymbol</c>, <c>setdirection ... -i orig -r</c> (the sequences that <c>restoreu</c> puts back; their titles stay).
         /// </summary>
         private static (string[] Replaced, string[] ProgramNames, string[] Originals, string?[] Renamed) AdjustDirections(MafftOptions o, string[] replaced, string[] programNames, string[] originals, IReadOnlyList<string> header, System.Text.StringBuilder log)
         {
-            var dargs = new List<string> { "-F", "-C", (o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(System.Globalization.CultureInfo.InvariantCulture), "-m", "-I", o.AddCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", "infile", "-t", "0.00" };
+            var dargs = new List<string> { "-F", "-C" };
+            if ((o.Unset & MafftUnsetVariables.Threads) == 0)
+                dargs.Add((o.Threads < 0 ? Environment.ProcessorCount : o.Threads).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            dargs.AddRange(new[] { "-m", "-I", o.AddCount.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", "infile", "-t", "0.00" });
             dargs.AddRange(o.AdjustDirection == 1 ? new[] { "-r", "5000", "-o", "a" } : new[] { "-r", "100", "-o", "a", "-d" });
             var dg = MafftGlobals.ParseMakedirectionlist(dargs);
             var drun = new MafftRun(dg);
@@ -1092,6 +1357,13 @@ public static partial class SequenceAligner
             {
                 lines = drun.MakeDirectionList(replaced, programNames).Lines;
                 log.Append(drun.Log);
+            }
+            catch (MafftCrashException)
+            {
+                // the shell reports the death of the program and goes on: the file _direction is empty
+                log.Append(drun.Log).Append(ShellSegmentationFault("\"$prefix/makedirectionlist\" $fragarg -C $numthreads -m -I $nadd -i infile -t 0.00 "
+                    + (o.AdjustDirection == 1 ? "-r 5000 -o a" : "-r 100 -o a -d") + " > _direction 2>> \"$progressfile\""));
+                lines = Array.Empty<string>();
             }
             catch (MafftProgramFailureException e)
             {
@@ -1129,10 +1401,8 @@ public static partial class SequenceAligner
         /// </summary>
         private static MafftRunResult AlignPartTree(int nseq, string[] originals, string[] replaced, bool nuc, MafftOptions o, System.Text.StringBuilder log, bool epilogue, string[] partNames)
         {
-            if (o.MaxIterate > 0)
-                throw new ArgumentException("--parttree / --dpparttree / --fastaparttree cannot be combined with --maxiterate (MAFFT: 'Impossible' for more than 1 iteration; with 1 iteration dvtditr stops, no distance matrix 'hat2' exists).");
-            if (o.DistOut)
-                throw new ArgumentException("--distout with --parttree / --dpparttree / --fastaparttree: the program has no distance matrix to copy and its 'cp' fails with a message that names a random temporary directory.");
+            if (o.MaxIterate > 1)
+                throw new ArgumentException("--parttree / --dpparttree / --fastaparttree cannot be combined with --maxiterate (MAFFT: 'Impossible' for more than 1 iteration).");
             var (cycle, groupsize) = MafftScript.PartTreeCycle(o, nseq);
             int passes = Math.Max(cycle, 1);
             string[] rows = replaced;
@@ -1148,25 +1418,41 @@ public static partial class SequenceAligner
                 }
                 catch (MafftProgramFailureException e)
                 {
-                    throw new MafftProgramFailureException(log + e.Text, e.ExitCode); // --sp: splittbfast does not know -@
+                    throw e.After(log.ToString()); // --sp: splittbfast does not know -@
                 }
                 var run = new MafftRun(g);
-                var res = GuardRun(run, log, () => run.Splittbfast(rows, partNames));
+                MafftRun.SplitResult res;
+                try
+                {
+                    res = GuardRun(run, log, () => run.Splittbfast(rows, partNames));
+                }
+                catch (MafftCrashException crash) when (pass > 0)
+                {
+                    // the later passes are another command of the script (splittbfast -Z, line 2655)
+                    throw new MafftCrashException("splittbfast -Z", crash.ProgramLog, crash.Signal, crash.ExitCode);
+                }
+
                 log.Append(run.Log);
                 rows = res.Rows;
                 index = res.Order.Select(i => index[i]).ToArray();
                 tree = res.Tree ?? tree;
                 labels = res.GroupLabels;
             }
+            log.Append(o.ScriptPassMarker);
+            if (MafftScript.Iterations(o) > 0)
+            {
+                // the script runs dvtditr after splittbfast, which writes no file hat2: dvtditr reads its arguments and the alignment, then stops
+                var refine = new MafftRun(MafftGlobals.ParseDvtditr(MafftScript.DvtditrArguments(o)));
+                GuardRun(refine, log, () => refine.DvtditrWithoutDistances(rows));
+            }
+
             string[]? coreNames = null;
             string coreText = "";
             if (o.AnySymbol && !o.CoreOut)
                 rows = rows.Select((r, k) => Restore(originals[index[k]], r)).ToArray();
             if (o.CoreOut)
             {
-                // setcore: the program splittbfast writes no file hat2 ("Make hat2." and an empty output)
-                if (groupsize > 1 && groupsize <= nseq)
-                    throw new NotSupportedException("--core with --groupsize: the sequences are not aligned with each other and setcore reads them as an alignment (undefined).");
+                // setcore: the program splittbfast writes no file hat2, so setcore stops at "Make hat2." before it looks at the rows (also those of --groupsize, which are not aligned with each other) and the output is empty
                 var crun = new MafftRun(MafftGlobals.ParseSetcore(MafftScript.SetcoreArguments(o)));
                 (rows, coreNames) = crun.SetCore(rows, index.Select(k => partNames[k]).ToArray(), null);
                 coreText = crun.Log.ToString();
@@ -1289,8 +1575,20 @@ public static partial class SequenceAligner
             var sb = new System.Text.StringBuilder(alignedReplaced.Length);
             int k = 0;
             foreach (char c in alignedReplaced)
-                sb.Append(c == '-' ? '-' : original[k++]);
+            {
+                if (c == '-')
+                    sb.Append('-');
+                else if (k < original.Length)
+                    sb.Append(original[k++]);
+                else
+                    throw Inconsistent(1);
+            }
+            if (k != original.Length)
+                throw Inconsistent(2); // the row lost residues (--keeplength --retree 0: the added sequences were not aligned and are cut to the width of the alignment)
             return sb.ToString();
+
+            static MafftProgramFailureException Inconsistent(int which)
+                => new("ERROR!!\nalignment is inconsistent with the original sequences (" + which.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")\n", 1);
         }
 
     }

@@ -20,12 +20,174 @@ public static partial class SequenceAligner
         internal bool Subalignment;
         internal int SubalignmentOffset;
 
+        /// <summary><c>argc</c> of <c>tbfast</c>: it sizes two arrays in front of the buffers of <c>--merge</c> (<see cref="MafftTableHeap"/>).</summary>
+        internal int ArgumentCount;
+
         /// <summary>Makes <paramref name="text"/> the file <c>_subalignmentstable</c> for every program that is started on this thread until the scope is disposed.</summary>
         internal static IDisposable UseSubalignmentsTable(string? text)
         {
             var previous = _ambientSubalignmentsTable;
             _ambientSubalignmentsTable = text;
             return new Scope(() => _ambientSubalignmentsTable = previous);
+        }
+    }
+
+    /// <summary>
+    /// The heap of a program that reads the table of <c>--merge</c>, as far as <c>readsubalignmentstable</c> looks into it: <c>tab01[p]</c> of a number above the number of sequences. The programs
+    /// of the installed package (mafft 7.505-1, glibc) allocate the same blocks in the same order in every run, so the word the program reads is zero or not zero, or lies behind the end of the
+    /// heap, in every run alike. Positions are relative to the data of the first line buffer (<c>line</c>, 1 000 000 bytes), whose place <c>tab01</c> and the tables of the groups take when it
+    /// has been freed.
+    /// </summary>
+    internal sealed class MafftTableHeap
+    {
+        private const long Page = 4096;
+        private const long TopPad = 128 * 1024;
+        private const long FirstArena = 33 * Page;   // the first sbrk of glibc
+        private const long ThreadCache = 656;        // tcache_perthread_struct, the first chunk of the heap
+        private const long FileStruct = 472;         // FILE of fopen
+        private const long IoBuffer = 4096;          // the buffer of a stream
+        private const long GetcBuffer = 5000001;     // the temporary line of getnumlen / readData, the largest block: it sets the end of the heap
+        private const long LineBuffer = 1000000;     // line of readsubalignmentstable
+        private const int NameBytes = 256;           // B
+
+        private readonly List<long> _sizeWords = new();
+        private readonly string _program;
+        private long _next = ThreadCache;
+        private long _end = FirstArena;
+
+        private MafftTableHeap(string program) => _program = program;
+
+        private bool DirectionProgram => _program == "setdirection";
+
+        internal static long Chunk(long request) => Math.Max(32, (request + 8 + 15) / 16 * 16);
+
+        /// <summary><c>disttbfast</c> (and <c>dvtditr</c>, which runs only behind a program that has read the same table without stopping): the buffer of standard input.</summary>
+        internal static MafftTableHeap Disttbfast()
+        {
+            var h = new MafftTableHeap("disttbfast");
+            h.Allocate(IoBuffer);
+            h.Temporary(GetcBuffer);
+            return h;
+        }
+
+        /// <summary><c>tbfast</c>: the two arrays of <c>argc</c> pointers of <c>main</c> and the buffer of standard input.</summary>
+        internal static MafftTableHeap Tbfast(int argumentCount)
+        {
+            var h = new MafftTableHeap("tbfast");
+            h.Allocate(8L * argumentCount);
+            h.Allocate(8L * argumentCount);
+            h.Allocate(IoBuffer);
+            h.Temporary(GetcBuffer);
+            return h;
+        }
+
+        /// <summary><c>setdirection</c>: the streams of the two input files, then the arrays of the sequences and names (their sizes move the line buffer).</summary>
+        internal static MafftTableHeap SetDirection(int nseq, int longest, bool reversed)
+        {
+            var h = new MafftTableHeap("setdirection");
+            h.Allocate(FileStruct);
+            h.Allocate(FileStruct);
+            h.Allocate(IoBuffer);
+            h.Temporary(GetcBuffer);
+            h.Allocate(8L * (nseq + 1));                 // seq
+            for (int i = 0; i < nseq; i++)
+                h.Allocate(longest + 1L);
+            h.Allocate(Math.Max(NameBytes, longest) + 1L); // tmpseq
+            h.Allocate(8L * (nseq + 1));                 // name
+            for (int i = 0; i < nseq; i++)
+                h.Allocate(NameBytes + 1L);
+            h.Allocate(4L * nseq);                       // nlen
+            h.Allocate(4L * nseq);                       // directions
+            h.Temporary(GetcBuffer);
+            h.Allocate(IoBuffer);
+            if (reversed)
+                h.Allocate(128L); // the table of complementary letters that creverse builds at its first call
+            return h;
+        }
+
+        /// <summary>A block that stays allocated.</summary>
+        private void Allocate(long request)
+        {
+            Grow(Chunk(request));
+            _next += Chunk(request);
+        }
+
+        /// <summary>A block that is freed at once and merges with the top again: the size word of the top that was split off behind it stays in the memory.</summary>
+        private void Temporary(long request)
+        {
+            Grow(Chunk(request));
+            _sizeWords.Add(_next + Chunk(request) + 8);
+        }
+
+        private void Grow(long chunk)
+        {
+            if (_end - _next >= chunk + 32)
+                return;
+            long need = chunk + TopPad + 32 - (_end - _next);
+            _end += (need + Page - 1) / Page * Page;
+        }
+
+        /// <summary>Whether the word <c>tab01[p]</c> (<paramref name="p"/> at or above <paramref name="slots"/>, the last one of the block) is not zero; the program is killed when it lies behind the heap.</summary>
+        internal bool Word(int p, int slots, int nsub, int maxmem, int nseq, List<string> lines, int current)
+        {
+            // what the table has allocated in front of tab01: subtable, (insubtable,) preservegaps, (subalnpt)
+            long table = Chunk(8L * (nsub + 1)) + nsub * Chunk(4L * (maxmem + 1)) + Chunk(4L * nseq);
+            if (!DirectionProgram)
+                table += Chunk(4L * nseq) + Chunk(8L * (nsub + 1)) + nsub * Chunk(8L * (maxmem + 1));
+            long line = _next + 16;
+            long offset = table + 4L * p;
+            if (offset + 4 > _end - line)
+                throw new MafftCrashException(_program, exitCode: DirectionProgram ? 139 : 1); // the script ends setdirection's line with "|| exit"
+            long behind = (long)p - slots;
+            if (behind < 1038)
+            {
+                // the chunk behind tab01 is the buffer of the table's stream: its size word, the pointers of the free chunk it was cut from, the text of the file, the size word and pointers behind it
+                long length = lines.Sum(x => (long)Encoding.UTF8.GetByteCount(x));
+                long textWords = length >= IoBuffer ? IoBuffer / 4 : (length + 3) / 4;
+                return behind == 0 || behind is >= 2 and < 10 || behind == 1028 || behind >= 2 && behind < 2 + textWords
+                    || behind is >= 1030 and < 1034 || behind is >= 1026 and < 1028 && Text(lines, lines.Count, offset);
+            }
+
+            if (offset < LineBuffer)
+                return Text(lines, lines.Count, offset);                                     // what the first pass read into its line buffer
+            long stream = offset - LineBuffer;
+            if (stream < Chunk(FileStruct) + 16)
+                return StreamWords.Contains((int)stream);                                    // the FILE of the table's stream
+            long second = stream - Chunk(FileStruct) - 16;
+            if (second < LineBuffer)
+                return Text(lines, current + 1, second);                                     // the line buffer of the second pass
+            return offset == 2 * (LineBuffer + 16) + Chunk(FileStruct) - 8                   // the size word of the top chunk
+                || _sizeWords.Contains(line + offset);
+        }
+
+        /// <summary>The offsets in the FILE of an open read stream (from the chunk header in front of it) whose words are not zero: flags, pointers, file number, offset, mode, function table.</summary>
+        private static readonly HashSet<int> StreamWords =
+        [
+            0, 8, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 120, 124, 128, 152, 156, 160, 164, 176, 180, 208, 232, 236, 480, 484, 488,
+        ];
+
+        /// <summary>Whether the four bytes at <paramref name="offset"/> of an fgets buffer that the first <paramref name="count"/> lines were read into, one over the other, are not all zero.</summary>
+        private static bool Text(List<string> lines, int count, long offset)
+        {
+            var bytes = new byte[count][];
+            for (long k = offset; k < offset + 4; k++)
+            {
+                for (int i = count - 1; i >= 0; i--)
+                {
+                    byte[] line = bytes[i] ??= Encoding.UTF8.GetBytes(lines[i]);
+                    if (k < line.Length)
+                    {
+                        if (line[k] != 0)
+                            return true;
+                        break;
+                    }
+
+                    if (k == line.Length)
+                        break; // the NUL that fgets writes
+                }
+            }
+
+            return false;
         }
     }
 
@@ -85,18 +247,20 @@ public static partial class SequenceAligner
                         throw new MafftProgramFailureException("Format error? Sequences must be specified as 1, 2, 3...\n");
                     if (v < 0)
                         preserveGaps = true;
-                    t.Add(Math.Abs(v) - 1);
+                    t.Add(unchecked((v < 0 ? -v : v) - 1)); // abs() of the C library: -2147483648 stays, and minus one is 2147483647
                 }
             }
             return t;
         }
 
         /// <summary>
-        /// <c>readsubalignmentstable</c> (<c>io.c</c>), both passes: the lines of the file <c>_subalignmentstable</c> that start with a number (comment lines and lines that <c>atoi</c> reads as 0 are skipped); stops with the program's messages
-        /// for a number that is not a sequence number, a sequence in two groups and a number above the number of sequences. The program reads <c>tab01[p]</c> before it tests <c>p</c>: a number that is only a little above
-        /// the number of sequences lands in the unused end of the allocated block (zero), a larger one writes into the next heap chunk (undefined: refused).
+        /// <c>readsubalignmentstable</c> (<c>io.c</c>), both passes: the lines of the file <c>_subalignmentstable</c> that start with a number (comment lines and lines that <c>atoi</c> reads as 0 are
+        /// skipped) are the groups. The second pass stops for a number that is not a sequence number, a sequence in two groups and a number above the number of sequences. The program reads
+        /// <c>tab01[p]</c> before it tests <c>p</c>: for a number above the number of sequences the word it reads is in the unused end of the allocated block (zero) or in the heap behind it
+        /// (<see cref="MafftTableHeap"/>), and the message is "appears in different groups" when that word is not zero, "does not exist" when it is zero, and the program is killed
+        /// (segmentation fault) when the word lies behind the end of the heap.
         /// </summary>
-        private MafftSubalignments ReadSubalignmentsTable(int nseq)
+        private MafftSubalignments ReadSubalignmentsTable(int nseq, MafftTableHeap heap)
         {
             string? text = G.SubalignmentsTableText;
             if (text == null)
@@ -119,27 +283,25 @@ public static partial class SequenceAligner
             }
             Report("nsubalignments = " + nsub.ToString(CultureInfo.InvariantCulture) + "\nmaxmem = " + maxmem.ToString(CultureInfo.InvariantCulture) + "\n");
             // calloc( nseq, sizeof( int ) ): the block has room for the slots that glibc's chunk rounding leaves
-            long usable = ((long)nseq * 4 + 8 + 15) / 16 * 16;
-            if (usable < 32)
-                usable = 32;
-            int slots = (int)((usable - 8) / 4);
+            int slots = (int)((MafftTableHeap.Chunk(4L * nseq) - 8) / 4);
             var tab01 = new bool[slots];
             var groups = new List<int[]>();
             var preserve = new List<bool>();
-            foreach (string line in lines)
+            for (int l = 0; l < lines.Count; l++)
             {
+                string line = lines[l];
                 if (line[0] == '#' || AtoiAt(line, 0) == 0)
                     continue;
                 var members = ReadASubalignment(line, out bool pg);
                 foreach (int p in members)
                 {
-                    if (p >= slots)
-                        throw new NotSupportedException("--merge: the table names a sequence far above the number of sequences; the program writes behind its block 'tab01' into the next heap chunk (undefined behaviour).");
-                    if (tab01[p])
-                        throw new MafftProgramFailureException("\nSequence " + (p + 1).ToString(CultureInfo.InvariantCulture) + " appears in different groups.\nHierarchical grouping is not supported.\n\n");
-                    tab01[p] = true;
+                    bool taken = p < slots ? tab01[p] : heap.Word(p, slots, nsub, maxmem, nseq, lines, l);
+                    if (taken)
+                        throw new MafftProgramFailureException("\nSequence " + unchecked(p + 1).ToString(CultureInfo.InvariantCulture) + " appears in different groups.\nHierarchical grouping is not supported.\n\n");
+                    if (p < slots)
+                        tab01[p] = true;
                     if (p > nseq - 1)
-                        throw new MafftProgramFailureException("Sequence " + (p + 1).ToString(CultureInfo.InvariantCulture) + " does not exist in the input sequence file.\n");
+                        throw new MafftProgramFailureException("Sequence " + unchecked(p + 1).ToString(CultureInfo.InvariantCulture) + " does not exist in the input sequence file.\n");
                 }
                 groups.Add(members.ToArray());
                 preserve.Add(pg);

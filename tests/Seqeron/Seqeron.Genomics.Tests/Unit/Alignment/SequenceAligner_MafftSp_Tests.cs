@@ -86,27 +86,37 @@ public class SequenceAligner_MafftSp_Tests
     }
 
     [Test]
-    public void SpAdd_TheCheckReadsTheMatrixBeforeItsFirstRow_IsRefusedWithTheProof()
+    public void SpAdd_TheCheckReadsTheMatrixBeforeItsFirstRow_DisttbfastIsKilledAsInTheInstalledMafft()
     {
         // installed mafft 7.505-1: this run ends with a segmentation fault of disttbfast (valgrind: "Invalid read of size 8 ... Address is 8 bytes before a block of size 208 alloc'd"): naivepairscore11_dynmtx indexes the matrix with
-        // amino_n['='] = -1, the new gap character of --add, in the check of D__align
+        // amino_n['='] = -1, the new gap character of --add, in the check of D__align; the script exits with status 1
         const string aligned = ">a0\nSWCQ-EVHSCRENCGKMQNEHQLHDFGY---FKVLPMRPNEV-CSHCRPMPTWEAM-QLN\nFHG-NSRWD-NSF-SGCTQR----IEGV-MGK---MT-TMEPQTWVFWN-GLSKTLDPP-\nKIEICDDSREEHNLFRKCLMTK-\n"
             + ">a1\n-CCQ-E-HSCRE--GKMQNENT-HDFWHM--FKVLP-RPEFVQWHCNIPMPFWEAMQQLN\nFAC-NQY-NQNLF-SFCRRRQ---YEGV--YGKQ-MTWPMPPQTWVFGN-GVSKTLCIPC\nKI-IDDDSREK-NFK--CLHTK-\n"
             + ">a2\n-SVQPEVHSCREN-GKMQTEHELHDFMHAY-FKVYP-RP-VM-CHCCWPPSSWEGM-QLN\nFYG-NYR-D-NSF-SFCRRRQT--YG-V-MGQKQCMQ-PGTPQTWVFWNFGVSKTLCPP-\nKI-I-DDSREEHVNF--CCHTKD\n";
         const string added = ">n0\nSRQEVWNCRNGKMQNETLHYDFLHAYFKVLPRPEVCHCCIPMPWEAMYQNFCPNYRDNSFSFCRRNRYEGVYGKQMTGMPPQTWLFWNPVSKTLCPPKIIDDDSREEHCFKCLHTK\n"
             + ">n1\nSQEVHSCRENGKMQNEHQLHDFLHAYGFKVLPRPEMCHCCIPMPSWAMQLNKFCGNYRDNSFSFRYRQRYEGVMYEGKQMTPMPPQTWVFWVGVSATLCIPKIIDDDSIEEHNGGECLHYTK\n";
-        var ex = Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--sp", "--add", "new.fa", SequenceAligner_MafftProgram_Tests.InputName],
-            new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = aligned, ["new.fa"] = added }))!;
-        Assert.That(ex.Message, Does.Contain("mtx[-1]"));
+        var r = MafftProgram.Run(["--sp", "--add", "new.fa", SequenceAligner_MafftProgram_Tests.InputName],
+            new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = aligned, ["new.fa"] = added });
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.EndWith(@"/usr/bin/mafft: line 2816: <pid> Segmentation fault      ""$prefix/disttbfast"" -q $npickup -E $cycledisttbfast -V ""-""$gopdist -s $unalignlevel $legacygapopt $mergearg -W $tuplesize $termgapopt $outnum $addarg $add2ndhalfarg -C $numthreads-$numthreadstb $memopt $weightopt $treeinopt $treeoutopt $distoutopt $seqtype $model -g $gexp -f ""-""$gop -Q $spfactor -h $aof $param_fft $algopt $treealg $scoreoutarg $anchoropt -x $maxanchorseparation $oneiterationopt < infile > pre 2>> ""$progressfile""" + "\n"));
+        });
     }
 
     [TestCase("--maxiterate", "2", "--scoreout")]
     [TestCase("--sp", "--maxiterate", "2", "--scoreout")]
-    public void MaxiterateWithScoreout_IsRefusedAsTheProgramReadsAFreedBlock(params string[] options)
+    public void MaxiterateWithScoreout_DvtditrIsKilledAsInTheInstalledMafft(params string[] options)
     {
         // installed mafft 7.505-1: dvtditr -S ends with a segmentation fault (valgrind: invalid read of a freed block of 48 bytes), with and without --sp
-        var ex = Assert.Throws<NotSupportedException>(() => MafftProgram.Run([.. options, SequenceAligner_MafftProgram_Tests.InputName], new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = FourProteins }))!;
-        Assert.That(ex.Message, Does.Contain("freed"));
+        var r = MafftProgram.Run([.. options, SequenceAligner_MafftProgram_Tests.InputName], new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = FourProteins });
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.EndWith(@"/usr/bin/mafft: line 2816: <pid> Segmentation fault      ""$prefix/dvtditr"" -W $minimumweight $bunkatsuopt -E $fixthreshold -s $unalignlevel $legacygapopt $mergearg $outnum -C $numthreadsit -t $randomseed $rnaoptit $memopt $scorecalcopt $localparam -z 50 $seqtype $model -f ""-""$gop -Q $spfactor -h $aof -I $iterate $weightopt $treeinopt $algoptit $treealg -p $parallelizationstrategy $scoreoutarg -K $nadd < pre > /dev/null 2>> ""$progressfile""" + "\n"));
+        });
     }
 
     [TestCase("--sp", "--globalpair", "--unalignlevel", "0.3", "--maxiterate", "2")]

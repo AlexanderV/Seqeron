@@ -1161,3 +1161,9 @@ Sources: EMBOSS 6.6.0 `emboss/dbtell.c`, `ajax/core/ajnam.c`, `ajfile.c`, `ajfmt
 - Definitions: Thompson, Plewniak & Poch 1999 (SP, TC, core blocks); Edgar 2004 (Q); Sauder et al. 2000 (modeler); Mirarab & Warnow 2011 (SPFN, SPFP, compression).
 - Observed in the programs and reproduced (F660) or without a defined value (F661): see `docs/Validation/review-2026-09/B09.md`, WP116.
 - Not yet compared with the programs themselves: `bali_score` 3.01 / 4.0 and FastSP (package `docs/Validation/review-2026-09/handoff/R15-16-msa-scorers`, DOABLE-AWAITING-USER).
+
+## B09 WP117 (F663 - F668): the refusals of the MAFFT port
+
+- References: the installed Debian `mafft` 7.505-1 (script `/usr/bin/mafft` and `/usr/lib/mafft/lib/mafft/*`), the MAFFT 7.505 sources read as text, `valgrind` on the installed binaries for the out-of-bounds accesses, BLAST+ 2.12.0 behind stand-ins for `dndblast`, ViennaRNA 2.5.1 `RNAalifold` (recorded answers).
+- Generators: `scripts/alignment/generate_mafft_wp117_oracle.py`, `generate_mafft_rnaalifold_oracle.py`.
+- The inventory of the refusal sites with the reason for each is the table of F663 in `docs/Validation/review-2026-09/B09.md`.

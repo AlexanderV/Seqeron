@@ -171,10 +171,12 @@ internal static class MafftProgramIo
     }
 
     /// <summary><c>f2cl</c> with <c>-c strategy</c> (Clustal format): the sequences are padded with blanks to the longest, the marks of <c>setmark_clustal</c> are computed from the letters.</summary>
-    internal static string Clustal(string? comment, IReadOnlyList<string> names, IReadOnlyList<string> rows, int namelen, bool nucleotide, bool extendedAlphabet = false)
+    internal static string Clustal(string? comment, IReadOnlyList<string> names, IReadOnlyList<string> rows, int namelen, bool nucleotide, bool extendedAlphabet = false, IReadOnlyList<string>? markRows = null)
     {
-        var (seq, maxlen) = Pad(rows);
-        string mark = extendedAlphabet ? SetMarkClustalExtended(maxlen, seq) : SetMarkClustal(maxlen, seq, nucleotide);
+        // f2cl pads and marks the columns of all the rows it read, not those of the rows in the order it writes them
+        var (marked, maxlen) = Pad(markRows ?? rows);
+        var seq = markRows == null ? marked : rows.Select(r => r.PadRight(maxlen, ' ')).ToArray();
+        string mark = extendedAlphabet ? SetMarkClustalExtended(maxlen, marked) : SetMarkClustal(maxlen, marked, nucleotide);
         if (namelen == -1)
             namelen = 15;
         var sb = new StringBuilder();

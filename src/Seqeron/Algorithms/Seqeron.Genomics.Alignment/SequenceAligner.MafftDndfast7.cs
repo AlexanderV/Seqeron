@@ -401,24 +401,9 @@ public static partial class SequenceAligner
             G.Log.Clear();
             bool dna = G.Dorp == 'd';
             int ktuple = dna ? 6 : 1;
-            string[] name1 = new string[njob];
-            for (int j = 0; j < njob; j++)
-                name1[j] = "+==========+" + j.ToString(CultureInfo.InvariantCulture) + new string(' ', 22);
-            var mtx = new double[njob][];
-            var mtx2 = new double[njob][];
-            for (int i = 0; i < njob; i++)
-            {
-                mtx[i] = new double[njob];
-                mtx2[i] = new double[njob];
-            }
-
-            var localhomtable = new MafftLocalHom[njob][];
-            for (int i = 0; i < njob; i++)
-            {
-                localhomtable[i] = new MafftLocalHom[njob];
-                for (int j = 0; j < njob; j++)
-                    localhomtable[i][j] = new MafftLocalHom();
-            }
+            var name1 = PairProgramTitles(njob);
+            var mtx = SquareScores(njob);
+            var localhomtable = LocalHomTable(njob);
 
             var reader = new Fasta34Reader();
             for (int i = 0; i < njob; i++)
@@ -458,25 +443,62 @@ public static partial class SequenceAligner
                 err.Append("query : ").Append(MafftGlobals.F(i + 1, 4, 0)).Append(" / ").Append(MafftGlobals.F(njob, 5, 0)).Append('\r');
             }
 
-            for (int i = 0; i < njob; i++)
-            {
-                double max = mtx[i][i];
-                if (max == 0.0)
-                {
-                    for (int j = 0; j < njob; j++)
-                        mtx2[i][j] = 2.0;
-                }
-                else
-                {
-                    for (int j = 0; j < njob; j++)
-                        mtx2[i][j] = (max - mtx[Math.Min(i, j)][Math.Max(i, j)]) / max * 2.0;
-                }
-            }
-
+            string hat2 = WriteHat2(PairScoreDistances(mtx), names);
+            err.Append("##### writing hat3\n");
+            var hat3 = new StringBuilder();
+            long address = 0x55555bf86480;
             for (int i = 0; i < njob - 1; i++)
             {
                 for (int j = i + 1; j < njob; j++)
-                    mtx2[i][j] = Math.Min(mtx2[i][j], mtx2[j][i]);
+                    AppendHat3Blocks(hat3, i, j, localhomtable[i][j], ref address);
+            }
+
+            AppendPairProgramBanner(err, "dndfast7");
+            return new Dndfast7Result(hat2, hat3.ToString(), err.ToString(), 0, false);
+        }
+
+        // ---- what dndfast7 and dndblast share ----
+
+        /// <summary>The names the programs give the sequences in their temporary files (<c>+==========+i</c> and 22 blanks).</summary>
+        private static string[] PairProgramTitles(int njob)
+        {
+            var titles = new string[njob];
+            for (int j = 0; j < njob; j++)
+                titles[j] = "+==========+" + j.ToString(CultureInfo.InvariantCulture) + new string(' ', 22);
+            return titles;
+        }
+
+        private static double[][] SquareScores(int njob)
+        {
+            var scores = new double[njob][];
+            for (int i = 0; i < njob; i++)
+                scores[i] = new double[njob];
+            return scores;
+        }
+
+        private static MafftLocalHom[][] LocalHomTable(int njob)
+        {
+            var table = new MafftLocalHom[njob][];
+            for (int i = 0; i < njob; i++)
+            {
+                table[i] = new MafftLocalHom[njob];
+                for (int j = 0; j < njob; j++)
+                    table[i][j] = new MafftLocalHom();
+            }
+
+            return table;
+        }
+
+        /// <summary>The distances of <c>hat2</c> from the optimised scores: 2 (1 - score / score of the sequence with itself), the smaller of the two rows; 2 where the self score is 0.</summary>
+        private static double[][] PairScoreDistances(double[][] mtx)
+        {
+            int njob = mtx.Length;
+            var mtx2 = SquareScores(njob);
+            for (int i = 0; i < njob; i++)
+            {
+                double max = mtx[i][i];
+                for (int j = 0; j < njob; j++)
+                    mtx2[i][j] = max == 0.0 ? 2.0 : (max - mtx[Math.Min(i, j)][Math.Max(i, j)]) / max * 2.0;
             }
 
             var half = new double[njob][];
@@ -484,43 +506,40 @@ public static partial class SequenceAligner
             {
                 half[i] = new double[njob - i];
                 for (int j = i; j < njob; j++)
-                    half[i][j - i] = mtx2[i][j];
+                    half[i][j - i] = j == i ? mtx2[i][i] : Math.Min(mtx2[i][j], mtx2[j][i]);
             }
 
-            string hat2 = WriteHat2(half, names);
-            err.Append("##### writing hat3\n");
-            var hat3 = new StringBuilder();
-            long address = 0x55555bf86480;
-            for (int i = 0; i < njob - 1; i++)
-            {
-                for (int j = i + 1; j < njob; j++)
-                {
-                    for (var t = localhomtable[i][j]; t != null; t = t.Next)
-                    {
-                        if (t.Opt == -1.0)
-                            continue;
-                        hat3.Append(i.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(j.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.Overlapaa.ToString(CultureInfo.InvariantCulture)).Append(' ')
-                            .Append(MafftGlobals.F(t.Opt, 6, 3)).Append(' ').Append(t.Start1.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.End1.ToString(CultureInfo.InvariantCulture)).Append(' ')
-                            .Append(t.Start2.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.End2.ToString(CultureInfo.InvariantCulture)).Append(' ');
-                        if (t.Next == null)
-                        {
-                            hat3.Append("(nil)");
-                        }
-                        else
-                        {
-                            hat3.Append("0x").Append(address.ToString("x", CultureInfo.InvariantCulture));
-                            address += 0x50;
-                        }
-
-                        hat3.Append('\n');
-                    }
-                }
-            }
-
-            err.Append("dndfast7 (").Append(G.KindName).Append(") Version 7.505\nalg=").Append(G.Alg).Append(", model=").Append(G.ModelName).Append(", amax=").Append(G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture))
-                .Append('\n').Append(G.Nthread.ToString(CultureInfo.InvariantCulture)).Append(" thread(s)\n\n");
-            return new Dndfast7Result(hat2, hat3.ToString(), err.ToString(), 0, false);
+            return half;
         }
+
+        /// <summary>The lines of <c>hat3</c> of the blocks of one pair (<c>"%d %d %d %6.3f %d %d %d %d %p\n"</c>); <paramref name="address"/> is the synthetic value of the next block that <c>%p</c> prints.</summary>
+        private static void AppendHat3Blocks(StringBuilder hat3, int i, int j, MafftLocalHom chain, ref long address)
+        {
+            for (MafftLocalHom? t = chain; t != null; t = t.Next)
+            {
+                if (t.Opt == -1.0)
+                    continue;
+                hat3.Append(i.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(j.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.Overlapaa.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(MafftGlobals.F(t.Opt, 6, 3)).Append(' ').Append(t.Start1.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.End1.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                    .Append(t.Start2.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(t.End2.ToString(CultureInfo.InvariantCulture)).Append(' ');
+                if (t.Next == null)
+                {
+                    hat3.Append("(nil)");
+                }
+                else
+                {
+                    hat3.Append("0x").Append(address.ToString("x", CultureInfo.InvariantCulture));
+                    address += 0x50;
+                }
+
+                hat3.Append('\n');
+            }
+        }
+
+        /// <summary><c>SHOWVERSION</c> of the two programs.</summary>
+        private void AppendPairProgramBanner(StringBuilder err, string program) =>
+            err.Append(program).Append(" (").Append(G.KindName).Append(") Version 7.505\nalg=").Append(G.Alg).Append(", model=").Append(G.ModelName).Append(", amax=").Append(G.SpecificityConsideration.ToString("F1", CultureInfo.InvariantCulture))
+                .Append('\n').Append(G.Nthread.ToString(CultureInfo.InvariantCulture)).Append(" thread(s)\n\n");
     }
 
     #endregion

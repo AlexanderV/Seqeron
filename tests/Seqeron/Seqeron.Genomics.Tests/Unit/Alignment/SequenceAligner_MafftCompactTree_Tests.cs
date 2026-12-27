@@ -114,10 +114,19 @@ public class SequenceAligner_MafftCompactTree_Tests
         var files = new Dictionary<string, string> { [SequenceAligner_MafftProgram_Tests.InputName] = fasta, ["t.txt"] = "1 2 0.1 0.2\n1 3 0.1 0.3\n1 4 0.2 0.1\n" };
         Assert.Multiple(() =>
         {
-            // the program writes no distance matrix for these trees: its cp message names a random temporary directory (--distout), or it stops with a segmentation fault that names a process id
-            Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--pileup", "--distout", SequenceAligner_MafftProgram_Tests.InputName], files));
-            Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--large", "--distout", SequenceAligner_MafftProgram_Tests.InputName], files));
-            Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--treein", "t.txt", "--distout", SequenceAligner_MafftProgram_Tests.InputName], files));
+            // installed mafft 7.505-1: the program writes no distance matrix for these trees. --distout then ends with the cp message of the script (the ten random characters of its temporary directory written as XXXXXXXXXX),
+            // and with the trees without a matrix disttbfast stops with a segmentation fault (the process id of the shell's message written as <pid>)
+            foreach (var tree in new[] { new[] { "--pileup" }, new[] { "--treein", "t.txt" } })
+            {
+                var none = MafftProgram.Run([.. tree, "--distout", SequenceAligner_MafftProgram_Tests.InputName], files);
+                Assert.That(none.ExitCode, Is.EqualTo(0), tree[0]);
+                Assert.That(none.Stdout, Does.StartWith(">a\n"), tree[0]);
+                Assert.That(none.Stderr, Does.EndWith("cp: cannot stat '/tmp/mafft.XXXXXXXXXX/hat2': No such file or directory\n"), tree[0]);
+            }
+
+            var crash = MafftProgram.Run(["--large", "--distout", SequenceAligner_MafftProgram_Tests.InputName], files);
+            Assert.That((crash.ExitCode, crash.Stdout), Is.EqualTo((1, "")));
+            Assert.That(crash.Stderr, Does.Contain("/usr/bin/mafft: line 2816: <pid> Segmentation fault      \"$prefix/disttbfast\""));
             // a tree that names a missing sequence stops the program with its message
             var bad = new Dictionary<string, string>(files) { ["t.txt"] = "1 9 0.1 0.2\n" };
             var r = MafftProgram.Run(["--treein", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], bad);

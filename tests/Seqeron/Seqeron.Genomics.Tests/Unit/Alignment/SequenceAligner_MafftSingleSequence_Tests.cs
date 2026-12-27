@@ -9,7 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 /// ALIGN-MULTI-001 (audit A2-19c-dash, B09 WP91, F382): <c>mafft</c> with ONE input sequence. The run of part 4 of <c>handoff/A2-19c-dash</c> with <c>--dash --excludehomologs --merge</c> on a single query left one sequence in a <c>--seedtable</c> run, which the port had treated like a plain run; the installed
 /// mafft 7.505-1 (<c>scripts/alignment/gen_mafft_single_oracle.py</c>, 160 command lines: plain, <c>--seedtable</c>, every strategy, <c>--reorder</c>, <c>--anysymbol</c>, <c>--auto</c>, <c>--parttree</c>, three sequences) shows what each program of the chain does: <c>disttbfast</c> / <c>tbfast</c> /
 /// <c>splittbfast</c> echo their options and write the sequence back with "Warning: Only 1 sequence found.", <c>dndpre</c> and <c>splittbfast</c> refuse it, <c>--reorder</c> finds no file <c>order</c> (status 1, no output). <c>--treeout</c> / <c>--distout</c> end with a <c>cp</c> message that names the random
-/// temporary directory (8 lines; two runs differ): refused.
+/// temporary directory (8 lines; two runs differ): equal but for the ten random characters (B09 WP117; refused before).
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -53,18 +53,19 @@ public class SequenceAligner_MafftSingleSequence_Tests
     {
         var c = Data.Value.Single(x => x.Id == id);
         var files = new Dictionary<string, string>(c.Files) { ["in.fa"] = c.Input };
+        var r = MafftProgram.Run([.. c.Args, "in.fa"], MafftInstallation.Debian, files);
+        // --treeout / --distout: the message of cp names the temporary directory, ten random characters that the port writes as XXXXXXXXXX
+        string expected = c.Stderr;
         if (c.Nondet)
         {
             Assert.That(c.Stderr, Does.Contain("cannot stat '/tmp/mafft."), "the installed program names a random temporary directory");
-            Assert.Throws<NotSupportedException>(() => MafftProgram.Run([.. c.Args, "in.fa"], MafftInstallation.Debian, files));
-            return;
+            expected = System.Text.RegularExpressions.Regex.Replace(c.Stderr, @"/tmp/mafft\.\w{10}/", "/tmp/mafft.XXXXXXXXXX/");
         }
-        var r = MafftProgram.Run([.. c.Args, "in.fa"], MafftInstallation.Debian, files);
         Assert.Multiple(() =>
         {
             Assert.That(r.ExitCode, Is.EqualTo(c.Rc));
             Assert.That(r.Stdout, Is.EqualTo(c.Stdout));
-            Assert.That(r.Stderr, Is.EqualTo(c.Stderr));
+            Assert.That(r.Stderr, Is.EqualTo(expected));
         });
     }
 }

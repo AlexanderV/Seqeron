@@ -25,6 +25,12 @@ public static partial class SequenceAligner
         /// <summary>The text of the file <c>hat4</c> that <c>tbfast</c> reads when <see cref="MafftGlobals.RnaKozo"/> is set (written by <c>mccaskillwrap</c> / <c>contrafoldwrap</c>); <c>null</c>: "Make hat4 using mccaskill.".</summary>
         internal string? Hat4Text { get; set; }
 
+        /// <summary>The program <c>RNAalifold</c> (<c>--rnaalifold</c>); <c>null</c> = not installed.</summary>
+        internal Func<string, MafftAlifoldResult>? AlifoldProgram { get; init; }
+
+        /// <summary>The file <c>alifold.out</c> of the temporary directory: a run of RNAalifold that writes none leaves the one of the run before.</summary>
+        private string? _alifoldOut;
+
         /// <summary><c>singlerna</c> of <c>tbfast.c</c>: for every sequence and every residue the list of its partners.</summary>
         private List<RnaPair>[][]? _singleRna;
 
@@ -32,7 +38,7 @@ public static partial class SequenceAligner
         private void LoadHat4(string[] bseq)
         {
             if (Hat4Text == null)
-                throw new MafftProgramFailureException(Log + "Make hat4 using mccaskill.\n");
+                throw new MafftProgramFailureException("Make hat4 using mccaskill.\n");
             Report("Loading 'hat4' ... ");
             var lines = Hat4Text.Split('\n');
             int pos = 0;
@@ -47,7 +53,7 @@ public static partial class SequenceAligner
                 _singleRna[i] = lists;
                 // readmccaskill
                 if (pos >= lines.Length || lines[pos].Length == 0 || lines[pos][0] != '>')
-                    throw new MafftProgramFailureException(Log + "format error in hat4 - 1\n");
+                    throw new MafftProgramFailureException("format error in hat4 - 1\n");
                 pos++;
                 while (pos < lines.Length && lines[pos].Length > 0 && lines[pos][0] != '>')
                 {
@@ -58,7 +64,7 @@ public static partial class SequenceAligner
                     int right = MafftGlobals.CAtoi(f[1]);
                     double prob = MafftGlobals.CAtof(f[2]);
                     if (left >= nogaplen || right >= nogaplen)
-                        throw new MafftProgramFailureException(Log + "format error in hat4 - 2\n");
+                        throw new MafftProgramFailureException("format error in hat4 - 2\n");
                     if (prob < 0.01)
                         continue;
                     if (left != right && prob > 0.0)
@@ -74,6 +80,11 @@ public static partial class SequenceAligner
         /// <summary><c>imp_rna</c> / <c>imp_rnaD</c>: the structure term of one step of the progressive alignment is added to the importance matrix of the pair library (<c>foldrna</c>, <c>rna.c</c>).</summary>
         private void ImpRna(int clus1, int clus2, string[] seq1, string[] seq2, double[] eff1, double[] eff2, int[] members1, int[] members2, double[][] impmtx)
         {
+            if (G.RnaAlifold)
+            {
+                FoldRna(clus1, clus2, seq1, seq2, eff1, eff2, null, null, impmtx);
+                return;
+            }
             var group1 = new List<RnaPair>[clus1][];
             var group2 = new List<RnaPair>[clus2][];
             for (int k = 0; k < clus1; k++)
@@ -143,8 +154,75 @@ public static partial class SequenceAligner
             return pairprob;
         }
 
-        /// <summary><c>foldrna</c> of <c>rna.c</c> (<c>rnaprediction</c> 'm', <c>RNAscoremtx</c> 'n'): the importance of the pair of columns (i, j) grows with the probability that the partners of i and j are aligned too (four-way consistency).</summary>
-        private void FoldRna(int nseq1, int nseq2, string[] seq1, string[] seq2, double[] eff1, double[] eff2, List<RnaPair>[][] grouprna1, List<RnaPair>[][] grouprna2, double[][] impmtx)
+        /// <summary>
+        /// <c>rnaalifoldcall</c> of <c>rna.c</c>: the alignment of a group is written in the CLUSTAL format to <c>/tmp/_rnaalifoldin.PID</c>, <c>RNAalifold -p</c> writes <c>alifold.out</c> into the working directory, and every line of it that starts with a blank
+        /// ("i j n p%") up to the line of the structure gives the pair (i, j) with the probability p / 100 (both directions, each one reported); then the first partner of every column gets the column as its own first partner.
+        /// </summary>
+        private List<RnaPair>[] AlifoldPairs(string[] aligned, int lgth)
+        {
+            var pairs = new List<RnaPair>[lgth];
+            for (int i = 0; i < lgth; i++)
+                pairs[i] = new List<RnaPair>();
+            if (AlifoldProgram == null)
+            {
+                Report("sh: 1: RNAalifold: not found\n");
+            }
+            else
+            {
+                var clustal = new System.Text.StringBuilder("CLUSTAL format alignment by MAFFT (v7.505)\n\n");
+                for (int pos = 0; pos < lgth; pos += 60)
+                {
+                    clustal.Append('\n');
+                    for (int j = 0; j < aligned.Length; j++)
+                        clustal.Append(("eq" + j.ToString(CultureInfo.InvariantCulture)).PadRight(15)).Append(' ').Append(aligned[j].AsSpan(pos, Math.Min(60, lgth - pos))).Append('\n');
+                }
+                var run = AlifoldProgram(clustal.ToString());
+                Report(run.StandardError);
+                _alifoldOut = run.PairTable ?? _alifoldOut;
+            }
+            if (_alifoldOut == null)
+                throw new MafftProgramFailureException("Cannot open /tmp/_rnaalifoldin\n"); // GuardRun puts the log of the run in front
+            bool ended = false;
+            foreach (string line in _alifoldOut.Split('\n'))
+            {
+                if (line.Length > 0 && line[0] is '(' or '{' or '.' or ',')
+                {
+                    ended = true;
+                    break;
+                }
+                if (line.Length == 0 || line[0] != ' ')
+                    continue;
+                var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (f.Length < 4)
+                    throw new ArgumentException("A line of alifold.out has fewer than four fields.", nameof(aligned));
+                int left = MafftGlobals.CAtoi(f[0]) - 1;
+                int right = MafftGlobals.CAtoi(f[1]) - 1;
+                double prob = MafftGlobals.CAtof(f[3]);
+                if (!(prob > 0.0))
+                    continue;
+                if (left < 0 || right < 0 || left >= lgth || right >= lgth)
+                    throw new ArgumentException("alifold.out names a column outside the alignment.", nameof(aligned));
+                pairs[left].Add(new RnaPair(right, prob / 100.0));
+                pairs[right].Add(new RnaPair(left, prob / 100.0));
+                string shown = left.ToString(CultureInfo.InvariantCulture) + "-" + right.ToString(CultureInfo.InvariantCulture) + ", " + prob.ToString("F6", CultureInfo.InvariantCulture) + "\n";
+                Report(shown);
+                Report(shown);
+            }
+            if (!ended)
+                throw new ArgumentException("alifold.out has no line of a structure behind the table of the pairs (the program would not stop reading).", nameof(aligned));
+            for (int i = 0; i < lgth; i++)
+            {
+                if (pairs[i].Count == 0)
+                    continue;
+                var partner = pairs[pairs[i][0].Pos][0];
+                partner.Pos = i;
+                partner.Score = pairs[i][0].Score;
+            }
+            return pairs;
+        }
+
+        /// <summary><c>foldrna</c> of <c>rna.c</c> (<c>rnaprediction</c> 'm' or 'r', <c>RNAscoremtx</c> 'n'): the importance of the pair of columns (i, j) grows with the probability that the partners of i and j are aligned too (four-way consistency).</summary>
+        private void FoldRna(int nseq1, int nseq2, string[] seq1, string[] seq2, double[] eff1, double[] eff2, List<RnaPair>[][]? grouprna1, List<RnaPair>[][]? grouprna2, double[][] impmtx)
         {
             int lgth1 = seq1[0].Length;
             int lgth2 = seq2[0].Length;
@@ -164,8 +242,8 @@ public static partial class SequenceAligner
                 (useq2[i], sgapmap2[i]) = PickGaps(seq2[i]);
                 oseq2[i] = Utot(seq2[i]);
             }
-            var pairprob1 = McCaskillExtract(lgth1, useq1, nseq1, grouprna1, sgapmap1, eff1);
-            var pairprob2 = McCaskillExtract(lgth2, useq2, nseq2, grouprna2, sgapmap2, eff2);
+            var pairprob1 = grouprna1 == null ? AlifoldPairs(oseq1, lgth1) : McCaskillExtract(lgth1, useq1, nseq1, grouprna1, sgapmap1, eff1);
+            var pairprob2 = grouprna2 == null ? AlifoldPairs(oseq2, lgth2) : McCaskillExtract(lgth2, useq2, nseq2, grouprna2, sgapmap2, eff2);
             var map = new double[lgth1][];
             for (int i = 0; i < lgth1; i++)
                 map[i] = new double[lgth2];

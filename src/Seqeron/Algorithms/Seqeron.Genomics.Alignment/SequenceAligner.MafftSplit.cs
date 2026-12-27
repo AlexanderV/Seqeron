@@ -43,10 +43,10 @@ public static partial class SequenceAligner
                         case 'p': g.PickSize = CAtoi(Next()); g.Report("picksize = " + g.PickSize.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 's': g.ClassSize = CAtoi(Next()); g.Report("groupsize = " + g.ClassSize.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'i': g.InputFile = Next(); g.Report("inputfile = " + g.InputFile + "\n"); rest = true; break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kimuraR = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -69,12 +69,11 @@ public static partial class SequenceAligner
                         case 'E': g.TreeMethod = 'E'; break;
                         case 'q': g.TreeMethod = 'q'; break;
                         case '@': g.Report("illegal option @\n"); illegal = true; break; // --sp: the script passes -@ to every program, splittbfast does not know it
-                        default: throw new NotSupportedException($"The MAFFT option -{c} of splittbfast is not available in this port.");
+                        default: g.IllegalOption(c, SplittbfastLetters, "splittbfast"); illegal = true; break;
                     }
                 }
             }
-            if (illegal)
-                throw new MafftProgramFailureException(g.Log + "options: Check source file !\n");
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             return g;
         }
     }
@@ -100,6 +99,7 @@ public static partial class SequenceAligner
         private const double SplitMax6Dist = 10.0;
 
         private int _spNjob, _spNlenmax, _spAlloclen, _spClassSize, _spPickSize, _spBranchId, _spGroupId, _spTsize, _spOrderPos;
+        private bool _spDegenerate;
         private string[] _spSeq = Array.Empty<string>();
         private string[]? _spOriAln;
         private int[] _spNlen = Array.Empty<int>(), _spOrder = Array.Empty<int>(), _spWhichGroup = Array.Empty<int>();
@@ -174,7 +174,7 @@ public static partial class SequenceAligner
                 for (int i = 0; i < njob; i++)
                 {
                     if (_spSeq[i].Length != _spNlenmax)
-                        throw new ArgumentException("Input sequences must be aligned");
+                        throw new MafftProgramFailureException("Input sequences must be aligned\n");
                     _spOriAln[i] = _spSeq[i];
                 }
             }
@@ -324,6 +324,7 @@ public static partial class SequenceAligner
                 }
             }
             _spOrderPos = 0;
+            _spDegenerate = false;
             _spTreeOut = G.SplitTreeOut;
             _spDepth = 0;
             _spBranchId = 0;
@@ -332,6 +333,8 @@ public static partial class SequenceAligner
             string? tree = null;
             SplitNode(scores, njob, 0, out tree, doalign, tokyoripara, -1, tmpaminodis);
             Report("\nDone.\n\n");
+            if (_spDegenerate)
+                throw new MafftCrashException("splittbfast"); // the sequences of the groups that the tree left out have no place in the output
             string? treeFile = null;
             if (_spTreeOut)
                 treeFile = tree + "\n";
@@ -918,12 +921,13 @@ public static partial class SequenceAligner
             for (int i = 0; i < nyuko; i++)
                 outs[i] = new List<SplitScore>();
             var treeorder = new int[nyuko + 1];
+            int[]? behindTreeorder = null;
             var topol0 = new int[Math.Max(nyuko, 1)][];
             var topol1 = new int[Math.Max(nyuko, 1)][];
             if (nyuko == 1)
             {
                 if (npick != 1)
-                    throw new InvalidOperationException($"okashii, nyuko = 1, shikashi npick = {npick}");
+                    throw new MafftProgramFailureException("okashii, nyuko = 1, shikashi npick = " + npick.ToString(CultureInfo.InvariantCulture) + "\n");
                 uniform = -1;
                 for (int j = 0; j < nin; j++)
                     outs[0].Add(scores[j]);
@@ -1024,7 +1028,7 @@ public static partial class SequenceAligner
                 {
                     Report("upgma       ");
                     var dep = new Treedep[nyuko];
-                    MuscleSupg(nyuko, yukomtx, topol0, topol1, len, dep, true);
+                    MuscleSupg(nyuko, yukomtx, topol0, topol1, len, dep, true, freeingProgram: "splittbfast");
                     Report("\r                      \r");
                 }
                 else
@@ -1032,22 +1036,39 @@ public static partial class SequenceAligner
                     topol0[0] = new[] { 0 };
                     topol1[0] = new[] { 1 };
                 }
+                // a degenerate tree names a group several times. treeorder is AllocateIntVec( npick + 1 ): what does not fit into the block of glibc (the members and the -1 behind them) is written over the block behind it
+                int usable = MallocUsable(4 * (npick + 1)) / 4;
+                int members = topol0[nyuko - 2].Length + topol1[nyuko - 2].Length;
+                if (members >= usable)
+                    behindTreeorder = topol0[nyuko - 2].Concat(topol1[nyuko - 2]).Append(-1).Skip(usable).ToArray();
+                Array.Resize(ref treeorder, Math.Max(nyuko + 1, topol0[nyuko - 2].Length + topol1[nyuko - 2].Length));
                 int pos = 0;
                 foreach (int v in topol0[nyuko - 2])
                     treeorder[pos++] = v;
                 foreach (int v in topol1[nyuko - 2])
                     treeorder[pos++] = v;
+                // distances that are not below 999.9 (huge penalties) make a tree that leaves groups out. The program ends treeorder with -1 behind the members it has and visits nyuko places of it all
+                // the same: numin[-1] is 0 (nothing happens), the places behind the -1 are the zeros of calloc (group 0 again)
+                if (pos < nyuko)
+                {
+                    treeorder[pos] = -1;
+                    _spDegenerate = true;
+                }
             }
             int aligned = 1;
             for (int i = 0; i < nyuko; i++)
             {
                 int ii = treeorder[i];
+                if (ii < 0)
+                    continue;
                 var childScores = outs[ii].ToArray();
                 string? ctree;
                 aligned *= SplitNode(childScores, childScores.Length, uniform, out ctree, doalign, tokyoripara, scores[0].NumInSeq, tmpaminodis);
                 if (children != null)
                     children[ii] = ctree ?? "";
             }
+            if (_spTreeOut && treeorder.Take(nyuko).Where(v => v >= 0).Distinct().Count() < nyuko)
+                throw new MafftCrashException("splittbfast"); // the tree of a group that the tree of the picked sequences left out is still the NULL of calloc: strlen kills the program
             for (int i = 0; i < nyuko; i++)
                 if (outs[i].Count == 0)
                     throw new InvalidOperationException($"i={i}/{nyuko}, ERROR!");
@@ -1083,6 +1104,9 @@ public static partial class SequenceAligner
                         Report("\r  Alignment " + mem1.Length + "-" + mem2.Length + "                                 \r");
                         int[] firstGroup = mem1[0] < mem2[0] ? mem1 : mem2;
                         int[] secondGroup = mem1[0] < mem2[0] ? mem2 : mem1;
+                        // effarr1 and effarr2 of pairalign are AllocateDoubleVec( njob ): a group of a degenerate tree that names sequences several times can have more members than their blocks hold
+                        if (Math.Max(firstGroup.Length, secondGroup.Length) > MallocUsable(8 * _spNjob) / 8)
+                            throw UndefinedBehaviour("a group of a merge of splittbfast has more members than the arrays of pairalign hold (they are sized by the number of sequences): the program writes behind them");
                         SplitPairAlign(firstGroup, secondGroup);
                     }
                     if (_spTreeOut)
@@ -1110,7 +1134,22 @@ public static partial class SequenceAligner
             {
                 tree = children![0];
             }
+
+            if (behindTreeorder != null)
+                throw FreeBehindTreeorder(behindTreeorder);
             return val;
+        }
+
+        /// <summary>The end of a level whose tree order did not fit into its block: the block behind it is the array of pointers <c>len</c>, and <c>FreeFloatMtx( len )</c> reads the size of that block, which now holds
+        /// <paramref name="behind"/> (the lower half; the upper half is the -1 that ends the list). glibc takes the bit 2 of it for a block of <c>mmap</c> and aborts, the bit 4 for a block of another arena (the program is
+        /// killed where it looks for the arena), and a size without either bit is not one ("free(): invalid pointer"). More than these two numbers reach the pointers of <c>len</c> themselves.</summary>
+        private static Exception FreeBehindTreeorder(int[] behind)
+        {
+            if (behind.Length > 2)
+                return UndefinedBehaviour("the tree order of splittbfast overruns its block by more than the size of the next block: the program writes over the pointers of another array");
+            if ((behind[0] & 2) != 0)
+                return new MafftCrashException("splittbfast", "munmap_chunk(): invalid pointer\n", "Aborted");
+            return (behind[0] & 4) != 0 ? new MafftCrashException("splittbfast") : new MafftCrashException("splittbfast", "free(): invalid pointer\n", "Aborted");
         }
 
         #endregion

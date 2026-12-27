@@ -131,12 +131,12 @@
       },
       "maxIterate": {
         "type": "integer",
-        "description": "mafft --maxiterate: cycles of iterative refinement (FFT-NS-i: dndpre distances of the first alignment, then dvtditr refines every branch of the guide tree; the script lets at most 16 run); default 0 = the progressive method. With threads (threads > 0 and threadsIterate not 0) the program is non-deterministic and the call is refused.",
+        "description": "mafft --maxiterate: cycles of iterative refinement (FFT-NS-i: dndpre distances of the first alignment, then dvtditr refines every branch of the guide tree; the script lets at most 16 run); default 0 = the progressive method. With two or more refinement threads (threadsIterate, default min(threads, 8)) the program is non-deterministic and the call is refused.",
         "default": 0
       },
       "threadsIterate": {
         "type": "integer",
-        "description": "mafft --threadit: threads of the iterative step (default: the script's rule min(threads, 8)); 0 = the deterministic single-thread refinement."
+        "description": "mafft --threadit: threads of the iterative step (default: the script's rule min(threads, 8)); 0 = the refinement without threads; 1 = the one-worker refinement, deterministic too."
       },
       "pairLibrary": {
         "type": "string",

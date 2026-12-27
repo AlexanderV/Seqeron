@@ -38,16 +38,19 @@ public static partial class SequenceAligner
                     switch (c)
                     {
                         case 'I': g.Nadd = CAtoi(Next()); g.Report("nadd = " + g.Nadd.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        // "-^" of --nodeout takes the next word as the threshold of the list of hits (hitout = atof). Every word the script can put after it starts with "-" (atof 0: no list), so the word is only taken away:
+                        // "-T" (--retree 0) or the seqtype is then lost, or "-b" of the model, which leaves words behind ("options: Check source file !")
+                        case '^':
                         case 'e':
                         case 'o':
                         case 'r':
                             CAtof(Next());
                             rest = true;
                             break;
-                        case 'f': g.Ppenalty = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'f': g.Ppenalty = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'Q': g.PenaltyShiftFactor = CAtof(Next()); rest = true; break;
-                        case 'g': g.PpenaltyEx = (int)(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
-                        case 'h': g.Poffset = (int)(CAtof(Next()) * 1000 - 0.5); rest = true; break;
+                        case 'g': g.PpenaltyEx = CInt(CAtof(Next()) * 1000 - 0.5); g.Report("ppenalty_ex = " + g.PpenaltyEx.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
+                        case 'h': g.Poffset = CInt(CAtof(Next()) * 1000 - 0.5); rest = true; break;
                         case 'k': g.KimuraR = CAtoi(Next()); g.Report("kappa = " + g.KimuraR.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
                         case 'b': g.Nblosum = CAtoi(Next()); g.Scoremtx = 1; g.Report("blosum " + g.Nblosum.ToString(CultureInfo.InvariantCulture) + " / kimura 200\n"); rest = true; break;
                         case 'j': g.PamN = CAtoi(Next()); g.Scoremtx = 0; g.Tm = false; g.Report("jtt/kimura " + g.PamN.ToString(CultureInfo.InvariantCulture) + "\n"); rest = true; break;
@@ -94,12 +97,13 @@ public static partial class SequenceAligner
                         case ':': g.NWildcard = 1; break;
                         case '@': g.Report("illegal option @\n"); illegal = true; break; // --sp: addsingle does not know -@
                         default:
-                            throw new NotSupportedException($"The MAFFT option -{c} of addsingle is not available in this port.");
+                            g.IllegalOption(c, AddsingleLetters, "addsingle");
+                            illegal = true;
+                            break;
                     }
                 }
             }
-            if (illegal)
-                throw new MafftProgramFailureException(g.Log + "options: Check source file !\n");
+            g.EndOfArguments(illegal ? -1 : argv.Count - k, "options: Check source file !\n");
             if (g.FastaThreshold < 0.0001)
                 g.Constraint = 0;
             return g;
@@ -180,11 +184,10 @@ public static partial class SequenceAligner
                 Report("Loading 'hat3' ... ");
                 if (files.Hat3 == null)
                     throw new MafftProgramFailureException("Make hat3.\n");
-                var kozoarivec = new bool[njob];
-                localhomtable = ReadHat3ForAddsingle(files.Hat3, norg, nadd, G.MultiDist, kozoarivec);
+                // blocks of kind 'k' (structures: the hat3.seed of --dash): the program takes the structure weights of the sequences from a vector that nothing fills, so they add nothing to the constraint matrix
+                // (they do count in the importance of the blocks). FillImp without structure weights does exactly that.
+                localhomtable = ReadHat3ForAddsingle(files.Hat3, norg, nadd, G.MultiDist);
                 Report("\ndone.\n");
-                if (kozoarivec.Any(x => x))
-                    throw new NotSupportedException("addsingle with blocks of kind 'k' (structures) in hat3 is not ported yet.");
             }
 
             G.Constants(seq);
@@ -278,8 +281,8 @@ public static partial class SequenceAligner
 
             var newgaplistO = new int[nadd][];
             for (int i = 0; i < nadd; i++)
-                newgaplistO[i] = new int[lenfull * 2];
-            var newgaplistCompact = new int[lenfull * 2];
+                newgaplistO[i] = lenfull == 0 ? null! : new int[MallocUsable(4 * lenfull * 2) / 4]; // AllocateIntMtx makes no rows of no length (NULL); a row of glibc holds six numbers at least
+            var newgaplistCompact = new int[MallocUsable(4 * lenfull * 2) / 4];
             var istherenewgap = new bool[nadd];
             var follower = new List<int>[norg];
             for (int i = 0; i < norg; i++)
@@ -296,7 +299,11 @@ public static partial class SequenceAligner
                 for (int j = i + 1; j < norg; j++)
                     iscoreo[i][j - i] = iscore[i][j - i];
             MafftAddTree[]? addtree = G.TreeOut != 0 ? Enumerable.Range(0, nadd).Select(_ => new MafftAddTree()).ToArray() : null;
-            if (G.TreeIn != 0)
+            if (norg == 0)
+            {
+                // no sequence to join: the trees of the program are empty (it is killed in the first step)
+            }
+            else if (G.TreeIn != 0)
             {
                 Report("Loading a tree ... ");
                 LoadTop(norg, iscoreo, topol0, topol1, len, names, dep);
@@ -356,7 +363,7 @@ public static partial class SequenceAligner
             int tmpseqlen = alloclen * 100;
             for (int iadd = 0; iadd < nadd; iadd++)
             {
-                MakeGapListCompact(lenfull, posmap, newgaplistCompact, newgaplistO[iadd]);
+                MakeGapListCompact(lenfull, posmap, newgaplistCompact, GapListRow(newgaplistO, iadd));
                 if (iadd == 0 || istherenewgap[iadd])
                 {
                     string tmpseq1 = GapList2Alnx(lenfull, seq[0], newgaplistCompact, posmap, tmpseqlen);
@@ -497,7 +504,7 @@ public static partial class SequenceAligner
                     throw new MafftProgramFailureException("\n\nCheck the guide tree.\nim=" + (im + 1).ToString(CultureInfo.InvariantCulture) + ", jm=" + (jm + 1).ToString(CultureInfo.InvariantCulture)
                         + "\nPlease use newick2mafft.rb to generate a tree file from a newick tree.\n\n");
                 if (im < 0)
-                    throw UndefinedBehaviour("a node names the sequence 0: the program reads hist[-1]");
+                    throw new MafftCrashException("addsingle"); // tree[-1], the size word of the array of names, is taken for a string
                 int prevnode = hist[im];
                 dep[k].Child0 = prevnode;
                 int nmemim = nmemar[im];
@@ -799,6 +806,9 @@ public static partial class SequenceAligner
                         Report("\nSTEP " + iadd.ToString(CultureInfo.InvariantCulture) + " / " + nadd.ToString(CultureInfo.InvariantCulture) + "                    \n");
                 }
 
+                if (norg == 0)
+                    throw SegmentationFault(AddsingleCommandText()); // no original sequence: the program writes in front of its arrays and is killed in the first step (installed 7.505, 2 - 30 added sequences)
+
                 string targetseq = seq[norg + iadd];
                 for (int i = 0; i < norg; i++)
                     bseq[i] = seq[i];
@@ -908,13 +918,16 @@ public static partial class SequenceAligner
                     {
                         rep = i;
                         istherenewgap[iadd] = true;
-                        MakeNewGapList(newgaplist[iadd], bseq[rep]);
+                        MakeNewGapList(GapListRow(newgaplist, iadd), bseq[rep]);
                     }
                 }
 
                 seq[norg + iadd] = Eq2Dash(targetseq);
             }
         }
+
+        /// <summary>The row of an added sequence in the table of the gap lists. With reference sequences that have no columns it is the NULL of <c>AllocateIntMtx</c>: the program is killed at the first use.</summary>
+        private static int[] GapListRow(int[][] rows, int iadd) => rows[iadd] ?? throw new MafftCrashException("addsingle");
 
         /// <summary><c>makenewgaplist</c>: the number of inserted ('=') columns in front of every column of the old alignment, ended by -1.</summary>
         private static void MakeNewGapList(int[] l, string a)

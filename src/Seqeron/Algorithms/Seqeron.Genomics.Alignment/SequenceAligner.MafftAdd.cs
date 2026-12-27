@@ -26,6 +26,9 @@ public static partial class SequenceAligner
 
     internal sealed partial class MafftRun
     {
+        /// <summary>What a <c>printf</c> of the program prints for a <c>%d</c> without an argument: the integer a register happens to hold, another one in every run; written where it stands, as "&lt;pid&gt;" is.</summary>
+        private const string NoArgument = "<int>";
+
         /// <summary><c>strncpy0</c> + C string semantics: at most <paramref name="n"/> characters of <paramref name="s"/> from <paramref name="start"/> (a NUL, the end of the string, ends the copy).</summary>
         private static string CopyN(string s, int start, int n)
         {
@@ -57,6 +60,8 @@ public static partial class SequenceAligner
         /// <summary><c>commongappick( n, seq )</c>: the columns in which the first <paramref name="n"/> rows have gaps only are removed (from all <paramref name="n"/> rows).</summary>
         internal static void CommonGapPickN(int n, string[] seq)
         {
+            if (n == 0)
+                return; // --add with no original sequence: commongappick of no sequence writes no row
             int len = seq[0].Length;
             var keep = new List<int>(len);
             for (int i = 0; i < len; i++)
@@ -156,7 +161,10 @@ public static partial class SequenceAligner
                     }
                 }
                 if (j == len && reference[len - 1] == '=')
-                    throw UndefinedBehaviour("--smoothing: the inserted columns reach the end of the alignment; the program prints \"hit[i].end = %d\" without an argument");
+                {
+                    Report("hit[i].end = " + NoArgument + ", j = len-1, skip!\n");
+                    continue;
+                }
                 if (shiftto < len - 1 && reference[shiftto + 1] == '+')
                     continue;
                 val += 1;
@@ -196,7 +204,10 @@ public static partial class SequenceAligner
                     }
                 }
                 if (j == -1 && reference[0] == '=')
-                    throw UndefinedBehaviour("--smoothing: the inserted columns reach the start of the alignment; the program prints \"hit[i].end = %d\" without an argument");
+                {
+                    Report("hit[i].end = " + NoArgument + ", j = -1, skip!\n");
+                    continue;
+                }
                 if (shiftto > 0 && reference[shiftto - 1] == '+')
                     continue;
                 val += 1;
@@ -369,7 +380,7 @@ public static partial class SequenceAligner
                         mseq2[i] = "";
                     gapshiftb = Gm(posin12);
                     if (gapshiftb < 0)
-                        throw UndefinedBehaviour("--smoothing: the gap map is read behind its end (a negative length is copied)");
+                        throw new MafftCrashException(_isTbfast ? "tbfast" : "disttbfast"); // the -1 behind the gap map is taken for a length: strncpy0 copies until the program is killed
                     if (gapshiftb != 0)
                     {
                         for (int i = 0; i < ngroup0; i++)
@@ -397,7 +408,7 @@ public static partial class SequenceAligner
                         }
                         gapshifta = Gm(posin12);
                         if (gapshifta < 0)
-                            throw UndefinedBehaviour("--smoothing: the gap map is read behind its end (a negative length is copied)");
+                            throw new MafftCrashException(_isTbfast ? "tbfast" : "disttbfast");
                         if (gapshifta != 0)
                         {
                             for (int i = 0; i < ngroup0; i++)
@@ -491,7 +502,7 @@ public static partial class SequenceAligner
             {
                 int j;
                 for (j = 0; j < n; j++)
-                    if (s[j][i] != '-')
+                    if (i >= s[j].Length || s[j][i] != '-') // a row that is shorter than the first one (the reader drops '='): its zeroed block is not a gap
                         break;
                 sb.Append(j == n ? '-' : 'o');
             }
@@ -506,7 +517,15 @@ public static partial class SequenceAligner
                 var sb = new StringBuilder(originalgaps.Length);
                 int p = 0;
                 foreach (char og in originalgaps)
-                    sb.Append(og == '-' ? '-' : seq[i][p++]);
+                {
+                    if (og == '-')
+                        sb.Append('-');
+                    else if (p < seq[i].Length)
+                        sb.Append(seq[i][p++]);
+                    else
+                        break; // a row that is shorter (a sequence that was not added, --retree 0): its NUL is copied and ends the text
+                }
+
                 seq[i] = sb.ToString();
             }
         }

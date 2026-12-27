@@ -28,22 +28,78 @@ public sealed record MafftInstallation(string LibraryDirectory, bool Mxscarna, b
     public ILastPrograms? Last { get; init; }
 
     /// <summary>
+    /// The programs <c>formatdb</c> and <c>blastall</c> of NCBI BLAST that <c>dndblast</c> starts (<c>--blastpair</c>); <c>null</c> = not installed: a run with sequences ends as in the Debian installation (which has neither
+    /// <c>blastall</c> nor the directory <c>$HOME/tmp</c> of the temporary files: "formatting .. Cannot open datafile.").
+    /// </summary>
+    public IBlastPrograms? Blast { get; init; }
+
+    /// <summary>
     /// The program <c>contrafold</c> (<c>contrafold predict FILE --posteriors CUTOFF OUT</c>) that <c>contrafoldwrap</c> runs for every sequence: the text of the output file for one sequence (the nucleotides of the sequence without gaps, A, C, G, U or N) and the cutoff. <c>null</c> = CONTRAfold 2.02 as
     /// ported in <see cref="ContrafoldProgram.PredictPosteriors"/>. The function may throw <see cref="ArgumentException"/> where the program fails (a zero-length sequence).
     /// </summary>
     public Func<string, double, string>? ContrafoldPredictor { get; init; }
 
     /// <summary>
+    /// The program <c>RNAalifold</c> of the ViennaRNA package (<c>RNAalifold -p FILE</c>) that <c>tbfast</c> runs for every group of <c>--rnaalifold</c> (<see cref="MafftAlifoldResult"/>); <c>null</c> = not installed: the run stops with the messages of the shell and of <c>tbfast</c>,
+    /// as the Debian installation without the package <c>vienna-rna</c> does.
+    /// </summary>
+    public Func<string, MafftAlifoldResult>? RnaAlifold { get; init; }
+
+    /// <summary>
     /// The program <c>mxscarnamod -m -writebpp _mccaskillin</c> that <c>mccaskillwrap</c> runs for every sequence (<c>--mccaskill</c>): the text it writes to standard output for the sequence (the ungapped sequence, lower case letters as <c>mccaskillwrap</c> writes them; lines "left right probability" with zero-based positions,
-    /// lines starting with '&gt;' are skipped). <c>null</c> = MXSCARNA is not ported yet (<c>--mccaskill</c> is refused with <see cref="NotSupportedException"/>). The function may throw <see cref="ArgumentException"/> where the program fails (<c>mccaskillwrap</c> then stops with "ERROR IN mccaskill_mea").
+    /// lines starting with '&gt;' are skipped). MXSCARNA itself is not part of the library: <c>null</c> = not supplied (<c>--mccaskill</c> stops with a <see cref="NotSupportedException"/> in an installation that has the extensions). The function may throw <see cref="ArgumentException"/> where the program fails (<c>mccaskillwrap</c> then stops with "ERROR IN mccaskill_mea").
     /// </summary>
     public Func<string, string>? MxscarnaPredictor { get; init; }
+
+    /// <summary>
+    /// The program <c>mxscarnamod -readbpp _mxscarnain</c> that <c>pairlocalalign -s</c> runs for every pair (<c>--scarnapair</c>): the file <c>_bpp</c> (the entries of <c>hat4</c> of the two sequences behind the lines "&gt;a" and "&gt;b") and the file <c>_mxscarnain</c> (the two
+    /// sequences in the letters a, c, g, u, n) give the text it writes to standard output (two header lines, each followed by an aligned row). The function may throw <see cref="ArgumentException"/> where the program fails ("Error in mxscarna").
+    /// </summary>
+    public Func<string, string, string>? MxscarnaAligner { get; init; }
+
+    /// <summary>
+    /// The program <c>dafs --mafft-in _bpp _dafsin</c> that <c>pairlocalalign -G</c> runs for every pair (<c>--dafspair</c>): as <see cref="MxscarnaAligner"/> with four header lines in front of the first row ("Error in dafs"). It is the interface of MAFFT; the public releases of DAFS
+    /// do not implement it (<see cref="DafsMafftInterface"/>).
+    /// </summary>
+    public Func<string, string, string>? DafsAligner { get; init; }
+
+    /// <summary>
+    /// The program <c>dafs --mafft-out _mccaskillout _mccaskillin</c> that <c>mccaskillwrap -G</c> runs for every sequence (<c>--dafs</c>), with the text of <see cref="MxscarnaPredictor"/>; used when <see cref="DafsMafftInterface"/> is set.
+    /// </summary>
+    public Func<string, string>? DafsPredictor { get; init; }
+
+    /// <summary>
+    /// The program <c>mafft_lara -i _larain -w _laraout -o _lara.params [-s]</c> of LaRA (<c>--larapair</c> / <c>--slarapair</c>): the sequences in FASTA (names 1, 2, ...), the parameter file and whether <c>-s</c> is given (<c>--slarapair</c>) give the file <c>_laraout</c>
+    /// (for every pair a header line and the two aligned rows), or <c>null</c> when it leaves none. <c>null</c> = LaRA is not installed (the script stops with its "Install LaRA" text). The function may throw <see cref="ArgumentException"/> where the program fails.
+    /// </summary>
+    public Func<string, string, bool, string?>? Lara { get; init; }
+
+    /// <summary>
+    /// The program <c>foldalign210 OPTIONS _foldalignin</c> of FOLDALIGN (<c>--foldalignlocalpair</c> / <c>--foldalignglobalpair</c>): the options ("" or " -global") and the sequences in FASTA (names 1, 2, ...; letters a, c, g, u, n) give its standard output.
+    /// <c>null</c> = FOLDALIGN is not installed (the script stops with its "Install FOLDALIGN" text). The function may throw <see cref="ArgumentException"/> where the program fails.
+    /// </summary>
+    public Func<string, string, string>? Foldalign { get; init; }
 
     /// <summary>
     /// The service the program <c>dash_client</c> asks (<c>mafft --dash</c>, <see cref="MafftDashClient"/>); <c>null</c> = the installation has no <c>dash_client</c> (the Debian package does not build it) and the script prints its "Install DASH client" text. The service gets the sequences of the user:
     /// nothing in the library connects to the DASH server of <c>sysimm.org</c> by itself, the caller decides which <see cref="IDashService"/> (a replay of recorded exchanges, an implementation over its own HTTP client) answers.
     /// </summary>
     public IDashService? Dash { get; init; }
+
+    /// <summary>
+    /// The controlling terminal (<c>/dev/tty</c>) that the interactive mode of <c>mafft</c> (a call without arguments) talks to; <c>null</c> = the process has no controlling terminal, and the script's awk stops with its
+    /// message 'cannot open "/dev/tty"' (exit status 0).
+    /// </summary>
+    public IMafftTerminal? Terminal { get; init; }
+
+    /// <summary>
+    /// <c>/bin/sh -c</c> for a command line of the interactive mode that uses the syntax of the shell (redirections, pipes, variables, patterns) in the file names or in the additional arguments: the command and the input files give the
+    /// result of the shell, the files it wrote included. <c>null</c> = no shell: such a line stops with a <see cref="NotSupportedException"/>. A line of plain words is run by the library itself.
+    /// </summary>
+    public Func<string, IReadOnlyDictionary<string, string>, MafftProgramResult>? Shell { get; init; }
+
+    /// <summary>The program <c>man</c> that <c>mafft --man</c> runs on the manual page of the installation (the argument is its path, <c>LibraryDirectory/mafft.1</c>); <c>null</c> = not supplied: <c>--man</c> stops with a <see cref="NotSupportedException"/>.</summary>
+    public Func<string, MafftProgramResult>? Man { get; init; }
 
     /// <summary>The directory of the LAST programs (the Docker package of the oracle installed LAST 1256 into <c>/opt/last</c>; the programs write this path in front of their messages).</summary>
     public string LastDirectory { get; init; } = "/opt/last/bin";
@@ -81,9 +137,23 @@ public sealed record MafftInstallation(string LibraryDirectory, bool Mxscarna, b
     /// <summary>
     /// <c>true</c> when the installed <c>dafs</c> understands <c>--mafft-out</c> (<c>mccaskillwrap -G</c>) and <c>--mafft-in</c> (<c>pairlocalalign -G</c>), the interface that <c>mafft.tmpl</c>'s <c>--dafs</c> / <c>--dafspair</c> are written for. The public releases
     /// of DAFS (v0.0.1, v0.0.2, v0.0.3, master of github.com/satoken/dafs: the sources of <c>dafs.cpp</c> and <c>dafs.ggo</c> were read) have no such option, so <c>dafs</c> rejects the command line and <c>mccaskillwrap</c> stops with "ERROR IN mccaskill_mea"
-    /// (the 8 <c>--dafs</c> sets of the oracle); no program that implements the interface is known. Only the default (<c>false</c>) is ported.
+    /// (the 8 <c>--dafs</c> sets of the oracle); no program that implements the interface is known. With <c>true</c> the wrapper and
+    /// <c>pairlocalalign</c> read the answers as <c>mafft.tmpl</c>, <c>mccaskillwrap.c</c> and <c>pairlocalalign.c</c> do (<see cref="DafsPredictor"/>, <see cref="DafsAligner"/>).
     /// </summary>
     public bool DafsMafftInterface { get; init; }
+}
+
+/// <summary>The controlling terminal of an interactive <c>mafft</c> (<see cref="MafftInstallation.Terminal"/>).</summary>
+public interface IMafftTerminal
+{
+    /// <summary>The environment variable <c>PWD</c>, which the question for the input file shows.</summary>
+    string WorkingDirectory { get; }
+
+    /// <summary>Writes text to the terminal.</summary>
+    void Write(string text);
+
+    /// <summary>The next line without its line end; <c>null</c> at an end of input (the program asks again, as the script does after Ctrl-D).</summary>
+    string? ReadLine();
 }
 
 public static class MafftProgram
@@ -95,7 +165,7 @@ public static class MafftProgram
     /// <param name="arguments">The command-line arguments, one per element (the input file is the last one).</param>
     /// <param name="files">The text of the files the arguments name: file name -> content.</param>
     /// <param name="stdin">The text of standard input (only read when the input file is <c>-</c>).</param>
-    /// <exception cref="NotSupportedException">The arguments use an option whose binary is not ported yet (the message names it).</exception>
+    /// <exception cref="NotSupportedException">The run cannot be reproduced; the message says why: a program of the installation is not supplied, the program has undefined behaviour for this input or is not deterministic with these options, or the iterative refinement with an RNA structure term, which is not ported.</exception>
     /// <param name="cancellationToken">Cancels the run at the next row / iteration of the dynamic programs.</param>
     public static MafftProgramResult Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files = null, string? stdin = null, CancellationToken cancellationToken = default)
         => Run(arguments, MafftInstallation.Debian, files, stdin, cancellationToken);
@@ -106,7 +176,7 @@ public static class MafftProgram
     /// <param name="files">The text of the files the arguments name: file name -> content.</param>
     /// <param name="stdin">The text of standard input (only read when the input file is <c>-</c>).</param>
     /// <param name="cancellationToken">Cancels the run at the next row / iteration of the dynamic programs.</param>
-    /// <exception cref="NotSupportedException">The arguments use an option whose binary is not ported yet (the message names it).</exception>
+    /// <exception cref="NotSupportedException">The run cannot be reproduced; the message says why: a program of the installation is not supplied, the program has undefined behaviour for this input or is not deterministic with these options, or the iterative refinement with an RNA structure term, which is not ported.</exception>
     public static MafftProgramResult Run(IReadOnlyList<string> arguments, MafftInstallation installation, IReadOnlyDictionary<string, string>? files = null, string? stdin = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(installation);

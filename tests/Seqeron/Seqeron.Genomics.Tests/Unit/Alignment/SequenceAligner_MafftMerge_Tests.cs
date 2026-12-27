@@ -96,21 +96,22 @@ public class SequenceAligner_MafftMerge_Tests
     }
 
     [Test]
-    public void TableNumberFarBehindTheBlock_IsRefused()
+    public void TableNumberFarBehindTheBlock_EqualsTheInstalledMafft()
     {
-        // valgrind on the installed disttbfast: "Invalid read of size 4 ... 16 bytes after a block of size 16 alloc'd" (readsubalignmentstable reads tab01[p] before it tests p); the byte behind the padding of the block belongs
-        // to the next heap chunk (a size field, then data of other allocations): what the program prints there depends on the heap layout
+        // installed mafft 7.505-1: the number is looked up in the block of the subalignment (valgrind: "Invalid read of size 4 ... after a block": readsubalignmentstable reads tab01[p] before it tests p); what stands behind the
+        // block is what glibc's heap holds there, which the port models: the program stops with its message, status 1 (recorded twice with the same output)
         var files = new Dictionary<string, string>
         {
             [SequenceAligner_MafftProgram_Tests.InputName] = ">a\nMKVLAAGIVG\n>b\nMKVLAGIVG\n>c\nMKVIAAGLVG\n>d\nMRVLAAGIVG\n",
-            ["t.txt"] = "1 2\n1000 1\n",
         };
-        Assert.Throws<NotSupportedException>(() => MafftProgram.Run(["--merge", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], files));
-        // a number inside the padding of the block (calloc( 4, 4 ) = 16 bytes in a 32-byte chunk: slots 4 .. 5) reads zero and gives the message of the program
-        files["t.txt"] = "1 2\n5 1\n";
-        var r = MafftProgram.Run(["--merge", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], files);
-        Assert.That(r.ExitCode, Is.EqualTo(1));
-        Assert.That(r.Stderr, Does.EndWith("Sequence 5 does not exist in the input sequence file.\n"));
+        foreach (var (table, number) in new[] { ("1 2\n1000 1\n", "1000"), ("1 2\n5 1\n", "5") })
+        {
+            files["t.txt"] = table;
+            var r = MafftProgram.Run(["--merge", "t.txt", SequenceAligner_MafftProgram_Tests.InputName], files);
+            Assert.That(r.ExitCode, Is.EqualTo(1));
+            Assert.That(r.Stdout, Is.Empty);
+            Assert.That(r.Stderr, Does.EndWith($"Sequence {number} does not exist in the input sequence file.\n"));
+        }
     }
 
     [TestCaseSource(nameof(Groups))]
