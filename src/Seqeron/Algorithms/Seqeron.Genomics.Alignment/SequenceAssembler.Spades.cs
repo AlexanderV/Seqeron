@@ -64,6 +64,12 @@ public sealed record SpadesSimplificationOptions
     /// <summary>The x-tolerance test of the NLopt Nelder-Mead that fits the k-mer coverage model; see <see cref="SpadesNloptStopRule"/>.</summary>
     public SpadesNloptStopRule CoverageModelStopRule { get; init; }
 
+    /// <summary>
+    /// True (default, reference): a k iteration whose k-mer coverage model cannot be fitted where <c>spades-core</c> aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times)
+    /// throws <see cref="InvalidOperationException"/>. False (earlier behaviour, no SPAdes counterpart): that iteration goes on with erroneous-connection bound, mean coverage and trusted bound 0.
+    /// </summary>
+    public bool AbortOnUnfittableCoverage { get; init; } = true;
+
     /// <summary><c>simp.br.min_identity</c> (0 = off): a bulge is glued only when <c>max(0, 1 − editDistance(bulge, path) / min(length))</c> ≥ this
     /// (<c>AlternativesAnalyzer::IdentityCondition</c>, <c>bulge_utils.hpp</c>; the <c>sequence/levenshtein.hpp</c> distance with its transposition step).</summary>
     public double BulgeMinIdentity { get; init; }
@@ -248,8 +254,8 @@ public static partial class SequenceAssembler
     /// Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), and ties the reference resolves by id follow them.</para>
     /// </summary>
     /// <param name="reads">Reads. Like SPAdes, each read is cut to its longest stretch of A/C/G/T (the first of equal length; any other symbol, e.g. N, ends a stretch).</param>
-    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; an explicit list is used as given, <see cref="SpadesDriverKSizes"/> applies the <c>k &lt; read length</c> rule of the driver).</param>
-    /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
+    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>); <c>null</c> = <c>-k auto</c>, the default of <c>spades.py</c> (<see cref="SpadesAutoKSizes"/> of the estimated read length, <see cref="SpadesEstimatedReadLength"/>; from an explicit list, as <c>spades.py</c> does, every k not smaller than the read length is dropped (<see cref="SpadesDriverKSizes"/>; none left = empty result; not in <see cref="SpadesAssemblyMode.Rna"/>; with <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> false the list is used as given).</param>
+    /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge". When both this and <paramref name="meanCoverage"/> are given (and no coverage cut-off needs the model), <c>GenomicInfoFiller</c> is replaced by them: no fit and therefore none of its errors (not a <c>spades.py</c> option).</param>
     /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
     /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; <c>correct_mismatches</c> is the separate <c>MismatchCorrection</c> stage). As <c>spades.py --careful</c> it also runs the mismatch corrector (<paramref name="mismatchCorrection"/>).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all contigs).</param>
@@ -265,6 +271,7 @@ public static partial class SequenceAssembler
     /// (<c>spades.py --careful</c> runs it); <c>false</c> = the output of <c>spades-core</c> alone.</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
+    /// <exception cref="InvalidOperationException">The k-mer coverage model cannot be fitted where SPAdes aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times in a k iteration; not in <c>--sc</c>, <c>--meta</c>, <c>--rna</c>), or a <c>VERIFY</c> of the reference fails.</exception>
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
@@ -304,7 +311,9 @@ public static partial class SequenceAssembler
             return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
 
         var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff);
-        var kSizesUsed = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode);
+        var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
+            ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
+        if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran
         IReadOnlyList<string> sequences = extended.Contigs.Select(c => c.Sequence).ToList();
         if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
         return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]);
@@ -471,6 +480,10 @@ public static partial class SequenceAssembler
         if (reads == null || reads.Count == 0)
             return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
 
+        kSizes = SpadesIterationKSizes(kSizes, reads, libraries, options, mode);
+        if (kSizes.Count == 0)        // spades.py: every k >= the read length, no K stage runs and there is no assembly
+            return (CalculateStats(new List<string>(), reads.Count, 0), null);
+
         var folded = new List<string>(reads.Count);
         var trims = new (int Left, int Right)[reads.Count];
         for (int i = 0; i < reads.Count; i++)
@@ -487,6 +500,16 @@ public static partial class SequenceAssembler
             .OrderBy(c => c, StringComparer.Ordinal).ToList();
         return (CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizes[^1], true)), run);
     }
+
+    /// <summary>
+    /// The k values that run: <c>spades_stage.generateK</c> drops every k not smaller than the estimated read length, also from an explicit <c>-k</c> list
+    /// (not for <c>--rna</c>, which only derives <c>-k auto</c>). <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> false = the list as given, as <c>spades-core</c> takes it.
+    /// </summary>
+    private static IReadOnlyList<int> SpadesIterationKSizes(IReadOnlyList<int> kSizes, IReadOnlyList<string> reads,
+        IReadOnlyList<SpadesPairedLibrary> libraries, SpadesSimplificationOptions options, SpadesAssemblyMode mode)
+        => options.DriverIterationSettings && mode != SpadesAssemblyMode.Rna
+            ? SpadesDriverKSizes(kSizes, SpadesEstimatedReadLength(reads, libraries))
+            : kSizes;
 
     /// <summary>The final graph of a SPAdes k iteration run (the graph after <c>MismatchCorrection</c> of the last k) with the contigs of the last iteration and the read data the paired stages need.</summary>
     private sealed record SpadesRun(IReadOnlyList<string> Contigs, SpadesGraph? Graph, IReadOnlyList<SpadesReadPairs>? ReadPairs, int ReadLength, int LastK)
@@ -551,8 +574,15 @@ public static partial class SequenceAssembler
             // --meta: GenomicInfoFiller is not part of the pipeline (bounds and mean stay 0)
             if (mode is not (SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta or SpadesAssemblyMode.Rna) && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
             {
-                var fit = FitSpadesKmerCoverageModel(BuildSpadesHistogram(counts), 0.05, 0.999, options.UseCoverageThreshold,
-                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule);
+                var histogram = BuildSpadesHistogram(counts);
+                var fit = FitSpadesKmerCoverageModel(histogram, 0.05, 0.999, options.UseCoverageThreshold,
+                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule, out bool aborts);
+                // GenomicInfoFiller ends spades-core (and spades.py) here; a run that goes on with zero bounds is not a SPAdes result
+                if (aborts && options.AbortOnUnfittableCoverage)
+                    throw new InvalidOperationException(
+                        "SPAdes: Invalid kmer coverage histogram, make sure that the coverage is indeed uniform " +
+                        $"(k = {kSizes[i]}, maximal (k+1)-mer coverage {histogram.Count}; the k-mer coverage model needs more than 10). " +
+                        "Supply both coverageBound and meanCoverage (or SpadesSimplificationOptions.AbortOnUnfittableCoverage = false) to run without the model.");
                 if (!coverageBound.HasValue) ecBound = fit.EcBound;
                 if (!meanCoverage.HasValue) mean = fit.EstimatedMean;
                 trusted = fit.TrustedBound;

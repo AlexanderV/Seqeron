@@ -42,7 +42,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L268](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L268)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 **RNA mode (B10 R34c, F3450-F3459).** `mode: rna` is `spades.py --rna` (rnaSPAdes): `mda_mode.info` + `rna_mode.info`, k list from the read length, no BayesHammer; the dedicated tool `assemble_spades_rna` returns the gene / isoform names, the filtered transcript sets and takes `--ss`.
@@ -52,7 +52,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input sequence reads. As SPAdes, every read is cut to its longest stretch of A/C/G/T (N and every other symbol end a stretch). |
-| `kSizes` | array<integer> | No | Strictly increasing odd k sizes, each >= 3. Omitted or null = `-k auto`, the default of `spades.py`: 21,33,55; 21,33,55,77 for reads of at least 150 bases; 21,33,55,77,99,127 for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; `mode: sc` keeps 21,33,55), without the k that are not smaller than the read length. |
+| `kSizes` | array<integer> | No | Strictly increasing odd k sizes, each >= 3. Omitted or null = `-k auto`, the default of `spades.py`: 21,33,55; 21,33,55,77 for reads of at least 150 bases; 21,33,55,77,99,127 for at least 250 bases (the read length is the longest of the first 10,000 reads of each file; `mode: sc` keeps 21,33,55), without the k that are not smaller than the read length. As spades.py, a k not smaller than the read length is also dropped from an explicit list (none left = empty result; driverIterationSettings false or mode rna keep the list). |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound (`cb auto`/`icb auto`); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge). |
 | `meanCoverage` | number | No | Detected mean coverage; init cleaning runs only when >= 10; omitted = the model's mean when it converged, otherwise 0. |
 | `careful` | boolean | No | `spades.py --careful` (default false): the careful graph configuration (bulge `max_relative_coverage` 0.5) and then the mismatch corrector. |
@@ -150,9 +150,10 @@ Same as `assemble_de_bruijn`: `contigs`, `totalReads`, `assembledReads`, `n50`, 
 
 | Code | Message |
 |------|---------|
+| — | ArgumentException: "Invalid kmer coverage histogram", as SPAdes (`CHECK_FATAL_ERROR` in `kmer_coverage_model.cpp`): in a k iteration no (k+1)-mer occurs more than 10 times (default, isolate, plasmid and careful runs, with any `coverageCutoff`; not `mode` sc / meta / rna), unless both `coverageBound` and `meanCoverage` replace the model and no coverage cut-off is used |
 | — | ArgumentOutOfRangeException: `kSizes` omitted and the reads are 21 bases or shorter (no k of `-k auto` is left); ArgumentException: unknown `mode`, `coverageCutoff` other than `off` / `auto` / a positive number, `careful: true` with `mode: isolate` (as `spades.py`) |
 | — | ArgumentOutOfRangeException: no k size, an even or < 3 k, sizes not strictly increasing, negative bound/length |
 
 ## Examples
 
-300-base random genome, 50-base reads every 5 bases, `kSizes = [15, 23]`: one contig equal to the genome (test `AssembleDeBruijnSpades_ErrorFreeReads_ReconstructGenome`).
+300-base random genome, 50-base reads every 2 bases, `kSizes = [15, 23]`: one contig equal to the genome (test `AssembleDeBruijnSpades_ErrorFreeReads_ReconstructGenome`).

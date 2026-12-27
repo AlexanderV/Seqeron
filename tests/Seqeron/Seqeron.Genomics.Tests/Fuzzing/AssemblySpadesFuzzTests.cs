@@ -108,6 +108,13 @@ public class AssemblySpadesFuzzTests
                 ComplexBulgeMaxRelativeLength = rng.Next(0, 4) * 2.5,
                 ComplexBulgeMaxLengthDifference = rng.Next(0, 4) * 3,
             };
+            if (SpadesFuzzAbort.Expected(reads, ks, bound, mean, options))
+            {
+                Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
+                if (options.UseCoverageThreshold) continue;
+                (bound, mean) = (bound ?? 0, mean ?? 0);
+            }
+
             Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options);
             Assert.That(again.Contigs, Is.EqualTo(got.Contigs));

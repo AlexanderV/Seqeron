@@ -77,6 +77,12 @@ public class AssemblySpadesGapCloserFuzzTests
 
             SequenceAssembler.AssemblyResult got = default;
             bool verify = gc.Enabled && ks.Any(x => gc.MinimalIntersection >= x);
+            if (SpadesFuzzAbort.Expected(reads, ks, bound, mean, options, libraries: new[] { library }))
+            {
+                Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library));
+                (bound, mean) = (bound ?? 0, mean ?? 0);        // F3900: the other invariants with the coverage model replaced
+            }
+
             try
             {
                 got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);

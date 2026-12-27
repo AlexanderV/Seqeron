@@ -20,7 +20,7 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L80](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L80)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L81](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L81)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 ## Input Schema
@@ -39,6 +39,8 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 ## Output Schema
 
 `fitted`, `converged`, `ecBound`, `trustedBound`, `estimatedMean`, `lowThreshold`, `genomeSize`, `meanCoverage`, `sdCoverage`, `histogram`.
+
+`fitted = false` for a histogram of at most 10 values is where `spades-core` aborts (`CHECK_FATAL_ERROR(cov_.size() > 10)`); the SPAdes assembly tools fail there with "Invalid kmer coverage histogram".
 
 ## Errors
 

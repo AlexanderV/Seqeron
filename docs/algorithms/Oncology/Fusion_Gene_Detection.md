@@ -356,7 +356,7 @@ Not reproduced (undefined behaviour in C++): a reverse split read that ends on t
 | 7 | `FindArribaFusions(fragments, exonIndex, maxMateGap, subsamplingThreshold)` | `find_fusions`, `predict_fusion_strands`, `predict_transcript_start` |
 
 Two results of Arriba depend on its build, not on its input. (1) Genes and exons of a region are ordered by memory address. The order decides which gene an alignment with several genes names first, the preferred exon in a tie of `get_spliced_distance`, and how often `exonic_length` counts a region
-when the exons of overlapping genes alternate in the file. The library uses the order of the annotation file, which is the order of ascending addresses. (2) Events are visited in the order of an `unordered_map`; the library reproduces the C++ library of GCC (`UnorderedMapOrder`), i.e. a build with g++ on Linux.
+when the exons of overlapping genes alternate in the file. The library uses the order of the annotation file, which is the order of ascending addresses. (2) Events are visited in the order of an `unordered_map`; the library reproduces the C++ library of GCC (`Seqeron.Genomics.Infrastructure.LibstdcxxUnorderedKeys`), i.e. a build with g++ on Linux.
 
 Behaviour of the reference that looks unintended, reproduced and locked by the executed oracle:
 

@@ -15,13 +15,13 @@ public class SpadesDriverModesTests
     private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
 
     /// <summary>Paired reads of a 1500-base genome with 2 % substitutions (mates 2i, 2i + 1 of a 300-base fragment).</summary>
-    private static string[] PairedReads(int seed, int rl = 100)
+    private static string[] PairedReads(int seed, int rl = 100, int pairs = 160)
     {
         var rng = new Random(seed);
         string g = new(Enumerable.Range(0, 1500).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         string Noisy(string r) => new(r.Select(c => rng.NextDouble() < 0.02 ? "ACGT".Replace(c.ToString(), "")[rng.Next(3)] : c).ToArray());
         var reads = new List<string>();
-        for (int i = 0; i < 160; i++)
+        for (int i = 0; i < pairs; i++)
         {
             int s = rng.Next(0, g.Length - 300);
             reads.Add(Noisy(g.Substring(s, rl)));
@@ -34,13 +34,13 @@ public class SpadesDriverModesTests
     [Test]
     public void KSizesOmitted_IsTheDriverAutoList()
     {
-        var reads = PairedReads(1);
+        var reads = PairedReads(1, pairs: 640);        // F3900: deep enough for the coverage model at the largest default k
         var tool = AlignmentTools.AssembleDeBruijnSpades(reads);
         var core = Core.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33, 55]);
         Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
         Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, null).Contigs, Is.EqualTo(core.Contigs));
         // 150-base reads: the list gains 77
-        var longReads = PairedReads(2, 150);
+        var longReads = PairedReads(2, 150, 640);
         Assert.That(AlignmentTools.AssembleDeBruijnSpades(longReads).Contigs, Is.EqualTo(Core.SequenceAssembler.AssembleDeBruijnSpades(longReads, [21, 33, 55, 77]).Contigs));
         // --sc keeps the short list
         Assert.That(AlignmentTools.AssembleDeBruijnSpades(longReads, mode: "sc").Contigs,
@@ -137,7 +137,7 @@ public class SpadesDriverModesTests
     [Test]
     public void PairInfoAndDistanceTools_TakeTheModePreset()
     {
-        var reads = PairedReads(6);
+        var reads = PairedReads(6, pairs: 640);
         var libs = new[] { new SpadesLibraryInput(300, 20) };
         var coreLib = new[] { new Core.SpadesPairedLibrary(300, 20) };
         var pi = AlignmentTools.EstimateSpadesPairInfo(reads, null, libs, mode: "sc");

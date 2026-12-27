@@ -114,7 +114,7 @@ All are ports of SGA 0.10.15 (sources read as text; tag v0.10.15 equals master f
 
 **`preqc` quirks kept:** the normalised repeat proportion is used as a log probability in the branch classifier; a mixture model that runs all 30 iterations is not reported as unconverged; `--diploid-reference-mode` stops a read at the first variant only. Not reproduced: from 500,000 successful Bloom-filter tests on the program prints occupancy lines into its standard output.
 
-**Limitation (`--strict`, `-s`).** `GraphSearchTree::buildWalksContainingVertex` collects the walk ends in a `std::set<SearchNode*>`, so the order of several qualifying walks is the order of heap addresses in that run of the program; the port uses creation order. Observed: 1 of 1000 random graphs differed (a `--strict` case; reversing the order changes its result).
+**Limitation (`--strict`, `-s`).** `GraphSearchTree::buildWalksContainingVertex` collects the walk ends in a `std::set<SearchNode*>`, so the order of several qualifying walks is the order of heap addresses in that run of the program; the port uses creation order. Observed: 1 of 1000 random graphs differed (a `--strict` case). Round 16 (p4): for that case the real binary writes another `.scaf` when only the allocator is changed (`GLIBC_TUNABLES=glibc.malloc.tcache_count=0`), byte-identical to the port; with that setting two other cases of the same 1000 (one `--strict`, one `-s 10`), equal by default, differ. Every one of the 1000 cases equals the port under one of the two settings, i.e. under `--strict` / `-s` the program's output is not a function of its input (`sga_scaffold_heap_order.py`, frozen).
 
 ## 3. API
 

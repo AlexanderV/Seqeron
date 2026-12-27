@@ -3735,7 +3735,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindProteinMarkerHits",
     "docPath": "docs/mcp/tools/chromosome/find_protein_marker_hits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L153"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L157"
   },
   {
     "tool": "find_reference_alignments",

@@ -138,9 +138,16 @@ public class AssemblySpadesPairInfoFuzzTests
             int k = 11 + 2 * rng.Next(0, 4);
             var gc = new SpadesGapCloserOptions { Enabled = rng.Next(6) != 0, WeightThreshold = rng.Next(0, 4), MinimalIntersection = rng.Next(0, k) };
             var options = new SpadesSimplificationOptions { GapCloser = gc, DriverIterationSettings = rng.Next(2) == 0 };
-            var all = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, null, null, false, 0, options, libs[0], libs.Skip(1).ToList());
-            var none = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, null, null, false, 0, options with { GapCloser = gc with { Enabled = false } }, libs[0], libs.Skip(1).ToList());
-            var noLib = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, null, null, false, 0, options with { GapCloser = gc with { Enabled = false } });
+            double? bounds = null;
+            if (SpadesFuzzAbort.Expected(reads, new[] { k }, null, null, options, libraries: libs))
+            {
+                Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, null, null, false, 0, options, libs[0], libs.Skip(1).ToList()));
+                bounds = 0;        // F3900: the other invariants with the coverage model replaced
+            }
+
+            var all = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, bounds, bounds, false, 0, options, libs[0], libs.Skip(1).ToList());
+            var none = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, bounds, bounds, false, 0, options with { GapCloser = gc with { Enabled = false } }, libs[0], libs.Skip(1).ToList());
+            var noLib = SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { k }, bounds, bounds, false, 0, options with { GapCloser = gc with { Enabled = false } });
             Assert.That(none.Contigs.ToArray(), Is.EqualTo(noLib.Contigs.ToArray()), "a disabled gap closer ignores every library");
             Assert.That(all.Contigs.All(c => c.All(x => "ACGT".Contains(x))), Is.True);
         }

@@ -104,6 +104,19 @@ public class SequenceAssembler_SgaTools_R35b_Tests
         }
     }
 
+    /// <summary>F3803: the one differing case of 1000. Real sga orders the walks of --strict by heap address, so its .scaf depends on the allocator; with the glibc thread cache off
+    /// the same binary writes what the port writes (tools/review/oracles/B10/sga_scaffold_heap_order.py).</summary>
+    [Test]
+    public void Scaffold_StrictWalkOrderOfRealSgaDependsOnTheHeap()
+    {
+        var row = OracleData.ReadRows("sga_r35b_scaffold_heap_order.jsonl").Single();
+        var o = row.GetProperty("opts");
+        var got = SequenceAssembler.SgaScaffold(Fasta(row.GetProperty("contigs").GetString()!), [row.GetProperty("pe").GetString()!], [row.GetProperty("mp").GetString()!],
+            row.GetProperty("astat").GetString(), new SgaScaffoldOptions { MinContigLength = (int)Number(o, "m", 0), Strict = Number(o, "strict", 0) == 1 });
+        Assert.That(row.GetProperty("default").GetString(), Is.Not.EqualTo(row.GetProperty("tcache_off").GetString()));
+        Assert.That(got.Scaffolds, Is.EqualTo(row.GetProperty("tcache_off").GetString()));
+    }
+
     /// <summary>sga preqc: the whole JSON report, byte for byte (tools/review/oracles/B10/sga_preqc_real_oracle.py; full, --simple and --diploid-reference-mode runs).</summary>
     [Test]
     public void Preqc_EqualsRealSga()

@@ -365,7 +365,15 @@ public static partial class SequenceAssembler
                     reversed = Score(swapped1) + Score(swapped2) > Score(forward1) + Score(forward2);
                     cut1 = reversed ? swapped1 : forward1;
                     cut2 = reversed ? swapped2 : forward2;
+                    // match_and_trim upper-cases the object it searches under --action lowercase, and both reads are searched here,
+                    // so a mate without adapters of its own comes out upper-cased too (F4054)
                     var (kept1, kept2) = reversed ? (r2, r1) : (r1, r2);
+                    if (o.Action == AdapterAction.Lowercase)
+                    {
+                        kept1 = kept1 with { Sequence = SequenceCase.ToUpperAscii(kept1.Sequence) };
+                        kept2 = kept2 with { Sequence = SequenceCase.ToUpperAscii(kept2.Sequence) };
+                    }
+
                     r1 = cut1?.Read ?? kept1;
                     r2 = cut2?.Read ?? kept2;
                 }
@@ -780,28 +788,31 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// modifiers.py <c>LengthTagModifier</c> (<c>--length-tag</c>): when the tag occurs literally in the name, <c>re.sub(r"\b" + tag + r"[0-9]*\b", tag + str(len), name)</c>.
-    /// The tag is a Python pattern (<c>(?P&lt;name&gt;…)</c>, <c>(?P=name)</c> and Python's group numbering are translated to .NET) and, with the length appended, a Python
-    /// replacement template (<c>re/_parser.py</c> <c>parse_template</c>): <c>\1</c>…<c>\99</c>, <c>\g&lt;n&gt;</c>, <c>\g&lt;name&gt;</c>, octal <c>\0oo</c> / <c>\ooo</c> and the control
-    /// escapes, so that a group reference directly before the length takes its first digit, as in cutadapt.
+    /// The whole pattern is read as CPython reads it (<see cref="PythonRegexTranslator"/>); the tag with the length appended is a Python replacement template
+    /// (<c>re/_parser.py</c> <c>parse_template</c>): <c>\1</c>…<c>\99</c>, <c>\g&lt;n&gt;</c>, <c>\g&lt;name&gt;</c>, octal <c>\0oo</c> / <c>\ooo</c> and the control escapes, so that a
+    /// group reference directly before the length takes its first digit, as in cutadapt.
     /// </summary>
     private sealed class CutadaptLengthTag
     {
         private readonly string _tag;
         private readonly Regex _regex;
-        private readonly List<string> _groups; // Python group n is _groups[n - 1]: the .NET group name or number.
+        private readonly Regex _nonEmpty;
+        private readonly int _groupCount;
+        private readonly IReadOnlyDictionary<string, int> _names;
 
         public CutadaptLengthTag(string tag)
         {
             _tag = tag;
-            _groups = PythonGroups(tag);
-            _regex = new Regex(@"\b" + ToDotNetPattern(tag, _groups) + @"[0-9]*\b", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            (string pattern, _groupCount, _names) = PythonRegexTranslator.Translate(@"\b" + tag + @"[0-9]*\b");
+            _regex = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            _nonEmpty = new Regex(PythonRegexTranslator.NonEmptyAt(pattern), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
         }
 
         public SequencingRead Apply(SequencingRead r)
         {
             if (!r.Name.Contains(_tag, StringComparison.Ordinal)) return r;
             var template = ParseTemplate(_tag + r.Sequence.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            string name = _regex.Replace(r.Name, m => string.Concat(template.Select(part => part.Group switch
+            string name = PythonRegexTranslator.Sub(_regex, _nonEmpty, r.Name, m => string.Concat(template.Select(part => part.Group switch
             {
                 null => part.Literal,
                 "0" => m.Value,
@@ -813,96 +824,6 @@ public static partial class SequenceAssembler
             return r with { Name = name };
         }
 
-        // The capturing groups of a Python pattern in the order of their opening parentheses.
-        private static List<string> PythonGroups(string pattern)
-        {
-            var groups = new List<string>();
-            int unnamed = 0;
-            bool inClass = false;
-            int i = -1;
-            while (++i < pattern.Length)
-            {
-                char c = pattern[i];
-                if (c == '\\') { i++; continue; }
-                if (inClass) { inClass = c != ']'; continue; }
-                if (c == '[')
-                {
-                    inClass = true;
-                    if (i + 1 < pattern.Length && pattern[i + 1] == '^') i++;
-                    if (i + 1 < pattern.Length && pattern[i + 1] == ']') i++; // a leading ']' is a member
-                    continue;
-                }
-
-                if (c != '(') continue;
-                if (i + 1 >= pattern.Length || pattern[i + 1] != '?')
-                {
-                    groups.Add((++unnamed).ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    continue;
-                }
-
-                var named = Regex.Match(pattern[i..], @"^\(\?P?<([^\W\d]\w*)>", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-                if (named.Success) groups.Add(named.Groups[1].Value);
-            }
-
-            return groups;
-        }
-
-        private static string ToDotNetPattern(string pattern, List<string> groups)
-        {
-            var s = new System.Text.StringBuilder(pattern.Length);
-            bool inClass = false;
-            int i = -1;
-            while (++i < pattern.Length)
-            {
-                char c = pattern[i];
-                if (c == '\\' && i + 1 < pattern.Length)
-                {
-                    var number = Regex.Match(pattern[(i + 1)..], "^[1-9][0-9]?", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-                    bool octal = Regex.IsMatch(pattern[(i + 1)..], "^[0-7]{3}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-                    if (!inClass && number.Success && !octal && int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) <= groups.Count)
-                    {
-                        s.Append(@"\k<").Append(groups[int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) - 1]).Append('>');
-                        i += number.Length;
-                    }
-                    else
-                    {
-                        s.Append(c).Append(pattern[++i]);
-                    }
-
-                    continue;
-                }
-
-                if (inClass)
-                {
-                    inClass = c != ']';
-                }
-                else if (c == '[')
-                {
-                    inClass = true;
-                    s.Append(c);
-                    if (i + 1 < pattern.Length && pattern[i + 1] == '^') s.Append(pattern[++i]);
-                    if (i + 1 < pattern.Length && pattern[i + 1] == ']') s.Append(@"\").Append(pattern[++i]);
-                    continue;
-                }
-                else if (string.CompareOrdinal(pattern, i, "(?P<", 0, 4) == 0)
-                {
-                    s.Append("(?<");
-                    i += 3;
-                    continue;
-                }
-                else if (string.CompareOrdinal(pattern, i, "(?P=", 0, 4) == 0 && pattern.IndexOf(')', i) is int end and > 0)
-                {
-                    s.Append(@"\k<").Append(pattern[(i + 4)..end]).Append('>');
-                    i = end;
-                    continue;
-                }
-
-                s.Append(c);
-            }
-
-            return s.ToString();
-        }
-
         // re/_parser.py parse_template: literals (Group null) and group references (0 = the whole match).
         private List<(string? Group, string Literal)> ParseTemplate(string source)
         {
@@ -910,10 +831,10 @@ public static partial class SequenceAssembler
             var literal = new System.Text.StringBuilder();
             void AddGroup(long index)
             {
-                if (index > _groups.Count) throw Bad($"invalid group reference {index}");
+                if (index > _groupCount) throw Bad($"invalid group reference {index}");
                 if (literal.Length > 0) parts.Add((null, literal.ToString()));
                 literal.Clear();
-                parts.Add((index == 0 ? "0" : _groups[(int)index - 1], string.Empty));
+                parts.Add((index == 0 ? "0" : "g" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Empty));
             }
 
             static bool Digit(string t, int at) => at < t.Length && char.IsAsciiDigit(t[at]);
@@ -932,9 +853,8 @@ public static partial class SequenceAssembler
                     if (close < 0 || close == i + 1) throw Bad("missing group name in \\g<...>");
                     string name = source[(i + 1)..close];
                     i = close + 1;
-                    int named = _groups.IndexOf(name);
-                    if (named >= 0 && !char.IsAsciiDigit(name[0])) AddGroup(named + 1);
-                    else if (long.TryParse(name, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out long number) && number >= 0) AddGroup(number);
+                    if (_names.TryGetValue(name, out int named)) AddGroup(named);
+                    else if (long.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long number)) AddGroup(number);
                     else throw Bad($"unknown group name '{name}'");
                 }
                 else if (c == '0')

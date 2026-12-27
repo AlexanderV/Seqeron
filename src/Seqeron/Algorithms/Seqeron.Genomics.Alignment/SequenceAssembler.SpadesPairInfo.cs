@@ -115,6 +115,12 @@ public sealed record SpadesPairInfoOptions
 public sealed record SpadesPairInfoResult(
     SequenceAssembler.AssemblyResult Assembly, IReadOnlyList<SpadesGraphEdge> Edges, int MinEdgeLengthForEstimation, IReadOnlyList<SpadesLibraryPairInfo> Libraries)
 {
+    /// <summary>The <c>spades.py</c> mode of the assembly: <see cref="SequenceAssembler.EstimateSpadesDistances"/> and <see cref="SequenceAssembler.ExtendSpadesPaths"/> take its presets when no options are given.</summary>
+    public SpadesAssemblyMode Mode { get; init; }
+
+    /// <summary>The strand specificity the pair info was counted with (<c>--ss</c>); the default of the path extension.</summary>
+    public SpadesStrandSpecificity StrandSpecificity { get; init; }
+
     /// <summary>The contig libraries (<c>--trusted-contigs</c>) mapped on the final graph (<c>HybridLibrariesAligning</c>); their library indices follow the paired libraries. Empty without a contig library.</summary>
     public IReadOnlyList<SpadesContigLibraryPaths> ContigLibraries { get; init; } = Array.Empty<SpadesContigLibraryPaths>();
 
@@ -126,6 +132,12 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary><c>first_pe_contigs.fasta</c>: the contigs of the preliminary repeat resolution of <c>--meta</c> (<c>two_step_rr</c>), which the second phase uses as a library of its own (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>). Empty in the other modes.</summary>
     public IReadOnlyList<string> FirstPhaseContigs { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// <c>--meta</c>: the first of the two repeat resolutions had no usable library (no insert size estimate on the preliminarily simplified graph and no PacBio / Nanopore library). <c>RepeatResolution::run</c>
+    /// then returns before it restores <c>pe_params</c>, so the second resolution runs with the <c>prelim_pe</c> settings (<see cref="SpadesPathExtendOptions.KeepPreliminarySettings"/>).
+    /// </summary>
+    public bool PreliminaryRepeatResolutionSkipped { get; init; }
 
     /// <summary>The <c>ChromosomeRemoval</c> report of <c>--plasmid</c> (<see cref="SpadesAssemblyMode.Plasmid"/>); <see cref="Edges"/> are then the graph after the removal and <see cref="ExtendSpadesPaths"/> applies
     /// the plasmid rules of path extension. Null in the other modes.</summary>
@@ -194,9 +206,19 @@ public static partial class SequenceAssembler
         Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
-            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
+        {
+            // no graph (no reads, or every k >= the read length): one unusable entry per paired library of a dataset with reads, as for a graph without edges
+            var unusable = (reads?.Count ?? 0) == 0
+                ? new List<SpadesLibraryPairInfo>()
+                : libraries.Where(l => l.Type != SpadesLibraryType.SingleReads)
+                    .Select((l, i) => new SpadesLibraryPairInfo(i, false, null, 0, 0, 0, 0, Array.Empty<SpadesRawPairedPoint>()) { Type = l.Type }).ToList();
+            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, unusable) { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity };
+        }
 
-        return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions);
+        // RepeatResolution::HasValidLibs of the first resolution (F4051): the distributions are null for the libraries without an insert size estimate
+        bool preliminarySkipped = firstDistributions.Count > 0 && firstDistributions.TrueForAll(d => d == null) && contigLibraries is not { Count: > 0 };
+        return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions)
+            with { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, PreliminaryRepeatResolutionSkipped = preliminarySkipped };
     }
 
     /// <summary><c>HybridLibrariesAligning</c> + <c>PairInfoCount</c> on the graph of <paramref name="run"/>.</summary>

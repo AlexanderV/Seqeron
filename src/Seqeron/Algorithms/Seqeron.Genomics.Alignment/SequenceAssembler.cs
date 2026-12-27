@@ -5033,7 +5033,7 @@ public static partial class SequenceAssembler
                     if (leftKmer >= 0)
                     {
                         regions.Add((leftKmer, rightKmer));
-                        StlHeap.Push(regions, comparer);
+                        LibstdcxxSort.PushHeap(regions, comparer);
                         leftKmer = rightKmer = -1;
                     }
 
@@ -5044,7 +5044,7 @@ public static partial class SequenceAssembler
             if (solidRegion && leftKmer >= 0)
             {
                 regions.Add((leftKmer, rightKmer));
-                StlHeap.Push(regions, comparer);
+                LibstdcxxSort.PushHeap(regions, comparer);
             }
 
             if (regions.Count == 0)
@@ -5057,7 +5057,7 @@ public static partial class SequenceAssembler
             while (regions.Count > 0)
             {
                 (int left, int right) = regions[0];
-                StlHeap.Pop(regions, comparer);
+                LibstdcxxSort.PopHeap(regions, comparer);
                 regions.RemoveAt(regions.Count - 1);
 
                 // Extend to the right of the trusted run.
@@ -5339,66 +5339,6 @@ public static partial class SequenceAssembler
             }
 
             return true;
-        }
-    }
-
-    /// <summary>
-    /// libstdc++ <c>std::push_heap</c>/<c>std::pop_heap</c> (bits/stl_heap.h), reproduced so the order in
-    /// which Musket pops trusted regions of equal length is preserved.
-    /// </summary>
-    private static class StlHeap
-    {
-        public static void Push<T>(List<T> heap, Func<T, T, bool> less) =>
-            PushHole(heap, heap.Count - 1, 0, heap[^1], less);
-
-        public static void Pop<T>(List<T> heap, Func<T, T, bool> less)
-        {
-            int count = heap.Count;
-            if (count > 1)
-            {
-                T value = heap[count - 1];
-                heap[count - 1] = heap[0];
-                AdjustHeap(heap, 0, count - 1, value, less);
-            }
-        }
-
-        private static void PushHole<T>(List<T> heap, int hole, int top, T value, Func<T, T, bool> less)
-        {
-            int parent = (hole - 1) / 2;
-            while (hole > top && less(heap[parent], value))
-            {
-                heap[hole] = heap[parent];
-                hole = parent;
-                parent = (hole - 1) / 2;
-            }
-
-            heap[hole] = value;
-        }
-
-        private static void AdjustHeap<T>(List<T> heap, int hole, int length, T value, Func<T, T, bool> less)
-        {
-            int top = hole;
-            int second = hole;
-            while (second < (length - 1) / 2)
-            {
-                second = 2 * (second + 1);
-                if (less(heap[second], heap[second - 1]))
-                {
-                    second--;
-                }
-
-                heap[hole] = heap[second];
-                hole = second;
-            }
-
-            if ((length & 1) == 0 && second == (length - 2) / 2)
-            {
-                second = 2 * (second + 1);
-                heap[hole] = heap[second - 1];
-                hole = second - 1;
-            }
-
-            PushHole(heap, hole, top, value, less);
         }
     }
 }

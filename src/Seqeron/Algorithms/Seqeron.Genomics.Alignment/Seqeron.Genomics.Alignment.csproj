@@ -29,6 +29,7 @@
     <InternalsVisibleTo Include="Seqeron.Genomics.Chromosome" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Analysis" />
     <InternalsVisibleTo Include="Seqeron.Genomics.Annotation" />
+    <InternalsVisibleTo Include="Seqeron.Genomics.Metagenomics" />
   </ItemGroup>
 
 </Project>

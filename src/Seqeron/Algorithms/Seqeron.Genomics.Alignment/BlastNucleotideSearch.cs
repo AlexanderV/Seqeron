@@ -1138,7 +1138,7 @@ public static partial class BlastNucleotideSearch
     private static byte Complement(byte v)
         => (byte)(((v & 1) << 3) | ((v & 2) << 1) | ((v & 4) >> 1) | ((v & 8) >> 3));
 
-    private static byte[] Encode(string sequence)
+    internal static byte[] Encode(string sequence)
     {
         var codes = new byte[sequence.Length];
         for (int i = 0; i < sequence.Length; i++)

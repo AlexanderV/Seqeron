@@ -271,3 +271,17 @@ Assumptions → Recommendations → References).
 Differential results: `tools/review/oracles/B17/concoct_oracle.py`, `maxbin_oracle.py`; numbers in
 `docs/Validation/review-2026-09/B17.md` (F78, F79).
 
+
+## Addendum (campaign B10, audit round 16, F4000-F4005): shared libstdc++ ports
+
+No behaviour change. MetaBAT's `std::sort`, `std::priority_queue` and `std::unordered_map` orders now come from the
+shared `LibstdcxxSort` (Alignment) and `LibstdcxxUnorderedKeys` (Infrastructure), which also replace the copies of the
+ABySS merge / KAligner, Musket, BayesHammer, SGA, SPAdes corrector and Arriba ports. Longer bucket table: the MetaBAT
+copy stopped at 1 447 153 buckets (index out of range beyond), the SPAdes copy clamped at 12 117 689.
+
+Oracle `tools/review/oracles/B10/libstdcxx_ports_oracle.py` (g++ 13.3.0), pinned in `Libstdcxx_SharedPorts_Tests`:
+`std::sort` of 18 (n, distinct keys) cases, n = 2..100 000; McIlroy adversary n = 17 / 1000 / 20 000 with
+63 / 29 023 / 879 628 comparator calls (heap-sort fallback, identical call counts); 3 mixed push/pop heap runs of
+20 000 steps; `std::hash<std::string>` and string-key map order for n = 1..5000; integer-key map order. A one-off
+differential run of every removed implementation (from the previous commit) against the shared code on random inputs:
+1 578 994 comparisons, all equal.

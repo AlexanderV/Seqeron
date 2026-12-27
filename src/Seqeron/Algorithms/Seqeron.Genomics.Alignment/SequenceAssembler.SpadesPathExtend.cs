@@ -23,6 +23,13 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>max_path_diff</c> of the path deduplication and overlap removal; null = the largest right insert-size quantile of the libraries; 0 in metagenomic pipelines (<c>--meta</c>).</summary>
     public long? MaxPathDifference { get; init; }
 
+    /// <summary>
+    /// <c>--meta</c> after a skipped first repeat resolution (<see cref="SpadesPairInfoResult.PreliminaryRepeatResolutionSkipped"/>): true (reference, <c>spades.py</c> 3.15.5) = the second resolution keeps
+    /// <c>prelim_pe</c>'s <see cref="OldScaffoldingMode"/> true, <see cref="OverlapRemoval"/> false and <see cref="UseCoordinatedCoverage"/> false whatever these options say; false = these options as given.
+    /// No effect otherwise.
+    /// </summary>
+    public bool KeepPreliminarySettings { get; init; } = true;
+
     /// <summary><c>overlap_removal.cut_all</c> (false; true for <c>--meta</c>): overlaps are cut from both paths.</summary>
     public bool OverlapRemovalCutAll { get; init; }
 
@@ -256,13 +263,15 @@ public static partial class SequenceAssembler
     /// the <c>IS</c> unique-edge storage (<c>NeedsUniqueEdgeStorage</c> is false for paired-end only data) is therefore not used.</para>
     /// </summary>
     /// <param name="distances">Result of <see cref="EstimateSpadesDistances"/> (clustered index and scaffolding index per library).</param>
-    /// <param name="options">Stage parameters; <c>null</c> = SPAdes defaults.</param>
+    /// <param name="options">Stage parameters; <c>null</c> = SPAdes defaults of the mode (and strand specificity) of <paramref name="distances"/>' pair info (<see cref="SpadesPathExtendOptions.ForMode"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="distances"/> is null.</exception>
     public static SpadesPathExtendResult ExtendSpadesPaths(SpadesDistanceEstimationResult distances, SpadesPathExtendOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(distances);
-        options ??= new SpadesPathExtendOptions();
         var pairInfo = distances.PairInfo;
+        options ??= SpadesPathExtendOptions.ForMode(pairInfo.Mode) with { StrandSpecificity = pairInfo.StrandSpecificity };
+        if (pairInfo.PreliminaryRepeatResolutionSkipped && options.KeepPreliminarySettings)
+            options = options with { OldScaffoldingMode = true, OverlapRemoval = false, UseCoordinatedCoverage = false };
         bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
         var contigLibs = pairInfo.ContigLibraries.OrderBy(l => SpadesExtenderPriority(l.Type)).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         var singles = pairInfo.SingleReads == null ? new List<SpadesSingleReadLibrary>() : pairInfo.AdditionalSingleReads.Prepend(pairInfo.SingleReads).ToList();

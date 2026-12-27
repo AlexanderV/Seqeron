@@ -8,8 +8,9 @@ namespace Seqeron.Genomics.Alignment;
 /// the compressed alphabet, two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>) of the six
 /// translated frames, HSP sum statistics (<see cref="BlastSumStatistics"/>) and Spouge E-values with an effective database
 /// length (<c>-dbsize</c>), without composition-based statistics and without SEG (<c>-comp_based_stats 0 -seg no</c>).
+/// The pipeline itself is shared with the protein marker search (<c>-db</c> statistics, composition-based statistics).
 /// </summary>
-public static class BlastTranslatedSearch
+public static partial class BlastTranslatedSearch
 {
     /// <summary>Settings of a search. Word size 5 is fixed; <c>amrfinder</c> runs <c>-threshold 100 -window_size 15 -dbsize 10000</c>.</summary>
     public sealed record Options
@@ -47,8 +48,6 @@ public static class BlastTranslatedSearch
     public sealed record Hit(int QueryIndex, int SubjectIndex, int Frame, int Score, double BitScore, double EValue,
         int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd, string AlignedQuery, string AlignedSubject);
 
-    private const int FrameCount = 6;
-
     /// <summary>Searches every query against every subject.</summary>
     /// <returns>Hits grouped by query, then by subject.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="queries"/> or <paramref name="subjects"/> is null.</exception>
@@ -62,34 +61,9 @@ public static class BlastTranslatedSearch
         Validate(options);
         var code = GeneticCode.GetByTableNumberOrThrow(options.GeneticCodeTable, nameof(options));
 
-        // one inverted lookup for all queries
-        var queryText = new string[queries.Count];
-        var lookup = new Dictionary<int, List<(int Query, int Offset)>>();
-        long totalLength = 0;
-        bool compressed = options.WordSize == BlastCompressedWords.WordSize;
-        for (int i = 0; i < queries.Count; i++)
-        {
-            string query = SequenceCase.ToUpperAscii(queries[i] ?? string.Empty);
-            queryText[i] = query;
-            totalLength += query.Length;
-            if (!compressed)
-            {
-                AddNeighbourhoodWords(query, i, (int)options.Threshold, lookup);
-                continue;
-            }
-
-            byte[] codes = BlastCompositionAdjustment.Encode(query);
-            for (int j = 0; j + BlastCompressedWords.WordSize <= query.Length; j++)
-            {
-                (int, int) entry = (i, j);
-                BlastCompressedWords.ForEachWord(query, codes, j, options.Threshold, word =>
-                {
-                    if (!lookup.TryGetValue(word, out var list))
-                        lookup[word] = list = [];
-                    list.Add(entry);
-                });
-            }
-        }
+        var queryText = queries.Select(q => SequenceCase.ToUpperAscii(q ?? string.Empty)).ToArray();
+        long totalLength = queryText.Sum(q => (long)q.Length);
+        var words = new QueryWords(queryText, options.WordSize, options.Threshold);
 
         var found = new Dictionary<int, List<(double EValue, int Score, int Subject, List<Hit> Hits)>>();
         if (queries.Count > 0)
@@ -97,7 +71,7 @@ public static class BlastTranslatedSearch
             int averageQueryLength = (int)(totalLength / queries.Count);
             var karlin = new BlastUngappedKarlin.Block?[queries.Count];
             for (int s = 0; s < subjects.Count; s++)
-                SearchSubject(queryText, subjects[s] ?? string.Empty, s, code, lookup, averageQueryLength, karlin, options, found);
+                SearchSubject(queryText, subjects[s] ?? string.Empty, s, code, words, averageQueryLength, karlin, options, found);
         }
 
         var result = new List<Hit>();
@@ -118,101 +92,46 @@ public static class BlastTranslatedSearch
     }
 
     private static void SearchSubject(string[] queries, string subject, int subjectIndex, GeneticCode code,
-        Dictionary<int, List<(int Query, int Offset)>> lookup, int averageQueryLength, BlastUngappedKarlin.Block?[] karlin,
+        QueryWords words, int averageQueryLength, BlastUngappedKarlin.Block?[] karlin,
         Options options, Dictionary<int, List<(double, int, int, List<Hit>)>> found)
     {
         int length = subject.Length;
         if (length < 3)
             return;
-        // ambiguity codes of BLAST translations are X
-        var frames = Translator.TranslateSixFrames(subject, code)
-            .OrderBy(f => f.Key > 0 ? f.Key : 3 - f.Key)
-            .Select(f => (Frame: f.Key, Protein: f.Value.Sequence.Replace('B', 'X').Replace('Z', 'X').Replace('J', 'X')))
-            .ToArray();
-
-        var wordHits = new SortedDictionary<int, List<(int S, int Q)>[]>();
-        for (int f = 0; f < frames.Length; f++)
-        {
-            var subjectWords = options.WordSize == BlastCompressedWords.WordSize
-                ? BlastCompressedWords.SubjectWords(frames[f].Protein)
-                : NeighbourhoodSubjectWords(frames[f].Protein);
-            foreach (var (s, word) in subjectWords)
-            {
-                if (!lookup.TryGetValue(word, out var entries))
-                    continue;
-                foreach (var (query, offset) in entries)
-                {
-                    if (!wordHits.TryGetValue(query, out var perFrame))
-                        wordHits[query] = perFrame = new List<(int, int)>[FrameCount];
-                    (perFrame[f] ??= []).Add((s, offset));
-                }
-            }
-        }
-
+        var translated = Translate(subject, code);
         var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
-        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
         long databaseLength = Math.Max(options.EffectiveDatabaseLength / BlastProteinExtension.CodonLength, 1);
         double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
 
-        foreach (var (queryIndex, perFrame) in wordHits)
+        foreach (var (queryIndex, perFrame) in words.Hits(translated.PackedFrames))
         {
             string query = queries[queryIndex];
-            int m = query.Length;
             var block = karlin[queryIndex] ??= BlastUngappedKarlin.Compute(query);
             // BLAST_OneSubjectUpdateParameters: the cut-offs of this subject (nucleotide length), sum statistics on
-            var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(m, length, databaseLength, options.MaxEValue,
+            var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, length, databaseLength, options.MaxEValue,
                 sumStatistics: false, block, gapExtend: options.GapExtend);
             double linkSpace = (double)Math.Min(averageQueryLength, length) * length;
             int linkCutoff = (int)Math.Ceiling(Math.Log(gapped.K * linkSpace / decay) / gapped.Lambda);
             parameters = parameters with { GappedCutoff = Math.Min(Math.Max(linkCutoff, 1), parameters.GappedCutoff) };
 
-            var preliminary = new List<BlastProteinExtension.Hsp>();
-            for (int f = 0; f < frames.Length; f++)
+            var settings = new SubjectSettings
             {
-                if (perFrame[f] is { } hits)
-                {
-                    preliminary.AddRange(BlastProteinExtension.PreliminaryFrame(query, frames[f].Protein, frames[f].Frame, hits,
-                        options.TwoHitWindow, parameters, options.WordSize));
-                }
-            }
-
-            if (preliminary.Count == 0)
-                continue;
-
-            int lengthAdjustment = BlastStatistics.ComputeLengthAdjustment(gapped, m, databaseLength, 1);
-            long searchSpace = (long)Math.Max(m - lengthAdjustment, 1) * Math.Max(databaseLength - lengthAdjustment, 1);
-            double[] Link(List<BlastProteinExtension.Hsp> hsps, int statLength)
-            {
-                var linkable = hsps.Select(h => new BlastSumStatistics.LinkableHsp(h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame,
-                    BlastStatistics.SpougeEValue(h.Score, spouge, m, Math.Max(statLength / 3, 1), databaseLength) / decay)).ToList();
-                return [.. BlastSumStatistics.LinkUnevenGap(linkable, gapped.Lambda, Math.Log(gapped.K), m, statLength,
-                    lengthAdjustment, searchSpace).Select(l => l.EValue)];
-            }
-
-            double[] eValues = Link(preliminary, length);
-            var survivors = preliminary.Where((_, i) => eValues[i] <= options.MaxEValue).ToList();
-            if (survivors.Count == 0)
-                continue;
-            var traced = BlastProteinExtension.Traceback(query, survivors, parameters);
-            if (traced.Count == 0)
-                continue;
-            // the traceback's stat_length is the translated frame length of the last HSP processed
-            var last = traced.OrderByDescending(h => h.Score).ThenBy(h => h.SStart).ThenByDescending(h => h.SEnd)
-                .ThenBy(h => h.QStart).ThenByDescending(h => h.QEnd).Last();
-            double[] final = Link(traced, last.Subject.Length);
+                Extension = parameters,
+                DatabaseLength = databaseLength,
+                TwoHitWindow = options.TwoHitWindow,
+                WordSize = options.WordSize,
+                MaxEValue = options.MaxEValue,
+            };
 
             var reported = new List<Hit>();
-            for (int i = 0; i < traced.Count; i++)
+            foreach (var (h, eValue, _) in SearchFrames(query, translated, perFrame, settings))
             {
-                if (final[i] > options.MaxEValue)
-                    continue;
-                var h = traced[i];
                 int offset = Math.Abs(h.Frame) - 1;
                 int start = h.Frame > 0 ? offset + 3 * h.SStart + 1 : length - offset - 3 * h.SStart;
                 int end = h.Frame > 0 ? offset + 3 * h.SEnd : length - offset - 3 * h.SEnd + 1;
-                string protein = frames.First(f => f.Frame == h.Frame).Protein;
+                string protein = translated.Frames.First(f => f.Frame == h.Frame).Protein;
                 var (alignedQuery, alignedSubject) = BlastProteinSearch.AlignedRows(query, protein, h);
-                reported.Add(new Hit(queryIndex, subjectIndex, h.Frame, h.Score, BlastStatistics.BitScore(h.Score, gapped), final[i],
+                reported.Add(new Hit(queryIndex, subjectIndex, h.Frame, h.Score, BlastStatistics.BitScore(h.Score, gapped), eValue,
                     h.QStart, h.QEnd - 1, start, end, alignedQuery, alignedSubject));
             }
 
@@ -223,29 +142,6 @@ public static class BlastTranslatedSearch
                 found[queryIndex] = list = [];
             list.Add((reported.Min(h => h.EValue), reported.Max(h => h.Score), subjectIndex, reported));
         }
-    }
-
-    // blast_aalookup.c with word size 3: the BLOSUM62 words scoring at least the threshold against a query word point to its offset
-    private static void AddNeighbourhoodWords(string query, int queryIndex, int threshold, Dictionary<int, List<(int Query, int Offset)>> lookup)
-    {
-        var index = BlastProteinSearch.Database.BuildLookup(query, new bool[query.Length], threshold);
-        for (int word = 0; word < index.Length; word++)
-        {
-            if (index[word] is not { } offsets)
-                continue;
-            if (!lookup.TryGetValue(word, out var list))
-                lookup[word] = list = [];
-            foreach (int offset in offsets)
-                list.Add((queryIndex, offset));
-        }
-    }
-
-    private static IEnumerable<(int S, int Word)> NeighbourhoodSubjectWords(string protein)
-    {
-        int letters = ProteinAligner.Labels.Length;
-        byte[] s = BlastProteinExtension.Codes(protein);
-        for (int j = 0; j + BlastProteinExtension.WordSize <= s.Length; j++)
-            yield return (j, (s[j] * letters + s[j + 1]) * letters + s[j + 2]);
     }
 
     private static void Validate(Options options)

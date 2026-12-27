@@ -35,7 +35,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads of all libraries; reads of no library are unpaired. As SPAdes, every read is cut to its longest stretch of A/C/G/T. |
-| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). |
+| `kSizes` | array<integer> \| null | Yes | Strictly increasing odd k sizes (each >= 3), e.g. `[21, 33]`; null = `-k auto` (see `assemble_de_bruijn_spades`). As spades.py, a k not smaller than the read length is also dropped from an explicit list (none left = empty result; driverIterationSettings false or mode rna keep the list). |
 | `libraries` | array<object> | Yes | Paired-end libraries `{insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (`paired-end` default\|`hq-mate-pairs`\|`mate-pairs`)}`. |
 | `coverageBound` | number | No | Detected erroneous-connection coverage bound; omitted = fitted per k. |
 | `meanCoverage` | number | No | Detected mean coverage; omitted = the model's mean. |
@@ -68,6 +68,7 @@ Verified (R10-WP13, F920-F924): the insert size block of `final.lib_data` (mean,
 
 | Code | Message |
 |------|---------|
+| — | ArgumentException: "Invalid kmer coverage histogram", as SPAdes (`CHECK_FATAL_ERROR` in `kmer_coverage_model.cpp`): in a k iteration no (k+1)-mer occurs more than 10 times (default, isolate, plasmid and careful runs, with any `coverageCutoff`; not `mode` sc / meta / rna), unless both `coverageBound` and `meanCoverage` replace the model and no coverage cut-off is used |
 | — | ArgumentException: libraries is null, unknown `mode`, invalid `coverageCutoff`; ArgumentOutOfRangeException: `kSizes` null and reads of 21 bases or fewer (no k of `-k auto`); NotSupportedException (paths): a dataset whose only reads belong to `mate-pairs` (`--mp`) libraries (`spades.py`: "you should specify at least one unpaired, paired-end, or high-quality mate-pairs library!", R22b F1842); a library orientation other than fr, rf, ff, rr; an odd number of `readIndices`; reads shorter than k (BWA-mem mapper not ported) |
 | — | ArgumentOutOfRangeException: even or < 3 k, library insert size <= 0, a read index out of range, negative options |
 

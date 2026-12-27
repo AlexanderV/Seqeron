@@ -6,42 +6,8 @@ public static partial class SequenceAssembler
 {
     #region SGA vertex table: google::sparse_hash_map<string, Vertex*, std::hash<string>> iteration order
 
-    /// <summary>
-    /// libstdc++ <c>std::hash&lt;std::string&gt;</c> (<c>std::_Hash_bytes(ptr, len, 0xc70f6907)</c>, 64-bit): the MurmurHash64A variant of <c>libstdc++-v3/libsupc++/hash_bytes.cc</c>
-    /// (multiplier <c>0xc6a4a7935bd1e995</c>, 8-byte blocks little-endian, the tail loaded as a little-endian integer of the remaining 1-7 bytes, final <c>shift_mix</c> ×2).
-    /// </summary>
-    internal static ulong LibstdcxxStringHash(string key)
-    {
-        const ulong Mul = 0xc6a4a7935bd1e995UL;
-        const ulong Seed = 0xc70f6907UL;
-        byte[] b = Encoding.Latin1.GetBytes(key);
-        int len = b.Length;
-        int aligned = len & ~7;
-        ulong hash = Seed ^ ((ulong)len * Mul);
-        for (int p = 0; p < aligned; p += 8)
-        {
-            ulong data = BitConverter.ToUInt64(b, p);
-            data *= Mul;
-            data ^= data >> 47;
-            data *= Mul;
-            hash ^= data;
-            hash *= Mul;
-        }
-
-        if ((len & 7) != 0)
-        {
-            ulong data = 0;
-            for (int i = len - 1; i >= aligned; i--)
-                data = (data << 8) + b[i];
-            hash ^= data;
-            hash *= Mul;
-        }
-
-        hash ^= hash >> 47;
-        hash *= Mul;
-        hash ^= hash >> 47;
-        return hash;
-    }
+    /// <summary><c>std::hash&lt;std::string&gt;</c> of a string read byte per character (<see cref="LibstdcxxHash.Bytes"/>).</summary>
+    internal static ulong LibstdcxxStringHash(string key) => LibstdcxxHash.Bytes(Encoding.Latin1.GetBytes(key));
 
     /// <summary>
     /// Model of <c>google::sparse_hash_map&lt;std::string, Vertex*&gt;</c> as SGA's <c>Bigraph::m_vertices</c> uses it (<c>sparsehashtable.h</c>, <c>hashtable-common.h</c>): a power-of-two bucket array

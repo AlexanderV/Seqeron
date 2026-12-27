@@ -24,7 +24,9 @@ public class SpadesAssemblyTests
         Assert.That(r.TotalReads, Is.EqualTo(40));
         Assert.That(r.N50, Is.EqualTo(core.N50));
         // R16-WP10 (F1390): kSizes = null is `-k auto` (was an ArgumentException before); 40-base reads -> [21, 33]
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(reads, null).Contigs, Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [21, 33]).Contigs));
+        // F3900: the model needs a (k+1)-mer seen more than 10 times (spades.py aborts on the 40 reads), so the omitted-bounds call gets every read 12 times
+        var deep = Enumerable.Repeat(reads, 12).SelectMany(x => x).ToArray();
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(deep, null).Contigs, Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(deep, [21, 33]).Contigs));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [12]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 13]));
     }
@@ -297,7 +299,7 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "xx")]));
         Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 0, "fr", [0, 1, 2])]));
         // R19a: a paired-end library of reads shorter than k is mapped by the BWA-mem mapper (no graph here: the reads give no (k+1)-mer, the library is unusable)
-        var shortReads = AlignmentTools.EstimateSpadesPairInfo(arr.Select(r => r[..30]).ToArray(), [41], [new SpadesLibraryInput(300)]);
+        var shortReads = AlignmentTools.EstimateSpadesPairInfo(arr.Select(r => r[..30]).ToArray(), [41], [new SpadesLibraryInput(300)], 0.0, 0.0, driverIterationSettings: false);        // spades.py would drop k = 41 (F3901)
         Assert.That(shortReads.Libraries.Single().Usable, Is.False);
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [20], [new SpadesLibraryInput(300)]));
         Assert.That(AlignmentTools.EstimateSpadesPairInfo([], [21], [new SpadesLibraryInput(300)]).Libraries, Is.Empty);
