@@ -1,0 +1,45 @@
+# S3.8 row R12: the own non-merge commits (title 'ST-S3: S3.8') over 01e039583 .. HEAD (fe3c95fdb)
+commits:
+  504362c4e ST-S3: S3.8 pre-registered rows (derived document sections DOCARRAY / DOCCOUNT / DOCBITS), written before an
+  e1d2cde01 ST-S3: S3.8 red suite: tests of the derived sections written against types and members that do not exist yet
+  78f68767e ST-S3: S3.8 the code: the derived sections DOCARRAY, DOCCOUNT, DOCBITS (layouts, passes, writers, readers, c
+  1b15351a2 ST-S3: S3.8 the timed measurements of rows R3, R4 and R6 (three fresh processes a cell, the calibration of S
+  1b18980d7 ST-S3: S3.8 the mutation runner takes the dotnet directory from the environment, not a fixed path
+  945b7c1bd ST-S3: S3.8 tests for the survivors of the first sweep of the audit (the readers at their edges, the writer 
+  d7d70bc59 ST-S3: S3.8 tests for the survivors of the second sweep of the audit (the budget edges, the pre-flight of th
+  f21a788ff ST-S3: S3.8 the audit: 141 mutants judged (124 killed, 17 equivalent with an argument each, 0 survivors), th
+  58fae19fa ST-S3: S3.8 the spare-word check of the padding is a loop over the bytes, not a span with a narrowed length 
+  1f3ad58a7 ST-S3: S3.8 a corruption operator for the last byte of the spare word (the survivor C17b of the audit): 34 o
+  88774238d ST-S3: S3.8 the audit after the loop of the padding check: C17 rewritten and killed, C17b added, survived on
+  7d557c35a ST-S3: S3.8 R18 (second clause) and R10: the ratios of the reads of a container without the sections to the 
+files of the own commits outside docs/refactoring/suffix-tree-upgrade, src/SuffixTree/Algorithms/SuffixTree.Esa, tests/SuffixTree/SuffixTree.Esa.Tests, tests/SuffixTree/SuffixTree.Esa.FrozenS2: 2
+files of the own commits under tests/SuffixTree/SuffixTree.Esa.Tests outside S3/DerivedSections, Api, Golden, skips.tsv, the project file: 
+csproj, props or workflow files, wiki, rebase_enzymes, apps among the own files (the test project file and the frozen reader project file and the probe project file are the three expected): apps/SuffixTree.Esa.Bench/Cli.cs apps/SuffixTree.Esa.Bench/SesaCommands.cs docs/refactoring/suffix-tree-upgrade/analysis/s3/s38/probe/S38Probe.csproj 
+files under src and apps among the own commits (new, or an existing file listed with its reason in the hand-off):
+  EDITED: apps/SuffixTree.Esa.Bench/Cli.cs (+1 -1)
+  EDITED: apps/SuffixTree.Esa.Bench/SesaCommands.cs (+8 -4)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.Documents.cs (+31 -6)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionIndex.cs (+13 -4)
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/CollectionSections.cs
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/DocumentMap.cs (+29 -5)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/EsaBuildOptions.cs (+10 -1)
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/EsaDerivedSections.cs
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/EsaIndexBuilder.cs (+13 -0)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/EsaRmqWriter.cs (+7 -7)
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedLayout.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedPasses.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedSectionChecks.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedSectionWriter.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/DerivedViews.cs
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs (+34 -3)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaFile.cs (+7 -0)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaFormat.cs (+17 -5)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaHeaderReader.cs (+7 -2)
+  EDITED: src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaVerifier.cs (+5 -0)
+new files under src and apps: 7; existing files edited: 13
+existing files of src/SuffixTree and apps that are deleted at the head (diff-filter D; 0 expected): 0
+API snapshot additions file: removed lines 0, added lines 25
+existing test files of tests/SuffixTree/SuffixTree.Esa.Tests that the own commits changed (the project file, skips.tsv and the API list expected): tests/SuffixTree/SuffixTree.Esa.Tests/Api/public_api_additions.txt tests/SuffixTree/SuffixTree.Esa.Tests/skips.tsv 
+lines removed from existing test files (skips.tsv, the project file and the API list excepted): 0
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native call, runtime knob or unsafe keyword in the new product files: 8

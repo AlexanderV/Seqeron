@@ -1,0 +1,8 @@
+default: total 17118, executed 15663, passed 15663, failed 0, not executed 0, start 2026-12-26T20:35:07, finish 2026-12-26T21:05:37 (0:30:30)
+exhaustive: total 138, executed 138, passed 138, failed 0, not executed 0, start 2026-12-26T21:09:12, finish 2026-12-26T22:57:21 (1:48:09)
+fuzz: total 41, executed 41, passed 41, failed 0, not executed 0, start 2026-12-26T22:57:22, finish 2026-12-26T23:14:20 (0:16:58)
+harness: total 1, executed 1, passed 1, failed 0, not executed 0, start 2026-12-26T23:14:21, finish 2026-12-26T23:25:28 (0:11:07)
+harness2: total 1, executed 1, passed 1, failed 0, not executed 0, start 2026-12-26T23:25:28, finish 2026-12-26T23:38:26 (0:12:58)
+persistent: not run
+emproto: not run
+checked: not run

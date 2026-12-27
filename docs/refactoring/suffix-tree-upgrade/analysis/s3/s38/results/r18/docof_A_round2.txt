@@ -1,0 +1,2 @@
+S36-DOCOF n=10000999 r=1000 median_ns=70.7 min_ns=70.6 max_ns=71.0 rounds=7 calls=1000000 allocated_bytes_per_round=0 sink=92263663395
+S36-DOCOF-VERDICT n=10000000 r=1000 median_ns=70.7 allocated=0 met

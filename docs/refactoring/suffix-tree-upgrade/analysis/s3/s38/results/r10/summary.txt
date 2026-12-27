@@ -1,0 +1,4 @@
+R10: dotnet build -c Release --no-incremental -p:NuGetAudit=false, from 2026-12-26T19:43:24Z to 2026-12-26T19:45:46Z (UTC), head f21a788ff
+SuffixTree.Esa.Bench:  0 Warning(s),  0 Error(s), Time Elapsed 00:00:25.50
+SuffixTree.Esa.Tests:  0 Warning(s),  0 Error(s), Time Elapsed 00:01:03.62
+SuffixTree.Esa:  0 Warning(s),  0 Error(s), Time Elapsed 00:00:52.60

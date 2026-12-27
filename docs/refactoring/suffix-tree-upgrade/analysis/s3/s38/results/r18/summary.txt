@@ -1,0 +1,4 @@
+DocumentOf by binary search (ns): S3.7 head 70.7 (min 67.5, max 70.8), this head 71.4 (min 68.5, max 72.1), ratio 1.010, null (second S3.7 run) ratio 0.956
+ListDocuments by the slice, ns per occurrence interval~10: S3.7 head 170.1 (min 161.0, max 184.0), this head 164.2 (min 164.2, max 167.4), ratio 0.965, null (second S3.7 run) ratio 1.062
+ListDocuments by the slice, ns per occurrence interval~1000: S3.7 head 40.3 (min 39.2, max 44.3), this head 39.8 (min 38.7, max 41.8), ratio 0.988, null (second S3.7 run) ratio 1.050
+ListDocuments by the slice, ns per occurrence interval~100000: S3.7 head 15.8 (min 15.3, max 15.9), this head 15.9 (min 15.8, max 15.9), ratio 1.006, null (second S3.7 run) ratio 0.994
