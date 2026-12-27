@@ -739,7 +739,7 @@
     "server": "Alignment",
     "methodId": "SequenceAligner.MultipleAlignMafft",
     "docPath": "docs/mcp/tools/alignment/multiple_align_mafft.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs#L503"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs#L559"
   },
   {
     "tool": "multiple_align_muscle",
