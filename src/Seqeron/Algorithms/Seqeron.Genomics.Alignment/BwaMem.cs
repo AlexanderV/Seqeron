@@ -1477,10 +1477,10 @@ public sealed partial class BwaMemIndex
         score >= opt.MinOutputScore && (secondary < 0 || (!isAlt && (secondary == int.MaxValue || !(score < primaryScore * opt.DropRatio))));
 }
 
-/// <summary>The introspective sort of <c>ksort.h</c> (<c>ks_introsort</c>: median-of-three quicksort, comb sort when the depth is exhausted, insertion sort of the small runs); it is not stable, so ties are ordered as in the reference.</summary>
+/// <summary>The introspective sort of <c>ksort.h</c> (<c>ks_introsort</c>: median-of-three quicksort, comb sort when the depth is exhausted, insertion sort of the small runs); it is not stable, so ties are ordered as in the reference. The one port of the library: the BWA ports sort arrays, the fermi-lite port (Annotation) sorts the span of its lists.</summary>
 internal static class BwaKsort
 {
-    internal static void IntroSort<T>(T[] a, int n, Func<T, T, bool> lt)
+    internal static void IntroSort<T>(Span<T> a, int n, Func<T, T, bool> lt)
     {
         if (n < 1) return;
         if (n == 2)
@@ -1551,13 +1551,13 @@ internal static class BwaKsort
         }
     }
 
-    private static void InsertSort<T>(T[] a, int s, int tEnd, Func<T, T, bool> lt)
+    private static void InsertSort<T>(Span<T> a, int s, int tEnd, Func<T, T, bool> lt)
     {
         for (int i = s + 1; i < tEnd; ++i)
             for (int j = i; j > s && lt(a[j], a[j - 1]); --j) (a[j], a[j - 1]) = (a[j - 1], a[j]);
     }
 
-    private static void CombSort<T>(T[] a, int start, int n, Func<T, T, bool> lt)
+    private static void CombSort<T>(Span<T> a, int start, int n, Func<T, T, bool> lt)
     {
         const double shrinkFactor = 1.2473309501039786540366528676643;
         bool doSwap;
@@ -1571,9 +1571,9 @@ internal static class BwaKsort
             }
 
             doSwap = false;
-            for (long i = start; i < start + n - gap; ++i)
+            for (int i = start; i < start + n - gap; ++i)
             {
-                long j = i + gap;
+                int j = i + (int)gap;
                 if (lt(a[j], a[i]))
                 {
                     (a[i], a[j]) = (a[j], a[i]);
