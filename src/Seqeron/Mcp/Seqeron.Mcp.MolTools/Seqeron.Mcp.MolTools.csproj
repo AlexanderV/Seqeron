@@ -33,4 +33,9 @@
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Annotation\Seqeron.Genomics.Annotation.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- one copy of the call-tool error filter (B16 F49), shared as in Seqeron.Mcp.Parsers (QUEUE R22) -->
+    <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
+  </ItemGroup>
+
 </Project>
