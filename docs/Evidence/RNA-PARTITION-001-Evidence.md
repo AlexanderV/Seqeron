@@ -199,6 +199,20 @@ ViennaRNA 2.7.2 sdist (`pip download viennarna==2.7.2 --no-binary :all:`): `src/
 (Vienna layout, `int` spans, special tri/tetra/hexaloop strings with ΔH and ΔG₃₇); `mkpar.py` (NNDB-precision parameter file); `pfcmp3.py` (cross-check above);
 `brute2.py` / `loops.py` / `ends.py` / `evcmp2.py` (single-structure and single-loop ViennaRNA partition functions via hard constraints `hc_add_from_db(db.replace('.', 'x'), CONSTRAINT_DB_DEFAULT | CONSTRAINT_DB_ENFORCE_BP)`).
 
+### 12. Parameter sets (request R21, 2026-12-30)
+
+- ViennaRNA 2.8.0 `params/params.c`: `get_scaled_exp_params` applies `SMOOTH` to the dangle, `mismatch_multi` and
+  `mismatch_exterior` gains and, with the default `pf_smooth = 1`, truncates nothing to whole dcal/mol
+  (`TRUNC_MAYBE`); `eval/exp_eval_hairpin.c` does not truncate the > 30 nt extrapolation. `params/io.c` `update_nst`
+  fills the int22 entries of an unknown base N with the maximum of ΔG and, separately, of ΔH; the library took the
+  maximum of the rescaled values, which differs away from 37 °C (fixed for parameter-file models, MFE included).
+- Committed oracle: `tools/review/oracles/B12/gen_parameter_pf_oracle.py` →
+  `TestData/RnaStructure/parameter_pf_oracle.jsonl.gz` (bundled 1999 file and the synthetic file, which has a non-zero
+  multiloop unpaired-base energy).
+- One-off parity figures with ViennaRNA's saved 1999 and 2004 files: see
+  `docs/algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md` §5.5 (scratch driver, not committed; no number of
+  the 2004 file is stored).
+
 ---
 
 ## References
@@ -218,4 +232,5 @@ ViennaRNA 2.7.2 sdist (`pip download viennarna==2.7.2 --no-binary :all:`): `src/
 - **2026-06-14**: Initial documentation (RNA-PARTITION-001).
 - **2026-06-16**: Validation session. Corrected the base-pair-probability evidence: the prior claim that the external decomposition suffices in the flat model is FALSE for nestable pairs; documented the McCaskill outside recursion `P[i,j] = Q^b·O/Z`, added exact probability datasets (E_bp=0 and −1) for all pairs incl. nested ones, and the per-base ≤1 invariant. Implementation was fixed to use the outside recursion (validation report RNA-PARTITION-001).
 - **2026-11-25**: B12 re-validation (Stage A PASS-WITH-NOTES, Stage B FAIL → fixed). The fixed-energy-per-pair model was replaced by the Turner 2004 McCaskill partition function (inside + outside recursion, `pf_scale`, ViennaRNA enthalpy-based temperature rescaling), the result type extended (ensemble free energy, unpaired probabilities, MFE structure / probability, diversity, centroid), `CalculateStructureProbability` evaluated in the exponent, GASCONST 1.98717; §8–§11 added, old fixed-model datasets and assumptions superseded.
+- **2026-12-30**: Parameter-set overloads (R21), §12.
 - **2026-12-15**: Audit round 2 WP-J. R1: inside (`FillPartitionInside`) and outside (`ComputeOutside`) multiloop split loops visit only splits with a non-zero operand (first non-zero column of ŴM1 / ŴM rows, last non-zero start of columns, first non-zero start of Ōwm / Ōv·e^(-Mclose) columns; every skipped term multiplied an exact zero, so the sums keep their order and value), the windowed engine shares them, and pairless input returns Z = 1 / G = 0 / P(unpaired) = 1 / region P = 1 without the n x n tables (poly-A n = 1500: 10.7 s -> 0.03 s; poly-A with 12 G/C, n = 1200: 2.9 s -> 0.23 s; dense random n = 600 1.3-1.4 s unchanged, windowed random n = 1500 W 80 L 40: 0.12 s unchanged). R2: optional trailing `CancellationToken` on `CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition`, `CalculateWindowedUnpairedProbabilities`, polled once per DP span / row in every pass.

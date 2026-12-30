@@ -4567,18 +4567,19 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_partition_function", Title = "RNA — Partition Function (McCaskill)", ReadOnly = true)]
-    [Description("McCaskill equilibrium partition function on the Turner 2004 model (ViennaRNA RNAfold -p, dangles d2): Z, ensemble free energy -RT ln Z, base-pair probabilities (pairs with probability >= minProbability), per-base unpaired probabilities, MFE structure and its Boltzmann probability, ensemble diversity (mean base-pair distance) and centroid structure. Temperature rescales every Turner parameter with its enthalpy; matrices are scaled per nucleotide (pf_scale) so long sequences do not overflow. T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("McCaskill equilibrium partition function (Turner 2004 by default, see model; ViennaRNA RNAfold -p, dangles d2): Z, ensemble free energy -RT ln Z, base-pair probabilities (pairs with probability >= minProbability), per-base unpaired probabilities, MFE structure and its Boltzmann probability, ensemble diversity (mean base-pair distance) and centroid structure. Temperature rescales every Turner parameter with its enthalpy; matrices are scaled per nucleotide (pf_scale) so long sequences do not overflow. T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaPartitionFunctionResult RnaPartitionFunction(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
-        [Description("Report only base pairs with probability >= this value (default 0.001; 0 lists every pair with P > 0).")] double minProbability = 0.001)
+        [Description("Report only base pairs with probability >= this value (default 0.001; 0 lists every pair with P > 0).")] double minProbability = 0.001,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (!(minProbability >= 0 && minProbability <= 1))
             throw new ArgumentOutOfRangeException(nameof(minProbability), "minProbability must be in [0,1].");
 
-        var r = RnaSecondaryStructure.CalculatePartitionFunction(rnaSequence, minLoopSize, temperature);
+        var r = RnaSecondaryStructure.CalculatePartitionFunction(rnaSequence, ParseEnergyModel(model), minLoopSize, temperature);
         var pairs = r.BasePairProbabilities
             .Where(kv => kv.Value >= minProbability)
             .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)
@@ -4599,25 +4600,27 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_region_accessibility", Title = "RNA — Region Accessibility (Unpaired Probability)", ReadOnly = true)]
-    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function, Turner 2004 by default, see model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaRegionAccessibilityResult RnaRegionAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("0-based inclusive index of the last nucleotide of the region.")] int windowEnd,
         [Description("Region length in nucleotides (>= 1; TargetScan uses 14).")] int windowLength,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
-        double p = RnaSecondaryStructure.CalculateRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature);
-        double g = RnaSecondaryStructure.CalculateRegionOpeningEnergy(rnaSequence, windowEnd, windowLength, minLoopSize, temperature);
+        var parameters = ParseEnergyModel(model);
+        double p = RnaSecondaryStructure.CalculateRegionUnpairedProbability(rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature);
+        double g = RnaSecondaryStructure.CalculateRegionOpeningEnergy(rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature);
         return new RnaRegionAccessibilityResult(
             windowEnd - windowLength + 1, windowEnd, windowLength, p,
             double.IsFinite(g) ? g : null, temperature);
     }
 
     [McpServerTool(Name = "rna_windowed_accessibility", Title = "RNA — Windowed Accessibility (RNAplfold)", ReadOnly = true)]
-    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold) on the Turner 2004 model: for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold), Turner 2004 by default (see model): for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaWindowedAccessibilityResult RnaWindowedAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Window size W >= 2 (RNAplfold -W; TargetScan 80).")] int windowSize = 80,
@@ -4625,7 +4628,8 @@ public class AnalysisTools
         [Description("Largest region length u (RNAplfold -u; 1 <= u <= W; TargetScan 14 within 20).")] int maxUnpairedLength = 14,
         [Description("Report only window-averaged base pairs with probability >= this value (default 0.01 like RNAplfold -c; 1 or more lists none at P < 1; 0 lists every pair with P > 0).")] double pairProbabilityCutoff = 0.01,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (maxUnpairedLength < 1)
@@ -4634,7 +4638,7 @@ public class AnalysisTools
             throw new ArgumentOutOfRangeException(nameof(pairProbabilityCutoff), "pairProbabilityCutoff must be >= 0.");
 
         var r = RnaSecondaryStructure.CalculateWindowedPartition(
-            rnaSequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
+            rnaSequence, ParseEnergyModel(model), windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
         var pairs = r.BasePairProbabilities
             .Where(kv => kv.Value >= pairProbabilityCutoff)
             .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)

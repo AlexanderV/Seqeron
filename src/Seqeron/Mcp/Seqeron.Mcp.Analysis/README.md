@@ -122,7 +122,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `longdust_score` | Computes the **longdust** score of a whole sequence x (Li & Li 2025, arXiv:2509.07357; lh3/longdust): S_L(x) = Σ_t log c_x(t)! − f(ℓ(x)/4^k… |
 | `mask_approximate_tandem_repeats` | Returns TRF's masked sequence (trf ... -m; TRF README: "every location that occurred in a tandem repeat changed to the letter 'N'"): every… |
 | `mask_low_complexity` | Mask low-complexity windows (DUST-driven) of a DNA sequence with a chosen character. |
-| `minimum_free_energy` | Zuker-style minimum free energy with Turner 2004 parameters (O(n³)). |
+| `minimum_free_energy` | Zuker-style minimum free energy with Turner 2004 parameters by default (see `model`) (O(n³)). |
 | `mismatch_coaxial_stacking` | Mismatch-mediated coaxial stacking energy: terminal mismatch + base + WC/GU bonus. |
 | `most_frequent_kmers` | Returns all k-mers tied for the maximum occurrence count; optional `canonical` (jellyfish count -C) / `acgtOnly`. |
 | `multibranch_loop_energy` | Free energy of an RNA multibranch loop (Turner 2004 affine model: offset + asymmetry + helix term + stacking + strain). |
@@ -147,10 +147,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_complement_base` | Returns the RNA complement of a single base (Biopython `complement_rna`): A↔U, G↔C, T→A, IUPAC ambiguity codes complemented. |
 | `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
 | `rna_mfe_structure` | Minimum-free-energy RNA secondary structure (RNAfold counterpart). |
-| `rna_partition_function` | McCaskill equilibrium partition function of an RNA on the Turner 2004 model (ViennaRNA `RNAfold -p` counterpart). |
+| `rna_partition_function` | McCaskill equilibrium partition function of an RNA (Turner 2004 by default; ViennaRNA `RNAfold -p` counterpart). |
 | `rna_pseudoknot_structure` | MFE RNA structure that may contain canonical H-type pseudoknots (pknotsRG class). |
 | `rna_region_accessibility` | Probability that a contiguous RNA region is entirely unpaired in the equilibrium ensemble (structural accessibility), with its opening energy. |
-| `rna_structure_energy` | Turner 2004 free energy of a given RNA secondary structure (RNAeval counterpart). |
+| `rna_structure_energy` | Nearest-neighbour free energy (Turner 2004 by default, see `model`) of a given RNA secondary structure (RNAeval counterpart). |
 | `rna_structure_probability` | Boltzmann probability of one RNA structure within its equilibrium ensemble. |
 | `rna_to_dot_bracket` | Render a base-pair set as dot-bracket(-letter) notation. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
