@@ -40,6 +40,13 @@ public static partial class SequenceAssembler
     internal static SpadesPathExtendOptions SpadesMetaPathExtendOptions() => SpadesMetaPathExtend(preliminary: false);
 
     /// <summary>The engine values of <c>meta_mode.info</c> for the main (<paramref name="preliminary"/> false) and the <c>preliminary_simp</c> configuration.</summary>
+    private static SpadesConfig SpadesMetaPlasmidConfig(SpadesSimplificationOptions options)
+    {
+        // metaviral_mode.info subspecies_br: max_bulge_length_coefficient 30, max_coverage 1e6, max_relative_coverage 15, max_delta 45, max_relative_delta 0.2, min_identity 0.7 (two_step_rr false: no preliminary stage)
+        var subspecies = new SpadesConfig(30.0, 100, 1000000.0, 15.0, 45, 0.2, 1000, 3000, false, -1.0, true, options with { BulgeMinIdentity = 0.7 });
+        return SpadesMetaConfig(options, preliminary: false) with { SubspeciesBulge = subspecies, Preliminary = null };
+    }
+
     private static SpadesConfig SpadesMetaConfig(SpadesSimplificationOptions options, bool preliminary)
     {
         // br: max_coverage 1e6, max_relative_coverage 5 (preliminary 0.5), max_delta 10, max_relative_delta 0.1; the other values are those of simplification.info
@@ -84,7 +91,7 @@ public static partial class SequenceAssembler
 
     /// <summary>The BayesHammer options of <paramref name="mode"/>: <c>spades.py</c> sets <c>count_filter_singletons</c> for <c>--meta</c> (<c>options_parser.py</c>).</summary>
     private static BayesHammerOptions? SpadesHammerOptionsFor(SpadesAssemblyMode mode, BayesHammerOptions? options)
-        => mode == SpadesAssemblyMode.Meta ? (options ?? new BayesHammerOptions()) with { FilterSingletons = true } : options;
+        => mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? (options ?? new BayesHammerOptions()) with { FilterSingletons = true } : options;
 
     /// <summary>
     /// The input restrictions of <c>spades.py --meta</c> / <c>MetaCompatibleLibraries</c>: exactly one paired-end library (its own single reads included), optionally one PacBio or Nanopore library;

@@ -92,6 +92,27 @@ public class SequenceAssembler_SpadesViralModes_F4400_Tests
         Assert.That(Canon(result.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "scaffolds"))), "scaffolds.fasta");
     }
 
+    private static readonly JsonElement[] Plasmid = OracleData.ReadRows("spades_f4440_metaplasmid_real.jsonl").ToArray();
+
+    private static IEnumerable<TestCaseData> PlasmidCases()
+        => Plasmid.Select(r => r.GetProperty("name").GetString()!).Select(n => new TestCaseData(n).SetName($"RealMetaExtrachromosomal_{n}"));
+
+    /// <summary>before_rr.fasta and every record of contigs.fasta (names: number, length, coverage, component, cutoff and type) of <c>--metaplasmid</c> / <c>--metaviral</c>.</summary>
+    [TestCaseSource(nameof(PlasmidCases))]
+    public void ContigRecords_EqualRealMetaPlasmidAndMetaViralSpades(string name)
+    {
+        var row = Plasmid.Single(r => r.GetProperty("name").GetString() == name);
+        var (reads, libraries) = Dataset(row);
+        var expectedK = row.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
+        int[]? kSizes = row.TryGetProperty("k", out var k) ? k.EnumerateArray().Select(x => x.GetInt32()).ToArray() : null;
+        var result = AssembleDeBruijnSpadesMetaPlasmid(reads, libraries, kSizes, viral: row.GetProperty("mode").GetString() == "metaviral");
+        Assert.That(result.KSizes, Is.EqualTo(expectedK), "K values");
+        Assert.That(Canon(result.BeforeRepeatResolution), Is.EqualTo(Canon(Strings(row, "before_rr"))), "before_rr.fasta");
+        string Record(string recordName, string sequence) => recordName + " " + Canon(new[] { sequence })[0];
+        var expected = row.GetProperty("records").EnumerateArray().Select(x => Record(x[0].GetString()!, x[1].GetString()!)).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        Assert.That(result.Contigs.Select(c => Record(c.Name, c.Sequence)).OrderBy(x => x, StringComparer.Ordinal).ToList(), Is.EqualTo(expected), "contigs.fasta");
+    }
+
     [TestCase(100, new[] { 21, 33, 45, 55 })]
     [TestCase(150, new[] { 21, 33, 45, 55, 77 })]
     [TestCase(250, new[] { 21, 33, 45, 55, 77, 99, 127 })]

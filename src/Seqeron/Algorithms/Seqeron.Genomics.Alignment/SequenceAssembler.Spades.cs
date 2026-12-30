@@ -20,7 +20,8 @@ public sealed record SpadesSimplificationOptions
     public static SpadesSimplificationOptions ForMode(SpadesAssemblyMode mode, bool careful = false)
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown assembly mode.");
-        if (mode == SpadesAssemblyMode.Meta) return SequenceAssembler.SpadesMetaSimplification();
+        if (mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid) return SequenceAssembler.SpadesMetaSimplification();
+        if (mode == SpadesAssemblyMode.MetaViral) return SequenceAssembler.SpadesMetaSimplification() with { SubspeciesBulgeRemover = true };
         if (mode == SpadesAssemblyMode.Rna) return SequenceAssembler.SpadesRnaSimplification();
         if (mode == SpadesAssemblyMode.RnaViral) return SequenceAssembler.SpadesRnaViralSimplification();
         if (mode == SpadesAssemblyMode.Moleculo) return SequenceAssembler.SpadesMoleculoSimplification(careful);
@@ -297,10 +298,10 @@ public static partial class SequenceAssembler
         bool correct = mismatchCorrection ?? careful;
         if (correct && mode == SpadesAssemblyMode.Isolate)
             throw new ArgumentException("spades.py: you cannot specify --mismatch-correction or --careful in isolate mode (isolate_mode.info already is careful_mode.info).", nameof(mismatchCorrection));
-        if (correct && mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral)
+        if (correct && mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(mismatchCorrection));
 
-        if (disableRepeatResolution)
+        if (disableRepeatResolution && !IsSpadesMetaPlasmid(mode))
         {
             var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff);
             if (!correct || core.Run == null) return core.Result;
@@ -314,7 +315,7 @@ public static partial class SequenceAssembler
         if (reads == null || reads.Count == 0)
             return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
 
-        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff);
+        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff, disableRepeatResolution: disableRepeatResolution);
         var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
             ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
         if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran
@@ -371,7 +372,7 @@ public static partial class SequenceAssembler
             careful = true;
         }
 
-        if (mode == SpadesAssemblyMode.Meta)
+        if (mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
             ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff);
         if (mode == SpadesAssemblyMode.RnaViral)
             ValidateSpadesRnaViral(careful, coverageCutoff);
@@ -578,7 +579,7 @@ public static partial class SequenceAssembler
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
             // uneven_depth (--sc, mode mda): the threshold finder works on the graph (below); no coverage model, estimated mean and trusted bound stay 0
             // --meta: GenomicInfoFiller is not part of the pipeline (bounds and mean stay 0)
-            if (mode is not (SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral) && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
+            if (mode is not (SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral) && (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold))
             {
                 var histogram = BuildSpadesHistogram(counts);
                 var fit = FitSpadesKmerCoverageModel(histogram, 0.05, 0.999, options.UseCoverageThreshold,
@@ -601,7 +602,7 @@ public static partial class SequenceAssembler
             var gapCloserK = gapCloser is { } && gapCloserEnabledK ? gapCloser : null;
             int? earlyBound = options.EarlyTipClipper && !gapCloserEnabledK ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             graph = SpadesGraph.Build(kSizes[i], counts, trustedContigs is { Count: > 0 } ? contigs.Concat(trustedContigs).ToList() : contigs, earlyBound,
-                options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0, mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral ? SpadesMetaFlankRange : SpadesFlankRange, mode is SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral);   // IsRNAPipeline
+                options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex ? options.KmerIndexSegments : 0, mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? SpadesMetaFlankRange : SpadesFlankRange, mode is SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral);   // IsRNAPipeline
             if (mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Rna && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             var current = graph;
             Action? preliminaryRepeatResolution = mode == SpadesAssemblyMode.Meta && last && firstPhase != null
@@ -716,6 +717,7 @@ public static partial class SequenceAssembler
             // isolate_mode.info = careful_mode.info (+ `mode isolate`, which changes nothing in the stages ported here: F1393)
             if (mode == SpadesAssemblyMode.Isolate) careful = true;
             if (mode == SpadesAssemblyMode.Meta) return SpadesMetaConfig(options, preliminary: false);
+            if (SequenceAssembler.IsSpadesMetaPlasmid(mode)) return SpadesMetaPlasmidConfig(options);
             if (mode == SpadesAssemblyMode.Rna) return SpadesRnaConfig(options);
             if (mode == SpadesAssemblyMode.RnaViral) return SpadesRnaViralConfig(options);
             if (mode == SpadesAssemblyMode.Moleculo) return SpadesMoleculoConfig(careful, options);
@@ -1424,6 +1426,11 @@ public static partial class SequenceAssembler
             int c = Conj(e);
             _edgeIndex?.HandleDelete(e);
             if (c != e) _edgeIndex?.HandleDelete(c);
+            foreach (var observer in Observers)
+            {
+                observer.Delete(e);
+                if (c != e) observer.Delete(c);
+            }
             foreach (var q in _queues)
             {
                 q.HandleDelete(e);
@@ -1545,6 +1552,12 @@ public static partial class SequenceAssembler
             var toDelete = new List<int> { path[0] };
             for (int i = 1; i < path.Count; i++)
                 if (!toDelete.Contains(Conj(path[i]))) toDelete.Add(path[i]);
+            foreach (var observer in Observers)        // FireMerge precedes the deletions
+            {
+                observer.Merge(path, n);
+                if (Conj(n) != n) observer.Merge(conjPath, Conj(n));
+            }
+
             foreach (int e in toDelete) FireDelete(e);
             FireAdd(n);
             _mergeObserver?.Invoke(path, n);
@@ -2486,7 +2499,7 @@ public static partial class SequenceAssembler
             // --meta: final_br of meta_mode.info, main_iteration_only
             var finalBr = cfg.Options.FinalBulgeRemover && (!cfg.Meta || mainIteration) ? Track(NewBulgeRemover(cfg.FinalBulge ?? finalConfig)) : null;
             // --rnaviral: subspecies_br of rnaviral_mode.info, main_iteration_only
-            var subspeciesBr = cfg.Options.SubspeciesBulgeRemover && (!cfg.RnaViral || mainIteration) ? Track(NewBulgeRemover(cfg.SubspeciesBulge ?? plain)) : null;
+            var subspeciesBr = cfg.Options.SubspeciesBulgeRemover && (!cfg.Meta || mainIteration) ? Track(NewBulgeRemover(cfg.SubspeciesBulge ?? plain)) : null;
             var lcer = cfg.Options.LowCoverageEdgeRemover && rl > k
                 ? Track(NewLowCoverageEdgeRemover(cfg.Options.LowCoverageEdgeThreshold * (rl - k) / rl))
                 : null;

@@ -73,7 +73,7 @@ public sealed record SpadesPairInfoOptions
         {
             SpadesAssemblyMode.SingleCell => new SpadesPairInfoOptions { RawFilterThreshold = 0 },
             // meta_mode.info: raw_filter_threshold 1, min_edge_length_for_is_count 900; PairInfoCount takes no N50 bound in a metagenomic pipeline
-            SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral => new SpadesPairInfoOptions { RawFilterThreshold = 1, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesMetaPairInfoMinEdgeLength, BoundByN50 = false },
+            SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral => new SpadesPairInfoOptions { RawFilterThreshold = 1, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesMetaPairInfoMinEdgeLength, BoundByN50 = false },
             // rna_mode.info: raw_filter_threshold 0, min_edge_length_for_is_count 500, calculate_coverage_for_each_lib
             SpadesAssemblyMode.Rna => new SpadesPairInfoOptions { RawFilterThreshold = 0, MinEdgeLengthForInsertSize = SequenceAssembler.SpadesRnaPairInfoMinEdgeLength, LibraryStrandCoverage = true, RnaAlignment = true },
             _ => new SpadesPairInfoOptions(),

@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// The assembly mode of <c>spades.py</c> that selects the extra config files of <c>spades_iteration_stage.py</c> (<c>mode_config_mapping</c>): <c>--sc</c> adds <c>mda_mode.info</c>, <c>--isolate</c> adds <c>isolate_mode.info</c>
-/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--bio</c>, <c>--corona</c>, <c>--metaviral</c>, <c>--metaplasmid</c>) are not ported.
+/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--bio</c>, <c>--corona</c>) are not ported.
 /// </summary>
 public enum SpadesAssemblyMode
 {
@@ -38,6 +38,13 @@ public enum SpadesAssemblyMode
     /// complex bulge remover, hidden EC remover) and its <c>pe</c> parameters with the long-edge paired-end extender; k list 21,33,45,55 (77, 99, 127 by read length); <c>--only-assembler</c>.
     /// The result is that of the assembly stages: the TruSeq post-processing of <c>spades.py</c> 3.15.5 cannot run (it needs a file no stage writes).</summary>
     Moleculo = 7,
+
+    /// <summary><c>--metaplasmid</c> (metaplasmidSPAdes): the metaSPAdes configuration with <c>plasmid_mode.info</c> and <c>metaplasmid_mode.info</c>; circular sequences collected while the coverage cutoff rises
+    /// (<see cref="SequenceAssembler.AssembleDeBruijnSpadesMetaPlasmid"/>, which also returns the records and their names).</summary>
+    MetaPlasmid = 8,
+
+    /// <summary><c>--metaviral</c> (metaviralSPAdes): as <see cref="MetaPlasmid"/> with <c>metaviral_mode.info</c> (<c>subspecies_br</c> at <c>min_identity</c> 0.7, linear and linear-with-repeat sequences).</summary>
+    MetaViral = 9,
 }
 
 /// <summary>The <c>--cov-cutoff</c> option of <c>spades.py</c>: <c>off</c> (default), <c>auto</c> (the low threshold of the k-mer coverage model) or a positive coverage value.</summary>
@@ -204,7 +211,7 @@ public static partial class SequenceAssembler
         {
             SpadesAssemblyMode.Rna => SpadesRnaAutoKSizes(SpadesRnaReadLength(reads, libraries)),
             SpadesAssemblyMode.RnaViral => SpadesRnaViralAutoKSizes(SpadesRnaReadLength(reads, libraries)),
-            SpadesAssemblyMode.Plasmid => SpadesPlasmidAutoKSizes(readLength),
+            SpadesAssemblyMode.Plasmid or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral => SpadesPlasmidAutoKSizes(readLength),
             SpadesAssemblyMode.Moleculo => SpadesMoleculoAutoKSizes(readLength),
             _ => SpadesAutoKSizes(readLength, mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Meta),
         };
