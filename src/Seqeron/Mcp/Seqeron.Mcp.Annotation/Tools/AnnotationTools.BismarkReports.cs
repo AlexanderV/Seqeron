@@ -43,7 +43,7 @@ public partial class AnnotationTools
 {
     private static EpigeneticsAnalyzer.BisulfiteStrand ParseBismarkStrand(string strand)
     {
-        if (!Enum.TryParse<EpigeneticsAnalyzer.BisulfiteStrand>(strand, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || int.TryParse(strand, out _))
+        if (!TryParseEnum<EpigeneticsAnalyzer.BisulfiteStrand>(strand, out var parsed))
             throw new ArgumentException($"Unknown Bismark strand '{strand}': use OT, OB, CTOT or CTOB", nameof(strand));
         return parsed;
     }

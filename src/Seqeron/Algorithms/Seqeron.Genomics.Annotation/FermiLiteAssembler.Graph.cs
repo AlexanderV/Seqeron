@@ -218,16 +218,16 @@ public static partial class FermiLiteAssembler
         VDel(g, p);
     }
 
-    private static void RevComp6(byte[] s, int l)
+    private static void RevComp6(Span<byte> s)
     {
-        Array.Reverse(s, 0, l);
-        for (int i = 0; i < l; ++i)
+        s.Reverse();
+        for (int i = 0; i < s.Length; ++i)
             s[i] = (byte)Comp(s[i]);
     }
 
     private static void VFlip(Mag g, MagV p)
     {
-        RevComp6(p.Seq, p.Len);
+        RevComp6(p.Seq.AsSpan(0, p.Len));
         Array.Reverse(p.Cov, 0, p.Len);
         (p.K[0], p.K[1]) = (p.K[1], p.K[0]);
         (p.Nei[0], p.Nei[1]) = (p.Nei[1], p.Nei[0]);
@@ -484,7 +484,7 @@ public static partial class FermiLiteAssembler
 
                 if (dir[j] != 0)
                 {
-                    RevComp6(seq[j], l[j]);
+                    RevComp6(seq[j].AsSpan(0, l[j]));
                     Array.Reverse(cov, 0, l[j]);
                 }
 

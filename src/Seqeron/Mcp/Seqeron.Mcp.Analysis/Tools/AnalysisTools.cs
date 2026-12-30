@@ -3755,24 +3755,9 @@ public class AnalysisTools
     private const string Iupred2aDirectoryDescription =
         "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable " + Iupred2aDataVariable + ".";
 
-    private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory)
-    {
-        string? directory = string.IsNullOrWhiteSpace(parametersDirectory)
-            ? Environment.GetEnvironmentVariable(Iupred2aDataVariable)
-            : parametersDirectory;
-        if (string.IsNullOrWhiteSpace(directory))
-            throw new ArgumentException(
-                "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set " +
-                Iupred2aDataVariable + " on the server.", nameof(parametersDirectory));
-        try
-        {
-            return DisorderPredictor.Iupred2aParameters.LoadFromDirectory(directory);
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            throw new ArgumentException($"IUPred2A parameter tables not found under '{directory}': {e.Message}", nameof(parametersDirectory), e);
-        }
-    }
+    private static DisorderPredictor.Iupred2aParameters LoadIupred2a(string? parametersDirectory) =>
+        LoadWithDirectory(parametersDirectory, Iupred2aDataVariable, "The IUPred2A parameter tables", nameof(parametersDirectory),
+            DisorderPredictor.Iupred2aParameters.LoadFromDirectory);
 
     [McpServerTool(Name = "predict_iupred2_long", Title = "Disorder — IUPred2 Long", ReadOnly = true)]
     [Description("IUPred2 (long) per-residue disorder probability (energy estimation, IUPred2A iupred2a_lib). Needs the caller's licensed IUPred2A parameter tables.")]

@@ -674,18 +674,11 @@ public static partial class FermiLiteAssembler
         a.A[0].Clear();
         a.A[1].Clear();
         a.Nei.Clear();
-        RevComp6(s);
+        RevComp6(CollectionsMarshal.AsSpan(s));
         cov.Reverse();
         nReads += UnitigUnidir(a, s, cov, s.Count - seedLen, intv0.B, ref end[1], out _);
         CopyNei(nei[1], a.Nei);
         return 0;
-    }
-
-    private static void RevComp6(List<byte> s)
-    {
-        s.Reverse();
-        for (int i = 0; i < s.Count; ++i)
-            s[i] = (byte)Comp(s[i]);
     }
 
     // fml_fmi2mag_core with one thread: walks the reads in the order of the BWT rows scrambled by a prime and builds a unitig from each unused one.
