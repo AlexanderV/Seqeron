@@ -579,6 +579,23 @@ Opt-in values of `SpadesAssemblyMode` (MCP `mode`): `RnaViral` (`rnaviral`), `Mo
 
 **Verification** (before_rr, contigs, scaffolds or records equal to the binary): `tools/review/oracles/B10/spades_{rnaviral,moleculo,metaplasmid}_real.py`, frozen rows `spades_f4400_rnaviral_real`, `spades_f4420_moleculo_real`, `spades_f4440_metaplasmid_real`; held-out sweeps in the Evidence file.
 
+### 5.3.4e HMM-guided assembly: `--custom-hmms`, `--corona`, `--bio` (B10 F4500-F4507)
+
+`AssembleDeBruijnSpadesHmm(reads, libraries, matcher, …)` (MCP `assemble_spades_hmm`) is the assembly of a mode followed by the SPAdes `domain_graph_construction` stage over its final paths ("exSPAnder paths"); `AnalyzeSpadesDomains` runs the stage on an existing path-extension result. Source: `projects/spades/{pipeline,domain_matcher,domain_graph_construction,domain_graph,restricted_edges_filling}.cpp`, `common/hmm/hmmmatcher.cpp` (v3.15.5, read as text).
+
+| `spades.py` | Port |
+|---|---|
+| `--custom-hmms` | any mode + `SpadesDomainOptions.Default` |
+| `--corona` | `SpadesAssemblyMode.RnaViral` + the coronaSPAdes profiles |
+| `--bio` | `SpadesAssemblyMode.Meta` + `SpadesDomainOptions.Bio` (`component_size_part` 1, `set_copynumber`, `start_only_from_tips`) |
+
+- **Profile search** (`ISpadesDomainMatcher`, implemented in Analysis by `Plan7SpadesDomainMatcher` on `Plan7ProfileHmm.HmmSearch`): paths broken at gaps, both strands, three frames (`aa::translate`: stops are `X`), `--cut_ga` (a model without GA line: thresholds 0), F1 0.02, F2 0.001, F3 = F2, Z = domZ = 3 × broken scaffolds; alignments with `hmm_to - hmm_from < LENG / 10` are skipped. No profile data is embedded.
+- **Domain graph**: a vertex per alignment threaded through the graph; strong edges between consecutive domains of one scaffold (only the non-canonical path of a pair is walked), weak edges over graph paths of at most 4000 bases between domains near contig ends.
+- **Outputs**: `gene_clusters.fasta`, `hmm_statistics.txt`, `domain_graph.dot` (`bgc_in_gfa/*.gfa` dumps are not written).
+- **Reference behaviour reproduced**: (1) `DomainGraph::PathToSequence` calls `LAGapAnalyzer::FixGap` and discards the result, so non-adjacent edges are always joined with a k-base overlap; (2) `--bio` restricted edges never act: `DomainMatcher` writes `restricted_edges.fasta` to the K directory, `RestrictedEdgesFilling` reads `temp_anti/restricted_edges.fasta`; (3) with `--metaplasmid` the last resolution runs on the emptied graph and nothing is matched.
+- **Not ported**: `.aa` / `.fa` / `.fna` query files (single-sequence models, `HMMSequenceBuilder`) and nucleotide profiles; the matcher does not carry the random generator across targets (the reference sets `do_reseeding FALSE`).
+- **Path and edge numbers**: the `path_frame_n` vertex names use this port's path ids. In 2 of 110 held-out `--corona` / `--custom-hmms` datasets of the first sweep two edge ids of the `--rnaviral` graph are exchanged; only the `Edge order` text differs.
+
 ### 5.3.5 SPAdes BayesHammer read error correction (R8-WP3, F750-F754)
 
 `CorrectReadsBayesHammer(reads, qualities, options)` (single reads) and `CorrectReadsBayesHammer(left, leftQ, right, rightQ, singles, singleQ, options)` (paired library) in `SequenceAssembler.BayesHammer.cs`; `AssembleDeBruijnSpadesCorrected` = BayesHammer then `AssembleDeBruijnSpades`; MCP `correct_reads_bayes_hammer` and the `bayesHammer` parameter of `assemble_de_bruijn_spades`. Source: Nikolenko, Korobeynikov, Alekseyev 2013 (BMC Genomics 14 Suppl 1:S7) and ablab/spades tag v3.15.5 `assembler/src/projects/hammer/{main,kmer_data,hamcluster,kmer_cluster,expander,read_corrector,hammer_tools,config_struct_hammer}.cpp`, `kmer_stat.hpp`, `valid_kmer_generator.hpp`, `common/adt/concurrent_dsu.{hpp,cpp}`, `common/io/reads/{read,ireadstream,read_processor}.hpp`, `common/pipeline/library.hpp`, `configs/hammer/config.info`, `src/spades_pipeline/{stages/error_correction_stage.py,options_parser.py}` (read as text, nothing compiled).

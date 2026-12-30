@@ -1,0 +1,222 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_spades_hmm",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpadesHmm",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDomains.cs",
+  "description": "SPAdes assembly followed by the HMM-guided gene-cluster stage (spades.py --custom-hmms / --corona / --bio): gene_clusters, hmm_statistics and domain graph from the profiles you supply.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1,
+        "description": "Reads of one library: consecutive mates when insertSize is given, unpaired otherwise"
+      },
+      "hmmText": {
+        "type": "string",
+        "description": "HMMER3 ASCII profiles (amino acids, calibrated), each ending with //",
+        "minLength": 1
+      },
+      "insertSize": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Insert size of the paired library",
+        "default": null,
+        "exclusiveMinimum": 0
+      },
+      "hmmMode": {
+        "type": "string",
+        "description": "--custom-hmms, --corona or --bio",
+        "enum": [
+          "custom",
+          "corona",
+          "bio"
+        ],
+        "default": "custom"
+      },
+      "assemblyMode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Assembly mode for hmmMode custom: default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna",
+        "default": null
+      },
+      "kSizes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "default": null,
+        "description": "Odd k sizes; default as spades.py for the mode"
+      },
+      "careful": {
+        "type": "boolean",
+        "description": "spades.py --careful",
+        "default": false
+      }
+    },
+    "required": [
+      "reads",
+      "hmmText"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "scaffolds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "geneClusters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "cluster": {
+              "type": "integer"
+            },
+            "candidate": {
+              "type": "integer"
+            },
+            "domains": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "name",
+            "sequence",
+            "cluster",
+            "candidate",
+            "domains"
+          ]
+        }
+      },
+      "hmmStatistics": {
+        "type": "string"
+      },
+      "domainGraphDot": {
+        "type": "string"
+      },
+      "matches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contig": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "contig",
+            "model",
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "contigs",
+      "scaffolds",
+      "geneClusters",
+      "hmmStatistics",
+      "domainGraphDot",
+      "matches"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "At least one read is required"
+    },
+    {
+      "code": 1002,
+      "message": "Profile text cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "insertSize must be positive and paired reads must come as consecutive mates"
+    },
+    {
+      "code": 1004,
+      "message": "hmmMode must be 'custom', 'corona' or 'bio'"
+    },
+    {
+      "code": 1005,
+      "message": "assemblyMode applies to hmmMode custom only"
+    },
+    {
+      "code": 1006,
+      "message": "assemblyMode must be default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna"
+    },
+    {
+      "code": 1007,
+      "message": "The text is not a valid HMMER3 amino-acid profile, or a refusal of the assembly (as spades.py)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "coronaSPAdes-style gene clusters from paired reads",
+      "input": {
+        "reads": [
+          "ACGT...",
+          "TTGC..."
+        ],
+        "hmmText": "HMMER3/f [3.4 | Aug 2023]\nNAME  domX\n...\n//\n",
+        "insertSize": 300,
+        "hmmMode": "corona"
+      },
+      "output": {
+        "contigs": [],
+        "scaffolds": [],
+        "geneClusters": [
+          {
+            "name": "NODE_1_length_1500_cluster_1_candidate_1_domains_3",
+            "sequence": "ACGT...",
+            "cluster": 1,
+            "candidate": 1,
+            "domains": 3
+          }
+        ],
+        "hmmStatistics": "domX - \n...",
+        "domainGraphDot": "digraph domain_graph {\n...\n}",
+        "matches": []
+      }
+    }
+  ]
+}

@@ -701,7 +701,7 @@ public static partial class SequenceAssembler
                 : SpadesMetaPlasmid(reads ?? Array.Empty<string>(), kSizes, libraries, options, contigLibraries, mode, careful, coverageCutoff);
             var records = metaPlasmid.Assembly.Contigs.Select(c => new SpadesPathExtendPath(Array.Empty<int>(), Array.Empty<int>(), c.Sequence, c.Coverage) { Name = c.Name }).ToList();
             var pairInfo = metaPlasmid.PairInfo ?? new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>()) { Mode = mode };
-            return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(pairInfo, Array.Empty<SpadesLibraryDistances>()), records, records);
+            return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(pairInfo, Array.Empty<SpadesLibraryDistances>()), records, records) { DomainPaths = metaPlasmid.Assembly.DomainPaths };
         }
 
         if (disableRepeatResolution)

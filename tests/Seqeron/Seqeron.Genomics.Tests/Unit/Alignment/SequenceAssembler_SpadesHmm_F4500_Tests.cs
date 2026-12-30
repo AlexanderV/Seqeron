@@ -40,31 +40,90 @@ public class SequenceAssembler_SpadesHmm_F4500_Tests
     private static List<string> Canon(IEnumerable<string> contigs)
         => contigs.Select(s => string.CompareOrdinal(s, Rc(s)) <= 0 ? s : Rc(s)).OrderBy(x => x, StringComparer.Ordinal).ToList();
 
-    private static string Lengths(IEnumerable<string> c) => string.Join(",", c.Select(x => x.Length).Take(12));
-
     [TestCaseSource(nameof(Cases))]
     public void Outputs_EqualRealSpades(string name)
     {
         var row = Rows.Single(r => r.GetProperty("name").GetString() == name);
         var (reads, libraries) = Dataset(row);
-        var matcher = Plan7SpadesDomainMatcher.FromTexts(new[] { row.GetProperty("models").GetString()! });
+        // one text, or (sweeps with the installed model files) one text per file in the order the reference read the directory
+        var models = row.GetProperty("models");
+        var matcher = Plan7SpadesDomainMatcher.FromTexts(models.ValueKind == JsonValueKind.Array ? Strings(row, "models") : new List<string> { models.GetString()! });
         var (mode, options) = row.GetProperty("mode").GetString() switch
         {
             "corona" => (SpadesAssemblyMode.RnaViral, SpadesDomainOptions.Default),
             "bio" => (SpadesAssemblyMode.Meta, SpadesDomainOptions.Bio),
+            "meta" => (SpadesAssemblyMode.Meta, SpadesDomainOptions.Default),
+            "sc" => (SpadesAssemblyMode.SingleCell, SpadesDomainOptions.Default),
+            "isolate" => (SpadesAssemblyMode.Isolate, SpadesDomainOptions.Default),
+            "plasmid" => (SpadesAssemblyMode.Plasmid, SpadesDomainOptions.Default),
+            "metaplasmid" => (SpadesAssemblyMode.MetaPlasmid, SpadesDomainOptions.Default),
+            "rna" => (SpadesAssemblyMode.Rna, SpadesDomainOptions.Default),
             _ => (SpadesAssemblyMode.Default, SpadesDomainOptions.Default),
         };
         var result = AssembleDeBruijnSpadesHmm(reads, libraries, matcher, mode: mode, domainOptions: options);
         var real = row.GetProperty("clusters").EnumerateArray().Select(c => (Name: c[0].GetString()!, Sequence: c[1].GetString()!)).ToList();
 
-        TestContext.Out.WriteLine($"contigs ours {Lengths(result.Assembly.Contigs.Select(c => c.Sequence))} real {Lengths(Strings(row, "contigs"))}");
         Assert.Multiple(() =>
         {
-            Assert.That(Canon(result.Assembly.Contigs.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "contigs"))), "contigs.fasta");
-            Assert.That(Canon(result.Assembly.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "scaffolds"))), "scaffolds.fasta");
+            if (mode is not (SpadesAssemblyMode.Rna or SpadesAssemblyMode.MetaPlasmid))        // other output files in those modes
+            {
+                Assert.That(Canon(result.Assembly.Contigs.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "contigs"))), "raw_contigs.fasta");
+                Assert.That(Canon(result.Assembly.Scaffolds.Select(c => c.Sequence)), Is.EqualTo(Canon(Strings(row, "scaffolds"))), "raw_scaffolds.fasta");
+            }
+
             Assert.That(result.Domains.HmmStatistics, Is.EqualTo(row.GetProperty("statistics").GetString()), "hmm_statistics.txt");
             Assert.That(result.Domains.GeneClusters.Select(c => (c.Name, c.Sequence)).ToList(), Is.EqualTo(real), "gene_clusters.fasta");
             Assert.That(DotLines(result.Domains.DomainGraphDot), Is.EqualTo(DotLines(row.GetProperty("dot").GetString()!)), "domain_graph.dot");
+        });
+    }
+
+    [Test]
+    public void Translate_IsAaTranslate_StopsAreXAndNonAcgtReadsAsA()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(SpadesTranslate("ATGGCCTAATGGTAG", 0), Is.EqualTo("MAXWX"));
+            Assert.That(SpadesTranslate("ATGGCCTAATGGTAG", 1), Is.EqualTo("WPNG"));
+            Assert.That(SpadesTranslate("NTG", 0), Is.EqualTo("M"));
+            Assert.That(SpadesTranslate("AT", 2), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Matcher_ReadsFilesAndDirectoriesAsTheReference_AndRefusesEmptyInput()
+    {
+        string text = Rows[0].GetProperty("models").GetString()!;
+        var fromText = Plan7SpadesDomainMatcher.FromTexts(new[] { text });
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            using (var gz = new System.IO.Compression.GZipStream(File.Create(Path.Combine(dir, "a.hmm.gz")), System.IO.Compression.CompressionLevel.Fastest))
+            using (var writer = new StreamWriter(gz))
+                writer.Write(text);
+            File.WriteAllText(Path.Combine(dir, "notes.txt"), "ignored");
+            Assert.That(Plan7SpadesDomainMatcher.FromPath(dir).Models, Is.EqualTo(fromText.Models));
+            Assert.That(() => Plan7SpadesDomainMatcher.FromPath(Path.Combine(dir, "notes.txt")), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => Plan7SpadesDomainMatcher.FromPath(Path.Combine(dir, "missing.hmm")), NUnit.Framework.Throws.InstanceOf<FileNotFoundException>());
+            Assert.That(() => Plan7SpadesDomainMatcher.FromTexts(new[] { "" }), NUnit.Framework.Throws.ArgumentException);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public void NoReads_GivesEmptyOutputs_AndBadOptionsAreRefused()
+    {
+        var matcher = Plan7SpadesDomainMatcher.FromTexts(new[] { Rows[0].GetProperty("models").GetString()! });
+        var empty = AssembleDeBruijnSpadesHmm(Array.Empty<string>(), new List<SpadesPairedLibrary>(), matcher);
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.Domains.GeneClusters, Is.Empty);
+            Assert.That(empty.Domains.GeneClustersFasta(), Is.Empty);
+            Assert.That(empty.Domains.HmmStatistics, Is.EqualTo("\n"));
+            Assert.That(empty.Domains.DomainGraphDot, Is.EqualTo("digraph domain_graph {\n}"));
+            Assert.That(() => AnalyzeSpadesDomains(empty.Assembly, matcher, new SpadesDomainOptions { ComponentSizePart = 0 }), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
         });
     }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using static Seqeron.Genomics.Alignment.SequenceAssembler.PeCore;
 
 namespace Seqeron.Genomics.Alignment;
 
@@ -31,7 +32,10 @@ public sealed record SpadesExtrachromosomalContig(string Name, string Sequence, 
 /// order the file system lists them, which is not reproducible.</param>
 /// <param name="BeforeRepeatResolution"><c>before_rr.fasta</c> of the last k.</param>
 /// <param name="KSizes">The k list used.</param>
-public sealed record SpadesExtrachromosomalAssembly(IReadOnlyList<SpadesExtrachromosomalContig> Contigs, IReadOnlyList<string> BeforeRepeatResolution, IReadOnlyList<int> KSizes);
+public sealed record SpadesExtrachromosomalAssembly(IReadOnlyList<SpadesExtrachromosomalContig> Contigs, IReadOnlyList<string> BeforeRepeatResolution, IReadOnlyList<int> KSizes)
+{
+    internal (SequenceAssembler.PeCore.PeGraph Graph, SequenceAssembler.PeCore.PeContainer Paths)? DomainPaths { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -98,6 +102,7 @@ public static partial class SequenceAssembler
         var indices = distances.Libraries.Select(d => (Clustered: new SpadesPlasmidPairIndex(d.Clustered, info.Edges), Scaffolding: new SpadesPlasmidPairIndex(d.Scaffolding, info.Edges))).ToList();
         var used = new SpadesUsedEdges(graph);
         var records = new List<SpadesExtrachromosomalContig>();
+        (PeGraph Graph, PeContainer Paths)? domainPaths = null;        // the "exSPAnder paths" the HMM stage reads: those of the last resolution
         HashSet<string>? forbidden = null;
         var observers = new List<ISpadesGraphObserver> { used };
         foreach (var (clustered, scaffolding) in indices)
@@ -124,13 +129,15 @@ public static partial class SequenceAssembler
             graph.Observers.Clear();
         }
 
-        return (new SpadesExtrachromosomalAssembly(records, beforeRr, k), info);
+        return (new SpadesExtrachromosomalAssembly(records, beforeRr, k) { DomainPaths = domainPaths }, info);
 
         // ContigOutput(PlasmidContigs) after RepeatResolution
         void Output(int cutoff, SpadesPairInfoResult current, IReadOnlyList<SpadesLibraryDistances> libs, IReadOnlyList<IReadOnlyList<int>> nineShapes)
         {
+            domainPaths = null;        // an emptied graph has no paths: the reference's last resolution replaces the previous ones
             if (current.Edges.Count == 0) return;
             var result = ExtendSpadesPaths(new SpadesDistanceEstimationResult(current, libs));
+            domainPaths = result.DomainPaths;
             // output_contig_paths = ... && contig_paths.size(); PlasmidContigs writes nothing otherwise
             if (result.Scaffolds.Count == 0) return;
             var edges = current.Edges.ToDictionary(e => e.Id);

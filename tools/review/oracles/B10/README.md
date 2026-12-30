@@ -133,3 +133,5 @@ R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, 
 
 - `spades_hammer_filter_real.py SEED N OUT.jsonl [deep]` (R34d, F3600): real BayesHammer with `count_filter_singletons` (`--large-genome` / `--meta`, `--only-error-correction`); corpus `spades_r34d_hammer_filter_real.jsonl.gz` = rows 53, 108, 5, 38 of `2 150`, rows 16, 20, 3, 10, 19 of `7 30 ... deep`.
 
+
+- `spades_hmm_real.py` (F4500-): the SPAdes HMM stage (`--custom-hmms`, `--corona`, `--bio` and `--custom-hmms` with other modes), apt `spades` + `hmmbuild`; corpus `spades_f4500_hmm_real.jsonl.gz`.

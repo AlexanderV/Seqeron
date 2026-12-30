@@ -14,7 +14,8 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// <c>spades.py --custom-hmms</c> (any mode) and <c>--corona</c> (<paramref name="mode"/> = <see cref="SpadesAssemblyMode.RnaViral"/> with the coronaSPAdes models):
-    /// the assembly of <paramref name="mode"/> followed by the <c>DomainGraphConstruction</c> stage over its final paths.
+    /// the assembly of <paramref name="mode"/> followed by the <c>DomainGraphConstruction</c> stage over its final paths (for <c>--metaplasmid</c> / <c>--metaviral</c> the
+    /// paths of the last coverage cut-off).
     /// </summary>
     /// <param name="reads">The reads (see <see cref="AssembleDeBruijnSpadesPathExtend"/>).</param>
     /// <param name="libraries">The paired libraries.</param>
@@ -33,8 +34,6 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
         ArgumentNullException.ThrowIfNull(matcher);
-        if (mode is SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral or SpadesAssemblyMode.Rna)
-            throw new NotSupportedException($"The HMM stage is not ported for the {mode} mode.");
         var assembly = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, careful: careful, mode: mode, coverageCutoff: coverageCutoff, contigLibraries: contigLibraries);
         return new SpadesHmmAssembly(assembly, AnalyzeSpadesDomains(assembly, matcher, domainOptions));
     }

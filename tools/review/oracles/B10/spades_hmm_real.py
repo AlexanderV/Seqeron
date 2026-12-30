@@ -7,7 +7,7 @@ gets strong (scaffold) and weak (graph path) edges. Recorded: reads, models, gen
 to raw_contigs.fasta / raw_scaffolds.fasta in this mode), hmm_statistics.txt, domain_graph.dot, raw contigs and scaffolds.
 
     SPADES_INSTALLED_HMMS=bio|corona (read by os.environ) sweeps with the installed model files instead.
-    python3 -I spades_hmm_real.py <mode> <work dir> <out.jsonl.gz> <first seed> <end seed>      # mode: custom | corona | bio
+    python3 -I spades_hmm_real.py <mode> <work dir> <out.jsonl.gz> <first seed> <end seed>      # mode: custom | corona | bio | meta | sc | isolate | plasmid | metaplasmid | rna
 """
 import gzip, json, os, random, shutil, subprocess, sys
 
@@ -45,15 +45,20 @@ def build_models(seed, d, names):
     return ''.join(texts), ancestors
 
 def installed_models(kind, d):
-    """The models a SPAdes installation ships (bio or corona), concatenated, and an hmmemit consensus per model (sweeps only; nothing is stored)."""
+    """The models a SPAdes installation ships (bio or corona), one file each in d/hmms (old HMMER3/b files cannot be concatenated), their texts in the
+    order spades.py reads the directory (os.listdir) and an hmmemit consensus per model (sweeps only; nothing is stored)."""
     base = '/usr/share/spades/' + ('biosynthetic_spades_hmms' if kind == 'bio' else 'coronaspades_hmms')
-    texts = ''.join(gzip.open(base + '/' + f, 'rt').read() for f in sorted(os.listdir(base)))
-    open(d + '/all.hmm', 'w').write(texts)
-    out = subprocess.run(['hmmemit', '-c', d + '/all.hmm'], check=True, capture_output=True, text=True).stdout
-    ancestors, name = {}, None
-    for line in out.split('\n'):
-        if line.startswith('>'): name = line[1:].split()[0].rsplit('-consensus', 1)[0]; ancestors[name] = ''
-        elif name: ancestors[name] += ''.join(c if c in AA else 'A' for c in line.strip().upper())
+    os.makedirs(d + '/hmms')
+    for f in sorted(os.listdir(base)):
+        open(d + '/hmms/' + f[:-3], 'w').write(gzip.open(base + '/' + f, 'rt').read())
+    texts, ancestors = [], {}
+    for f in os.listdir(d + '/hmms'):
+        texts.append(open(d + '/hmms/' + f).read())
+        out = subprocess.run(['hmmemit', '-c', d + '/hmms/' + f], check=True, capture_output=True, text=True).stdout
+        name = None
+        for line in out.split('\n'):
+            if line.startswith('>'): name = line[1:].split()[0].rsplit('-consensus', 1)[0]; ancestors[name] = ''
+            elif name: ancestors[name] += ''.join(c if c in AA else 'A' for c in line.strip().upper())
     return texts, ancestors
 
 def gene(r, protein):
@@ -121,15 +126,20 @@ def one(mode, seed, work):
     if installed:
         models, anc = installed_models(installed, d)
         names = r.sample(sorted(anc), r.randint(2, 4))
+        hmms = d + '/hmms'
     else:
         models, anc = build_models(seed, d, names)
-    open(d + '/models.hmm', 'w').write(models)
+        hmms = d + '/models.hmm'
+    if not installed: open(hmms, 'w').write(models)
     genomes = sample(seed, names, anc)
     L = r.choice([75, 100, 150])
+    if mode in ('plasmid', 'metaplasmid'):                               # circular replicons (reads across the origin)
+        genomes = [(g + g[:600], c) for g, c in genomes]
     r1, r2 = reads(seed, genomes, L, r.choice([220, 300, 450]), 30, r.choice([0.0, 0.002, 0.008]))
     write_fastq(d + '/r1.fq', r1); write_fastq(d + '/r2.fq', r2)
-    flags = {'custom': [], 'corona': ['--corona'], 'bio': ['--bio']}[mode]
-    cmd = ['spades.py'] + flags + ['--custom-hmms', d + '/models.hmm', '--only-assembler', '-t', '1', '--disable-gzip-output',
+    flags = {'custom': [], 'corona': ['--corona'], 'bio': ['--bio'], 'meta': ['--meta'], 'sc': ['--sc'], 'isolate': ['--isolate'], 'plasmid': ['--plasmid'],
+             'metaplasmid': ['--metaplasmid'], 'rna': ['--rna']}[mode]
+    cmd = ['spades.py'] + flags + ['--custom-hmms', hmms, '--only-assembler', '-t', '1', '--disable-gzip-output',
                                    '-1', d + '/r1.fq', '-2', d + '/r2.fq', '-o', d + '/a']
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode != 0:

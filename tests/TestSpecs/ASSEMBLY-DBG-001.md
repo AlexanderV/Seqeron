@@ -1121,3 +1121,14 @@ Test class `SequenceAssembler_SpadesViralModes_F4400_Tests`; oracle apt `spades`
 | F44-03 | `KListAndStageOutputs_EqualRealTruseqSpades`, `TruseqAutoKSizes_AreTheListsOfTruseqMode` | assembly stages of `--truseq` (incl. `--careful`, `--disable-rr`, single-end) |
 | F44-04 | `TruseqCorpus_SeparatesTheModeFromTheDefaultPipeline` | the corpus is not reproduced by the default pipeline |
 | F44-05 | `ContigRecords_EqualRealMetaPlasmidAndMetaViralSpades` | before_rr and every contigs.fasta record (name, sequence) |
+
+## B10 p13: spades.py --custom-hmms, --corona, --bio (F4500-F4507)
+
+Test class `SequenceAssembler_SpadesHmm_F4500_Tests` (+ MCP `AssembleSpadesHmmTests`); oracle apt `spades` 3.15.5 `-t 1` with `hmmbuild` profiles.
+
+| ID | Test | Checks |
+|----|------|--------|
+| F45-01 | `Outputs_EqualRealSpades` (21 rows) | raw contigs / scaffolds, hmm_statistics, gene_clusters, domain graph |
+| F45-02 | `Translate_IsAaTranslate_StopsAreXAndNonAcgtReadsAsA` | `aa::translate` |
+| F45-03 | `Matcher_ReadsFilesAndDirectoriesAsTheReference_AndRefusesEmptyInput` | file selection of `--custom-hmms`, gzip, refusals |
+| F45-04 | `NoReads_GivesEmptyOutputs_AndBadOptionsAreRefused` | empty outputs, option validation |
