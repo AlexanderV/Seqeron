@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 836 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 838 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 836 | 836 |
-| Schema+Binding tests | 836 | 836 |
-| Docs (.md + .mcp.json) | 836 | 836 |
+| Gold-standard binding | 838 | 838 |
+| Schema+Binding tests | 838 | 838 |
+| Docs (.md + .mcp.json) | 838 | 838 |
 
 ## Per-server summary
 
@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 169 | 169/169 | 169/169 | 169/169 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 171 | 171/171 | 171/171 | 171/171 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 205 | 205/205 | 205/205 | 205/205 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 169 tools
+### Analysis (Seqeron.Mcp.Analysis) — 171 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -416,6 +416,8 @@
 | 167 | `hmmalign` | ☑ | ☑ | ☑ |
 | 168 | `predict_disorder_metapredict` | ☑ | ☑ | ☑ |
 | 169 | `predict_espritz` | ☑ | ☑ | ☑ |
+| 170 | `predict_disorder_domains` | ☑ | ☑ | ☑ |
+| 171 | `predict_plddt` | ☑ | ☑ | ☑ |
 
 ### Annotation (Seqeron.Mcp.Annotation) — 205 tools
 

@@ -463,8 +463,10 @@
 | predict_iupred3_glob | Analysis | DisorderPredictor.PredictIupred3Glob | Analysis/DisorderPredictor.cs#L1787 | 0/0 | – | – | Build-Ready |
 | predict_iupred3_redox | Analysis | DisorderPredictor.PredictIupred3Redox | Analysis/DisorderPredictor.cs#L1806 | 0/0 | – | – | Build-Ready |
 | predict_morfchibi | Analysis | DisorderPredictor.PredictMoRFchibi | Analysis/DisorderPredictor.MoRFchibi.cs#L179 | 0/0 | – | – | Build-Ready |
-| predict_disorder_metapredict | Analysis | DisorderPredictor.PredictMetapredict | Analysis/DisorderPredictor.Metapredict.cs#L233 | 0/0 | – | – | Build-Ready |
+| predict_disorder_domains | Analysis | DisorderPredictor.PredictDisorderDomains | Analysis/DisorderPredictor.Metapredict.Domains.cs#L39 | 0/0 | – | – | Build-Ready |
+| predict_disorder_metapredict | Analysis | DisorderPredictor.PredictMetapredict | Analysis/DisorderPredictor.Metapredict.cs#L285 | 0/0 | – | – | Build-Ready |
 | predict_espritz | Analysis | DisorderPredictor.PredictEspritz | Analysis/DisorderPredictor.Espritz.cs#L125 | 0/0 | – | – | Build-Ready |
+| predict_plddt | Analysis | DisorderPredictor.PredictPlddt | Analysis/DisorderPredictor.Metapredict.cs#L311 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |
