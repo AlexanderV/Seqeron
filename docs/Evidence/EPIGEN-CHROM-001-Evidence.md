@@ -328,11 +328,11 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 
 ## 10c4. Audit R3-A3.5 (B15): `callvar` (`--fermi off`), `samtools calmd` MD tags
 
-- Sources opened: MACS3 3.1.0 `Commands/callvar_cmd.py`, `Signal/{PosReadsInfo,VariantStat,PeakVariants,RACollection,ReadAlignment}.py`, `IO/BAM.py` (`get_reads_in_region`, `__fw_binary_parse`), MACS3 3.0.2 sdist (the same `fix_indels` text), `MACS3/fermi-lite` (read, not ported), htslib `bam_md.c` (`bam_fillmd1_core`), `macs3 callvar --help`.
+- Sources opened: MACS3 3.1.0 `Commands/callvar_cmd.py`, `Signal/{PosReadsInfo,VariantStat,PeakVariants,RACollection,ReadAlignment}.py`, `IO/BAM.py` (`get_reads_in_region`, `__fw_binary_parse`), MACS3 3.0.2 sdist (the same `fix_indels` text), `MACS3/fermi-lite` (read then; ported later, section 10c5), htslib `bam_md.c` (`bam_fillmd1_core`), `macs3 callvar --help`.
 - Oracle: `macs3_callvar_oracle.jsonl.gz` (generator `macs3_callvar_simulate.py`): 74 `macs3 callvar --fermi off` runs of the installed 3.1.0 CLI on simulated libraries (BAM from `samtools sort` + `calmd` + `index`, SAM text of the same BAM for the library), 3 `samtools calmd` MD cases and one recorded macs3 multi-chromosome defect count.
 - Reproduced MACS3 behaviour: single-precision options and statistics (`-Q`, `--top2alleles-mratio`, `--max-ar`, BIC, AR), integer truncation of `-g`/`-G`, GQ and PL; `str(bytes)` anchor of `fix_indels` (anchor base two positions to the left, `b` / `'` at the first two); always-true `top1isreference` method test; odd-length `=` padding; first-read-past-the-peak scan stop; previous-read duplicate cap; a read without MD / SEQ `*` / `=` base skips the peak; control header lacking the chromosome skips the peak; VCF text with Python `%.2f`.
 - MACS3 3.1.0 defects not copied: (1) `get_reads_in_region` never compares the chromosome of a record, so a BAM block that holds several chromosomes yields reads of the neighbours (macs3 113 / 347 / 311 variants against 39 / 41 / 36 from per-chromosome BAMs on 3 simulated datasets); the library takes the peak's chromosome only and equals the per-chromosome macs3 concatenation; (2) N-operation reads shorten the rebuilt reference and macs3 dies with IndexError, the library throws `FormatException`.
-- Not provided: binary BAM input (B27). (`--fermi auto|on`: 10c5.)
+- Not provided: binary BAM input (BLOCKED with proof, B15 R3-B3: no BAM reader in `Seqeron.Genomics.IO`; owner B27 IO-BAM-001). (`--fermi auto|on`: 10c5.)
 - Library result: every non-error oracle case equal (VCF data rows byte for byte), every macs3 failure matched by an exception, 3 MD cases equal to `samtools calmd`.
 
 ## 10c5. Audit R3-A3.9 (B15): `callvar --fermi auto|on` and fermi-lite

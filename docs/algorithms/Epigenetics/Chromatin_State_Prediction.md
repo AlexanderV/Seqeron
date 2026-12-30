@@ -233,7 +233,7 @@ counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
-feature pipeline (audit A19, retrieval attempted: see the EPIGEN-CHROM-001 Evidence) — not implemented.
+feature pipeline (audit A19 and R4-A11 / F171, retrieval attempted at every reachable source: see the EPIGEN-CHROM-001 Evidence) — not implemented, BLOCKED with proof.
 
 **AIMER allele-specific methylated regions (R2-A1; Luo et al. 2024, Comput Struct Biotechnol J 23:566–576).** The SNP-independent
 imprinting-like AMR caller is implemented from the published text and supplement (`EpigeneticsAnalyzer.AlleleSpecificMethylation.cs`):
@@ -242,10 +242,10 @@ M-step m_j = ΣQM/ΣQl, α1 = mean Q, ≤ 100 cycles; per-read calls from `CallA
 `ExtendAimerBins` (bin_extension: valid bin |m1−m2| > 0.85 and minor fraction > 0.3, valid bins chained at gap ≤ 700 bp with the bins in
 between, region kept when mean diff > 0.9, max CpG > 10, mean minor fraction > 0.4, longest region per chromosome) and
 `ScoreAimerRegions` (get_amr: logistic probability on diff score, length, CpG count and minor fraction, TSS ± 3 kb gene annotation, known-DMR
-overlap, tissue-specific gene annotation / exclusion). **Declared limits (proof in the EPIGEN-CHROM-001 Evidence):** the five logistic
+overlap, tissue-specific gene annotation / exclusion). **Open (DOABLE, halted, owner-run reference execution H2; proof in the EPIGEN-CHROM-001 Evidence and `B15-oracle-runs-handoff.md`):** the five logistic
 coefficients of get_amr, the way the 300-bp window slides and reads are assigned to a bin, the EM start and stopping tolerance, and the
 extension rule for bins at the region ends are not stated in the paper or supplement (the reference package ships them only inside compiled
-modules, which were not inspected); the coefficients are therefore a caller-supplied `AimerLogisticModel`, the window/read assignment is the
+modules, which are not inspected, by the campaign rule against reverse-engineering binaries); the coefficients are therefore a caller-supplied `AimerLogisticModel`, the window/read assignment is the
 caller's, the EM start is a parameter. On the shipped example `bin.bed → extended.bed` the implementation reproduces 6 of the 9 shipped regions
 exactly.
 

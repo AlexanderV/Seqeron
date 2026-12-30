@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindCpGIslands",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L531",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L532",
   "description": "Identify CpG islands. method 'takai_jones' (default): the Takai & Jones (2002) search algorithm with Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E; ≥ thresholds). 'emboss': EMBOSS newcpgreport 6.6.0 (100-bp window averaged over 10 positions, strict > thresholds, minGc as percent; its trailing island ends one base early). 'ucsc': UCSC cpgIslandExt (cpg_lh running score, strict > thresholds, length > minLength). preset 'gardiner_garden_frommer' (200 bp, GC 0.5, O/E 0.6), 'takai_jones_2002' (500 bp, GC 0.55, O/E 0.65) or 'takai_jones_2002_saxonov' sets the thresholds; explicit parameters override it. expectedModel 'saxonov' uses Saxonov et al. 2006 O/E in the takai_jones method.",
   "inputSchema": {
     "type": "object",

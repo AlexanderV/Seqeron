@@ -68,6 +68,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Imprinting-like allele-specific methylated regions from bisulfite reads (AIMER: per-bin EM, bin extension, scoring) | `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` / `EpigeneticsAnalyzer.CallAimerBin`, `EpigeneticsAnalyzer.ExtendAimerBins`, `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |
+| Coverage filter / between-sample coverage normalisation before DMR calling (methylKit) | `filter_methylation_by_coverage`, `normalize_methylation_coverage` / `EpigeneticsAnalyzer.FilterByCoverage` · `.NormalizeCoverage` |
 | Epigenetic (DNAm) age from clock CpGs | `epigenetic_age` / `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
 | Clinical Phenotypic Age, clock imputation, BMIQ | `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `impute_knn`, `epigenetic_age_cohort`, `horvath_anti_transform` / `EpigeneticsAnalyzer` |
 | ChromHMM binarization, segmentation, single-locus state | `binarize_read_counts`, `segment_chromatin_states`, `predict_roadmap_chromatin_state` / `EpigeneticsAnalyzer` |

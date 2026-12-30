@@ -32,7 +32,7 @@ nothing. With `methylatedConversionRate` > 0 every target cytosine, protected or
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L672)
+- Source: [EpigeneticsAnalyzer.cs#L682](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L682)
 
 ## Input Schema
 

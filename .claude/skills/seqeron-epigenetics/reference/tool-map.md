@@ -30,6 +30,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_dmrs` | `EpigeneticsAnalyzer.FindDMRs` | methylKit tiling (Akalin 2012): fixed `windowSize` windows with ≥ `minCpGCount` CpGs and `|mean(s2−s1)| > minDifference` (strict); two-sided Fisher p on pooled counts; `Hypermethylated` (s2>s1) / `Hypomethylated`. Defaults 1000 / 0.25 / 3. **`sample1`=control, `sample2`=treatment.** | `find_dmrs.md` |
+| `filter_methylation_by_coverage` | `EpigeneticsAnalyzer.FilterByCoverage` | methylKit filterByCoverage for one sample: keep sites with coverage >= `loCount` and < `hiCount`; `loPerc` / `hiPerc` (R quantile type 7) override the counts. | `filter_methylation_by_coverage.md` |
+| `normalize_methylation_coverage` | `EpigeneticsAnalyzer.NormalizeCoverage` | methylKit normalizeCoverage: scale each sample's coverage by max(median or mean)/own (R round-half-to-even on methylated and unmethylated counts separately). | `normalize_methylation_coverage.md` |
 | `predict_imprinted_genes` | `EpigeneticsAnalyzer.PredictImprintedGenes` | Report a gene when `|maternal−paternal| ≥ minDifference` (default 0.4); `parentalOrigin` Maternal/Paternal, `imprintingScore` = `|diff|/(mat+pat+0.01)` capped 1, `hasDMR` when `|diff|>0.5`. | `predict_imprinted_genes.md` |
 
 ## Epigenetic age

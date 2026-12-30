@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CombineBedGraphReplicates",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L508",
   "description": "macs3 cmbreps: combine the score tracks of replicates (at least two) over the chromosomes they all contain: method fisher (Fisher's combined probability test of -log10 p-value tracks: -log10 of the chi-square upper tail with 2n degrees of freedom at 2*sum/log10(e)), max or mean. The tracks are cut at the union of their breakpoints up to the end of the shortest track; neighbouring rows of equal value merge. Verified against macs3 3.1.0 on 11 replicate sets.",
   "inputSchema": {
     "type": "object",

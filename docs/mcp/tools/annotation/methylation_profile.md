@@ -39,7 +39,7 @@ estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversio
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L804](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L804)
+- Source: [EpigeneticsAnalyzer.cs#L814](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L814)
 
 ## Input Schema
 

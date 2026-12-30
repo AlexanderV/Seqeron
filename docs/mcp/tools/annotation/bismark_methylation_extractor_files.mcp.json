@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L616",
   "description": "Builds the context files of bismark_methylation_extractor (CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph) from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated). Contexts without sites are omitted; other site types are ignored. Pass the files as callFiles to bismark_bedgraph.",
   "inputSchema": {
     "type": "object",

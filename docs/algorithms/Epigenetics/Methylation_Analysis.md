@@ -135,13 +135,15 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 **Intentionally simplified (default overload only; the exact method is the binomial overload):**
 
+(Kept with proof, review B15 R2-A16 / R3-B4: a bare site list carries no background non-conversion rate, so the Schultz 2012 binomial gate cannot be applied without the caller; the exact method is the `nonConversionRate` overload.)
+
 - MethylatedCpGSites count of the single-argument `GenerateMethylationProfile`: a 0.5 fractional cutoff, because no background rate is available without the caller; **consequence:** descriptive count, not a tested call. Pass `nonConversionRate` for the binomial test of Schultz 2012 Box 1.
 - The default weighted level counts every read of every site as methylated evidence in proportion to its level (all indicators M = 1); it is Schultz's formula without the gate.
 - Sequence-only sites: methylation level/coverage default to 0; **consequence:** profiles built solely from `FindMethylationSites` (no reads) report level 0 until bisulfite data is supplied.
 
 **Not implemented:**
 
-- (none) Read alignment is not part of this unit (`FindMethylationSites` works on a reference sequence); it is provided by EPIGEN-BISULF-001 (`AlignBisulfiteReads` / `AlignBisulfiteReadPairs`, Bismark v0.24.2 with Bowtie 2, followed by `CalculateMethylationFromBisulfite` for read-derived levels, and the Bismark post-alignment stages `DeduplicateBismark`, `FilterNonConversion`, `ConvertBismarkToBedGraph`, `GenerateCytosineReport`; see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)). `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
+- Nothing of this unit is missing. Read alignment is outside its scope (it is not a gap of the unit): it is not part of this unit (`FindMethylationSites` works on a reference sequence); it is provided by EPIGEN-BISULF-001 (`AlignBisulfiteReads` / `AlignBisulfiteReadPairs`, Bismark v0.24.2 with Bowtie 2, followed by `CalculateMethylationFromBisulfite` for read-derived levels, and the Bismark post-alignment stages `DeduplicateBismark`, `FilterNonConversion`, `ConvertBismarkToBedGraph`, `GenerateCytosineReport`; see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)). `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
 
 ### 5.4 Deviations and Assumptions
 

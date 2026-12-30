@@ -18,7 +18,7 @@ Ports `macs3 bdgdiff` (`bdgdiff_cmd.py`, `TwoConditionScores`): the treatment pi
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.MacsCommands.cs#L626](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626)
+- Source: [EpigeneticsAnalyzer.MacsCommands.cs#L627](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L627)
 
 ## Input Schema
 

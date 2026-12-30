@@ -285,7 +285,7 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Tests: `EpigeneticsAnalyzer_PeakCallingScaling_Tests` (10: oracle matrix, `ratio == 1` equals unset, inverse-ratio treatment scale, no control has no effect, invalid ratio (0, negative, NaN, infinity), SPMR changes tracks only, control-depth and treatment-depth divisors, float32 scale-factor test, `-S` round trip, no effect without `IncludeTrack`); MCP `SequencingReadToolsTests` (`call_peaks` `ratio` / `spmr` delegation).
 - Documented deviation of MACS3 itself: `macs3 callpeak --help` (3.1.0) lists `--ratio` as obsolete / no effect; `PeakDetect.py` applies it and the output changes, so the code and the output are the reference.
 - Alignment text: `ParseElandReads`, `ParseElandMultiReads`, `ParseElandExportReads`, `ParseBowtieReads`, `ParseSamFragments` (the `-f BAMPE` rule on SAM text) are locked by `EpigeneticsAnalyzer_PeakCallingFormats_Tests` against `macs3 callpeak -f FORMAT` 3.1.0 (8 cases: peaks, tag size, treatment/control totals and the `filterdup` 5' ends; ELANDMULTI through the BED parser, see Evidence) plus unit tests of the documented lines, flags and errors.
-- Not provided: binary BAM.
+- Not provided: binary BAM (BLOCKED with proof, B15 R3-B3: no BAM reader in `Seqeron.Genomics.IO`; B27 IO-BAM-001 is open).
 
 ## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
 
@@ -301,7 +301,7 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 
 - Tests: `EpigeneticsAnalyzer_HmmRatac_Tests` (23), `BaumWelchHmm_Tests` (6), `NumPyRandom_Tests.Shuffle_*` (assertion for Generator updated); MCP `SequencingReadToolsTests` (`call_hmmratac` delegation, cutoff-only, FRAG, errors).
 - Quirks of MACS3 locked by the oracle: `exclude` never tests the last fragment of a chromosome; `--pileup-short` divides the short signal in place before the HMM reads it; decoding chunks walk chromosomes in reverse order; the last accessible region is not written; probabilities pass through `%f` before the argmax; `merge_overlap` takes the later region's end, not the maximum.
-- Not provided: binary BAM input (B27 IO-BAM).
+- Not provided: binary BAM input (BLOCKED with proof, B15 R3-B3: no BAM reader in `Seqeron.Genomics.IO`; owner B27 IO-BAM-001).
 
 ## 10d. Audit R3-A3 (B15): `macs3 filterdup | randsample | predictd | pileup | bdgopt | cmbreps | bdgdiff`
 
@@ -317,7 +317,7 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 
 - Tests: `EpigeneticsAnalyzer_MacsCommands_Tests` (19: the oracle matrix per command, hand-worked examples (keep-dup of a 5-tag set, a pileup of one read, p2q of two segments = `2 - log10(20)`, Fisher of two `-log10 p = 1` tracks = `-log10(0.01 (1 + 2 ln 10))`) and the argument errors); MCP `MacsCommandToolsTests` (14: keep-dup modes and BED text, paired-end fragments, seeded reproducibility and `-n == -p`, predictd paired-end and not-enough-pairs, pileup 5' extension and `-B`, bdgopt arithmetic without merging and p2q, cmbreps hand values, bdgdiff delegation, argument errors) plus the stdio contract and registration tests of the seven tools.
 - Documented MACS3 3.1.0 deviations: `p2q` rank update commented out (not copied); `filterdup` ignores `-p` in the auto rule (the API honours it); `randsample` walks single-end chromosomes in hash-randomised `set` order (ordinal order is the oracle's, selected with `PYTHONHASHSEED`).
-- Not provided: binary BAM.
+- Not provided: binary BAM (BLOCKED with proof, B15 R3-B3: no BAM reader in `Seqeron.Genomics.IO`; B27 IO-BAM-001 is open).
 
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
@@ -336,7 +336,7 @@ Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2
 | AM7 | `AimerLogisticModel` sigmoid; `ScoreAimerRegions` ordering, TSS window (3000 inclusive of TSS ± 3000 overlap), known-DMR overlap, tissue annotation and exclusion | exact | construction (README semantics) |
 | AM8 | MCP `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` delegate and validate | exact | library |
 
-Not locked (declared in the Evidence and the algorithm doc): the get_amr coefficients (caller-supplied), the window/read assignment of
+Not locked (open, DOABLE owner-run H2; see the Evidence and the algorithm doc): the get_amr coefficients (caller-supplied), the window/read assignment of
 `get_bin`, the shipped chr6/chr8/chr13 regions of `extended.bed` (boundary-bin rule of the reference package not stated in the paper).
 
 ## 12. Audit R2-A4 (B15): ChromHMM BinarizeBed/Bam, MergeBinary, ConvertGeneTable, StatePruning, EvalSubset
@@ -358,7 +358,7 @@ Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAna
 | CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
 | CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
 
-Not provided: binary BAM (IO-BAM). File layer (R4-A9): `EpigeneticsAnalyzer_ChromHmmFiles_Tests` (8 tests) against `ChromHmmPrep/jar_layout_oracle.txt` (ChromHMM v1.28 compiled from the public Java source, `tools/review/oracles/B15/chromhmm_layout_oracle.py`): `BinarizeBed` from `.gz` reads with `-gzip` output (binary / `-t` / `-o`, also `-splitrows -j 7`), `MergeBinary -gzip` over a directory of `.gz` files with decoys (also `-splitrows -j 9`), `LearnModel` over a directory of `.gz` files with decoys (model equal to the jar's), the `.gz`-by-name rule, the loader's checks, missing / empty directories; MCP `binarize_chromatin_reads` / `merge_chromatin_binary` `gzip` and `.gz` base64 inputs, `load_chromatin_binary_files`. (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
+Not provided: binary BAM (BLOCKED with proof, B15 R3-B3; owner B27 IO-BAM-001). File layer (R4-A9): `EpigeneticsAnalyzer_ChromHmmFiles_Tests` (8 tests) against `ChromHmmPrep/jar_layout_oracle.txt` (ChromHMM v1.28 compiled from the public Java source, `tools/review/oracles/B15/chromhmm_layout_oracle.py`): `BinarizeBed` from `.gz` reads with `-gzip` output (binary / `-t` / `-o`, also `-splitrows -j 7`), `MergeBinary -gzip` over a directory of `.gz` files with decoys (also `-splitrows -j 9`), `LearnModel` over a directory of `.gz` files with decoys (model equal to the jar's), the `.gz`-by-name rule, the loader's checks, missing / empty directories; MCP `binarize_chromatin_reads` / `merge_chromatin_binary` `gzip` and `.gz` base64 inputs, `load_chromatin_binary_files`. (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
 
 ## Audit R3-A7 (B15): unsourced defaults
 
@@ -378,7 +378,7 @@ Not provided: binary BAM (IO-BAM). File layer (R4-A9): `EpigeneticsAnalyzer_Chro
 
 - Tests: `EpigeneticsAnalyzer_CallVariants_Tests` (18, oracle by group + header + rounding + MD + argument errors); MCP `CallVariantsInPeaksToolTests` (5: macs3 row of a 30-read library from references, options incl. truncated `-g`, missing-MD skip, the documented example row, argument errors) plus the stdio contract and registration tests for `call_variants_in_peaks`.
 - Documented MACS3 3.1.0 deviations: reads of the peak's chromosome only (macs3's BAM scan mixes neighbouring chromosomes); an N-operation read that shortens the peak reference throws instead of IndexError. Reproduced as written: the `fix_indels` `str(bytes)` anchor and the always-true `top1isreference`.
-- Not provided: binary BAM (B27). (`--fermi auto|on` is provided, section 10f.)
+- Not provided: binary BAM (BLOCKED with proof, B15 R3-B3; owner B27 IO-BAM-001). (`--fermi auto|on` is provided, section 10f.)
 
 ## 10f. Audit R3-A3.9 (B15): `macs3 callvar --fermi auto|on` and the fermi-lite assembler
 

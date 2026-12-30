@@ -46,11 +46,12 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 
 | Question (protein input) | Tool ([MCP] / `Method ID`) |
 |---|---|
-| Per-residue disorder + IDRs + disorder content (TOP-IDP) | `predict_disorder` / `DisorderPredictor.PredictDisorder` ⚠ confidence guarded |
+| Per-residue disorder + IDRs + disorder content (TOP-IDP) | `predict_disorder` / `DisorderPredictor.PredictDisorder` (regions carry `scoreMargin` + MobiDB-lite `flavor`; no confidence) |
 | Molecular-recognition features within disorder | `predict_morfs` / `DisorderPredictor.PredictMoRFs` |
 | Disorder flavor classes / sub-regions (MobiDB-lite) | `classify_disorder_flavor`, `disorder_flavor_subregions` / `DisorderPredictor` |
 | IUPred2 / IUPred3 / ANCHOR2 profiles, globular domains, redox regions (licensed tables) | `predict_iupred2_long`, `predict_iupred2_short`, `predict_iupred2_glob`, `predict_iupred3`, `predict_iupred3_glob`, `predict_iupred3_redox`, `predict_anchor2`, `predict_morfs_anchor2` / `DisorderPredictor` |
 | MoRFchibi 2.0 MoRF propensity (caller's MC2 weights) | `predict_morfchibi` / `DisorderPredictor.PredictMoRFchibi` |
+| metapredict V1 / V2 / V3 per-residue disorder score (caller's network file) | `predict_disorder_metapredict` / `DisorderPredictor.PredictMetapredict` |
 | ESpritz-D / -N / -X disorder (caller's ESpritz files) | `predict_espritz` / `DisorderPredictor.PredictEspritz` |
 | metapredict disorder domains (IDRs vs folded domains of a score profile or of the metapredict network score) | `predict_disorder_domains` / `DisorderPredictor.PredictDisorderDomains` · `.PredictMetapredictDomains` |
 | metapredict predicted pLDDT (caller's V1 / V2 network) | `predict_plddt` / `DisorderPredictor.PredictPlddt` |
@@ -74,9 +75,9 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | How many random hits a PROSITE pattern has | `prosite_expected_matches` / `ProteinMotifFinder.ExpectedRandomMatches` |
 | Kyte–Doolittle hydrophobicity profile | `hydrophobicity_profile` / `SequenceStatistics.CalculateHydrophobicityProfile` |
 
-**⚠ Envelope note.** `predict_disorder`'s per-residue / per-region **confidence** is **DISORDER-REGION-001**
-(uncalibrated). See the STOP rule below. The region **boundaries** themselves follow the validated TOP-IDP
-threshold and are fine to report.
+**Envelope note.** `predict_disorder` is **not guarded**: the uncalibrated per-region `confidence` and the heuristic
+composition labels of the old DISORDER-REGION-001 branch were deleted (F85/F108); regions now carry only sourced
+attributes (`scoreMargin`, `flavor`). See the note below.
 
 ## Canonical dual-mode pipelines
 
@@ -84,10 +85,10 @@ Coordinates: protein positions are **0-based residue indices**; regions are `[st
 tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER does. Report the base explicitly.
 
 ### (a) Disorder + IDRs → MoRFs (intrinsic-disorder characterization)
-1. **[MCP]** `predict_disorder`(sequence, windowSize?=21, disorderThreshold?=0.542, minRegionLength?=5) → `residuePredictions`, `disorderedRegions[{start,end,meanScore,confidence,regionType}]`, `overallDisorderContent`.
+1. **[MCP]** `predict_disorder`(sequence, windowSize?=21, disorderThreshold?=0.542, minRegionLength?=1) → `residuePredictions`, `disorderedRegions[{start,end,meanScore,regionType,scoreMargin,flavor}]`, `overallDisorderContent`, `meanDisorderScore`. `scoreMargin` = meanScore − 0.542 (Campen 2008 cut-off, no calibration); `flavor` = MobiDB-lite 3.0 / Das-Pappu class (`regionType` is its name).
 2. **[MCP]** `predict_morfs`(sequence, minLength?=10, maxLength?=25) → MoRF intervals within disordered context.
 - **[C# API]** `DisorderPredictor.PredictDisorder(...)` → `.PredictMoRFs(...)`.
-- **Envelope:** report region **boundaries** + `overallDisorderContent`; treat `confidence` as uncalibrated (DISORDER-REGION-001). If a validated per-region call is required, use the `DisorderPredictor.PredictDisorderRegions` branch and **STOP** rather than raising the mode (below).
+- **Envelope:** none guarded - report region **boundaries**, `scoreMargin`, `flavor` and `overallDisorderContent`; no confidence value is produced. For per-residue calls with other predictors use `predict_iupred*`, `predict_espritz`, `predict_disorder_metapredict`, `predict_mobidb_lite_consensus`.
 - **Cross-check:** an IDR should overlap a hydrophobicity **minimum** from pipeline (e) and (usually) a protein SEG low-complexity region.
 
 ### (b) Membrane / secretion topology → signal peptide + TM helices
@@ -113,16 +114,16 @@ tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER
 - **[C# API]** `SequenceStatistics.CalculateHydrophobicityProfile(...)`.
 - Feeds cross-checks: peaks corroborate TM helices (b); troughs corroborate IDRs (a).
 
-## Envelope — STOP rule (guarded unit in scope)
+## Envelope — no guarded unit in this family
 
-- **DISORDER-REGION-001** (`predict_disorder` / `DisorderPredictor.PredictDisorder`, output the per-residue /
-  per-region **confidence**) is **Permissive-only** (blocked in Strict & Moderate; default is Moderate). No
-  disorder predictor publishes a calibrated confidence standard. If a task requires a **validated per-region
-  confidence** and the call would run below its MinimumMode (throws `SeqeronLimitationException`), **STOP** and
-  report the envelope — do **not** raise the mode to force output (bio-rigor rule). **Named alternative:** the
-  region **boundaries** are validated (TOP-IDP threshold), so report those + `overallDisorderContent` via
-  `DisorderPredictor.PredictDisorderRegions`; treat `confidence` as advisory only. The other tools in this
-  family (signal peptide, TM, coiled-coil, domains, motifs, SEG, hydrophobicity) are **not** guarded.
+- **DISORDER-REGION-001** is a historical catalog entry (`LimitationPolicy`, Permissive-only). Its branch no longer
+  exists in code: the heuristic per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels
+  were deleted (`PredictDisorderLegacyHeuristics`, `DisorderedRegion.Confidence` removed, audit F85/F108), so
+  `predict_disorder` / `DisorderPredictor.PredictDisorder` / `PredictDisorderRegions` run under **every** limitation
+  mode and never throw `SeqeronLimitationException`. Nothing in this family is guarded. No calibrated disorder
+  confidence exists in any published predictor, so report the sourced fields only: region boundaries
+  (TOP-IDP threshold, Campen 2008), `scoreMargin`, `flavor` (MobiDB-lite 3.0) and `overallDisorderContent`; do not
+  invent a confidence. (The orphaned catalog entry is an open request to the LimitationPolicy owner, R3-Q2.)
 
 ## End-to-end grounded example — "characterize this protein"
 
@@ -131,7 +132,7 @@ tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER
 hydrophobicity to corroborate (1) and (3).
 
 Tool / `Method ID` chain (MCP names; C# path in parentheses):
-1. `predict_disorder`(sequence, minRegionLength=5) → `disorderedRegions` (report boundaries + `overallDisorderContent`; confidence advisory). (`DisorderPredictor.PredictDisorder`)
+1. `predict_disorder`(sequence) → `disorderedRegions` (report boundaries, `scoreMargin`, `flavor` + `overallDisorderContent`). (`DisorderPredictor.PredictDisorder`)
 2. `predict_signal_peptide`(proteinSequence, prokaryote=false, searchLength=40) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
 3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology). (`ProteinMotifFinder.PredictTransmembraneHelices`)
 4. `predict_coiled_coils`(proteinSequence) + `find_protein_domains_hmm`(proteinSequence) + `find_protein_domains`(proteinSequence) → coiled-coil + domain calls. (`ProteinMotifFinder.PredictCoiledCoils` / `.FindDomainHitsByHmm` / `.FindDomains`)
@@ -140,21 +141,21 @@ Tool / `Method ID` chain (MCP names; C# path in parentheses):
 
 ```
 Provenance
-1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based, boundaries validated; confidence advisory], overallDisorderContent
+1) predict_disorder(sequence) → disorderedRegions [0-based; start,end,meanScore,scoreMargin,flavor], overallDisorderContent
 2) predict_signal_peptide(proteinSequence, prokaryote=false, searchLength=40) → signal peptide + cleavage site
 3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
 4) predict_coiled_coils(proteinSequence); find_protein_domains_hmm(proteinSequence); find_protein_domains(proteinSequence) → coiled-coil + domains
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (mask/down-weight)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks corroborate TM (3), troughs corroborate IDRs (1)
 Coordinates: 0-based residue indices; regions [start,end] inclusive. Units: normalized scores / bits / kcal-scale KD.
-Envelope: DISORDER-REGION-001 — report validated boundaries + overallDisorderContent; confidence uncalibrated (STOP if a validated per-region confidence is required).
+Envelope: none guarded (DISORDER-REGION-001 confidence branch removed; no confidence value is produced).
 Caveat: alpha software; not for clinical use — independently validate before any decision use.
 ```
 
 ## Reference
 
 - **Tool map (this family's protein tools, one-liners + Method ID + doc) — the curated index (no generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
-- **Fuller recipes + parameter guidance + envelope STOP rule:** [`reference/pipelines.md`](reference/pipelines.md)
+- **Fuller recipes + parameter guidance + envelope note:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**
   [`Disorder_Prediction.md`](../../../docs/algorithms/ProteinPred/Disorder_Prediction.md) ·
   [`Disordered_Region_Detection.md`](../../../docs/algorithms/ProteinPred/Disordered_Region_Detection.md) ·
@@ -165,7 +166,7 @@ Caveat: alpha software; not for clinical use — independently validate before a
   [`Domain_Prediction.md`](../../../docs/algorithms/ProteinMotif/Domain_Prediction.md) ·
   [`PROSITE_Pattern_Matching.md`](../../../docs/algorithms/ProteinMotif/PROSITE_Pattern_Matching.md) ·
   [`Low_Complexity_Region_Detection.md`](../../../docs/algorithms/ProteinMotif/Low_Complexity_Region_Detection.md)
-- **Operating envelope / guarded units:** [`LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md) (DISORDER-REGION-001).
+- **Operating envelope:** [`LIMITATIONS.md`](../../../docs/Validation/LIMITATIONS.md) (no guarded unit in this family; DISORDER-REGION-001 is a historical catalog entry).
 - **Cross-cutting:** [`bio-rigor`](../bio-rigor/SKILL.md) (rigor guardrail) ·
   [`seqeron-discovery`](../seqeron-discovery/SKILL.md) (tool lookup) ·
   [`bio-annotation`](../bio-annotation/SKILL.md) (DNA-shaped annotation & DNA motifs — overlap boundary above).

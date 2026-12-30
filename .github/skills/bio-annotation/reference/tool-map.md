@@ -329,11 +329,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `can_pair` (X) / `base_pair_type` / `rna_complement_base` | X | RNA pairing primitives | `RnaSecondaryStructure.CanPair` / `GetBasePairType` / `GetComplement` |
 | `*_energy` (hairpin/internal/bulge/multibranch/stem/terminal_mismatch/dangling_end/coaxial) | X | Turner 2004 free-energy terms | `RnaSecondaryStructure.Calculate*` / `Get*` |
 
-## 13. Protein features ⚠ (DISORDER-REGION-001 guarded)
+## 13. Protein features (no guarded unit)
 
 | Tool | Srv | Purpose | Method ID |
 |---|---|---|---|
-| `predict_disorder` | X | TOP-IDP disorder prediction ⚠ — owned by **seqeron-protein-features** | `DisorderPredictor.PredictDisorder` |
+| `predict_disorder` | X | TOP-IDP disorder prediction (regions: `scoreMargin`, `flavor`; no confidence) — owned by **seqeron-protein-features** | `DisorderPredictor.PredictDisorder` |
 | `disorder_propensity` | X | Per-residue TOP-IDP propensity | `DisorderPredictor.GetDisorderPropensity` |
 | `is_disorder_promoting` | X | Dunker disorder-promoting set | `DisorderPredictor.IsDisorderPromoting` |
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
